@@ -1,0 +1,6 @@
+From: Alice <alice@example.com>
+Newsgroups: example.discuss
+Subject: Saturday maintenance window
+Message-ID: <discussion-1@news.example.com>
+
+The public reader service will be available during maintenance.
