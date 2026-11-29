@@ -281,6 +281,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-13 · Configure and activate cycbuff allocations
 
+**Status** Merged as `4584812`. The integrated suite passed for draft persistence, binary unit aliases, ordered routing, physical allocation, and rollback after allocation failure.
+
 **Stories** US-06, US-07, US-13. **Prerequisites** T-02, T-07.
 
 **Acceptance criteria.** Implement `gonn storage buffer add`, the storage-rule commands, and `gonn storage sync`. Apply first-match rules and require a final catch-all. Interpret all approved `K`/`KB`/`KiB`, `M`/`MB`/`MiB`, and `G`/`GB`/`GiB` aliases as binary and display canonical suffixes. Validate and preallocate before activating new rules so a failed sync preserves active storage.
