@@ -151,6 +151,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-02 · Administer and reload a running site
 
+**Status** Merged as `3d53614`. The integrated tests passed. On Linux, UID `nobody` received permission denied when dialing the owner-only socket, and a failed reload preserved the active settings.
+
 **Stories** US-01, US-08, US-13. **Prerequisites** T-01.
 
 **Acceptance criteria.** Serve local control requests through a filesystem-permission-protected Unix socket. Add `gonn stats`, `gonn reload`, and the operator commands for site-wide settings. Route live changes through the daemon. Implement shared same-directory atomic YAML replacement. A failed reload leaves active settings in service, and startup ignores orphan temporary files.
@@ -182,6 +184,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 **Verification.** Use an NNTP client to authenticate on both TLS paths, check pre-TLS command restrictions, reject bad credentials, and deny an article operation until authentication succeeds.
 
 ### T-06 · Retain immutable bodies in a cyclic spool
+
+**Status** Merged as `fd5d838`. The integrated tests passed, including Linux spool tests and filesystem confirmation that the default cycbuff allocated all 1,073,741,824 bytes.
 
 **Stories** US-01, US-05, US-08. **Prerequisites** T-01.
 
