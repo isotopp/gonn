@@ -88,16 +88,16 @@ func (s *nntpSession) run() {
 			return
 		}
 		payload, terminated := strings.CutSuffix(string(line), "\r\n")
+		command, args := splitNNTPToken(payload)
+		command = strings.ToUpper(command)
 		if !terminated || strings.ContainsAny(payload, "\x00\r\n") {
-			if s.reply(501, "Invalid command line") != nil {
+			if s.reply(501, "Invalid command line") != nil || command == "TAKETHIS" {
 				return
 			}
 			continue
 		}
-		command, args := splitNNTPToken(payload)
-		command = strings.ToUpper(command)
 		if len(line) > nntpCommandSize && command != "AUTHINFO" {
-			if s.reply(501, "Command too long") != nil {
+			if s.reply(501, "Command too long") != nil || command == "TAKETHIS" {
 				return
 			}
 			continue
@@ -139,12 +139,12 @@ func (s *nntpSession) command(command, args string) (bool, error) {
 		return false, s.secure()
 	}
 	if !s.encrypted {
-		return false, s.reply(483, "Encryption required")
+		return command == "TAKETHIS", s.reply(483, "Encryption required")
 	}
 	if command == "AUTHINFO" {
 		return s.authInfo(args)
 	}
-	return false, s.transitCommand(command, args)
+	return s.transitCommand(command, args)
 }
 
 func (s *nntpSession) authInfo(args string) (bool, error) {
@@ -195,24 +195,41 @@ func (s *nntpSession) capabilities() error {
 	} else if s.identity.Peer == "" {
 		extra = "AUTHINFO USER\r\n"
 	} else {
-		extra = "IHAVE\r\n"
+		extra = "IHAVE\r\nSTREAMING\r\n"
 	}
 	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)
 	return err
 }
 
-func (s *nntpSession) transitCommand(command, args string) error {
+func (s *nntpSession) transitCommand(command, args string) (bool, error) {
 	switch command {
+	case "MODE":
+		variant, extra := splitNNTPToken(args)
+		if strings.EqualFold("STREAM", variant) {
+			if strings.Trim(extra, " \t") != "" {
+				return false, s.reply(501, "MODE STREAM takes no arguments")
+			}
+			if s.identity.Peer == "" {
+				return false, s.reply(480, "Authentication required")
+			}
+			return false, s.reply(203, "Streaming permitted")
+		}
 	case "IHAVE", "CHECK", "TAKETHIS", "POST", "ARTICLE", "HEAD", "BODY", "STAT",
 		"GROUP", "LISTGROUP", "NEXT", "LAST", "OVER", "HDR", "NEWNEWS":
 		if s.identity.Peer == "" {
-			return s.reply(480, "Authentication required")
+			return command == "TAKETHIS", s.reply(480, "Authentication required")
 		}
 	}
-	if command == "IHAVE" {
-		return s.ihave(args)
+	switch command {
+	case "IHAVE":
+		return false, s.ihave(args)
+	case "CHECK":
+		return false, s.checkArticle(args)
+	case "TAKETHIS":
+		return s.takeArticle(args)
+	default:
+		return false, s.reply(500, "Command unavailable")
 	}
-	return s.reply(500, "Command unavailable")
 }
 
 func (s *nntpSession) reply(code int, text string) error {
