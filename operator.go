@@ -34,7 +34,7 @@ func operatorCommand(site *string) *cobra.Command {
 			},
 		},
 	)
-	operator.AddCommand(config, groupCommand(site))
+	operator.AddCommand(config, groupCommand(site), groupControlCommand(site))
 	return operator
 }
 

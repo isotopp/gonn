@@ -131,3 +131,16 @@ install -d -o gonn -g gonn -m 0700 /var/lib/gonn
 Gonn queues each retained article once per matching outbound peer at acceptance. Later subscription edits apply to new arrivals. Name each peer after its Netnews Path identity so the daemon can avoid sending an article back to a site that already handled it.
 
 Queues live in separate `outbound.sqlite` files in peer directories. They select newest eligible arrivals first and keep seven days of work by default. To change one peer's window, set `outbound.queue-window` in its `identity.yaml` to a Go duration such as `48h`, then reload. Failed queue writes are logged per peer, and the daemon continues to queue for other peers.
+
+### Review group control messages
+
+A `newgroup` or `rmgroup` article received through a carried group follows
+the ordinary transit rules. Proposals that would change your site appear
+in the review list. To apply a proposal to your local catalogue or dismiss
+it, use the exact Message-ID shown in the list.
+
+```sh
+gonn --site "$site" operator controlmsg list
+gonn --site "$site" operator controlmsg approve '<newgroup@example.net>'
+gonn --site "$site" operator controlmsg ignore '<rmgroup@example.net>'
+```

@@ -51,6 +51,8 @@ type controlServer struct {
 	queues      *outboundQueues
 	certificate atomic.Pointer[tls.Certificate]
 	mu          sync.Mutex
+
+	groupControls []groupControlMessage
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -67,7 +69,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
-	catalogue, err := readGroupCatalogue(site)
+	catalogue, groupControls, err := readGroupCatalogue(site)
 	if err != nil {
 		return err
 	}
@@ -111,6 +113,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	defer os.Remove(addressFile)
 
 	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, storage: storage}
+	server.groupControls = groupControls
 	server.admission, err = openArticleAdmission(ctx, server)
 	if err != nil {
 		return err
@@ -249,7 +252,7 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		catalogue, err := readGroupCatalogue(s.site)
+		catalogue, groupControls, err := readGroupCatalogue(s.site)
 		if err != nil {
 			return "", err
 		}
@@ -265,6 +268,7 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 			return "", err
 		}
 		s.groups = catalogue
+		s.groupControls = groupControls
 		s.peers = registry
 		s.storage.active = storage
 		return "reloaded site configuration\n", nil
@@ -288,6 +292,12 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		return s.setGroup(req.Args, false)
 	case "group.remove":
 		return s.removeGroup(req.Args)
+	case "controlmsg.list":
+		return s.listGroupControlMessages(), nil
+	case "controlmsg.approve":
+		return s.reviewGroupControlMessage(req.Args, true)
+	case "controlmsg.ignore":
+		return s.reviewGroupControlMessage(req.Args, false)
 	case "peer.list":
 		return s.listPeers(), nil
 	case "peer.status":
