@@ -219,7 +219,7 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		registry, err := readPeerRegistry(sitePath(s.site, cfg.Paths.Peers))
+		registry, err := reloadPeerRegistry(sitePath(s.site, cfg.Paths.Peers))
 		if err != nil {
 			return "", err
 		}
@@ -251,6 +251,12 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		return s.removePeerDirection(req.Args, true)
 	case "peer.outbound.remove":
 		return s.removePeerDirection(req.Args, false)
+	case "peer.subscription.show":
+		return s.showSubscription(req.Args)
+	case "peer.subscription.limit":
+		return s.updateSubscription(req.Args, true)
+	case "peer.subscription.request":
+		return s.updateSubscription(req.Args, false)
 	default:
 		return "", fmt.Errorf("unknown control action %q", req.Action)
 	}

@@ -45,3 +45,15 @@ Configure each peer's inbound and outbound feed agreements independently. Use lo
 The `set` commands prompt for a password without echoing it. For scripts, pass `--password-file PATH` or `--password-file -` to read from standard input. Run the same command again to rotate credentials. Use `peer inbound remove <peer>` or `peer outbound remove <peer>` to remove one agreement without changing the other.
 
 Peer identities are stored in separate directories under the configured peers path. The identity file holds an Argon2id verifier for inbound authentication and the password the daemon needs to log in to an outbound server. Keep the peer directory and its credentials accessible to the daemon user only.
+
+Set each peer's requested subscription and its operator-imposed limits through the running daemon.
+
+```sh
+./gonn peer subscription limit --site ./news downstream 'comp.*,!comp.test'
+./gonn peer subscription request --site ./news downstream 'comp.*,kiel.*'
+./gonn peer subscription show --site ./news downstream
+```
+
+An outbound subscription selects a crosspost when at least one of its groups matches both policies. The request keeps patterns outside the current limit, so widening that limit can make more groups effective for future articles.
+
+Each peer directory contains `identity.yaml`, `allowed.yaml`, `requested.yaml`, and `effective.yaml`. The first two subscription files each use a `groups` field. The daemon publishes both expressions together in `effective.yaml` and uses that complete file on startup. Run `gonn reload` to apply hand edits to the source subscription files.
