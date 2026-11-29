@@ -12,7 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 4
+const schemaVersion = 5
 
 const initialSchema = `
 CREATE TABLE IF NOT EXISTS history (
@@ -68,6 +68,19 @@ CREATE TABLE pending_withdrawals (
 ) WITHOUT ROWID;
 CREATE INDEX pending_withdrawals_by_target ON pending_withdrawals(target_id);
 CREATE INDEX pending_withdrawals_by_deadline ON pending_withdrawals(deadline, deadline_ns);
+`
+
+const supersedesMigration = `
+ALTER TABLE pending_withdrawals ADD COLUMN replacement BLOB;
+ALTER TABLE pending_withdrawals ADD COLUMN source_peer TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_withdrawals ADD COLUMN arrived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pending_withdrawals ADD COLUMN arrived_ns INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pending_withdrawals ADD COLUMN filed_groups TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_withdrawals ADD COLUMN destination TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_withdrawals ADD COLUMN ready INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0, 1));
+DROP INDEX pending_withdrawals_by_deadline;
+CREATE INDEX pending_withdrawals_by_deadline ON pending_withdrawals(deadline, deadline_ns) WHERE ready = 0;
+CREATE INDEX pending_withdrawals_ready ON pending_withdrawals(request_id) WHERE ready = 1;
 `
 
 // Store records history separately from mutable article metadata.
@@ -143,6 +156,11 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 		fallthrough
 	case 3:
 		if _, err := tx.ExecContext(ctx, withdrawalMigration); err != nil {
+			return err
+		}
+		fallthrough
+	case 4:
+		if _, err := tx.ExecContext(ctx, supersedesMigration); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

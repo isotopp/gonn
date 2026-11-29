@@ -33,6 +33,7 @@ type articleAdmission struct {
 
 	now               func() time.Time
 	withdrawalChanged chan struct{}
+	promotionMu       sync.Mutex
 }
 
 func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
@@ -72,7 +73,7 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 			a.mu.Unlock()
 		}
 	}
-	known, err := a.history.Known(ctx, id)
+	known, err := a.history.KnownForOffer(ctx, id, a.now())
 	if err != nil || known {
 		if release != nil {
 			release()
@@ -132,30 +133,53 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 		return transferDeferred, errors.New("article storage has no matching rule")
 	}
 
-	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: arrived, PostedAt: parsed.PostedAt}}
+	incoming := admittedArticle{source: source, parsed: parsed, raw: raw, arrived: arrived, filed: filed, destination: destination}
+	if len(parsed.Headers.Values("Supersedes")) != 0 {
+		return a.acceptSupersede(ctx, active, incoming)
+	}
+	result, readied, err := a.publishArticle(ctx, active, incoming, arrived, false)
+	if err == nil && readied {
+		a.releaseReplacements(ctx)
+	}
+	return result, err
+}
+
+type admittedArticle struct {
+	source      string
+	parsed      article.Parsed
+	raw         []byte
+	arrived     time.Time
+	filed       []string
+	destination string
+}
+
+func (a *articleAdmission) publishArticle(ctx context.Context, active intakeState, incoming admittedArticle, resolveAt time.Time, promoting bool) (transferDisposition, bool, error) {
+	parsed := incoming.parsed
+	id := parsed.MessageID
+	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: incoming.arrived, PostedAt: parsed.PostedAt}}
 	var release func()
-	if destination != "trash" {
-		buffer := active.storage.buffers[destination]
+	if incoming.destination != "trash" {
+		buffer := active.storage.buffers[incoming.destination]
 		if buffer == nil {
-			return transferDeferred, errors.New("article storage destination is unavailable")
+			return transferDeferred, false, errors.New("article storage destination is unavailable")
 		}
 		var writable bool
 		release, writable = buffer.beginWrite()
 		if !writable {
-			return transferDeferred, errors.New("article storage destination was retired")
+			return transferDeferred, false, errors.New("article storage destination was retired")
 		}
 		defer release()
-		token, err := buffer.Store(raw)
+		token, err := buffer.Store(incoming.raw)
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
-			return transferRejected, err
+			return transferRejected, false, err
 		}
 		if err != nil {
-			return transferDeferred, err
+			return transferDeferred, false, err
 		}
 		headers := parsed.Headers
 		locks, locked := cancelLocks(headers)
 		entry.Body = &metadata.BodyMetadata{
-			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: filed,
+			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.filed,
 			CancelLock: &locks, CancelLockPresent: locked,
 			Headers: metadata.Headers{
 				From:       headers.Get("From"),
@@ -166,14 +190,19 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 		}
 	}
 
-	var withdrewCurrent, addedPending bool
+	var withdrewCurrent, addedPending, readied bool
 	result, err := filingResult(a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
 		var err error
-		withdrewCurrent, err = applyPendingCancels(filing, parsed, arrived)
-		if err != nil || withdrewCurrent {
+		if promoting {
+			if err := filing.ConsumeReplacement(id); err != nil {
+				return err
+			}
+		}
+		withdrewCurrent, readied, err = applyPendingWithdrawals(filing, parsed, resolveAt)
+		if err != nil || withdrewCurrent || promoting {
 			return err
 		}
-		addedPending, withdrewCurrent, err = applyCancel(filing, active, parsed, arrived)
+		addedPending, withdrewCurrent, err = applyCancel(filing, active, parsed, incoming.arrived)
 		return err
 	}))
 	if release != nil {
@@ -181,22 +210,19 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 	}
 	if result == transferAccepted {
 		if addedPending {
-			select {
-			case a.withdrawalChanged <- struct{}{}:
-			default:
-			}
+			a.notifyWithdrawalWork()
 		}
 		if !withdrewCurrent {
 			if entry.Body != nil {
 				// Recheck in case another accepted article has just withdrawn this one.
 				if _, err := a.history.Token(ctx, id); err == nil {
-					a.server.enqueueRetained(ctx, source, parsed, arrived)
+					a.server.enqueueRetained(ctx, incoming.source, parsed, incoming.arrived)
 				}
 			}
 			a.server.rememberGroupControl(parsed)
 		}
 	}
-	return result, err
+	return result, readied, err
 }
 
 func filingResult(err error) (transferDisposition, error) {

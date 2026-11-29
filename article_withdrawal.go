@@ -120,22 +120,31 @@ func (target withdrawalTarget) authorizes(request metadata.PendingWithdrawal) bo
 		withdrawal.Authorized(request.Groups, request.CancelKey, target.groups, target.locks, target.locked)
 }
 
-func applyPendingCancels(filing *metadata.Filing, incoming article.Parsed, arrived time.Time) (bool, error) {
+func applyPendingWithdrawals(filing *metadata.Filing, incoming article.Parsed, arrived time.Time) (withdrew, readied bool, err error) {
 	pending, err := filing.PendingForTarget(incoming.MessageID, arrived)
 	if err != nil || len(pending) == 0 {
-		return false, err
-	}
-	if err := filing.ClearPendingForTarget(incoming.MessageID); err != nil {
-		return false, err
+		return false, false, err
 	}
 	locks, locked := cancelLocks(incoming.Headers)
 	target := withdrawalTarget{state: withdrawalPresent, groups: incoming.Newsgroups, locks: locks, locked: locked}
 	for _, request := range pending {
-		if target.authorizes(request) {
-			return true, filing.Withdraw(incoming.MessageID)
+		if !target.authorizes(request) {
+			continue
+		}
+		withdrew = true
+		if request.IsReplacement {
+			if err := filing.ReadyReplacement(request.RequestID); err != nil {
+				return false, false, err
+			}
+			readied = true
 		}
 	}
-	return false, nil
+	if withdrew {
+		if err := filing.Withdraw(incoming.MessageID); err != nil {
+			return false, false, err
+		}
+	}
+	return withdrew, readied, filing.ClearPendingForTarget(incoming.MessageID)
 }
 
 func applyCancel(filing *metadata.Filing, active intakeState, incoming article.Parsed, arrived time.Time) (stored, withdrewCurrent bool, err error) {
@@ -176,12 +185,17 @@ func (a *articleAdmission) watchWithdrawals(ctx context.Context) func() {
 		for ctx.Err() == nil {
 			now := a.now()
 			deadline, err := a.nextWithdrawalDeadline(ctx, now)
+			promoteErr := a.promoteReadyReplacements(ctx)
+			err = errors.Join(err, promoteErr)
 			if err != nil {
 				if ctx.Err() != nil {
 					return
 				}
-				slog.Warn("expire pending withdrawals", "error", err)
-				deadline = now.Add(time.Second)
+				slog.Warn("process pending withdrawals", "error", err)
+				retry := now.Add(time.Second)
+				if deadline.IsZero() || retry.Before(deadline) {
+					deadline = retry
+				}
 			}
 
 			var timer *time.Timer

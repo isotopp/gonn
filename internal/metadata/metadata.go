@@ -101,26 +101,36 @@ func (s *Store) File(ctx context.Context, article Article, expiresHeader string)
 // withdrawals in the same transaction. The callback must finish before the
 // caller publishes delivery work.
 func (s *Store) Record(ctx context.Context, article Article, expiresHeader string, apply func(*Filing) error) error {
+	return s.WithFiling(ctx, func(filing *Filing) error {
+		if err := filing.Record(article, expiresHeader); err != nil {
+			return err
+		}
+		if apply != nil {
+			return apply(filing)
+		}
+		return nil
+	})
+}
+
+// WithFiling commits article and withdrawal state changes together.
+func (s *Store) WithFiling(ctx context.Context, work func(*Filing) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	id, err := insertHistory(ctx, tx, article.History)
-	if err != nil {
+	if err := work(&Filing{ctx: ctx, tx: tx}); err != nil {
 		return err
 	}
-	if article.Body != nil {
-		if err := writeArticleBody(ctx, tx, id, article.Body, expiresHeader); err != nil {
-			return err
-		}
-	}
-	if apply != nil {
-		if err := apply(&Filing{ctx: ctx, tx: tx}); err != nil {
-			return err
-		}
-	}
 	return tx.Commit()
+}
+
+func (f *Filing) Record(article Article, expiresHeader string) error {
+	id, err := insertHistory(f.ctx, f.tx, article.History)
+	if err != nil || article.Body == nil {
+		return err
+	}
+	return writeArticleBody(f.ctx, f.tx, id, article.Body, expiresHeader)
 }
 
 func writeArticleBody(ctx context.Context, tx *sql.Tx, id int64, body *BodyMetadata, expiresHeader string) error {

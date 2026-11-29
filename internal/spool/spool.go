@@ -179,11 +179,16 @@ func writeCursor(file *os.File, slot, end int64) error {
 	return err
 }
 
+// Fits reports whether one article of length bytes can fit in this cycbuff.
+func (b *Buffer) Fits(length int) bool {
+	return length > 0 && int64(length) <= b.capacity-recordHeaderSize
+}
+
 // Store appends an article as a single checksummed record. Sync makes the most
 // recent body durable. A torn record after interruption reads as unavailable.
 func (b *Buffer) Store(article []byte) (Token, error) {
 	length := int64(len(article))
-	if length == 0 || length > b.capacity-recordHeaderSize {
+	if !b.Fits(len(article)) {
 		return Token{}, fmt.Errorf("%w: length %d", ErrRecordDoesNotFit, length)
 	}
 	size := length + recordHeaderSize
