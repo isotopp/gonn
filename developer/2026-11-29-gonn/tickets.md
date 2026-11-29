@@ -403,6 +403,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-24 · Bundle the subscription app in the executable
 
+**Status** Merged as `9453ab2`. The integrated Go suite and Vitest passed, the Vite rebuild matched the embedded assets, and Chrome verified browser saves and stale-edit recovery from the isolated executable with direct HTTPS readback.
+
 **Stories** US-01, US-16, US-18. **Prerequisites** T-23.
 
 **Acceptance criteria.** Build a TypeScript app with Vite and embed the production assets in the gonn executable. Provide peer login, subscription viewing and editing, and a way to reload after a stale-save conflict. Use the same REST resource as direct clients.
