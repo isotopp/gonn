@@ -161,6 +161,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-03 · Manage the carried-group catalogue
 
+**Status** Merged as `f973d70`. The integrated tests passed for CLI persistence, policy specificity, and ordered storage rules.
+
 **Stories** US-04, US-09, US-11, US-13, US-17, US-19. **Prerequisites** T-02.
 
 **Acceptance criteria.** Manage group names and moderation state through `gonn operator group`. Provide group matching for subscription and access policy. Start with an empty selection, apply matching patterns by dot-component specificity, allow a more-specific include to restore an excluded group, and give denials equal-specificity precedence. Keep first-match ordering for the separate storage-rule list.
