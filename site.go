@@ -17,10 +17,16 @@ import (
 	"strconv"
 	"time"
 
+	"gonn/internal/spool"
+
 	"go.yaml.in/yaml/v3"
 )
 
-const siteFile = "site.yaml"
+const (
+	siteFile            = "site.yaml"
+	defaultCycbuffName  = "default.cycbuff"
+	defaultCycbuffBytes = 1 << 30
+)
 
 type siteConfig struct {
 	Transit    nntpSettings `yaml:"transit"`
@@ -121,6 +127,9 @@ func initSite(site, cert, key string) (err error) {
 		}
 	}
 	if err := makeDir(cfg.Paths.Storage); err != nil {
+		return err
+	}
+	if err := spool.Create(filepath.Join(sitePath(site, cfg.Paths.Storage), defaultCycbuffName), defaultCycbuffBytes); err != nil {
 		return err
 	}
 	if err := makeDir(cfg.Paths.Peers); err != nil {

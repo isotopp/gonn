@@ -31,6 +31,19 @@ func TestBootstrapExecutable(t *testing.T) {
 		return string(output)
 	}
 	run("init", "--site", site)
+	t.Run("allocates the default cycbuff", func(t *testing.T) {
+		const size = 1 << 30
+		info, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Size() != size {
+			t.Fatalf("cycbuff size = %d, want %d", info.Size(), size)
+		}
+		if allocated := info.Sys().(*syscall.Stat_t).Blocks * 512; allocated < size {
+			t.Fatalf("cycbuff allocated %d bytes, want at least %d", allocated, size)
+		}
+	})
 	cert := filepath.Join(site, "tls", "cert.pem")
 	key := filepath.Join(site, "tls", "key.pem")
 	if _, err := tls.LoadX509KeyPair(cert, key); err != nil {
