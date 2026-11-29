@@ -1,0 +1,257 @@
+package main
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+)
+
+const siteFile = "site.yaml"
+
+type siteConfig struct {
+	Transit    nntpSettings `yaml:"transit"`
+	Reader     nntpSettings `yaml:"reader"`
+	Management listener     `yaml:"management"`
+	TLS        tlsSettings  `yaml:"tls"`
+	Paths      dataPaths    `yaml:"paths"`
+}
+
+type nntpSettings struct {
+	Enabled  bool   `yaml:"enabled"`
+	Implicit string `yaml:"implicit-tls"`
+	StartTLS string `yaml:"starttls"`
+}
+
+type listener struct {
+	Enabled bool   `yaml:"enabled"`
+	Address string `yaml:"address"`
+}
+
+type tlsSettings struct {
+	Certificate string `yaml:"certificate"`
+	Key         string `yaml:"key"`
+}
+
+type dataPaths struct {
+	Storage string `yaml:"storage"`
+	Peers   string `yaml:"peers"`
+	Control string `yaml:"control-socket"`
+}
+
+func defaultSite() siteConfig {
+	return siteConfig{
+		Transit:    nntpSettings{Enabled: true, Implicit: "127.0.0.1:563", StartTLS: "127.0.0.1:119"},
+		Reader:     nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
+		Management: listener{Address: "127.0.0.1:8443"},
+		TLS:        tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:      dataPaths{Storage: "storage", Peers: "peers", Control: "control.sock"},
+	}
+}
+
+func initSite(site, cert, key string) (err error) {
+	if (cert == "") != (key == "") {
+		return errors.New("--tls-cert and --tls-key must be provided together")
+	}
+	cfg := defaultSite()
+	if cert != "" {
+		if cfg.TLS.Certificate, err = filepath.Abs(cert); err != nil {
+			return err
+		}
+		if cfg.TLS.Key, err = filepath.Abs(key); err != nil {
+			return err
+		}
+		if _, err = cfg.loadCertificate(site); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(site, 0700); err != nil {
+		return err
+	}
+
+	lock := sitePath(site, ".init.lock")
+	if err := os.Mkdir(lock, 0700); err != nil {
+		return fmt.Errorf("reserve site for initialization: %w", err)
+	}
+	defer os.Remove(lock)
+
+	filename := sitePath(site, siteFile)
+	if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("site already initialized at %s", filename)
+	}
+
+	var created []string
+	defer func() {
+		if err != nil {
+			for i := len(created) - 1; i >= 0; i-- {
+				_ = os.RemoveAll(created[i])
+			}
+		}
+	}()
+	makeDir := func(name string) error {
+		dir := sitePath(site, name)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
+		created = append(created, dir)
+		return nil
+	}
+	if cert == "" {
+		if err := makeDir(filepath.Dir(cfg.TLS.Certificate)); err != nil {
+			return err
+		}
+		if err := generateCertificate(site, cfg.TLS); err != nil {
+			return err
+		}
+	}
+	if err := makeDir(cfg.Paths.Storage); err != nil {
+		return err
+	}
+	if err := makeDir(cfg.Paths.Peers); err != nil {
+		return err
+	}
+
+	// Publish the configuration last so serve sees only a complete site.
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	draft := filepath.Join(lock, siteFile)
+	if err := os.WriteFile(draft, data, 0600); err != nil {
+		return err
+	}
+	defer os.Remove(draft)
+	return os.Rename(draft, filename)
+}
+
+func readSite(site string) (siteConfig, error) {
+	var cfg siteConfig
+	filename := sitePath(site, siteFile)
+	f, err := os.Open(filename)
+	if err != nil {
+		return cfg, err
+	}
+	defer f.Close()
+	dec := yaml.NewDecoder(f)
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil {
+		return cfg, fmt.Errorf("%s: %w", filename, err)
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("expected one YAML document")
+		}
+		return cfg, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := cfg.validate(); err != nil {
+		return cfg, fmt.Errorf("%s: %w", filename, err)
+	}
+	return cfg, nil
+}
+
+func (cfg siteConfig) validate() error {
+	fields := []struct{ name, value string }{
+		{"tls.certificate", cfg.TLS.Certificate},
+		{"tls.key", cfg.TLS.Key},
+		{"paths.storage", cfg.Paths.Storage},
+		{"paths.peers", cfg.Paths.Peers},
+		{"paths.control-socket", cfg.Paths.Control},
+	}
+	for _, field := range fields {
+		if field.value == "" {
+			return fmt.Errorf("%s is required", field.name)
+		}
+	}
+	for _, service := range []struct {
+		name string
+		nntpSettings
+	}{{"transit", cfg.Transit}, {"reader", cfg.Reader}} {
+		if service.Enabled && service.Implicit == "" && service.StartTLS == "" {
+			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
+		}
+	}
+	if cfg.Management.Enabled && cfg.Management.Address == "" {
+		return errors.New("management.address is required when management is enabled")
+	}
+	addresses := []struct{ name, value string }{
+		{"transit.implicit-tls", cfg.Transit.Implicit},
+		{"transit.starttls", cfg.Transit.StartTLS},
+		{"reader.implicit-tls", cfg.Reader.Implicit},
+		{"reader.starttls", cfg.Reader.StartTLS},
+		{"management.address", cfg.Management.Address},
+	}
+	for _, address := range addresses {
+		if address.value == "" {
+			continue
+		}
+		_, port, err := net.SplitHostPort(address.value)
+		if err != nil {
+			return fmt.Errorf("%s: %w", address.name, err)
+		}
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return fmt.Errorf("%s must use a numeric TCP port: %w", address.name, err)
+		}
+	}
+	return nil
+}
+
+func sitePath(site, name string) string {
+	if filepath.IsAbs(name) {
+		return name
+	}
+	return filepath.Join(site, name)
+}
+
+func (cfg siteConfig) loadCertificate(site string) (tls.Certificate, error) {
+	cert, err := tls.LoadX509KeyPair(sitePath(site, cfg.TLS.Certificate), sitePath(site, cfg.TLS.Key))
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("load site TLS certificate: %w", err)
+	}
+	return cert, nil
+}
+
+func generateCertificate(site string, files tlsSettings) error {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	cert := &x509.Certificate{
+		Subject:     pkix.Name{CommonName: "localhost"},
+		NotBefore:   now.Add(-time.Minute),
+		NotAfter:    now.AddDate(1, 0, 0),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:    []string{"localhost"},
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		return err
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(sitePath(site, files.Key), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
+		return err
+	}
+	return os.WriteFile(sitePath(site, files.Certificate), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0644)
+}
