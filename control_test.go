@@ -1,0 +1,181 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func shortControlTestDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "gonn-control-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func buildControlTestBinary(t *testing.T) string {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "gonn")
+	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build gonn: %v\n%s", err, output)
+	}
+	return binary
+}
+
+func controlTestCommand(t *testing.T, binary, site string, wantSuccess bool, args ...string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...).CombinedOutput()
+	if ctx.Err() != nil || (err == nil) != wantSuccess {
+		t.Fatalf("gonn %v: %v\n%s", args, err, output)
+	}
+	return string(output)
+}
+
+func TestLocalControlStats(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	if err := os.Chmod(site, 0755); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, site, true, "init")
+	if err := os.WriteFile(filepath.Join(site, ".site.yaml.tmp-orphan"), []byte("invalid orphan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+	info, err := os.Lstat(filepath.Join(site, "run", "control.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != 0600 {
+		t.Fatalf("control socket mode = %v", info.Mode())
+	}
+	info, err = os.Stat(filepath.Join(site, "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("control socket directory is accessible to other users, mode = %v", info.Mode())
+	}
+	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, "running") {
+		t.Fatalf("expected running status, got %q", status)
+	}
+}
+
+func TestLocalControlReload(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	controlTestCommand(t, binary, site, true, "init")
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+	config := filepath.Join(site, "site.yaml")
+	original, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const updatedAddress = "127.0.0.1:23465"
+	updated := strings.Replace(string(original), "127.0.0.1:563", updatedAddress, 1)
+	if err := os.WriteFile(config, []byte(updated), 0600); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, site, true, "reload")
+	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, updatedAddress) {
+		t.Fatalf("active config didn't reflect the valid reload: %q", status)
+	}
+
+	invalid := strings.Replace(updated, updatedAddress, "invalid-listen-address", 1)
+	if err := os.WriteFile(config, []byte(invalid), 0600); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, site, false, "reload")
+	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, updatedAddress) {
+		t.Fatalf("failed reload replaced the active config: %q", status)
+	}
+}
+
+func TestLocalControlOperatorConfig(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	controlTestCommand(t, binary, site, true, "init")
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+
+	const updatedAddress = "127.0.0.1:22465"
+	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", updatedAddress)
+	active := controlTestCommand(t, binary, site, true, "operator", "config", "show")
+	if !strings.Contains(active, updatedAddress) {
+		t.Fatalf("active config didn't reflect the operator update: %q", active)
+	}
+	config := filepath.Join(site, "site.yaml")
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != active {
+		t.Fatalf("operator update did not persist the active settings: %s", data)
+	}
+
+	controlTestCommand(t, binary, site, false, "operator", "config", "set", "transit.implicit-tls", "invalid")
+	after, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != active {
+		t.Fatalf("invalid operator update changed persisted settings: %s", after)
+	}
+}
+
+func startControlTestDaemon(t *testing.T, binary, site string) func() {
+	t.Helper()
+	cmd := exec.Command(binary, "--site", site, "serve")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- cmd.Wait() }()
+	ready := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(stdout).ReadString('\n')
+		ready <- line
+	}()
+	stop := func() {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case err := <-stopped:
+			if err != nil {
+				t.Errorf("stop gonn: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			_ = cmd.Process.Kill()
+			<-stopped
+			t.Error("daemon did not stop")
+		}
+	}
+	select {
+	case line := <-ready:
+		if line != "gonn ready\n" {
+			stop()
+			t.Fatalf("expected readiness, got %q", line)
+		}
+	case <-time.After(5 * time.Second):
+		stop()
+		t.Fatal("daemon did not become ready")
+	}
+	return stop
+}
