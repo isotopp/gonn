@@ -1,0 +1,168 @@
+package peers
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gonn/internal/password"
+)
+
+type Peer struct {
+	Name     string    `yaml:"-"`
+	Inbound  *Inbound  `yaml:"inbound,omitempty"`
+	Outbound *Outbound `yaml:"outbound,omitempty"`
+}
+
+type Inbound struct {
+	Username string `yaml:"username"`
+	Verifier string `yaml:"verifier"`
+}
+
+type Outbound struct {
+	Address  string `yaml:"address"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
+}
+
+// FeedIdentity grants rights for one configured peer after inbound
+// authentication. It carries no credentials.
+type FeedIdentity struct {
+	Peer     string
+	Username string
+}
+
+// Registry is an immutable snapshot of the site's active peer configuration.
+type Registry struct {
+	peers   map[string]Peer
+	inbound map[string]string
+}
+
+func NewRegistry(entries []Peer) (Registry, error) {
+	registry := Registry{
+		peers:   make(map[string]Peer, len(entries)),
+		inbound: make(map[string]string),
+	}
+	for _, peer := range entries {
+		if err := validate(peer); err != nil {
+			return Registry{}, fmt.Errorf("peer %q: %w", peer.Name, err)
+		}
+		if _, exists := registry.peers[peer.Name]; exists {
+			return Registry{}, fmt.Errorf("peer %q is configured more than once", peer.Name)
+		}
+		if peer.Inbound != nil {
+			name := peer.Inbound.Username
+			if other, exists := registry.inbound[name]; exists {
+				return Registry{}, fmt.Errorf("inbound username %q is already used by peer %q", name, other)
+			}
+			registry.inbound[name] = peer.Name
+		}
+		registry.peers[peer.Name] = peer.clone()
+	}
+	return registry, nil
+}
+
+func (r Registry) Lookup(name string) (Peer, bool) {
+	peer, found := r.peers[name]
+	return peer.clone(), found
+}
+
+func (r Registry) Entries() []Peer {
+	entries := make([]Peer, 0, len(r.peers))
+	for _, name := range slices.Sorted(maps.Keys(r.peers)) {
+		entries = append(entries, r.peers[name].clone())
+	}
+	return entries
+}
+
+func (r Registry) WithPeer(peer Peer) (Registry, error) {
+	next := make([]Peer, 0, len(r.peers)+1)
+	for name, entry := range r.peers {
+		if name != peer.Name {
+			next = append(next, entry)
+		}
+	}
+	return NewRegistry(append(next, peer))
+}
+
+func (r Registry) AuthenticateInbound(username, secret string) (FeedIdentity, bool) {
+	name, exists := r.inbound[username]
+	if !exists || !password.Verify(r.peers[name].Inbound.Verifier, secret) {
+		return FeedIdentity{}, false
+	}
+	return FeedIdentity{Peer: name, Username: username}, true
+}
+
+func (p Peer) clone() Peer {
+	if p.Inbound != nil {
+		copy := *p.Inbound
+		p.Inbound = &copy
+	}
+	if p.Outbound != nil {
+		copy := *p.Outbound
+		p.Outbound = &copy
+	}
+	return p
+}
+
+func validate(p Peer) error {
+	if !ValidName(p.Name) {
+		return errors.New("peer name must start with a lowercase letter or digit and use only lowercase letters, digits, dots, dashes, or underscores")
+	}
+	if in := p.Inbound; in != nil {
+		if !validUsername(in.Username) {
+			return errors.New("invalid inbound username")
+		}
+		if err := password.ValidateVerifier(in.Verifier); err != nil {
+			return err
+		}
+	}
+	if out := p.Outbound; out != nil {
+		if !validUsername(out.Username) {
+			return errors.New("invalid outbound username")
+		}
+		host, port, err := net.SplitHostPort(out.Address)
+		if err != nil || host == "" || strings.ContainsAny(host, " \t\x00\r\n") {
+			return errors.New("outbound address must have a host and a numeric port")
+		}
+		if value, err := strconv.ParseUint(port, 10, 16); err != nil || value == 0 {
+			return errors.New("outbound port must be in the range 1–65535")
+		}
+		if err := password.ValidateSecret(out.Password); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ValidName(name string) bool {
+	if len(name) == 0 || len(name) > 128 || !alphanumeric(rune(name[0])) {
+		return false
+	}
+	for _, ch := range name {
+		if !alphanumeric(ch) && ch != '.' && ch != '-' && ch != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func alphanumeric(ch rune) bool {
+	return ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9'
+}
+
+func validUsername(name string) bool {
+	if len(name) == 0 || len(name) > 255 {
+		return false
+	}
+	for _, ch := range name {
+		if ch < '!' || ch > '~' || ch == ':' {
+			return false
+		}
+	}
+	return true
+}
