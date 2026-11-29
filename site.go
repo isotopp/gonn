@@ -233,6 +233,23 @@ func (cfg siteConfig) loadCertificate(site string) (tls.Certificate, error) {
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("load site TLS certificate: %w", err)
 	}
+	leaf := cert.Leaf
+	if leaf == nil {
+		leaf, err = x509.ParseCertificate(cert.Certificate[0])
+		if err != nil {
+			return tls.Certificate{}, fmt.Errorf("parse site TLS certificate: %w", err)
+		}
+	}
+	now := time.Now()
+	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+		return tls.Certificate{}, errors.New("site TLS certificate is outside its validity period")
+	}
+	for _, der := range cert.Certificate[1:] {
+		if _, err := x509.ParseCertificate(der); err != nil {
+			return tls.Certificate{}, fmt.Errorf("parse site TLS certificate chain: %w", err)
+		}
+	}
+	cert.Leaf = leaf
 	return cert, nil
 }
 
