@@ -38,17 +38,16 @@ Group policies accept comma-separated exact names such as `comp.test`, hierarchy
 
 Transit accepts authenticated `IHAVE` offers for articles with at least one carried newsgroup. The default article size limit is 131,072 bytes and the default posting-age window is 90 days. Set `articles.max-bytes` or `articles.history-window` with `gonn operator config set`. The history window uses Go duration strings such as `2160h`.
 
-Use `storage.yaml` in the site directory to set ordered storage rules, then run `gonn reload`. The final rule must match all groups. A rule may choose the default cycbuff or remember only the Message-ID in history by selecting `trash`.
+Stage buffers and storage rules through the running daemon. The first matching rule selects the destination for the whole crosspost, and the final rule must match all groups.
 
-```yaml
-rules:
-  - name: discard-test
-    groups: local.test
-    to: trash
-  - name: default
-    groups: '*'
-    to: default
+```sh
+./gonn storage buffer add --site ./news archive --size 1GiB
+./gonn storage rule set --site ./news save-local --groups 'local.*' --to archive
+./gonn storage rule list --site ./news
+./gonn storage sync --site ./news
 ```
+
+Storage sync preallocates new buffers before publishing their rules. Staged changes survive a restart and take effect after sync. The active configuration is `storage.yaml`. If you edit its rules by hand, run `gonn reload` to apply them to the existing buffers. Use a rule destination of `trash` to remember an article in history while discarding its body.
 
 Configure each peer's inbound and outbound feed agreements independently. Use lowercase names for peers.
 

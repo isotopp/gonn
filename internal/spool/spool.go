@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"math"
 	"os"
 	"sync"
@@ -33,6 +34,9 @@ var ErrUnavailable = errors.New("cycbuff article unavailable")
 
 // ErrRecordDoesNotFit identifies an article that cannot fit in one cycbuff.
 var ErrRecordDoesNotFit = errors.New("article does not fit in cycbuff")
+
+// ErrInvalidFile identifies an incomplete or invalid cycbuff file.
+var ErrInvalidFile = errors.New("invalid cycbuff file")
 
 // Token locates one article in one incarnation of a cycbuff. Position is a
 // monotonically increasing byte offset. It encodes both the wrap and the file
@@ -110,10 +114,13 @@ func Open(path string) (*Buffer, error) {
 
 	var header [fileHeaderSize]byte
 	if _, err := file.ReadAt(header[:], 0); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%w: truncated header", ErrInvalidFile)
+		}
 		return nil, err
 	}
 	if string(header[:8]) != fileMagic || binary.LittleEndian.Uint32(header[32:]) != crc32.ChecksumIEEE(header[:32]) {
-		return nil, fmt.Errorf("invalid cycbuff header: %s", path)
+		return nil, fmt.Errorf("%w: invalid header", ErrInvalidFile)
 	}
 	stat, err := file.Stat()
 	if err != nil {
@@ -121,12 +128,12 @@ func Open(path string) (*Buffer, error) {
 	}
 	size := stat.Size()
 	if size <= dataStart+recordHeaderSize || binary.LittleEndian.Uint64(header[24:32]) != uint64(size) {
-		return nil, fmt.Errorf("invalid cycbuff size: %s", path)
+		return nil, fmt.Errorf("%w: size does not match header", ErrInvalidFile)
 	}
 	first, firstOK := readCursor(file, 0)
 	second, secondOK := readCursor(file, 1)
 	if !firstOK && !secondOK {
-		return nil, fmt.Errorf("invalid cycbuff cursors: %s", path)
+		return nil, fmt.Errorf("%w: invalid cursors", ErrInvalidFile)
 	}
 	buffer := &Buffer{file: file, id: [16]byte(header[8:24]), capacity: size - dataStart}
 	if secondOK && (!firstOK || second > first) {
@@ -137,6 +144,11 @@ func Open(path string) (*Buffer, error) {
 	}
 	ok = true
 	return buffer, nil
+}
+
+// Size is the preallocated file size, including its headers.
+func (b *Buffer) Size() int64 {
+	return b.capacity + dataStart
 }
 
 func readCursor(file *os.File, slot int64) (int64, bool) {

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"sync"
 	"time"
@@ -29,27 +28,21 @@ const (
 type articleAdmission struct {
 	server  *controlServer
 	history *metadata.Store
-	buffer  *spool.Buffer
 	mu      sync.Mutex
 	pending map[string]struct{}
 }
 
 func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
 	dir := sitePath(server.site, server.cfg.Paths.Storage)
-	buffer, err := spool.Open(filepath.Join(dir, defaultCycbuffName))
-	if err != nil {
-		return nil, fmt.Errorf("open default cycbuff: %w", err)
-	}
 	history, err := metadata.Open(ctx, filepath.Join(dir, metadataFilename))
 	if err != nil {
-		_ = buffer.Close()
 		return nil, err
 	}
-	return &articleAdmission{server: server, history: history, buffer: buffer, pending: make(map[string]struct{})}, nil
+	return &articleAdmission{server: server, history: history, pending: make(map[string]struct{})}, nil
 }
 
 func (a *articleAdmission) close() error {
-	return errors.Join(a.history.Close(), a.buffer.Close())
+	return a.history.Close()
 }
 
 // offer checks history and prevents simultaneous transfers from filing the
@@ -89,13 +82,13 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 type intakeState struct {
 	settings articleSettings
 	groups   groups.Catalogue
-	rules    []groups.StorageRule
+	storage  activeStorage
 }
 
 func (a *articleAdmission) state() intakeState {
 	a.server.mu.Lock()
 	defer a.server.mu.Unlock()
-	return intakeState{settings: a.server.cfg.Articles, groups: a.server.groups, rules: a.server.storageRules}
+	return intakeState{settings: a.server.cfg.Articles, groups: a.server.groups, storage: a.server.storage.active}
 }
 
 func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (transferDisposition, error) {
@@ -124,7 +117,7 @@ func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (tra
 	if len(filed) == 0 {
 		return transferRejected, errors.New("article has no carried newsgroup")
 	}
-	destination, found := groups.SelectStorageDestination(active.rules, parsed.Newsgroups)
+	destination, found := groups.SelectStorageDestination(active.storage.rules, parsed.Newsgroups)
 	if !found {
 		return transferDeferred, errors.New("article storage has no matching rule")
 	}
@@ -133,7 +126,11 @@ func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (tra
 	if destination == "trash" {
 		return filingResult(a.history.Remember(ctx, entry))
 	}
-	token, err := a.buffer.Store(raw)
+	buffer := active.storage.buffers[destination]
+	if buffer == nil {
+		return transferDeferred, errors.New("article storage destination is unavailable")
+	}
+	token, err := buffer.Store(raw)
 	if errors.Is(err, spool.ErrRecordDoesNotFit) {
 		return transferRejected, err
 	}
