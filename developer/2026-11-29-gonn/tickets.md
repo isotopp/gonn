@@ -293,6 +293,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-14 · Inspect, retire, and drain cycbuffs
 
+**Status** Merged as `dc20ca0`. The integrated suite passed for legacy metadata migration, retired body reads, immediate drain, and guarded removal.
+
 **Stories** US-07, US-10, US-13. **Prerequisites** T-13.
 
 **Acceptance criteria.** Implement `gonn storage buffer list [<name>]`, `retire`, `drain`, and `remove`. Show capacity, write state, article counts, and per-article posting age deadlines as applicable. Redirect writes before retiring a buffer and preserve retrieval of its existing tokens. Mark drained bodies unavailable immediately and only delete a retired buffer once article references clear.
