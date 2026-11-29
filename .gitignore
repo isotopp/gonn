@@ -1,0 +1,11 @@
+# GoLand project files
+/.idea/
+*.iml
+
+# Go build and test output
+/gonn
+/gonn.exe
+*.test
+*.test.exe
+coverage.out
+coverage.html
