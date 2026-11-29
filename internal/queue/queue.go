@@ -1,0 +1,224 @@
+// Package queue persists pending delivery references independently for each peer.
+package queue
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"math"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const (
+	schemaVersion = 1
+	mutationBatch = 128
+)
+
+const initialSchema = `
+CREATE TABLE entries (
+	sequence    INTEGER PRIMARY KEY AUTOINCREMENT,
+	message_id  TEXT NOT NULL UNIQUE COLLATE BINARY,
+	queued_at   INTEGER NOT NULL
+);
+CREATE INDEX entries_by_age ON entries (queued_at, sequence);
+PRAGMA user_version = 1;
+`
+
+// Entry names one pending delivery. Sequence identifies its original enqueued
+// instance even after removal and a later append of the same Message-ID.
+type Entry struct {
+	Sequence  int64
+	MessageID string
+	QueuedAt  time.Time
+}
+
+// Store owns one peer's queue. A single connection permits frequent WAL
+// checkpoints without long-running read transactions retaining the old WAL.
+type Store struct {
+	db *sql.DB
+}
+
+// Open creates or recovers one queue. SQLite applies only committed WAL frames
+// and leaves the indexed backlog in the database rather than scanning it.
+func Open(ctx context.Context, path string) (*Store, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+
+	uri := url.URL{Scheme: "file", Path: path}
+	params := uri.Query()
+	params.Add("_pragma", "busy_timeout(1000)")
+	params.Add("_pragma", "synchronous(NORMAL)")
+	params.Add("_pragma", "wal_autocheckpoint(64)")
+	params.Add("_pragma", "journal_size_limit(524288)")
+	uri.RawQuery = params.Encode()
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if err := openSchema(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open outbound queue %q: %w", path, err)
+	}
+	return &Store{db: db}, nil
+}
+
+func openSchema(ctx context.Context, db *sql.DB) error {
+	var mode string
+	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode = WAL").Scan(&mode); err != nil {
+		return err
+	}
+	if mode != "wal" {
+		return fmt.Errorf("expected WAL journal mode, got %q", mode)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	switch version {
+	case 0:
+		if _, err = tx.ExecContext(ctx, initialSchema); err != nil {
+			return err
+		}
+	case schemaVersion:
+	default:
+		return fmt.Errorf("unsupported queue schema version %d", version)
+	}
+	return tx.Commit()
+}
+
+func (s *Store) Close() error {
+	return s.db.Close()
+}
+
+const insertEntry = `
+	INSERT INTO entries (message_id, queued_at) VALUES (?, ?)
+	ON CONFLICT (message_id) DO NOTHING`
+
+const deleteExpired = `
+	DELETE FROM entries WHERE sequence IN (
+	    SELECT sequence FROM entries WHERE queued_at <= ?
+	    ORDER BY queued_at, sequence LIMIT ?
+	)`
+
+// Enqueue adds an ID at most once while it remains pending. A nonzero cutoff
+// also removes one bounded batch of older work. An expired instance of the
+// offered ID does not prevent a fresh entry from being accepted.
+func (s *Store) Enqueue(ctx context.Context, messageID string, at, cutoff time.Time) error {
+	if cutoff.IsZero() {
+		_, err := s.db.ExecContext(ctx, insertEntry, messageID, at.UnixNano())
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM entries WHERE message_id = ? AND queued_at <= ?", messageID, cutoff.UnixNano()); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, deleteExpired, cutoff.UnixNano(), mutationBatch); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, insertEntry, messageID, at.UnixNano()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Newest returns up to limit undelivered entries strictly newer than cutoff.
+// A zero cutoff includes every entry.
+func (s *Store) Newest(ctx context.Context, cutoff time.Time, limit int) ([]Entry, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	minimum := int64(math.MinInt64)
+	if !cutoff.IsZero() {
+		minimum = cutoff.UnixNano()
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT sequence, message_id, queued_at FROM entries
+		WHERE queued_at > ? ORDER BY queued_at DESC, sequence DESC LIMIT ?`, minimum, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var entries []Entry
+	for rows.Next() {
+		var entry Entry
+		var nanoseconds int64
+		if err := rows.Scan(&entry.Sequence, &entry.MessageID, &nanoseconds); err != nil {
+			return nil, err
+		}
+		entry.QueuedAt = time.Unix(0, nanoseconds).UTC()
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}
+
+// Ack removes exactly the returned delivery entry and reports whether it was
+// still pending. A stale acknowledgement cannot remove another instance.
+func (s *Store) Ack(ctx context.Context, entry Entry) (bool, error) {
+	result, err := s.db.ExecContext(ctx, "DELETE FROM entries WHERE sequence = ? AND message_id = ?", entry.Sequence, entry.MessageID)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count != 0, err
+}
+
+// Expire removes the oldest entries at or before cutoff in a bounded write.
+// The limit is capped at 128. A caller can repeat until no entries remain.
+func (s *Store) Expire(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
+	if cutoff.IsZero() || limit <= 0 {
+		return 0, nil
+	}
+	result, err := s.db.ExecContext(ctx, deleteExpired, cutoff.UnixNano(), min(limit, mutationBatch))
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+// Purge removes the entries present when it begins in bounded transactions.
+// Entries enqueued concurrently receive higher sequence numbers and survive.
+func (s *Store) Purge(ctx context.Context) (int64, error) {
+	var last int64
+	if err := s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(sequence), 0) FROM entries").Scan(&last); err != nil {
+		return 0, err
+	}
+	var total int64
+	for {
+		result, err := s.db.ExecContext(ctx, `
+			DELETE FROM entries WHERE sequence IN (
+			    SELECT sequence FROM entries WHERE sequence <= ? ORDER BY sequence LIMIT ?
+			)`, last, mutationBatch)
+		if err != nil {
+			return total, err
+		}
+		count, err := result.RowsAffected()
+		total += count
+		if err != nil || count < mutationBatch {
+			return total, err
+		}
+	}
+}

@@ -157,7 +157,10 @@ func (s *controlServer) setOutboundPeer(args []string) (string, error) {
 	}
 	peer, _ := s.peers.Lookup(args[0])
 	peer.Name = args[0]
-	peer.Outbound = &peers.Outbound{Address: args[1], Username: args[2], Password: args[3]}
+	if peer.Outbound == nil {
+		peer.Outbound = &peers.Outbound{}
+	}
+	peer.Outbound.Address, peer.Outbound.Username, peer.Outbound.Password = args[1], args[2], args[3]
 	return s.savePeer(peer)
 }
 

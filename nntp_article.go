@@ -116,7 +116,7 @@ func (s *nntpSession) receiveArticle(id string) (transferDisposition, error) {
 	if err != nil {
 		return transferWanted, err
 	}
-	return admission.file(s.service.ctx, id, raw)
+	return admission.file(s.service.ctx, s.identity.Peer, id, raw)
 }
 
 // readNNTPArticle consumes a whole NNTP data block, including rejected blocks,

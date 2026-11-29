@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gonn/internal/password"
 )
@@ -25,9 +26,19 @@ type Inbound struct {
 }
 
 type Outbound struct {
-	Address  string `yaml:"address"`
-	Username string `yaml:"username"`
-	Password string `yaml:"password"`
+	Address     string        `yaml:"address"`
+	Username    string        `yaml:"username"`
+	Password    string        `yaml:"password"`
+	QueueWindow time.Duration `yaml:"queue-window,omitempty"`
+}
+
+const DefaultQueueWindow = 7 * 24 * time.Hour
+
+func (o Outbound) QueueRetention() time.Duration {
+	if o.QueueWindow == 0 {
+		return DefaultQueueWindow
+	}
+	return o.QueueWindow
 }
 
 // FeedIdentity grants rights for one configured peer after inbound
@@ -123,6 +134,9 @@ func validate(p Peer) error {
 		}
 	}
 	if out := p.Outbound; out != nil {
+		if out.QueueWindow < 0 {
+			return errors.New("outbound queue-window must be positive")
+		}
 		if !validUsername(out.Username) {
 			return errors.New("invalid outbound username")
 		}
