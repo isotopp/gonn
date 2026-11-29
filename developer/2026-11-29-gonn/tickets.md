@@ -171,6 +171,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-04 · Provision authenticated transit peers
 
+**Status** Merged as `583f238`. The combined vendored suite passed for independent feed agreements, credential rotation, and rollback of invalid changes.
+
 **Stories** US-02, US-13, US-16. **Prerequisites** T-02.
 
 **Acceptance criteria.** Manage named peers through `gonn peer`, with independent inbound and outbound agreements. Store primary inbound credential verifiers in peer identity YAML and configure outbound credentials for server-to-server login. Support rotation through the local operator interface. Expose the resolved feed identity to transit and subscription authorization.
