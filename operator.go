@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
@@ -24,7 +25,7 @@ func operatorCommand(site *string) *cobra.Command {
 		&cobra.Command{
 			Use:   "set <setting> <value>",
 			Short: "Validate, save, and activate a site setting",
-			Long: "Set a site setting. Use a dotted YAML key under transit, reader, management, or tls.\n" +
+			Long: "Set a site setting. Use a dotted YAML key under articles, transit, reader, management, or tls.\n" +
 				"Paths under paths require a restart and are edited in site.yaml.",
 			Example: "  gonn operator config set transit.implicit-tls 127.0.0.1:2563",
 			Args:    cobra.ExactArgs(2),
@@ -58,6 +59,9 @@ func (s *controlServer) setConfig(args []string) (string, error) {
 
 func applySiteSetting(cfg *siteConfig, name, value string) error {
 	service, setting, _ := strings.Cut(name, ".")
+	if service == "articles" {
+		return applyArticleSetting(&cfg.Articles, setting, value)
+	}
 	var enabled *bool
 	var address *string
 
@@ -104,4 +108,24 @@ func applySiteSetting(cfg *siteConfig, name, value string) error {
 		return nil
 	}
 	return fmt.Errorf("unrecognized live site setting %q", name)
+}
+
+func applyArticleSetting(cfg *articleSettings, name, value string) error {
+	switch name {
+	case "max-bytes":
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			return fmt.Errorf("articles.max-bytes requires a byte count: %w", err)
+		}
+		cfg.MaxBytes = parsed
+	case "history-window":
+		parsed, err := time.ParseDuration(value)
+		if err != nil {
+			return fmt.Errorf("articles.history-window requires a duration: %w", err)
+		}
+		cfg.HistoryWindow = parsed
+	default:
+		return fmt.Errorf("unrecognized live site setting %q", "articles."+name)
+	}
+	return nil
 }

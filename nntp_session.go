@@ -112,8 +112,8 @@ func (s *nntpSession) run() {
 func (s *nntpSession) command(command, args string) (bool, error) {
 	switch command {
 	case "CAPABILITIES":
-		if args != "" {
-			return false, s.reply(501, "CAPABILITIES takes no arguments")
+		if keyword := strings.Trim(args, " \t"); keyword != "" && !validCapabilityKeyword(keyword) {
+			return false, s.reply(501, "Invalid capability keyword")
 		}
 		return false, s.capabilities()
 	case "QUIT":
@@ -194,6 +194,8 @@ func (s *nntpSession) capabilities() error {
 		extra = "STARTTLS\r\n"
 	} else if s.identity.Peer == "" {
 		extra = "AUTHINFO USER\r\n"
+	} else {
+		extra = "IHAVE\r\n"
 	}
 	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)
 	return err
@@ -206,6 +208,9 @@ func (s *nntpSession) transitCommand(command, args string) error {
 		if s.identity.Peer == "" {
 			return s.reply(480, "Authentication required")
 		}
+	}
+	if command == "IHAVE" {
+		return s.ihave(args)
 	}
 	return s.reply(500, "Command unavailable")
 }
@@ -220,4 +225,20 @@ func splitNNTPToken(value string) (token, rest string) {
 		return value[:index], value[index+1:]
 	}
 	return value, ""
+}
+
+// RFC 3977 §9.8 defines a capability keyword as a letter followed by
+// at least two letters, digits, dots, or hyphens.
+func validCapabilityKeyword(value string) bool {
+	isLetter := func(c byte) bool { return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' }
+	if len(value) < 3 || !isLetter(value[0]) {
+		return false
+	}
+	for i := 1; i < len(value); i++ {
+		c := value[i]
+		if !isLetter(c) && !(c >= '0' && c <= '9') && c != '.' && c != '-' {
+			return false
+		}
+	}
+	return true
 }

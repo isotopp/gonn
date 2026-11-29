@@ -1,0 +1,182 @@
+// Package article parses unframed Netnews articles without rewriting the bytes.
+package article
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"net/mail"
+	"net/netip"
+	"net/textproto"
+	"strings"
+	"time"
+
+	"gonn/internal/groups"
+)
+
+// Parsed contains the full headers, group set and Path identities used by
+// admission and routing.
+type Parsed struct {
+	Headers    textproto.MIMEHeader
+	MessageID  string
+	Newsgroups []string
+	Path       []string
+	PostedAt   time.Time
+}
+
+// Parse verifies the mandatory Netnews fields and extracts their values.
+func Parse(raw []byte) (Parsed, error) {
+	end := bytes.Index(raw, []byte("\r\n\r\n"))
+	if end < 0 {
+		return Parsed{}, errors.New("missing header and body separator")
+	}
+	reader := textproto.NewReader(bufio.NewReader(bytes.NewReader(raw[:end+4])))
+	headers, err := reader.ReadMIMEHeader()
+	if err != nil {
+		return Parsed{}, errors.New("malformed article headers")
+	}
+	for _, field := range []string{"Date", "From", "Message-Id", "Newsgroups", "Path", "Subject"} {
+		if len(headers.Values(field)) != 1 {
+			return Parsed{}, fmt.Errorf("expected one %s header", field)
+		}
+	}
+	for _, field := range []string{"Approved", "Archive", "Control", "Distribution", "Expires", "Followup-To",
+		"Injection-Date", "Injection-Info", "Lines", "Organization", "Summary", "Supersedes", "User-Agent", "Xref"} {
+		if len(headers.Values(field)) > 1 {
+			return Parsed{}, fmt.Errorf("duplicate %s header", field)
+		}
+	}
+	id := strings.TrimSpace(headers.Get("Message-Id"))
+	if !ValidMessageID(id) {
+		return Parsed{}, errors.New("invalid Message-ID header")
+	}
+	if _, err := mail.ParseAddressList(headers.Get("From")); err != nil {
+		return Parsed{}, errors.New("invalid From header")
+	}
+	postedAt, err := mail.ParseDate(headers.Get("Date"))
+	if err != nil {
+		return Parsed{}, errors.New("invalid Date header")
+	}
+	if len(headers.Values("Injection-Date")) != 0 {
+		postedAt, err = mail.ParseDate(headers.Get("Injection-Date"))
+		if err != nil {
+			return Parsed{}, errors.New("invalid Injection-Date header")
+		}
+	}
+	groups, err := parseNewsgroups(headers.Get("Newsgroups"))
+	if err != nil {
+		return Parsed{}, err
+	}
+	path, err := parsePath(headers.Get("Path"))
+	if err != nil {
+		return Parsed{}, err
+	}
+	return Parsed{Headers: headers, MessageID: id, Newsgroups: groups, Path: path, PostedAt: postedAt}, nil
+}
+
+func parseNewsgroups(value string) ([]string, error) {
+	var names []string
+	seen := make(map[string]bool)
+	for group := range strings.SplitSeq(value, ",") {
+		name := strings.TrimSpace(group)
+		if !groups.ValidName(name) {
+			return nil, errors.New("invalid Newsgroups header")
+		}
+		if !seen[name] {
+			names = append(names, name)
+			seen[name] = true
+		}
+	}
+	return names, nil
+}
+
+func parsePath(value string) ([]string, error) {
+	parts := strings.Split(value, "!")
+	tail := strings.TrimSpace(parts[len(parts)-1])
+	if !validPathComponent(tail) {
+		return nil, errors.New("invalid Path tail")
+	}
+	parts = parts[:len(parts)-1]
+	var identities []string
+	for i := 0; i < len(parts); i++ {
+		identity := strings.TrimSpace(parts[i])
+		for component := range strings.SplitSeq(identity, ".") {
+			if !validPathComponent(component) {
+				return nil, errors.New("invalid Path identity")
+			}
+		}
+		identities = append(identities, identity)
+		if i+1 < len(parts) && isPathDiagnostic(strings.TrimSpace(parts[i+1])) {
+			i++
+		}
+	}
+	return identities, nil
+}
+
+func validPathComponent(name string) bool {
+	return name != "" && strings.IndexFunc(name, func(r rune) bool {
+		return !asciiAlphanumeric(r) && r != '-' && r != '_'
+	}) < 0
+}
+
+func isPathDiagnostic(value string) bool {
+	if value == "" {
+		return true // The second exclamation point in a matched identity.
+	}
+	keyword, identity, hasIdentity := strings.Cut(strings.TrimPrefix(value, "."), ".")
+	if value[0] == '.' && keyword != "" && strings.IndexFunc(keyword, func(r rune) bool {
+		return !asciiLetter(r)
+	}) < 0 {
+		if !hasIdentity {
+			return true
+		}
+		if _, err := netip.ParseAddr(identity); err == nil {
+			return true
+		}
+		for component := range strings.SplitSeq(identity, ".") {
+			if !validPathComponent(component) {
+				return false
+			}
+		}
+		return true
+	}
+	addr, err := netip.ParseAddr(value)
+	return err == nil && addr.Is4()
+}
+
+// ValidMessageID reports whether id conforms to the RFC 5536 syntax.
+func ValidMessageID(id string) bool {
+	if len(id) < 5 || len(id) > 250 || id[0] != '<' || id[len(id)-1] != '>' {
+		return false
+	}
+	left, right, found := strings.Cut(id[1:len(id)-1], "@")
+	if !found || !validDotAtom(left) {
+		return false
+	}
+	if len(right) >= 2 && right[0] == '[' && right[len(right)-1] == ']' {
+		return strings.IndexFunc(right[1:len(right)-1], func(r rune) bool {
+			return r < 33 || r > 126 || strings.ContainsRune(">[]\\", r)
+		}) < 0
+	}
+	return validDotAtom(right)
+}
+
+func validDotAtom(value string) bool {
+	for atom := range strings.SplitSeq(value, ".") {
+		if atom == "" || strings.IndexFunc(atom, func(r rune) bool {
+			return !asciiAlphanumeric(r) && !strings.ContainsRune("!#$%&'*+-/=?^_`{|}~", r)
+		}) >= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func asciiAlphanumeric(r rune) bool {
+	return asciiLetter(r) || r >= '0' && r <= '9'
+}
+
+func asciiLetter(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+}

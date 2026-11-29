@@ -29,17 +29,27 @@ const (
 )
 
 type siteConfig struct {
-	Transit    nntpSettings `yaml:"transit"`
-	Reader     nntpSettings `yaml:"reader"`
-	Management listener     `yaml:"management"`
-	TLS        tlsSettings  `yaml:"tls"`
-	Paths      dataPaths    `yaml:"paths"`
+	Transit    nntpSettings    `yaml:"transit"`
+	Reader     nntpSettings    `yaml:"reader"`
+	Management listener        `yaml:"management"`
+	Articles   articleSettings `yaml:"articles"`
+	TLS        tlsSettings     `yaml:"tls"`
+	Paths      dataPaths       `yaml:"paths"`
 }
 
 type nntpSettings struct {
 	Enabled  bool   `yaml:"enabled"`
 	Implicit string `yaml:"implicit-tls"`
 	StartTLS string `yaml:"starttls"`
+}
+
+type articleSettings struct {
+	MaxBytes      int           `yaml:"max-bytes"`
+	HistoryWindow time.Duration `yaml:"history-window"`
+}
+
+func defaultArticleSettings() articleSettings {
+	return articleSettings{MaxBytes: 128 << 10, HistoryWindow: 90 * 24 * time.Hour}
 }
 
 type listener struct {
@@ -63,6 +73,7 @@ func defaultSite() siteConfig {
 		Transit:    nntpSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
 		Reader:     nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Management: listener{Address: "127.0.0.1:8443"},
+		Articles:   defaultArticleSettings(),
 		TLS:        tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
 		Paths:      dataPaths{Storage: "storage", Peers: "peers", Control: defaultControlPath},
 	}
@@ -150,7 +161,7 @@ func initSite(site, cert, key string) (err error) {
 }
 
 func readSite(site string) (siteConfig, error) {
-	var cfg siteConfig
+	cfg := siteConfig{Articles: defaultArticleSettings()}
 	filename := sitePath(site, siteFile)
 	f, err := os.Open(filename)
 	if err != nil {
@@ -176,6 +187,9 @@ func readSite(site string) (siteConfig, error) {
 }
 
 func (cfg siteConfig) validate() error {
+	if cfg.Articles.MaxBytes <= 0 || cfg.Articles.HistoryWindow <= 0 {
+		return errors.New("articles.max-bytes and articles.history-window must be positive")
+	}
 	fields := []struct{ name, value string }{
 		{"tls.certificate", cfg.TLS.Certificate},
 		{"tls.key", cfg.TLS.Key},
