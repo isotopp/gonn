@@ -13,9 +13,10 @@ import (
 )
 
 type Peer struct {
-	Name     string    `yaml:"-"`
-	Inbound  *Inbound  `yaml:"inbound,omitempty"`
-	Outbound *Outbound `yaml:"outbound,omitempty"`
+	Name         string       `yaml:"-"`
+	Inbound      *Inbound     `yaml:"inbound,omitempty"`
+	Outbound     *Outbound    `yaml:"outbound,omitempty"`
+	Subscription Subscription `yaml:"-"`
 }
 
 type Inbound struct {

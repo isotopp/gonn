@@ -17,6 +17,27 @@ import (
 const peerIdentityFile = "identity.yaml"
 
 func readPeerRegistry(root string) (peers.Registry, error) {
+	return loadPeerRegistry(root, false)
+}
+
+func reloadPeerRegistry(root string) (peers.Registry, error) {
+	registry, err := loadPeerRegistry(root, true)
+	if err != nil {
+		return peers.Registry{}, err
+	}
+	for _, peer := range registry.Entries() {
+		dir := filepath.Join(root, peer.Name)
+		if err := ensurePeerSubscriptionFiles(dir); err != nil {
+			return peers.Registry{}, err
+		}
+		if err := writeEffectiveSubscription(dir, peer.Subscription.Effective); err != nil {
+			return peers.Registry{}, err
+		}
+	}
+	return registry, nil
+}
+
+func loadPeerRegistry(root string, recomputeSubscriptions bool) (peers.Registry, error) {
 	dirs, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
 		return peers.Registry{}, nil
@@ -29,7 +50,8 @@ func readPeerRegistry(root string) (peers.Registry, error) {
 		if !dir.IsDir() || !peers.ValidName(dir.Name()) {
 			continue
 		}
-		peer, err := readPeer(filepath.Join(root, dir.Name(), peerIdentityFile))
+		peerDir := filepath.Join(root, dir.Name())
+		peer, err := readPeer(filepath.Join(peerDir, peerIdentityFile))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -37,6 +59,10 @@ func readPeerRegistry(root string) (peers.Registry, error) {
 			return peers.Registry{}, err
 		}
 		peer.Name = dir.Name()
+		peer.Subscription, err = readPeerSubscription(peerDir, recomputeSubscriptions)
+		if err != nil {
+			return peers.Registry{}, err
+		}
 		entries = append(entries, peer)
 	}
 	return peers.NewRegistry(entries)
@@ -170,6 +196,9 @@ func (s *controlServer) savePeer(peer peers.Peer) (string, error) {
 	}
 	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return "", fmt.Errorf("peer directory %s must be private", dir)
+	}
+	if err := ensurePeerSubscriptionFiles(dir); err != nil {
+		return "", err
 	}
 	if err := replaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
 		return "", err
