@@ -36,6 +36,20 @@ Manage the carried-group catalogue through the running daemon.
 
 Group policies accept comma-separated exact names such as `comp.test`, hierarchy patterns such as `comp.*`, and an explicit catch-all `*`. A leading `!` excludes matching groups. An empty policy selects no groups. More specific matches take precedence and denying patterns win ties. Storage rules use the first matching rule in configuration order.
 
+Transit accepts authenticated `IHAVE` offers for articles with at least one carried newsgroup. The default article size limit is 131,072 bytes and the default posting-age window is 90 days. Set `articles.max-bytes` or `articles.history-window` with `gonn operator config set`. The history window uses Go duration strings such as `2160h`.
+
+Use `storage.yaml` in the site directory to set ordered storage rules, then run `gonn reload`. The final rule must match all groups. A rule may choose the default cycbuff or remember only the Message-ID in history by selecting `trash`.
+
+```yaml
+rules:
+  - name: discard-test
+    groups: local.test
+    to: trash
+  - name: default
+    groups: '*'
+    to: default
+```
+
 Configure each peer's inbound and outbound feed agreements independently. Use lowercase names for peers.
 
 ```sh

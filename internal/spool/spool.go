@@ -31,6 +31,9 @@ const (
 // ErrUnavailable means the token no longer resolves to a complete article.
 var ErrUnavailable = errors.New("cycbuff article unavailable")
 
+// ErrRecordDoesNotFit identifies an article that cannot fit in one cycbuff.
+var ErrRecordDoesNotFit = errors.New("article does not fit in cycbuff")
+
 // Token locates one article in one incarnation of a cycbuff. Position is a
 // monotonically increasing byte offset. It encodes both the wrap and the file
 // location so two equal-sized records at the same physical offset never share a
@@ -161,7 +164,7 @@ func writeCursor(file *os.File, slot, end int64) error {
 func (b *Buffer) Store(article []byte) (Token, error) {
 	length := int64(len(article))
 	if length == 0 || length > b.capacity-recordHeaderSize {
-		return Token{}, fmt.Errorf("article length %d does not fit the cycbuff", length)
+		return Token{}, fmt.Errorf("%w: length %d", ErrRecordDoesNotFit, length)
 	}
 	size := length + recordHeaderSize
 	b.writer.Lock()

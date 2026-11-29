@@ -40,14 +40,16 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	socket      *net.UnixListener
-	site        string
-	cfg         siteConfig
-	groups      groups.Catalogue
-	peers       peers.Registry
-	transit     *transitService
-	certificate atomic.Pointer[tls.Certificate]
-	mu          sync.Mutex
+	socket       *net.UnixListener
+	site         string
+	cfg          siteConfig
+	groups       groups.Catalogue
+	peers        peers.Registry
+	storageRules []groups.StorageRule
+	admission    *articleAdmission
+	transit      *transitService
+	certificate  atomic.Pointer[tls.Certificate]
+	mu           sync.Mutex
 }
 
 func serveSite(ctx context.Context, site string, out io.Writer) error {
@@ -69,6 +71,10 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 		return err
 	}
 	registry, err := readPeerRegistry(sitePath(site, cfg.Paths.Peers))
+	if err != nil {
+		return err
+	}
+	storageRules, err := readStorageRules(site)
 	if err != nil {
 		return err
 	}
@@ -102,7 +108,12 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry}
+	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, storageRules: storageRules}
+	server.admission, err = openArticleAdmission(ctx, server)
+	if err != nil {
+		return err
+	}
+	defer server.admission.close()
 	server.certificate.Store(&certificate)
 	server.transit = newTransitService(ctx, server)
 	defer server.transit.close()
@@ -229,6 +240,10 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		storageRules, err := readStorageRules(s.site)
+		if err != nil {
+			return "", err
+		}
 		registry, err := reloadPeerRegistry(sitePath(s.site, cfg.Paths.Peers))
 		if err != nil {
 			return "", err
@@ -238,6 +253,7 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		}
 		s.groups = catalogue
 		s.peers = registry
+		s.storageRules = storageRules
 		return "reloaded site configuration\n", nil
 	case "config.show":
 		return s.showConfig()

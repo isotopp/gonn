@@ -45,6 +45,7 @@ type transitService struct {
 	cancel       context.CancelFunc
 	tls          *tls.Config
 	authenticate func(username, password string) (peers.FeedIdentity, bool)
+	admission    *articleAdmission
 	bindings     map[transitListenerKey]activeTransitListener
 	sessions     chan struct{}
 	auth         chan struct{}
@@ -61,6 +62,7 @@ func newTransitService(ctx context.Context, server *controlServer) *transitServi
 			GetCertificate: server.currentCertificate,
 		},
 		authenticate: server.authenticateInbound,
+		admission:    server.admission,
 		sessions:     make(chan struct{}, maxTransitSessions),
 		auth:         make(chan struct{}, maxTransitAuth),
 	}
