@@ -30,9 +30,16 @@ type Outbound struct {
 	Username    string        `yaml:"username"`
 	Password    string        `yaml:"password"`
 	QueueWindow time.Duration `yaml:"queue-window,omitempty"`
+	TLSMode     string        `yaml:"tls-mode,omitempty"`
+	TLSCA       string        `yaml:"tls-ca,omitempty"`
+	TLSName     string        `yaml:"tls-name,omitempty"`
 }
 
-const DefaultQueueWindow = 7 * 24 * time.Hour
+const (
+	DefaultQueueWindow = 7 * 24 * time.Hour
+	OutboundImplicit   = "implicit"
+	OutboundStartTLS   = "starttls"
+)
 
 func (o Outbound) QueueRetention() time.Duration {
 	if o.QueueWindow == 0 {
@@ -134,6 +141,14 @@ func validate(p Peer) error {
 		}
 	}
 	if out := p.Outbound; out != nil {
+		switch out.TLSMode {
+		case "", OutboundImplicit, OutboundStartTLS:
+		default:
+			return errors.New("outbound tls-mode must be implicit or starttls")
+		}
+		if strings.ContainsAny(out.TLSName, " \t\r\n\x00") {
+			return errors.New("invalid outbound TLS server name")
+		}
 		if out.QueueWindow < 0 {
 			return errors.New("outbound queue-window must be positive")
 		}

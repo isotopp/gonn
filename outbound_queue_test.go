@@ -33,7 +33,7 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 	for name, patterns := range map[string]string{
 		"bad": "*", "down": "far.*", "multi": "near.*,far.*", "path-peer": "*", "upstream": "*",
 	} {
-		controlTestCommand(t, binary, site, true, "peer", "outbound", "set", name, "news.example.org:563", name, "--password-file", secret)
+		controlTestCommand(t, binary, site, true, "peer", "outbound", "set", name, "127.0.0.1:1", name, "--password-file", secret)
 		runSubscriptionCLI(t, binary, site, true, "limit", name, "*")
 		runSubscriptionCLI(t, binary, site, true, "request", name, patterns)
 	}

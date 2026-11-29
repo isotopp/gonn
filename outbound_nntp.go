@@ -1,0 +1,231 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net"
+	"net/textproto"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"gonn/internal/peers"
+)
+
+const (
+	outboundConnectTimeout = 5 * time.Second
+	outboundLoginTimeout   = 10 * time.Second
+	outboundOfferTimeout   = 30 * time.Second
+)
+
+type deliveryResult uint8
+
+const (
+	deliveryDeferred deliveryResult = iota
+	deliveryAccepted
+	deliveryRefused
+)
+
+type outboundClient struct {
+	conn       net.Conn
+	reader     *bufio.Reader
+	writer     *bufio.Writer
+	stopCancel func() bool
+}
+
+func dialOutbound(ctx context.Context, site string, agreement peers.Outbound) (*outboundClient, error) {
+	tlsConfig, err := outboundTLSConfig(site, agreement)
+	if err != nil {
+		return nil, err
+	}
+	rawConn, err := (&net.Dialer{Timeout: outboundConnectTimeout}).DialContext(ctx, "tcp", agreement.Address)
+	if err != nil {
+		return nil, err
+	}
+	client := &outboundClient{
+		conn:       rawConn,
+		reader:     bufio.NewReaderSize(rawConn, nntpBufferSize),
+		writer:     bufio.NewWriter(rawConn),
+		stopCancel: context.AfterFunc(ctx, func() { _ = rawConn.Close() }),
+	}
+	if err := client.login(ctx, tlsConfig, agreement); err != nil {
+		client.close()
+		return nil, err
+	}
+	return client, nil
+}
+
+func outboundTLSConfig(site string, agreement peers.Outbound) (*tls.Config, error) {
+	host := agreement.TLSName
+	if host == "" {
+		var err error
+		host, _, err = net.SplitHostPort(agreement.Address)
+		if err != nil {
+			return nil, err
+		}
+		host, _, _ = strings.Cut(host, "%")
+	}
+	cfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	if agreement.TLSCA != "" {
+		certificates, err := os.ReadFile(sitePath(site, agreement.TLSCA))
+		if err != nil {
+			return nil, err
+		}
+		cfg.RootCAs = x509.NewCertPool()
+		if !cfg.RootCAs.AppendCertsFromPEM(certificates) {
+			return nil, errors.New("outbound TLS CA file has no supported PEM certificates")
+		}
+	}
+	return cfg, nil
+}
+
+func (c *outboundClient) login(ctx context.Context, cfg *tls.Config, agreement peers.Outbound) error {
+	if err := c.conn.SetDeadline(time.Now().Add(outboundLoginTimeout)); err != nil {
+		return err
+	}
+	if agreement.TLSMode == peers.OutboundStartTLS {
+		if err := c.greeting(); err != nil {
+			return err
+		}
+		if err := c.command("STARTTLS"); err != nil {
+			return err
+		}
+		code, _, err := c.response()
+		if err != nil {
+			return err
+		}
+		if code != 382 || c.reader.Buffered() != 0 {
+			return fmt.Errorf("outbound STARTTLS negotiation refused or out of sync (status %d)", code)
+		}
+	}
+	secured := tls.Client(c.conn, cfg)
+	if err := secured.HandshakeContext(ctx); err != nil {
+		return fmt.Errorf("verify downstream TLS: %w", err)
+	}
+	c.conn = secured
+	c.reader.Reset(secured)
+	c.writer.Reset(secured)
+	if agreement.TLSMode != peers.OutboundStartTLS {
+		if err := c.greeting(); err != nil {
+			return err
+		}
+	}
+	return c.authenticate(agreement)
+}
+
+func (c *outboundClient) greeting() error {
+	code, _, err := c.response()
+	if err != nil {
+		return err
+	}
+	if code != 200 && code != 201 {
+		return fmt.Errorf("downstream greeting refused (status %d)", code)
+	}
+	return nil
+}
+
+func (c *outboundClient) authenticate(agreement peers.Outbound) error {
+	if err := c.command("AUTHINFO USER " + agreement.Username); err != nil {
+		return err
+	}
+	code, _, err := c.response()
+	if err != nil {
+		return err
+	}
+	if code == 381 {
+		if err := c.command("AUTHINFO PASS " + agreement.Password); err != nil {
+			return err
+		}
+		code, _, err = c.response()
+		if err != nil {
+			return err
+		}
+	}
+	if code != 281 {
+		return fmt.Errorf("downstream authentication rejected (status %d)", code)
+	}
+	return nil
+}
+
+func (c *outboundClient) offerIHAVE(id string, article []byte) (deliveryResult, error) {
+	if err := c.conn.SetDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
+		return deliveryDeferred, err
+	}
+	if err := c.command("IHAVE " + id); err != nil {
+		return deliveryDeferred, err
+	}
+	code, _, err := c.response()
+	if err != nil {
+		return deliveryDeferred, err
+	}
+	switch code {
+	case 435:
+		return deliveryRefused, nil
+	case 436:
+		return deliveryDeferred, nil
+	case 335:
+		if err := c.article(article); err != nil {
+			return deliveryDeferred, err
+		}
+	default:
+		return deliveryDeferred, fmt.Errorf("unexpected downstream IHAVE response (status %d)", code)
+	}
+	code, _, err = c.response()
+	if err != nil {
+		return deliveryDeferred, err
+	}
+	switch code {
+	case 235:
+		return deliveryAccepted, nil
+	case 437:
+		return deliveryRefused, nil
+	case 436:
+		return deliveryDeferred, nil
+	default:
+		return deliveryDeferred, fmt.Errorf("unexpected downstream transfer response (status %d)", code)
+	}
+}
+
+func (c *outboundClient) command(line string) error {
+	if _, err := c.writer.WriteString(line + "\r\n"); err != nil {
+		return err
+	}
+	return c.writer.Flush()
+}
+
+func (c *outboundClient) article(raw []byte) error {
+	dot := textproto.NewWriter(c.writer).DotWriter()
+	if _, err := dot.Write(raw); err != nil {
+		return err
+	}
+	return dot.Close()
+}
+
+func (c *outboundClient) response() (int, string, error) {
+	line, err := c.reader.ReadSlice('\n')
+	if err != nil {
+		return 0, "", err
+	}
+	payload, valid := strings.CutSuffix(string(line), "\r\n")
+	if !valid || len(payload) < 3 || (len(payload) > 3 && payload[3] != ' ') {
+		return 0, "", errors.New("malformed downstream NNTP response")
+	}
+	code, err := strconv.Atoi(payload[:3])
+	if err != nil || code < 100 || code > 599 {
+		return 0, "", errors.New("invalid downstream NNTP response code")
+	}
+	if len(payload) == 3 {
+		return code, "", nil
+	}
+	return code, payload[4:], nil
+}
+
+func (c *outboundClient) close() {
+	c.stopCancel()
+	_ = c.conn.Close()
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -29,6 +30,14 @@ func newOutboundQueues(root string) *outboundQueues {
 // forPeer lazily opens an independent queue database. Failed opens can be
 // retried without discarding any other peer's queue.
 func (q *outboundQueues) forPeer(ctx context.Context, peer string) (*queue.Store, error) {
+	return q.openPeer(ctx, peer, true)
+}
+
+func (q *outboundQueues) existingForPeer(ctx context.Context, peer string) (*queue.Store, error) {
+	return q.openPeer(ctx, peer, false)
+}
+
+func (q *outboundQueues) openPeer(ctx context.Context, peer string, create bool) (*queue.Store, error) {
 	if !peers.ValidName(peer) {
 		return nil, errors.New("invalid peer name for outbound queue")
 	}
@@ -37,7 +46,15 @@ func (q *outboundQueues) forPeer(ctx context.Context, peer string) (*queue.Store
 	if store := q.stores[peer]; store != nil {
 		return store, nil
 	}
-	store, err := queue.Open(ctx, filepath.Join(q.root, peer, outboundQueueFile))
+	filename := filepath.Join(q.root, peer, outboundQueueFile)
+	if !create {
+		if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	store, err := queue.Open(ctx, filename)
 	if err != nil {
 		return nil, err
 	}

@@ -146,3 +146,15 @@ gonn --site "$site" operator controlmsg list
 gonn --site "$site" operator controlmsg approve '<newgroup@example.net>'
 gonn --site "$site" operator controlmsg ignore '<rmgroup@example.net>'
 ```
+
+### Outbound TLS and delivery
+
+Outbound feeds use implicit TLS by default. Set `--tls-mode starttls` for a peer that upgrades via STARTTLS. The server name in the certificate must match the address host, or the name supplied by `--tls-name`. For a private CA or a self-signed peer, set `--tls-ca` to a PEM file relative to the site directory or use an absolute path. Gonn authenticates only after verifying TLS.
+
+```sh
+./gonn peer outbound set --site ./news downstream 127.0.0.1:8563 gonn \
+    --tls-ca downstream-ca.pem --tls-name news.example.net
+./gonn operator config set --site ./news path-identity relay.example.net
+```
+
+Set `path-identity` to the local site's Netnews name. Outbound articles prepend that identity to `Path` and omit the incoming site-local `Xref`. Other headers and the body keep their original bytes.

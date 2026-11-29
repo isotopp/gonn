@@ -101,10 +101,8 @@ func parsePath(value string) ([]string, error) {
 	var identities []string
 	for i := 0; i < len(parts); i++ {
 		identity := strings.TrimSpace(parts[i])
-		for component := range strings.SplitSeq(identity, ".") {
-			if !validPathComponent(component) {
-				return nil, errors.New("invalid Path identity")
-			}
+		if !ValidPathIdentity(identity) {
+			return nil, errors.New("invalid Path identity")
 		}
 		identities = append(identities, identity)
 		if i+1 < len(parts) && isPathDiagnostic(strings.TrimSpace(parts[i+1])) {
@@ -112,6 +110,16 @@ func parsePath(value string) ([]string, error) {
 		}
 	}
 	return identities, nil
+}
+
+// ValidPathIdentity reports whether an identity can be used in the Path trace.
+func ValidPathIdentity(identity string) bool {
+	for component := range strings.SplitSeq(identity, ".") {
+		if !validPathComponent(component) {
+			return false
+		}
+	}
+	return true
 }
 
 func validPathComponent(name string) bool {

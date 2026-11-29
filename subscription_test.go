@@ -50,7 +50,7 @@ func configureSubscriptionPeer(t *testing.T, binary, site string) {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true,
-		"peer", "outbound", "set", "down", "news.example.org:563", "down-login", "--password-file", secretFile)
+		"peer", "outbound", "set", "down", "127.0.0.1:1", "down-login", "--password-file", secretFile)
 }
 
 func runSubscriptionCLI(t *testing.T, binary, site string, success bool, args ...string) string {

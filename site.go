@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"time"
 
+	"gonn/internal/article"
 	"gonn/internal/spool"
 
 	"go.yaml.in/yaml/v3"
@@ -29,12 +30,13 @@ const (
 )
 
 type siteConfig struct {
-	Transit    nntpSettings    `yaml:"transit"`
-	Reader     nntpSettings    `yaml:"reader"`
-	Management listener        `yaml:"management"`
-	Articles   articleSettings `yaml:"articles"`
-	TLS        tlsSettings     `yaml:"tls"`
-	Paths      dataPaths       `yaml:"paths"`
+	PathIdentity string          `yaml:"path-identity"`
+	Transit      nntpSettings    `yaml:"transit"`
+	Reader       nntpSettings    `yaml:"reader"`
+	Management   listener        `yaml:"management"`
+	Articles     articleSettings `yaml:"articles"`
+	TLS          tlsSettings     `yaml:"tls"`
+	Paths        dataPaths       `yaml:"paths"`
 }
 
 type nntpSettings struct {
@@ -70,12 +72,13 @@ type dataPaths struct {
 
 func defaultSite() siteConfig {
 	return siteConfig{
-		Transit:    nntpSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
-		Reader:     nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
-		Management: listener{Address: "127.0.0.1:8443"},
-		Articles:   defaultArticleSettings(),
-		TLS:        tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:      dataPaths{Storage: "storage", Peers: "peers", Control: defaultControlPath},
+		PathIdentity: "gonn",
+		Transit:      nntpSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
+		Reader:       nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
+		Management:   listener{Address: "127.0.0.1:8443"},
+		Articles:     defaultArticleSettings(),
+		TLS:          tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:        dataPaths{Storage: "storage", Peers: "peers", Control: defaultControlPath},
 	}
 }
 
@@ -161,7 +164,7 @@ func initSite(site, cert, key string) (err error) {
 }
 
 func readSite(site string) (siteConfig, error) {
-	cfg := siteConfig{Articles: defaultArticleSettings()}
+	cfg := siteConfig{PathIdentity: "gonn", Articles: defaultArticleSettings()}
 	filename := sitePath(site, siteFile)
 	f, err := os.Open(filename)
 	if err != nil {
@@ -187,6 +190,9 @@ func readSite(site string) (siteConfig, error) {
 }
 
 func (cfg siteConfig) validate() error {
+	if !article.ValidPathIdentity(cfg.PathIdentity) {
+		return errors.New("invalid site path-identity")
+	}
 	if cfg.Articles.MaxBytes <= 0 || cfg.Articles.HistoryWindow <= 0 {
 		return errors.New("articles.max-bytes and articles.history-window must be positive")
 	}
