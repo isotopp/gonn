@@ -79,3 +79,86 @@ also calls for relaying a Supersedes article independently of local
 withdrawal. The checkpoint observed that behavior from stock INN and
 gonn's stricter admission rule, which requires withdrawal authorization
 before publishing a replacement. [RFC 5537 relay behavior](https://www.rfc-editor.org/rfc/rfc5537.html#section-3.6), [RFC 5537 Supersedes behavior](https://www.rfc-editor.org/rfc/rfc5537.html#section-5.4)
+
+## T-25 complete transit release
+
+Run the same fixture with the `release` argument to add certificate-verified
+REST and an actual Chromium session after the stock INN baseline.
+
+```sh
+sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" release
+```
+
+On macOS, pass `release` after the binary path in the guest command above.
+The release image installs Chromium and the matching Debian WebDriver for
+the fixture. The checkpoint uses a fresh install directory with the
+executable and runtime site files. The app comes from the binary, so the
+install directory needs no web build tools or source tree.
+
+The Linux arm64 run on 2026-11-29 used Chromium 156.0.8078.114 and stock INN
+2.7.3. The operator limited the stock INN peer to `local.one,local.two`.
+A dedicated management login changed the request to
+`local.two,local.blocked` over REST with an exact `If-Match` tag. Chromium
+loaded that request and saved `local.one,local.blocked` through the embedded
+editor. A direct GET observed the browser save. Both requests retained the
+denied expression for the peer to see.
+
+Before each edit, the fixture paused the stock outbound peer and queued
+one article under the old policy. After each edit, it injected a matching
+crosspost, an article matching only the previous request, and an article
+matching only the denied group. The crosspost's sole qualifying group
+followed more than 512 bytes of `Newsgroups`. After resume, stock INN
+returned `238` and `239` for both the pre-edit queued ID and the new
+crosspost. The other two accepted articles remained local. A new stock INN
+reverse transfer received `238` and `239` after each edit. The stock peer
+settled its queue while the offline peer retained its backlog.
+
+## Manual Linux load and restart smoke
+
+On Linux with local SSD-backed storage, run the following as an operator.
+Supply the CGO-free Linux build shown earlier. The last argument sets the
+ingest duration in seconds and defaults to 15. This procedure runs separately
+from the automated Go and web suites.
+
+```sh
+sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" load 15
+```
+
+The isolated fixture uses one authenticated streaming producer and three
+configured TLS peers. Two receivers run throughout the sample and the third
+port stays closed until after restart. The producer offers text MIME articles
+with an 8,448-byte payload at up to 150 articles per second. While it is still
+running, the fixture sends SIGKILL to its gonn process and restarts using the
+same site directory. Restart time is measured from starting the process
+to a successful local `stats` request. The procedure inventories retained
+articles and waiting rows before accepting a fresh article. It then starts
+the third receiver and compares its exact captured sequence with the
+available queue in newest-first order. The metrics distinguish IDs the
+producer saw acknowledged from an in-flight ID whose final reply it may
+never have received.
+
+### Observed load and recovery
+
+The 2026-11-29 run used a six-vCPU Linux arm64 Podman guest with kernel
+`6.18.5-200.fc43.aarch64`. Its local XFS filesystem on `/dev/vda4` used
+the VM's raw virtual disk on the Mac's internal SSD. These measurements
+describe that VM and its capped text workload.
+
+| Measurement | Observed |
+|---|---:|
+| Sample duration | 15.006 s |
+| Ingest acknowledgments | 2,250 |
+| Ingest rate | 149.9 articles/s, 1.25 MiB/s |
+| Healthy peers' receipts during ingest | 1,227 and 1,003 |
+| Time from process start to successful control request | 9.1 ms |
+| Offline queue entries after restart | 2,250 |
+| Available bodies in the recovered offline backlog | 2,250 |
+| Restored peer deliveries, including the fresh article | 2,251 |
+| Restored peer catch-up time | 28.526 s |
+| Missing acknowledged bodies or deliveries after catch-up | 0 |
+
+The SIGKILL interrupted one unacknowledged transfer. Its body was present
+after restart and no corresponding offline queue entry survived. Each
+healthy peer ended with every acknowledged ID. The restored peer received
+the fresh ID first, then `load-002250` through `load-000001` in descending
+order.
