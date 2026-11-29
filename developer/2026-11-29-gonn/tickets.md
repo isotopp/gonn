@@ -181,6 +181,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-05 · Accept authenticated TLS transit sessions
 
+**Status** Merged as `36b47b2`. The integrated wire tests passed for implicit TLS, mandatory STARTTLS, authentication, and transactional listener changes.
+
 **Stories** US-01, US-02. **Prerequisites** T-01, T-04.
 
 **Acceptance criteria.** Start the transit listener with NNRP disabled. Offer implicit TLS and mandatory STARTTLS. Permit transport negotiation and capability discovery before TLS. Enable `AUTHINFO USER/PASS` only under TLS and require an authenticated feed identity for article operations.
