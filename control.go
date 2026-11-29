@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/groups"
+	"gonn/internal/peers"
 )
 
 const (
@@ -41,6 +42,7 @@ type controlServer struct {
 	site   string
 	cfg    siteConfig
 	groups groups.Catalogue
+	peers  peers.Registry
 	mu     sync.Mutex
 }
 
@@ -58,6 +60,10 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 		return err
 	}
 	catalogue, err := readGroupCatalogue(site)
+	if err != nil {
+		return err
+	}
+	registry, err := readPeerRegistry(sitePath(site, cfg.Paths.Peers))
 	if err != nil {
 		return err
 	}
@@ -91,7 +97,7 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue}
+	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry}
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
 }
@@ -213,8 +219,13 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		registry, err := readPeerRegistry(sitePath(s.site, cfg.Paths.Peers))
+		if err != nil {
+			return "", err
+		}
 		s.cfg = cfg
 		s.groups = catalogue
+		s.peers = registry
 		return "reloaded site configuration\n", nil
 	case "config.show":
 		return s.showConfig()
@@ -228,6 +239,18 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		return s.setGroup(req.Args, false)
 	case "group.remove":
 		return s.removeGroup(req.Args)
+	case "peer.list":
+		return s.listPeers(), nil
+	case "peer.status":
+		return s.peerStatus(req.Args)
+	case "peer.inbound.set":
+		return s.setInboundPeer(req.Args)
+	case "peer.outbound.set":
+		return s.setOutboundPeer(req.Args)
+	case "peer.inbound.remove":
+		return s.removePeerDirection(req.Args, true)
+	case "peer.outbound.remove":
+		return s.removePeerDirection(req.Args, false)
 	default:
 		return "", fmt.Errorf("unknown control action %q", req.Action)
 	}
@@ -290,7 +313,7 @@ func controlCommands(site *string) []*cobra.Command {
 			return runControlCommand(cmd, *site, controlRequest{Action: "reload"})
 		},
 	}
-	return []*cobra.Command{stats, reload, operatorCommand(site)}
+	return []*cobra.Command{stats, reload, operatorCommand(site), peerCommand(site)}
 }
 
 func runControlCommand(cmd *cobra.Command, site string, req controlRequest) error {

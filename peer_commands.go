@@ -1,0 +1,114 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/term"
+
+	"gonn/internal/password"
+)
+
+func peerCommand(site *string) *cobra.Command {
+	peer := &cobra.Command{Use: "peer", Short: "Manage transit peers"}
+	peer.AddCommand(
+		&cobra.Command{
+			Use:   "list",
+			Short: "List peers and their configured feed directions",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "peer.list"})
+			},
+		},
+		&cobra.Command{
+			Use:   "status <peer>",
+			Short: "Show the configured feed directions for a peer",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "peer.status", Args: args})
+			},
+		},
+		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
+		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
+	)
+	return peer
+}
+
+func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {
+	var passwordPath string
+	cmd := &cobra.Command{Use: direction, Short: "Configure " + direction + " transit"}
+	set := &cobra.Command{
+		Use:   setUsage,
+		Short: "Configure the agreement or rotate its credentials",
+		Args:  cobra.ExactArgs(setArgCount),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			secret, err := readPassword(cmd, passwordPath)
+			if err != nil {
+				return err
+			}
+			return runControlCommand(cmd, *site, controlRequest{
+				Action: "peer." + direction + ".set",
+				Args:   append(args, secret),
+			})
+		},
+	}
+	set.Flags().StringVar(&passwordPath, "password-file", "", "read the password from a file, or use - for standard input")
+	cmd.AddCommand(set, &cobra.Command{
+		Use:   "remove <peer>",
+		Short: "Remove the " + direction + " agreement",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "peer." + direction + ".remove", Args: args})
+		},
+	})
+	return cmd
+}
+
+func readPassword(cmd *cobra.Command, path string) (string, error) {
+	reader := cmd.InOrStdin()
+	var data []byte
+	var err error
+	switch path {
+	case "":
+		f, isFile := reader.(*os.File)
+		if !isFile || !term.IsTerminal(int(f.Fd())) {
+			return "", errors.New("password input requires a terminal or --password-file")
+		}
+		fmt.Fprint(cmd.ErrOrStderr(), "Password: ")
+		data, err = term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(cmd.ErrOrStderr())
+	case "-":
+		data, err = readPasswordLine(reader)
+	default:
+		file, err := os.Open(path)
+		if err != nil {
+			return "", err
+		}
+		defer file.Close()
+		data, err = readPasswordLine(file)
+		if err != nil {
+			return "", err
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	defer clear(data)
+	secret := string(data)
+	return secret, password.ValidateSecret(secret)
+}
+
+func readPasswordLine(reader io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, password.MaxLength+3))
+	if err != nil {
+		return nil, err
+	}
+	if bytes.HasSuffix(data, []byte("\n")) {
+		data = bytes.TrimSuffix(data[:len(data)-1], []byte("\r"))
+	}
+	return data, nil
+}

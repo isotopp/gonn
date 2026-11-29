@@ -33,3 +33,15 @@ Manage the carried-group catalogue through the running daemon.
 ```
 
 Group policies accept comma-separated exact names such as `comp.test`, hierarchy patterns such as `comp.*`, and an explicit catch-all `*`. A leading `!` excludes matching groups. An empty policy selects no groups. More specific matches take precedence and denying patterns win ties. Storage rules use the first matching rule in configuration order.
+
+Configure each peer's inbound and outbound feed agreements independently. Use lowercase names for peers.
+
+```sh
+./gonn peer inbound set --site ./news upstream upstream-login
+./gonn peer outbound set --site ./news downstream news.example.net:563 gonn
+./gonn peer status --site ./news downstream
+```
+
+The `set` commands prompt for a password without echoing it. For scripts, pass `--password-file PATH` or `--password-file -` to read from standard input. Run the same command again to rotate credentials. Use `peer inbound remove <peer>` or `peer outbound remove <peer>` to remove one agreement without changing the other.
+
+Peer identities are stored in separate directories under the configured peers path. The identity file holds an Argon2id verifier for inbound authentication and the password the daemon needs to log in to an outbound server. Keep the peer directory and its credentials accessible to the daemon user only.
