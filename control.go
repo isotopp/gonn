@@ -126,6 +126,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	transit.commit()
+	stopOutbound := server.startOutboundDelivery(ctx)
+	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
 	defer stopCertificateChecks()
 	fmt.Fprintln(out, "gonn ready")

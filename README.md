@@ -131,3 +131,15 @@ install -d -o gonn -g gonn -m 0700 /var/lib/gonn
 Gonn queues each retained article once per matching outbound peer at acceptance. Later subscription edits apply to new arrivals. Name each peer after its Netnews Path identity so the daemon can avoid sending an article back to a site that already handled it.
 
 Queues live in separate `outbound.sqlite` files in peer directories. They select newest eligible arrivals first and keep seven days of work by default. To change one peer's window, set `outbound.queue-window` in its `identity.yaml` to a Go duration such as `48h`, then reload. Failed queue writes are logged per peer, and the daemon continues to queue for other peers.
+
+### Outbound TLS and delivery
+
+Outbound feeds use implicit TLS by default. Set `--tls-mode starttls` for a peer that upgrades via STARTTLS. The server name in the certificate must match the address host, or the name supplied by `--tls-name`. For a private CA or a self-signed peer, set `--tls-ca` to a PEM file relative to the site directory or use an absolute path. Gonn authenticates only after verifying TLS.
+
+```sh
+./gonn peer outbound set --site ./news downstream 127.0.0.1:8563 gonn \
+    --tls-ca downstream-ca.pem --tls-name news.example.net
+./gonn operator config set --site ./news path-identity relay.example.net
+```
+
+Set `path-identity` to the local site's Netnews name. Outbound articles prepend that identity to `Path` and omit the incoming site-local `Xref`. Other headers and the body keep their original bytes.

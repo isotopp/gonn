@@ -40,7 +40,7 @@ func peerCommand(site *string) *cobra.Command {
 }
 
 func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {
-	var passwordPath string
+	var passwordPath, mode, ca, serverName string
 	cmd := &cobra.Command{Use: direction, Short: "Configure " + direction + " transit"}
 	set := &cobra.Command{
 		Use:   setUsage,
@@ -51,13 +51,26 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 			if err != nil {
 				return err
 			}
+			args = append(args, secret)
+			for _, option := range []struct{ name, value string }{
+				{"tls-mode", mode}, {"tls-ca", ca}, {"tls-name", serverName},
+			} {
+				if cmd.Flags().Changed(option.name) {
+					args = append(args, option.name, option.value)
+				}
+			}
 			return runControlCommand(cmd, *site, controlRequest{
 				Action: "peer." + direction + ".set",
-				Args:   append(args, secret),
+				Args:   args,
 			})
 		},
 	}
 	set.Flags().StringVar(&passwordPath, "password-file", "", "read the password from a file, or use - for standard input")
+	if direction == "outbound" {
+		set.Flags().StringVar(&mode, "tls-mode", "", "peer transport: implicit (default) or starttls")
+		set.Flags().StringVar(&ca, "tls-ca", "", "site-relative or absolute PEM trust bundle")
+		set.Flags().StringVar(&serverName, "tls-name", "", "verified TLS name (defaults to the address host)")
+	}
 	cmd.AddCommand(set, &cobra.Command{
 		Use:   "remove <peer>",
 		Short: "Remove the " + direction + " agreement",

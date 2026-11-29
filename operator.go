@@ -58,6 +58,10 @@ func (s *controlServer) setConfig(args []string) (string, error) {
 }
 
 func applySiteSetting(cfg *siteConfig, name, value string) error {
+	if name == "path-identity" {
+		cfg.PathIdentity = value
+		return nil
+	}
 	service, setting, _ := strings.Cut(name, ".")
 	if service == "articles" {
 		return applyArticleSetting(&cfg.Articles, setting, value)

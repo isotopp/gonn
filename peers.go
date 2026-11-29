@@ -152,8 +152,8 @@ func (s *controlServer) setInboundPeer(args []string) (string, error) {
 }
 
 func (s *controlServer) setOutboundPeer(args []string) (string, error) {
-	if len(args) != 4 {
-		return "", errors.New("expected a peer, address, username, and password")
+	if len(args) < 4 || (len(args)-4)%2 != 0 {
+		return "", errors.New("expected a peer, address, username, password, and optional TLS settings")
 	}
 	peer, _ := s.peers.Lookup(args[0])
 	peer.Name = args[0]
@@ -161,6 +161,18 @@ func (s *controlServer) setOutboundPeer(args []string) (string, error) {
 		peer.Outbound = &peers.Outbound{}
 	}
 	peer.Outbound.Address, peer.Outbound.Username, peer.Outbound.Password = args[1], args[2], args[3]
+	for i := 4; i < len(args); i += 2 {
+		switch args[i] {
+		case "tls-mode":
+			peer.Outbound.TLSMode = args[i+1]
+		case "tls-ca":
+			peer.Outbound.TLSCA = args[i+1]
+		case "tls-name":
+			peer.Outbound.TLSName = args[i+1]
+		default:
+			return "", errors.New("unknown outbound TLS setting")
+		}
+	}
 	return s.savePeer(peer)
 }
 
