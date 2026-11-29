@@ -341,6 +341,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-18 · Accept supersedes only after withdrawal resolves
 
+**Status** Merged as `6b514e2`. Integrated tests passed for both wire paths, authorization, held replacement visibility, and promotion or discard at the original deadline.
+
 **Stories** US-03, US-12. **Prerequisites** T-17.
 
 **Acceptance criteria.** Apply the same withdrawal rules to `Supersedes`. Validate the replacement before any withdrawal. Accept as ordinary work after a successful withdrawal or evidence of a previously expired target. For an unknown target, return normal transfer success and hold the replacement outside reader and relay availability. Release qualifying replacements on resolution and discard unmatched ones at the deadline.
