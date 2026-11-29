@@ -309,6 +309,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-16 · Review received group control messages
 
+**Status** Merged as `a2d18e2`. Integrated tests passed for persistent proposal review, local approval and removal, and preservation of the control article and its queued delivery.
+
 **Stories** US-04, US-11, US-13. **Prerequisites** T-03, T-08, T-10.
 
 **Acceptance criteria.** Retain pending `newgroup` and `rmgroup` requests that enter through carried groups and would change the local catalogue. Implement `gonn operator controlmsg list`, `ignore`, and `approve`. Make approval local and keep normal relay policy for the control article. Group removal stops new filing while retained bodies follow their ordinary lifetime.
