@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -192,32 +191,4 @@ func (s *controlServer) authenticateManagement(w http.ResponseWriter, r *http.Re
 func (s *controlServer) managementCredentialCurrentLocked(credential peers.ManagementCredential) bool {
 	current, found := s.peers.ManagementCredential(credential.Username)
 	return s.cfg.Management.Enabled && found && current == credential
-}
-
-func (s *controlServer) servePeerSubscription(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("peer")
-	if !peers.ValidName(name) {
-		http.NotFound(w, r)
-		return
-	}
-	credential, ok := s.authenticateManagement(w, r, name)
-	if !ok {
-		return
-	}
-
-	s.mu.Lock()
-	allowed := s.managementCredentialCurrentLocked(credential)
-	subscription, found := s.peers.Subscription(name)
-	s.mu.Unlock()
-	if !allowed || !found {
-		rejectManagementCredential(w)
-		return
-	}
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(viewOfSubscription(subscription))
 }

@@ -81,6 +81,31 @@ An outbound subscription selects a crosspost when at least one of its groups mat
 
 Each peer directory contains `identity.yaml`, `allowed.yaml`, `requested.yaml`, and `effective.yaml`. The first two subscription files each use a `groups` field. The daemon publishes both expressions together in `effective.yaml` and uses that complete file on startup. Run `gonn reload` to apply hand edits to the source subscription files.
 
+### Peer subscription API
+
+Use HTTP Basic authentication over the management HTTPS listener with the peer's inbound credentials. Requests use `/api/v1/peers/{peer}/subscription`.
+
+`GET` returns the current expressions and a strong `ETag` header. For example:
+
+```json
+{
+  "allowed": "comp.*,!comp.test",
+  "requested": "comp.*,kiel.*",
+  "effective": {
+    "allowed": "comp.*,!comp.test",
+    "requested": "comp.*,kiel.*"
+  }
+}
+```
+
+Send `PUT` with `Content-Type: application/json` and a single `If-Match` header containing the exact quoted ETag from `GET`. The body contains just the requested expression.
+
+```json
+{"requested":"comp.lang.*"}
+```
+
+A successful save returns `200` with the current representation and its ETag. A missing `If-Match` returns `428 Precondition Required`. An outdated tag, weak tag, wildcard, or list returns `412 Precondition Failed`. Fetch the subscription again before retrying a stale edit. Administrator limit changes also update the ETag when they change the active expressions. A saved subscription applies to newly arriving articles. Previously queued articles retain their existing queue entries.
+
 ## Rotate TLS certificates
 
 Replace the certificate chain and key at the paths in `site.yaml`, then run `gonn reload --site ./news` as the daemon user. New TLS connections use a valid replacement. Existing connections continue with the TLS session they negotiated. A missing, expired, malformed, or mismatched replacement leaves the last valid pair in service. The daemon also checks the active paths every 12 hours.
