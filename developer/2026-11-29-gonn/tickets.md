@@ -251,6 +251,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-11 · Deliver queued articles over authenticated IHAVE
 
+**Status** Merged as `bfb304f`. Integrated wire tests passed for verified implicit TLS and STARTTLS, retry and settlement, Path and Xref handling, and skipping overwritten bodies.
+
 **Stories** US-02, US-03, US-05, US-09. **Prerequisites** T-10.
 
 **Acceptance criteria.** Establish verified outbound TLS sessions, authenticate per feed agreement, and deliver retained work over `IHAVE`. Resolve each queued ID on send and skip missing bodies. Preserve original bytes apart from NNTP framing and allowed trace changes, prepend the local `Path`, and handle `Xref` separately from stored article bytes. Preserve `Distribution`, MIME, and lock headers.
