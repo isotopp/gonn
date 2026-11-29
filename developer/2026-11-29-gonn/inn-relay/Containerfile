@@ -1,0 +1,12 @@
+FROM docker.io/library/debian@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b
+
+RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
+    && chmod 755 /usr/sbin/policy-rc.d \
+    && apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        inn2=2.7.3-1 stunnel4=3:5.74-2 openssl python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PATH=/usr/lib/news/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
+COPY incoming.conf innfeed.conf newsfeeds storage.conf run.py /fixture/
+ENTRYPOINT ["python3", "/fixture/run.py"]
