@@ -40,17 +40,20 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	socket      *net.UnixListener
-	site        string
-	cfg         siteConfig
-	groups      groups.Catalogue
-	peers       peers.Registry
-	storage     *storageManager
-	admission   *articleAdmission
-	transit     *transitService
-	queues      *outboundQueues
-	certificate atomic.Pointer[tls.Certificate]
-	mu          sync.Mutex
+	socket         *net.UnixListener
+	site           string
+	cfg            siteConfig
+	groups         groups.Catalogue
+	peers          peers.Registry
+	storage        *storageManager
+	admission      *articleAdmission
+	transit        *transitService
+	queues         *outboundQueues
+	management     *managementEndpoint
+	managementAuth chan struct{}
+	managementWork managementRequests
+	certificate    atomic.Pointer[tls.Certificate]
+	mu             sync.Mutex
 
 	flow          peerFlow
 	groupControls []groupControlMessage
@@ -133,7 +136,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
+	defer transit.discard()
+	management, err := server.prepareManagement(cfg.Management)
+	if err != nil {
+		return err
+	}
 	transit.commit()
+	management.commit()
+	defer server.closeManagement()
 	stopOutbound := server.startOutboundDelivery(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
@@ -271,8 +281,8 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	defer s.mu.Unlock()
 	switch req.Action {
 	case "stats":
-		return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\n",
-			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport)), nil
+		return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nmanagement HTTPS: %s\n",
+			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport), s.managementAddress()), nil
 	case "reload":
 		cfg, err := readSite(s.site)
 		if err != nil {
@@ -346,6 +356,14 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		return s.removePeerDirection(req.Args, true)
 	case "peer.outbound.remove":
 		return s.removePeerDirection(req.Args, false)
+	case "peer.user.add":
+		return s.setPeerUser(req.Args, true)
+	case "peer.user.rotate":
+		return s.setPeerUser(req.Args, false)
+	case "peer.user.remove":
+		return s.removePeerUser(req.Args)
+	case "peer.user.list":
+		return s.listPeerUsers(req.Args)
 	case "peer.subscription.show":
 		return s.showSubscription(req.Args)
 	case "peer.subscription.limit":
@@ -375,6 +393,11 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
 		return err
 	}
 	defer transit.discard()
+	management, err := s.prepareManagement(cfg.Management)
+	if err != nil {
+		return err
+	}
+	defer management.discard()
 	if save {
 		if err := replaceYAML(sitePath(s.site, siteFile), cfg); err != nil {
 			return err
@@ -390,6 +413,7 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
 		}
 	}
 	transit.commit()
+	management.commit()
 	return nil
 }
 

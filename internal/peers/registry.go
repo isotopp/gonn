@@ -14,17 +14,36 @@ import (
 )
 
 type Peer struct {
-	Name           string       `yaml:"-"`
-	Inbound        *Inbound     `yaml:"inbound,omitempty"`
-	Outbound       *Outbound    `yaml:"outbound,omitempty"`
-	InboundPaused  bool         `yaml:"inbound-paused,omitempty"`
-	OutboundPaused bool         `yaml:"outbound-paused,omitempty"`
-	Subscription   Subscription `yaml:"-"`
+	Name            string           `yaml:"-"`
+	Inbound         *Inbound         `yaml:"inbound,omitempty"`
+	Outbound        *Outbound        `yaml:"outbound,omitempty"`
+	InboundPaused   bool             `yaml:"inbound-paused,omitempty"`
+	OutboundPaused  bool             `yaml:"outbound-paused,omitempty"`
+	ManagementUsers []ManagementUser `yaml:"management-users,omitempty"`
+	Subscription    Subscription     `yaml:"-"`
 }
 
 type Inbound struct {
 	Username string `yaml:"username"`
 	Verifier string `yaml:"verifier"`
+}
+
+// ManagementUser is a dedicated subscription login stored with one peer.
+type ManagementUser struct {
+	Username string `yaml:"username"`
+	Verifier string `yaml:"verifier"`
+}
+
+// ManagementCredential identifies an exact active credential and its scope.
+// It is comparable so a caller can check that authentication still applies
+// when authorizing a subsequent operation.
+type ManagementCredential struct {
+	Peer, Username string
+	verifier       string
+}
+
+func (c ManagementCredential) Verify(secret string) bool {
+	return password.Verify(c.verifier, secret)
 }
 
 type Outbound struct {
@@ -59,14 +78,16 @@ type FeedIdentity struct {
 
 // Registry is an immutable snapshot of the site's active peer configuration.
 type Registry struct {
-	peers   map[string]Peer
-	inbound map[string]string
+	peers      map[string]Peer
+	inbound    map[string]string
+	management map[string]ManagementCredential
 }
 
 func NewRegistry(entries []Peer) (Registry, error) {
 	registry := Registry{
-		peers:   make(map[string]Peer, len(entries)),
-		inbound: make(map[string]string),
+		peers:      make(map[string]Peer, len(entries)),
+		inbound:    make(map[string]string),
+		management: make(map[string]ManagementCredential),
 	}
 	for _, peer := range entries {
 		if err := validate(peer); err != nil {
@@ -81,10 +102,31 @@ func NewRegistry(entries []Peer) (Registry, error) {
 				return Registry{}, fmt.Errorf("inbound username %q is already used by peer %q", name, other)
 			}
 			registry.inbound[name] = peer.Name
+			if err := registry.addManagementCredential(peer.Name, name, peer.Inbound.Verifier); err != nil {
+				return Registry{}, err
+			}
+		}
+		for _, user := range peer.ManagementUsers {
+			if err := registry.addManagementCredential(peer.Name, user.Username, user.Verifier); err != nil {
+				return Registry{}, err
+			}
 		}
 		registry.peers[peer.Name] = peer.clone()
 	}
 	return registry, nil
+}
+
+func (r Registry) addManagementCredential(peer, username, verifier string) error {
+	if other, exists := r.management[username]; exists {
+		return fmt.Errorf("management username %q is already used by peer %q", username, other.Peer)
+	}
+	r.management[username] = ManagementCredential{Peer: peer, Username: username, verifier: verifier}
+	return nil
+}
+
+func (r Registry) ManagementCredential(username string) (ManagementCredential, bool) {
+	credential, found := r.management[username]
+	return credential, found
 }
 
 func (r Registry) Lookup(name string) (Peer, bool) {
@@ -127,6 +169,7 @@ func (p Peer) clone() Peer {
 		copy := *p.Outbound
 		p.Outbound = &copy
 	}
+	p.ManagementUsers = slices.Clone(p.ManagementUsers)
 	return p
 }
 
@@ -139,6 +182,14 @@ func validate(p Peer) error {
 			return errors.New("invalid inbound username")
 		}
 		if err := password.ValidateVerifier(in.Verifier); err != nil {
+			return err
+		}
+	}
+	for _, user := range p.ManagementUsers {
+		if !validUsername(user.Username) {
+			return errors.New("invalid management username")
+		}
+		if err := password.ValidateVerifier(user.Verifier); err != nil {
 			return err
 		}
 	}

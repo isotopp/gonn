@@ -174,3 +174,17 @@ Temporary failures remain queued and retry within the peer's queue window. Deliv
 Use `gonn peer status <peer>` to see each direction's state, the waiting queue size, and the number of transfers taking place. Use `gonn peer pause <peer> inbound` or `gonn peer pause <peer> outbound` to pause one direction. Leaving out the direction pauses both. `gonn peer resume` accepts the same arguments.
 
 Pausing allows already-started transfers to finish within their deadlines and preserves queued work across a restart. An outbound pause stops delivery while qualifying arrivals can still be queued. To clear waiting work, run `gonn peer purge <peer>`. It reports how many waiting IDs it removed and lets transfers already in flight finish.
+
+### Peer subscription management over HTTPS
+
+Enable the management listener and set its address under `management` in `site.yaml`, or use the running site's operator commands.
+
+```sh
+./gonn operator config set --site ./news management.address 127.0.0.1:8443
+./gonn operator config set --site ./news management.enabled true
+./gonn peer user add --site ./news downstream subscription-operator
+```
+
+A peer's primary inbound login and its dedicated management users can read `GET /api/v1/peers/{peer}/subscription` using HTTP Basic over verified HTTPS. The response contains `allowed`, `requested`, and `effective` with its own `allowed` and `requested` patterns. Management logins can access only their peer, and dedicated logins have subscription access only.
+
+Use `gonn peer user list <peer>`, `gonn peer user rotate <peer> <username>`, and `gonn peer user remove <peer> <username>` to manage dedicated users. Provisioning and rotation accept the same password file and non-echoing prompt options as other peer credential commands. HTTPS uses the site's TLS certificate and reload schedule.
