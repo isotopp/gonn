@@ -30,6 +30,9 @@ type articleAdmission struct {
 	history *metadata.Store
 	mu      sync.Mutex
 	pending map[string]struct{}
+
+	now               func() time.Time
+	withdrawalChanged chan struct{}
 }
 
 func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
@@ -38,7 +41,10 @@ func openArticleAdmission(ctx context.Context, server *controlServer) (*articleA
 	if err != nil {
 		return nil, err
 	}
-	return &articleAdmission{server: server, history: history, pending: make(map[string]struct{})}, nil
+	return &articleAdmission{
+		server: server, history: history, pending: make(map[string]struct{}),
+		now: time.Now, withdrawalChanged: make(chan struct{}, 1),
+	}, nil
 }
 
 func (a *articleAdmission) close() error {
@@ -80,15 +86,19 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 }
 
 type intakeState struct {
-	settings articleSettings
-	groups   groups.Catalogue
-	storage  activeStorage
+	settings   articleSettings
+	groups     groups.Catalogue
+	storage    activeStorage
+	withdrawal withdrawalSettings
 }
 
 func (a *articleAdmission) state() intakeState {
 	a.server.mu.Lock()
 	defer a.server.mu.Unlock()
-	return intakeState{settings: a.server.cfg.Articles, groups: a.server.groups, storage: a.server.storage.active}
+	return intakeState{
+		settings: a.server.cfg.Articles, groups: a.server.groups, storage: a.server.storage.active,
+		withdrawal: a.server.cfg.Withdrawal,
+	}
 }
 
 func (a *articleAdmission) file(ctx context.Context, source, id string, raw []byte) (transferDisposition, error) {
@@ -103,7 +113,7 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 	if len(raw) > active.settings.MaxBytes {
 		return transferRejected, errArticleTooLarge
 	}
-	arrived := time.Now()
+	arrived := a.now()
 	if parsed.PostedAt.Before(arrived.Add(-active.settings.HistoryWindow)) {
 		return transferRejected, errors.New("article is older than the posting cutoff")
 	}
@@ -122,47 +132,69 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 		return transferDeferred, errors.New("article storage has no matching rule")
 	}
 
-	entry := metadata.History{MessageID: id, ArrivedAt: arrived, PostedAt: parsed.PostedAt}
-	if destination == "trash" {
-		result, err := filingResult(a.history.Remember(ctx, entry))
-		if result == transferAccepted {
-			a.server.rememberGroupControl(parsed)
+	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: arrived, PostedAt: parsed.PostedAt}}
+	var release func()
+	if destination != "trash" {
+		buffer := active.storage.buffers[destination]
+		if buffer == nil {
+			return transferDeferred, errors.New("article storage destination is unavailable")
 		}
-		return result, err
-	}
-	buffer := active.storage.buffers[destination]
-	if buffer == nil {
-		return transferDeferred, errors.New("article storage destination is unavailable")
-	}
-	release, writable := buffer.beginWrite()
-	if !writable {
-		return transferDeferred, errors.New("article storage destination was retired")
-	}
-	defer release()
-	token, err := buffer.Store(raw)
-	if errors.Is(err, spool.ErrRecordDoesNotFit) {
-		return transferRejected, err
-	}
-	if err != nil {
-		return transferDeferred, err
-	}
-	headers := parsed.Headers
-	result, err := filingResult(a.history.File(ctx, metadata.Article{
-		History: entry,
-		Body: &metadata.BodyMetadata{
+		var writable bool
+		release, writable = buffer.beginWrite()
+		if !writable {
+			return transferDeferred, errors.New("article storage destination was retired")
+		}
+		defer release()
+		token, err := buffer.Store(raw)
+		if errors.Is(err, spool.ErrRecordDoesNotFit) {
+			return transferRejected, err
+		}
+		if err != nil {
+			return transferDeferred, err
+		}
+		headers := parsed.Headers
+		locks, locked := cancelLocks(headers)
+		entry.Body = &metadata.BodyMetadata{
 			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: filed,
+			CancelLock: &locks, CancelLockPresent: locked,
 			Headers: metadata.Headers{
 				From:       headers.Get("From"),
 				Date:       headers.Get("Date"),
 				Subject:    headers.Get("Subject"),
 				Newsgroups: headers.Get("Newsgroups"),
 			},
-		},
-	}, headers.Get("Expires")))
-	release() // Operator drain and retirement share this gate with filing.
+		}
+	}
+
+	var withdrewCurrent, addedPending bool
+	result, err := filingResult(a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
+		var err error
+		withdrewCurrent, err = applyPendingCancels(filing, parsed, arrived)
+		if err != nil || withdrewCurrent {
+			return err
+		}
+		addedPending, withdrewCurrent, err = applyCancel(filing, active, parsed, arrived)
+		return err
+	}))
+	if release != nil {
+		release() // Release before publishing delivery or group-control work.
+	}
 	if result == transferAccepted {
-		a.server.enqueueRetained(ctx, source, parsed, arrived)
-		a.server.rememberGroupControl(parsed)
+		if addedPending {
+			select {
+			case a.withdrawalChanged <- struct{}{}:
+			default:
+			}
+		}
+		if !withdrewCurrent {
+			if entry.Body != nil {
+				// Recheck in case another accepted article has just withdrawn this one.
+				if _, err := a.history.Token(ctx, id); err == nil {
+					a.server.enqueueRetained(ctx, source, parsed, arrived)
+				}
+			}
+			a.server.rememberGroupControl(parsed)
+		}
 	}
 	return result, err
 }

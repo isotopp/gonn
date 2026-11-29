@@ -44,6 +44,9 @@ type BodyMetadata struct {
 	Headers     Headers
 	ExpiresAt   *time.Time
 	Unavailable bool
+	// A nil CancelLock means the article was filed before locks were cached.
+	CancelLock        *string
+	CancelLockPresent bool
 }
 
 // Article combines known history with any retained body metadata. A
@@ -88,19 +91,16 @@ func (s *Store) Remember(ctx context.Context, entry History) error {
 // File records history, the body locator, cached headers, and group memberships
 // atomically. ExpiresAt is derived from expiresHeader; invalid dates leave it unset.
 func (s *Store) File(ctx context.Context, article Article, expiresHeader string) error {
-	body := article.Body
-	if body == nil {
+	if article.Body == nil {
 		return errors.New("filing requires body metadata")
 	}
-	filed, err := filingGroups(body)
-	if err != nil {
-		return err
-	}
-	var expires any
-	if parsed, err := mail.ParseDate(expiresHeader); err == nil {
-		expires = parsed.Unix()
-	}
+	return s.Record(ctx, article, expiresHeader, nil)
+}
 
+// Record files an article or history-only entry and applies associated
+// withdrawals in the same transaction. The callback must finish before the
+// caller publishes delivery work.
+func (s *Store) Record(ctx context.Context, article Article, expiresHeader string, apply func(*Filing) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -110,14 +110,36 @@ func (s *Store) File(ctx context.Context, article Article, expiresHeader string)
 	if err != nil {
 		return err
 	}
+	if article.Body != nil {
+		if err := writeArticleBody(ctx, tx, id, article.Body, expiresHeader); err != nil {
+			return err
+		}
+	}
+	if apply != nil {
+		if err := apply(&Filing{ctx: ctx, tx: tx}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func writeArticleBody(ctx context.Context, tx *sql.Tx, id int64, body *BodyMetadata, expiresHeader string) error {
+	filed, err := filingGroups(body)
+	if err != nil {
+		return err
+	}
+	var expires any
+	if parsed, err := mail.ParseDate(expiresHeader); err == nil {
+		expires = parsed.Unix()
+	}
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO articles (
 	history_id, token_buffer, token_position, token_length, expires_at,
-	from_cache, date_cache, subject_cache, newsgroups_cache
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	from_cache, date_cache, subject_cache, newsgroups_cache, cancel_lock, cancel_lock_present
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, body.Token.BufferID[:], body.Token.Position, body.Token.Length, expires,
 		headerPrefix(body.Headers.From), headerPrefix(body.Headers.Date),
-		headerPrefix(body.Headers.Subject), headerPrefix(body.Headers.Newsgroups),
+		headerPrefix(body.Headers.Subject), headerPrefix(body.Headers.Newsgroups), body.CancelLock, body.CancelLockPresent,
 	)
 	if err != nil {
 		return fmt.Errorf("file article metadata: %w", err)
@@ -134,7 +156,7 @@ INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES (?, ?, ?, ?
 			return fmt.Errorf("file group membership: %w", err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func filingGroups(body *BodyMetadata) (map[string]bool, error) {
@@ -196,19 +218,31 @@ func (s *Store) Lookup(ctx context.Context, messageID string) (Article, error) {
 	}
 	defer tx.Rollback()
 
+	article, err := lookupArticle(ctx, tx, messageID)
+	if err != nil {
+		return Article{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Article{}, err
+	}
+	return article, nil
+}
+
+func lookupArticle(ctx context.Context, tx *sql.Tx, messageID string) (Article, error) {
 	article := Article{History: History{MessageID: messageID}}
 	var id, posted, postedNS, arrived, arrivedNS int64
 	var bufferID, from, date, subject, newsgroups []byte
 	var position, length, expires sql.NullInt64
-	var unavailable sql.NullBool
-	err = tx.QueryRowContext(ctx, `
+	var unavailable, cancelLockPresent sql.NullBool
+	var cancelLock sql.NullString
+	err := tx.QueryRowContext(ctx, `
 SELECT h.id, h.posted_at, h.posted_ns, h.arrived_at, h.arrived_ns,
        a.token_buffer, a.token_position, a.token_length, a.expires_at,
-       a.from_cache, a.date_cache, a.subject_cache, a.newsgroups_cache, a.unavailable
+       a.from_cache, a.date_cache, a.subject_cache, a.newsgroups_cache, a.unavailable, a.cancel_lock, a.cancel_lock_present
 FROM history AS h LEFT JOIN articles AS a ON a.history_id = h.id
 WHERE h.message_id = ?`, messageID).Scan(
 		&id, &posted, &postedNS, &arrived, &arrivedNS, &bufferID, &position, &length, &expires,
-		&from, &date, &subject, &newsgroups, &unavailable,
+		&from, &date, &subject, &newsgroups, &unavailable, &cancelLock, &cancelLockPresent,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Article{}, ErrUnknown
@@ -224,9 +258,13 @@ WHERE h.message_id = ?`, messageID).Scan(
 			return Article{}, err
 		}
 		article.Body = &BodyMetadata{
-			Token:       token,
-			Headers:     Headers{From: string(from), Date: string(date), Subject: string(subject), Newsgroups: string(newsgroups)},
-			Unavailable: unavailable.Bool,
+			Token:             token,
+			Headers:           Headers{From: string(from), Date: string(date), Subject: string(subject), Newsgroups: string(newsgroups)},
+			Unavailable:       unavailable.Bool,
+			CancelLockPresent: cancelLockPresent.Bool,
+		}
+		if cancelLock.Valid {
+			article.Body.CancelLock = &cancelLock.String
 		}
 		if expires.Valid {
 			t := time.Unix(expires.Int64, 0).UTC()
@@ -235,9 +273,6 @@ WHERE h.message_id = ?`, messageID).Scan(
 		if err := lookupGroups(ctx, tx, id, article.Body); err != nil {
 			return Article{}, err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return Article{}, err
 	}
 	return article, nil
 }

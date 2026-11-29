@@ -30,13 +30,14 @@ const (
 )
 
 type siteConfig struct {
-	PathIdentity string          `yaml:"path-identity"`
-	Transit      nntpSettings    `yaml:"transit"`
-	Reader       nntpSettings    `yaml:"reader"`
-	Management   listener        `yaml:"management"`
-	Articles     articleSettings `yaml:"articles"`
-	TLS          tlsSettings     `yaml:"tls"`
-	Paths        dataPaths       `yaml:"paths"`
+	PathIdentity string             `yaml:"path-identity"`
+	Transit      nntpSettings       `yaml:"transit"`
+	Reader       nntpSettings       `yaml:"reader"`
+	Management   listener           `yaml:"management"`
+	Articles     articleSettings    `yaml:"articles"`
+	Withdrawal   withdrawalSettings `yaml:"withdrawal"`
+	TLS          tlsSettings        `yaml:"tls"`
+	Paths        dataPaths          `yaml:"paths"`
 }
 
 type nntpSettings struct {
@@ -78,6 +79,7 @@ func defaultSite() siteConfig {
 		Reader:       nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Management:   listener{Address: "127.0.0.1:8443"},
 		Articles:     defaultArticleSettings(),
+		Withdrawal:   defaultWithdrawalSettings(),
 		TLS:          tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
 		Paths:        dataPaths{Storage: "storage", Peers: "peers", Control: defaultControlPath},
 	}
@@ -165,7 +167,9 @@ func initSite(site, cert, key string) (err error) {
 }
 
 func readSite(site string) (siteConfig, error) {
-	cfg := siteConfig{PathIdentity: "gonn", Articles: defaultArticleSettings()}
+	cfg := siteConfig{
+		PathIdentity: "gonn", Articles: defaultArticleSettings(), Withdrawal: defaultWithdrawalSettings(),
+	}
 	filename := sitePath(site, siteFile)
 	f, err := os.Open(filename)
 	if err != nil {
@@ -199,6 +203,9 @@ func (cfg siteConfig) validate() error {
 	}
 	if _, err := parseExpiryTime(cfg.Articles.ExpireAt); err != nil {
 		return err
+	}
+	if err := cfg.Withdrawal.validate(); err != nil {
+		return fmt.Errorf("withdrawal settings: %w", err)
 	}
 	fields := []struct{ name, value string }{
 		{"tls.certificate", cfg.TLS.Certificate},

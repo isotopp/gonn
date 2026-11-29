@@ -29,6 +29,7 @@ const (
 	deliveryDeferred deliveryResult = iota
 	deliveryAccepted
 	deliveryRefused
+	deliveryAborted
 )
 
 type outboundClient struct {
@@ -152,7 +153,7 @@ func (c *outboundClient) authenticate(agreement peers.Outbound) error {
 	return nil
 }
 
-func (c *outboundClient) offerIHAVE(id string, article []byte) (deliveryResult, error) {
+func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (deliveryResult, error) {
 	if err := c.conn.SetDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
 		return deliveryDeferred, err
 	}
@@ -169,6 +170,15 @@ func (c *outboundClient) offerIHAVE(id string, article []byte) (deliveryResult, 
 	case 436:
 		return deliveryDeferred, nil
 	case 335:
+		article, err := prepare()
+		if err != nil {
+			return deliveryDeferred, err
+		}
+		if article == nil {
+			// The downstream is waiting for a data block. Close the session
+			// rather than leave framing out of sync or transmit an expired body.
+			return deliveryAborted, nil
+		}
 		if err := c.article(article); err != nil {
 			return deliveryDeferred, err
 		}

@@ -25,7 +25,7 @@ func operatorCommand(site *string) *cobra.Command {
 		&cobra.Command{
 			Use:   "set <setting> <value>",
 			Short: "Validate, save, and activate a site setting",
-			Long: "Set a site setting. Use a dotted YAML key under articles, transit, reader, management, or tls.\n" +
+			Long: "Set a site setting. Use a dotted YAML key under articles, withdrawal, transit, reader, management, or tls.\n" +
 				"Paths under paths require a restart and are edited in site.yaml.",
 			Example: "  gonn operator config set transit.implicit-tls 127.0.0.1:2563",
 			Args:    cobra.ExactArgs(2),
@@ -65,6 +65,20 @@ func applySiteSetting(cfg *siteConfig, name, value string) error {
 	service, setting, _ := strings.Cut(name, ".")
 	if service == "articles" {
 		return applyArticleSetting(&cfg.Articles, setting, value)
+	}
+	if service == "withdrawal" {
+		switch setting {
+		case "groups":
+			cfg.Withdrawal.Groups = value
+			return nil
+		case "pending-window":
+			duration, err := time.ParseDuration(value)
+			if err != nil {
+				return fmt.Errorf("withdrawal.pending-window requires a duration: %w", err)
+			}
+			cfg.Withdrawal.PendingWindow = duration
+			return nil
+		}
 	}
 	var enabled *bool
 	var address *string

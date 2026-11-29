@@ -175,7 +175,13 @@ func (s *controlServer) deliverPeerBatch(link *outboundLink, peer peers.Peer, pa
 			return nil
 		}
 		attempt.retry[entry.MessageID] = entry
-		result, err := client.offerIHAVE(entry.MessageID, wire)
+		result, err := client.offerIHAVE(entry.MessageID, func() ([]byte, error) {
+			return attempt.prepareArticle(ctx, entry)
+		})
+		if result == deliveryAborted {
+			client.close()
+			client = nil
+		}
 		if err == nil && result != deliveryDeferred {
 			err = attempt.settle(ctx, entry)
 		}
