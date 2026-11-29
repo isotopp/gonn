@@ -1,0 +1,91 @@
+# gonn glossary
+
+Gonn operates a Usenet site. Its model distinguishes article identity, local availability, reader access, and the obligation to offer an article to a downstream peer.
+
+## Language
+
+### Site and participants
+
+**Site** — One gonn installation participating in Netnews, with its own carried groups, history, and Path identity.
+
+**Operator** — A person authorized to administer the local site, its peers, and its reader accounts through the gonn control interface.
+
+**Transit** — Server-to-server receipt and onward delivery of already injected articles over NNTP.
+
+**Peer** — Another Netnews site with an incoming feed agreement, an outgoing feed agreement, or both. Upstream and downstream describe its direction relative to this site.
+
+**Peer login** — The primary credential pair for a configured peer identity. It can authenticate an authorized inbound transit session and manage that peer's subscription.
+
+**Peer-management account** — A dedicated identity associated with one peer for subscription management through the API or app.
+
+**NNRP** — The authenticated reader service. It provides group discovery, overview, and article retrieval, and later accepts posts.
+
+**Reader account** — A local identity for NNRP with group access patterns. In the posting stage, the same patterns constrain which groups the account may post to.
+
+**Injection** — Admission of a submitted post to Netnews as a new article with an established Message-ID and injection metadata.
+
+### Articles and reader indexes
+
+**Article** — One Netnews object with header fields and a body, identified by its Message-ID.
+
+**Message-ID** — The case-sensitive identifier shared by every site, group membership, delivery reference, and withdrawal concerning an article.
+
+**Newsgroup** — A named forum represented in the site's catalogue. A **carried group** is a group the operator includes in the site.
+
+**Crosspost** — One article addressed to multiple groups. Each local group membership has its own article number.
+
+**Article number** — An increasing local position assigned to one article within one newsgroup. Membership removal and expiry can leave gaps.
+
+**Overview** — The group-indexed article summary used by readers to browse retained news efficiently. A row can temporarily outlive the article body.
+
+**Path identity** — A site's name in the article's Path trace. Relays consult the trace to avoid sending articles back around a loop.
+
+**Xref** — The article header carrying one site's group and article-number assignments.
+
+### Feeds and subscriptions
+
+**Feed agreement** — The configured relationship with one peer in one direction, covering article exchange and connection policy.
+
+**Offer** — An NNTP proposal to transfer the article identified by a Message-ID. The receiving peer can request the body, refuse the offer, or defer it.
+
+**Requested subscription** — The group patterns a downstream peer asks to receive, including requests currently outside its limits.
+
+**Admin subscription limits** — The group selection boundaries that the site operator sets for a downstream's feed.
+
+**Effective subscription** — The intersection of the requested subscription with the admin subscription limits. Its group matches govern selection when delivery work is queued.
+
+**Outbound queue** — The time-bounded work for one downstream peer, identified by Message-ID. Delivery selection is fixed when the entry is queued, and a queued ID can outlive its article body.
+
+### Storage and withdrawal
+
+**Cycbuff** — A fixed-capacity circular article store. New articles eventually overwrite the oldest records as the write position wraps around.
+
+**Retired cycbuff** — A cycbuff closed to new writes whose remaining articles stay readable until expiry or an operator drain.
+
+**Drain** — An operator action that marks every article in a selected cycbuff expired.
+
+**Trash** — A storage outcome that accepts an article and remembers its Message-ID while discarding the body.
+
+**Storage rule** — A group-pattern rule that selects one cycbuff or trash for the entire article. The first matching rule wins.
+
+**Storage token** — An opaque locator for a specific article record in a cycbuff. A token becomes stale when its record is overwritten.
+
+**History** — The record of known Message-IDs used for duplicate suppression. A history entry can outlive the article body.
+
+**Posting cutoff** — The maximum accepted age for a newly offered article, measured against its validated posting timestamp. The configured history window also sets this duration.
+
+**Expiry** — Loss of article availability or removal of stale references under their respective retention policies. Cycbuff wraparound expires stored bodies automatically.
+
+**Control article** — An article that requests a Netnews action such as creating a group, removing a group, or withdrawing another article.
+
+**Withdrawal** — A cancel or supersede action that makes the entire target article unavailable under local policy. The target's group memberships do not define separate copies.
+
+**Cancel** — A control request to withdraw a target Message-ID.
+
+**Supersede** — A new article that requests withdrawal of an earlier article. In gonn, acceptance of the replacement depends on successful withdrawal or a known expired target.
+
+**Pending withdrawal** — A cancel or supersede awaiting the target article so gonn can apply its withdrawal rules. A pending superseding article is unavailable to readers and downstream peers.
+
+**Cancel-Lock and Cancel-Key** — Article headers used to authorize withdrawal of a target under RFC 8315. Any one valid key and lock match satisfies the lock check.
+
+**Owned-post withdrawal metadata** — The retained association between gonn's injected article, its authenticated poster, and the information gonn needs to generate a matching Cancel-Key. Its lifetime is configurable separately from history.
