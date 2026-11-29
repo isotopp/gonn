@@ -8,12 +8,15 @@ import socket
 import socketserver
 import ssl
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 
 ROOT = Path("/var/lib/gonn-checkpoint")
-SITE = ROOT / "site"
+INSTALL = ROOT / "install"
+GONN = INSTALL / "gonn"
+SITE = INSTALL / "site"
 FIXTURE = Path("/fixture")
 INN_PORT = 2119
 INN_TLS_PORT = 8563
@@ -24,16 +27,24 @@ REVERSE_TLS_CLIENT = 8117
 OFFLINE_PORT = 18563
 
 
-def run(*args, secret=None):
+def run(*args, secret=None, cwd=None):
     input_data = (secret + "\n").encode() if secret is not None else None
-    result = subprocess.run(args, input=input_data, capture_output=True, timeout=20)
+    result = subprocess.run(args, input=input_data, capture_output=True, timeout=20, cwd=cwd)
     if result.returncode != 0:
         raise RuntimeError(f"{args}: {result.stderr.decode().strip()} {result.stdout.decode().strip()}")
     return result.stdout.decode()
 
 
 def gonn(*args, secret=None):
-    return run("gonn", "--site", str(SITE), *args, secret=secret)
+    return run(str(GONN), "--site", str(SITE), *args, secret=secret, cwd=INSTALL)
+
+
+def install_gonn():
+    INSTALL.mkdir()
+    shutil.copyfile("/usr/local/bin/gonn", GONN)
+    GONN.chmod(0o700)
+    gonn("init")
+    assert {child.name for child in INSTALL.iterdir()} == {"gonn", "site"}
 
 
 def news(*args):
@@ -79,6 +90,12 @@ class Tap(socketserver.ThreadingTCPServer):
     def lines(self):
         with self.lock:
             return list(self.events)
+
+    def offered(self, message_id):
+        target = message_id.encode()
+        return any(side == "client" and line.split() in (
+            [b"CHECK", target], [b"TAKETHIS", target], [b"IHAVE", target],
+        ) for _, side, line in self.lines())
 
     def received(self, message_id):
         target = message_id.encode()
@@ -157,9 +174,9 @@ class TapConnection(socketserver.BaseRequestHandler):
 
 
 @contextlib.contextmanager
-def daemon(name, *args):
+def daemon(name, *args, cwd=None):
     with (ROOT / f"{name}.log").open("w") as log:
-        proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, cwd=cwd)
         try:
             yield
             if proc.poll() is not None:
@@ -234,7 +251,7 @@ def setup_inn():
     # Initialize the stock active file before innd starts. Adding groups
     # through ctlinnd during startup can respawn its innfeed channel.
     with Path("/var/lib/news/active").open("a") as active:
-        for group in ("local.one", "local.two"):
+        for group in ("local.one", "local.two", "local.blocked"):
             active.write(f"{group} 0000000000 0000000001 y\n")
     innfeed_spool = Path("/var/spool/news/innfeed")
     innfeed_spool.mkdir(exist_ok=True)
@@ -271,7 +288,7 @@ def configure_gonn():
     gonn("operator", "config", "set", "path-identity", "gonn")
     gonn("operator", "config", "set", "reader.enabled", "false")
     gonn("operator", "config", "set", "withdrawal.groups", "local.*")
-    for group in ("local.one", "local.two"):
+    for group in ("local.one", "local.two", "local.blocked"):
         gonn("operator", "group", "add", group)
     gonn("peer", "inbound", "set", "fixture-injector", "fixture-injector",
          "--password-file", "-", secret="fixture-inject-gonn")
@@ -372,17 +389,17 @@ def checkpoint(downstream, reverse):
     reverse.assert_login("inn-fixture")
 
 
-def main():
+def main(release=False):
     ROOT.mkdir()
     print(run("dpkg-query", "-W", "inn2", "stunnel4").strip(), flush=True)
     print(f"TCP loopback endpoints: gonn TLS {GONN_TLS_PORT}, INN TLS {INN_TLS_PORT}, "
           f"innd {INN_PORT}, reverse INN tunnel {REVERSE_TLS_CLIENT}, offline {OFFLINE_PORT}")
-    gonn("init")
+    install_gonn()
     setup_inn()
     setup_tls()
     with Tap(DOWNSTREAM_TAP, INN_PORT) as downstream, Tap(REVERSE_TAP, REVERSE_TLS_CLIENT) as reverse:
         try:
-            with daemon("gonn", "gonn", "--site", str(SITE), "serve"):
+            with daemon("gonn", str(GONN), "--site", str(SITE), "serve", cwd=INSTALL):
                 wait_for("gonn listener", lambda: listening(GONN_TLS_PORT))
                 configure_gonn()
                 with daemon("stunnel", "stunnel4", str(ROOT / "stunnel.conf")):
@@ -391,8 +408,11 @@ def main():
                                 "-d", "-u", "-4", "127.0.0.1", "-P", str(INN_PORT)):
                         wait_for("INN listener", lambda: listening(INN_PORT))
                         checkpoint(downstream, reverse)
+                        if release:
+                            from release import checkpoint_release
+                            checkpoint_release(downstream, reverse)
         except Exception:
-            logs = [*(ROOT / f"{name}.log" for name in ("innd", "gonn", "stunnel")),
+            logs = [*(ROOT / f"{name}.log" for name in ("innd", "gonn", "stunnel", "chromedriver")),
                     Path("/var/log/news/innfeed.log"), Path("/var/log/news/innfeed.status")]
             for path in logs:
                 if path.exists():
@@ -405,8 +425,8 @@ def main():
         finally:
             downstream.show("gonn -> stunnel -> stock innd")
             reverse.show("stock innfeed -> stunnel -> gonn")
-    print("T-21 stock INN relay checkpoint passed")
+    print("T-25 transit release relay checkpoint passed" if release else "T-21 stock INN relay checkpoint passed")
 
 
 if __name__ == "__main__":
-    main()
+    main(release=sys.argv[1:] == ["release"])
