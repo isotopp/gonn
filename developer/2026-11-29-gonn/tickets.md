@@ -413,6 +413,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-25 · Verify the complete transit release
 
+**Status** Merged as `fe88be7`. The [release fixture and manual load procedure](inn-relay/README.md#t-25-complete-transit-release) passed independently on the integration branch. Stock INN relayed after both API and Chromium changes from a binary-only install. In the Linux SSD-backed VM rerun, 2,250 articles were acknowledged at 150 articles/s, restart reached the control socket in 9.3 ms, and 2,251 articles including a fresh arrival reached the restored peer newest first with zero acknowledged loss.
+
 **Stories** US-01, US-02, US-08, US-09, US-16–US-18. **Prerequisites** T-21, T-24.
 
 **Acceptance criteria.** Verify authenticated relay and peer subscription management together from a clean single-binary install. Document the manual load and restart smoke procedure and record the operator's result when the procedure runs on a Linux host with local SSD storage.
