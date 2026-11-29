@@ -383,6 +383,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-22 · Authorize peer subscription management over HTTPS
 
+**Status** Merged as `b7c9142`. The integrated suite passed for peer-scoped HTTPS Basic authentication, credential rotation and revocation, rejection on plaintext and transit, and shared TLS certificate rotation.
+
 **Stories** US-13, US-16. **Prerequisites** T-04, T-20, T-21.
 
 **Acceptance criteria.** Use HTTP Basic on the HTTPS management service. Grant the primary transit login and dedicated peer-management accounts access to their own peer. Implement `gonn peer user add <peer> <username>` and related account operations. Dedicated identities confer only subscription-management access. Use the site's certificate reload behavior.
