@@ -371,6 +371,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-21 · Prove operator-managed relay against stock INN
 
+**Status** Merged as `fa37e14`. The [stock INN fixture](inn-relay/README.md) passed independently on the integration branch with INN 2.7.3 and stunnel 5.74. It verified both relay directions, the MIME crosspost, offline-peer isolation, and the `Distribution` and `Supersedes` policies with gonn NNRP disabled.
+
 **Stories** US-01–US-15. **Prerequisites** T-16, T-19, T-20.
 
 **Acceptance criteria.** Record a reproducible stock INN fixture with a TLS tunnel on the INN side. Configure INN to accept a feed from peer `gonn`, using `gonn` as the outbound login from gonn to INN. Configure the reverse feed separately. Demonstrate core transit with NNRP disabled and operator-managed subscriptions.
