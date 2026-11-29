@@ -333,6 +333,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-20 · Rotate TLS material during operation
 
+**Status** Merged as `f51c4de`. Integrated fingerprint tests passed for manual and scheduled rotation and rejection of a mismatched pair. The Apache installed-event example passed shell syntax and copy checks.
+
 **Stories** US-01, US-02, US-13, US-15. **Prerequisites** T-02, T-05.
 
 **Acceptance criteria.** Reload a configured certificate and private key pair on `gonn reload` and check them at least daily. Activate a valid pair for new connections and keep serving with the last valid pair if replacement material is invalid. Document initial copying from Apache `mod_md` and a renewal hook using its installed event.
