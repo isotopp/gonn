@@ -261,6 +261,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-11B · Stream outbound transfers with IHAVE fallback
 
+**Status** Merged as `480042b`. Integrated tests passed for streaming negotiation, IHAVE fallback, and exact correlation of out-of-order responses.
+
 **Stories** US-02, US-03. **Prerequisites** T-11.
 
 **Acceptance criteria.** Negotiate outbound streaming and deliver using `CHECK` and `TAKETHIS`. Correlate responses by Message-ID. Use the existing `IHAVE` path when streaming is unavailable.
@@ -304,6 +306,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 **Verification.** Replace a live buffer through CLI. Verify reads through original tokens before drain, unavailable bodies afterward, and refusal to remove a referenced buffer. Verify removal separately with an empty retired buffer. T-15 verifies removal of a formerly populated buffer after cleanup.
 
 ### T-15 · Run scheduled and on-demand expiry
+
+**Status** Merged as `786830b`. The integrated suite passed for scheduled and manual expiry, posting cutoffs, retired buffer cleanup, and per-peer queue windows.
 
 **Stories** US-07, US-09, US-10, US-13, US-20. **Prerequisites** T-10, T-14.
 
