@@ -124,7 +124,9 @@ Build the approved [gonn stories](user-stories.md) as three independently verifi
 
 ## Scope and approval
 
-This is the ticket and verification plan for whole-set approval. The approved story baseline is `72c51d5`. Record the integration branch and actual starting commit here when implementation begins. All tickets are planned. Record their status and merge commits as they land.
+The approved story baseline is `72c51d5`. The integration branch is `codex/gonn-integration`, starting at `c5818c3fb210bda5de4c52fc84a14a1f05b6e59d`. Tickets are planned unless a merge is recorded below.
+
+The approved direct Go dependencies are `go.yaml.in/yaml/v3`, `github.com/spf13/cobra`, `modernc.org/sqlite`, `golang.org/x/crypto/argon2`, `golang.org/x/term`, and `golang.org/x/sys/unix`. Use handwritten SQL through `database/sql`. Pin and vendor Go dependencies. T-24 uses TypeScript, Vite, and Vitest with an npm lockfile and embeds the production build in the Go executable.
 
 Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact defaults, protocol policy, and approved CLI shapes. The [future-work list](future-work.md) remains outside the implementation plan.
 
