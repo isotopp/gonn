@@ -241,6 +241,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-10 · Queue downstream work at article acceptance
 
+**Status** Merged as `b20128f`. The integrated suite passed for acceptance-time fan-out, source and Path exclusions, newest-first expiry, and independent recovery after a truncated queue WAL.
+
 **Stories** US-03, US-06, US-08, US-09. **Prerequisites** T-07, T-09.
 
 **Acceptance criteria.** For each retained article, enqueue one Message-ID per matching peer using its effective policy at acceptance. Match against the complete `Newsgroups` set. Skip the source peer, destinations already represented in `Path`, and trash. Keep queues independently resumable, recovering complete entries from the queue tail after partial writes. Default the time window to 7 days. Drop oldest work on expiry and choose eligible entries newest first. Preserve queued selection across edits.
