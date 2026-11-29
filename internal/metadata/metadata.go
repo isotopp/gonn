@@ -35,13 +35,15 @@ type Headers struct {
 
 // BodyMetadata identifies a spool record and the groups associated with it.
 // Newsgroups is the full parsed set and FiledGroups is the locally filed subset.
-// The token may have become stale since filing.
+// The token may have become stale since filing. Unavailable marks an explicit
+// expiry while the record still has metadata references.
 type BodyMetadata struct {
 	Token       spool.Token
 	Newsgroups  []string
 	FiledGroups []string
 	Headers     Headers
 	ExpiresAt   *time.Time
+	Unavailable bool
 }
 
 // Article combines known history with any retained body metadata. A
@@ -167,15 +169,15 @@ func (s *Store) Known(ctx context.Context, messageID string) (bool, error) {
 	return known, err
 }
 
-// Token looks up a stored body locator. A caller must resolve it through the
-// spool to establish whether the body is still readable.
+// Token looks up a stored body locator and rejects explicitly expired bodies.
+// A caller must resolve the locator through the spool to detect overwrite.
 func (s *Store) Token(ctx context.Context, messageID string) (spool.Token, error) {
 	var bufferID []byte
 	var pos, length int64
 	err := s.db.QueryRowContext(ctx, `
 SELECT a.token_buffer, a.token_position, a.token_length
 FROM history AS h JOIN articles AS a ON a.history_id = h.id
-WHERE h.message_id = ?`, messageID).Scan(&bufferID, &pos, &length)
+WHERE h.message_id = ? AND a.unavailable = 0`, messageID).Scan(&bufferID, &pos, &length)
 	if errors.Is(err, sql.ErrNoRows) {
 		return spool.Token{}, spool.ErrUnavailable
 	}
@@ -198,14 +200,15 @@ func (s *Store) Lookup(ctx context.Context, messageID string) (Article, error) {
 	var id, posted, postedNS, arrived, arrivedNS int64
 	var bufferID, from, date, subject, newsgroups []byte
 	var position, length, expires sql.NullInt64
+	var unavailable sql.NullBool
 	err = tx.QueryRowContext(ctx, `
 SELECT h.id, h.posted_at, h.posted_ns, h.arrived_at, h.arrived_ns,
        a.token_buffer, a.token_position, a.token_length, a.expires_at,
-       a.from_cache, a.date_cache, a.subject_cache, a.newsgroups_cache
+       a.from_cache, a.date_cache, a.subject_cache, a.newsgroups_cache, a.unavailable
 FROM history AS h LEFT JOIN articles AS a ON a.history_id = h.id
 WHERE h.message_id = ?`, messageID).Scan(
 		&id, &posted, &postedNS, &arrived, &arrivedNS, &bufferID, &position, &length, &expires,
-		&from, &date, &subject, &newsgroups,
+		&from, &date, &subject, &newsgroups, &unavailable,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Article{}, ErrUnknown
@@ -221,8 +224,9 @@ WHERE h.message_id = ?`, messageID).Scan(
 			return Article{}, err
 		}
 		article.Body = &BodyMetadata{
-			Token:   token,
-			Headers: Headers{From: string(from), Date: string(date), Subject: string(subject), Newsgroups: string(newsgroups)},
+			Token:       token,
+			Headers:     Headers{From: string(from), Date: string(date), Subject: string(subject), Newsgroups: string(newsgroups)},
+			Unavailable: unavailable.Bool,
 		}
 		if expires.Valid {
 			t := time.Unix(expires.Int64, 0).UTC()

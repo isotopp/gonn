@@ -219,11 +219,11 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 		_ = json.NewEncoder(conn).Encode(controlResponse{Error: err.Error()})
 		return
 	}
-	if req.Action == "storage.sync" {
-		// Physical allocation can outlast the ordinary control deadline.
+	if longStorageAction(req.Action) {
+		// Allocation and retained-record scans can outlast the control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
-	output, err := s.handle(req)
+	output, err := s.handle(ctx, req)
 	resp := controlResponse{Output: output}
 	if err != nil {
 		resp.Error = err.Error()
@@ -231,7 +231,7 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 	_ = json.NewEncoder(conn).Encode(resp)
 }
 
-func (s *controlServer) handle(req controlRequest) (string, error) {
+func (s *controlServer) handle(ctx context.Context, req controlRequest) (string, error) {
 	if req.Action == "storage.sync" {
 		return s.syncStorage()
 	}
@@ -271,6 +271,14 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		return s.setConfig(req.Args)
 	case "storage.buffer.add":
 		return s.storage.addBuffer(req.Args)
+	case "storage.buffer.list":
+		return s.listBuffers(ctx, req.Args)
+	case "storage.buffer.retire":
+		return s.retireBuffer(req.Args)
+	case "storage.buffer.drain":
+		return s.drainBuffer(ctx, req.Args)
+	case "storage.buffer.remove":
+		return s.removeBuffer(ctx, req.Args)
 	case "storage.rule.list":
 		return s.storage.listRules()
 	case "storage.rule.set":
@@ -358,7 +366,7 @@ func callControl(ctx context.Context, site string, req controlRequest) (string, 
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	if req.Action != "storage.sync" {
+	if !longStorageAction(req.Action) {
 		_ = conn.SetDeadline(time.Now().Add(controlTimeout))
 	}
 	if err := json.NewEncoder(conn).Encode(req); err != nil {

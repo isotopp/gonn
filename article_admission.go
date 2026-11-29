@@ -130,6 +130,11 @@ func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (tra
 	if buffer == nil {
 		return transferDeferred, errors.New("article storage destination is unavailable")
 	}
+	release, writable := buffer.beginWrite()
+	if !writable {
+		return transferDeferred, errors.New("article storage destination was retired")
+	}
+	defer release()
 	token, err := buffer.Store(raw)
 	if errors.Is(err, spool.ErrRecordDoesNotFit) {
 		return transferRejected, err
@@ -138,7 +143,7 @@ func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (tra
 		return transferDeferred, err
 	}
 	headers := parsed.Headers
-	return filingResult(a.history.File(ctx, metadata.Article{
+	result, err := filingResult(a.history.File(ctx, metadata.Article{
 		History: entry,
 		Body: &metadata.BodyMetadata{
 			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: filed,
@@ -150,6 +155,8 @@ func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (tra
 			},
 		},
 	}, headers.Get("Expires")))
+	release() // Operator drain and retirement share this gate with filing.
+	return result, err
 }
 
 func filingResult(err error) (transferDisposition, error) {

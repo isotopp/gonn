@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"gonn/internal/groups"
 	"gonn/internal/spool"
@@ -16,7 +17,24 @@ import (
 type activeStorage struct {
 	config  storageConfiguration
 	rules   []groups.StorageRule
-	buffers map[string]*spool.Buffer
+	buffers map[string]*storageBuffer
+}
+
+// storageBuffer serializes a spool append and its metadata filing against
+// operator lifecycle changes. The per-buffer gate never acquires server.mu.
+type storageBuffer struct {
+	*spool.Buffer
+	writers sync.Mutex
+	retired bool // Written under writers and controlServer.mu.
+}
+
+func (b *storageBuffer) beginWrite() (func(), bool) {
+	b.writers.Lock()
+	if b.retired {
+		b.writers.Unlock()
+		return nil, false
+	}
+	return sync.OnceFunc(b.writers.Unlock), true
 }
 
 type storageManager struct {
@@ -31,22 +49,26 @@ func openStorage(site, dir string) (*storageManager, error) {
 	if err != nil {
 		return nil, err
 	}
-	capacities, err := bufferCapacities(cfg.Buffers)
+	definitions, err := bufferDefinitions(cfg.Buffers)
 	if err != nil {
 		return nil, err
 	}
-	rules, err := compileStorageRules(cfg.Rules, capacities)
+	rules, err := compileStorageRules(cfg.Rules, definitions)
 	if err != nil {
 		return nil, err
 	}
-	manager.active = activeStorage{config: cfg, rules: rules, buffers: make(map[string]*spool.Buffer, len(capacities))}
+	if err := manager.recoverBufferRemovals(definitions); err != nil {
+		return nil, err
+	}
+	manager.active = activeStorage{config: cfg, rules: rules, buffers: make(map[string]*storageBuffer, len(definitions))}
 	for _, entry := range cfg.Buffers {
-		buffer, err := openStorageBuffer(manager.bufferPath(entry.Name), capacities[entry.Name])
+		definition := definitions[entry.Name]
+		buffer, err := openStorageBuffer(manager.bufferPath(entry.Name), definition.size)
 		if err != nil {
 			_ = manager.close()
 			return nil, err
 		}
-		manager.active.buffers[entry.Name] = buffer
+		manager.active.buffers[entry.Name] = &storageBuffer{Buffer: buffer, retired: definition.retired}
 		removePublishedBufferLink(manager.bufferPath(entry.Name))
 	}
 	return manager, nil
@@ -78,19 +100,19 @@ func (m *storageManager) reload() (activeStorage, error) {
 	if m.syncing && !equalStorageConfigurations(cfg, m.active.config) {
 		return activeStorage{}, errors.New("active storage rules changed while a sync is in progress")
 	}
-	capacities, err := bufferCapacities(cfg.Buffers)
+	definitions, err := bufferDefinitions(cfg.Buffers)
 	if err != nil {
 		return activeStorage{}, err
 	}
-	if len(capacities) != len(m.active.buffers) {
-		return activeStorage{}, errors.New("buffer changes require storage sync")
+	if len(definitions) != len(m.active.buffers) {
+		return activeStorage{}, errors.New("buffer changes require storage commands")
 	}
 	for name, buffer := range m.active.buffers {
-		if capacities[name] != buffer.Size() {
-			return activeStorage{}, errors.New("buffer changes require storage sync")
+		if definitions[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
+			return activeStorage{}, errors.New("buffer changes require storage commands")
 		}
 	}
-	rules, err := compileStorageRules(cfg.Rules, capacities)
+	rules, err := compileStorageRules(cfg.Rules, definitions)
 	if err != nil {
 		return activeStorage{}, err
 	}
@@ -145,43 +167,51 @@ type preparedStorage struct {
 }
 
 func (m *storageManager) prepare(cfg storageConfiguration, current activeStorage) (*preparedStorage, error) {
-	capacities, err := bufferCapacities(cfg.Buffers)
+	definitions, err := bufferDefinitions(cfg.Buffers)
 	if err != nil {
 		return nil, err
 	}
-	rules, err := compileStorageRules(cfg.Rules, capacities)
+	rules, err := compileStorageRules(cfg.Rules, definitions)
 	if err != nil {
 		return nil, err
 	}
 
 	p := &preparedStorage{next: activeStorage{config: cfg, rules: rules, buffers: maps.Clone(current.buffers)}}
 	for name, buffer := range current.buffers {
-		if capacities[name] != buffer.Size() {
-			return nil, fmt.Errorf("existing cycbuff %q cannot be removed or resized by sync", name)
+		if definitions[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
+			return nil, fmt.Errorf("storage sync cannot remove, resize, or change the retirement of cycbuff %q", name)
 		}
 	}
 	for _, entry := range cfg.Buffers {
 		if _, exists := p.next.buffers[entry.Name]; exists {
 			continue
 		}
-		addition, err := prepareBuffer(m.bufferPath(entry.Name), capacities[entry.Name])
+		if entry.Retired {
+			err := fmt.Errorf("new cycbuff %q cannot be retired before activation", entry.Name)
+			return nil, errors.Join(err, p.discard())
+		}
+		addition, err := prepareBuffer(m.bufferPath(entry.Name), definitions[entry.Name].size)
 		if err != nil {
 			return nil, errors.Join(err, p.discard())
 		}
-		p.next.buffers[entry.Name] = addition.buffer
+		p.next.buffers[entry.Name] = &storageBuffer{Buffer: addition.buffer}
 		p.additions = append(p.additions, addition)
 	}
 	if len(p.additions) != 0 {
 		// Persist all buffer links before publishing a manifest that uses them.
-		dir, err := os.Open(m.dir)
-		if err != nil {
-			return nil, errors.Join(err, p.discard())
-		}
-		if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
+		if err := syncStorageDirectory(m.dir); err != nil {
 			return nil, errors.Join(err, p.discard())
 		}
 	}
 	return p, nil
+}
+
+func syncStorageDirectory(path string) error {
+	dir, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
 }
 
 func stagedBufferPath(path string) string {

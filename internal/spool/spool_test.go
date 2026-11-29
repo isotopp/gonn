@@ -115,6 +115,9 @@ func TestReopenRecoversAfterAnIncompleteTail(t *testing.T) {
 	if _, err := buffer.Read(tail); !errors.Is(err, spool.ErrUnavailable) {
 		t.Fatalf("reading an incomplete tail returned %v", err)
 	}
+	if available, err := buffer.Available(tail); available || err != nil {
+		t.Fatalf("availability of incomplete tail = %v, %v; want unavailable", available, err)
+	}
 	after := []byte("first complete article after restart")
 	next := storeArticle(t, buffer, after)
 	checkArticle(t, buffer, next, after)

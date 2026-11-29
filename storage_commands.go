@@ -29,7 +29,12 @@ func storageCommand(site *string) *cobra.Command {
 	}
 	add.Flags().StringVar(&capacity, "size", "", "preallocated capacity in KiB, MiB, or GiB")
 	_ = add.MarkFlagRequired("size")
-	buffer.AddCommand(add)
+	buffer.AddCommand(add,
+		bufferLifecycleCommand(site, "list", "List cycbuffs or their retained articles", cobra.MaximumNArgs(1)),
+		bufferLifecycleCommand(site, "retire", "Retire a cycbuff after redirecting writes", cobra.ExactArgs(1)),
+		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff", cobra.ExactArgs(1)),
+		bufferLifecycleCommand(site, "remove", "Remove an empty retired cycbuff", cobra.ExactArgs(1)),
+	)
 
 	var patterns, destination, before string
 	set := &cobra.Command{
@@ -76,6 +81,21 @@ func storageCommand(site *string) *cobra.Command {
 	return storage
 }
 
+func bufferLifecycleCommand(site *string, action, description string, validate cobra.PositionalArgs) *cobra.Command {
+	usage := action + " <name>"
+	if action == "list" {
+		usage = "list [<name>]"
+	}
+	return &cobra.Command{
+		Use:   usage,
+		Short: description,
+		Args:  validate,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer." + action, Args: args})
+		},
+	}
+}
+
 func (m *storageManager) addBuffer(args []string) (string, error) {
 	if len(args) != 2 || !validStorageName(args[0]) || args[0] == "trash" {
 		return "", errors.New("expected a valid cycbuff name and capacity")
@@ -112,8 +132,14 @@ func (m *storageManager) setRule(args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if destination != "trash" && !slices.ContainsFunc(cfg.Buffers, func(b storageBufferSettings) bool { return b.Name == destination }) {
-		return "", fmt.Errorf("unknown cycbuff %q", destination)
+	if destination != "trash" {
+		index := bufferIndex(cfg.Buffers, destination)
+		if index < 0 {
+			return "", fmt.Errorf("unknown cycbuff %q", destination)
+		}
+		if cfg.Buffers[index].Retired {
+			return "", fmt.Errorf("cycbuff %q is retired", destination)
+		}
 	}
 
 	rule := storageRuleSettings{Name: name, Groups: pattern, Destination: destination}
