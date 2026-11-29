@@ -126,3 +126,9 @@ install -d -o gonn -g gonn -m 0700 /var/lib/gonn
 /usr/sbin/runuser -u gonn -- /usr/local/bin/gonn init --site /var/lib/gonn \
     --tls-cert /etc/gonn/tls/cert.pem --tls-key /etc/gonn/tls/key.pem
 ```
+
+### Outbound queues
+
+Gonn queues each retained article once per matching outbound peer at acceptance. Later subscription edits apply to new arrivals. Name each peer after its Netnews Path identity so the daemon can avoid sending an article back to a site that already handled it.
+
+Queues live in separate `outbound.sqlite` files in peer directories. They select newest eligible arrivals first and keep seven days of work by default. To change one peer's window, set `outbound.queue-window` in its `identity.yaml` to a Go duration such as `48h`, then reload. Failed queue writes are logged per peer, and the daemon continues to queue for other peers.

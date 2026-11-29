@@ -98,7 +98,7 @@ func (a *articleAdmission) state() intakeState {
 	return intakeState{settings: a.server.cfg.Articles, groups: a.server.groups, rules: a.server.storageRules}
 }
 
-func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (transferDisposition, error) {
+func (a *articleAdmission) file(ctx context.Context, source, id string, raw []byte) (transferDisposition, error) {
 	parsed, err := article.Parse(raw)
 	if err != nil {
 		return transferRejected, err
@@ -141,7 +141,7 @@ func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (tra
 		return transferDeferred, err
 	}
 	headers := parsed.Headers
-	return filingResult(a.history.File(ctx, metadata.Article{
+	result, err := filingResult(a.history.File(ctx, metadata.Article{
 		History: entry,
 		Body: &metadata.BodyMetadata{
 			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: filed,
@@ -153,6 +153,10 @@ func (a *articleAdmission) file(ctx context.Context, id string, raw []byte) (tra
 			},
 		},
 	}, headers.Get("Expires")))
+	if result == transferAccepted {
+		a.server.enqueueRetained(ctx, source, parsed, arrived)
+	}
+	return result, err
 }
 
 func filingResult(err error) (transferDisposition, error) {

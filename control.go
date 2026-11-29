@@ -48,6 +48,7 @@ type controlServer struct {
 	storageRules []groups.StorageRule
 	admission    *articleAdmission
 	transit      *transitService
+	queues       *outboundQueues
 	certificate  atomic.Pointer[tls.Certificate]
 	mu           sync.Mutex
 }
@@ -114,6 +115,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	defer server.admission.close()
+	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers))
+	defer server.queues.close()
 	server.certificate.Store(&certificate)
 	server.transit = newTransitService(ctx, server)
 	defer server.transit.close()
