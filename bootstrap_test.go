@@ -56,6 +56,7 @@ func TestBootstrapExecutable(t *testing.T) {
 	t.Run("starts with supplied credentials", func(t *testing.T) {
 		externalSite := filepath.Join(shortControlTestDir(t), "supplied")
 		run("init", "--site", externalSite, "--tls-cert", cert, "--tls-key", key)
+		configureEphemeralTransit(t, externalSite)
 		checkServe(t, binary, externalSite)
 	})
 	t.Run("rejects mismatched credentials", func(t *testing.T) {

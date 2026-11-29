@@ -12,7 +12,7 @@ import (
 func TestConfigureFeedDirections(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 
@@ -44,7 +44,7 @@ func TestConfigureFeedDirections(t *testing.T) {
 func TestRotatePeerCredentials(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 
@@ -93,7 +93,7 @@ func TestRotatePeerCredentials(t *testing.T) {
 func TestRejectedPeerChangesLeaveActiveAgreement(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 
