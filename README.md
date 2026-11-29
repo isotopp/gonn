@@ -53,6 +53,8 @@ Inspect buffers with `gonn storage buffer list` or list a buffer's articles and 
 
 Run `gonn operator expire` to remove unavailable body references, old history, and stale delivery work. Gonn also runs expiry daily at 03:14 server-local time. Change the schedule with `gonn operator config set articles.expire-at HH:MM`. A retired buffer's bodies expire at the posting cutoff. History for unavailable bodies stays until the posting timestamp falls strictly before that cutoff.
 
+Set `withdrawal.groups` with `gonn operator config set` to allow local cancels for matching control-article groups. The initial policy selects no groups. Unlocked targets require an exact group-set match. Locked targets require one matching RFC 8315 SHA-256 or SHA-512 key. Cancel articles follow ordinary relay policy even when the local cancellation is denied. Requests for unknown targets stay pending for one hour by default. Change that duration with `withdrawal.pending-window`.
+
 Configure each peer's inbound and outbound feed agreements independently. Use lowercase names for peers.
 
 ```sh

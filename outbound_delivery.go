@@ -165,7 +165,13 @@ func (s *controlServer) deliverPeerBatch(ctx context.Context, peer peers.Peer, p
 			}
 		}
 		attempt.retry[entry.MessageID] = entry
-		result, err := client.offerIHAVE(entry.MessageID, wire)
+		result, err := client.offerIHAVE(entry.MessageID, func() ([]byte, error) {
+			return attempt.prepareArticle(ctx, entry)
+		})
+		if result == deliveryAborted {
+			client.close()
+			client = nil
+		}
 		if err != nil {
 			return err
 		}

@@ -12,7 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 const initialSchema = `
 CREATE TABLE IF NOT EXISTS history (
@@ -53,6 +53,21 @@ CREATE INDEX articles_by_buffer ON articles (token_buffer);
 
 const expiryMigration = `
 CREATE INDEX history_by_posting_date ON history (posted_at, posted_ns);
+`
+
+const withdrawalMigration = `
+ALTER TABLE articles ADD COLUMN cancel_lock TEXT;
+ALTER TABLE articles ADD COLUMN cancel_lock_present INTEGER NOT NULL DEFAULT 0 CHECK (cancel_lock_present IN (0, 1));
+CREATE TABLE pending_withdrawals (
+	request_id   TEXT PRIMARY KEY COLLATE BINARY,
+	target_id    TEXT NOT NULL COLLATE BINARY,
+	newsgroups   TEXT NOT NULL,
+	cancel_key   TEXT NOT NULL,
+	deadline     INTEGER NOT NULL,
+	deadline_ns  INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX pending_withdrawals_by_target ON pending_withdrawals(target_id);
+CREATE INDEX pending_withdrawals_by_deadline ON pending_withdrawals(deadline, deadline_ns);
 `
 
 // Store records history separately from mutable article metadata.
@@ -123,6 +138,11 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 		fallthrough
 	case 2:
 		if _, err := tx.ExecContext(ctx, expiryMigration); err != nil {
+			return err
+		}
+		fallthrough
+	case 3:
+		if _, err := tx.ExecContext(ctx, withdrawalMigration); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
