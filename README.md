@@ -22,3 +22,14 @@ Use the same site directory when administering the daemon from another terminal.
 Use operator commands for routine changes. To apply a manual edit to `site.yaml`, run `gonn reload --site ./news`. A failed reload preserves the running settings. Changes to paths under `paths` take effect after a restart.
 
 Run administrative commands as the daemon's OS user. The default control socket is `run/control.sock` inside the site directory. If you configure a different socket path, its parent directory must exist, belong to the daemon user, and allow access only to that user.
+
+Manage the carried-group catalogue through the running daemon.
+
+```sh
+./gonn operator group add --site ./news local.admin --moderated
+./gonn operator group moderate --site ./news local.admin false
+./gonn operator group list --site ./news
+./gonn operator group remove --site ./news local.admin
+```
+
+Group policies accept comma-separated exact names such as `comp.test`, hierarchy patterns such as `comp.*`, and an explicit catch-all `*`. A leading `!` excludes matching groups. An empty policy selects no groups. More specific matches take precedence and denying patterns win ties. Storage rules use the first matching rule in configuration order.

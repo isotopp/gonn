@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/groups"
 )
 
 const (
@@ -38,6 +40,7 @@ type controlServer struct {
 	socket *net.UnixListener
 	site   string
 	cfg    siteConfig
+	groups groups.Catalogue
 	mu     sync.Mutex
 }
 
@@ -52,6 +55,10 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 		return err
 	}
 	if _, err := cfg.loadCertificate(site); err != nil {
+		return err
+	}
+	catalogue, err := readGroupCatalogue(site)
+	if err != nil {
 		return err
 	}
 	socketPath, err := filepath.Abs(sitePath(site, cfg.Paths.Control))
@@ -84,7 +91,7 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg}
+	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue}
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
 }
@@ -202,12 +209,25 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		if err := s.validateConfigUpdate(cfg); err != nil {
 			return "", err
 		}
+		catalogue, err := readGroupCatalogue(s.site)
+		if err != nil {
+			return "", err
+		}
 		s.cfg = cfg
+		s.groups = catalogue
 		return "reloaded site configuration\n", nil
 	case "config.show":
 		return s.showConfig()
 	case "config.set":
 		return s.setConfig(req.Args)
+	case "group.list":
+		return s.listGroups(), nil
+	case "group.add":
+		return s.setGroup(req.Args, true)
+	case "group.moderate":
+		return s.setGroup(req.Args, false)
+	case "group.remove":
+		return s.removeGroup(req.Args)
 	default:
 		return "", fmt.Errorf("unknown control action %q", req.Action)
 	}
