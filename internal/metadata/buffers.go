@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 // BufferReference is metadata that still refers to a cycbuff record, even
 // when the article has been overwritten or explicitly marked unavailable.
 type BufferReference struct {
+	HistoryID   int64
 	MessageID   string
 	PostedAt    time.Time
 	Token       spool.Token
@@ -19,7 +21,7 @@ type BufferReference struct {
 
 func (s *Store) VisitBufferReferences(ctx context.Context, bufferID [16]byte, visit func(BufferReference) error) error {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT h.message_id, h.posted_at, h.posted_ns, a.token_position, a.token_length, a.unavailable
+SELECT a.history_id, h.message_id, h.posted_at, h.posted_ns, a.token_position, a.token_length, a.unavailable
 FROM articles AS a JOIN history AS h ON h.id = a.history_id
 WHERE a.token_buffer = ? ORDER BY a.history_id`, bufferID[:])
 	if err != nil {
@@ -27,12 +29,10 @@ WHERE a.token_buffer = ? ORDER BY a.history_id`, bufferID[:])
 	}
 	defer rows.Close()
 	for rows.Next() {
-		entry := BufferReference{Token: spool.Token{BufferID: bufferID}}
-		var seconds, nanos int64
-		if err := rows.Scan(&entry.MessageID, &seconds, &nanos, &entry.Token.Position, &entry.Token.Length, &entry.Unavailable); err != nil {
+		entry, err := scanBufferReference(rows, bufferID)
+		if err != nil {
 			return err
 		}
-		entry.PostedAt = time.Unix(seconds, nanos).UTC()
 		if err := visit(entry); err != nil {
 			return err
 		}
@@ -54,4 +54,12 @@ func (s *Store) HasBufferReferences(ctx context.Context, bufferID [16]byte) (boo
 	var found bool
 	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM articles WHERE token_buffer = ?)", bufferID[:]).Scan(&found)
 	return found, err
+}
+
+func scanBufferReference(row *sql.Rows, bufferID [16]byte) (BufferReference, error) {
+	entry := BufferReference{Token: spool.Token{BufferID: bufferID}}
+	var seconds, nanos int64
+	err := row.Scan(&entry.HistoryID, &entry.MessageID, &seconds, &nanos, &entry.Token.Position, &entry.Token.Length, &entry.Unavailable)
+	entry.PostedAt = time.Unix(seconds, nanos).UTC()
+	return entry, err
 }
