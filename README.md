@@ -55,6 +55,8 @@ Run `gonn operator expire` to remove unavailable body references, old history, a
 
 Set `withdrawal.groups` with `gonn operator config set` to allow local cancels for matching control-article groups. The initial policy selects no groups. Unlocked targets require an exact group-set match. Locked targets require one matching RFC 8315 SHA-256 or SHA-512 key. Cancel articles follow ordinary relay policy even when the local cancellation is denied. Requests for unknown targets stay pending for one hour by default. Change that duration with `withdrawal.pending-window`.
 
+A `Supersedes` article must pass ordinary admission and be authorized to withdraw the original. The withdrawal policy also applies when the original is already known to be expired. Gonn acknowledges a replacement for an unknown original while holding it outside reader and relay access. If the original arrives in time and the replacement qualifies, the daemon publishes the replacement. Otherwise it discards the held article when the deadline expires or authorization fails.
+
 Configure each peer's inbound and outbound feed agreements independently. Use lowercase names for peers.
 
 ```sh
