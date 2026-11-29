@@ -45,6 +45,7 @@ func peerCommand(site *string) *cobra.Command {
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
 		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
 		subscriptionCommand(site),
+		peerUserCommand(site),
 	)
 	return peer
 }

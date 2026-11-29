@@ -24,14 +24,14 @@ type subscriptionPatterns struct {
 }
 
 type effectiveSubscriptionFile struct {
-	Allowed   string `yaml:"allowed"`
-	Requested string `yaml:"requested"`
+	Allowed   string `yaml:"allowed" json:"allowed"`
+	Requested string `yaml:"requested" json:"requested"`
 }
 
 type subscriptionView struct {
-	Allowed   string                    `yaml:"allowed"`
-	Requested string                    `yaml:"requested"`
-	Effective effectiveSubscriptionFile `yaml:"effective"`
+	Allowed   string                    `yaml:"allowed" json:"allowed"`
+	Requested string                    `yaml:"requested" json:"requested"`
+	Effective effectiveSubscriptionFile `yaml:"effective" json:"effective"`
 }
 
 func subscriptionCommand(site *string) *cobra.Command {
@@ -70,11 +70,15 @@ func (s *controlServer) showSubscription(args []string) (string, error) {
 	if !found {
 		return "", fmt.Errorf("unknown peer %q", args[0])
 	}
-	doc, err := yaml.Marshal(subscriptionView{
+	doc, err := yaml.Marshal(viewOfSubscription(subscription))
+	return string(doc), err
+}
+
+func viewOfSubscription(subscription peers.Subscription) subscriptionView {
+	return subscriptionView{
 		Allowed: subscription.Allowed, Requested: subscription.Requested,
 		Effective: effectiveFile(subscription.Effective),
-	})
-	return string(doc), err
+	}
 }
 
 func (s *controlServer) updateSubscription(args []string, setAllowed bool) (string, error) {
