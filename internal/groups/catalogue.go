@@ -1,0 +1,83 @@
+package groups
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// Group describes a carried newsgroup.
+type Group struct {
+	Name      string `yaml:"name"`
+	Moderated bool   `yaml:"moderated"`
+}
+
+// Catalogue is an immutable snapshot of the site's carried groups. Its zero
+// value represents a site with no carried groups.
+type Catalogue struct {
+	groups map[string]Group
+}
+
+func NewCatalogue(entries []Group) (Catalogue, error) {
+	catalogue := Catalogue{groups: make(map[string]Group, len(entries))}
+	for _, group := range entries {
+		if !ValidName(group.Name) {
+			return Catalogue{}, fmt.Errorf("invalid newsgroup name %q", group.Name)
+		}
+		if _, exists := catalogue.groups[group.Name]; exists {
+			return Catalogue{}, fmt.Errorf("duplicate group %q", group.Name)
+		}
+		catalogue.groups[group.Name] = group
+	}
+	return catalogue, nil
+}
+
+func (c Catalogue) Lookup(name string) (Group, bool) {
+	group, found := c.groups[name]
+	return group, found
+}
+
+func (c Catalogue) Entries() []Group {
+	entries := make([]Group, 0, len(c.groups))
+	for _, name := range slices.Sorted(maps.Keys(c.groups)) {
+		entries = append(entries, c.groups[name])
+	}
+	return entries
+}
+
+func (c Catalogue) WithGroup(group Group) (Catalogue, error) {
+	if !ValidName(group.Name) {
+		return Catalogue{}, fmt.Errorf("invalid newsgroup name %q", group.Name)
+	}
+	next := make(map[string]Group, len(c.groups)+1)
+	maps.Copy(next, c.groups)
+	next[group.Name] = group
+	return Catalogue{groups: next}, nil
+}
+
+func (c Catalogue) WithoutGroup(name string) Catalogue {
+	next := maps.Clone(c.groups)
+	delete(next, name)
+	return Catalogue{groups: next}
+}
+
+// ValidName reports whether a group name follows the RFC 5536 component
+// syntax. Names of existing groups may include digits and uppercase letters.
+func ValidName(name string) bool {
+	componentStart := true
+	for _, ch := range name {
+		switch {
+		case ch == '.':
+			if componentStart {
+				return false
+			}
+			componentStart = true
+		case ch >= 'a' && ch <= 'z', ch >= 'A' && ch <= 'Z', ch >= '0' && ch <= '9',
+			ch == '+', ch == '-', ch == '_':
+			componentStart = false
+		default:
+			return false
+		}
+	}
+	return !componentStart
+}
