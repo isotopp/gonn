@@ -141,6 +141,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-01 · Bootstrap and run a gonn site
 
+**Status** Merged as `00d9bd9`. The executable tests and offline vendored Linux build passed on the integration branch.
+
 **Stories** US-01, US-13. **Prerequisites** none.
 
 **Acceptance criteria.** Initialize the Go module and implement `gonn init` and foreground `gonn serve`. Generate a site directory and validated YAML for separate service settings and configurable data paths. Default to a generated self-signed certificate and accept an existing PEM chain and matching key. Provide a storage initialization point for T-06.
