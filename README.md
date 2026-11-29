@@ -49,6 +49,8 @@ Stage buffers and storage rules through the running daemon. The first matching r
 
 Storage sync preallocates new buffers before publishing their rules. Staged changes survive a restart and take effect after sync. The active configuration is `storage.yaml`. If you edit its rules by hand, run `gonn reload` to apply them to the existing buffers. Use a rule destination of `trash` to remember an article in history while discarding its body.
 
+Inspect buffers with `gonn storage buffer list` or list a buffer's articles and posting cutoffs with `gonn storage buffer list <name>`. Redirect every active rule away from an old buffer and sync before retiring it. Retirement closes the buffer to new writes and preserves its retained articles. Use `gonn storage buffer drain <name>` to expire those articles immediately. Remove the retired buffer after expiry has cleared its remaining article references.
+
 Configure each peer's inbound and outbound feed agreements independently. Use lowercase names for peers.
 
 ```sh

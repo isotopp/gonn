@@ -53,6 +53,8 @@ type Buffer struct {
 	file     *os.File
 	id       [16]byte
 	capacity int64
+	// The last two persisted cursor positions can include interrupted writes.
+	recoveredEnds [2]int64
 
 	// Serialize appends and syncs. A reader checks the published cursor before
 	// reading the record and never takes the writer lock.
@@ -135,7 +137,10 @@ func Open(path string) (*Buffer, error) {
 	if !firstOK && !secondOK {
 		return nil, fmt.Errorf("%w: invalid cursors", ErrInvalidFile)
 	}
-	buffer := &Buffer{file: file, id: [16]byte(header[8:24]), capacity: size - dataStart}
+	buffer := &Buffer{
+		file: file, id: [16]byte(header[8:24]), capacity: size - dataStart,
+		recoveredEnds: [2]int64{first, second},
+	}
 	if secondOK && (!firstOK || second > first) {
 		buffer.slot = 1
 		buffer.end.Store(second)
@@ -145,6 +150,9 @@ func Open(path string) (*Buffer, error) {
 	ok = true
 	return buffer, nil
 }
+
+// ID identifies this incarnation of the cycbuff in storage tokens.
+func (b *Buffer) ID() [16]byte { return b.id }
 
 // Size is the preallocated file size, including its headers.
 func (b *Buffer) Size() int64 {
@@ -221,29 +229,58 @@ func (b *Buffer) Store(article []byte) (Token, error) {
 // Read returns the unframed article identified by token. A writer may overwrite
 // a record after the cursor check. Readers do not pin records.
 func (b *Buffer) Read(token Token) ([]byte, error) {
+	checksum, err := b.recordChecksum(token)
+	if err != nil {
+		return nil, err
+	}
+	return b.readPayload(token, checksum)
+}
+
+// Available reports whether the token currently reaches a retained record. It
+// checks the record header, and verifies the payload around the recovered
+// cursor where a write may have been interrupted.
+func (b *Buffer) Available(token Token) (bool, error) {
+	checksum, err := b.recordChecksum(token)
+	if err == nil {
+		end := token.Position + recordHeaderSize + token.Length
+		if end == b.recoveredEnds[0] || end == b.recoveredEnds[1] {
+			_, err = b.readPayload(token, checksum)
+		}
+	}
+	if errors.Is(err, ErrUnavailable) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (b *Buffer) recordChecksum(token Token) (uint32, error) {
 	end := b.end.Load()
 	if token.BufferID != b.id || token.Position < 0 || token.Position < end-b.capacity || token.Position > end ||
 		token.Length <= 0 || token.Length > b.capacity-recordHeaderSize {
-		return nil, ErrUnavailable
+		return 0, ErrUnavailable
 	}
 	size := token.Length + recordHeaderSize
 	if size > end-token.Position {
-		return nil, ErrUnavailable
+		return 0, ErrUnavailable
 	}
 	var header [recordHeaderSize]byte
 	if err := b.readAt(header[:], token.Position); err != nil {
-		return nil, fmt.Errorf("read cycbuff record header: %w", err)
+		return 0, fmt.Errorf("read cycbuff record header: %w", err)
 	}
 	if string(header[:8]) != recordMagic || binary.LittleEndian.Uint64(header[8:16]) != uint64(token.Position) ||
 		binary.LittleEndian.Uint64(header[16:24]) != uint64(token.Length) {
-		return nil, ErrUnavailable
+		return 0, ErrUnavailable
 	}
 
+	return binary.LittleEndian.Uint32(header[24:28]), nil
+}
+
+func (b *Buffer) readPayload(token Token, checksum uint32) ([]byte, error) {
 	article := make([]byte, token.Length)
 	if err := b.readAt(article, token.Position+recordHeaderSize); err != nil {
 		return nil, fmt.Errorf("read cycbuff article: %w", err)
 	}
-	if binary.LittleEndian.Uint32(header[24:28]) != crc32.ChecksumIEEE(article) {
+	if checksum != crc32.ChecksumIEEE(article) {
 		return nil, ErrUnavailable
 	}
 	return article, nil

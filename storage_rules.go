@@ -27,8 +27,9 @@ type storageRuleSettings struct {
 }
 
 type storageBufferSettings struct {
-	Name string `yaml:"name"`
-	Size string `yaml:"size"`
+	Name    string `yaml:"name"`
+	Size    string `yaml:"size"`
+	Retired bool   `yaml:"retired,omitempty"`
 }
 
 type storageConfiguration struct {
@@ -60,7 +61,7 @@ func readStorageConfiguration(filename string) (storageConfiguration, error) {
 	return cfg, nil
 }
 
-func compileStorageRules(settings []storageRuleSettings, buffers map[string]int64) ([]groups.StorageRule, error) {
+func compileStorageRules(settings []storageRuleSettings, buffers map[string]bufferDefinition) ([]groups.StorageRule, error) {
 	if len(settings) == 0 || strings.TrimSpace(settings[len(settings)-1].Groups) != "*" {
 		return nil, errors.New("storage rules require a final catch-all")
 	}
@@ -71,8 +72,14 @@ func compileStorageRules(settings []storageRuleSettings, buffers map[string]int6
 			return nil, fmt.Errorf("invalid or duplicate storage rule name %q", setting.Name)
 		}
 		seen[setting.Name] = true
-		if _, exists := buffers[setting.Destination]; !exists && setting.Destination != "trash" {
-			return nil, fmt.Errorf("storage rule %q has unknown destination %q", setting.Name, setting.Destination)
+		if setting.Destination != "trash" {
+			buffer, exists := buffers[setting.Destination]
+			if !exists {
+				return nil, fmt.Errorf("storage rule %q has unknown destination %q", setting.Name, setting.Destination)
+			}
+			if buffer.retired {
+				return nil, fmt.Errorf("storage rule %q points to retired cycbuff %q", setting.Name, setting.Destination)
+			}
 		}
 		policy, err := groups.Compile(setting.Groups)
 		if err != nil {
@@ -83,22 +90,27 @@ func compileStorageRules(settings []storageRuleSettings, buffers map[string]int6
 	return rules, nil
 }
 
-func bufferCapacities(settings []storageBufferSettings) (map[string]int64, error) {
-	capacities := make(map[string]int64, len(settings))
+type bufferDefinition struct {
+	size    int64
+	retired bool
+}
+
+func bufferDefinitions(settings []storageBufferSettings) (map[string]bufferDefinition, error) {
+	definitions := make(map[string]bufferDefinition, len(settings))
 	for _, entry := range settings {
 		if !validStorageName(entry.Name) || entry.Name == "trash" {
 			return nil, fmt.Errorf("invalid cycbuff name %q", entry.Name)
 		}
-		if _, exists := capacities[entry.Name]; exists {
+		if _, exists := definitions[entry.Name]; exists {
 			return nil, fmt.Errorf("duplicate cycbuff name %q", entry.Name)
 		}
 		capacity, err := parseBufferCapacity(entry.Size)
 		if err != nil {
 			return nil, fmt.Errorf("cycbuff %q: %w", entry.Name, err)
 		}
-		capacities[entry.Name] = capacity
+		definitions[entry.Name] = bufferDefinition{size: capacity, retired: entry.Retired}
 	}
-	return capacities, nil
+	return definitions, nil
 }
 
 var storageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)

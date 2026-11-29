@@ -134,6 +134,11 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 	if buffer == nil {
 		return transferDeferred, errors.New("article storage destination is unavailable")
 	}
+	release, writable := buffer.beginWrite()
+	if !writable {
+		return transferDeferred, errors.New("article storage destination was retired")
+	}
+	defer release()
 	token, err := buffer.Store(raw)
 	if errors.Is(err, spool.ErrRecordDoesNotFit) {
 		return transferRejected, err
@@ -154,6 +159,7 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 			},
 		},
 	}, headers.Get("Expires")))
+	release() // Operator drain and retirement share this gate with filing.
 	if result == transferAccepted {
 		a.server.enqueueRetained(ctx, source, parsed, arrived)
 		a.server.rememberGroupControl(parsed)
