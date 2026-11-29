@@ -221,6 +221,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-08 · Accept streamed inbound articles
 
+**Status** Merged as `c516812`. Integrated wire tests passed for pipelined offers, exact Message-ID replies, retry, and draining rejected transfers.
+
 **Stories** US-02, US-03, US-04. **Prerequisites** T-07.
 
 **Acceptance criteria.** Add `CHECK` and `TAKETHIS` and enable streaming capability. Use the same admission and history path as `IHAVE`. Correlate responses by Message-ID and distinguish refusal, temporary deferral, and rejection after body transfer.
