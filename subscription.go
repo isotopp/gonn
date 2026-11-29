@@ -90,13 +90,13 @@ func (s *controlServer) updateSubscription(args []string, setAllowed bool) (stri
 		return "", fmt.Errorf("unknown peer %q", args[0])
 	}
 	dir := filepath.Join(sitePath(s.site, s.cfg.Paths.Peers), peer.Name)
-	var allowed, requested, filename string
+	var allowed, requested string
 	var err error
 	if setAllowed {
-		allowed, filename = args[1], peerAllowedFile
+		allowed = args[1]
 		requested, err = readSubscriptionPatterns(dir, peerRequestedFile)
 	} else {
-		requested, filename = args[1], peerRequestedFile
+		requested = args[1]
 		allowed, err = readSubscriptionPatterns(dir, peerAllowedFile)
 	}
 	if err != nil {
@@ -106,25 +106,40 @@ func (s *controlServer) updateSubscription(args []string, setAllowed bool) (stri
 	if err != nil {
 		return "", err
 	}
-	peer.Subscription = peers.Subscription{Allowed: allowed, Requested: requested, Effective: effective}
-	next, err := s.peers.WithPeer(peer)
-	if err != nil {
+	subscription := peers.Subscription{Allowed: allowed, Requested: requested, Effective: effective}
+	if err := s.storeSubscriptionLocked(peer, subscription, setAllowed); err != nil {
 		return "", err
 	}
+	return peer.Name + "\n", nil
+}
+
+// storeSubscriptionLocked publishes a previously validated update. Both local
+// control and HTTPS writes hold the daemon lock through publication.
+func (s *controlServer) storeSubscriptionLocked(peer peers.Peer, subscription peers.Subscription, setAllowed bool) error {
+	peer.Subscription = subscription
+	next, err := s.peers.WithPeer(peer)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(sitePath(s.site, s.cfg.Paths.Peers), peer.Name)
 	if err := ensurePeerSubscriptionFiles(dir); err != nil {
-		return "", err
+		return err
+	}
+	filename, patterns := peerRequestedFile, subscription.Requested
+	if setAllowed {
+		filename, patterns = peerAllowedFile, subscription.Allowed
 	}
 
 	// Publish the source first. If publication is interrupted in the middle,
 	// the previous complete effective file still controls routing.
-	if err := replaceYAML(filepath.Join(dir, filename), subscriptionPatterns{Groups: args[1]}); err != nil {
-		return "", err
+	if err := replaceYAML(filepath.Join(dir, filename), subscriptionPatterns{Groups: patterns}); err != nil {
+		return err
 	}
-	if err := writeEffectiveSubscription(dir, effective); err != nil {
-		return "", err
+	if err := writeEffectiveSubscription(dir, subscription.Effective); err != nil {
+		return err
 	}
 	s.peers = next
-	return peer.Name + "\n", nil
+	return nil
 }
 
 func readPeerSubscription(dir string, recompute bool) (peers.Subscription, error) {
