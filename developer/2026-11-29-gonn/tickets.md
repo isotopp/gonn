@@ -211,6 +211,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-07 · Admit and file inbound IHAVE articles
 
+**Status** Merged as `e79a176`. Integrated TLS tests passed for transfer dispositions, retry after filing failure, exact retained crosspost bytes, and trash handling.
+
 **Stories** US-02, US-03, US-04, US-05, US-06, US-10. **Prerequisites** T-03, T-05, T-06B.
 
 **Acceptance criteria.** Implement inbound `IHAVE` with protocol framing, history checks, and well-defined transfer outcomes. Admit conforming articles only when at least one group is carried. Enforce the default 128 KiB limit and the 90-day default age cutoff using `Injection-Date` or `Date`. Select the first matching storage rule for the full crosspost, with a default cycbuff catch-all. Accept trash into history and omit a body and any future delivery work.
