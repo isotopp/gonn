@@ -29,6 +29,8 @@ type nntpSession struct {
 	encrypted bool
 	login     string
 	identity  peers.FeedIdentity
+	inbound   *inboundLink
+	interrupt func()
 	failed    int
 	loginBy   time.Time
 }
@@ -38,10 +40,11 @@ func (s *transitService) serveSession(conn net.Conn, implicit bool) {
 	stop := context.AfterFunc(s.ctx, func() { _ = conn.Close() })
 	defer stop()
 	session := &nntpSession{
-		service: s,
-		conn:    conn,
-		reader:  bufio.NewReaderSize(conn, nntpBufferSize),
-		loginBy: time.Now().Add(transitLoginTime),
+		service:   s,
+		conn:      conn,
+		reader:    bufio.NewReaderSize(conn, nntpBufferSize),
+		loginBy:   time.Now().Add(transitLoginTime),
+		interrupt: func() { _ = conn.Close() },
 	}
 	if err := conn.SetDeadline(session.loginBy); err != nil {
 		return
@@ -55,6 +58,9 @@ func (s *transitService) serveSession(conn net.Conn, implicit bool) {
 		return
 	}
 	session.run()
+	if session.inbound != nil {
+		s.control.detachInbound(session.inbound)
+	}
 }
 
 func (s *nntpSession) secure() error {
@@ -181,6 +187,10 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 			s.failed++
 			return s.failed >= maxFailedLogins, s.reply(481, "Authentication rejected")
 		}
+		s.inbound = s.service.control.attachInbound(identity.Peer, s.interrupt)
+		if s.inbound == nil {
+			return true, s.reply(400, "Inbound feed temporarily unavailable")
+		}
 		s.identity = identity
 		return false, s.reply(281, "Authentication accepted")
 	default:
@@ -221,12 +231,20 @@ func (s *nntpSession) transitCommand(command, args string) (bool, error) {
 		}
 	}
 	switch command {
-	case "IHAVE":
-		return false, s.ihave(args)
-	case "CHECK":
-		return false, s.checkArticle(args)
-	case "TAKETHIS":
+	case "IHAVE", "TAKETHIS":
+		if !s.service.control.beginInbound(s.inbound, true) {
+			return true, s.reply(400, "Inbound feed temporarily unavailable")
+		}
+		defer s.service.control.finishInbound(s.inbound)
+		if command == "IHAVE" {
+			return false, s.ihave(args)
+		}
 		return s.takeArticle(args)
+	case "CHECK":
+		if !s.service.control.beginInbound(s.inbound, false) {
+			return true, s.reply(400, "Inbound feed temporarily unavailable")
+		}
+		return false, s.checkArticle(args)
 	default:
 		return false, s.reply(500, "Command unavailable")
 	}

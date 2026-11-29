@@ -32,11 +32,32 @@ func peerCommand(site *string) *cobra.Command {
 				return runControlCommand(cmd, *site, controlRequest{Action: "peer.status", Args: args})
 			},
 		},
+		peerFlowCommand(site, "pause", "Pause a peer's transit traffic"),
+		peerFlowCommand(site, "resume", "Resume a peer's transit traffic"),
+		&cobra.Command{
+			Use:   "purge <peer>",
+			Short: "Discard a peer's waiting outbound work",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "peer.purge", Args: args})
+			},
+		},
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
 		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
 		subscriptionCommand(site),
 	)
 	return peer
+}
+
+func peerFlowCommand(site *string, name, description string) *cobra.Command {
+	return &cobra.Command{
+		Use:   name + " <peer> [inbound|outbound|all]",
+		Short: description,
+		Args:  cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "peer." + name, Args: args})
+		},
+	}
 }
 
 func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {

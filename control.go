@@ -52,6 +52,7 @@ type controlServer struct {
 	certificate atomic.Pointer[tls.Certificate]
 	mu          sync.Mutex
 
+	flow          peerFlow
 	groupControls []groupControlMessage
 	expiryMu      sync.Mutex
 	expiryChanged chan struct{}
@@ -248,6 +249,12 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	if req.Action == "storage.sync" {
 		return s.syncStorage()
 	}
+	if req.Action == "peer.purge" {
+		return s.purgePeer(ctx, req.Args)
+	}
+	if req.Action == "peer.status" {
+		return s.peerStatus(ctx, req.Args)
+	}
 	if req.Action == "operator.expire" {
 		if len(req.Args) != 0 {
 			return "", errors.New("expire takes no arguments")
@@ -286,7 +293,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		}
 		s.groups = catalogue
 		s.groupControls = groupControls
-		s.peers = registry
+		s.publishPeerRegistry(registry)
 		s.storage.active = storage
 		return "reloaded site configuration\n", nil
 	case "config.show":
@@ -325,8 +332,10 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		return s.reviewGroupControlMessage(req.Args, false)
 	case "peer.list":
 		return s.listPeers(), nil
-	case "peer.status":
-		return s.peerStatus(req.Args)
+	case "peer.pause":
+		return s.pausePeer(req.Args, true)
+	case "peer.resume":
+		return s.pausePeer(req.Args, false)
 	case "peer.inbound.set":
 		return s.setInboundPeer(req.Args)
 	case "peer.outbound.set":
