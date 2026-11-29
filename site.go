@@ -60,7 +60,7 @@ type dataPaths struct {
 
 func defaultSite() siteConfig {
 	return siteConfig{
-		Transit:    nntpSettings{Enabled: true, Implicit: "127.0.0.1:563", StartTLS: "127.0.0.1:119"},
+		Transit:    nntpSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
 		Reader:     nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Management: listener{Address: "127.0.0.1:8443"},
 		TLS:        tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},

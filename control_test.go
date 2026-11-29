@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,7 +49,7 @@ func TestLocalControlStats(t *testing.T) {
 	if err := os.Chmod(site, 0755); err != nil {
 		t.Fatal(err)
 	}
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	if err := os.WriteFile(filepath.Join(site, ".site.yaml.tmp-orphan"), []byte("invalid orphan"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestLocalControlStats(t *testing.T) {
 func TestLocalControlReload(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 	config := filepath.Join(site, "site.yaml")
@@ -84,8 +85,15 @@ func TestLocalControlReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const updatedAddress = "127.0.0.1:23465"
-	updated := strings.Replace(string(original), "127.0.0.1:563", updatedAddress, 1)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedAddress := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(original), "127.0.0.1:0", updatedAddress, 1)
 	if err := os.WriteFile(config, []byte(updated), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +115,12 @@ func TestLocalControlReload(t *testing.T) {
 func TestLocalControlOperatorConfig(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 
-	const updatedAddress = "127.0.0.1:22465"
+	const updatedAddress = "127.0.0.1:0"
+	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", "")
 	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", updatedAddress)
 	active := controlTestCommand(t, binary, site, true, "operator", "config", "show")
 	if !strings.Contains(active, updatedAddress) {
@@ -178,4 +187,23 @@ func startControlTestDaemon(t *testing.T, binary, site string) func() {
 		t.Fatal("daemon did not become ready")
 	}
 	return stop
+}
+
+func initControlTestSite(t *testing.T, binary, site string) {
+	t.Helper()
+	controlTestCommand(t, binary, site, true, "init")
+	configureEphemeralTransit(t, site)
+}
+
+func configureEphemeralTransit(t *testing.T, site string) {
+	t.Helper()
+	cfg, err := readSite(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Transit.Implicit = "127.0.0.1:0"
+	cfg.Transit.StartTLS = "127.0.0.1:0"
+	if err := replaceYAML(sitePath(site, siteFile), cfg); err != nil {
+		t.Fatal(err)
+	}
 }

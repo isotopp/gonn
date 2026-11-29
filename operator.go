@@ -26,7 +26,7 @@ func operatorCommand(site *string) *cobra.Command {
 			Short: "Validate, save, and activate a site setting",
 			Long: "Set a site setting. Use a dotted YAML key under transit, reader, management, or tls.\n" +
 				"Paths under paths require a restart and are edited in site.yaml.",
-			Example: "  gonn operator config set transit.implicit-tls 127.0.0.1:1563",
+			Example: "  gonn operator config set transit.implicit-tls 127.0.0.1:2563",
 			Args:    cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "config.set", Args: args})
@@ -50,13 +50,9 @@ func (s *controlServer) setConfig(args []string) (string, error) {
 	if err := applySiteSetting(&cfg, args[0], args[1]); err != nil {
 		return "", err
 	}
-	if err := s.validateConfigUpdate(cfg); err != nil {
+	if err := s.applySiteConfig(cfg, true); err != nil {
 		return "", err
 	}
-	if err := replaceYAML(sitePath(s.site, siteFile), cfg); err != nil {
-		return "", err
-	}
-	s.cfg = cfg
 	return "updated " + args[0] + "\n", nil
 }
 

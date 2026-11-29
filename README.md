@@ -11,12 +11,14 @@ Initialize a site and run it in the foreground.
 
 Initialization generates a self-signed certificate for localhost. To use an existing PEM certificate chain and private key, pass both `--tls-cert` and `--tls-key` to `gonn init`.
 
+The transit listener defaults to implicit TLS on loopback port 1564 and mandatory STARTTLS on loopback port 1118. A remote peer will need a reachable listen address and TLS credentials it trusts. Use the NNTP port that matches the peer's TLS mode.
+
 Use the same site directory when administering the daemon from another terminal.
 
 ```sh
 ./gonn stats --site ./news
 ./gonn operator config show --site ./news
-./gonn operator config set --site ./news transit.implicit-tls 127.0.0.1:1563
+./gonn operator config set --site ./news transit.implicit-tls 127.0.0.1:2563
 ```
 
 Use operator commands for routine changes. To apply a manual edit to `site.yaml`, run `gonn reload --site ./news`. A failed reload preserves the running settings. Changes to paths under `paths` take effect after a restart.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -38,12 +40,14 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	socket *net.UnixListener
-	site   string
-	cfg    siteConfig
-	groups groups.Catalogue
-	peers  peers.Registry
-	mu     sync.Mutex
+	socket      *net.UnixListener
+	site        string
+	cfg         siteConfig
+	groups      groups.Catalogue
+	peers       peers.Registry
+	transit     *transitService
+	certificate atomic.Pointer[tls.Certificate]
+	mu          sync.Mutex
 }
 
 func serveSite(ctx context.Context, site string, out io.Writer) error {
@@ -56,7 +60,8 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err := cfg.loadCertificate(site); err != nil {
+	certificate, err := cfg.loadCertificate(site)
+	if err != nil {
 		return err
 	}
 	catalogue, err := readGroupCatalogue(site)
@@ -98,6 +103,14 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 	defer os.Remove(addressFile)
 
 	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry}
+	server.certificate.Store(&certificate)
+	server.transit = newTransitService(ctx, server)
+	defer server.transit.close()
+	transit, err := server.transit.prepare(cfg.Transit)
+	if err != nil {
+		return err
+	}
+	transit.commit()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
 }
@@ -206,13 +219,10 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 	switch req.Action {
 	case "stats":
 		return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\n",
-			s.cfg.Transit.Implicit, s.cfg.Transit.StartTLS), nil
+			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport)), nil
 	case "reload":
 		cfg, err := readSite(s.site)
 		if err != nil {
-			return "", err
-		}
-		if err := s.validateConfigUpdate(cfg); err != nil {
 			return "", err
 		}
 		catalogue, err := readGroupCatalogue(s.site)
@@ -223,7 +233,9 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		s.cfg = cfg
+		if err := s.applySiteConfig(cfg, false); err != nil {
+			return "", err
+		}
 		s.groups = catalogue
 		s.peers = registry
 		return "reloaded site configuration\n", nil
@@ -256,17 +268,41 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 	}
 }
 
-// validateConfigUpdate checks a candidate before publishing it as the active
-// configuration. The daemon holds mu across validation and publication.
-func (s *controlServer) validateConfigUpdate(cfg siteConfig) error {
+// applySiteConfig prepares new listeners before publishing settings. The daemon
+// holds mu across the configuration write and activation.
+func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
 	if cfg.Paths != s.cfg.Paths {
 		return errors.New("changes to site data paths require a daemon restart")
 	}
 	if err := cfg.validate(); err != nil {
 		return err
 	}
-	_, err := cfg.loadCertificate(s.site)
-	return err
+	certificate, err := cfg.loadCertificate(s.site)
+	if err != nil {
+		return err
+	}
+	transit, err := s.transit.prepare(cfg.Transit)
+	if err != nil {
+		return err
+	}
+	defer transit.discard()
+	if save {
+		if err := replaceYAML(sitePath(s.site, siteFile), cfg); err != nil {
+			return err
+		}
+	}
+	s.certificate.Store(&certificate)
+	s.cfg = cfg
+	transit.commit()
+	return nil
+}
+
+func (s *controlServer) currentCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	certificate := s.certificate.Load()
+	if certificate == nil {
+		return nil, errors.New("no active TLS certificate")
+	}
+	return certificate, nil
 }
 
 func callControl(ctx context.Context, site string, req controlRequest) (string, error) {

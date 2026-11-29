@@ -10,7 +10,7 @@ import (
 func TestManageCarriedGroups(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 
 	func() {
 		stop := startControlTestDaemon(t, binary, site)
@@ -44,7 +44,7 @@ func TestManageCarriedGroups(t *testing.T) {
 func TestReloadCarriedGroups(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 
