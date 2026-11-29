@@ -1,6 +1,0 @@
-From: Bea <bea@example.com>
-Newsgroups: example.discuss,example.bulk
-Subject: Sample from the nightly weather feed
-Message-ID: <weather-1@news.example.com>
-
-Station 12 reported 8 degrees at midnight.

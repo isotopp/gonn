@@ -1,4 +1,0 @@
-ME:::
-peer-a/peer-a.remote.example.com:example.discuss,@example.staff:Tm:innfeed!
-peer-b/peer-b.remote.example.com:example.discuss,example.bulk,@example.staff:Tm:innfeed!
-innfeed!:!*:Tc,Wnm*:/srv/news/bin/innfeed

@@ -1,6 +1,0 @@
-From: Bea <bea@example.com>
-Newsgroups: example.staff
-Subject: Duty rota
-Message-ID: <staff-1@news.example.com>
-
-Bea takes the Sunday shift.
