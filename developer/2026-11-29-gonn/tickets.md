@@ -351,6 +351,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-19 · Resume useful work after abrupt interruption
 
+**Status** Merged as `1c04c85`. Integrated tests passed for SIGKILL recovery during intake, delivery of surviving queued work, and persistent withdrawal deadlines. Linux tracing measured 3 reads and 76 bytes for cycbuff reopen and 4 reads and 8,348 bytes for queue reopen, unchanged as older retained data grew with the active tails fixed.
+
 **Stories** US-01, US-05, US-08, US-09, US-12. **Prerequisites** T-12, T-15, T-18.
 
 **Acceptance criteria.** Integrate the spool and queue recovery paths from T-06 and T-10 at daemon startup. Preserve surviving work and resume fresh acceptance by inspecting active write regions and queue tails. Allow the roughly one-second best-effort loss target and history that still remembers a lost body. Pending requests obey their original deadline after restart.
