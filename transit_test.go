@@ -66,11 +66,12 @@ func TestTransitTLSAuthentication(t *testing.T) {
 
 func exerciseTLSAuthentication(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 	t.Helper()
-	if caps := getTransitCapabilities(t, conn, reader); !strings.Contains(caps, "AUTHINFO USER\r\n") || strings.Contains(caps, "STARTTLS") {
+	if caps := getTransitCapabilities(t, conn, reader); !strings.Contains(caps, "AUTHINFO USER\r\n") || (strings.Contains(caps, "STARTTLS") || strings.Contains(caps, "STREAMING")) {
 		t.Fatalf("unexpected encrypted capabilities: %q", caps)
 	}
 	sendNNTPCommand(t, conn, reader, "STARTTLS", 502)
 	sendNNTPCommand(t, conn, reader, "IHAVE <test@example.net>", 480)
+	sendNNTPCommand(t, conn, reader, "CHECK <test@example.net>", 480)
 	sendNNTPCommand(t, conn, reader, "AUTHINFO PASS fixture", 482)
 	sendNNTPCommand(t, conn, reader, "AUTHINFO USER feed-login", 381)
 	sendNNTPCommand(t, conn, reader, "AUTHINFO PASS wrong", 481)
