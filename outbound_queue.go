@@ -18,13 +18,18 @@ import (
 const outboundQueueFile = "outbound.sqlite"
 
 type outboundQueues struct {
-	root   string
-	mu     sync.Mutex
-	stores map[string]*queue.Store
+	root  string
+	mu    sync.Mutex
+	slots map[string]*queueSlot
+}
+
+type queueSlot struct {
+	mu    sync.Mutex
+	store *queue.Store
 }
 
 func newOutboundQueues(root string) *outboundQueues {
-	return &outboundQueues{root: root, stores: make(map[string]*queue.Store)}
+	return &outboundQueues{root: root, slots: make(map[string]*queueSlot)}
 }
 
 // forPeer lazily opens an independent queue database. Failed opens can be
@@ -42,9 +47,17 @@ func (q *outboundQueues) openPeer(ctx context.Context, peer string, create bool)
 		return nil, errors.New("invalid peer name for outbound queue")
 	}
 	q.mu.Lock()
-	defer q.mu.Unlock()
-	if store := q.stores[peer]; store != nil {
-		return store, nil
+	slot := q.slots[peer]
+	if slot == nil {
+		slot = &queueSlot{}
+		q.slots[peer] = slot
+	}
+	q.mu.Unlock()
+
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	if slot.store != nil {
+		return slot.store, nil
 	}
 	filename := filepath.Join(q.root, peer, outboundQueueFile)
 	if !create {
@@ -58,7 +71,7 @@ func (q *outboundQueues) openPeer(ctx context.Context, peer string, create bool)
 	if err != nil {
 		return nil, err
 	}
-	q.stores[peer] = store
+	slot.store = store
 	return store, nil
 }
 
@@ -66,8 +79,12 @@ func (q *outboundQueues) close() error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	var err error
-	for _, store := range q.stores {
-		err = errors.Join(err, store.Close())
+	for _, slot := range q.slots {
+		slot.mu.Lock()
+		if slot.store != nil {
+			err = errors.Join(err, slot.store.Close())
+		}
+		slot.mu.Unlock()
 	}
 	return err
 }
