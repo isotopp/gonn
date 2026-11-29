@@ -162,6 +162,15 @@ type downstreamFixture struct {
 
 func newDownstreamFixture(t *testing.T, startTLS bool, responses map[string]int) downstreamFixture {
 	t.Helper()
+	return newDownstreamWireFixture(t, startTLS, func(f downstreamFixture, conn net.Conn, reader *bufio.Reader) {
+		f.serveIHAVE(conn, reader, responses)
+	})
+}
+
+type downstreamWireSession func(downstreamFixture, net.Conn, *bufio.Reader)
+
+func newDownstreamWireFixture(t *testing.T, startTLS bool, wire downstreamWireSession) downstreamFixture {
+	t.Helper()
 	cert, key := newCertificateFixture(t)
 	certificate, err := tls.X509KeyPair(cert, key)
 	if err != nil {
@@ -184,7 +193,7 @@ func newDownstreamFixture(t *testing.T, startTLS bool, responses map[string]int)
 			if err != nil {
 				return
 			}
-			fixture.serve(conn, startTLS, certificate, responses)
+			fixture.serve(conn, startTLS, certificate, wire)
 		}
 	}()
 	t.Cleanup(func() {
@@ -198,7 +207,7 @@ func newDownstreamFixture(t *testing.T, startTLS bool, responses map[string]int)
 	return fixture
 }
 
-func (f downstreamFixture) serve(conn net.Conn, startTLS bool, certificate tls.Certificate, responses map[string]int) {
+func (f downstreamFixture) serve(conn net.Conn, startTLS bool, certificate tls.Certificate, wire downstreamWireSession) {
 	defer conn.Close()
 	report := func(step string, err error) {
 		f.events <- downstreamObservation{kind: step, err: err}
@@ -233,6 +242,13 @@ func (f downstreamFixture) serve(conn net.Conn, startTLS bool, certificate tls.C
 		return
 	}
 	_, _ = io.WriteString(secured, "281 Authenticated\r\n")
+	wire(f, secured, reader)
+}
+
+func (f downstreamFixture) serveIHAVE(secured net.Conn, reader *bufio.Reader, responses map[string]int) {
+	report := func(step string, err error) {
+		f.events <- downstreamObservation{kind: step, err: err}
+	}
 	for {
 		line, err := reader.ReadString('\n')
 		if errors.Is(err, io.EOF) {
@@ -241,6 +257,10 @@ func (f downstreamFixture) serve(conn net.Conn, startTLS bool, certificate tls.C
 		if err != nil {
 			report("read-offer", err)
 			return
+		}
+		if line == "CAPABILITIES\r\n" {
+			_, _ = io.WriteString(secured, "101 Capabilities\r\nVERSION 2\r\nIHAVE\r\n.\r\n")
+			continue
 		}
 		id, found := strings.CutPrefix(strings.TrimSuffix(line, "\r\n"), "IHAVE ")
 		if !found {
