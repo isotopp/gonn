@@ -124,7 +124,11 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 
 	entry := metadata.History{MessageID: id, ArrivedAt: arrived, PostedAt: parsed.PostedAt}
 	if destination == "trash" {
-		return filingResult(a.history.Remember(ctx, entry))
+		result, err := filingResult(a.history.Remember(ctx, entry))
+		if result == transferAccepted {
+			a.server.rememberGroupControl(parsed)
+		}
+		return result, err
 	}
 	buffer := active.storage.buffers[destination]
 	if buffer == nil {
@@ -152,6 +156,7 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 	}, headers.Get("Expires")))
 	if result == transferAccepted {
 		a.server.enqueueRetained(ctx, source, parsed, arrived)
+		a.server.rememberGroupControl(parsed)
 	}
 	return result, err
 }

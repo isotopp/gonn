@@ -17,37 +17,41 @@ import (
 const groupFile = "groups.yaml"
 
 type groupFileContents struct {
-	Groups []groups.Group `yaml:"groups"`
+	Groups  []groups.Group        `yaml:"groups"`
+	Pending []groupControlMessage `yaml:"pending,omitempty"`
 }
 
-func readGroupCatalogue(site string) (groups.Catalogue, error) {
+func readGroupCatalogue(site string) (groups.Catalogue, []groupControlMessage, error) {
 	filename := sitePath(site, groupFile)
 	f, err := os.Open(filename)
 	if errors.Is(err, os.ErrNotExist) {
-		return groups.Catalogue{}, nil
+		return groups.Catalogue{}, nil, nil
 	}
 	if err != nil {
-		return groups.Catalogue{}, err
+		return groups.Catalogue{}, nil, err
 	}
 	defer f.Close()
 	decoder := yaml.NewDecoder(f)
 	decoder.KnownFields(true)
 	var contents groupFileContents
 	if err := decoder.Decode(&contents); err != nil {
-		return groups.Catalogue{}, fmt.Errorf("%s: %w", filename, err)
+		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("expected one YAML document")
 		}
-		return groups.Catalogue{}, fmt.Errorf("%s: %w", filename, err)
+		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	catalogue, err := groups.NewCatalogue(contents.Groups)
 	if err != nil {
-		return groups.Catalogue{}, fmt.Errorf("%s: %w", filename, err)
+		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
 	}
-	return catalogue, nil
+	if err := validateGroupControlMessages(contents.Pending); err != nil {
+		return groups.Catalogue{}, nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	return catalogue, contents.Pending, nil
 }
 
 func groupCommand(site *string) *cobra.Command {
@@ -148,9 +152,5 @@ func (s *controlServer) removeGroup(args []string) (string, error) {
 }
 
 func (s *controlServer) saveGroups(next groups.Catalogue) error {
-	if err := replaceYAML(sitePath(s.site, groupFile), groupFileContents{Groups: next.Entries()}); err != nil {
-		return err
-	}
-	s.groups = next
-	return nil
+	return s.saveGroupReview(next, s.groupControls)
 }
