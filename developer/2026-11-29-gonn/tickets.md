@@ -3,6 +3,7 @@
 ## Dependency map
 
 Arrows point from a prerequisite to the ticket that depends on it.
+Letter suffixes identify follow-up slices and preserve existing ticket IDs.
 
 ```mermaid
 flowchart TB
@@ -13,11 +14,14 @@ flowchart TB
         T04["T-04 · Transit peers"]
         T05["T-05 · Inbound TLS"]
         T06["T-06 · Cyclic spool"]
+        T06B["T-06B · Article metadata"]
         T07["T-07 · IHAVE intake"]
         T08["T-08 · Streaming intake"]
         T09["T-09 · Effective subscriptions"]
         T10["T-10 · Outbound queues"]
-        T11["T-11 · Outbound delivery"]
+        T11["T-11 · Outbound IHAVE"]
+        T11B["T-11B · Outbound streaming"]
+        T11C["T-11C · Delivery retries and isolation"]
         T12["T-12 · Peer controls"]
         T13["T-13 · Storage sync"]
         T14["T-14 · Cycbuff lifecycle"]
@@ -37,13 +41,16 @@ flowchart TB
     end
     subgraph reader["Stage 2 · Authenticated NNRP"]
         T26["T-26 · Reader login"]
-        T27["T-27 · Groups and overview"]
+        T27["T-27 · Stable group numbering"]
+        T27B["T-27B · Groups and overview"]
         T28["T-28 · Article retrieval"]
         T29["T-29 · Reader release gate"]
     end
     subgraph posting["Stage 3 · NNRP posting"]
         T30["T-30 · POST injection"]
-        T31["T-31 · Owned-post withdrawals"]
+        T31["T-31 · Local post ownership"]
+        T31B["T-31B · Owner cancellation"]
+        T31C["T-31C · Owner supersede"]
         T32["T-32 · Posting release gate"]
     end
 
@@ -53,17 +60,20 @@ flowchart TB
     T01 --> T05
     T04 --> T05
     T01 --> T06
+    T06 --> T06B
     T03 --> T07
     T05 --> T07
-    T06 --> T07
+    T06B --> T07
     T07 --> T08
     T03 --> T09
     T04 --> T09
     T07 --> T10
     T09 --> T10
     T10 --> T11
+    T11 --> T11B
+    T11B --> T11C
     T08 --> T12
-    T11 --> T12
+    T11C --> T12
     T02 --> T13
     T07 --> T13
     T13 --> T14
@@ -73,7 +83,7 @@ flowchart TB
     T08 --> T16
     T10 --> T16
     T08 --> T17
-    T11 --> T17
+    T11C --> T17
     T15 --> T17
     T17 --> T18
     T12 --> T19
@@ -95,11 +105,14 @@ flowchart TB
     T24 --> T25
     T25 --> T26
     T26 --> T27
-    T27 --> T28
+    T27 --> T27B
+    T27B --> T28
     T28 --> T29
     T29 --> T30
     T30 --> T31
-    T31 --> T32
+    T31 --> T31B
+    T31B --> T31C
+    T31C --> T32
 
     classDef gate stroke-width:3px;
     class T21,T25,T29,T32 gate;
@@ -128,7 +141,7 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Stories** US-01, US-13. **Prerequisites** none.
 
-**Acceptance criteria.** Replace the starter with `gonn init` and foreground `gonn serve`. Generate a site directory and validated YAML for separate service settings and configurable data paths. Default to a generated self-signed certificate and accept an existing PEM chain and matching key. Make provisioned storage available to the cycbuff implementation in T-06.
+**Acceptance criteria.** Initialize the Go module and implement `gonn init` and foreground `gonn serve`. Generate a site directory and validated YAML for separate service settings and configurable data paths. Default to a generated self-signed certificate and accept an existing PEM chain and matching key. Provide a storage initialization point for T-06.
 
 **Verification.** Run the built executable against temporary site directories. Start with generated and supplied TLS pairs, reject a mismatched pair, and reject invalid or missing site configuration without starting the daemon.
 
@@ -166,19 +179,27 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-06 · Retain immutable bodies in a cyclic spool
 
-**Stories** US-01, US-05, US-10, US-20. **Prerequisites** T-01.
+**Stories** US-01, US-05, US-08. **Prerequisites** T-01.
 
-**Acceptance criteria.** Preallocate the default 1 GiB cycbuff at bootstrap and support smaller fixture buffers. Store each retained article's unframed headers and body in one immutable record, with wrap-safe tokens. Persist exact Message-ID, token, full group membership, posting and arrival times, parsed `Expires` when present, and the approved 512-byte header caches in SQLite. Keep history distinct from body availability. A token stale at lookup fails and the accepted in-flight overwrite behavior applies.
+**Acceptance criteria.** Preallocate the default 1 GiB cycbuff at bootstrap and support smaller fixture buffers. Store each retained article's unframed headers and body in one immutable record with a wrap-safe token. A token stale at lookup fails and the accepted in-flight overwrite behavior applies. Recover complete surviving records from the active write region after a partial write.
 
-**Verification.** Use the storage interface to file and retrieve one MIME crosspost by token, reopen the store, and wrap a tiny buffer. Show that earlier stale tokens fail, a surviving token still returns its bytes, and the full group set survives a cached-prefix boundary. Check default bootstrap allocation through the CLI.
+**Verification.** Write one MIME crosspost through the spool interface and compare its bytes after reopen. Wrap a tiny buffer and verify that a stale token cannot return the replacement record and that a surviving token still returns its original bytes. Seed an incomplete tail record, reopen, and check that complete records remain readable and new writes succeed. Check default bootstrap allocation through the CLI.
+
+### T-06B · File article metadata and history in SQLite
+
+**Stories** US-05, US-10, US-20. **Prerequisites** T-06.
+
+**Acceptance criteria.** File retained articles with their exact Message-ID, spool token, full group memberships, posting and arrival times, parsed `Expires` when present, and the approved 512-byte header caches. Keep history distinct from body availability and support history entries without a body for trash.
+
+**Verification.** File a crosspost through the storage interface and reopen the store. Verify its exact ID, token, timestamps, parsed `Expires`, and full group set across the `Newsgroups` cache boundary. Verify the header cache limits. Overwrite its body and show that the ID remains known while retrieval fails. Verify that a history-only entry has no body.
 
 ### T-07 · Admit and file inbound IHAVE articles
 
-**Stories** US-02, US-03, US-04, US-05, US-06, US-10. **Prerequisites** T-03, T-05, T-06.
+**Stories** US-02, US-03, US-04, US-05, US-06, US-10. **Prerequisites** T-03, T-05, T-06B.
 
 **Acceptance criteria.** Implement inbound `IHAVE` with protocol framing, history checks, and well-defined transfer outcomes. Admit conforming articles only when at least one group is carried. Enforce the default 128 KiB limit and the 90-day default age cutoff using `Injection-Date` or `Date`. Select the first matching storage rule for the full crosspost, with a default cycbuff catch-all. Accept trash into history and omit a body and any future delivery work.
 
-**Verification.** Drive `IHAVE` over authenticated NNTP with a carried/uncarried MIME crosspost, a duplicate, an invalid or oversized article, an article outside the age window, and a trash match. Verify framing removal, storage selection, and the corresponding wire dispositions.
+**Verification.** Start with a carried/uncarried MIME crosspost over authenticated NNTP. Check `335` before the body and `235` after it, then verify framing removal and storage selection. Check that a duplicate gets `435` at offer time. Induce a retryable failure and check `436` followed by successful acceptance on retry. Send separate malformed, oversized, too-old, and zero-carried-group articles. Each gets `437` after transfer and leaves no retained body or accepted history entry. A trash match gets `235`, leaves only history, and gets `435` when reoffered. [RFC 3977 §6.3.2](https://www.rfc-editor.org/rfc/rfc3977.html#section-6.3.2)
 
 ### T-08 · Accept streamed inbound articles
 
@@ -186,7 +207,7 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Acceptance criteria.** Add `CHECK` and `TAKETHIS` and enable streaming capability. Use the same admission and history path as `IHAVE`. Correlate responses by Message-ID and distinguish refusal, temporary deferral, and rejection after body transfer.
 
-**Verification.** Pipeline distinct offers, a duplicate, and a malformed transfer over TLS. Verify correlated responses and that a successful arrival remains a duplicate when offered through the other transfer path.
+**Verification.** Pipeline `CHECK` for a wanted, temporarily deferred, and already-known ID. Verify `238`, `431`, and `438` respectively, each with the offered ID. Verify the deferred article can be accepted on retry. Pipeline valid and malformed `TAKETHIS` transfers and verify `239` only for the filed article and `439` for the rejected transfer, each with the correct ID. Check that the rejected ID has no retained body or accepted history entry and that an accepted arrival is a duplicate through `IHAVE`. [RFC 4644 §§2.4–2.5](https://www.rfc-editor.org/rfc/rfc4644.html#section-2.4)
 
 ### T-09 · Publish operator-managed effective subscriptions
 
@@ -194,27 +215,43 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Acceptance criteria.** Give each peer its admin limits, requested subscription, effective config, and identity YAML. Generate the intersection for live operator edits and explicit reload, retaining requests outside current limits. Supply the active effective policy for routing. Honor the last complete effective file on startup and ignore orphan temp files without cross-file reconciliation.
 
-**Verification.** Through the CLI and reload, set a request wider than the operator limit, widen the limit, and observe newly eligible groups. Start with complete files from different revisions and verify that the last complete effective policy controls routing.
+**Verification.** Through the CLI and reload, set a request wider than the operator limit, then widen the limit. Read the daemon's active effective policy through the policy interface and verify that the preserved request makes the newly permitted groups effective. Start with complete files from different revisions and an orphan temporary file. Verify that the active snapshot comes from the complete effective file. T-10 checks routing against this snapshot.
 
 ### T-10 · Queue downstream work at article acceptance
 
 **Stories** US-03, US-06, US-08, US-09. **Prerequisites** T-07, T-09.
 
-**Acceptance criteria.** For each retained article, enqueue one Message-ID per matching peer using its effective policy at acceptance. Match against the complete `Newsgroups` set. Skip the source peer, destinations already represented in `Path`, and trash. Keep queues independently resumable and default the time window to 7 days. Drop oldest work on expiry and choose eligible entries newest first. Preserve queued selection across edits.
+**Acceptance criteria.** For each retained article, enqueue one Message-ID per matching peer using its effective policy at acceptance. Match against the complete `Newsgroups` set. Skip the source peer, destinations already represented in `Path`, and trash. Keep queues independently resumable, recovering complete entries from the queue tail after partial writes. Default the time window to 7 days. Drop oldest work on expiry and choose eligible entries newest first. Preserve queued selection across edits.
 
-**Verification.** Through the queue interface, inspect entries for a qualifying crosspost with a matching group past the cached header prefix. Test multi-group deduplication, Path exclusion, trash, restart, narrowed subscriptions, and the recent portion of an over-age backlog.
+**Verification.** Admit a crosspost with a matching group past the cached header prefix and inspect its entries through the queue interface. Check multi-group deduplication, source and Path exclusion, trash, and newest-first order within the configured time window. Change the effective subscription and admit new articles. Verify that only new arrivals use the new selection and previously queued IDs remain queued. Seed an incomplete entry in one queue, reopen, and verify surviving entries, new appends, and the other peer's independent queue state.
 
-### T-11 · Deliver queued articles to authenticated downstreams
+### T-11 · Deliver queued articles over authenticated IHAVE
 
 **Stories** US-02, US-03, US-05, US-09. **Prerequisites** T-10.
 
-**Acceptance criteria.** Establish verified outbound TLS sessions and authenticate per feed agreement. Deliver with streaming and `IHAVE` fallback. Resolve each queued ID on send and skip missing bodies. Preserve original bytes apart from NNTP framing and allowed trace changes, prepend the local `Path`, and handle `Xref` separately from stored article bytes. Preserve `Distribution`, MIME, and lock headers. Handle one peer's retry independently of other deliveries.
+**Acceptance criteria.** Establish verified outbound TLS sessions, authenticate per feed agreement, and deliver retained work over `IHAVE`. Resolve each queued ID on send and skip missing bodies. Preserve original bytes apart from NNTP framing and allowed trace changes, prepend the local `Path`, and handle `Xref` separately from stored article bytes. Preserve `Distribution`, MIME, and lock headers.
 
-**Verification.** With two downstream fixtures, show newest-first delivery, fallback, temporary failure and retry, rejection of an invalid peer TLS identity, and a missing body after wrap. Compare the delivered article and trace against the received record.
+**Verification.** Deliver one queued MIME crosspost to an authenticated downstream fixture. Compare the delivered bytes and trace with the received record. Reject an invalid peer TLS identity before sending credentials. Start with a queued ID whose body has wrapped out and verify that the sender skips it.
+
+### T-11B · Stream outbound transfers with IHAVE fallback
+
+**Stories** US-02, US-03. **Prerequisites** T-11.
+
+**Acceptance criteria.** Negotiate outbound streaming and deliver using `CHECK` and `TAKETHIS`. Correlate responses by Message-ID. Use the existing `IHAVE` path when streaming is unavailable.
+
+**Verification.** Use one streaming fixture and one IHAVE-only fixture. Verify that a wanted offer sends a body, a refused offer sends none, and transfer responses associate with their own IDs. Verify fallback and byte preservation.
+
+### T-11C · Settle and retry work independently per downstream
+
+**Stories** US-03, US-09. **Prerequisites** T-11B.
+
+**Acceptance criteria.** Settle accepted and permanently refused entries for their destination. Keep temporary failures eligible for retry within the queue window on both outbound transfer paths. Send eligible work newest first and allow other downstreams to progress while one is deferred or offline.
+
+**Verification.** Use two downstream fixtures. Defer one destination while the other receives and settles its work. Check queue state after success, permanent refusal, and temporary deferral on both transfer paths. Advance a controlled clock across the queue window, restore the deferred destination, and verify newest-first delivery of the surviving work.
 
 ### T-12 · Pause, inspect, and purge peer delivery
 
-**Stories** US-09, US-13, US-14. **Prerequisites** T-08, T-11.
+**Stories** US-09, US-13, US-14. **Prerequisites** T-08, T-11C.
 
 **Acceptance criteria.** Implement the approved `gonn peer status`, `pause`, `resume`, and `purge` commands. Default direction to `all`. Stop new inbound or outbound work as requested, let active transfers finish within their deadline, and preserve outbound queues on pause. Purge removes waiting IDs and reports the count.
 
@@ -254,7 +291,7 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-17 · Apply cancels and retain pending withdrawals
 
-**Stories** US-10, US-12. **Prerequisites** T-08, T-11, T-15.
+**Stories** US-10, US-12. **Prerequisites** T-08, T-11C, T-15.
 
 **Acceptance criteria.** Implement ordinary admission and the configured initial withdrawal policy, followed by exact group-set checks for unlocked targets or a single matching Cancel-Key for locked targets. Expire the whole article in metadata. Wait for unknown targets for the configurable window, defaulting to one hour, acknowledge successful receipt of a pending request, and discard it at the deadline. Apply arrival age checks before considering an arriving target.
 
@@ -272,9 +309,9 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Stories** US-01, US-05, US-08, US-09, US-12. **Prerequisites** T-12, T-15, T-18.
 
-**Acceptance criteria.** Recover the resumable spool and per-peer queues by inspecting active write regions and queue tails. Preserve surviving work and quickly resume fresh acceptance without scanning the full retained spool. Allow the roughly one-second best-effort loss target and history that still remembers a lost body. Pending requests obey their original deadline after restart.
+**Acceptance criteria.** Integrate the spool and queue recovery paths from T-06 and T-10 at daemon startup. Preserve surviving work and resume fresh acceptance by inspecting active write regions and queue tails. Allow the roughly one-second best-effort loss target and history that still remembers a lost body. Pending requests obey their original deadline after restart.
 
-**Verification.** Stop the server abruptly during active ingest with one peer offline. Restart with a partial tail and verify new ingest, surviving queues, and absent-body handling. Confirm bounded recovery work with retained older buffers in the fixture. The operator's load smoke test covers the recovery target at deployment scale.
+**Verification.** Stop the server abruptly during active ingest with one peer offline. After restart, verify new ingest, delivery of surviving queued work, and safe handling of IDs with absent bodies. Seed partial tails for deterministic coverage. Keep the active write regions and queue tails fixed while increasing older retained data, and verify that recovery reads do not grow with that data. With a controlled clock, verify that a pending withdrawal can resolve before its original deadline and is discarded after it even if the daemon restarted in between. T-25 measures restart time and observed loss under load.
 
 ### T-20 · Rotate TLS material during operation
 
@@ -308,7 +345,7 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Acceptance criteria.** Expose a documented read and update resource for the authenticated peer's requested, allowed, and effective subscription. Publish a strong ETag for the current representation and require its value in `If-Match` for updates. Reject missing and stale preconditions with appropriate HTTP replies. Use daemon serialization and atomic file replacement for peer writes, retaining the existing per-file recovery rule and fixed enqueue-time policy.
 
-**Verification.** Use direct HTTPS calls with two clients to read the same version, save once, and reject the stale save without replacing the current file. Exercise an admin limit change during editing and confirm the delivery effect on newly received articles. Existing queued work follows its prior selection.
+**Verification.** Use direct HTTPS calls to reject a missing precondition and then a stale save after a successful update. Use two clients with the same ETag and coordinate overlapping updates with different requests. Verify exactly one succeeds and that the resulting API response on a fresh read, persisted request, effective policy, and routing for new arrivals all reflect the winning edit. Exercise an admin limit change during editing and verify that existing queued work keeps its original selection.
 
 ### T-24 · Bundle the subscription app in the executable
 
@@ -336,17 +373,25 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Verification.** Check daemon startup and listener configuration, and exercise reader login over the protocol with an enabled and a disabled reader and with transit and subscription credentials. Verify the transit listener still accepts transfers when NNRP is off. Manual client interoperability follows at T-29.
 
-### T-27 · Browse retained groups and overview
+### T-27 · Assign stable per-group article numbers
 
 **Stories** US-05, US-10, US-19, US-20. **Prerequisites** T-26.
 
-**Acceptance criteria.** Make retained articles from the transit stage browsable by indexing complete group memberships. Assign increasing per-group numbers in arrival order and preserve them across restart, expiry, and new ingest. Return permitted group discovery, counts and watermarks, article numbers, and overview in article-number order. Permit stale overview until maintenance. Use complete header values where required even when the cache holds a prefix.
+**Acceptance criteria.** Build a persistent group index for retained transit-era articles using complete filed group memberships. Assign increasing per-group numbers in arrival order and continue numbering new arrivals. Preserve assigned numbers and gaps across restart and expiry.
 
-**Verification.** Use the NNRP command interface to browse articles received before activation, compare a crosspost's article numbers, and verify ordered ranges through startup, overwrite, and cleanup. Check that hidden groups cannot be selected or discovered.
+**Verification.** Retain articles before reader activation, including a crosspost with different arrival positions in its two groups. Check its per-group numbers and their order through the group index. Reopen the site, run expiry, and ingest another article. Verify that surviving numbers stay fixed, gaps remain, and new numbers increase.
+
+### T-27B · Browse permitted groups and overview
+
+**Stories** US-05, US-10, US-19, US-20. **Prerequisites** T-27.
+
+**Acceptance criteria.** Use the group index to serve permitted group discovery and selection, counts and watermarks, article-number listings, and overview in article-number order. Permit stale overview until maintenance. Use complete header values where required even when the cache holds a prefix.
+
+**Verification.** Use NNRP to browse transit-era articles and verify group counts, watermarks, and ordered overview ranges. Overwrite a body, run maintenance, and verify that overview drops the stale entry while preserving article numbers and gaps. Check required full header values across a cache boundary and confirm that hidden groups cannot be selected or discovered.
 
 ### T-28 · Retrieve retained articles under reader access rules
 
-**Stories** US-12, US-19, US-21. **Prerequisites** T-27.
+**Stories** US-12, US-19, US-21. **Prerequisites** T-27B.
 
 **Acceptance criteria.** Authorize numeric, current-article, and direct Message-ID retrieval consistently with overview and group access. Allow direct lookup of a crosspost when any filed group is allowed and preserve its full `Newsgroups` header. Emit local `Xref` where applicable. Return withdrawn or overwritten articles as unavailable.
 
@@ -370,17 +415,33 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Verification.** Submit MIME posts and rejected group combinations through `POST`. Verify one Message-ID and body, two local article numbers, one delivery to each eligible downstream, and no publication for denied, moderated, or over-limit submissions.
 
-### T-31 · Let authenticated posters withdraw their articles
+### T-31 · Record ownership and add Cancel-Locks on injection
 
 **Stories** US-12, US-22, US-23. **Prerequisites** T-30.
 
-**Acceptance criteria.** Add a gonn Cancel-Lock on injection and preserve any client-supplied locks. Associate the article with its authenticated owner and retain the data needed to generate its Cancel-Key for a configurable 30 days by default, separately from history and body retention. On a qualifying owner request, supply the matching key and apply local withdrawal policy. Give a replacement its own new Cancel-Lock.
+**Acceptance criteria.** Add a gonn Cancel-Lock on local injection and preserve client-supplied locks. Associate the article with its authenticated owner and retain the data needed to generate its Cancel-Key for a configurable retention window, defaulting to 30 days and independent of history and body retention.
 
-**Verification.** Use `POST` to publish an article with a client lock, cancel or supersede as its owner, and refuse an equivalent request from a different account. Show that an eligible owner can still withdraw after body expiry while the metadata is retained and that a replacement can itself be withdrawn.
+**Verification.** Publish through `POST` with a client lock. Read the article back and verify both the client lock and the site's lock. Verify through the ownership store that the authenticated owner and key-generation data survive restart and body expiry, and expire at the configured deadline.
+
+### T-31B · Cancel an owned post through NNRP
+
+**Stories** US-12, US-23. **Prerequisites** T-31.
+
+**Acceptance criteria.** For a qualifying cancel submitted through NNRP, authenticate the original owner, supply the matching site Cancel-Key, and apply local withdrawal policy. Allow an owner to cancel after body expiry while the required ownership metadata is retained.
+
+**Verification.** Publish an article with a client lock and cancel it as its owner. Verify that the site key matches the site's independent lock and that the target becomes unavailable. Refuse the same request from another account and from the owner when site policy denies it. With a controlled clock, verify owner cancellation after body expiry within the metadata window, then verify that the site no longer supplies a key for a separate target whose ownership metadata has expired.
+
+### T-31C · Supersede an owned post through NNRP
+
+**Stories** US-12, US-22, US-23. **Prerequisites** T-31B.
+
+**Acceptance criteria.** Apply ownership and site policy checks to an NNRP supersede and generate the matching key for the original article. Use the existing supersede processing and give a successful replacement its own owner association and new Cancel-Lock derived from its own Message-ID.
+
+**Verification.** Supersede through `POST` as the owner and verify withdrawal of the original, publication of the replacement, and a new site lock. Reject an equivalent request from another account and verify that the original remains available and no replacement is published. Cancel the successful replacement as its owner.
 
 ### T-32 · Verify the complete posting release
 
-**Stories** US-19–US-23. **Prerequisites** T-31.
+**Stories** US-19–US-23. **Prerequisites** T-31C.
 
 **Acceptance criteria.** Record a complete post, read, forward, and withdraw journey through the integrated server, with evidence that posting leaves the existing reader and transit behavior working.
 
@@ -393,8 +454,8 @@ These are edit conflicts, separate from behavior dependencies. Coordinate at dis
 | Shared area | Tickets likely to edit it | Coordination |
 |---|---|---|
 | Command entry, startup, configuration and reload | T-01–T-06, T-09, T-12–T-16, T-20, T-22–T-24, T-26 | Merge the initial entry point and control socket first. Keep command handlers in their owning modules. Serialize additions to shared dispatch, configuration or bootstrap files if they overlap. |
-| Transit admission, NNTP session state and accepted-article hooks | T-05, T-07, T-08, T-10–T-12, T-16–T-19, T-30–T-31 | Agree on the shared admission and routing contracts through T-07 and T-10. Serialize changes that touch the same state transitions or article acceptance path. |
-| SQLite schema, cycbuff state and expiry | T-06, T-07, T-10, T-13–T-19, T-27, T-28, T-30, T-31 | Coordinate migrations in a single ordered sequence. Serialize changes to token validity, lifetime state and schema while allowing independent protocol or CLI work in separate files. |
+| Transit admission, NNTP session state and accepted-article hooks | T-05, T-07, T-08, T-10–T-12, T-11B, T-11C, T-16–T-19, T-30–T-31, T-31B, T-31C | Agree on the shared admission and routing contracts through T-07 and T-10. Serialize changes that touch the same state transitions or article acceptance path. |
+| SQLite schema, cycbuff state and expiry | T-06, T-06B, T-07, T-10, T-13–T-19, T-27, T-27B, T-28, T-30, T-31, T-31B, T-31C | Coordinate migrations in a single ordered sequence. Serialize changes to token validity, lifetime state and schema while allowing independent protocol or CLI work in separate files. |
 | Peer config and effective-policy publication | T-04, T-09, T-12, T-22, T-23 | Use the daemon's shared writer and effective snapshot. Changes to identity YAML or subscription activation serialize if they edit the same transaction boundary. |
 | Certificate publication and listener wiring | T-05, T-11, T-20, T-22, T-26 | Share certificate reload for inbound services and keep outbound certificate verification with the peer dialer. Serialize shared listener wiring edits. |
 
