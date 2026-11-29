@@ -56,6 +56,7 @@ func (s *controlServer) prepareManagement(cfg listener) (*managementChange, erro
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(managementSubscriptionRoute, s.servePeerSubscription)
+	registerSubscriptionApp(mux)
 	change.next = &managementEndpoint{
 		bind:     cfg.Address,
 		listener: socket,

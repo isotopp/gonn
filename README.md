@@ -213,3 +213,18 @@ Enable the management listener and set its address under `management` in `site.y
 A peer's primary inbound login and its dedicated management users can read `GET /api/v1/peers/{peer}/subscription` using HTTP Basic over verified HTTPS. The response contains `allowed`, `requested`, and `effective` with its own `allowed` and `requested` patterns. Management logins can access only their peer, and dedicated logins have subscription access only.
 
 Use `gonn peer user list <peer>`, `gonn peer user rotate <peer> <username>`, and `gonn peer user remove <peer> <username>` to manage dedicated users. Provisioning and rotation accept the same password file and non-echoing prompt options as other peer credential commands. HTTPS uses the site's TLS certificate and reload schedule.
+
+Open the site's management HTTPS address in a browser to use the bundled app. Sign in with the peer name, username, and password. The editor shows requested, allowed, and effective patterns. If another edit makes your draft stale, the app keeps your draft visible until you choose **Reload subscription** to load the current version.
+
+The executable embeds the Vite production build in `web/dist`. A vendored Go build uses those committed assets, and the installed binary serves them alongside the REST API.
+
+After changing the app source, regenerate and commit the production assets. The pinned toolchain was verified with Node.js 26.13.1.
+
+```sh
+cd web
+npm ci
+npm test
+npm run build
+cd ..
+CGO_ENABLED=0 go build -mod=vendor -o gonn .
+```
