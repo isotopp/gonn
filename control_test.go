@@ -147,6 +147,24 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 
 func startControlTestDaemon(t *testing.T, binary, site string) func() {
 	t.Helper()
+	process, stopped := startControlTestProcess(t, binary, site)
+	return func() {
+		_ = process.Signal(syscall.SIGTERM)
+		select {
+		case err := <-stopped:
+			if err != nil {
+				t.Errorf("stop gonn: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			_ = process.Kill()
+			<-stopped
+			t.Error("daemon did not stop")
+		}
+	}
+}
+
+func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-chan error) {
+	t.Helper()
 	cmd := exec.Command(binary, "--site", site, "serve")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -163,30 +181,19 @@ func startControlTestDaemon(t *testing.T, binary, site string) func() {
 		line, _ := bufio.NewReader(stdout).ReadString('\n')
 		ready <- line
 	}()
-	stop := func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		select {
-		case err := <-stopped:
-			if err != nil {
-				t.Errorf("stop gonn: %v", err)
-			}
-		case <-time.After(5 * time.Second):
-			_ = cmd.Process.Kill()
-			<-stopped
-			t.Error("daemon did not stop")
-		}
-	}
 	select {
 	case line := <-ready:
 		if line != "gonn ready\n" {
-			stop()
-			t.Fatalf("expected readiness, got %q", line)
+			_ = cmd.Process.Kill()
+			err := <-stopped
+			t.Fatalf("expected readiness, got %q (daemon exit %v)", line, err)
 		}
 	case <-time.After(5 * time.Second):
-		stop()
+		_ = cmd.Process.Kill()
+		<-stopped
 		t.Fatal("daemon did not become ready")
 	}
-	return stop
+	return cmd.Process, stopped
 }
 
 func initControlTestSite(t *testing.T, binary, site string) {
