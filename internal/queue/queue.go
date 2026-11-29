@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	schemaVersion = 1
+	schemaVersion = 2
 	mutationBatch = 128
 )
 
@@ -23,10 +23,10 @@ const initialSchema = `
 CREATE TABLE entries (
 	sequence    INTEGER PRIMARY KEY AUTOINCREMENT,
 	message_id  TEXT NOT NULL UNIQUE COLLATE BINARY,
-	queued_at   INTEGER NOT NULL
+	queued_at   INTEGER NOT NULL,
+	retry_at    INTEGER
 );
 CREATE INDEX entries_by_age ON entries (queued_at, sequence);
-PRAGMA user_version = 1;
 `
 
 // Entry names one pending delivery. Sequence identifies its original enqueued
@@ -99,9 +99,18 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 		if _, err = tx.ExecContext(ctx, initialSchema); err != nil {
 			return err
 		}
+	case 1:
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE entries ADD COLUMN retry_at INTEGER"); err != nil {
+			return err
+		}
 	case schemaVersion:
 	default:
 		return fmt.Errorf("unsupported queue schema version %d", version)
+	}
+	if version != schemaVersion {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -148,6 +157,16 @@ func (s *Store) Enqueue(ctx context.Context, messageID string, at, cutoff time.T
 // Newest returns up to limit undelivered entries strictly newer than cutoff.
 // A zero cutoff includes every entry.
 func (s *Store) Newest(ctx context.Context, cutoff time.Time, limit int) ([]Entry, error) {
+	return s.newest(ctx, cutoff, nil, limit)
+}
+
+// NewestEligible selects pending entries whose retry times have arrived,
+// ordered by original acceptance time. A deferred head cannot hide older work.
+func (s *Store) NewestEligible(ctx context.Context, cutoff, now time.Time, limit int) ([]Entry, error) {
+	return s.newest(ctx, cutoff, &now, limit)
+}
+
+func (s *Store) newest(ctx context.Context, cutoff time.Time, now *time.Time, limit int) ([]Entry, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
@@ -155,9 +174,14 @@ func (s *Store) Newest(ctx context.Context, cutoff time.Time, limit int) ([]Entr
 	if !cutoff.IsZero() {
 		minimum = cutoff.UnixNano()
 	}
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT sequence, message_id, queued_at FROM entries
-		WHERE queued_at > ? ORDER BY queued_at DESC, sequence DESC LIMIT ?`, minimum, limit)
+	query := "SELECT sequence, message_id, queued_at FROM entries WHERE queued_at > ?"
+	args := []any{minimum}
+	if now != nil {
+		query += " AND (retry_at IS NULL OR retry_at <= ?)"
+		args = append(args, now.UnixNano())
+	}
+	query += " ORDER BY queued_at DESC, sequence DESC LIMIT ?"
+	rows, err := s.db.QueryContext(ctx, query, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +208,30 @@ func (s *Store) Ack(ctx context.Context, entry Entry) (bool, error) {
 	}
 	count, err := result.RowsAffected()
 	return count != 0, err
+}
+
+// Defer sets the next attempt for a bounded batch. It updates only the
+// original, still-pending sequence and cannot recreate removed work.
+func (s *Store) Defer(ctx context.Context, entries []Entry, retryAt time.Time) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	if len(entries) > mutationBatch || retryAt.IsZero() {
+		return fmt.Errorf("defer requires a retry time and at most %d queue entries", mutationBatch)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, entry := range entries {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE entries SET retry_at = ? WHERE sequence = ? AND message_id = ?`,
+			retryAt.UnixNano(), entry.Sequence, entry.MessageID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // Expire removes the oldest entries at or before cutoff in a bounded write.

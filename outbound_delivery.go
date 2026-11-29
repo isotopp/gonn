@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 const (
 	outboundPollInterval  = 500 * time.Millisecond
 	outboundDeliveryBatch = 64
+	outboundRetryDelay    = 2 * time.Second
 )
 
 func (s *controlServer) startOutboundDelivery(ctx context.Context) func() {
@@ -20,7 +22,9 @@ func (s *controlServer) startOutboundDelivery(ctx context.Context) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.runOutboundDelivery(ctx)
+		ticker := time.NewTicker(outboundPollInterval)
+		defer ticker.Stop()
+		s.runOutboundDelivery(ctx, time.Now, ticker.C)
 	}()
 	return func() {
 		cancel()
@@ -28,13 +32,25 @@ func (s *controlServer) startOutboundDelivery(ctx context.Context) func() {
 	}
 }
 
-func (s *controlServer) runOutboundDelivery(ctx context.Context) {
-	ticker := time.NewTicker(outboundPollInterval)
-	defer ticker.Stop()
+type outboundBackoff struct {
+	agreement peers.Outbound
+	deadline  time.Time
+}
+
+func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time.Time, ticks <-chan time.Time) {
+	ctx, cancel := context.WithCancel(ctx)
 	var workers sync.WaitGroup
-	defer workers.Wait()
+	defer func() {
+		cancel()
+		workers.Wait()
+	}()
 	active := make(map[string]bool)
-	finished := make(chan string)
+	backoffs := make(map[string]outboundBackoff)
+	type completion struct {
+		name    string
+		backoff outboundBackoff
+	}
+	finished := make(chan completion)
 
 	dispatch := func() {
 		s.mu.Lock()
@@ -43,17 +59,23 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context) {
 		if !enabled {
 			return
 		}
+		at := now()
 		for _, peer := range registry.Entries() {
 			if peer.Outbound == nil || active[peer.Name] {
 				continue
 			}
+			if backoff := backoffs[peer.Name]; backoff.agreement == *peer.Outbound && at.Before(backoff.deadline) {
+				continue
+			}
 			active[peer.Name] = true
 			workers.Go(func() {
-				if err := s.deliverPeerBatch(ctx, peer, pathIdentity); err != nil && ctx.Err() == nil {
+				result := completion{name: peer.Name}
+				if err := s.deliverPeerBatch(ctx, peer, pathIdentity, now); err != nil && ctx.Err() == nil {
 					slog.Debug("outbound delivery attempt deferred", "peer", peer.Name, "error", err)
+					result.backoff = outboundBackoff{agreement: *peer.Outbound, deadline: now().Add(outboundRetryDelay)}
 				}
 				select {
-				case finished <- peer.Name:
+				case finished <- result:
 				case <-ctx.Done():
 				}
 			})
@@ -64,28 +86,57 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case name := <-finished:
-			delete(active, name)
-		case <-ticker.C:
+		case result := <-finished:
+			delete(active, result.name)
+			if result.backoff.deadline.IsZero() {
+				delete(backoffs, result.name)
+			} else {
+				backoffs[result.name] = result.backoff
+			}
+		case _, open := <-ticks:
+			if !open {
+				return
+			}
 			dispatch()
 		}
 	}
 }
 
-func (s *controlServer) deliverPeerBatch(ctx context.Context, peer peers.Peer, pathIdentity string) error {
+// An attempt tracks work offered to the peer and unsettled after a reply or
+// transport error. Retry times are relative to the end of each bounded batch,
+// so deferred work does not immediately refill the next batch.
+type outboundAttempt struct {
+	server       *controlServer
+	store        *queue.Store
+	now          func() time.Time
+	window       time.Duration
+	pathIdentity string
+	retry        map[string]queue.Entry
+}
+
+func (s *controlServer) deliverPeerBatch(ctx context.Context, peer peers.Peer, pathIdentity string, now func() time.Time) (deliveryErr error) {
 	store, err := s.queues.existingForPeer(ctx, peer.Name)
 	if err != nil || store == nil {
 		return err
 	}
+	at := now()
 	window := peer.Outbound.QueueRetention()
-	cutoff := time.Now().Add(-window)
+	cutoff := at.Add(-window)
 	if _, err := store.Expire(ctx, cutoff, outboundDeliveryBatch); err != nil {
 		return err
 	}
-	entries, err := store.Newest(ctx, cutoff, outboundDeliveryBatch)
+	entries, err := store.NewestEligible(ctx, cutoff, at, outboundDeliveryBatch)
 	if err != nil {
 		return err
 	}
+	attempt := outboundAttempt{
+		server: s, store: store, now: now, window: window, pathIdentity: pathIdentity,
+		retry: make(map[string]queue.Entry),
+	}
+	defer func() {
+		deliveryErr = errors.Join(deliveryErr, attempt.deferUnsettled(ctx))
+	}()
+
 	var client *outboundClient
 	defer func() {
 		if client != nil {
@@ -93,7 +144,7 @@ func (s *controlServer) deliverPeerBatch(ctx context.Context, peer peers.Peer, p
 		}
 	}()
 	for i, entry := range entries {
-		wire, err := s.prepareOutboundArticle(ctx, store, entry, window, pathIdentity)
+		wire, err := attempt.prepareArticle(ctx, entry)
 		if err != nil {
 			return err
 		}
@@ -110,15 +161,16 @@ func (s *controlServer) deliverPeerBatch(ctx context.Context, peer peers.Peer, p
 				return err
 			}
 			if streaming {
-				return s.deliverStreamingBatch(ctx, client, store, entries[i:], window, pathIdentity)
+				return attempt.deliverStreamingBatch(ctx, client, entries[i:])
 			}
 		}
+		attempt.retry[entry.MessageID] = entry
 		result, err := client.offerIHAVE(entry.MessageID, wire)
 		if err != nil {
 			return err
 		}
 		if result != deliveryDeferred {
-			if _, err := store.Ack(ctx, entry); err != nil {
+			if err := attempt.settle(ctx, entry); err != nil {
 				return err
 			}
 		}
@@ -126,47 +178,68 @@ func (s *controlServer) deliverPeerBatch(ctx context.Context, peer peers.Peer, p
 	return nil
 }
 
-func (s *controlServer) eligibleOutboundArticle(ctx context.Context, store *queue.Store, entry queue.Entry, window time.Duration) ([]byte, error) {
-	if !entry.QueuedAt.After(time.Now().Add(-window)) {
-		_, err := store.Ack(ctx, entry)
-		return nil, err
+func (a *outboundAttempt) deferUnsettled(ctx context.Context) error {
+	if len(a.retry) == 0 || ctx.Err() != nil {
+		return nil
 	}
-	raw, err := s.readOutboundArticle(ctx, entry.MessageID)
-	if err == nil && raw == nil {
-		_, err = store.Ack(ctx, entry)
+	entries := make([]queue.Entry, 0, len(a.retry))
+	for _, entry := range a.retry {
+		entries = append(entries, entry)
 	}
-	return raw, err
+	return a.store.Defer(ctx, entries, a.now().Add(outboundRetryDelay))
 }
 
-func (s *controlServer) prepareOutboundArticle(ctx context.Context, store *queue.Store, entry queue.Entry, window time.Duration, pathIdentity string) ([]byte, error) {
-	raw, err := s.eligibleOutboundArticle(ctx, store, entry, window)
+func (a *outboundAttempt) settle(ctx context.Context, entry queue.Entry) error {
+	_, err := a.store.Ack(ctx, entry)
+	if err == nil {
+		delete(a.retry, entry.MessageID)
+	}
+	return err
+}
+
+func (a *outboundAttempt) eligibleArticle(ctx context.Context, entry queue.Entry) ([]byte, error) {
+	if !entry.QueuedAt.After(a.now().Add(-a.window)) {
+		return nil, a.settle(ctx, entry)
+	}
+	raw, err := a.server.readOutboundArticle(ctx, entry.MessageID)
+	if err != nil {
+		a.retry[entry.MessageID] = entry
+		return nil, err
+	}
+	if raw == nil {
+		return nil, a.settle(ctx, entry)
+	}
+	return raw, nil
+}
+
+func (a *outboundAttempt) prepareArticle(ctx context.Context, entry queue.Entry) ([]byte, error) {
+	raw, err := a.eligibleArticle(ctx, entry)
 	if err != nil || raw == nil {
 		return nil, err
 	}
-	wire, err := outboundArticleBytes(raw, pathIdentity)
+	wire, err := outboundArticleBytes(raw, a.pathIdentity)
 	if err != nil {
 		slog.Warn("cannot forward retained article", "message-id", entry.MessageID, "error", err)
-		_, err = store.Ack(ctx, entry)
-		return nil, err
+		return nil, a.settle(ctx, entry)
 	}
 	return wire, nil
 }
 
-func (s *controlServer) deliverStreamingBatch(ctx context.Context, client *outboundClient, store *queue.Store, entries []queue.Entry, window time.Duration, pathIdentity string) error {
+func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *outboundClient, entries []queue.Entry) error {
 	for start := 0; start < len(entries); start += outboundStreamWindow {
 		end := min(start+outboundStreamWindow, len(entries))
-		if err := s.deliverStreamingWindow(ctx, client, store, entries[start:end], window, pathIdentity); err != nil {
+		if err := a.deliverStreamingWindow(ctx, client, entries[start:end]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *controlServer) deliverStreamingWindow(ctx context.Context, client *outboundClient, store *queue.Store, entries []queue.Entry, window time.Duration, pathIdentity string) error {
+func (a *outboundAttempt) deliverStreamingWindow(ctx context.Context, client *outboundClient, entries []queue.Entry) error {
 	offered := make(map[string]queue.Entry, len(entries))
 	var checks []string
 	for _, entry := range entries {
-		raw, err := s.eligibleOutboundArticle(ctx, store, entry, window)
+		raw, err := a.eligibleArticle(ctx, entry)
 		if err != nil {
 			return err
 		}
@@ -178,6 +251,9 @@ func (s *controlServer) deliverStreamingWindow(ctx context.Context, client *outb
 	if len(checks) == 0 {
 		return nil
 	}
+	for id, entry := range offered {
+		a.retry[id] = entry
+	}
 	if err := client.writeChecks(checks); err != nil {
 		return err
 	}
@@ -187,8 +263,7 @@ func (s *controlServer) deliverStreamingWindow(ctx context.Context, client *outb
 		case 238:
 			wanted[id] = true
 		case 438:
-			_, err := store.Ack(ctx, offered[id])
-			return err
+			return a.settle(ctx, offered[id])
 		}
 		return nil
 	}); err != nil {
@@ -204,7 +279,7 @@ func (s *controlServer) deliverStreamingWindow(ctx context.Context, client *outb
 			continue
 		}
 		// Recheck retention after the downstream's reply before sending a body.
-		wire, err := s.prepareOutboundArticle(ctx, store, offered[id], window, pathIdentity)
+		wire, err := a.prepareArticle(ctx, offered[id])
 		if err != nil {
 			return err
 		}
@@ -220,7 +295,6 @@ func (s *controlServer) deliverStreamingWindow(ctx context.Context, client *outb
 		transfers = append(transfers, id)
 	}
 	return client.streamResponses("TAKETHIS", transfers, func(id string, _ int) error {
-		_, err := store.Ack(ctx, offered[id])
-		return err
+		return a.settle(ctx, offered[id])
 	})
 }
