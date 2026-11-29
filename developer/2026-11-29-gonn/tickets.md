@@ -393,6 +393,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-23 · Save peer subscriptions with conditional REST updates
 
+**Status** Merged as `fd5aa39`. Integrated HTTPS tests passed for concurrent conditional saves, stale administrator edits, persisted policy, and preserving existing queued work while new arrivals use the winning edit.
+
 **Stories** US-09, US-16, US-17. **Prerequisites** T-09, T-10, T-22.
 
 **Acceptance criteria.** Expose a documented read and update resource for the authenticated peer's requested, allowed, and effective subscription. Publish a strong ETag for the current representation and require its value in `If-Match` for updates. Reject missing and stale preconditions with appropriate HTTP replies. Use daemon serialization and atomic file replacement for peer writes, retaining the existing per-file recovery rule and fixed enqueue-time policy.
