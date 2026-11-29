@@ -331,6 +331,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-17 · Apply cancels and retain pending withdrawals
 
+**Status** Merged as `2189ec8`. Integrated tests passed for withdrawal policy, RFC 8315 locks, persistent pending deadlines, and post-offer availability checks.
+
 **Stories** US-10, US-12. **Prerequisites** T-08, T-11C, T-15.
 
 **Acceptance criteria.** Implement ordinary admission and the configured initial withdrawal policy, followed by exact group-set checks for unlocked targets or a single matching Cancel-Key for locked targets. Expire the whole article in metadata. Wait for unknown targets for the configurable window, defaulting to one hour, acknowledge successful receipt of a pending request, and discard it at the deadline. Apply arrival age checks before considering an arriving target.
