@@ -281,6 +281,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-12 · Pause, inspect, and purge peer delivery
 
+**Status** Merged as `8e02e2c`. Integrated bidirectional tests passed for pause, resume, and purge with an active transfer, including both outbound protocols.
+
 **Stories** US-09, US-13, US-14. **Prerequisites** T-08, T-11C.
 
 **Acceptance criteria.** Implement the approved `gonn peer status`, `pause`, `resume`, and `purge` commands. Default direction to `all`. Stop new inbound or outbound work as requested, let active transfers finish within their deadline, and preserve outbound queues on pause. Purge removes waiting IDs and reports the count.
