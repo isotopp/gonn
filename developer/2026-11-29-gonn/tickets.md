@@ -197,6 +197,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-06B · File article metadata and history in SQLite
 
+**Status** Merged as `2a59385`. The integrated suite passed offline. The CGO-free SQLite tests also passed on Linux arm64.
+
 **Stories** US-05, US-10, US-20. **Prerequisites** T-06.
 
 **Acceptance criteria.** File retained articles with their exact Message-ID, spool token, full group memberships, posting and arrival times, parsed `Expires` when present, and the approved 512-byte header caches. Keep history distinct from body availability and support history entries without a body for trash.
