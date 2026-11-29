@@ -271,6 +271,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-11C · Settle and retry work independently per downstream
 
+**Status** Merged as `e56f718`. Integrated tests passed for durable deferral, independent peers, and newest-first retry after expiry on both transfer paths.
+
 **Stories** US-03, US-09. **Prerequisites** T-11B.
 
 **Acceptance criteria.** Settle accepted and permanently refused entries for their destination. Keep temporary failures eligible for retry within the queue window on both outbound transfer paths. Send eligible work newest first and allow other downstreams to progress while one is deferred or offline.
