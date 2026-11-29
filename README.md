@@ -59,3 +59,56 @@ Set each peer's requested subscription and its operator-imposed limits through t
 An outbound subscription selects a crosspost when at least one of its groups matches both policies. The request keeps patterns outside the current limit, so widening that limit can make more groups effective for future articles.
 
 Each peer directory contains `identity.yaml`, `allowed.yaml`, `requested.yaml`, and `effective.yaml`. The first two subscription files each use a `groups` field. The daemon publishes both expressions together in `effective.yaml` and uses that complete file on startup. Run `gonn reload` to apply hand edits to the source subscription files.
+
+## Rotate TLS certificates
+
+Replace the certificate chain and key at the paths in `site.yaml`, then run `gonn reload --site ./news` as the daemon user. New TLS connections use a valid replacement. Existing connections continue with the TLS session they negotiated. A missing, expired, malformed, or mismatched replacement leaves the last valid pair in service. The daemon also checks the active paths every 12 hours.
+
+### Apache mod_md
+
+Apache's `installed` event runs after the updated certificate is activated at server startup or reload. On Unix, the hook runs as root and can read the active key in Apache's store. Point the hook at the installed files under `domains`. [Apache MDMessageCmd documentation](https://httpd.apache.org/docs/2.4/mod/mod_md.html#mdmessagecmd)
+
+This Linux example assumes a managed domain named `news.example.com`, an Apache `MDStoreDir` of `/etc/apache2/md`, an RSA certificate, and a daemon user and group both named `gonn`. For other key types or installations, use the actual certificate and key filenames in the store. [Apache certificate store filename code](https://github.com/apache/httpd/blob/2.4.x/modules/md/md_store.c)
+
+Set this directive in Apache's server configuration. If an existing hook handles other events, add the gonn copy to that hook.
+
+```apache
+MDMessageCmd /usr/local/sbin/gonn-md-message
+```
+
+Save this executable script as `/usr/local/sbin/gonn-md-message`, owned by root. It stages both files on the same filesystem before replacing the published paths. The Apache key remains in Apache's store, and the daemon reads the dedicated copy.
+
+```sh
+#!/bin/sh
+set -eu
+
+[ "${1:-}" = installed ] || exit 0
+[ "${2:-}" = news.example.com ] || exit 0
+
+source_dir=/etc/apache2/md/domains/news.example.com
+tls_dir=/etc/gonn/tls
+site_dir=/var/lib/gonn
+install -d -o root -g gonn -m 0750 "$tls_dir"
+tmp_dir=$(mktemp -d "$tls_dir/.rollover.XXXXXXXX")
+trap 'rm -f "$tmp_dir/cert.pem" "$tmp_dir/key.pem"; rmdir "$tmp_dir"' 0
+
+install -o root -g gonn -m 0640 "$source_dir/pubcert.pem" "$tmp_dir/cert.pem"
+install -o root -g gonn -m 0640 "$source_dir/privkey.pem" "$tmp_dir/key.pem"
+mv -f "$tmp_dir/cert.pem" "$tls_dir/cert.pem"
+mv -f "$tmp_dir/key.pem" "$tls_dir/key.pem"
+
+if [ -S "$site_dir/run/control.sock" ]; then
+    if ! /usr/sbin/runuser -u gonn -- /usr/local/bin/gonn reload --site "$site_dir"; then
+        printf '%s\n' 'gonn reload failed; its scheduled TLS check will retry' >&2
+    fi
+fi
+```
+
+For the initial copy, run the hook manually as root after Apache has installed its first certificate. Then initialize gonn as its daemon user, passing the copied paths. For an existing site, set both paths together under `tls` in `site.yaml` and reload.
+
+```sh
+/usr/local/sbin/gonn-md-message installed news.example.com
+install -d -o gonn -g gonn -m 0700 /var/lib/gonn
+/usr/sbin/runuser -u gonn -- /usr/local/bin/gonn init --site /var/lib/gonn \
+    --tls-cert /etc/gonn/tls/cert.pem --tls-key /etc/gonn/tls/key.pem
+```

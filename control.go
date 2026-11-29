@@ -50,7 +50,7 @@ type controlServer struct {
 	mu          sync.Mutex
 }
 
-func serveSite(ctx context.Context, site string, out io.Writer) error {
+func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
 	siteLock, err := lockControlFile(sitePath(site, ".serve.lock"))
 	if err != nil {
 		return err
@@ -111,6 +111,8 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 		return err
 	}
 	transit.commit()
+	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
+	defer stopCertificateChecks()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
 }
