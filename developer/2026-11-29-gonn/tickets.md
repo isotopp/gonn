@@ -225,6 +225,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-09 · Publish operator-managed effective subscriptions
 
+**Status** Merged as `0f3e01b`. The integrated suite passed for same-group intersection, preserving requested patterns after widening limits, and restarting from the last complete effective policy.
+
 **Stories** US-09, US-13, US-17. **Prerequisites** T-03, T-04.
 
 **Acceptance criteria.** Give each peer its admin limits, requested subscription, effective config, and identity YAML. Generate the intersection for live operator edits and explicit reload, retaining requests outside current limits. Supply the active effective policy for routing. Honor the last complete effective file on startup and ignore orphan temp files without cross-file reconciliation.
