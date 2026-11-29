@@ -40,16 +40,16 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	socket       *net.UnixListener
-	site         string
-	cfg          siteConfig
-	groups       groups.Catalogue
-	peers        peers.Registry
-	storageRules []groups.StorageRule
-	admission    *articleAdmission
-	transit      *transitService
-	certificate  atomic.Pointer[tls.Certificate]
-	mu           sync.Mutex
+	socket      *net.UnixListener
+	site        string
+	cfg         siteConfig
+	groups      groups.Catalogue
+	peers       peers.Registry
+	storage     *storageManager
+	admission   *articleAdmission
+	transit     *transitService
+	certificate atomic.Pointer[tls.Certificate]
+	mu          sync.Mutex
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -74,10 +74,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
-	storageRules, err := readStorageRules(site)
+	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage))
 	if err != nil {
 		return err
 	}
+	defer storage.close()
 	socketPath, err := filepath.Abs(sitePath(site, cfg.Paths.Control))
 	if err != nil {
 		return err
@@ -108,7 +109,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, storageRules: storageRules}
+	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, storage: storage}
 	server.admission, err = openArticleAdmission(ctx, server)
 	if err != nil {
 		return err
@@ -218,6 +219,10 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 		_ = json.NewEncoder(conn).Encode(controlResponse{Error: err.Error()})
 		return
 	}
+	if req.Action == "storage.sync" {
+		// Physical allocation can outlast the ordinary control deadline.
+		_ = conn.SetDeadline(time.Time{})
+	}
 	output, err := s.handle(req)
 	resp := controlResponse{Output: output}
 	if err != nil {
@@ -227,6 +232,9 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 }
 
 func (s *controlServer) handle(req controlRequest) (string, error) {
+	if req.Action == "storage.sync" {
+		return s.syncStorage()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch req.Action {
@@ -242,7 +250,7 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		storageRules, err := readStorageRules(s.site)
+		storage, err := s.storage.reload()
 		if err != nil {
 			return "", err
 		}
@@ -255,12 +263,20 @@ func (s *controlServer) handle(req controlRequest) (string, error) {
 		}
 		s.groups = catalogue
 		s.peers = registry
-		s.storageRules = storageRules
+		s.storage.active = storage
 		return "reloaded site configuration\n", nil
 	case "config.show":
 		return s.showConfig()
 	case "config.set":
 		return s.setConfig(req.Args)
+	case "storage.buffer.add":
+		return s.storage.addBuffer(req.Args)
+	case "storage.rule.list":
+		return s.storage.listRules()
+	case "storage.rule.set":
+		return s.storage.setRule(req.Args)
+	case "storage.rule.remove":
+		return s.storage.removeRule(req.Args)
 	case "group.list":
 		return s.listGroups(), nil
 	case "group.add":
@@ -342,7 +358,9 @@ func callControl(ctx context.Context, site string, req controlRequest) (string, 
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	_ = conn.SetDeadline(time.Now().Add(controlTimeout))
+	if req.Action != "storage.sync" {
+		_ = conn.SetDeadline(time.Now().Add(controlTimeout))
+	}
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
 		return "", err
 	}
@@ -373,7 +391,7 @@ func controlCommands(site *string) []*cobra.Command {
 			return runControlCommand(cmd, *site, controlRequest{Action: "reload"})
 		},
 	}
-	return []*cobra.Command{stats, reload, operatorCommand(site), peerCommand(site)}
+	return []*cobra.Command{stats, reload, operatorCommand(site), peerCommand(site), storageCommand(site)}
 }
 
 func runControlCommand(cmd *cobra.Command, site string, req controlRequest) error {
