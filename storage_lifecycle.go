@@ -17,7 +17,7 @@ import (
 
 func longStorageAction(action string) bool {
 	switch action {
-	case "storage.sync", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove":
+	case "storage.sync", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove", "operator.expire":
 		return true
 	default:
 		return false

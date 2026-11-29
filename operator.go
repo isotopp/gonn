@@ -34,7 +34,7 @@ func operatorCommand(site *string) *cobra.Command {
 			},
 		},
 	)
-	operator.AddCommand(config, groupCommand(site), groupControlCommand(site))
+	operator.AddCommand(config, groupCommand(site), groupControlCommand(site), expiryCommand(site))
 	return operator
 }
 
@@ -128,6 +128,8 @@ func applyArticleSetting(cfg *articleSettings, name, value string) error {
 			return fmt.Errorf("articles.history-window requires a duration: %w", err)
 		}
 		cfg.HistoryWindow = parsed
+	case "expire-at":
+		cfg.ExpireAt = value
 	default:
 		return fmt.Errorf("unrecognized live site setting %q", "articles."+name)
 	}

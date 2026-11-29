@@ -12,7 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 const initialSchema = `
 CREATE TABLE IF NOT EXISTS history (
@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS article_groups (
 const availabilityMigration = `
 ALTER TABLE articles ADD COLUMN unavailable INTEGER NOT NULL DEFAULT 0 CHECK (unavailable IN (0, 1));
 CREATE INDEX articles_by_buffer ON articles (token_buffer);
+`
+
+const expiryMigration = `
+CREATE INDEX history_by_posting_date ON history (posted_at, posted_ns);
 `
 
 // Store records history separately from mutable article metadata.
@@ -114,6 +118,11 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 		fallthrough
 	case 1:
 		if _, err := tx.ExecContext(ctx, availabilityMigration); err != nil {
+			return err
+		}
+		fallthrough
+	case 2:
+		if _, err := tx.ExecContext(ctx, expiryMigration); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

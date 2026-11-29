@@ -53,6 +53,8 @@ type controlServer struct {
 	mu          sync.Mutex
 
 	groupControls []groupControlMessage
+	expiryMu      sync.Mutex
+	expiryChanged chan struct{}
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -133,6 +135,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
 	defer stopCertificateChecks()
+	server.expiryChanged = make(chan struct{}, 1)
+	stopExpiry := server.watchExpiry(ctx)
+	defer stopExpiry()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
 }
@@ -242,6 +247,16 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 func (s *controlServer) handle(ctx context.Context, req controlRequest) (string, error) {
 	if req.Action == "storage.sync" {
 		return s.syncStorage()
+	}
+	if req.Action == "operator.expire" {
+		if len(req.Args) != 0 {
+			return "", errors.New("expire takes no arguments")
+		}
+		result, err := s.expire(ctx, time.Now())
+		if err != nil {
+			return "", fmt.Errorf("expiry incomplete (%s): %w", strings.TrimSpace(result.String()), err)
+		}
+		return result.String(), nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -355,7 +370,14 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
 		}
 	}
 	s.certificate.Store(&certificate)
+	expiryChanged := s.cfg.Articles.ExpireAt != cfg.Articles.ExpireAt
 	s.cfg = cfg
+	if expiryChanged {
+		select {
+		case s.expiryChanged <- struct{}{}:
+		default:
+		}
+	}
 	transit.commit()
 	return nil
 }

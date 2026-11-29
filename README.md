@@ -51,6 +51,8 @@ Storage sync preallocates new buffers before publishing their rules. Staged chan
 
 Inspect buffers with `gonn storage buffer list` or list a buffer's articles and posting cutoffs with `gonn storage buffer list <name>`. Redirect every active rule away from an old buffer and sync before retiring it. Retirement closes the buffer to new writes and preserves its retained articles. Use `gonn storage buffer drain <name>` to expire those articles immediately. Remove the retired buffer after expiry has cleared its remaining article references.
 
+Run `gonn operator expire` to remove unavailable body references, old history, and stale delivery work. Gonn also runs expiry daily at 03:14 server-local time. Change the schedule with `gonn operator config set articles.expire-at HH:MM`. A retired buffer's bodies expire at the posting cutoff. History for unavailable bodies stays until the posting timestamp falls strictly before that cutoff.
+
 Configure each peer's inbound and outbound feed agreements independently. Use lowercase names for peers.
 
 ```sh
