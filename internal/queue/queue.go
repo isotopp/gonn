@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -247,19 +248,51 @@ func (s *Store) Expire(ctx context.Context, cutoff time.Time, limit int) (int64,
 	return result.RowsAffected()
 }
 
+// CountWaiting counts pending deliveries, excluding the active sequences and
+// arrivals at or before a nonzero retention cutoff. Retry time is immaterial.
+func (s *Store) CountWaiting(ctx context.Context, cutoff time.Time, inFlight []int64) (int64, error) {
+	filter, args := waitingFilter(cutoff, inFlight)
+	var count int64
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM entries WHERE "+filter, args...).Scan(&count)
+	return count, err
+}
+
+func waitingFilter(cutoff time.Time, inFlight []int64) (string, []any) {
+	minimum := int64(math.MinInt64)
+	if !cutoff.IsZero() {
+		minimum = cutoff.UnixNano()
+	}
+	filter := "queued_at > ?"
+	args := []any{minimum}
+	if len(inFlight) != 0 {
+		filter += " AND sequence NOT IN (" + strings.Repeat("?,", len(inFlight)-1) + "?)"
+		for _, sequence := range inFlight {
+			args = append(args, sequence)
+		}
+	}
+	return filter, args
+}
+
 // Purge removes the entries present when it begins in bounded transactions.
 // Entries enqueued concurrently receive higher sequence numbers and survive.
 func (s *Store) Purge(ctx context.Context) (int64, error) {
+	return s.PurgeWaiting(ctx, time.Time{}, nil)
+}
+
+// PurgeWaiting removes waiting entries up to the initial sequence high-water
+// mark. The caller fences new transfers until the purge ends.
+func (s *Store) PurgeWaiting(ctx context.Context, cutoff time.Time, inFlight []int64) (int64, error) {
 	var last int64
 	if err := s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(sequence), 0) FROM entries").Scan(&last); err != nil {
 		return 0, err
 	}
+	filter, args := waitingFilter(cutoff, inFlight)
+	query := "DELETE FROM entries WHERE sequence IN (SELECT sequence FROM entries WHERE " +
+		filter + " AND sequence <= ? ORDER BY sequence LIMIT ?)"
+	args = append(args, last, mutationBatch)
 	var total int64
 	for {
-		result, err := s.db.ExecContext(ctx, `
-			DELETE FROM entries WHERE sequence IN (
-			    SELECT sequence FROM entries WHERE sequence <= ? ORDER BY sequence LIMIT ?
-			)`, last, mutationBatch)
+		result, err := s.db.ExecContext(ctx, query, args...)
 		if err != nil {
 			return total, err
 		}

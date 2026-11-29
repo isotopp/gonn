@@ -164,3 +164,9 @@ Set `path-identity` to the local site's Netnews name. Outbound articles prepend 
 Gonn uses streaming when the authenticated downstream supports it and falls back to `IHAVE` for other peers.
 
 Temporary failures remain queued and retry within the peer's queue window. Delivery to other peers continues during a downstream outage.
+
+#### Pausing and clearing a peer's queue
+
+Use `gonn peer status <peer>` to see each direction's state, the waiting queue size, and the number of transfers taking place. Use `gonn peer pause <peer> inbound` or `gonn peer pause <peer> outbound` to pause one direction. Leaving out the direction pauses both. `gonn peer resume` accepts the same arguments.
+
+Pausing allows already-started transfers to finish within their deadlines and preserves queued work across a restart. An outbound pause stops delivery while qualifying arrivals can still be queued. To clear waiting work, run `gonn peer purge <peer>`. It reports how many waiting IDs it removed and lets transfers already in flight finish.

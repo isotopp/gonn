@@ -119,24 +119,6 @@ func (s *controlServer) listPeers() string {
 	return output.String()
 }
 
-func (s *controlServer) peerStatus(args []string) (string, error) {
-	if len(args) != 1 {
-		return "", errors.New("expected a peer name")
-	}
-	peer, found := s.peers.Lookup(args[0])
-	if !found {
-		return "", fmt.Errorf("unknown peer %q", args[0])
-	}
-	inbound, outbound := "disabled", "disabled"
-	if peer.Inbound != nil {
-		inbound = peer.Inbound.Username
-	}
-	if peer.Outbound != nil {
-		outbound = peer.Outbound.Address + " (" + peer.Outbound.Username + ")"
-	}
-	return fmt.Sprintf("%s\ninbound: %s\noutbound: %s\n", peer.Name, inbound, outbound), nil
-}
-
 func (s *controlServer) setInboundPeer(args []string) (string, error) {
 	if len(args) != 3 {
 		return "", errors.New("expected a peer, username, and password")
@@ -218,6 +200,6 @@ func (s *controlServer) savePeer(peer peers.Peer) (string, error) {
 	if err := replaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
 		return "", err
 	}
-	s.peers = next
+	s.publishPeerRegistry(next)
 	return peer.Name + "\n", nil
 }
