@@ -1,0 +1,111 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v3"
+)
+
+func operatorCommand(site *string) *cobra.Command {
+	operator := &cobra.Command{Use: "operator", Short: "Manage site-wide settings"}
+	config := &cobra.Command{Use: "config", Short: "Manage the running site's configuration"}
+	config.AddCommand(
+		&cobra.Command{
+			Use:   "show",
+			Short: "Show the running site's active settings as YAML",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "config.show"})
+			},
+		},
+		&cobra.Command{
+			Use:   "set <setting> <value>",
+			Short: "Validate, save, and activate a site setting",
+			Long: "Set a site setting. Use a dotted YAML key under transit, reader, management, or tls.\n" +
+				"Paths under paths require a restart and are edited in site.yaml.",
+			Example: "  gonn operator config set transit.implicit-tls 127.0.0.1:1563",
+			Args:    cobra.ExactArgs(2),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "config.set", Args: args})
+			},
+		},
+	)
+	operator.AddCommand(config)
+	return operator
+}
+
+func (s *controlServer) showConfig() (string, error) {
+	data, err := yaml.Marshal(s.cfg)
+	return string(data), err
+}
+
+func (s *controlServer) setConfig(args []string) (string, error) {
+	if len(args) != 2 {
+		return "", fmt.Errorf("config.set requires a setting and value")
+	}
+	cfg := s.cfg
+	if err := applySiteSetting(&cfg, args[0], args[1]); err != nil {
+		return "", err
+	}
+	if err := s.validateConfigUpdate(cfg); err != nil {
+		return "", err
+	}
+	if err := replaceYAML(sitePath(s.site, siteFile), cfg); err != nil {
+		return "", err
+	}
+	s.cfg = cfg
+	return "updated " + args[0] + "\n", nil
+}
+
+func applySiteSetting(cfg *siteConfig, name, value string) error {
+	service, setting, _ := strings.Cut(name, ".")
+	var enabled *bool
+	var address *string
+
+	switch service {
+	case "transit", "reader":
+		settings := &cfg.Transit
+		if service == "reader" {
+			settings = &cfg.Reader
+		}
+		switch setting {
+		case "enabled":
+			enabled = &settings.Enabled
+		case "implicit-tls":
+			address = &settings.Implicit
+		case "starttls":
+			address = &settings.StartTLS
+		}
+	case "management":
+		switch setting {
+		case "enabled":
+			enabled = &cfg.Management.Enabled
+		case "address":
+			address = &cfg.Management.Address
+		}
+	case "tls":
+		switch setting {
+		case "certificate":
+			address = &cfg.TLS.Certificate
+		case "key":
+			address = &cfg.TLS.Key
+		}
+	}
+
+	if enabled != nil {
+		flag, err := strconv.ParseBool(value)
+		if err != nil {
+			return fmt.Errorf("%s requires a boolean: %w", name, err)
+		}
+		*enabled = flag
+		return nil
+	}
+	if address != nil {
+		*address = value
+		return nil
+	}
+	return fmt.Errorf("unrecognized live site setting %q", name)
+}

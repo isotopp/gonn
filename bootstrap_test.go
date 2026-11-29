@@ -21,7 +21,7 @@ func TestBootstrapExecutable(t *testing.T) {
 		t.Fatalf("build gonn: %v\n%s", err, output)
 	}
 
-	site := filepath.Join(t.TempDir(), "generated")
+	site := filepath.Join(shortControlTestDir(t), "generated")
 	run := func(args ...string) string {
 		t.Helper()
 		output, err := exec.Command(binary, args...).CombinedOutput()
@@ -54,7 +54,7 @@ func TestBootstrapExecutable(t *testing.T) {
 		checkServe(t, binary, site)
 	})
 	t.Run("starts with supplied credentials", func(t *testing.T) {
-		externalSite := filepath.Join(t.TempDir(), "supplied")
+		externalSite := filepath.Join(shortControlTestDir(t), "supplied")
 		run("init", "--site", externalSite, "--tls-cert", cert, "--tls-key", key)
 		checkServe(t, binary, externalSite)
 	})

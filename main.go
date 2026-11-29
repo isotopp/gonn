@@ -46,18 +46,10 @@ func command() *cobra.Command {
 		Short: "Run the site in the foreground",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := readSite(site)
-			if err != nil {
-				return err
-			}
-			if _, err := cfg.loadCertificate(site); err != nil {
-				return err
-			}
-			fmt.Fprintln(cmd.OutOrStdout(), "gonn ready")
-			<-cmd.Context().Done()
-			return nil
+			return serveSite(cmd.Context(), site, cmd.OutOrStdout())
 		},
 	}
 	root.AddCommand(init, serve)
+	root.AddCommand(controlCommands(&site)...)
 	return root
 }

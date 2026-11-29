@@ -1,0 +1,283 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+)
+
+const (
+	controlAddressFile = ".control-address"
+	defaultControlPath = "run/control.sock"
+	controlTimeout     = 5 * time.Second
+	controlRequestSize = 64 << 10
+)
+
+type controlRequest struct {
+	Action string   `json:"action"`
+	Args   []string `json:"args,omitempty"`
+}
+
+type controlResponse struct {
+	Output string `json:"output,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+type controlServer struct {
+	socket *net.UnixListener
+	site   string
+	cfg    siteConfig
+	mu     sync.Mutex
+}
+
+func serveSite(ctx context.Context, site string, out io.Writer) error {
+	siteLock, err := lockControlFile(sitePath(site, ".serve.lock"))
+	if err != nil {
+		return err
+	}
+	defer siteLock.Close()
+	cfg, err := readSite(site)
+	if err != nil {
+		return err
+	}
+	if _, err := cfg.loadCertificate(site); err != nil {
+		return err
+	}
+	socketPath, err := filepath.Abs(sitePath(site, cfg.Paths.Control))
+	if err != nil {
+		return err
+	}
+	socketDir := filepath.Dir(socketPath)
+	if cfg.Paths.Control == defaultControlPath {
+		if err := os.Mkdir(socketDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	if err := checkSocketDir(socketDir); err != nil {
+		return err
+	}
+	socketLock, err := lockControlFile(socketPath + ".lock")
+	if err != nil {
+		return err
+	}
+	defer socketLock.Close()
+
+	socket, err := listenControl(socketPath)
+	if err != nil {
+		return err
+	}
+	defer socket.Close()
+	addressFile := sitePath(site, controlAddressFile)
+	if err := replaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
+		return err
+	}
+	defer os.Remove(addressFile)
+
+	server := &controlServer{socket: socket, site: site, cfg: cfg}
+	fmt.Fprintln(out, "gonn ready")
+	return server.serve(ctx)
+}
+
+func checkSocketDir(dir string) error {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.IsDir() || int(stat.Uid) != os.Geteuid() || info.Mode().Perm()&0077 != 0 {
+		return fmt.Errorf("control socket directory %s must be private and owned by the daemon user", dir)
+	}
+	return nil
+}
+
+func lockControlFile(path string) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return file, nil
+}
+
+func listenControl(path string) (*net.UnixListener, error) {
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode()&os.ModeSocket == 0 {
+			return nil, fmt.Errorf("refusing to replace non-socket file %s", path)
+		}
+		conn, err := net.DialTimeout("unix", path, controlTimeout)
+		if err == nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("control socket %s is already in use", path)
+		}
+		if !errors.Is(err, syscall.ECONNREFUSED) {
+			return nil, err
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	socket, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		_ = socket.Close()
+		return nil, err
+	}
+	return socket, nil
+}
+
+func (s *controlServer) serve(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(ctx, func() { _ = s.socket.Close() })
+	var active sync.WaitGroup
+	defer func() {
+		cancel()
+		active.Wait()
+		stop()
+	}()
+
+	for {
+		conn, err := s.socket.AcceptUnix()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		active.Go(func() {
+			s.serveConn(ctx, conn)
+		})
+	}
+}
+
+func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	_ = conn.SetDeadline(time.Now().Add(controlTimeout))
+	dec := json.NewDecoder(io.LimitReader(conn, controlRequestSize))
+	dec.DisallowUnknownFields()
+	var req controlRequest
+	if err := dec.Decode(&req); err != nil {
+		_ = json.NewEncoder(conn).Encode(controlResponse{Error: err.Error()})
+		return
+	}
+	output, err := s.handle(req)
+	resp := controlResponse{Output: output}
+	if err != nil {
+		resp.Error = err.Error()
+	}
+	_ = json.NewEncoder(conn).Encode(resp)
+}
+
+func (s *controlServer) handle(req controlRequest) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch req.Action {
+	case "stats":
+		return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\n",
+			s.cfg.Transit.Implicit, s.cfg.Transit.StartTLS), nil
+	case "reload":
+		cfg, err := readSite(s.site)
+		if err != nil {
+			return "", err
+		}
+		if err := s.validateConfigUpdate(cfg); err != nil {
+			return "", err
+		}
+		s.cfg = cfg
+		return "reloaded site configuration\n", nil
+	case "config.show":
+		return s.showConfig()
+	case "config.set":
+		return s.setConfig(req.Args)
+	default:
+		return "", fmt.Errorf("unknown control action %q", req.Action)
+	}
+}
+
+// validateConfigUpdate checks a candidate before publishing it as the active
+// configuration. The daemon holds mu across validation and publication.
+func (s *controlServer) validateConfigUpdate(cfg siteConfig) error {
+	if cfg.Paths != s.cfg.Paths {
+		return errors.New("changes to site data paths require a daemon restart")
+	}
+	if err := cfg.validate(); err != nil {
+		return err
+	}
+	_, err := cfg.loadCertificate(s.site)
+	return err
+}
+
+func callControl(ctx context.Context, site string, req controlRequest) (string, error) {
+	address, err := os.ReadFile(sitePath(site, controlAddressFile))
+	if err != nil {
+		return "", fmt.Errorf("find the running site: %w", err)
+	}
+	dialer := net.Dialer{Timeout: controlTimeout}
+	conn, err := dialer.DialContext(ctx, "unix", strings.TrimSuffix(string(address), "\n"))
+	if err != nil {
+		return "", fmt.Errorf("connect to the running site: %w", err)
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	_ = conn.SetDeadline(time.Now().Add(controlTimeout))
+	if err := json.NewEncoder(conn).Encode(req); err != nil {
+		return "", err
+	}
+	var resp controlResponse
+	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+		return "", err
+	}
+	if resp.Error != "" {
+		return "", errors.New(resp.Error)
+	}
+	return resp.Output, nil
+}
+
+func controlCommands(site *string) []*cobra.Command {
+	stats := &cobra.Command{
+		Use:   "stats",
+		Short: "Show the running site's status",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "stats"})
+		},
+	}
+	reload := &cobra.Command{
+		Use:   "reload",
+		Short: "Load valid settings from the site's configuration",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "reload"})
+		},
+	}
+	return []*cobra.Command{stats, reload, operatorCommand(site)}
+}
+
+func runControlCommand(cmd *cobra.Command, site string, req controlRequest) error {
+	output, err := callControl(cmd.Context(), site, req)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(cmd.OutOrStdout(), output)
+	return err
+}

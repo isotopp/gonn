@@ -64,7 +64,7 @@ func defaultSite() siteConfig {
 		Reader:     nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Management: listener{Address: "127.0.0.1:8443"},
 		TLS:        tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:      dataPaths{Storage: "storage", Peers: "peers", Control: "control.sock"},
+		Paths:      dataPaths{Storage: "storage", Peers: "peers", Control: defaultControlPath},
 	}
 }
 
