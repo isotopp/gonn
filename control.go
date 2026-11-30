@@ -134,8 +134,6 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	defer server.admission.close()
 	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers))
 	defer server.queues.close()
-	stopWithdrawals := server.admission.watchWithdrawals(ctx)
-	defer stopWithdrawals()
 	server.certificate.Store(&certificate)
 	server.transit = newNNTPService(ctx, server, transitRole)
 	defer server.transit.close()

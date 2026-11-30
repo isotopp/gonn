@@ -66,19 +66,20 @@ reader connection with `502`.
 | Two-group MIME crosspost | Gonn intake returned `235` and reoffering the exact ID returned `435`. Gonn's cycbuff listed one retained ID. Stock INN returned `238` and `239`, stored the article under one history token, and recovered its body with `sm`. The forwarding capture matched the original byte for byte after prepending `gonn` to `Path`. |
 | Independently injected stock INN article | `innd` accepted the article with `235`. Stock `innfeed` received `238` and `239` from gonn, and the article appeared in gonn's cycbuff. |
 | Offline and healthy targets | The healthy INN queue reached zero waiting IDs while the offline peer retained the crosspost. |
-| Unknown-target `Supersedes` | Stock INN accepted it with `235` and relayed it. Gonn returned `239` and held it outside its retained articles and outbound queue. |
-| Same target, mismatched group set | Gonn returned `437` and kept the original. |
-| Known, authorized `Supersedes` | Gonn returned `235`, withdrew the original locally, and relayed the replacement with its original `Supersedes` header. Stock INN returned `239`. |
 
 The crosspost carried `Distribution: checkpoint`. Both operator-managed
 subscriptions matched the newsgroups, and gonn forwarded the header
 unchanged. This exercises gonn's policy of selecting routes by newsgroup
-without using Distribution. RFC 5537 recommends honoring downstream
-distribution policies when they are known. Its general relaying rule
-also calls for relaying a Supersedes article independently of local
-withdrawal. The checkpoint observed that behavior from stock INN and
-gonn's stricter admission rule, which requires withdrawal authorization
-before publishing a replacement. [RFC 5537 relay behavior](https://www.rfc-editor.org/rfc/rfc5537.html#section-3.6), [RFC 5537 Supersedes behavior](https://www.rfc-editor.org/rfc/rfc5537.html#section-5.4)
+without using Distribution. [RFC 5537 relay behavior](https://www.rfc-editor.org/rfc/rfc5537.html#section-3.6)
+
+## Local withdrawal checks
+
+The runner sets INN's `docancels` to `auth`. It checks that gonn retains an
+early superseding article and its later target. It also checks that gonn
+files and relays a replacement with a different group set, preserves the
+`Supersedes` header, and withdraws the unlocked target locally. These checks
+passed on Linux arm64 with INN 2.7.3 and stunnel 5.74 on 2026-11-30.
+[Supersedes in RFC 5537](https://www.rfc-editor.org/rfc/rfc5537.html#section-5.4)
 
 ## T-25 complete transit release
 

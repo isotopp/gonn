@@ -82,9 +82,7 @@ Gonn operates a Usenet site. Its model distinguishes article identity, local ava
 
 **Cancel** — A control request to withdraw a target Message-ID.
 
-**Supersede** — A new article that requests withdrawal of an earlier article. In gonn, acceptance of the replacement depends on successful withdrawal or a known expired target.
-
-**Pending withdrawal** — A cancel or supersede awaiting the target article so gonn can apply its withdrawal rules. A pending superseding article is unavailable to readers and downstream peers.
+**Supersede** — A new article that requests local withdrawal of an earlier article. The replacement follows ordinary admission and relay rules under its own Message-ID.
 
 **Cancel-Lock and Cancel-Key** — Article headers used to authorize withdrawal of a target under RFC 8315. Any one valid key and lock match satisfies the lock check.
 

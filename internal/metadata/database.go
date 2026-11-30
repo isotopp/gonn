@@ -12,7 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 6
+const schemaVersion = 7
 
 const initialSchema = `
 CREATE TABLE IF NOT EXISTS history (
@@ -55,32 +55,10 @@ const expiryMigration = `
 CREATE INDEX history_by_posting_date ON history (posted_at, posted_ns);
 `
 
-const withdrawalMigration = `
-ALTER TABLE articles ADD COLUMN cancel_lock TEXT;
-ALTER TABLE articles ADD COLUMN cancel_lock_present INTEGER NOT NULL DEFAULT 0 CHECK (cancel_lock_present IN (0, 1));
-CREATE TABLE pending_withdrawals (
-	request_id   TEXT PRIMARY KEY COLLATE BINARY,
-	target_id    TEXT NOT NULL COLLATE BINARY,
-	newsgroups   TEXT NOT NULL,
-	cancel_key   TEXT NOT NULL,
-	deadline     INTEGER NOT NULL,
-	deadline_ns  INTEGER NOT NULL
-) WITHOUT ROWID;
-CREATE INDEX pending_withdrawals_by_target ON pending_withdrawals(target_id);
-CREATE INDEX pending_withdrawals_by_deadline ON pending_withdrawals(deadline, deadline_ns);
-`
-
-const supersedesMigration = `
-ALTER TABLE pending_withdrawals ADD COLUMN replacement BLOB;
-ALTER TABLE pending_withdrawals ADD COLUMN source_peer TEXT NOT NULL DEFAULT '';
-ALTER TABLE pending_withdrawals ADD COLUMN arrived INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE pending_withdrawals ADD COLUMN arrived_ns INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE pending_withdrawals ADD COLUMN filed_groups TEXT NOT NULL DEFAULT '';
-ALTER TABLE pending_withdrawals ADD COLUMN destination TEXT NOT NULL DEFAULT '';
-ALTER TABLE pending_withdrawals ADD COLUMN ready INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0, 1));
-DROP INDEX pending_withdrawals_by_deadline;
-CREATE INDEX pending_withdrawals_by_deadline ON pending_withdrawals(deadline, deadline_ns) WHERE ready = 0;
-CREATE INDEX pending_withdrawals_ready ON pending_withdrawals(request_id) WHERE ready = 1;
+const removeDeferredWithdrawalMigration = `
+DROP TABLE IF EXISTS pending_withdrawals;
+ALTER TABLE articles DROP COLUMN cancel_lock_present;
+ALTER TABLE articles DROP COLUMN cancel_lock;
 `
 
 // Store records history separately from mutable article metadata.
@@ -154,19 +132,16 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 		fallthrough
-	case 3:
-		if _, err := tx.ExecContext(ctx, withdrawalMigration); err != nil {
-			return err
-		}
-		fallthrough
-	case 4:
-		if _, err := tx.ExecContext(ctx, supersedesMigration); err != nil {
-			return err
-		}
-		fallthrough
-	case 5:
+	case 3, 4, 5:
 		if _, err := tx.ExecContext(ctx, groupNumberMigration); err != nil {
 			return err
+		}
+		fallthrough
+	case 6:
+		if version >= 4 {
+			if _, err := tx.ExecContext(ctx, removeDeferredWithdrawalMigration); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 			return err

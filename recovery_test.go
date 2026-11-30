@@ -55,7 +55,6 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 	t.Cleanup(abruptStop)
 	configureIHAVEPeer(t, binary, site)
 	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "withdrawal.groups", "local.carried")
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "history-only", "--groups", "local.trash", "--to", "trash")
 	controlTestCommand(t, binary, site, true, "storage", "sync")
 	setDownstream(t, binary, site, "127.0.0.1:1", "--tls-ca", fixture.ca)
@@ -65,8 +64,6 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 	const lostTail = "<torn-tail-before-kill@example.net>"
 	const historyOnly = "<history-only-before-kill@example.net>"
 	const interrupted = "<interrupted-reception@example.net>"
-	const withdrawal = "<pending-cancel-before-kill@example.net>"
-	const target = "<cancel-target-after-kill@example.net>"
 	const fresh = "<fresh-after-kill@example.net>"
 	now := time.Now()
 	in, reader := dialIHAVEPeer(t, binary, site)
@@ -76,7 +73,6 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 		offerArticle(t, in, reader, id, ihaveArticle(id, groups, now, headers, body+"\r\n"), 235)
 	}
 	transfer(survivor, "local.carried", "", "committed body")
-	transfer(withdrawal, "local.carried", "Control: cancel "+target+"\r\n", "pending request")
 	transfer(lostTail, "local.carried", "", "committed metadata with a torn tail fixture")
 	transfer(historyOnly, "local.carried,local.trash", "", "retained in history only")
 
@@ -89,16 +85,12 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pendingDeadline, err := db.NextWithdrawalDeadline(t.Context())
-	if err != nil || pendingDeadline.IsZero() {
-		t.Fatalf("missing pending deadline before crash: %v, %v", pendingDeadline, err)
-	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 
 	// Seed a previously queued ID that has since become history-only, in
-	// addition to the three entries the live daemon accepted and queued.
+	// addition to the two entries the live daemon accepted and queued.
 	queuePath := filepath.Join(site, "peers", "down", "outbound.sqlite")
 	outbox, err := queue.Open(t.Context(), queuePath)
 	if err != nil {
@@ -108,7 +100,7 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, err := outbox.Newest(t.Context(), time.Time{}, 10)
-	if err != nil || len(entries) != 4 {
+	if err != nil || len(entries) != 3 {
 		t.Fatalf("offline pending work before crash: %v, %v", entries, err)
 	}
 	if err := outbox.Close(); err != nil {
@@ -133,15 +125,6 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	defer stop()
-	db, err = metadata.Open(t.Context(), dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if reopened, err := db.NextWithdrawalDeadline(t.Context()); err != nil || !reopened.Equal(pendingDeadline) {
-		t.Fatalf("pending deadline changed after abrupt restart: %v, %v; want %v", reopened, err, pendingDeadline)
-	}
-
 	in, reader = dialIHAVEPeer(t, binary, site)
 	defer in.Close()
 	sendNNTPCommand(t, in, reader, "IHAVE "+survivor, 435)
@@ -149,13 +132,9 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 	sendNNTPCommand(t, in, reader, "IHAVE "+historyOnly, 435)
 	transfer(interrupted, "local.carried", "", "complete transmission retried")
 	transfer(fresh, "local.carried", "", "first entirely new arrival")
-	transfer(target, "local.carried", "", "target of pre-crash pending cancel")
-	if _, err := db.Token(t.Context(), target); !errors.Is(err, spool.ErrUnavailable) {
-		t.Fatalf("pre-crash pending cancel did not suppress the arriving target: %v", err)
-	}
 
 	setDownstream(t, binary, site, fixture.address)
-	want := []string{survivor, withdrawal, interrupted, fresh}
+	want := []string{survivor, interrupted, fresh}
 	var got []string
 	for range want {
 		event := fixture.receive(t)

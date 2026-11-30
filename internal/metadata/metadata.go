@@ -45,9 +45,6 @@ type BodyMetadata struct {
 	Headers     Headers
 	ExpiresAt   *time.Time
 	Unavailable bool
-	// A nil CancelLock means the article was filed before locks were cached.
-	CancelLock        *string
-	CancelLockPresent bool
 }
 
 // Article combines known history with any retained body metadata. A
@@ -64,11 +61,11 @@ ON CONFLICT (message_id) DO NOTHING
 RETURNING id
 `
 
-type historyWriter interface {
+type rowQueryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func insertHistory(ctx context.Context, writer historyWriter, entry History) (int64, error) {
+func insertHistory(ctx context.Context, writer rowQueryer, entry History) (int64, error) {
 	if entry.MessageID == "" || entry.PostedAt.IsZero() || entry.ArrivedAt.IsZero() {
 		return 0, errors.New("history requires a Message-ID, posting time, and arrival time")
 	}
@@ -103,36 +100,26 @@ func (s *Store) File(ctx context.Context, article Article, expiresHeader string)
 // withdrawals in the same transaction. The callback must finish before the
 // caller publishes delivery work.
 func (s *Store) Record(ctx context.Context, article Article, expiresHeader string, apply func(*Filing) error) error {
-	return s.WithFiling(ctx, func(filing *Filing) error {
-		if err := filing.Record(article, expiresHeader); err != nil {
-			return err
-		}
-		if apply != nil {
-			return apply(filing)
-		}
-		return nil
-	})
-}
-
-// WithFiling commits article and withdrawal state changes together.
-func (s *Store) WithFiling(ctx context.Context, work func(*Filing) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := work(&Filing{ctx: ctx, tx: tx}); err != nil {
+	id, err := insertHistory(ctx, tx, article.History)
+	if err != nil {
 		return err
+	}
+	if article.Body != nil {
+		if err := writeArticleBody(ctx, tx, id, article.Body, expiresHeader); err != nil {
+			return err
+		}
+	}
+	if apply != nil {
+		if err := apply(&Filing{ctx: ctx, tx: tx}); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
-}
-
-func (f *Filing) Record(article Article, expiresHeader string) error {
-	id, err := insertHistory(f.ctx, f.tx, article.History)
-	if err != nil || article.Body == nil {
-		return err
-	}
-	return writeArticleBody(f.ctx, f.tx, id, article.Body, expiresHeader)
 }
 
 func writeArticleBody(ctx context.Context, tx *sql.Tx, id int64, body *BodyMetadata, expiresHeader string) error {
@@ -147,11 +134,11 @@ func writeArticleBody(ctx context.Context, tx *sql.Tx, id int64, body *BodyMetad
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO articles (
 	history_id, token_buffer, token_position, token_length, expires_at,
-	from_cache, date_cache, subject_cache, newsgroups_cache, cancel_lock, cancel_lock_present
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	from_cache, date_cache, subject_cache, newsgroups_cache
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, body.Token.BufferID[:], body.Token.Position, body.Token.Length, expires,
 		headerPrefix(body.Headers.From), headerPrefix(body.Headers.Date),
-		headerPrefix(body.Headers.Subject), headerPrefix(body.Headers.Newsgroups), body.CancelLock, body.CancelLockPresent,
+		headerPrefix(body.Headers.Subject), headerPrefix(body.Headers.Newsgroups),
 	)
 	if err != nil {
 		return fmt.Errorf("file article metadata: %w", err)
@@ -206,9 +193,13 @@ func (s *Store) Known(ctx context.Context, messageID string) (bool, error) {
 // Token looks up a stored body locator and rejects explicitly expired bodies.
 // A caller must resolve the locator through the spool to detect overwrite.
 func (s *Store) Token(ctx context.Context, messageID string) (spool.Token, error) {
+	return lookupToken(ctx, s.db, messageID)
+}
+
+func lookupToken(ctx context.Context, query rowQueryer, messageID string) (spool.Token, error) {
 	var bufferID []byte
 	var pos, length int64
-	err := s.db.QueryRowContext(ctx, `
+	err := query.QueryRowContext(ctx, `
 SELECT a.token_buffer, a.token_position, a.token_length
 FROM history AS h JOIN articles AS a ON a.history_id = h.id
 WHERE h.message_id = ? AND a.unavailable = 0`, messageID).Scan(&bufferID, &pos, &length)
@@ -245,16 +236,15 @@ func lookupArticle(ctx context.Context, tx *sql.Tx, messageID string) (Article, 
 	var id, posted, postedNS, arrived, arrivedNS int64
 	var bufferID, from, date, subject, newsgroups []byte
 	var position, length, expires sql.NullInt64
-	var unavailable, cancelLockPresent sql.NullBool
-	var cancelLock sql.NullString
+	var unavailable sql.NullBool
 	err := tx.QueryRowContext(ctx, `
 SELECT h.id, h.posted_at, h.posted_ns, h.arrived_at, h.arrived_ns,
        a.token_buffer, a.token_position, a.token_length, a.expires_at,
-       a.from_cache, a.date_cache, a.subject_cache, a.newsgroups_cache, a.unavailable, a.cancel_lock, a.cancel_lock_present
+       a.from_cache, a.date_cache, a.subject_cache, a.newsgroups_cache, a.unavailable
 FROM history AS h LEFT JOIN articles AS a ON a.history_id = h.id
 WHERE h.message_id = ?`, messageID).Scan(
 		&id, &posted, &postedNS, &arrived, &arrivedNS, &bufferID, &position, &length, &expires,
-		&from, &date, &subject, &newsgroups, &unavailable, &cancelLock, &cancelLockPresent,
+		&from, &date, &subject, &newsgroups, &unavailable,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Article{}, ErrUnknown
@@ -270,13 +260,9 @@ WHERE h.message_id = ?`, messageID).Scan(
 			return Article{}, err
 		}
 		article.Body = &BodyMetadata{
-			Token:             token,
-			Headers:           Headers{From: string(from), Date: string(date), Subject: string(subject), Newsgroups: string(newsgroups)},
-			Unavailable:       unavailable.Bool,
-			CancelLockPresent: cancelLockPresent.Bool,
-		}
-		if cancelLock.Valid {
-			article.Body.CancelLock = &cancelLock.String
+			Token:       token,
+			Headers:     Headers{From: string(from), Date: string(date), Subject: string(subject), Newsgroups: string(newsgroups)},
+			Unavailable: unavailable.Bool,
 		}
 		if expires.Valid {
 			t := time.Unix(expires.Int64, 0).UTC()

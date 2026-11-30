@@ -43,9 +43,6 @@ func (s *nntpSession) readerPost(args string) error {
 		return s.reply(441, "Posting failed: "+err.Error())
 	}
 	admission.finishArticle(ctx, incoming, committed)
-	if committed.readied {
-		admission.releaseReplacements(ctx)
-	}
 	return s.reply(240, "Article received "+incoming.parsed.MessageID)
 }
 
@@ -112,6 +109,6 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 	}
 	defer release()
 	incoming := admittedArticle{parsed: parsed, raw: raw, arrived: arrived, filed: parsed.Newsgroups, destination: destination}
-	committed, err := a.commitArticle(ctx, active, incoming, arrived, false)
+	committed, err := a.commitArticle(ctx, active, incoming)
 	return incoming, committed, err
 }

@@ -31,9 +31,7 @@ type articleAdmission struct {
 	mu      sync.Mutex
 	pending map[string]struct{}
 
-	now               func() time.Time
-	withdrawalChanged chan struct{}
-	promotionMu       sync.Mutex
+	now func() time.Time
 }
 
 func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
@@ -44,7 +42,7 @@ func openArticleAdmission(ctx context.Context, server *controlServer) (*articleA
 	}
 	return &articleAdmission{
 		server: server, history: history, pending: make(map[string]struct{}),
-		now: time.Now, withdrawalChanged: make(chan struct{}, 1),
+		now: time.Now,
 	}, nil
 }
 
@@ -73,7 +71,7 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 			a.mu.Unlock()
 		}
 	}
-	known, err := a.history.KnownForOffer(ctx, id, a.now())
+	known, err := a.history.Known(ctx, id)
 	if err != nil || known {
 		if release != nil {
 			release()
@@ -87,10 +85,9 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 }
 
 type intakeState struct {
-	settings   articleSettings
-	groups     groups.Catalogue
-	storage    activeStorage
-	withdrawal withdrawalSettings
+	settings articleSettings
+	groups   groups.Catalogue
+	storage  activeStorage
 }
 
 func (a *articleAdmission) state() intakeState {
@@ -102,7 +99,6 @@ func (a *articleAdmission) state() intakeState {
 func (a *articleAdmission) stateLocked() intakeState {
 	return intakeState{
 		settings: a.server.cfg.Articles, groups: a.server.groups, storage: a.server.storage.active,
-		withdrawal: a.server.cfg.Withdrawal,
 	}
 }
 
@@ -135,14 +131,9 @@ func (a *articleAdmission) file(ctx context.Context, source, id string, raw []by
 	}
 
 	incoming := admittedArticle{source: source, parsed: parsed, raw: raw, arrived: arrived, filed: filed, destination: destination}
-	if len(parsed.Headers.Values("Supersedes")) != 0 {
-		return a.acceptSupersede(ctx, active, incoming)
-	}
-	result, readied, err := a.publishArticle(ctx, active, incoming, arrived, false)
-	if err == nil && readied {
-		a.releaseReplacements(ctx)
-	}
-	return result, err
+	committed, err := a.commitArticle(ctx, active, incoming)
+	a.finishArticle(ctx, incoming, committed)
+	return committed.result, err
 }
 
 func (cfg articleSettings) validateArticle(size int, posted, arrived time.Time) error {
@@ -165,22 +156,13 @@ type admittedArticle struct {
 }
 
 type articleCommit struct {
-	result          transferDisposition
-	retained        bool
-	withdrewCurrent bool
-	addedPending    bool
-	readied         bool
-}
-
-func (a *articleAdmission) publishArticle(ctx context.Context, active intakeState, incoming admittedArticle, resolveAt time.Time, promoting bool) (transferDisposition, bool, error) {
-	committed, err := a.commitArticle(ctx, active, incoming, resolveAt, promoting)
-	a.finishArticle(ctx, incoming, committed)
-	return committed.result, committed.readied, err
+	result   transferDisposition
+	retained bool
 }
 
 // commitArticle writes the spool body and metadata. The buffer gate is
 // released before finishArticle takes the control mutex to publish delivery.
-func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState, incoming admittedArticle, resolveAt time.Time, promoting bool) (articleCommit, error) {
+func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState, incoming admittedArticle) (articleCommit, error) {
 	parsed := incoming.parsed
 	id := parsed.MessageID
 	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: incoming.arrived, PostedAt: parsed.PostedAt}}
@@ -202,10 +184,8 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 			return articleCommit{result: transferDeferred}, err
 		}
 		headers := parsed.Headers
-		locks, locked := cancelLocks(headers)
 		entry.Body = &metadata.BodyMetadata{
 			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.filed,
-			CancelLock: &locks, CancelLockPresent: locked,
 			Headers: metadata.Headers{
 				From:       headers.Get("From"),
 				Date:       headers.Get("Date"),
@@ -215,33 +195,14 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 		}
 	}
 
-	committed := articleCommit{retained: entry.Body != nil}
 	result, err := filingResult(a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
-		var err error
-		if promoting {
-			if err := filing.ConsumeReplacement(id); err != nil {
-				return err
-			}
-		}
-		committed.withdrewCurrent, committed.readied, err = applyPendingWithdrawals(filing, parsed, resolveAt)
-		if err != nil || committed.withdrewCurrent || promoting {
-			return err
-		}
-		committed.addedPending, committed.withdrewCurrent, err = applyCancel(filing, active, parsed, incoming.arrived)
-		return err
+		return applyWithdrawal(filing, active.storage, parsed)
 	}))
-	committed.result = result
-	return committed, err
+	return articleCommit{result: result, retained: entry.Body != nil}, err
 }
 
 func (a *articleAdmission) finishArticle(ctx context.Context, incoming admittedArticle, committed articleCommit) {
 	if committed.result != transferAccepted {
-		return
-	}
-	if committed.addedPending {
-		a.notifyWithdrawalWork()
-	}
-	if committed.withdrewCurrent {
 		return
 	}
 	if committed.retained {

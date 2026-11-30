@@ -23,7 +23,14 @@ func TestGroupNumberMigrationUsesCompleteMembershipsInFilingOrder(t *testing.T) 
 	// Receipt and posting times differ from filing order across the two
 	// buffers. The crosspost's header cache omits its second filed group.
 	if _, err := db.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+
-		withdrawalMigration+supersedesMigration+`
+		`
+ALTER TABLE articles ADD COLUMN cancel_lock TEXT;
+ALTER TABLE articles ADD COLUMN cancel_lock_present INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE pending_withdrawals (request_id TEXT PRIMARY KEY, target_id TEXT, replacement BLOB, ready INTEGER);
+INSERT INTO pending_withdrawals VALUES
+	('<old-cancel@example.net>', '<third@example.net>', NULL, 0),
+	('<old-replacement@example.net>', '<first@example.net>', X'0102', 1);
+
 PRAGMA user_version = 5;
 INSERT INTO history (id, message_id, posted_at, posted_ns, arrived_at, arrived_ns) VALUES
 	(1, '<first@example.net>', 1740123001, 0, 1740123001, 2),
@@ -54,6 +61,11 @@ INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES
 		t.Fatal(err)
 	}
 	defer store.Close()
+
+	var obsoleteTables int
+	if err := store.db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'pending_withdrawals'").Scan(&obsoleteTables); err != nil || obsoleteTables != 0 {
+		t.Fatalf("legacy pending table count = %d, %v; want zero", obsoleteTables, err)
+	}
 	const crosspost = "<crosspost@example.net>"
 	checkGroupArticles(t, store, "local.one", 1, 10, 10,
 		GroupArticle{Number: 1, MessageID: "<first@example.net>"},

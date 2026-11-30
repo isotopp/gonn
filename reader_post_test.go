@@ -21,7 +21,6 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	defer startControlTestDaemon(t, binary, site)()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	control("operator", "config", "set", "path-identity", "submit.example.net")
-	control("operator", "config", "set", "withdrawal.groups", "*")
 	for _, name := range []string{"local.one", "local.two", "local.three", "local.four", "local.five", "local.six", "local.hidden"} {
 		control("operator", "group", "add", name)
 	}

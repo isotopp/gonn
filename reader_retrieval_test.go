@@ -26,7 +26,6 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	control("operator", "config", "set", "path-identity", "reader.example.net")
-	control("operator", "config", "set", "withdrawal.groups", "local.public")
 	for _, group := range []string{"local.public", "local.private", "local.second"} {
 		control("operator", "group", "add", group)
 	}

@@ -243,7 +243,7 @@ def setup_inn():
     inn = Path("/etc/news/inn.conf")
     local = {
         "domain": "example.test", "pathhost": "inn.example.test", "server": "127.0.0.1",
-        "noreader": "true", "enableoverview": "false",
+        "noreader": "true", "enableoverview": "false", "docancels": "auth",
     }
     lines = [line for line in inn.read_text().splitlines() if line.split(":", 1)[0] not in local]
     lines.extend(f"{key}: {value}" for key, value in local.items())
@@ -287,7 +287,6 @@ checkHost = localhost
 def configure_gonn():
     gonn("operator", "config", "set", "path-identity", "gonn")
     gonn("operator", "config", "set", "reader.enabled", "false")
-    gonn("operator", "config", "set", "withdrawal.groups", "local.*")
     for group in ("local.one", "local.two", "local.blocked"):
         gonn("operator", "group", "add", group)
     gonn("peer", "inbound", "set", "fixture-injector", "fixture-injector",
@@ -354,31 +353,21 @@ def checkpoint(downstream, reverse):
         wait_for("reverse article in the gonn cycbuff", lambda: original in retained_ids())
         print(f"Stock INN reverse article {reply} -> {outcome}")
 
-        # Stock INN accepts the replacement even though the original is unknown.
-        # Gonn acknowledges the transfer and waits for the original before publishing.
-        offline_before = waiting("offline")
         missing = "<missing@checkpoint.example.test>"
-        pending = "<pending@checkpoint.example.test>"
-        reply = inn_feed.offer(pending, article(pending, "local.one", "reverse-origin!not-for-mail",
-                                              ("Supersedes: " + missing,)))
-        outcome = wait_for("stock innfeed delivery of pending replacement", lambda: reverse.accepted(pending))
-        assert pending not in retained_ids()
-        assert waiting("offline") == offline_before
-        print(f"Unknown-target Supersedes {reply} -> {outcome}, held outside gonn retained availability")
-
-        denied = "<denied@checkpoint.example.test>"
-        reply = gonn_feed.offer(denied, article(denied, "local.one", "fixture-origin!not-for-mail",
-                                               ("Supersedes: " + crosspost,)), result=437)
-        ids = retained_ids()
-        assert crosspost in ids and denied not in ids
-        assert waiting("offline") == offline_before
-        print(f"Mismatched-group Supersedes {reply}, gonn kept the original")
+        early = "<early-replacement@checkpoint.example.test>"
+        reply = inn_feed.offer(early, article(early, "local.one", "reverse-origin!not-for-mail",
+                                             ("Supersedes: " + missing,)))
+        outcome = wait_for("stock innfeed delivery of early replacement", lambda: reverse.accepted(early))
+        assert early in retained_ids()
+        gonn_feed.offer(missing, article(missing, "local.one", "fixture-origin!not-for-mail"))
+        assert missing in retained_ids()
+        print(f"Early Supersedes {reply} -> {outcome}, gonn retained both the replacement and later target")
 
         replacement = "<replace@checkpoint.example.test>"
-        reply = gonn_feed.offer(replacement, article(replacement, "local.one,local.two",
+        reply = gonn_feed.offer(replacement, article(replacement, "local.one",
                                                     "fixture-origin!not-for-mail",
                                                     ("Supersedes: " + crosspost,)))
-        outcome = wait_for("stock INN receipt of authorized replacement",
+        outcome = wait_for("stock INN receipt of replacement",
                            lambda: downstream.accepted(replacement))
         ids = retained_ids()
         assert crosspost not in ids and replacement in ids

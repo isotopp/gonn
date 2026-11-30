@@ -8,28 +8,8 @@ import (
 	"strings"
 )
 
-// Authorized requires a matching key for a locked target. Unlocked targets
-// require the same complete set of newsgroups.
-func Authorized(groups []string, keys string, targetGroups []string, locks string, locked bool) bool {
-	if locked {
-		return matchingKey(keys, locks)
-	}
-	if len(groups) != len(targetGroups) {
-		return false
-	}
-	target := make(map[string]bool, len(targetGroups))
-	for _, group := range targetGroups {
-		target[group] = true
-	}
-	for _, group := range groups {
-		if !target[group] {
-			return false
-		}
-	}
-	return true
-}
-
-func matchingKey(keys, locks string) bool {
+// Matches reports whether any supported Cancel-Key matches a Cancel-Lock.
+func Matches(keys, locks string) bool {
 	availableLocks := make(map[string]bool)
 	for _, lock := range elements(locks) {
 		scheme, value, found := strings.Cut(lock, ":")
