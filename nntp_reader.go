@@ -19,15 +19,16 @@ import (
 const readerBrowseTimeout = 30 * time.Second
 
 type readerView struct {
-	policy    groups.Policy
-	catalogue groups.Catalogue
+	policy       groups.Policy
+	catalogue    groups.Catalogue
+	pathIdentity string
 }
 
 func (s *controlServer) readerView(identity readerIdentity) (readerView, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	policy, ok := s.readerAccessLocked(identity)
-	return readerView{policy: policy, catalogue: s.groups}, ok
+	return readerView{policy: policy, catalogue: s.groups, pathIdentity: s.cfg.PathIdentity}, ok
 }
 
 func (v readerView) visible(group string) bool {
@@ -69,6 +70,8 @@ func (s *nntpSession) readerCommand(command, args string) (bool, error) {
 		return false, s.listReaderGroups(ctx, view, args)
 	case "OVER", "XOVER":
 		return false, s.readerOverview(ctx, args)
+	case "ARTICLE", "HEAD", "BODY", "STAT":
+		return false, s.retrieveReaderArticle(ctx, view, command, args)
 	default:
 		return false, s.reply(500, "Command unavailable")
 	}

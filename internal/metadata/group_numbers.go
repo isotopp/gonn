@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"gonn/internal/spool"
 )
 
 const groupNumberMigration = `
@@ -133,4 +135,54 @@ JOIN articles AS a ON a.history_id = g.history_id
 WHERE g.name = ? AND g.article_number IS NOT NULL AND a.unavailable = 0`, group, group).
 		Scan(&stats.Count, &stats.First, &stats.High)
 	return stats, err
+}
+
+// GroupMembership maps an article's filed group to its number in that group.
+type GroupMembership struct {
+	Group  string
+	Number int64
+}
+
+// IndexedArticle binds a spool token to its numbered group memberships.
+type IndexedArticle struct {
+	Token       spool.Token
+	Memberships []GroupMembership
+}
+
+// IndexedArticle resolves an exact Message-ID in one database snapshot.
+// Memberships are in Newsgroups order. Absent or explicitly unavailable
+// articles return an empty value.
+func (s *Store) IndexedArticle(ctx context.Context, messageID string) (IndexedArticle, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT g.name, g.article_number, a.token_buffer, a.token_position, a.token_length
+FROM history AS h
+JOIN articles AS a ON a.history_id = h.id
+JOIN article_groups AS g ON g.history_id = a.history_id
+WHERE h.message_id = ? AND a.unavailable = 0 AND g.article_number IS NOT NULL
+ORDER BY g.ordinal`, messageID)
+	if err != nil {
+		return IndexedArticle{}, err
+	}
+	defer rows.Close()
+
+	var result IndexedArticle
+	var bufferID []byte
+	var position, length int64
+	for rows.Next() {
+		var membership GroupMembership
+		if err := rows.Scan(&membership.Group, &membership.Number, &bufferID, &position, &length); err != nil {
+			return IndexedArticle{}, err
+		}
+		result.Memberships = append(result.Memberships, membership)
+	}
+	if err := rows.Err(); err != nil {
+		return IndexedArticle{}, err
+	}
+	if len(result.Memberships) != 0 {
+		result.Token, err = decodeToken(bufferID, position, length)
+		if err != nil {
+			return IndexedArticle{}, err
+		}
+	}
+	return result, nil
 }

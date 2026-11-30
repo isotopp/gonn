@@ -18,6 +18,10 @@ func (s *controlServer) readStoredArticle(ctx context.Context, id string) ([]byt
 	if err != nil {
 		return nil, err
 	}
+	return s.readArticleToken(token)
+}
+
+func (s *controlServer) readArticleToken(token spool.Token) ([]byte, error) {
 	s.mu.Lock()
 	buffers := s.storage.active.buffers
 	s.mu.Unlock()
