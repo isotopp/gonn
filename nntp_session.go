@@ -14,36 +14,39 @@ import (
 )
 
 const (
-	nntpBufferSize          = 4096
-	nntpCommandSize         = 512
-	transitLoginTime        = 20 * time.Second
-	transitIdleTime         = 3 * time.Minute
-	transitTLSHandshakeTime = 10 * time.Second
-	maxFailedLogins         = 3
+	nntpBufferSize       = 4096
+	nntpCommandSize      = 512
+	nntpLoginTime        = 20 * time.Second
+	nntpIdleTime         = 3 * time.Minute
+	nntpTLSHandshakeTime = 10 * time.Second
+	maxFailedLogins      = 3
 )
 
 type nntpSession struct {
-	service   *transitService
-	conn      net.Conn
-	reader    *bufio.Reader
-	encrypted bool
-	login     string
-	identity  peers.FeedIdentity
-	inbound   *inboundLink
-	interrupt func()
-	failed    int
-	loginBy   time.Time
+	ctx            context.Context
+	service        *nntpService
+	conn           net.Conn
+	reader         *bufio.Reader
+	encrypted      bool
+	login          string
+	identity       peers.FeedIdentity
+	readerIdentity readerIdentity
+	inbound        *inboundLink
+	interrupt      func()
+	failed         int
+	loginBy        time.Time
 }
 
-func (s *transitService) serveSession(conn net.Conn, implicit bool) {
+func (s *nntpService) serveSession(ctx context.Context, conn net.Conn, implicit bool) {
 	defer conn.Close()
-	stop := context.AfterFunc(s.ctx, func() { _ = conn.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	session := &nntpSession{
+		ctx:       ctx,
 		service:   s,
 		conn:      conn,
 		reader:    bufio.NewReaderSize(conn, nntpBufferSize),
-		loginBy:   time.Now().Add(transitLoginTime),
+		loginBy:   time.Now().Add(nntpLoginTime),
 		interrupt: func() { _ = conn.Close() },
 	}
 	if err := conn.SetDeadline(session.loginBy); err != nil {
@@ -54,7 +57,7 @@ func (s *transitService) serveSession(conn net.Conn, implicit bool) {
 			return
 		}
 	}
-	if err := session.reply(201, "gonn transit ready"); err != nil {
+	if err := session.reply(201, fmt.Sprintf("gonn %s ready", s.role)); err != nil {
 		return
 	}
 	session.run()
@@ -64,7 +67,7 @@ func (s *transitService) serveSession(conn net.Conn, implicit bool) {
 }
 
 func (s *nntpSession) secure() error {
-	ctx, cancel := context.WithTimeout(s.service.ctx, transitTLSHandshakeTime)
+	ctx, cancel := context.WithTimeout(s.ctx, nntpTLSHandshakeTime)
 	defer cancel()
 	secured := tls.Server(s.conn, s.service.tls)
 	if err := secured.HandshakeContext(ctx); err != nil {
@@ -80,8 +83,8 @@ func (s *nntpSession) secure() error {
 func (s *nntpSession) run() {
 	for {
 		deadline := s.loginBy
-		if s.identity.Peer != "" {
-			deadline = time.Now().Add(transitIdleTime)
+		if s.authenticated() {
+			deadline = time.Now().Add(nntpIdleTime)
 		}
 		if err := s.conn.SetDeadline(deadline); err != nil {
 			return
@@ -150,11 +153,14 @@ func (s *nntpSession) command(command, args string) (bool, error) {
 	if command == "AUTHINFO" {
 		return s.authInfo(args)
 	}
+	if s.service.role == readerRole {
+		return s.readerCommand(command, args)
+	}
 	return s.transitCommand(command, args)
 }
 
 func (s *nntpSession) authInfo(args string) (bool, error) {
-	if s.identity.Peer != "" {
+	if s.authenticated() {
 		return false, s.reply(502, "Already authenticated")
 	}
 	action, argument := splitNNTPToken(args)
@@ -182,29 +188,45 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 		default:
 			return true, s.reply(400, "Authentication temporarily unavailable")
 		}
-		identity, ok := s.service.authenticate(login, argument)
-		if !ok {
-			s.failed++
-			return s.failed >= maxFailedLogins, s.reply(481, "Authentication rejected")
+		if s.service.role == readerRole {
+			identity, ok := s.service.control.authenticateReader(login, argument)
+			if !ok {
+				return s.rejectLogin()
+			}
+			s.readerIdentity = identity
+		} else {
+			identity, ok := s.service.control.authenticateInbound(login, argument)
+			if !ok {
+				return s.rejectLogin()
+			}
+			s.inbound = s.service.control.attachInbound(identity.Peer, s.interrupt)
+			if s.inbound == nil {
+				return true, s.reply(400, "Inbound feed temporarily unavailable")
+			}
+			s.identity = identity
 		}
-		s.inbound = s.service.control.attachInbound(identity.Peer, s.interrupt)
-		if s.inbound == nil {
-			return true, s.reply(400, "Inbound feed temporarily unavailable")
-		}
-		s.identity = identity
 		return false, s.reply(281, "Authentication accepted")
 	default:
 		return false, s.reply(501, "Expected AUTHINFO USER or PASS")
 	}
 }
 
+func (s *nntpSession) authenticated() bool {
+	return s.identity.Peer != "" || s.readerIdentity.username != ""
+}
+
+func (s *nntpSession) rejectLogin() (bool, error) {
+	s.failed++
+	return s.failed >= maxFailedLogins, s.reply(481, "Authentication rejected")
+}
+
 func (s *nntpSession) capabilities() error {
 	extra := ""
 	if !s.encrypted {
 		extra = "STARTTLS\r\n"
-	} else if s.identity.Peer == "" {
+	} else if !s.authenticated() {
 		extra = "AUTHINFO USER\r\n"
-	} else {
+	} else if s.service.role == transitRole {
 		extra = "IHAVE\r\nSTREAMING\r\n"
 	}
 	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)

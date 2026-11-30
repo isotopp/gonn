@@ -80,3 +80,16 @@ func parse(verifier string) (salt, hash []byte, err error) {
 	}
 	return salt, hash, nil
 }
+
+// ValidUsername reports whether name is a supported login name.
+func ValidUsername(name string) bool {
+	if len(name) == 0 || len(name) > 255 {
+		return false
+	}
+	for _, ch := range name {
+		if ch < '!' || ch > '~' || ch == ':' {
+			return false
+		}
+	}
+	return true
+}

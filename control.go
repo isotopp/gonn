@@ -47,7 +47,9 @@ type controlServer struct {
 	peers          peers.Registry
 	storage        *storageManager
 	admission      *articleAdmission
-	transit        *transitService
+	transit        *nntpService
+	reader         *nntpService
+	readers        readerAccounts
 	queues         *outboundQueues
 	management     *managementEndpoint
 	managementAuth chan struct{}
@@ -80,6 +82,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	registry, err := readPeerRegistry(sitePath(site, cfg.Paths.Peers))
+	if err != nil {
+		return err
+	}
+	readers, err := readReaderAccounts(site)
 	if err != nil {
 		return err
 	}
@@ -118,7 +124,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, storage: storage}
+	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage}
 	server.groupControls = groupControls
 	server.admission, err = openArticleAdmission(ctx, server)
 	if err != nil {
@@ -130,18 +136,26 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	stopWithdrawals := server.admission.watchWithdrawals(ctx)
 	defer stopWithdrawals()
 	server.certificate.Store(&certificate)
-	server.transit = newTransitService(ctx, server)
+	server.transit = newNNTPService(ctx, server, transitRole)
 	defer server.transit.close()
 	transit, err := server.transit.prepare(cfg.Transit)
 	if err != nil {
 		return err
 	}
 	defer transit.discard()
+	server.reader = newNNTPService(ctx, server, readerRole)
+	defer server.reader.close()
+	reader, err := server.reader.prepare(cfg.Reader)
+	if err != nil {
+		return err
+	}
+	defer reader.discard()
 	management, err := server.prepareManagement(cfg.Management)
 	if err != nil {
 		return err
 	}
 	transit.commit()
+	reader.commit()
 	management.commit()
 	defer server.closeManagement()
 	stopOutbound := server.startOutboundDelivery(ctx)
@@ -281,14 +295,19 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	defer s.mu.Unlock()
 	switch req.Action {
 	case "stats":
-		return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nmanagement HTTPS: %s\n",
-			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport), s.managementAddress()), nil
+		return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\n",
+			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
+			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress()), nil
 	case "reload":
 		cfg, err := readSite(s.site)
 		if err != nil {
 			return "", err
 		}
 		catalogue, groupControls, err := readGroupCatalogue(s.site)
+		if err != nil {
+			return "", err
+		}
+		readers, err := readReaderAccounts(s.site)
 		if err != nil {
 			return "", err
 		}
@@ -303,11 +322,16 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		if err := s.applySiteConfig(cfg, false); err != nil {
 			return "", err
 		}
+		s.readers = readers
 		s.groups = catalogue
 		s.groupControls = groupControls
 		s.publishPeerRegistry(registry)
 		s.storage.active = storage
 		return "reloaded site configuration\n", nil
+	case "user.list":
+		return s.listReaderAccounts(), nil
+	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
+		return s.changeReaderAccount(req.Action, req.Args)
 	case "config.show":
 		return s.showConfig()
 	case "config.set":
@@ -393,6 +417,11 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
 		return err
 	}
 	defer transit.discard()
+	reader, err := s.reader.prepare(cfg.Reader)
+	if err != nil {
+		return err
+	}
+	defer reader.discard()
 	management, err := s.prepareManagement(cfg.Management)
 	if err != nil {
 		return err
@@ -413,6 +442,7 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
 		}
 	}
 	transit.commit()
+	reader.commit()
 	management.commit()
 	return nil
 }
@@ -471,7 +501,7 @@ func controlCommands(site *string) []*cobra.Command {
 			return runControlCommand(cmd, *site, controlRequest{Action: "reload"})
 		},
 	}
-	return []*cobra.Command{stats, reload, operatorCommand(site), peerCommand(site), storageCommand(site)}
+	return []*cobra.Command{stats, reload, operatorCommand(site), peerCommand(site), storageCommand(site), readerUserCommand(site)}
 }
 
 func runControlCommand(cmd *cobra.Command, site string, req controlRequest) error {

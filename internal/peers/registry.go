@@ -178,7 +178,7 @@ func validate(p Peer) error {
 		return errors.New("peer name must start with a lowercase letter or digit and use only lowercase letters, digits, dots, dashes, or underscores")
 	}
 	if in := p.Inbound; in != nil {
-		if !validUsername(in.Username) {
+		if !password.ValidUsername(in.Username) {
 			return errors.New("invalid inbound username")
 		}
 		if err := password.ValidateVerifier(in.Verifier); err != nil {
@@ -186,7 +186,7 @@ func validate(p Peer) error {
 		}
 	}
 	for _, user := range p.ManagementUsers {
-		if !validUsername(user.Username) {
+		if !password.ValidUsername(user.Username) {
 			return errors.New("invalid management username")
 		}
 		if err := password.ValidateVerifier(user.Verifier); err != nil {
@@ -205,7 +205,7 @@ func validate(p Peer) error {
 		if out.QueueWindow < 0 {
 			return errors.New("outbound queue-window must be positive")
 		}
-		if !validUsername(out.Username) {
+		if !password.ValidUsername(out.Username) {
 			return errors.New("invalid outbound username")
 		}
 		host, port, err := net.SplitHostPort(out.Address)
@@ -236,16 +236,4 @@ func ValidName(name string) bool {
 
 func alphanumeric(ch rune) bool {
 	return ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9'
-}
-
-func validUsername(name string) bool {
-	if len(name) == 0 || len(name) > 255 {
-		return false
-	}
-	for _, ch := range name {
-		if ch < '!' || ch > '~' || ch == ':' {
-			return false
-		}
-	}
-	return true
 }
