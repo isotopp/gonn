@@ -162,19 +162,16 @@ As an operator, I can review and apply received changes to the group catalogue.
 
 ### US-12 · Apply cancel and supersede policy
 
-As an operator, I can configure which withdrawals the site honors without reviewing individual messages.
+As an operator, I can use INN-compatible `auth` behavior to apply cancels and supersedes automatically.
 
 **Acceptance criteria**
 
-- Apply ordinary transit admission to the incoming cancel or superseding article. Evaluate the configured withdrawal policy against the incoming article's groups before validating the target.
-- For a locked target, any single matching Cancel-Key and Cancel-Lock pair suffices without a group-set comparison. For an unlocked target, require identical sets in the target and withdrawal article's `Newsgroups` headers.
-- Keep unprocessed cancel and supersede requests whose target is unknown for a configurable interval, defaulting to 1 hour. A target forgotten by history is unknown unless gonn still has evidence that it expired. The withdrawal carries a target Message-ID, so gonn cannot infer the target's age from its absence.
-- Acknowledge receipt and processing once the request enters pending state. Use the normal success reply, `239 <message-id>` for `TAKETHIS` or `235` for `IHAVE`. The sender can consider the transfer complete. [RFC 4644 §2.5](https://www.rfc-editor.org/rfc/rfc4644.html#section-2.5), [RFC 3977 §6.3.2](https://www.rfc-editor.org/rfc/rfc3977.html#section-6.3.2)
-- Evaluate a pending request if its target arrives within the window and passes ordinary admission, including the posting-age cutoff. Discard the pending request and any superseding article when the window elapses.
-- A successful cancel expires the whole article immediately for retrieval and outgoing delivery. Physical bytes remain subject to the cycbuff lifecycle.
-- Validate a superseding article itself and accept it as a new article only once the target withdrawal succeeds or the target is known to be expired. While pending, the replacement is unavailable through NNRP and remains outside ordinary relay queues.
+- Apply ordinary transit admission to the incoming cancel or superseding article. File an admitted replacement under its own Message-ID and make it available for retrieval and relay under the ordinary rules, regardless of the withdrawal outcome. Acknowledge an accepted transfer with `239 <message-id>` for `TAKETHIS` or `235` for `IHAVE`. [RFC 4644 §2.5](https://www.rfc-editor.org/rfc/rfc4644.html#section-2.5), [RFC 3977 §6.3.2](https://www.rfc-editor.org/rfc/rfc3977.html#section-6.3.2)
+- Read the target Message-ID from `Control: cancel` or `Supersedes` and try to retrieve the target's headers. If the headers are unavailable, discard the withdrawal request without queuing it or recording a history entry for the target. Process any later arrival of the target under ordinary admission rules.
+- If the target's headers are available and contain no `Cancel-Lock`, withdraw the target regardless of whether the `Newsgroups` sets match. If the target has a `Cancel-Lock`, withdraw it when any supplied `Cancel-Key` matches any target lock. Leave the target available if the key is missing or none matches.
+- A successful withdrawal expires the whole target article immediately for retrieval and outgoing delivery. Physical bytes remain subject to the cycbuff lifecycle.
 
-**Completion evidence.** Exercise an unlocked exact-set match, a mismatch, a locked article with multiple locks, a failed policy check, and accepted and rejected replacements. Verify the successful NNTP reply and lack of reader or downstream visibility for a pending supersede. Exercise both resolution when the target arrives and discard when the target stays unknown past the pending window.
+**Completion evidence.** Exercise withdrawal of an unlocked target whose group set differs, and a locked target with multiple locks where one key matches. Repeat with a missing key and a nonmatching key and verify that the target stays available. Send a cancel and a superseding article before their respective targets, then verify that both targets are admitted and remain available when they arrive. Exercise a target whose history entry survives but whose headers are unavailable. Verify that an otherwise admissible replacement receives a successful NNTP reply and is available by its own Message-ID for retrieval and relay whether the target is withdrawn, left available, or missing. Verify that a replacement that fails ordinary admission leaves the target available.
 
 ### US-13 · Administer the running site locally
 
@@ -309,16 +306,16 @@ As an authenticated poster, I can use NNRP to cancel or supersede an article I p
 **Acceptance criteria**
 
 - On local injection, generate gonn's RFC 8315 Cancel-Lock and preserve any locks supplied by the posting agent. Associate withdrawal metadata with the article's Message-ID and the authenticated account.
-- On a qualifying cancel or supersede through NNRP, generate a matching Cancel-Key for the original article after authenticating the same owner. Apply the site withdrawal policy. Generate the replacement's new Cancel-Lock from its own Message-ID.
-- Keep the metadata needed to authorize and generate withdrawals under a separate configurable retention window, defaulting to 30 days. An owner can submit a withdrawal after the body expires while the necessary metadata remains.
+- On a qualifying cancel or supersede through NNRP, generate a matching Cancel-Key for the original article after authenticating the same owner. Apply the `auth` withdrawal rules from US-12. Generate the replacement's new Cancel-Lock from its own Message-ID.
+- Keep the metadata needed to authenticate the owner and generate a Cancel-Key under a separate configurable retention window, defaulting to 30 days. An owner can submit a withdrawal after the body expires while the necessary metadata remains. Apply the withdrawal to the target locally only when its headers are retrievable.
 
-**Completion evidence.** Post with a client-provided lock, withdraw the article using gonn's independent key, and attempt the same action as another account. Verify that an eligible owner can request withdrawal after the body expires.
+**Completion evidence.** Post with a client-provided lock, withdraw the article using gonn's independent key, and attempt the same action as another account. Verify that an eligible owner can submit a request after the body expires and that gonn discards the withdrawal locally when the target's headers are unavailable.
 
 ## NOTES
 
 - The sizing assumption is text hierarchies with full MIME articles, about 10,000 newsgroups in 100 hierarchies, several hundred GiB of incoming text per day, 12–24 transit peers, and several hundred readers. The 1 GiB initial cycbuff is a bootstrap allocation. The operator configures production capacity and runs the load smoke test.
 - Wire references are [NNTP](https://www.rfc-editor.org/rfc/rfc3977.html), [TLS for NNTP](https://www.rfc-editor.org/rfc/rfc8143.html), [NNTP authentication](https://www.rfc-editor.org/rfc/rfc4643.html), [streaming feeds](https://www.rfc-editor.org/rfc/rfc4644.html), [Netnews article format](https://www.rfc-editor.org/rfc/rfc5536.html), [Netnews architecture](https://www.rfc-editor.org/rfc/rfc5537.html), and [Cancel-Lock](https://www.rfc-editor.org/rfc/rfc8315.html).
-- Treat ignoring `Distribution` and requiring successful withdrawal before accepting a superseding article as explicit site policies. These differ from the recommendations in RFC 5537 §§3.6 and 5.4. Validate interoperability with the planned INN fixture.
+- Treat ignoring `Distribution` as an explicit site policy that differs from RFC 5537 §3.6. Verify `Supersedes` admission and local withdrawal against the INN fixture in `auth` mode.
 - INN's cyclic storage and metadata expiry behavior is reference material for the gonn lifecycle. See [INN storage methods](https://www.eyrie.org/~eagle/software/inn/docs/storage.conf.html#STORAGE-METHODS) and [INN expiry policy](https://www.eyrie.org/~eagle/software/inn/docs-2.7/expire.ctl.html).
 - Use the [future-work list](future-work.md) for deferred capabilities.
 
