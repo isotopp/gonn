@@ -72,14 +72,33 @@ subscriptions matched the newsgroups, and gonn forwarded the header
 unchanged. This exercises gonn's policy of selecting routes by newsgroup
 without using Distribution. [RFC 5537 relay behavior](https://www.rfc-editor.org/rfc/rfc5537.html#section-3.6)
 
-## Local withdrawal checks
+## T-21B local withdrawal parity
 
-The runner sets INN's `docancels` to `auth`. It checks that gonn retains an
-early superseding article and its later target. It also checks that gonn
-files and relays a replacement with a different group set, preserves the
-`Supersedes` header, and withdraws the unlocked target locally. These checks
-passed on Linux arm64 with INN 2.7.3 and stunnel 5.74 on 2026-11-30.
+The runner sets INN's `docancels` to `auth`. It feeds matching sequences
+with distinct Message-IDs directly to gonn's TLS transit listener at 1564
+and INN's transit listener at 2119. It checks retained bodies through
+gonn's cycbuff listing and INN's history and storage tools.
+
+On 2026-11-30, Linux arm64 with INN 2.7.3 and stunnel 5.74 produced the
+same local result on both sites for each of the two mechanisms.
+
+| Target and request | `Control: cancel` | `Supersedes` |
+|---|---|---|
+| Request arrives before the target | Later target available | Later target available |
+| Unlocked target filed in a different group set | Target withdrawn | Target withdrawn |
+| One supplied key matches one of two target locks | Target withdrawn | Target withdrawn |
+| Locked target, key missing | Target available | Target available |
+| Locked target, key fails to match | Target available | Target available |
+
+Both sites returned `235` to every request offered by `IHAVE` and filed
+all five superseding articles under their own Message-IDs. Gonn relayed
+all ten request articles with the withdrawal header intact, and INN
+acknowledged each streamed transfer with `239`. In the early cases,
+the fixture verified gonn's relay before offering the target.
 [Supersedes in RFC 5537](https://www.rfc-editor.org/rfc/rfc5537.html#section-5.4)
+
+The `release` run also passed the T-25 HTTPS and Chromium subscription
+checks after the withdrawal cases.
 
 ## T-25 complete transit release
 

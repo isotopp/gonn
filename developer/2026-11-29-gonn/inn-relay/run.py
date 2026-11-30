@@ -305,6 +305,60 @@ def retained_ids():
     return [row.split("\t")[0] for row in gonn("storage", "buffer", "list", "default").splitlines()[1:]]
 
 
+def inn_retains(message_id):
+    token = news("grephistory", message_id).strip()
+    if not (token.startswith("@") and token.endswith("@")):
+        return False
+    stored = subprocess.run(("runuser", "-u", "news", "--", "sm", "-R", token),
+                            capture_output=True, timeout=20)
+    return stored.returncode == 0 and f"Message-ID: {message_id}\r\n".encode() in stored.stdout
+
+
+def check_local_withdrawals(gonn_feed, inn_feed, downstream):
+    # RFC 8315 section 5.1 supplies the matching SHA-256 lock and key.
+    lock = ("Cancel-Lock: sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= "
+            "sha256:s/pmK/3grrz++29ce2/mQydzJuc7iqHn1nqcJiQTPMc=")
+    matching = "Cancel-Key: sha256:qv1VXHYiCGjkX/N1nhfYKcAeUn8bCVhrWhoKuBSnpMA="
+    nonmatching = "Cancel-Key: sha256:d3Jvbmc="
+    cases = (
+        ("early", "local.one", (), (), True),
+        ("unlocked-different-groups", "local.one,local.two", (), (), False),
+        ("matching-key", "local.one", (lock,), (matching,), False),
+        ("missing-key", "local.one", (lock,), (), True),
+        ("nonmatching-key", "local.one", (lock,), (nonmatching,), True),
+    )
+    sites = (("gonn", gonn_feed, lambda target: target in retained_ids()),
+             ("inn", inn_feed, inn_retains))
+    path = "fixture-origin!not-for-mail"
+    print("T-21B docancels=auth local withdrawal and gonn transit")
+    for mechanism, header in (("cancel", "Control: cancel"), ("supersedes", "Supersedes:")):
+        for case, groups, locks, keys, available in cases:
+            results = []
+            for site, feed, retains in sites:
+                target = f"<{site}-{mechanism}-{case}-target@auth.checkpoint.example.test>"
+                request = f"<{site}-{mechanism}-{case}-request@auth.checkpoint.example.test>"
+                target_raw = article(target, groups, path, locks)
+                if case != "early":
+                    feed.offer(target, target_raw)
+                    assert retains(target), f"{site} did not retain {target} before withdrawal"
+
+                withdrawal = f"{header} {target}"
+                reply = feed.offer(request, article(request, "local.one", path, (withdrawal, *keys)))
+                if mechanism == "supersedes":
+                    assert retains(request), f"{site} did not file replacement {request}"
+                if site == "gonn":
+                    relayed = wait_for(f"stock INN acceptance of {request}", lambda: downstream.accepted(request))
+                    assert withdrawal.encode() + b"\r\n" in downstream.received(request)
+                    results.append(f"gonn relay {relayed.split()[0]}")
+                if case == "early":
+                    feed.offer(target, target_raw)
+
+                retained = retains(target)
+                assert retained == available, f"{site} {mechanism} {case}: target available={retained}"
+                results.append(f"{site} intake {reply.split()[0]}, target {'available' if retained else 'withdrawn'}")
+            print(f"  {mechanism} {case}: " + "; ".join(results))
+
+
 def waiting(peer):
     status = gonn("peer", "status", peer)
     return int(re.search(r"outbound queue: (\d+) waiting", status).group(1))
@@ -353,26 +407,10 @@ def checkpoint(downstream, reverse):
         wait_for("reverse article in the gonn cycbuff", lambda: original in retained_ids())
         print(f"Stock INN reverse article {reply} -> {outcome}")
 
-        missing = "<missing@checkpoint.example.test>"
-        early = "<early-replacement@checkpoint.example.test>"
-        reply = inn_feed.offer(early, article(early, "local.one", "reverse-origin!not-for-mail",
-                                             ("Supersedes: " + missing,)))
-        outcome = wait_for("stock innfeed delivery of early replacement", lambda: reverse.accepted(early))
-        assert early in retained_ids()
-        gonn_feed.offer(missing, article(missing, "local.one", "fixture-origin!not-for-mail"))
-        assert missing in retained_ids()
-        print(f"Early Supersedes {reply} -> {outcome}, gonn retained both the replacement and later target")
-
-        replacement = "<replace@checkpoint.example.test>"
-        reply = gonn_feed.offer(replacement, article(replacement, "local.one",
-                                                    "fixture-origin!not-for-mail",
-                                                    ("Supersedes: " + crosspost,)))
-        outcome = wait_for("stock INN receipt of replacement",
-                           lambda: downstream.accepted(replacement))
-        ids = retained_ids()
-        assert crosspost not in ids and replacement in ids
-        assert b"Supersedes: " + crosspost.encode() + b"\r\n" in downstream.received(replacement)
-        print(f"Known-target Supersedes {reply} -> {outcome}, gonn replaced the retained original")
+        check_local_withdrawals(gonn_feed, inn_feed, downstream)
+        wait_for("healthy INN queue drain after withdrawal checks",
+                 lambda: "outbound queue: 0 waiting\noutbound in flight: 0"
+                 in gonn("peer", "status", "inn.example.test"))
 
     downstream.assert_login("gonn")
     reverse.assert_login("inn-fixture")
@@ -419,7 +457,7 @@ def main(mode):
             downstream.show("gonn -> stunnel -> stock innd")
             reverse.show("stock innfeed -> stunnel -> gonn")
     print({
-        "relay": "T-21 stock INN relay checkpoint passed",
+        "relay": "T-21 stock INN relay and T-21B auth checkpoints passed",
         "release": "T-25 transit release relay checkpoint passed",
         "posting": "T-32 posting release checkpoint passed",
     }[mode])

@@ -128,7 +128,7 @@ Build the approved [gonn stories](user-stories.md) as three independently verifi
 
 ## Scope and approval
 
-The approved story baseline is `72c51d5`. The integration branch is `codex/gonn-integration`, starting at `c5818c3fb210bda5de4c52fc84a14a1f05b6e59d`. Tickets are planned unless recorded as merged or deferred below.
+The approved story baseline is `72c51d5`. The integration branch is `codex/gonn-integration`, starting at `c5818c3fb210bda5de4c52fc84a14a1f05b6e59d`. Tickets are planned unless recorded as merged, verified, or deferred below.
 
 Story revision `1f2edcc` specifies INN `auth` behavior for local withdrawal under US-12. T-17B supersedes T-17 and T-18B supersedes T-18. T-21B verifies the replacement behavior.
 
@@ -337,6 +337,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-17B · Apply INN auth withdrawal rules to cancels
 
+**Status** Merged as `891c41c`. Integrated tests passed for local authorization, early cancels across restart, ordinary relay, and withdrawal during downstream transfer.
+
 **Stories** US-10, US-12. **Prerequisites** T-08, T-11C, T-15.
 
 **Acceptance criteria.** Admit and relay `Control: cancel` articles under ordinary transit rules. Evaluate the requested withdrawal locally. Withdraw a target with retrievable headers when it has no `Cancel-Lock` or when any supplied `Cancel-Key` matches any target lock. A missing or nonmatching key leaves a locked target available. If the headers are unavailable, discard the local request without queuing it or adding a target history entry. Process later target arrivals under ordinary admission. Apply successful withdrawal to the entire local target for retrieval and outgoing delivery. Share the local withdrawal decision with T-18B.
@@ -346,6 +348,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 **Verification.** Exercise an unlocked target with a different group set, a matching key against multiple locks, a missing key, and a nonmatching key. Cancel an unseen target and a target with history but unavailable headers. Restart after the early cancel and verify that the later target can be admitted and delivered normally. Verify ordinary relay of the cancel article and local unavailability of a successfully withdrawn target.
 
 ### T-18B · File superseding articles through ordinary admission
+
+**Status** Merged as `891c41c`. Integrated tests passed for both transit commands, replacement visibility and delivery, local withdrawal, and removal of obsolete persisted state on upgrade.
 
 **Stories** US-03, US-12. **Prerequisites** T-17B.
 
@@ -386,6 +390,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 **Verification.** Record the INN version, endpoints, and transfer observations. Exchange articles in both directions, observe authentication and wire dispositions, and verify one crosspost through storage and forwarding. Exercise an offline downstream and confirm a healthy downstream progresses. Review the `Distribution` policy against the observed transfers. T-21B covers local withdrawal under revised US-12.
 
 ### T-21B · Verify revised US-12 against stock INN in auth mode
+
+**Status** Verified on 2026-11-30 against `891c41c`. The [stock INN fixture](inn-relay/README.md#t-21b-local-withdrawal-parity) recorded matching local outcomes in all ten cases with INN 2.7.3 and stunnel 5.74. INN acknowledged every cancel and superseding article relayed by gonn.
 
 **Stories** US-12. **Prerequisites** T-18B, T-21.
 
