@@ -79,7 +79,7 @@ Set each peer's requested subscription and its operator-imposed limits through t
 
 An outbound subscription selects a crosspost when at least one of its groups matches both policies. The request keeps patterns outside the current limit, so widening that limit can make more groups effective for future articles.
 
-Each peer directory contains `identity.yaml`, `allowed.yaml`, `requested.yaml`, and `effective.yaml`. The first two subscription files each use a `groups` field. The daemon publishes both expressions together in `effective.yaml` and uses that complete file on startup. Run `gonn reload` to apply hand edits to the source subscription files.
+Each peer directory contains `identity.yaml`, `allowed.yaml`, `requested.yaml`, and `effective.yaml`. The first two subscription files each use a `groups` field. The daemon publishes both expressions together in `effective.yaml` and uses that complete file on startup. Run `gonn reload` to validate and apply hand edits to the source subscription files. On startup, a missing or invalid source file uses the corresponding expression from `effective.yaml` for display. Reload validates certificates and prepares changed listeners before replacing any effective subscription file. Each peer’s effective file is replaced atomically.
 
 ### Peer subscription API
 

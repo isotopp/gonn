@@ -51,7 +51,9 @@ func (s *controlServer) setConfig(args []string) (string, error) {
 	if err := applySiteSetting(&cfg, args[0], args[1]); err != nil {
 		return "", err
 	}
-	if err := s.applySiteConfig(cfg, true); err != nil {
+	if err := s.applySiteConfig(cfg, func() error {
+		return replaceYAML(sitePath(s.site, siteFile), cfg)
+	}); err != nil {
 		return "", err
 	}
 	return "updated " + args[0] + "\n", nil

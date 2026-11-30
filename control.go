@@ -315,11 +315,14 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		if err != nil {
 			return "", err
 		}
-		registry, err := reloadPeerRegistry(sitePath(s.site, cfg.Paths.Peers))
+		peerRoot := sitePath(s.site, cfg.Paths.Peers)
+		registry, err := loadPeerRegistry(peerRoot, true)
 		if err != nil {
 			return "", err
 		}
-		if err := s.applySiteConfig(cfg, false); err != nil {
+		if err := s.applySiteConfig(cfg, func() error {
+			return publishReloadedSubscriptions(peerRoot, registry)
+		}); err != nil {
 			return "", err
 		}
 		s.readers = readers
@@ -399,9 +402,9 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	}
 }
 
-// applySiteConfig prepares new listeners before publishing settings. The daemon
-// holds mu across the configuration write and activation.
-func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
+// applySiteConfig prepares new listeners before calling publish. The daemon
+// holds mu until publication and listener activation complete.
+func (s *controlServer) applySiteConfig(cfg siteConfig, publish func() error) error {
 	if cfg.Paths != s.cfg.Paths {
 		return errors.New("changes to site data paths require a daemon restart")
 	}
@@ -427,10 +430,8 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, save bool) error {
 		return err
 	}
 	defer management.discard()
-	if save {
-		if err := replaceYAML(sitePath(s.site, siteFile), cfg); err != nil {
-			return err
-		}
+	if err := publish(); err != nil {
+		return err
 	}
 	s.certificate.Store(&certificate)
 	expiryChanged := s.cfg.Articles.ExpireAt != cfg.Articles.ExpireAt
