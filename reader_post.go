@@ -49,22 +49,38 @@ func (s *nntpSession) readerPost(args string) error {
 	return s.reply(240, "Article received "+incoming.parsed.MessageID)
 }
 
-// commitReaderPost checks the live account, catalogue and site policy through
-// the metadata commit. It acquires the same control-before-buffer locks as
-// storage management, and never holds either lock through queue publication.
+// changesReaderPostPolicy identifies control operations that can change the
+// account, catalogue, or site settings a post was authorized under.
+func changesReaderPostPolicy(action string) bool {
+	switch action {
+	case "reload", "config.set", "group.add", "group.moderate", "group.remove",
+		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
+		"user.enable", "user.disable", "user.remove":
+		return true
+	default:
+		return false
+	}
+}
+
+// Keep the post policy stable through filing. Storage uses its own write gate
+// and other requests can take the control mutex while the article is written.
 func (a *articleAdmission) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte) (admittedArticle, articleCommit, error) {
 	s := a.server
+	s.postPolicy.RLock()
+	defer s.postPolicy.RUnlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	policy, allowed := s.readerAccessLocked(identity)
+	active := a.stateLocked()
+	pathIdentity := s.cfg.PathIdentity
+	s.mu.Unlock()
+
 	reject := articleCommit{result: transferRejected}
 	deferPost := articleCommit{result: transferDeferred}
-	policy, allowed := s.readerAccessLocked(identity)
 	if !allowed {
 		return admittedArticle{}, reject, errors.New("reader credentials are no longer valid")
 	}
-	active := a.stateLocked()
 	arrived := a.now()
-	raw, parsed, err := article.InjectPost(raw, s.cfg.PathIdentity, arrived)
+	raw, parsed, err := article.InjectPost(raw, pathIdentity, arrived)
 	if err != nil {
 		return admittedArticle{}, reject, err
 	}
