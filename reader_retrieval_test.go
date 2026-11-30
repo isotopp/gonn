@@ -43,7 +43,7 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	const crosspost = "<Reader-Crosspost@example.net>"
 	const denied = "<reader-denied@example.net>"
 	const withdrawn = "<reader-withdrawn@example.net>"
-	const remoteXref = "xReF: upstream.example local.public:900\r\n\tlocal.private:987\r\n"
+	const remoteXref = "xReF : upstream.example local.public:900\r\n\tlocal.private:987\r\n"
 	post(first, "local.public", "", "")
 	post(denied, "local.private,local.unfiled", "", "private\r\n")
 	const body = ".leading dot\r\n.\r\n=AE\r\n"

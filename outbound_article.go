@@ -52,20 +52,17 @@ func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
 		if len(line) == 0 {
 			return nil, errors.New("unexpected empty article header")
 		}
-		switch {
-		case line[0] == ' ' || line[0] == '\t':
-			// A continuation belongs to the preceding header, including Xref.
-		default:
-			name, _, found := bytes.Cut(line, []byte(":"))
-			if !found {
+		kind, offset := encodedHeader(line)
+		if kind != headerContinuation {
+			if offset == 0 {
 				return nil, errors.New("retained article contains a malformed header")
 			}
-			skip = bytes.EqualFold(name, []byte("Xref"))
-			if bytes.EqualFold(name, []byte("Path")) {
+			skip = kind == headerXref
+			if kind == headerPath {
 				if pathWritten {
 					return nil, errors.New("retained article has duplicate Path headers")
 				}
-				at := len(name) + 1
+				at := offset
 				for at < len(line) && (line[at] == ' ' || line[at] == '\t') {
 					at++
 				}
@@ -73,7 +70,7 @@ func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
 				// The local injector has already added our Path identity.
 				if !strings.EqualFold(identity, pathIdentity) || !strings.HasPrefix(tail, ".POSTED!") {
 					result = append(result, line[:at]...)
-					if at == len(name)+1 {
+					if at == offset {
 						result = append(result, ' ')
 					}
 					result = append(result, pathIdentity...)
