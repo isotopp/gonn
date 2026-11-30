@@ -136,6 +136,12 @@ func applyArticleSetting(cfg *articleSettings, name, value string) error {
 			return fmt.Errorf("articles.max-bytes requires a byte count: %w", err)
 		}
 		cfg.MaxBytes = parsed
+	case "crosspost-limit":
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			return fmt.Errorf("articles.crosspost-limit requires a group count: %w", err)
+		}
+		cfg.CrosspostLimit = parsed
 	case "history-window":
 		parsed, err := time.ParseDuration(value)
 		if err != nil {

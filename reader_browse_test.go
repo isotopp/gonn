@@ -73,8 +73,8 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	browseResponse(t, conn, read, "OVER", "412")
 	browseResponse(t, conn, read, "GROUP local.private", "411")
 	browseResponse(t, conn, read, "GROUP local.unknown", "411")
-	checkBrowseLines(t, conn, read, "LIST", "215", "local.empty 0 1 n", "local.reader 2 1 n", "other.crosspost 1 1 n")
-	checkBrowseLines(t, conn, read, "LIST ACTIVE *,!local.*,local.read?r", "215", "local.reader 2 1 n", "other.crosspost 1 1 n")
+	checkBrowseLines(t, conn, read, "LIST", "215", "local.empty 0 1 y", "local.reader 2 1 y", "other.crosspost 1 1 y")
+	checkBrowseLines(t, conn, read, "LIST ACTIVE *,!local.*,local.read?r", "215", "local.reader 2 1 y", "other.crosspost 1 1 y")
 	checkBrowseLines(t, conn, read, "LIST ACTIVE local.private", "215")
 	checkBrowseLines(t, conn, read, "LIST NEWSGROUPS local.*", "215")
 	browseResponse(t, conn, read, "LIST ACTIVE local.*,,local.reader", "501")
@@ -105,7 +105,7 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	checkBrowseLines(t, conn, read, "OVER", "224", "1"+lines[1][1:])
 	control("user", "groups", "reader-fixture", "local.reader")
 	browseResponse(t, conn, read, "OVER 1-", "412")
-	checkBrowseLines(t, conn, read, "LIST ACTIVE", "215", "local.reader 2 1 n")
+	checkBrowseLines(t, conn, read, "LIST ACTIVE", "215", "local.reader 2 1 y")
 	browseResponse(t, conn, read, "GROUP local.private", "411")
 
 	const wrapped = "<wrap-reader@example.net>"

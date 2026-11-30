@@ -47,13 +47,14 @@ type nntpSettings struct {
 }
 
 type articleSettings struct {
-	MaxBytes      int           `yaml:"max-bytes"`
-	HistoryWindow time.Duration `yaml:"history-window"`
-	ExpireAt      string        `yaml:"expire-at"`
+	MaxBytes       int           `yaml:"max-bytes"`
+	HistoryWindow  time.Duration `yaml:"history-window"`
+	ExpireAt       string        `yaml:"expire-at"`
+	CrosspostLimit int           `yaml:"crosspost-limit"`
 }
 
 func defaultArticleSettings() articleSettings {
-	return articleSettings{MaxBytes: 128 << 10, HistoryWindow: 90 * 24 * time.Hour, ExpireAt: defaultExpiryTime}
+	return articleSettings{MaxBytes: 128 << 10, HistoryWindow: 90 * 24 * time.Hour, ExpireAt: defaultExpiryTime, CrosspostLimit: 5}
 }
 
 type listener struct {
@@ -200,6 +201,9 @@ func (cfg siteConfig) validate() error {
 	}
 	if cfg.Articles.MaxBytes <= 0 || cfg.Articles.HistoryWindow <= 0 {
 		return errors.New("articles.max-bytes and articles.history-window must be positive")
+	}
+	if cfg.Articles.CrosspostLimit <= 0 {
+		return errors.New("articles.crosspost-limit must be positive")
 	}
 	if _, err := parseExpiryTime(cfg.Articles.ExpireAt); err != nil {
 		return err
