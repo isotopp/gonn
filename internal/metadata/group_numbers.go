@@ -8,6 +8,9 @@ import (
 	"gonn/internal/spool"
 )
 
+// The history ID was allocated inside the original filing transaction,
+// even before the group index existed. Backfill uses that order as live
+// numbering does. Receipt time can precede a slow write or held promotion.
 const groupNumberMigration = `
 ALTER TABLE article_groups ADD COLUMN article_number INTEGER
 	CHECK (article_number IS NULL OR (filed = 1 AND article_number > 0));
@@ -19,10 +22,9 @@ CREATE TABLE group_number_high_water (
 
 WITH numbered AS (
 	SELECT g.history_id, g.ordinal,
-	       ROW_NUMBER() OVER (PARTITION BY g.name ORDER BY h.arrived_at, h.arrived_ns, h.id) AS number
+	       ROW_NUMBER() OVER (PARTITION BY g.name ORDER BY g.history_id) AS number
 	FROM article_groups AS g
 	JOIN articles AS a ON a.history_id = g.history_id
-	JOIN history AS h ON h.id = g.history_id
 	WHERE g.filed = 1 AND a.unavailable = 0
 )
 UPDATE article_groups AS g SET article_number = numbered.number

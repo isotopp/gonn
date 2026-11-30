@@ -261,7 +261,8 @@ func TestSupersedesForForgottenTargetExpiresAtOriginalDeadline(t *testing.T) {
 	// Simulate recovery after a target transaction completed authorization
 	// but before the replacement reached the cycbuff.
 	const ready = "<ready-before-interruption@example.net>"
-	readyRaw := ihaveArticle(ready, "local.carried", clock, "Supersedes: <resolved@example.net>\r\n", "ready bytes\r\n")
+	readyReceivedAt := clock
+	readyRaw := ihaveArticle(ready, "local.carried", readyReceivedAt, "Supersedes: <resolved@example.net>\r\n", "ready bytes\r\n")
 	if err := a.history.WithFiling(ctx, func(f *metadata.Filing) error {
 		request := metadata.PendingWithdrawal{RequestID: ready, TargetID: "<resolved@example.net>",
 			Groups: []string{"local.carried"}, Deadline: clock.Add(time.Minute)}
@@ -300,4 +301,14 @@ func TestSupersedesForForgottenTargetExpiresAtOriginalDeadline(t *testing.T) {
 	if raw, err := storage.active.buffers["default"].Read(token); err != nil || string(raw) != readyRaw {
 		t.Fatalf("ready recovery lost replacement bytes: %q, %v", raw, err)
 	}
+	recovered, err := a.history.Lookup(ctx, ready)
+	if err != nil || !recovered.ArrivedAt.Equal(readyReceivedAt) || !recovered.PostedAt.Equal(readyReceivedAt) {
+		t.Fatalf("promotion changed the original receipt or posting time: %+v, %v", recovered, err)
+	}
+	indexed, err := a.history.GroupArticles(ctx, "local.carried", 1, 10, 10)
+	if err != nil || len(indexed) != 2 || indexed[0] != (metadata.GroupArticle{Number: 1, MessageID: forgotten}) ||
+		indexed[1] != (metadata.GroupArticle{Number: 2, MessageID: ready}) {
+		t.Fatalf("ready replacement should receive its number after the original filing: %v, %v", indexed, err)
+	}
+
 }

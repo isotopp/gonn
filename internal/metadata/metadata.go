@@ -17,7 +17,8 @@ var ErrKnown = errors.New("message ID already in history")
 // ErrUnknown means the requested Message-ID is absent from history.
 var ErrUnknown = errors.New("message ID not in history")
 
-// History records the exact Message-ID and validated article timestamps.
+// History records the exact Message-ID, validated posting time and the receipt
+// time, which can precede filing. Numbering follows successful filing order.
 type History struct {
 	MessageID string
 	PostedAt  time.Time

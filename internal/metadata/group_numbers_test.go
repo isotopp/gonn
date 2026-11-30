@@ -11,7 +11,7 @@ import (
 	"gonn/internal/spool"
 )
 
-func TestGroupNumberMigrationUsesCompleteFiledMembershipsInArrivalOrder(t *testing.T) {
+func TestGroupNumberMigrationUsesCompleteMembershipsInFilingOrder(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "version-five.sqlite")
 	ctx := t.Context()
 	db, err := sql.Open("sqlite", path)
@@ -20,14 +20,14 @@ func TestGroupNumberMigrationUsesCompleteFiledMembershipsInArrivalOrder(t *testi
 	}
 	defer db.Close()
 
-	// IDs and posting times differ from arrival order. The crosspost's
-	// header cache omits its second filed group, which the membership has.
+	// Receipt and posting times differ from filing order across the two
+	// buffers. The crosspost's header cache omits its second filed group.
 	if _, err := db.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+
 		withdrawalMigration+supersedesMigration+`
 PRAGMA user_version = 5;
 INSERT INTO history (id, message_id, posted_at, posted_ns, arrived_at, arrived_ns) VALUES
-	(1, '<crosspost@example.net>', 1740123000, 0, 1740123001, 2),
-	(2, '<first@example.net>', 1740123001, 0, 1740123001, 1),
+	(1, '<first@example.net>', 1740123001, 0, 1740123001, 2),
+	(2, '<crosspost@example.net>', 1740123000, 0, 1740123001, 1),
 	(3, '<third@example.net>', 1740122999, 0, 1740123001, 2),
 	(4, '<expired@example.net>', 1740122999, 0, 1740123001, 0),
 	(5, '<history-only@example.net>', 1740123000, 0, 1740123001, 0);
@@ -35,13 +35,13 @@ INSERT INTO articles (
 	history_id, token_buffer, token_position, token_length, from_cache, date_cache,
 	subject_cache, newsgroups_cache, unavailable
 ) VALUES
-	(1, X'11111111111111111111111111111111', 128, 40, X'', X'', X'', CAST('local.one' AS BLOB), 0),
-	(2, X'11111111111111111111111111111111', 184, 40, X'', X'', X'', X'', 0),
+	(1, X'11111111111111111111111111111111', 128, 40, X'', X'', X'', X'', 0),
+	(2, X'33333333333333333333333333333333', 128, 40, X'', X'', X'', CAST('local.one' AS BLOB), 0),
 	(3, X'11111111111111111111111111111111', 240, 40, X'', X'', X'', X'', 0),
 	(4, X'22222222222222222222222222222222', 128, 40, X'', X'', X'', X'', 1);
 INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES
-	(1, 0, 'local.one', 1), (1, 1, 'local.ignored', 0), (1, 2, 'local.two', 1),
-	(2, 0, 'local.one', 1), (3, 0, 'local.two', 1), (4, 0, 'local.one', 1);
+	(1, 0, 'local.one', 1), (2, 0, 'local.one', 1), (2, 1, 'local.ignored', 0),
+	(2, 2, 'local.two', 1), (3, 0, 'local.two', 1), (4, 0, 'local.one', 1);
 `); err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +68,14 @@ INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES
 		t.Fatal(err)
 	}
 	history.MessageID = "<continued@example.net>"
-	history.ArrivedAt = history.ArrivedAt.Add(time.Nanosecond)
+	history.ArrivedAt = history.ArrivedAt.Add(-time.Minute)
 	history.Body.Token = spool.Token{BufferID: [16]byte{1}, Position: 400, Length: 40}
 	if err := store.File(ctx, history, ""); err != nil {
 		t.Fatal(err)
+	}
+	filed, err := store.Lookup(ctx, history.MessageID)
+	if err != nil || !filed.ArrivedAt.Equal(history.ArrivedAt) || !filed.PostedAt.Equal(history.PostedAt) {
+		t.Fatalf("recorded receipt or posting time changed during filing: %+v, %v", filed, err)
 	}
 	checkGroupArticles(t, store, "local.one", 3, 3, 1, GroupArticle{Number: 3, MessageID: history.MessageID})
 	checkGroupArticles(t, store, "local.two", 3, 3, 1, GroupArticle{Number: 3, MessageID: history.MessageID})
