@@ -513,7 +513,7 @@ The approved release scope is authenticated posting through T-30 and the scoped 
 
 ### T-32 · Verify the posting release
 
-**Status** Merged as `d944508`. The [tin-to-INN posting fixture](inn-relay/README.md#t-32-posting-release) passed independently on the integrated Linux build. Both posts arrived once, the MIME crosspost kept one body and stable group numbers, and rejected posts left no publication. The release candidate also passed the scoped reader and transit gates.
+**Status** Merged as `d944508`. The [tin-to-INN posting fixture](inn-relay/README.md#t-32-ordinary-posting-release) passed independently on the integrated Linux build. Both posts arrived once, the MIME crosspost kept one body and stable group numbers, and rejected posts left no publication. The release candidate also passed the scoped reader and transit gates.
 
 **Stories** US-19–US-22. **Prerequisites** T-30.
 
