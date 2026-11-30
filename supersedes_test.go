@@ -60,6 +60,9 @@ func TestSupersedesWireAdmissionAndRelease(t *testing.T) {
 	}
 	checkHeld(heldIHAVE)
 	checkHeld(heldStream)
+	if indexed, err := db.GroupArticles(t.Context(), "local.carried", 1, 10, 10); err != nil || len(indexed) != 0 {
+		t.Fatalf("held replacements received group numbers: %v, %v", indexed, err)
+	}
 	outbox, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", "outbound.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +81,10 @@ func TestSupersedesWireAdmissionAndRelease(t *testing.T) {
 	}
 	if entries, err := outbox.Newest(t.Context(), time.Time{}, 10); err != nil || len(entries) != 1 || entries[0].MessageID != heldIHAVE {
 		t.Fatalf("unexpected entries after pending resolution: %v, %v", entries, err)
+	}
+	if indexed, err := db.GroupArticles(t.Context(), "local.carried", 1, 10, 10); err != nil ||
+		len(indexed) != 1 || indexed[0] != (metadata.GroupArticle{Number: 2, MessageID: heldIHAVE}) {
+		t.Fatalf("group index after promoted replacement = %v, %v, want only replacement at number 2", indexed, err)
 	}
 	checkHeld(heldStream)
 

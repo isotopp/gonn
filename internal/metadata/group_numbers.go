@@ -1,0 +1,88 @@
+package metadata
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+)
+
+const groupNumberMigration = `
+ALTER TABLE article_groups ADD COLUMN article_number INTEGER
+	CHECK (article_number IS NULL OR (filed = 1 AND article_number > 0));
+
+CREATE TABLE group_number_high_water (
+	name        TEXT PRIMARY KEY COLLATE BINARY,
+	last_number INTEGER NOT NULL CHECK (typeof(last_number) = 'integer' AND last_number > 0)
+) WITHOUT ROWID;
+
+WITH numbered AS (
+	SELECT g.history_id, g.ordinal,
+	       ROW_NUMBER() OVER (PARTITION BY g.name ORDER BY h.arrived_at, h.arrived_ns, h.id) AS number
+	FROM article_groups AS g
+	JOIN articles AS a ON a.history_id = g.history_id
+	JOIN history AS h ON h.id = g.history_id
+	WHERE g.filed = 1 AND a.unavailable = 0
+)
+UPDATE article_groups AS g SET article_number = numbered.number
+FROM numbered WHERE g.history_id = numbered.history_id AND g.ordinal = numbered.ordinal;
+
+CREATE UNIQUE INDEX article_groups_by_number ON article_groups (name, article_number)
+	WHERE article_number IS NOT NULL;
+
+INSERT INTO group_number_high_water (name, last_number)
+SELECT name, MAX(article_number) FROM article_groups WHERE article_number IS NOT NULL GROUP BY name;
+`
+
+// assignGroupNumbers runs within the filing transaction. The high-water rows
+// survive deletion of article memberships so a number can never be reused.
+func assignGroupNumbers(ctx context.Context, tx *sql.Tx, id int64) error {
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO group_number_high_water (name, last_number)
+SELECT name, 1 FROM article_groups WHERE history_id = ? AND filed = 1
+ON CONFLICT (name) DO UPDATE SET last_number = last_number + 1`, id); err != nil {
+		return fmt.Errorf("advance group article numbers: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+UPDATE article_groups AS g SET article_number = water.last_number
+FROM group_number_high_water AS water
+WHERE g.history_id = ? AND g.filed = 1 AND g.name = water.name`, id); err != nil {
+		return fmt.Errorf("assign group article numbers: %w", err)
+	}
+	return nil
+}
+
+// GroupArticle maps a number in one carried group to its exact Message-ID.
+type GroupArticle struct {
+	Number    int64
+	MessageID string
+}
+
+// GroupArticles returns up to limit articles in the inclusive [first, last]
+// range, ordered by number. Articles explicitly made unavailable are omitted.
+// An overwritten spool token may still appear until maintenance clears it.
+func (s *Store) GroupArticles(ctx context.Context, group string, first, last int64, limit int) ([]GroupArticle, error) {
+	if limit <= 0 || last < first {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+SELECT g.article_number, h.message_id
+FROM article_groups AS g
+JOIN articles AS a ON a.history_id = g.history_id
+JOIN history AS h ON h.id = g.history_id
+WHERE g.name = ? AND g.article_number BETWEEN ? AND ? AND a.unavailable = 0
+ORDER BY g.article_number LIMIT ?`, group, first, last, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var result []GroupArticle
+	for rows.Next() {
+		var article GroupArticle
+		if err := rows.Scan(&article.Number, &article.MessageID); err != nil {
+			return nil, err
+		}
+		result = append(result, article)
+	}
+	return result, rows.Err()
+}
