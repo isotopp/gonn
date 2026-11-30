@@ -8,11 +8,18 @@ RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PATH=/usr/lib/news/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
-COPY incoming.conf innfeed.conf newsfeeds storage.conf run.py release.py load.py /fixture/
+COPY incoming.conf innfeed.conf newsfeeds storage.conf run.py release.py load.py posting.py /fixture/
 ENTRYPOINT ["python3", "/fixture/run.py"]
 
 FROM relay AS release
 
 RUN apt-get update -qq \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends chromium chromium-driver \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM relay AS posting
+
+RUN apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        tin=1:2.6.5~20250409-1 \
     && rm -rf /var/lib/apt/lists/*

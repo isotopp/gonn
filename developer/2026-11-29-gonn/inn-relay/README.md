@@ -162,3 +162,83 @@ after restart and no corresponding offline queue entry survived. Each
 healthy peer ended with every acknowledged ID. The restored peer received
 the fresh ID first, then `load-002250` through `load-000001` in descending
 order.
+
+## T-32 ordinary posting release
+
+Use the same CGO-free Linux binary with the `posting` fixture mode.
+
+```sh
+sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" posting
+```
+
+This mode installs stock Debian tin `1:2.6.5~20250409-1` in the isolated
+fixture alongside stock INN. The runner seeds an ordinary MIME draft and
+a MIME crosspost in a fresh tin postponed mailbox. It uses tin's built-in
+NNTP posting in a real terminal session, with a dedicated `.newsauth` login
+and a `tinrc` that trusts the site certificate. The equivalent client
+command for that disposable profile is
+
+```sh
+TIN_HOMEDIR="$profile" tin -r -g 127.0.0.1 -p 1563 -A -T -n \
+    -f "$profile/.newsrc" -o
+```
+
+The reader and both TLS transit directions remain active during this
+checkpoint. The runner first relays a test article in each direction to
+establish different starting numbers in the two carried groups. It
+then submits the two drafts, checks the reader and stock INN storage
+and wire, and submits the negative cases over direct NNRP.
+
+### Observed posting results
+
+The 2026-11-30 Linux arm64 run used tin 2.6.5, INN 2.7.3, and stunnel 5.74.
+Tin authenticated as `fixture-poster` over trusted implicit TLS. The two
+ordinary submissions each received `340` and `240`. Stock INN accepted
+each once with `239` and assigned each a storage token. The ordinary
+one-group post was article 3 in `local.one`.
+
+The crosspost retained a single gonn Message-ID and body. It was article
+4 in `local.one` and article 1 in `local.two`. Numeric and direct
+Message-ID reads returned matching articles and the local
+`Xref: gonn local.one:4 local.two:1`. The gonn-to-INN wire body matched
+the reader body, including the quoted-printable UTF-8 text and its
+leading-dot line. A stock INN `sm -R` read of the crosspost confirmed the
+same body and both newsgroups. A regular relay article and a stock INN
+reverse article also reached their destinations while posting was enabled.
+
+| Negative case | Observed |
+|---|---|
+| Unauthenticated `POST` | `480` before the article transfer. |
+| Denied destination in a crosspost | `340` then `441` for the full post. |
+| Six allowed groups with the default limit of five | `340` then `441` for the full post. |
+| Moderated destination with a supplied Approved header | `340` then `441` for the full post. |
+| Reader Control or Supersedes header | `340` then `441`. These remain outside ordinary posting. |
+
+For every rejected ID, the reader returned `430`, the transit offer
+check returned `238`, and the stock INN wire showed no offer. Retained
+articles, local numbers, and the offline queue count remained
+the same.
+
+### Recheck earlier gates on the same binary
+
+```sh
+sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" release
+sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" load 15
+sh developer/2026-11-29-gonn/reader-smoke/run.sh "$binary"
+```
+
+The posting release candidate also passed the stock INN relay after both
+REST and Chromium subscription edits. In the 15-second manual load and
+restart rerun on the Linux arm64 SSD-backed VM, the producer observed
+2,250 acknowledgments at 150.0 articles/s (1.25 MiB/s). The daemon answered
+control requests 9.4 ms after restart. All 2,250 offline backlog bodies
+were available, and the restored peer received those bodies plus the
+fresh arrival in newest-first order in 27.613 seconds. No acknowledged
+article was lost. One interrupted transfer had received no acknowledgment
+and did not survive.
+
+The stock tin reader rerun completed login, discovery, overview, and
+retrieval of transit-era articles. It displayed `Article unavailable`
+for the expired selection. The direct transcript also reproduced the
+hidden group and Message-ID denials and the stable article numbers
+after expiry.
