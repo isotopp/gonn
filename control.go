@@ -56,6 +56,7 @@ type controlServer struct {
 	managementWork managementRequests
 	certificate    atomic.Pointer[tls.Certificate]
 	mu             sync.Mutex
+	postPolicy     sync.RWMutex
 
 	flow          peerFlow
 	groupControls []groupControlMessage
@@ -272,6 +273,10 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 }
 
 func (s *controlServer) handle(ctx context.Context, req controlRequest) (string, error) {
+	if changesReaderPostPolicy(req.Action) {
+		s.postPolicy.Lock()
+		defer s.postPolicy.Unlock()
+	}
 	if req.Action == "storage.sync" {
 		return s.syncStorage()
 	}
