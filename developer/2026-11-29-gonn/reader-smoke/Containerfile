@@ -1,0 +1,9 @@
+FROM docker.io/library/debian@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b
+
+RUN apt-get update -qq \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        tin=1:2.6.5~20250409-1 python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY run.py /fixture/run.py
+ENTRYPOINT ["python3", "-u", "/fixture/run.py"]
