@@ -445,6 +445,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-27B · Browse permitted groups and overview
 
+**Status** Merged as `be5f6ee`. The integrated suite passed for permitted discovery, counts and watermarks, ordered overview with complete headers, and expiry gaps.
+
 **Stories** US-05, US-10, US-19, US-20. **Prerequisites** T-27.
 
 **Acceptance criteria.** Use the group index to serve permitted group discovery and selection, counts and watermarks, article-number listings, and overview in article-number order. Permit stale overview until maintenance. Use complete header values where required even when the cache holds a prefix.
