@@ -479,6 +479,8 @@ The approved release scope is authenticated posting through T-30 and the scoped 
 
 ### T-30 · Inject authenticated reader posts
 
+**Status** Merged as `e614acb`. Integrated wire tests passed for ordinary authenticated MIME posting, one retained crosspost with stable per-group numbers and one delivery per eligible peer, and rejection without publication for disallowed submissions.
+
 **Stories** US-04, US-05, US-09, US-19, US-20, US-22. **Prerequisites** T-29.
 
 **Acceptance criteria.** Accept ordinary `POST` on the enabled authenticated reader service and validate every destination under the account's group rules. Default `crosspost-limit` to five and reject crossposts containing moderated destinations. Complete required injection headers and use the same history, storage, group index, and downstream queue as transit. Preserve accepted MIME and file each crosspost as one body. Reject reader-submitted cancel controls and superseding posts until the deferred owner authorization work is complete.
