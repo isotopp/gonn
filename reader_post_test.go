@@ -1,0 +1,197 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/metadata"
+)
+
+func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	firstPeer := newDownstreamFixture(t, false, nil)
+	secondPeer := newDownstreamFixture(t, false, nil)
+	defer startControlTestDaemon(t, binary, site)()
+	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
+	control("operator", "config", "set", "path-identity", "submit.example.net")
+	control("operator", "config", "set", "withdrawal.groups", "*")
+	for _, name := range []string{"local.one", "local.two", "local.three", "local.four", "local.five", "local.six", "local.hidden"} {
+		control("operator", "group", "add", name)
+	}
+	control("operator", "group", "add", "local.moderated", "--moderated")
+	secret := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const permission = "local.*,!local.hidden"
+	control("user", "add", "reader-fixture", "--groups", permission, "--password-file", secret)
+	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("operator", "config", "set", "reader.enabled", "true")
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	defer conn.Close()
+	browseResponse(t, conn, read, "POST", "480")
+	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
+	browseResponse(t, conn, read, "MODE READER", "200")
+	if caps := getTransitCapabilities(t, conn, read); !strings.Contains(caps, "\r\nPOST\r\n") && !strings.HasPrefix(caps, "POST\r\n") {
+		t.Fatalf("authenticated reader cannot discover posting: %q", caps)
+	}
+	checkBrowseLines(t, conn, read, "LIST ACTIVE local.one", "215", "local.one 0 1 y")
+	checkBrowseLines(t, conn, read, "LIST ACTIVE local.moderated", "215", "local.moderated 0 1 n")
+	browseResponse(t, conn, read, "POST argument", "501")
+	if show := control("operator", "config", "show"); !strings.Contains(show, "crosspost-limit: 5") {
+		t.Fatalf("missing default crosspost limit in configuration: %q", show)
+	}
+	controlTestCommand(t, binary, site, false, "operator", "config", "set", "articles.crosspost-limit", "0")
+
+	setDownstream(t, binary, site, firstPeer.address, "--tls-ca", firstPeer.ca)
+	subscribeDownstream(t, binary, site)
+	peerSecret := filepath.Join(t.TempDir(), "peer-password")
+	if err := os.WriteFile(peerSecret, []byte("fixture-outbound\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	control("peer", "outbound", "set", "second", secondPeer.address, "remote-login", "--password-file", peerSecret, "--tls-ca", secondPeer.ca)
+	control("peer", "subscription", "limit", "second", "local.two")
+	control("peer", "subscription", "request", "second", "*")
+	control("peer", "outbound", "set", "excluded", "127.0.0.1:1", "remote-login", "--password-file", peerSecret)
+	control("peer", "subscription", "limit", "excluded", "local.hidden")
+	control("peer", "subscription", "request", "excluded", "*")
+
+	const mime = "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n"
+	const folded = "sUbJeCt: Reader article\r\n\tfolded subject\r\n"
+	const body = ".dot-stuffed line\r\n=E2=82=AC\r\n"
+	proto := func(groups, extra, content string) string {
+		return "From: Reader <reader@example.net>\r\nNewsgroups: " + groups + "\r\n" + folded + mime + extra + "\r\n" + content
+	}
+	submit := func(raw string, want int) {
+		t.Helper()
+		browseResponse(t, conn, read, "POST", "340")
+		sendIHAVEBody(t, conn, read, raw, want)
+	}
+	submit(proto("local.one,local.two", "", body), 240)
+	a := firstPeer.receive(t)
+	b := secondPeer.receive(t)
+	if a.kind != "article" || a.id == "" || b.kind != "article" || b.id != a.id || string(b.raw) != string(a.raw) {
+		t.Fatalf("crosspost delivery differed between eligible peers: %+v, %+v", a, b)
+	}
+	parsed, err := article.Parse(a.raw)
+	if err != nil || parsed.MessageID != a.id || !strings.HasSuffix(a.id, "@submit.example.net>") ||
+		parsed.Headers.Get("Path") != "submit.example.net!.POSTED!not-for-mail" ||
+		parsed.Headers.Get("Injection-Info") != "submit.example.net" ||
+		parsed.Headers.Get("Date") == "" || parsed.Headers.Get("Injection-Date") == "" {
+		t.Fatalf("invalid injected article: %q, %v", a.raw, err)
+	}
+	if _, present := parsed.Headers["Cancel-Lock"]; present ||
+		!strings.Contains(string(a.raw), folded+mime) || !strings.HasSuffix(string(a.raw), "\r\n\r\n"+body) {
+		t.Fatalf("injected article changed its MIME bytes or added a deferred lock: %q", a.raw)
+	}
+	for _, group := range []string{"local.one", "local.two"} {
+		browseResponse(t, conn, read, "GROUP "+group, "211 1 1 1 "+group)
+		browseResponse(t, conn, read, "STAT 1", "223 1 "+a.id)
+	}
+	checkBrowseLines(t, conn, read, "BODY "+a.id, "222 0 "+a.id, "..dot-stuffed line", "=E2=82=AC")
+
+	const overDefault = "<reader-over-default@example.net>"
+	submit(proto("local.one,local.two,local.three,local.four,local.five,local.six", "Message-ID: "+overDefault+"\r\n", body), 441)
+	control("operator", "config", "set", "articles.crosspost-limit", "2")
+	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadataFilename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	checkUnknown := func(id string) {
+		t.Helper()
+		if known, err := db.Known(t.Context(), id); known || err != nil {
+			t.Fatalf("rejected post %s entered history: %v, %v", id, known, err)
+		}
+	}
+	checkUnknown(overDefault)
+	for i, test := range []struct{ groups, extra string }{
+		{"local.one,local.hidden", ""},
+		{"local.one,local.unknown", ""},
+		{"local.one,local.moderated", "Approved: forged@example.net\r\n"},
+		{"local.one,local.two,local.three", ""},
+		{"local.one,local.two", "Control: CaNcEl " + a.id + "\r\nCancel-Key: sha256:dummy\r\n"},
+		{"local.one,local.two", "Supersedes: " + a.id + "\r\nCancel-Key: sha256:dummy\r\n"},
+		{"local.one", "Xref: other.example local.one:1\r\n"},
+		{"local.one", "Injection-Info: other.example\r\n"},
+		{"local.one", "Path: other.example!.POSTED!not-for-mail\r\n"},
+	} {
+		id := fmt.Sprintf("<reader-rejected-%d@example.net>", i)
+		submit(proto(test.groups, test.extra+"Message-ID: "+id+"\r\n", body), 441)
+		checkUnknown(id)
+	}
+	const inFlight = "<reader-policy-change@example.net>"
+	browseResponse(t, conn, read, "POST", "340")
+	control("user", "groups", "reader-fixture", "local.one")
+	sendIHAVEBody(t, conn, read, proto("local.one,local.two", "Message-ID: "+inFlight+"\r\n", body), 441)
+	checkUnknown(inFlight)
+	control("user", "groups", "reader-fixture", permission)
+	const revoked = "<reader-disabled-in-flight@example.net>"
+	browseResponse(t, conn, read, "POST", "340")
+	control("user", "disable", "reader-fixture")
+	sendIHAVEBody(t, conn, read, proto("local.one", "Message-ID: "+revoked+"\r\n", body), 441)
+	checkUnknown(revoked)
+	control("user", "enable", "reader-fixture")
+	control("storage", "rule", "set", "discard-local-four", "--groups", "local.four", "--to", "trash", "--before", "default")
+	control("storage", "sync")
+	const trashed = "<reader-unretained@example.net>"
+	submit(proto("local.four", "Message-ID: "+trashed+"\r\n", body), 441)
+	checkUnknown(trashed)
+	for _, group := range []string{"local.one", "local.two"} {
+		browseResponse(t, conn, read, "GROUP "+group, "211 1 1 1 "+group)
+		browseResponse(t, conn, read, "STAT 1", "223 1 "+a.id)
+	}
+	waitDownstreamQueueEmpty(t, site)
+	for _, peer := range []downstreamFixture{firstPeer, secondPeer} {
+		select {
+		case event := <-peer.events:
+			t.Fatalf("unexpected downstream event after one accepted crosspost: %+v", event)
+		default:
+		}
+	}
+	if _, err := os.Stat(filepath.Join(site, "peers", "excluded", outboundQueueFile)); !os.IsNotExist(err) {
+		t.Fatalf("an ineligible peer has an outbound queue: %v", err)
+	}
+
+	const suppliedID = "<Reader-Supplied@example.net>"
+	date := time.Now().UTC().Add(-time.Minute).Format(time.RFC1123Z)
+	const suppliedLock = "Cancel-Lock: sha256:fixture\r\n"
+	extra := "Message-ID: " + suppliedID + "\r\nDate: " + date + "\r\nPath: not-for-mail\r\n" + suppliedLock
+	submit(proto("local.three", extra, body), 240)
+	submit(proto("local.three", extra, body), 441)
+	delivered := firstPeer.receive(t)
+	if got := string(delivered.raw); delivered.kind != "article" || delivered.id != suppliedID ||
+		!strings.Contains(got, "Message-ID: "+suppliedID+"\r\nDate: "+date+"\r\n"+suppliedLock) ||
+		strings.Contains(got, "Injection-Date:") {
+		t.Fatalf("supplied post headers changed or generated a duplicate: %q", delivered.raw)
+	}
+	browseResponse(t, conn, read, "GROUP local.three", "211 1 1 1 local.three")
+	browseResponse(t, conn, read, "STAT 1", "223 1 "+suppliedID)
+	waitDownstreamQueueEmpty(t, site)
+	select {
+	case event := <-secondPeer.events:
+		t.Fatalf("the second peer unexpectedly received the single-group post: %+v", event)
+	default:
+	}
+
+	// The configured maximum applies to reader submissions only.
+	configureIHAVEPeer(t, binary, site)
+	upstream, feed := dialIHAVEPeer(t, binary, site)
+	defer upstream.Close()
+	const transitID = "<transit-after-reader-post@example.net>"
+	offerArticle(t, upstream, feed, transitID,
+		ihaveArticle(transitID, "local.three,local.five,local.six", time.Now(), "", body), 235)
+	forwarded := firstPeer.receive(t)
+	if forwarded.kind != "article" || forwarded.id != transitID ||
+		!strings.Contains(string(forwarded.raw), "Path: submit.example.net!source.example!!other.example!.POSTED!not-for-mail\r\n") {
+		t.Fatalf("reader posting settings disrupted normal transit: %+v", forwarded)
+	}
+	waitDownstreamQueueEmpty(t, site)
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 
 	"gonn/internal/spool"
 )
@@ -68,13 +69,17 @@ func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
 				for at < len(line) && (line[at] == ' ' || line[at] == '\t') {
 					at++
 				}
-				result = append(result, line[:at]...)
-				if at == len(name)+1 {
-					result = append(result, ' ')
+				identity, tail, _ := strings.Cut(string(line[at:]), "!")
+				// The local injector has already added our Path identity.
+				if !strings.EqualFold(identity, pathIdentity) || !strings.HasPrefix(tail, ".POSTED!") {
+					result = append(result, line[:at]...)
+					if at == len(name)+1 {
+						result = append(result, ' ')
+					}
+					result = append(result, pathIdentity...)
+					result = append(result, '!')
+					line = line[at:]
 				}
-				result = append(result, pathIdentity...)
-				result = append(result, '!')
-				line = line[at:]
 				pathWritten = true
 			}
 		}

@@ -233,6 +233,9 @@ func (s *nntpSession) capabilities() error {
 	}
 	if s.encrypted && s.service.role == readerRole {
 		extra += "READER\r\nOVER\r\nLIST ACTIVE NEWSGROUPS OVERVIEW.FMT\r\n"
+		if _, ok := s.service.control.readerAccess(s.readerIdentity); ok {
+			extra += "POST\r\n"
+		}
 	}
 	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)
 	return err

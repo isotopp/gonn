@@ -39,6 +39,9 @@ func (v readerView) visible(group string) bool {
 func (s *nntpSession) readerCommand(command, args string) (bool, error) {
 	if command == "MODE" {
 		if strings.EqualFold(strings.Trim(args, " \t"), "READER") {
+			if _, ok := s.service.control.readerAccess(s.readerIdentity); ok {
+				return false, s.reply(200, "Reader mode, posting permitted")
+			}
 			return false, s.reply(201, "Reader mode, posting prohibited")
 		}
 		return false, s.reply(501, "Expected MODE READER")
@@ -52,6 +55,9 @@ func (s *nntpSession) readerCommand(command, args string) (bool, error) {
 	view, ok := s.service.control.readerView(s.readerIdentity)
 	if !ok {
 		return s.authenticated(), s.reply(480, "Authentication required")
+	}
+	if command == "POST" {
+		return false, s.readerPost(args)
 	}
 	if !view.visible(s.readerGroup) {
 		s.readerGroup, s.readerArticle = "", 0
@@ -195,7 +201,11 @@ func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, arg
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(output, "%s %d %d n\r\n", group.Name, stats.High, stats.Low()); err != nil {
+		posting := "y"
+		if group.Moderated {
+			posting = "n"
+		}
+		if _, err := fmt.Fprintf(output, "%s %d %d %s\r\n", group.Name, stats.High, stats.Low(), posting); err != nil {
 			return err
 		}
 	}

@@ -27,15 +27,27 @@ type Parsed struct {
 
 // Parse verifies the mandatory Netnews fields and extracts their values.
 func Parse(raw []byte) (Parsed, error) {
+	headers, _, err := readHeaders(raw)
+	if err != nil {
+		return Parsed{}, err
+	}
+	return parseHeaders(headers)
+}
+
+func readHeaders(raw []byte) (textproto.MIMEHeader, int, error) {
 	end := bytes.Index(raw, []byte("\r\n\r\n"))
 	if end < 0 {
-		return Parsed{}, errors.New("missing header and body separator")
+		return nil, 0, errors.New("missing header and body separator")
 	}
 	reader := textproto.NewReader(bufio.NewReader(bytes.NewReader(raw[:end+4])))
 	headers, err := reader.ReadMIMEHeader()
 	if err != nil {
-		return Parsed{}, errors.New("malformed article headers")
+		return nil, 0, errors.New("malformed article headers")
 	}
+	return headers, end, nil
+}
+
+func parseHeaders(headers textproto.MIMEHeader) (Parsed, error) {
 	for _, field := range []string{"Date", "From", "Message-Id", "Newsgroups", "Path", "Subject"} {
 		if len(headers.Values(field)) != 1 {
 			return Parsed{}, fmt.Errorf("expected one %s header", field)

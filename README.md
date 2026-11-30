@@ -122,6 +122,8 @@ The separate reader service is disabled by default. Enable it with `gonn operato
 
 Reader discovery uses the carried catalogue and each account's group patterns. `LIST ACTIVE` lists visible groups. `GROUP` and `LISTGROUP` report article counts and number bounds, and `OVER` returns overview in article-number order. When a cycbuff wraps, an overwritten number can remain in the counts and listings until expiry. Overview uses the retained article for complete headers and skips a record whose article is already gone.
 
+Authenticated readers can submit ordinary posts with `POST`. Every destination must be carried, allowed by the account's group patterns, and unmoderated. The default crosspost limit is five distinct groups. Change it with `gonn operator config set articles.crosspost-limit <count>`. The site preserves MIME content, supplies missing injection headers, and relays accepted articles to matching peers. Reader control messages and superseding posts are rejected.
+
 ## Rotate TLS certificates
 
 Replace the certificate chain and key at the paths in `site.yaml`, then run `gonn reload --site ./news` as the daemon user. New TLS connections use a valid replacement. Existing connections continue with the TLS session they negotiated. A missing, expired, malformed, or mismatched replacement leaves the last valid pair in service. The daemon also checks the active paths every 12 hours.
