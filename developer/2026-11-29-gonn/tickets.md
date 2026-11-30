@@ -133,7 +133,7 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 ## Definition of done
 
 - Complete each code ticket in a small behavior-level slice. Start with a failing check through the identified interface, implement the behavior, and pass the check. Prefer process, socket, NNTP, HTTPS, and browser boundaries. The storage and queue component interfaces are also proposed test seams for cases such as wraparound and advancing time.
-- For documentation and manual verification tickets, review the instructions or run the described check without adding an automated suite for that ticket. Reader-client interoperability and performance remain manual. Use Clean Express, Thunderbird, and tin for the reader smoke test.
+- For documentation and manual verification tickets, review the instructions or run the described check without adding an automated suite for that ticket. Reader-client interoperability and performance remain manual. Use Clean Express and tin for the reader smoke test.
 - Merge prerequisites and verify them before starting dependent work. Use separate worktrees for independent ready tickets, honoring the shared-code conflicts below. Merge one ticket at a time and rerun its verification on the merged result, plus `go test ./...` for Go changes and the Vite build and Vitest for app changes. Review and resolve integration failures before releasing dependent work.
 - The relay checkpoint is T-21. The transit, reader, and posting release gates are T-25, T-29, and T-32. The workflow's final epic review follows the last gate.
 
@@ -461,9 +461,9 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Stories** US-19–US-21. **Prerequisites** T-28.
 
-**Acceptance criteria.** Record login, discovery, overview, and retrieval results for Clean Express, Thunderbird, and tin on the integrated reader release.
+**Acceptance criteria.** Record login, discovery, overview, and retrieval results for Clean Express and tin on the integrated reader release.
 
-**Verification.** The operator uses the three clients to browse an allowed group, retrieve a crosspost and an article retained before NNRP was enabled, and observe unavailable bodies after expiry. Use an NNRP command transcript alongside the clients for access checks or direct Message-ID features a client does not expose. Record client versions and observations.
+**Verification.** The operator uses both clients to browse an allowed group, retrieve a crosspost and an article retained before NNRP was enabled, and observe unavailable bodies after expiry. Use an NNRP command transcript alongside the clients for access checks or direct Message-ID features a client does not expose. Record client versions and observations.
 
 ## Stage 3 · NNRP posting
 

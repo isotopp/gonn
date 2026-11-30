@@ -13,7 +13,7 @@ The operator approved this story set on 2026-11-29. Story IDs are stable within 
 - INN disk, configuration, and tool compatibility, including a migration of existing state. The wire boundary is encrypted, authenticated NNTP.
 - Binary-group workloads, Gup email or script compatibility, `MODE ADMIN`, and compatibility with unencrypted operation.
 - Hosted identity providers, production certificate acquisition, and cluster deployment.
-- Automated load and newsreader interoperability tests. The operator runs the load smoke test and exercises Clean Express, Thunderbird, and tin manually.
+- Automated load and newsreader interoperability tests. The operator runs the load smoke test and exercises Clean Express and tin manually.
 
 ## Definition of done
 
