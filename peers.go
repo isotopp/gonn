@@ -20,23 +20,6 @@ func readPeerRegistry(root string) (peers.Registry, error) {
 	return loadPeerRegistry(root, false)
 }
 
-func reloadPeerRegistry(root string) (peers.Registry, error) {
-	registry, err := loadPeerRegistry(root, true)
-	if err != nil {
-		return peers.Registry{}, err
-	}
-	for _, peer := range registry.Entries() {
-		dir := filepath.Join(root, peer.Name)
-		if err := ensurePeerSubscriptionFiles(dir); err != nil {
-			return peers.Registry{}, err
-		}
-		if err := writeEffectiveSubscription(dir, peer.Subscription.Effective); err != nil {
-			return peers.Registry{}, err
-		}
-	}
-	return registry, nil
-}
-
 func loadPeerRegistry(root string, recomputeSubscriptions bool) (peers.Registry, error) {
 	dirs, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {

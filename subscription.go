@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
+	"gonn/internal/groups"
 	"gonn/internal/peers"
 )
 
@@ -143,6 +144,9 @@ func (s *controlServer) storeSubscriptionLocked(peer peers.Peer, subscription pe
 }
 
 func readPeerSubscription(dir string, recompute bool) (peers.Subscription, error) {
+	if !recompute {
+		return readCommittedSubscription(dir)
+	}
 	allowed, err := readSubscriptionPatterns(dir, peerAllowedFile)
 	if err != nil {
 		return peers.Subscription{}, err
@@ -151,37 +155,52 @@ func readPeerSubscription(dir string, recompute bool) (peers.Subscription, error
 	if err != nil {
 		return peers.Subscription{}, err
 	}
-	candidate, err := peers.CompileEffectiveSubscription(allowed, requested)
+	effective, err := peers.CompileEffectiveSubscription(allowed, requested)
 	if err != nil {
 		return peers.Subscription{}, fmt.Errorf("peer subscriptions in %s: %w", dir, err)
 	}
-	if recompute {
-		return peers.Subscription{Allowed: allowed, Requested: requested, Effective: candidate}, nil
-	}
+	return peers.Subscription{Allowed: allowed, Requested: requested, Effective: effective}, nil
+}
 
+func readCommittedSubscription(dir string) (peers.Subscription, error) {
 	filename := filepath.Join(dir, peerEffectiveFile)
 	persisted, err := readSubscriptionYAML[effectiveSubscriptionFile](filename)
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return peers.Subscription{}, err
 	}
 	effective, err := peers.CompileEffectiveSubscription(persisted.Allowed, persisted.Requested)
 	if err != nil {
 		return peers.Subscription{}, fmt.Errorf("%s: %w", filename, err)
 	}
-	return peers.Subscription{Allowed: allowed, Requested: requested, Effective: effective}, nil
+	return peers.Subscription{
+		Allowed:   subscriptionSourceForDisplay(dir, peerAllowedFile, persisted.Allowed),
+		Requested: subscriptionSourceForDisplay(dir, peerRequestedFile, persisted.Requested),
+		Effective: effective,
+	}, nil
+}
+
+func subscriptionSourceForDisplay(dir, name, committed string) string {
+	source, err := readSubscriptionYAML[subscriptionPatterns](filepath.Join(dir, name))
+	if err != nil {
+		return committed
+	}
+	if _, err := groups.Compile(source.Groups); err != nil {
+		return committed
+	}
+	return source.Groups
 }
 
 func readSubscriptionPatterns(dir, name string) (string, error) {
 	patterns, err := readSubscriptionYAML[subscriptionPatterns](filepath.Join(dir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
 	return patterns.Groups, err
 }
 
 func readSubscriptionYAML[T any](filename string) (T, error) {
 	var empty T
 	info, err := os.Lstat(filename)
-	if errors.Is(err, os.ErrNotExist) {
-		return empty, nil
-	}
 	if err != nil {
 		return empty, err
 	}
@@ -210,21 +229,66 @@ func readSubscriptionYAML[T any](filename string) (T, error) {
 	return *doc, nil
 }
 
-func ensurePeerSubscriptionFiles(dir string) error {
-	for _, file := range []struct {
-		name  string
-		empty any
-	}{
+type subscriptionFile struct {
+	name  string
+	value any
+}
+
+func defaultPeerSubscriptionFiles() []subscriptionFile {
+	return []subscriptionFile{
 		{peerAllowedFile, subscriptionPatterns{}},
 		{peerRequestedFile, subscriptionPatterns{}},
 		{peerEffectiveFile, effectiveSubscriptionFile{}},
-	} {
+	}
+}
+
+func ensurePeerSubscriptionFiles(dir string) error {
+	for _, file := range defaultPeerSubscriptionFiles() {
 		path := filepath.Join(dir, file.name)
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-			if err := replaceYAML(path, file.empty); err != nil {
+			if err := replaceYAML(path, file.value); err != nil {
 				return err
 			}
 		} else if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func publishReloadedSubscriptions(root string, registry peers.Registry) error {
+	var staged []stagedFile
+	defer func() {
+		for _, file := range staged {
+			file.discard()
+		}
+	}()
+	for _, peer := range registry.Entries() {
+		for _, file := range defaultPeerSubscriptionFiles() {
+			path := filepath.Join(root, peer.Name, file.name)
+			info, err := os.Lstat(path)
+			switch {
+			case err == nil && !info.Mode().IsRegular():
+				return fmt.Errorf("%s must be a regular file", path)
+			case err != nil && !errors.Is(err, os.ErrNotExist):
+				return err
+			}
+			if file.name == peerEffectiveFile {
+				file.value = effectiveFile(peer.Subscription.Effective)
+			} else if err == nil {
+				continue
+			}
+			pending, err := stageYAML(path, file.value)
+			if err != nil {
+				return err
+			}
+			staged = append(staged, pending)
+		}
+	}
+	// Each rename commits one complete file. Pre-staging leaves all existing
+	// snapshots intact if any destination fails validation or staging.
+	for _, file := range staged {
+		if err := file.publish(); err != nil {
 			return err
 		}
 	}
