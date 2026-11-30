@@ -1,0 +1,116 @@
+package metadata
+
+import (
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"gonn/internal/spool"
+)
+
+func TestGroupNumberMigrationUsesCompleteFiledMembershipsInArrivalOrder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "version-five.sqlite")
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	// IDs and posting times differ from arrival order. The crosspost's
+	// header cache omits its second filed group, which the membership has.
+	if _, err := db.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+
+		withdrawalMigration+supersedesMigration+`
+PRAGMA user_version = 5;
+INSERT INTO history (id, message_id, posted_at, posted_ns, arrived_at, arrived_ns) VALUES
+	(1, '<crosspost@example.net>', 1740123000, 0, 1740123001, 2),
+	(2, '<first@example.net>', 1740123001, 0, 1740123001, 1),
+	(3, '<third@example.net>', 1740122999, 0, 1740123001, 2),
+	(4, '<expired@example.net>', 1740122999, 0, 1740123001, 0),
+	(5, '<history-only@example.net>', 1740123000, 0, 1740123001, 0);
+INSERT INTO articles (
+	history_id, token_buffer, token_position, token_length, from_cache, date_cache,
+	subject_cache, newsgroups_cache, unavailable
+) VALUES
+	(1, X'11111111111111111111111111111111', 128, 40, X'', X'', X'', CAST('local.one' AS BLOB), 0),
+	(2, X'11111111111111111111111111111111', 184, 40, X'', X'', X'', X'', 0),
+	(3, X'11111111111111111111111111111111', 240, 40, X'', X'', X'', X'', 0),
+	(4, X'22222222222222222222222222222222', 128, 40, X'', X'', X'', X'', 1);
+INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES
+	(1, 0, 'local.one', 1), (1, 1, 'local.ignored', 0), (1, 2, 'local.two', 1),
+	(2, 0, 'local.one', 1), (3, 0, 'local.two', 1), (4, 0, 'local.one', 1);
+`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const crosspost = "<crosspost@example.net>"
+	checkGroupArticles(t, store, "local.one", 1, 10, 10,
+		GroupArticle{Number: 1, MessageID: "<first@example.net>"},
+		GroupArticle{Number: 2, MessageID: crosspost})
+	checkGroupArticles(t, store, "local.two", 1, 10, 10,
+		GroupArticle{Number: 1, MessageID: crosspost},
+		GroupArticle{Number: 2, MessageID: "<third@example.net>"})
+	checkGroupArticles(t, store, "local.ignored", 1, 10, 10)
+
+	history, err := store.Lookup(ctx, crosspost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history.MessageID = "<continued@example.net>"
+	history.ArrivedAt = history.ArrivedAt.Add(time.Nanosecond)
+	history.Body.Token = spool.Token{BufferID: [16]byte{1}, Position: 400, Length: 40}
+	if err := store.File(ctx, history, ""); err != nil {
+		t.Fatal(err)
+	}
+	checkGroupArticles(t, store, "local.one", 3, 3, 1, GroupArticle{Number: 3, MessageID: history.MessageID})
+	checkGroupArticles(t, store, "local.two", 3, 3, 1, GroupArticle{Number: 3, MessageID: history.MessageID})
+}
+
+func TestGroupNumbersRollBackWithFiling(t *testing.T) {
+	ctx := t.Context()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	arrival := time.Unix(1740123000, 0)
+	const group = "local.one"
+	entry := Article{
+		History: History{MessageID: "<rolled-back@example.net>", ArrivedAt: arrival, PostedAt: arrival},
+		Body: &BodyMetadata{
+			Token:       spool.Token{BufferID: [16]byte{1}, Position: 128, Length: 40},
+			Newsgroups:  []string{group},
+			FiledGroups: []string{group},
+		},
+	}
+	rollback := errors.New("rollback fixture")
+	err = store.Record(ctx, entry, "", func(*Filing) error { return rollback })
+	if !errors.Is(err, rollback) {
+		t.Fatalf("record returned %v, want %v", err, rollback)
+	}
+	checkGroupArticles(t, store, group, 1, 10, 10)
+	entry.MessageID = "<committed@example.net>"
+	if err := store.File(ctx, entry, ""); err != nil {
+		t.Fatal(err)
+	}
+	checkGroupArticles(t, store, group, 1, 10, 10, GroupArticle{Number: 1, MessageID: entry.MessageID})
+}
+
+func checkGroupArticles(t *testing.T, store *Store, group string, first, last int64, limit int, want ...GroupArticle) {
+	t.Helper()
+	got, err := store.GroupArticles(t.Context(), group, first, last, limit)
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("group %s articles %d-%d (limit %d) = %v, %v, want %v", group, first, last, limit, got, err, want)
+	}
+}

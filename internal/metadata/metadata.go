@@ -88,8 +88,9 @@ func (s *Store) Remember(ctx context.Context, entry History) error {
 	return err
 }
 
-// File records history, the body locator, cached headers, and group memberships
-// atomically. ExpiresAt is derived from expiresHeader; invalid dates leave it unset.
+// File records history, the body locator, cached headers, and numbered group
+// memberships atomically. ExpiresAt is derived from expiresHeader. Invalid dates
+// leave it unset.
 func (s *Store) File(ctx context.Context, article Article, expiresHeader string) error {
 	if article.Body == nil {
 		return errors.New("filing requires body metadata")
@@ -166,7 +167,7 @@ INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES (?, ?, ?, ?
 			return fmt.Errorf("file group membership: %w", err)
 		}
 	}
-	return nil
+	return assignGroupNumbers(ctx, tx, id)
 }
 
 func filingGroups(body *BodyMetadata) (map[string]bool, error) {
