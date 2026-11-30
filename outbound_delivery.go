@@ -216,7 +216,7 @@ func (a *outboundAttempt) eligibleArticle(ctx context.Context, entry queue.Entry
 	if !entry.QueuedAt.After(a.now().Add(-a.window)) {
 		return nil, a.settle(ctx, entry)
 	}
-	raw, err := a.server.readOutboundArticle(ctx, entry.MessageID)
+	raw, err := a.server.readStoredArticle(ctx, entry.MessageID)
 	if err != nil {
 		a.retry[entry.MessageID] = entry
 		return nil, err

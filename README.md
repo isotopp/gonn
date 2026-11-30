@@ -120,6 +120,8 @@ The separate reader service is disabled by default. Enable it with `gonn operato
 
 `user add` and `user rotate <username>` prompt without echo and accept `--password-file PATH` or `--password-file -` for scripts. Group patterns default to an empty policy, which selects no groups. Use `user remove <username>` to revoke an account. The daemon stores reader group policies, disabled accounts, and Argon2id verifiers in the private `readers.yaml` file.
 
+Reader discovery uses the carried catalogue and each account's group patterns. `LIST ACTIVE` lists visible groups. `GROUP` and `LISTGROUP` report article counts and number bounds, and `OVER` returns overview in article-number order. When a cycbuff wraps, an overwritten number can remain in the counts and listings until expiry. Overview uses the retained article for complete headers and skips a record whose article is already gone.
+
 ## Rotate TLS certificates
 
 Replace the certificate chain and key at the paths in `site.yaml`, then run `gonn reload --site ./news` as the daemon user. New TLS connections use a valid replacement. Existing connections continue with the TLS session they negotiated. A missing, expired, malformed, or mismatched replacement leaves the last valid pair in service. The daemon also checks the active paths every 12 hours.

@@ -8,9 +8,9 @@ import (
 	"gonn/internal/spool"
 )
 
-// readOutboundArticle resolves the current body instead of treating queue work
-// as a copy of an article. It returns nil for articles whose bodies are gone.
-func (s *controlServer) readOutboundArticle(ctx context.Context, id string) ([]byte, error) {
+// readStoredArticle resolves the current body from its Message-ID. It returns
+// nil if the metadata or spool record is already unavailable.
+func (s *controlServer) readStoredArticle(ctx context.Context, id string) ([]byte, error) {
 	token, err := s.admission.history.Token(ctx, id)
 	if errors.Is(err, spool.ErrUnavailable) {
 		return nil, nil
