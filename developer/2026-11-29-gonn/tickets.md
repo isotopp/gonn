@@ -112,7 +112,7 @@ flowchart TB
     T30 --> T31
     T31 --> T31B
     T31B --> T31C
-    T31C --> T32
+    T30 --> T32
 
     classDef gate stroke-width:3px;
     class T21,T25,T29,T32 gate;
@@ -471,11 +471,13 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ## Stage 3 · NNRP posting
 
+The approved release scope is authenticated posting through T-30 and the scoped T-32 gate, followed by local main integration and a build. Ownership and site-generated withdrawal keys are deferred in T-31, T-31B, and T-31C.
+
 ### T-30 · Inject authenticated reader posts
 
 **Stories** US-04, US-05, US-09, US-19, US-20, US-22. **Prerequisites** T-29.
 
-**Acceptance criteria.** Accept `POST` on the enabled authenticated reader service and validate every destination under the account's group rules. Default `crosspost-limit` to five and reject crossposts containing moderated destinations. Complete required injection headers and use the same history, storage, group index, and downstream queue as transit. Preserve accepted MIME and file each crosspost as one body.
+**Acceptance criteria.** Accept ordinary `POST` on the enabled authenticated reader service and validate every destination under the account's group rules. Default `crosspost-limit` to five and reject crossposts containing moderated destinations. Complete required injection headers and use the same history, storage, group index, and downstream queue as transit. Preserve accepted MIME and file each crosspost as one body. Reject reader-submitted cancel controls and superseding posts until the deferred owner authorization work is complete.
 
 **Verification.** Submit MIME posts and rejected group combinations through `POST`. Verify one Message-ID and body, two local article numbers, one delivery to each eligible downstream, and no publication for denied, moderated, or over-limit submissions.
 
@@ -503,13 +505,13 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Verification.** Supersede through `POST` as the owner and verify withdrawal of the original, publication of the replacement, and a new site lock. Reject an equivalent request from another account and verify that the original remains available and no replacement is published. Cancel the successful replacement as its owner.
 
-### T-32 · Verify the complete posting release
+### T-32 · Verify the posting release
 
-**Stories** US-19–US-23. **Prerequisites** T-31C.
+**Stories** US-19–US-22. **Prerequisites** T-30.
 
-**Acceptance criteria.** Record a complete post, read, forward, and withdraw journey through the integrated server, with evidence that posting leaves the existing reader and transit behavior working.
+**Acceptance criteria.** Record a complete post, read, and forward journey through the integrated server. Verify the existing reader and transit behavior with posting enabled.
 
-**Verification.** Run the manual posting smoke test using an existing newsreader and the INN feed fixture. Check authenticated input, stable per-group numbering, downstream receipt, and cancel or supersede behavior. Include the negative access and crosspost-limit cases. Recheck the reader and transit gates on the release candidate.
+**Verification.** Run the manual posting smoke test using an existing newsreader and the INN feed fixture. Check authenticated input, stable per-group numbering, and downstream receipt. Include the negative access and crosspost-limit cases. Recheck the reader and transit gates on the release candidate.
 
 ## Shared-code conflicts
 

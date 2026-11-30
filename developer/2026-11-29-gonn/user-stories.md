@@ -302,6 +302,8 @@ As an authenticated reader, I can submit an article through the reading service 
 
 ### US-23 · Withdraw or replace my own post
 
+Deferred from the scheduled posting release. T-31, T-31B, and T-31C retain the future ownership and lock requirements.
+
 As an authenticated poster, I can use NNRP to cancel or supersede an article I posted through this site.
 
 **Acceptance criteria**
