@@ -33,7 +33,7 @@ func TestOutboundIHAVEVerifiesTLSAndPreservesMIME(t *testing.T) {
 	subscribeDownstream(t, binary, site)
 
 	const id = "<exact.mime@example.net>"
-	const xref = "xReF: upstream.example local.carried:1\r\n local.extra:2\r\n"
+	const xref = "xReF : upstream.example local.carried:1\r\n local.extra:2\r\n"
 	const extra = "Distribution: local\r\nContent-Transfer-Encoding: quoted-printable\r\n" +
 		"Cancel-Lock: sha256:lock-token\r\nCancel-Key: sha256:key-token\r\n"
 	raw := ihaveArticle(id, "local.carried,local.extra", time.Now(), extra+xref,

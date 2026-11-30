@@ -111,9 +111,9 @@ func readerArticleHeaders(headers []byte, pathIdentity string, visible []metadat
 	result := make([]byte, 0, len(headers)+len(pathIdentity))
 	skip := false
 	for line := range bytes.SplitSeq(headers, crlf) {
-		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' {
-			name, _, _ := bytes.Cut(line, []byte(":"))
-			skip = bytes.EqualFold(bytes.TrimRight(name, " \t"), []byte("Xref"))
+		kind, _ := encodedHeader(line)
+		if kind != headerContinuation {
+			skip = kind == headerXref
 		}
 		if !skip {
 			result = append(result, line...)
