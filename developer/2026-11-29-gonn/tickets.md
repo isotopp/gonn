@@ -455,6 +455,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-28 · Retrieve retained articles under reader access rules
 
+**Status** Merged as `fe1294b`. Integrated wire tests passed for numeric, current, and exact Message-ID retrieval, policy-filtered local Xref, intact crossposts, and unavailable withdrawn or overwritten articles.
+
 **Stories** US-12, US-19, US-21. **Prerequisites** T-27B.
 
 **Acceptance criteria.** Authorize numeric, current-article, and direct Message-ID retrieval consistently with overview and group access. Allow direct lookup of a crosspost when any filed group is allowed and preserve its full `Newsgroups` header. Emit local `Xref` where applicable. Return withdrawn or overwritten articles as unavailable.
