@@ -2,7 +2,7 @@
 set -eu
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 3 ] || [ ! -x "$1" ]; then
-    printf 'Usage: %s /path/to/linux-gonn-binary [relay|release|load [seconds]]\n' "$0" >&2
+    printf 'Usage: %s /path/to/linux-gonn-binary [relay|release|posting|load [seconds]]\n' "$0" >&2
     exit 2
 fi
 
@@ -12,7 +12,7 @@ mode=${2:-relay}
 target=relay
 case "$mode" in
     relay|load) ;;
-    release) target=release ;;
+    release|posting) target=$mode ;;
     *) printf 'Unknown fixture mode %s\n' "$mode" >&2; exit 2 ;;
 esac
 
@@ -31,6 +31,11 @@ if [ "$mode" = load ]; then
         --volume "$binary:/usr/local/bin/gonn:ro" --entrypoint python3 "$image" \
         /fixture/load.py "${3:-15}"
 else
-    podman_fixture run --rm --network none --security-opt label=disable \
+    if [ "$mode" = posting ]; then
+        set -- --hostname gonn-posting.checkpoint.test
+    else
+        set --
+    fi
+    podman_fixture run --rm --network none --security-opt label=disable "$@" \
         --volume "$binary:/usr/local/bin/gonn:ro" "$image" "$mode"
 fi

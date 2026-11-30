@@ -389,7 +389,7 @@ def checkpoint(downstream, reverse):
     reverse.assert_login("inn-fixture")
 
 
-def main(release=False):
+def main(mode):
     ROOT.mkdir()
     print(run("dpkg-query", "-W", "inn2", "stunnel4").strip(), flush=True)
     print(f"TCP loopback endpoints: gonn TLS {GONN_TLS_PORT}, INN TLS {INN_TLS_PORT}, "
@@ -407,10 +407,14 @@ def main(release=False):
                     with daemon("innd", "runuser", "-u", "news", "--", "innd",
                                 "-d", "-u", "-4", "127.0.0.1", "-P", str(INN_PORT)):
                         wait_for("INN listener", lambda: listening(INN_PORT))
-                        checkpoint(downstream, reverse)
-                        if release:
-                            from release import checkpoint_release
-                            checkpoint_release(downstream, reverse)
+                        if mode == "posting":
+                            from posting import checkpoint_posting
+                            checkpoint_posting(downstream, reverse)
+                        else:
+                            checkpoint(downstream, reverse)
+                            if mode == "release":
+                                from release import checkpoint_release
+                                checkpoint_release(downstream, reverse)
         except Exception:
             logs = [*(ROOT / f"{name}.log" for name in ("innd", "gonn", "stunnel", "chromedriver")),
                     Path("/var/log/news/innfeed.log"), Path("/var/log/news/innfeed.status")]
@@ -425,8 +429,12 @@ def main(release=False):
         finally:
             downstream.show("gonn -> stunnel -> stock innd")
             reverse.show("stock innfeed -> stunnel -> gonn")
-    print("T-25 transit release relay checkpoint passed" if release else "T-21 stock INN relay checkpoint passed")
+    print({
+        "relay": "T-21 stock INN relay checkpoint passed",
+        "release": "T-25 transit release relay checkpoint passed",
+        "posting": "T-32 posting release checkpoint passed",
+    }[mode])
 
 
 if __name__ == "__main__":
-    main(release=sys.argv[1:] == ["release"])
+    main(sys.argv[1] if len(sys.argv) > 1 else "relay")
