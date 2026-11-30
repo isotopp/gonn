@@ -1,0 +1,167 @@
+package main
+
+import (
+	"bufio"
+	"crypto/tls"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(stop)
+	configureIHAVEPeer(t, binary, site)
+	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+
+	secret := filepath.Join(t.TempDir(), "reader-password")
+	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, site, true, "peer", "user", "add", "upstream", "management-fixture", "--password-file", secret)
+	controlTestCommand(t, binary, site, true, "user", "add", "reader-fixture", "--groups", "local.*,!local.hidden", "--password-file", secret)
+	controlTestCommand(t, binary, site, true, "user", "add", "disabled-fixture", "--password-file", secret)
+	controlTestCommand(t, binary, site, true, "user", "disable", "disabled-fixture")
+
+	status := controlTestCommand(t, binary, site, true, "stats")
+	if !strings.Contains(status, "reader implicit TLS: \n") || !strings.Contains(status, "reader STARTTLS: \n") {
+		t.Fatalf("reader listeners should be disabled by default: %q", status)
+	}
+	upstream, upstreamReader := dialIHAVEPeer(t, binary, site)
+	defer upstream.Close()
+	before := "<transit-reader-off@example.net>"
+	offerArticle(t, upstream, upstreamReader, before, ihaveArticle(before, "local.carried", time.Now(), "", "fixture\r\n"), 235)
+
+	set := func(key, value string) {
+		controlTestCommand(t, binary, site, true, "operator", "config", "set", key, value)
+	}
+	set("reader.implicit-tls", "127.0.0.1:0")
+	set("reader.starttls", "127.0.0.1:0")
+	set("reader.enabled", "true")
+	controlTestCommand(t, binary, site, true, "reload")
+	status = controlTestCommand(t, binary, site, true, "stats")
+	implicit := transitTestAddress(t, status, "reader implicit TLS")
+	startTLS := transitTestAddress(t, status, "reader STARTTLS")
+
+	readerConn, reader := connectReaderFixture(t, site, implicit, false)
+	defer readerConn.Close()
+	sendNNTPCommand(t, readerConn, reader, "GROUP local.carried", 480)
+	readerFixtureAuth(t, readerConn, reader, "reader-fixture", "fixture-reader", 281)
+	sendNNTPCommand(t, readerConn, reader, "IHAVE <reader-not-feed@example.net>", 500)
+	if caps := getTransitCapabilities(t, readerConn, reader); strings.Contains(caps, "IHAVE") || strings.Contains(caps, "STREAMING") {
+		t.Fatalf("reader advertised transit access: %q", caps)
+	}
+	for _, account := range []struct{ name, secret string }{
+		{"disabled-fixture", "fixture-reader"}, {"feed-login", "fixture-secret"}, {"management-fixture", "fixture-reader"},
+	} {
+		conn, reader := connectReaderFixture(t, site, implicit, false)
+		readerFixtureAuth(t, conn, reader, account.name, account.secret, 481)
+		conn.Close()
+	}
+	// Prebind a conflicting reader listener and verify that the failed update
+	// keeps the previous reader sockets and the transit service.
+	transit := transitTestAddress(t, status, "transit implicit TLS")
+	controlTestCommand(t, binary, site, false, "operator", "config", "set", "reader.implicit-tls", transit)
+	if updated := controlTestCommand(t, binary, site, true, "stats"); updated != status {
+		t.Fatalf("failed reader rebind changed listeners: %q", updated)
+	}
+	upgrade, upgradeReader := connectReaderFixture(t, site, startTLS, true)
+	defer upgrade.Close()
+	readerFixtureAuth(t, upgrade, upgradeReader, "reader-fixture", "fixture-reader", 281)
+	controlTestCommand(t, binary, site, true, "user", "disable", "reader-fixture")
+	sendNNTPCommand(t, readerConn, reader, "GROUP local.carried", 480)
+	controlTestCommand(t, binary, site, true, "user", "enable", "reader-fixture")
+
+	set("reader.enabled", "false")
+	if _, err := upgradeReader.ReadByte(); err == nil {
+		t.Fatal("reader connection stayed usable after the service was disabled")
+	} else if failure, ok := err.(net.Error); ok && failure.Timeout() {
+		t.Fatal("reader connection was not closed after the service was disabled")
+	}
+	if conn, err := net.DialTimeout("tcp", implicit, time.Second); err == nil {
+		conn.Close()
+		t.Fatal("reader listener stayed open after disable")
+	}
+	after := "<transit-reader-disabled@example.net>"
+	offerArticle(t, upstream, upstreamReader, after, ihaveArticle(after, "local.carried", time.Now(), "", "fixture\r\n"), 235)
+
+	controlTestCommand(t, binary, site, false, "user", "groups", "reader-fixture", "local*")
+	controlTestCommand(t, binary, site, true, "user", "groups", "reader-fixture", "comp.*,!comp.test")
+	if err := os.WriteFile(secret, []byte("fixture-rotated\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, site, true, "user", "rotate", "reader-fixture", "--password-file", secret)
+	set("reader.enabled", "true")
+	stop()
+	defer startControlTestDaemon(t, binary, site)()
+	users := controlTestCommand(t, binary, site, true, "user", "list")
+	if users != "disabled-fixture\tdisabled\t\nreader-fixture\tenabled\tcomp.*,!comp.test\n" {
+		t.Fatalf("unexpected saved accounts: %q", users)
+	}
+	info, err := os.Stat(filepath.Join(site, readerAccountsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("reader account file has permissions %o", info.Mode().Perm())
+	}
+	accounts, err := readReaderAccounts(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := accounts["reader-fixture"].policy
+	if !policy.Match("comp.misc") || policy.Match("comp.test") || policy.Match("local.carried") {
+		t.Fatal("saved reader group policy did not match allowed and excluded groups")
+	}
+	restarted := controlTestCommand(t, binary, site, true, "stats")
+	conn, buf := connectReaderFixture(t, site, transitTestAddress(t, restarted, "reader implicit TLS"), false)
+	defer conn.Close()
+	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-reader", 481)
+	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-rotated", 281)
+
+	if err := os.WriteFile(filepath.Join(site, readerAccountsFile), []byte("users: invalid-fixture-secret\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if output := controlTestCommand(t, binary, site, false, "reload"); strings.Contains(output, "invalid-fixture-secret") {
+		t.Fatalf("reload exposed an invalid account-file scalar: %q", output)
+	}
+	if active := controlTestCommand(t, binary, site, true, "user", "list"); active != users {
+		t.Fatalf("failed reload changed reader accounts: %q", active)
+	}
+	controlTestCommand(t, binary, site, true, "user", "remove", "reader-fixture")
+	sendNNTPCommand(t, conn, buf, "GROUP comp.misc", 480)
+}
+
+func connectReaderFixture(t *testing.T, site, address string, upgrade bool) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	raw := dialTransitTest(t, address)
+	if upgrade {
+		reader := bufio.NewReader(raw)
+		expectNNTPResponse(t, reader, 201)
+		sendNNTPCommand(t, raw, reader, "AUTHINFO USER reader-fixture", 483)
+		sendNNTPCommand(t, raw, reader, "STARTTLS", 382)
+	}
+	conn := tls.Client(raw, transitTestCertificate(t, site))
+	if err := conn.Handshake(); err != nil {
+		raw.Close()
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(conn)
+	if !upgrade {
+		expectNNTPResponse(t, reader, 201)
+	}
+	return conn, reader
+}
+
+func readerFixtureAuth(t *testing.T, conn net.Conn, reader *bufio.Reader, name, secret string, want int) {
+	t.Helper()
+	sendNNTPCommand(t, conn, reader, "AUTHINFO USER "+name, 381)
+	sendNNTPCommand(t, conn, reader, "AUTHINFO PASS "+secret, want)
+}

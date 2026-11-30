@@ -1,0 +1,57 @@
+package main
+
+import "github.com/spf13/cobra"
+
+func readerUserCommand(site *string) *cobra.Command {
+	user := &cobra.Command{Use: "user", Short: "Manage reader accounts and group access"}
+	for _, operation := range []struct {
+		name  string
+		args  string
+		count int
+		short string
+	}{
+		{"list", "", 0, "List reader accounts and their group patterns"},
+		{"groups", " <username> <patterns>", 2, "Replace a reader's group patterns"},
+		{"enable", " <username>", 1, "Enable reader login"},
+		{"disable", " <username>", 1, "Disable reader login"},
+		{"remove", " <username>", 1, "Remove a reader account"},
+	} {
+		user.AddCommand(&cobra.Command{
+			Use:   operation.name + operation.args,
+			Short: operation.short,
+			Args:  cobra.ExactArgs(operation.count),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "user." + operation.name, Args: args})
+			},
+		})
+	}
+	user.AddCommand(
+		readerPasswordCommand(site, "add", "Provision a reader account"),
+		readerPasswordCommand(site, "rotate", "Replace a reader's password"),
+	)
+	return user
+}
+
+func readerPasswordCommand(site *string, action, description string) *cobra.Command {
+	var passwordFile, patterns string
+	cmd := &cobra.Command{
+		Use:   action + " <username>",
+		Short: description,
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			secret, err := readPassword(cmd, passwordFile)
+			if err != nil {
+				return err
+			}
+			if action == "add" {
+				args = append(args, patterns)
+			}
+			return runControlCommand(cmd, *site, controlRequest{Action: "user." + action, Args: append(args, secret)})
+		},
+	}
+	cmd.Flags().StringVar(&passwordFile, "password-file", "", "read the password from a file, or use - for standard input")
+	if action == "add" {
+		cmd.Flags().StringVar(&patterns, "groups", "", "comma-separated group access patterns")
+	}
+	return cmd
+}

@@ -106,6 +106,20 @@ Send `PUT` with `Content-Type: application/json` and a single `If-Match` header 
 
 A successful save returns `200` with the current representation and its ETag. A missing `If-Match` returns `428 Precondition Required`. An outdated tag, weak tag, wildcard, or list returns `412 Precondition Failed`. Fetch the subscription again before retrying a stale edit. Administrator limit changes also update the ETag when they change the active expressions. A saved subscription applies to newly arriving articles. Previously queued articles retain their existing queue entries.
 
+## Reader accounts
+
+The separate reader service is disabled by default. Enable it with `gonn operator config set reader.enabled true`. Its default listeners are implicit TLS on loopback port 1563 and mandatory STARTTLS on loopback port 1119. Set `reader.implicit-tls` or `reader.starttls` to change the addresses, and use an empty address to omit one mode. Readers use the site's TLS certificate and dedicated `AUTHINFO USER/PASS` credentials.
+
+```sh
+./gonn user add --site ./news reader --groups 'comp.*,!comp.test'
+./gonn user list --site ./news
+./gonn user groups --site ./news reader 'comp.*,!comp.test,local.news'
+./gonn user disable --site ./news reader
+./gonn user enable --site ./news reader
+```
+
+`user add` and `user rotate <username>` prompt without echo and accept `--password-file PATH` or `--password-file -` for scripts. Group patterns default to an empty policy, which selects no groups. Use `user remove <username>` to revoke an account. The daemon stores reader group policies, disabled accounts, and Argon2id verifiers in the private `readers.yaml` file.
+
 ## Rotate TLS certificates
 
 Replace the certificate chain and key at the paths in `site.yaml`, then run `gonn reload --site ./news` as the daemon user. New TLS connections use a valid replacement. Existing connections continue with the TLS session they negotiated. A missing, expired, malformed, or mismatched replacement leaves the last valid pair in service. The daemon also checks the active paths every 12 hours.
