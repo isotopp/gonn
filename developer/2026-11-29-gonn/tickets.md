@@ -435,6 +435,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-27 · Assign stable per-group article numbers
 
+**Status** Merged as `c5f4014`. The integrated suite passed for transit-era backfill from complete filed memberships, stable crosspost numbering, and preserved gaps and high-water marks after restart and expiry.
+
 **Stories** US-05, US-10, US-19, US-20. **Prerequisites** T-26.
 
 **Acceptance criteria.** Build a persistent group index for retained transit-era articles using complete filed group memberships. Assign increasing per-group numbers in arrival order and continue numbering new arrivals. Preserve assigned numbers and gaps across restart and expiry.
