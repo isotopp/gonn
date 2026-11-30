@@ -27,11 +27,12 @@ flowchart TB
         T14["T-14 · Cycbuff lifecycle"]
         T15["T-15 · Expiry"]
         T16["T-16 · Group control review"]
-        T17["T-17 · Cancels"]
-        T18["T-18 · Supersedes"]
+        T17B["T-17B · INN auth withdrawals"]
+        T18B["T-18B · Ordinary supersede admission"]
         T19["T-19 · Restart recovery"]
         T20["T-20 · TLS rotation"]
         T21["T-21 · INN relay checkpoint"]
+        T21B["T-21B · INN auth interop"]
     end
     subgraph self_service["Stage 1B · Peer self-service"]
         T22["T-22 · HTTPS peer login"]
@@ -82,18 +83,19 @@ flowchart TB
     T03 --> T16
     T08 --> T16
     T10 --> T16
-    T08 --> T17
-    T11C --> T17
-    T15 --> T17
-    T17 --> T18
+    T08 --> T17B
+    T11C --> T17B
+    T15 --> T17B
+    T17B --> T18B
     T12 --> T19
     T15 --> T19
-    T18 --> T19
     T02 --> T20
     T05 --> T20
     T16 --> T21
     T19 --> T21
     T20 --> T21
+    T21 --> T21B
+    T18B --> T21B
     T04 --> T22
     T20 --> T22
     T21 --> T22
@@ -111,11 +113,13 @@ flowchart TB
     T29 --> T30
     T30 --> T31
     T31 --> T31B
+    T17B --> T31B
     T31B --> T31C
+    T18B --> T31C
     T30 --> T32
 
     classDef gate stroke-width:3px;
-    class T21,T25,T29,T32 gate;
+    class T21,T21B,T25,T29,T32 gate;
 ```
 
 ## Problem statement
@@ -124,7 +128,9 @@ Build the approved [gonn stories](user-stories.md) as three independently verifi
 
 ## Scope and approval
 
-The approved story baseline is `72c51d5`. The integration branch is `codex/gonn-integration`, starting at `c5818c3fb210bda5de4c52fc84a14a1f05b6e59d`. Tickets are planned unless a merge is recorded below.
+The approved story baseline is `72c51d5`. The integration branch is `codex/gonn-integration`, starting at `c5818c3fb210bda5de4c52fc84a14a1f05b6e59d`. Tickets are planned unless recorded as merged or deferred below.
+
+Story revision `1f2edcc` specifies INN `auth` behavior for local withdrawal under US-12. T-17B supersedes T-17 and T-18B supersedes T-18. T-21B verifies the replacement behavior.
 
 The approved direct Go dependencies are `go.yaml.in/yaml/v3`, `github.com/spf13/cobra`, `modernc.org/sqlite`, `golang.org/x/crypto/argon2`, `golang.org/x/term`, and `golang.org/x/sys/unix`. Use handwritten SQL through `database/sql`. Pin and vendor Go dependencies. T-24 uses TypeScript, Vite, and Vitest with an npm lockfile and embeds the production build in the Go executable.
 
@@ -329,35 +335,35 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Verification.** Offer a new-group proposal via a carried admin group and verify no catalogue change before approval. Approve, ignore, and reoffer proposals and confirm the final catalogue and unaffected downstream relay.
 
-### T-17 · Apply cancels and retain pending withdrawals
-
-**Status** Merged as `2189ec8`. Integrated tests passed for withdrawal policy, RFC 8315 locks, persistent pending deadlines, and post-offer availability checks.
+### T-17B · Apply INN auth withdrawal rules to cancels
 
 **Stories** US-10, US-12. **Prerequisites** T-08, T-11C, T-15.
 
-**Acceptance criteria.** Implement ordinary admission and the configured initial withdrawal policy, followed by exact group-set checks for unlocked targets or a single matching Cancel-Key for locked targets. Expire the whole article in metadata. Wait for unknown targets for the configurable window, defaulting to one hour, acknowledge successful receipt of a pending request, and discard it at the deadline. Apply arrival age checks before considering an arriving target.
+**Acceptance criteria.** Admit and relay `Control: cancel` articles under ordinary transit rules. Evaluate the requested withdrawal locally. Withdraw a target with retrievable headers when it has no `Cancel-Lock` or when any supplied `Cancel-Key` matches any target lock. A missing or nonmatching key leaves a locked target available. If the headers are unavailable, discard the local request without queuing it or adding a target history entry. Process later target arrivals under ordinary admission. Apply successful withdrawal to the entire local target for retrieval and outgoing delivery. Share the local withdrawal decision with T-18B.
 
-**Verification.** Use NNTP and downstream fixtures to test an unlocked match and mismatch, policy denial, a multi-lock target, a cancellation received first, and expiry of an unmatched request. Verify unavailable bodies cannot be sent after a cancel.
+**Removal.** Remove the old cancel behavior, including the withdrawal group filter, exact group-set checks, pending cancel creation and replay, and the code and tests specific to those rules. Discard stored pending cancels without applying them. T-18B removes the remaining shared pending storage and processing.
 
-### T-18 · Accept supersedes only after withdrawal resolves
+**Verification.** Exercise an unlocked target with a different group set, a matching key against multiple locks, a missing key, and a nonmatching key. Cancel an unseen target and a target with history but unavailable headers. Restart after the early cancel and verify that the later target can be admitted and delivered normally. Verify ordinary relay of the cancel article and local unavailability of a successfully withdrawn target.
 
-**Status** Merged as `6b514e2`. Integrated tests passed for both wire paths, authorization, held replacement visibility, and promotion or discard at the original deadline.
+### T-18B · File superseding articles through ordinary admission
 
-**Stories** US-03, US-12. **Prerequisites** T-17.
+**Stories** US-03, US-12. **Prerequisites** T-17B.
 
-**Acceptance criteria.** Apply the same withdrawal rules to `Supersedes`. Validate the replacement before any withdrawal. Accept as ordinary work after a successful withdrawal or evidence of a previously expired target. For an unknown target, return normal transfer success and hold the replacement outside reader and relay availability. Release qualifying replacements on resolution and discard unmatched ones at the deadline.
+**Acceptance criteria.** File a superseding article that passes ordinary admission under its own Message-ID. Make it available through ordinary retrieval and outgoing delivery regardless of the local withdrawal outcome. Apply T-17B locally to the target of an admitted replacement. A replacement that fails admission leaves its target available.
 
-**Verification.** Exercise both wire paths and check `239 <message-id>` and `235` for pending replacements. Cover a known expired target, a valid key, an invalid key, a forgotten target, a target arriving before the deadline, and final discard without delivery.
+**Removal.** Remove all remaining code, configuration options, active storage schema, workers, and tests for pending withdrawals and held replacements. Remove the hold, deadline, promotion, and restart recovery paths and the obsolete withdrawal settings from the config and CLI documentation. On upgrade, discard obsolete pending requests and held replacements without replaying or publishing them. Preserve already-filed articles and ordinary history and delivery state.
+
+**Verification.** Exercise `TAKETHIS` and `IHAVE` and confirm `239 <message-id>` and `235` respectively. Check retrieval and downstream delivery when the target is withdrawn locally, left available because the key fails, or missing. Check ordinary admission of a later target and verify that a replacement rejected at admission leaves the target available. Verify that an upgraded site resumes ordinary intake and delivery without replaying pending requests or publishing previously held replacements.
 
 ### T-19 · Resume useful work after abrupt interruption
 
-**Status** Merged as `1c04c85`. Integrated tests passed for SIGKILL recovery during intake, delivery of surviving queued work, and persistent withdrawal deadlines. Linux tracing measured 3 reads and 76 bytes for cycbuff reopen and 4 reads and 8,348 bytes for queue reopen, unchanged as older retained data grew with the active tails fixed.
+**Status** Merged as `1c04c85`. Integrated tests passed for SIGKILL recovery during intake and delivery of surviving queued work. Linux tracing measured 3 reads and 76 bytes for cycbuff reopen and 4 reads and 8,348 bytes for queue reopen, unchanged as older retained data grew with the active tails fixed.
 
-**Stories** US-01, US-05, US-08, US-09, US-12. **Prerequisites** T-12, T-15, T-18.
+**Stories** US-01, US-05, US-08, US-09. **Prerequisites** T-12, T-15.
 
-**Acceptance criteria.** Integrate the spool and queue recovery paths from T-06 and T-10 at daemon startup. Preserve surviving work and resume fresh acceptance by inspecting active write regions and queue tails. Allow the roughly one-second best-effort loss target and history that still remembers a lost body. Pending requests obey their original deadline after restart.
+**Acceptance criteria.** Integrate the spool and queue recovery paths from T-06 and T-10 at daemon startup. Preserve surviving work and resume fresh acceptance by inspecting active write regions and queue tails. Allow the roughly one-second best-effort loss target and history that still remembers a lost body.
 
-**Verification.** Stop the server abruptly during active ingest with one peer offline. After restart, verify new ingest, delivery of surviving queued work, and safe handling of IDs with absent bodies. Seed partial tails for deterministic coverage. Keep the active write regions and queue tails fixed while increasing older retained data, and verify that recovery reads do not grow with that data. With a controlled clock, verify that a pending withdrawal can resolve before its original deadline and is discarded after it even if the daemon restarted in between. T-25 measures restart time and observed loss under load.
+**Verification.** Stop the server abruptly during active ingest with one peer offline. After restart, verify new ingest, delivery of surviving queued work, and safe handling of IDs with absent bodies. Seed partial tails for deterministic coverage. Keep the active write regions and queue tails fixed while increasing older retained data, and verify that recovery reads do not grow with that data. T-25 measures restart time and observed loss under load.
 
 ### T-20 · Rotate TLS material during operation
 
@@ -377,7 +383,15 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 **Acceptance criteria.** Record a reproducible stock INN fixture with a TLS tunnel on the INN side. Configure INN to accept a feed from peer `gonn`, using `gonn` as the outbound login from gonn to INN. Configure the reverse feed separately. Demonstrate core transit with NNRP disabled and operator-managed subscriptions.
 
-**Verification.** Record the INN version, endpoints, and transfer observations. Exchange articles in both directions, observe authentication and wire dispositions, and verify one crosspost through storage and forwarding. Exercise an offline downstream and confirm a healthy downstream progresses. Review the explicit `Distribution` and `Supersedes` policies against the observed transfers.
+**Verification.** Record the INN version, endpoints, and transfer observations. Exchange articles in both directions, observe authentication and wire dispositions, and verify one crosspost through storage and forwarding. Exercise an offline downstream and confirm a healthy downstream progresses. Review the `Distribution` policy against the observed transfers. T-21B covers local withdrawal under revised US-12.
+
+### T-21B · Verify revised US-12 against stock INN in auth mode
+
+**Stories** US-12. **Prerequisites** T-18B, T-21.
+
+**Acceptance criteria.** Update the stock INN relay fixture to exercise `docancels` set to `auth`. Replace its assertions and instructions for the superseded policy. Record the INN version, configuration, and observed outcomes on both servers.
+
+**Verification.** Feed equivalent cancel and `Supersedes` sequences to each server with controlled arrival order. Observe local target availability on each site for an early request followed by its target, an unlocked target with a different group set, and locked targets with a matching, missing, or nonmatching key. Separately verify ordinary transit of cancel articles and filing and relay of admitted replacements under their own Message-IDs, regardless of the local withdrawal outcome.
 
 ## Stage 1B · Peer self-service
 
@@ -497,19 +511,19 @@ The approved release scope is authenticated posting through T-30 and the scoped 
 
 ### T-31B · Cancel an owned post through NNRP
 
-**Stories** US-12, US-23. **Prerequisites** T-31.
+**Stories** US-12, US-23. **Prerequisites** T-17B, T-31.
 
-**Acceptance criteria.** For a qualifying cancel submitted through NNRP, authenticate the original owner, supply the matching site Cancel-Key, and apply local withdrawal policy. Allow an owner to cancel after body expiry while the required ownership metadata is retained.
+**Acceptance criteria.** For a qualifying cancel submitted through NNRP, authenticate the original owner, supply the matching site Cancel-Key, and apply the `auth` withdrawal rules from T-17B. Accept an eligible owner's request after body expiry while the ownership metadata is retained. Discard the local withdrawal request if the original's headers are unavailable.
 
-**Verification.** Publish an article with a client lock and cancel it as its owner. Verify that the site key matches the site's independent lock and that the target becomes unavailable. Refuse the same request from another account and from the owner when site policy denies it. With a controlled clock, verify owner cancellation after body expiry within the metadata window, then verify that the site no longer supplies a key for a separate target whose ownership metadata has expired.
+**Verification.** Publish an article with a client lock and cancel it as its owner. Verify that the site key matches the site's independent lock and that the target becomes unavailable. Refuse the same request from another account. With a controlled clock, verify that an owner can submit a request after body expiry within the metadata window and that unavailable target headers cause the local withdrawal to be discarded without queuing. Verify that the site ceases to supply a key when the ownership metadata expires.
 
 ### T-31C · Supersede an owned post through NNRP
 
-**Stories** US-12, US-22, US-23. **Prerequisites** T-31B.
+**Stories** US-12, US-22, US-23. **Prerequisites** T-18B, T-31B.
 
-**Acceptance criteria.** Apply ownership and site policy checks to an NNRP supersede and generate the matching key for the original article. Use the existing supersede processing and give a successful replacement its own owner association and new Cancel-Lock derived from its own Message-ID.
+**Acceptance criteria.** Authenticate the original owner and generate the matching key for the original article. Use T-18B for replacement admission and local withdrawal. Give an admitted replacement its own owner association and new Cancel-Lock derived from its own Message-ID.
 
-**Verification.** Supersede through `POST` as the owner and verify withdrawal of the original, publication of the replacement, and a new site lock. Reject an equivalent request from another account and verify that the original remains available and no replacement is published. Cancel the successful replacement as its owner.
+**Verification.** Supersede through `POST` as the owner and verify withdrawal of a retrievable original, publication of the replacement, and a new site lock. Repeat with unavailable original headers while ownership metadata is retained and verify that the replacement is still published. Reject an equivalent request from another account and verify that the original remains available and no replacement is published. Cancel the successful replacement as its owner.
 
 ### T-32 · Verify the posting release
 
@@ -528,8 +542,8 @@ These are edit conflicts, separate from behavior dependencies. Coordinate at dis
 | Shared area | Tickets likely to edit it | Coordination |
 |---|---|---|
 | Command entry, startup, configuration and reload | T-01–T-06, T-09, T-12–T-16, T-20, T-22–T-24, T-26 | Merge the initial entry point and control socket first. Keep command handlers in their owning modules. Serialize additions to shared dispatch, configuration or bootstrap files if they overlap. |
-| Transit admission, NNTP session state and accepted-article hooks | T-05, T-07, T-08, T-10–T-12, T-11B, T-11C, T-16–T-19, T-30–T-31, T-31B, T-31C | Agree on the shared admission and routing contracts through T-07 and T-10. Serialize changes that touch the same state transitions or article acceptance path. |
-| SQLite schema, cycbuff state and expiry | T-06, T-06B, T-07, T-10, T-13–T-19, T-27, T-27B, T-28, T-30, T-31, T-31B, T-31C | Coordinate migrations in a single ordered sequence. Serialize changes to token validity, lifetime state and schema while allowing independent protocol or CLI work in separate files. |
+| Transit admission, NNTP session state and accepted-article hooks | T-05, T-07, T-08, T-10–T-12, T-11B, T-11C, T-16–T-19, T-17B, T-18B, T-30–T-31, T-31B, T-31C | Agree on the shared admission and routing contracts through T-07 and T-10. Serialize changes that touch the same state transitions or article acceptance path. |
+| SQLite schema, cycbuff state and expiry | T-06, T-06B, T-07, T-10, T-13–T-19, T-17B, T-18B, T-27, T-27B, T-28, T-30, T-31, T-31B, T-31C | Coordinate migrations in a single ordered sequence. Serialize changes to token validity, lifetime state and schema while allowing independent protocol or CLI work in separate files. |
 | Peer config and effective-policy publication | T-04, T-09, T-12, T-22, T-23 | Use the daemon's shared writer and effective snapshot. Changes to identity YAML or subscription activation serialize if they edit the same transaction boundary. |
 | Certificate publication and listener wiring | T-05, T-11, T-20, T-22, T-26 | Share certificate reload for inbound services and keep outbound certificate verification with the peer dialer. Serialize shared listener wiring edits. |
 
