@@ -17,6 +17,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	defer startControlTestDaemon(t, binary, site)()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
+	control("operator", "config", "set", "path-identity", "submit.example.net")
 	control("operator", "group", "add", "local.one")
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {

@@ -51,6 +51,7 @@ func TestBootstrapExecutable(t *testing.T) {
 	}
 
 	t.Run("starts with generated credentials", func(t *testing.T) {
+		configureEphemeralTransit(t, site)
 		checkServe(t, binary, site)
 	})
 	t.Run("starts with supplied credentials", func(t *testing.T) {

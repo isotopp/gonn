@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -184,7 +185,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	configureIHAVEPeer(t, binary, site)
 	upstream, feed := dialIHAVEPeer(t, binary, site)
 	defer upstream.Close()
-	const transitID = "<transit-after-reader-post@example.net>"
+	const transitID = "<transit-after-reader-post@192.168.1.10>"
 	offerArticle(t, upstream, feed, transitID,
 		ihaveArticle(transitID, "local.three,local.five,local.six", time.Now(), "", body), 235)
 	forwarded := firstPeer.receive(t)
@@ -193,4 +194,61 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		t.Fatalf("reader posting settings disrupted normal transit: %+v", forwarded)
 	}
 	waitDownstreamQueueEmpty(t, site)
+	postID := func(id string) string {
+		t.Helper()
+		extra := "Date: " + date + "\r\n" + suppliedLock
+		if id != "" {
+			extra = "mEsSaGe-Id:\t" + id + "\r\n" + extra
+		}
+		browseResponse(t, conn, read, "POST", "340")
+		if _, err := fmt.Fprint(conn, proto("local.three", extra, "fixture\r\n"), ".\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		reply, err := read.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSuffix(reply, "\r\n")
+	}
+	for _, test := range []struct{ supplied, published string }{
+		{"<Loop@127.0.0.1>", "<Loop@submit.example.net>"},
+		{"<Private10@10.0.0.1>", "<Private10@submit.example.net>"},
+		{"<Private172@[172.31.0.1]>", "<Private172@submit.example.net>"},
+		{"<Private192@192.168.1.10>", "<Private192@submit.example.net>"},
+		{"<Public@172.32.0.1>", "<Public@172.32.0.1>"},
+		{"<IPv6@[IPv6:2001:db8::1]>", "<IPv6@[IPv6:2001:db8::1]>"},
+		{"<DNS@News.Example.NET>", "<DNS@News.Example.NET>"},
+	} {
+		if got := postID(test.supplied); got != "240 Article received "+test.published {
+			t.Fatalf("POST %s: %q, want %s", test.supplied, got, test.published)
+		}
+		headers := browseLines(t, conn, read, "HEAD "+test.published, "221")
+		if !slices.ContainsFunc(headers, func(line string) bool {
+			field, value, _ := strings.Cut(line, ":")
+			return strings.EqualFold(field, "Message-ID") && strings.TrimSpace(value) == test.published
+		}) {
+			t.Fatalf("HEAD %s missing published Message-ID: %q", test.published, headers)
+		}
+		event := firstPeer.receive(t)
+		parsed, err := article.Parse(event.raw)
+		if err != nil || event.id != test.published || parsed.MessageID != test.published ||
+			parsed.Headers.Get("Injection-Date") != "" || parsed.Headers.Get("Cancel-Lock") != "sha256:fixture" {
+			t.Fatalf("forwarded post %s: %+v, %v", test.supplied, event, err)
+		}
+		if test.supplied == test.published && !strings.Contains(string(event.raw), "mEsSaGe-Id:\t"+test.supplied+"\r\n") {
+			t.Fatalf("preserved Message-ID header changed for %s", test.supplied)
+		}
+	}
+	for _, id := range []string{"<Loop@127.0.0.1>", "<Loop@submit.example.net>"} {
+		if reply := postID(id); reply != "441 Posting failed: Message-ID is already known" {
+			t.Fatalf("retry %s: %q", id, reply)
+		}
+	}
+	control("operator", "config", "set", "path-identity", "gonn")
+	for _, id := range []string{"", "<Requires-FQDN@127.0.0.2>"} {
+		if reply := postID(id); !strings.HasPrefix(reply, "441 ") || !strings.Contains(reply, "path-identity") {
+			t.Fatalf("POST %q without a qualified site name: %q", id, reply)
+		}
+	}
+
 }

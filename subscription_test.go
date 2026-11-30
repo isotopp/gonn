@@ -13,7 +13,7 @@ import (
 func TestOperatorWidensPeerSubscriptionLimits(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 
@@ -89,7 +89,7 @@ func checkEffective(t *testing.T, policy peers.EffectiveSubscription, want bool,
 func TestStartupUsesLastCompleteEffectiveSubscription(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
-	controlTestCommand(t, binary, site, true, "init")
+	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	configureSubscriptionPeer(t, binary, site)
 	runSubscriptionCLI(t, binary, site, true, "limit", "down", "comp.*")

@@ -5,12 +5,13 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/mail"
+	"net/netip"
 	"strings"
 	"time"
 )
 
-// InjectPost completes an ordinary reader proto-article according to RFC 5537
-// Sections 3.2.1 and 3.5. Supplied Message-ID and Date fields remain intact.
+// InjectPost completes an ordinary reader proto-article. It replaces private
+// and loopback IPv4 Message-ID suffixes with the site identity.
 func InjectPost(raw []byte, identity string, now time.Time) ([]byte, Parsed, error) {
 	headers, end, err := readHeaders(raw)
 	if err != nil {
@@ -39,11 +40,11 @@ func InjectPost(raw []byte, identity string, now time.Time) ([]byte, Parsed, err
 	added := [][2]string{{"Path", path}, {"Injection-Info", identity}}
 	date := now.UTC().Format(time.RFC1123Z)
 	hasID, hasDate := len(headers.Values("Message-ID")) != 0, len(headers.Values("Date")) != 0
-	if !hasID {
-		id := "<" + strings.ToLower(rand.Text()) + "@" + identity + ">"
-		if !ValidMessageID(id) {
-			return nil, Parsed{}, errors.New("site path-identity is too long for a generated Message-ID")
-		}
+	id, err := siteMessageID(headers.Values("Message-ID"), identity)
+	if err != nil {
+		return nil, Parsed{}, err
+	}
+	if id != "" {
 		headers.Set("Message-ID", id)
 		added = append(added, [2]string{"Message-ID", id})
 	}
@@ -74,7 +75,8 @@ func InjectPost(raw []byte, identity string, now time.Time) ([]byte, Parsed, err
 	for line := range bytes.SplitSeq(raw[:end], []byte("\r\n")) {
 		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' {
 			name, _, _ := bytes.Cut(line, []byte(":"))
-			skip = bytes.EqualFold(name, []byte("Path"))
+			skip = bytes.EqualFold(name, []byte("Path")) ||
+				id != "" && bytes.EqualFold(name, []byte("Message-ID"))
 		}
 		if !skip {
 			output = append(output, line...)
@@ -88,6 +90,53 @@ func InjectPost(raw []byte, identity string, now time.Time) ([]byte, Parsed, err
 		output = append(output, "\r\n"...)
 	}
 	return append(output, raw[end+2:]...), parsed, nil
+}
+
+// siteMessageID returns the header value to write, or an empty value when the
+// submitted header should be copied unchanged.
+func siteMessageID(supplied []string, identity string) (string, error) {
+	var left string
+	switch len(supplied) {
+	case 0:
+		left = strings.ToLower(rand.Text())
+	case 1:
+		id := strings.TrimSpace(supplied[0])
+		if !ValidMessageID(id) {
+			return "", errors.New("invalid Message-ID header")
+		}
+		prefix, domain, _ := strings.Cut(id[1:len(id)-1], "@")
+		addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(domain, "["), "]"))
+		if err != nil || !addr.Is4() || !(addr.IsLoopback() || addr.IsPrivate()) {
+			return "", nil
+		}
+		left = prefix
+	default:
+		return "", errors.New("expected one Message-ID header")
+	}
+
+	if !validQualifiedHostname(identity) {
+		return "", errors.New("set path-identity to a fully qualified site name to generate or replace a Message-ID")
+	}
+	id := "<" + left + "@" + identity + ">"
+	if !ValidMessageID(id) {
+		return "", errors.New("Message-ID exceeds 250 octets with the configured path-identity")
+	}
+	return id, nil
+}
+
+func validQualifiedHostname(name string) bool {
+	lastDot := strings.LastIndexByte(name, '.')
+	if lastDot < 0 || len(name) > 253 || strings.IndexFunc(name[lastDot+1:], asciiLetter) < 0 {
+		return false
+	}
+	for label := range strings.SplitSeq(name, ".") {
+		if len(label) == 0 || len(label) > 63 ||
+			!asciiAlphanumeric(rune(label[0])) || !asciiAlphanumeric(rune(label[len(label)-1])) ||
+			strings.IndexFunc(label, func(r rune) bool { return !asciiAlphanumeric(r) && r != '-' }) >= 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func injectionPath(values []string, identity string) (string, error) {
