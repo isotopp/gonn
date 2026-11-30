@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"gonn/internal/article"
@@ -46,7 +47,17 @@ func (s *nntpSession) readerOverview(ctx context.Context, args string) error {
 	started := false
 	output := bufio.NewWriter(s.conn)
 	err := s.walkReaderNumbers(ctx, numbers, func(entry metadata.GroupArticle) error {
-		raw, err := s.service.control.readStoredArticle(ctx, entry.MessageID)
+		indexed, err := s.service.admission.history.IndexedArticle(ctx, entry.MessageID)
+		if err != nil {
+			return err
+		}
+		// A number found by the range scan may have expired by now. Check
+		// that the body token still belongs to this exact numbered filing.
+		membership := metadata.GroupMembership{Group: s.readerGroup, Number: entry.Number}
+		if !slices.Contains(indexed.Memberships, membership) {
+			return nil
+		}
+		raw, err := s.service.control.readArticleToken(indexed.Token)
 		if err != nil || raw == nil {
 			return err
 		}
