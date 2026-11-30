@@ -1,6 +1,6 @@
 # Posting identity and owner withdrawal tickets
 
-Approved story set and proposed integration starting commit `ebf771243219ae461d6dfbc30801f862aa01d7e0`. [User stories](user-stories.md) · [Glossary](../2026-11-29-gonn/GLOSSARY.md)
+Approved story set `ebf771243219ae461d6dfbc30801f862aa01d7e0`. Integration branch `codex/posting-identity-and-withdrawal` starts at the approved ticket plan commit `d7757db428ffece110e505f09df1abb1fe651f70`. [User stories](user-stories.md) · [Glossary](../2026-11-29-gonn/GLOSSARY.md)
 
 ## Definition of done
 
@@ -11,6 +11,8 @@ Approved story set and proposed integration starting commit `ebf771243219ae461d6
 
 ## T-01 · Qualify Message-IDs on reader POST
 
+**Status.** Integrated as `5e0a7af`. Authenticated NNTP and downstream fixtures verified suffix replacement, retention of other IDs, and duplicate handling. The full Go suite passed on the integration branch. The Clean Express smoke test is in T-06.
+
 **Stories** US-01. **Prerequisites** none.
 
 **Acceptance criteria.** Generate a unique site-qualified ID when a local reader omits `Message-ID`. For a bare or bracketed IPv4 suffix in the four ranges named in US-01, replace only the suffix with the FQDN configured in `path-identity`. Retain the supplied ID bytes for all other valid IDs. When generation or replacement needs a qualified site name, report a posting error that tells the operator which setting to update. Validate the final ID and use it consistently for reservation, filing, the `240` response, retrieval, and downstream delivery. A retry or another submission that resolves to an already accepted ID receives the ordinary duplicate rejection. Keep the existing `Injection-Date` decision based on which headers the reader supplied.
@@ -18,6 +20,8 @@ Approved story set and proposed integration starting commit `ebf771243219ae461d6
 **Verification.** Through authenticated `POST`, verify missing IDs, all four rewritten ranges, a bracketed address, an unaffected public IPv4 address, an unaffected IPv6 address, and a DNS suffix with preserved case. Test an unqualified site name and repeated submissions using the original and the published IDs. Compare the ID in the success reply, `HEAD`, and the transferred article. Offer an article with a private-IP suffix through transit and verify that it retains its original ID.
 
 ## T-02 · Publish posting host and complaints address
+
+**Status.** Integrated as `e7c74da`. The operator CLI, authenticated IPv4 and IPv6 posting, retrieval, downstream framing, and deterministic hostname cases passed. The full Go suite passed on the integration branch. The stock INN fixture was updated for the new trace and is part of T-06 verification.
 
 **Stories** US-02. **Prerequisites** none.
 
