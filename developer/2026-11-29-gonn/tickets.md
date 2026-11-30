@@ -465,6 +465,8 @@ Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact
 
 ### T-29 · Verify reader interoperability manually
 
+**Status** Merged as `face7ef`. The [stock tin and direct NNRP fixture](reader-smoke/README.md) passed independently on the integrated Linux build. Tin 2.6.5 authenticated over verified TLS, browsed permitted groups, opened both transit-era bodies, and reported an expired selection as unavailable. The direct transcript confirmed access rules and preserved numbers after expiry.
+
 **Stories** US-19–US-21. **Prerequisites** T-28.
 
 **Acceptance criteria.** Record login, discovery, overview, and retrieval results for tin on the integrated reader release. Record direct NNRP verification of access and retrieval.
