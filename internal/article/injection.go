@@ -6,13 +6,42 @@ import (
 	"errors"
 	"net/mail"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 )
 
+// PostingTrace carries information observed by the reader service at injection.
+type PostingTrace struct {
+	ClientIP     netip.Addr
+	ReverseNames []string
+	ComplaintsTo string
+}
+
+func (trace PostingTrace) headers(identity string) (diagnostic, injectionInfo string) {
+	diagnostic, injectionInfo = ".POSTED", identity
+	if trace.ClientIP.IsValid() {
+		ip := trace.ClientIP.String()
+		pathHost, postingHost := ip, ip
+		for _, name := range trace.ReverseNames {
+			name = strings.ToLower(strings.TrimSuffix(name, "."))
+			if validQualifiedHostname(name) {
+				pathHost, postingHost = name, name+":"+ip
+				break
+			}
+		}
+		diagnostic += "." + pathHost
+		injectionInfo += "; posting-host=" + strconv.Quote(postingHost)
+	}
+	if trace.ComplaintsTo != "" {
+		injectionInfo += "; mail-complaints-to=" + strconv.Quote(trace.ComplaintsTo)
+	}
+	return diagnostic, injectionInfo
+}
+
 // InjectPost completes an ordinary reader proto-article. It replaces private
 // and loopback IPv4 Message-ID suffixes with the site identity.
-func InjectPost(raw []byte, identity string, now time.Time) ([]byte, Parsed, error) {
+func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace) ([]byte, Parsed, error) {
 	headers, end, err := readHeaders(raw)
 	if err != nil {
 		return nil, Parsed{}, err
@@ -31,13 +60,14 @@ func InjectPost(raw []byte, identity string, now time.Time) ([]byte, Parsed, err
 		return nil, Parsed{}, errors.New("post contains an existing injection trace")
 	}
 
-	path, err := injectionPath(headers.Values("Path"), identity)
+	diagnostic, injectionInfo := trace.headers(identity)
+	path, err := injectionPath(headers.Values("Path"), identity+"!"+diagnostic+"!")
 	if err != nil {
 		return nil, Parsed{}, err
 	}
 	headers.Set("Path", path)
-	headers.Set("Injection-Info", identity)
-	added := [][2]string{{"Path", path}, {"Injection-Info", identity}}
+	headers.Set("Injection-Info", injectionInfo)
+	added := [][2]string{{"Path", path}, {"Injection-Info", injectionInfo}}
 	date := now.UTC().Format(time.RFC1123Z)
 	hasID, hasDate := len(headers.Values("Message-ID")) != 0, len(headers.Values("Date")) != 0
 	id, err := siteMessageID(headers.Values("Message-ID"), identity)
@@ -139,9 +169,9 @@ func validQualifiedHostname(name string) bool {
 	return true
 }
 
-func injectionPath(values []string, identity string) (string, error) {
+func injectionPath(values []string, prefix string) (string, error) {
 	if len(values) == 0 {
-		return identity + "!.POSTED!not-for-mail", nil
+		return prefix + "not-for-mail", nil
 	}
 	if len(values) != 1 {
 		return "", errors.New("expected at most one Path header")
@@ -155,5 +185,5 @@ func injectionPath(values []string, identity string) (string, error) {
 	if _, err := parsePath(values[0]); err != nil {
 		return "", err
 	}
-	return identity + "!.POSTED!" + values[0], nil
+	return prefix + values[0], nil
 }

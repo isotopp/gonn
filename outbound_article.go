@@ -68,7 +68,9 @@ func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
 				}
 				identity, tail, _ := strings.Cut(string(line[at:]), "!")
 				// The local injector has already added our Path identity.
-				if !strings.EqualFold(identity, pathIdentity) || !strings.HasPrefix(tail, ".POSTED!") {
+				diagnostic, _, _ := strings.Cut(tail, "!")
+				posted := diagnostic == ".POSTED" || strings.HasPrefix(diagnostic, ".POSTED.")
+				if !strings.EqualFold(identity, pathIdentity) || !posted {
 					result = append(result, line[:at]...)
 					if at == offset {
 						result = append(result, ' ')

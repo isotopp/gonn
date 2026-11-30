@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"strings"
 	"time"
 
@@ -34,7 +35,16 @@ func (s *nntpSession) readerPost(args string) error {
 		return err
 	}
 
-	incoming, committed, err := admission.commitReaderPost(ctx, s.readerIdentity, raw)
+	// Resolve the connection peer before taking the post policy lock. A slow
+	// reverse lookup falls back to the address without blocking config changes.
+	var trace article.PostingTrace
+	if remote, ok := s.conn.RemoteAddr().(*net.TCPAddr); ok {
+		trace.ClientIP = remote.AddrPort().Addr().Unmap().WithZone("")
+		lookupCtx, cancelLookup := context.WithTimeout(ctx, time.Second)
+		trace.ReverseNames, _ = net.DefaultResolver.LookupAddr(lookupCtx, trace.ClientIP.String())
+		cancelLookup()
+	}
+	incoming, committed, err := admission.commitReaderPost(ctx, s.readerIdentity, raw, trace)
 	if committed.result != transferAccepted {
 		if committed.result == transferDeferred {
 			slog.Warn("local post deferred", "error", err)
@@ -61,7 +71,7 @@ func changesReaderPostPolicy(action string) bool {
 
 // Keep the post policy stable through filing. Storage uses its own write gate
 // and other requests can take the control mutex while the article is written.
-func (a *articleAdmission) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte) (admittedArticle, articleCommit, error) {
+func (a *articleAdmission) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admittedArticle, articleCommit, error) {
 	s := a.server
 	s.postPolicy.RLock()
 	defer s.postPolicy.RUnlock()
@@ -69,6 +79,7 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 	policy, allowed := s.readerAccessLocked(identity)
 	active := a.stateLocked()
 	pathIdentity := s.cfg.PathIdentity
+	trace.ComplaintsTo = s.cfg.MailComplaintsTo
 	s.mu.Unlock()
 
 	reject := articleCommit{result: transferRejected}
@@ -77,7 +88,7 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 		return admittedArticle{}, reject, errors.New("reader credentials are no longer valid")
 	}
 	arrived := a.now()
-	raw, parsed, err := article.InjectPost(raw, pathIdentity, arrived)
+	raw, parsed, err := article.InjectPost(raw, pathIdentity, arrived, trace)
 	if err != nil {
 		return admittedArticle{}, reject, err
 	}

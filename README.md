@@ -125,6 +125,8 @@ Reader discovery uses the carried catalogue and each account's group patterns. `
 
 Authenticated readers can submit ordinary posts with `POST`. Every destination must be carried, allowed by the account's group patterns, and unmoderated. The default crosspost limit is five distinct groups. Change it with `gonn operator config set articles.crosspost-limit <count>`. The site preserves MIME content, supplies missing injection headers, and relays accepted articles to matching peers. Set `path-identity` to a fully qualified site name to generate a missing Message-ID or replace a loopback or RFC 1918 IPv4 suffix supplied by the reader. A replacement keeps the part before `@`, and the `240` response reports the published ID. Reader control messages and superseding posts are rejected.
 
+Local posts publish the reader connection's hostname and IP address in `Injection-Info` and include the hostname in the `Path` posting diagnostic. If reverse DNS supplies no usable qualified hostname, both headers use the numeric address. Set an optional complaints mailbox with `gonn operator config set --site ./news mail-complaints-to abuse@example.net`. Pass an empty value to clear it.
+
 ## Rotate TLS certificates
 
 Replace the certificate chain and key at the paths in `site.yaml`, then run `gonn reload --site ./news` as the daemon user. New TLS connections use a valid replacement. Existing connections continue with the TLS session they negotiated. A missing, expired, malformed, or mismatched replacement leaves the last valid pair in service. The daemon also checks the active paths every 12 hours.

@@ -154,8 +154,12 @@ def verify_post(downstream, reader, identifier, group, number, expected_groups):
     assert msg.get_content_type() == "text/plain"
     assert msg.get_content_charset() == "utf-8"
     assert msg.get_content().replace("\r\n", "\n") == MIME_TEXT, msg.get_content()
-    assert str(msg["Injection-Info"]) == "gonn"
-    assert str(msg["Path"]).startswith("gonn!.POSTED!")
+    info = str(msg["Injection-Info"])
+    assert info.startswith('gonn; posting-host="'), info
+    host = info.split('"', 2)[1]
+    assert host == "127.0.0.1" or host.endswith(":127.0.0.1"), info
+    path_host = host if host == "127.0.0.1" else host.rsplit(":", 1)[0]
+    assert str(msg["Path"]).startswith(f"gonn!.POSTED.{path_host}!"), msg["Path"]
     assert msg["Date"] is not None
     stored = [line for line in retained_ids() if line == identifier]
     assert len(stored) == 1, stored

@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"gonn/internal/article"
@@ -30,13 +32,14 @@ const (
 )
 
 type siteConfig struct {
-	PathIdentity string          `yaml:"path-identity"`
-	Transit      nntpSettings    `yaml:"transit"`
-	Reader       nntpSettings    `yaml:"reader"`
-	Management   listener        `yaml:"management"`
-	Articles     articleSettings `yaml:"articles"`
-	TLS          tlsSettings     `yaml:"tls"`
-	Paths        dataPaths       `yaml:"paths"`
+	PathIdentity     string          `yaml:"path-identity"`
+	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
+	Transit          nntpSettings    `yaml:"transit"`
+	Reader           nntpSettings    `yaml:"reader"`
+	Management       listener        `yaml:"management"`
+	Articles         articleSettings `yaml:"articles"`
+	TLS              tlsSettings     `yaml:"tls"`
+	Paths            dataPaths       `yaml:"paths"`
 }
 
 type nntpSettings struct {
@@ -202,6 +205,12 @@ func readSite(site string) (siteConfig, error) {
 func (cfg siteConfig) validate() error {
 	if !article.ValidPathIdentity(cfg.PathIdentity) {
 		return errors.New("invalid site path-identity")
+	}
+	if cfg.MailComplaintsTo != "" {
+		if _, err := mail.ParseAddress(cfg.MailComplaintsTo); err != nil ||
+			strings.IndexFunc(cfg.MailComplaintsTo, func(r rune) bool { return r < ' ' || r > '~' }) >= 0 {
+			return errors.New("mail-complaints-to must be a valid mailbox")
+		}
 	}
 	if cfg.Articles.MaxBytes <= 0 || cfg.Articles.HistoryWindow <= 0 {
 		return errors.New("articles.max-bytes and articles.history-window must be positive")

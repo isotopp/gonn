@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"mime"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +24,13 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	defer startControlTestDaemon(t, binary, site)()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	control("operator", "config", "set", "path-identity", "submit.example.net")
+	const complaints = "abuse@example.net"
+	control("operator", "config", "set", "mail-complaints-to", complaints)
+	controlTestCommand(t, binary, site, false, "operator", "config", "set", "mail-complaints-to", "bad address")
+	controlTestCommand(t, binary, site, false, "operator", "config", "set", "mail-complaints-to", "abuse@example.net\r\nPath: injected!")
+	if got := control("operator", "config", "show"); !strings.Contains(got, "mail-complaints-to: "+complaints) {
+		t.Fatalf("active complaints setting missing: %q", got)
+	}
 	for _, name := range []string{"local.one", "local.two", "local.three", "local.four", "local.five", "local.six", "local.hidden"} {
 		control("operator", "group", "add", name)
 	}
@@ -82,11 +91,16 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	}
 	parsed, err := article.Parse(a.raw)
 	if err != nil || parsed.MessageID != a.id || !strings.HasSuffix(a.id, "@submit.example.net>") ||
-		parsed.Headers.Get("Path") != "submit.example.net!.POSTED!not-for-mail" ||
-		parsed.Headers.Get("Injection-Info") != "submit.example.net" ||
 		parsed.Headers.Get("Date") == "" || parsed.Headers.Get("Injection-Date") == "" {
 		t.Fatalf("invalid injected article: %q, %v", a.raw, err)
 	}
+	checkPostingTrace(t, parsed, "submit.example.net", "127.0.0.1", complaints)
+	head := browseLines(t, conn, read, "HEAD "+a.id, "221")
+	retained, err := article.Parse([]byte(strings.Join(head, "\r\n") + "\r\n\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPostingTrace(t, retained, "submit.example.net", "127.0.0.1", complaints)
 	if _, present := parsed.Headers["Cancel-Lock"]; present ||
 		!strings.Contains(string(a.raw), folded+mime) || !strings.HasSuffix(string(a.raw), "\r\n\r\n"+body) {
 		t.Fatalf("injected article changed its MIME bytes or added a deferred lock: %q", a.raw)
@@ -251,4 +265,56 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		}
 	}
 
+	control("operator", "config", "set", "mail-complaints-to", "")
+	if got := control("operator", "config", "show"); strings.Contains(got, "mail-complaints-to:") {
+		t.Fatalf("cleared complaints setting still active: %q", got)
+	}
+	checkAddress := func(ip, id string) {
+		t.Helper()
+		if got := postID(id); got != "240 Article received "+id {
+			t.Fatalf("POST over %s: %q", ip, got)
+		}
+		event := firstPeer.receive(t)
+		parsed, err := article.Parse(event.raw)
+		if err != nil || event.id != id {
+			t.Fatalf("forwarded post over %s: %+v, %v", ip, event, err)
+		}
+		checkPostingTrace(t, parsed, "gonn", ip, "")
+	}
+	checkAddress("127.0.0.1", "<ClearComplaints@example.net>")
+	t.Run("IPv6 connection", func(t *testing.T) {
+		listener, err := net.Listen("tcp6", "[::1]:0")
+		if err != nil {
+			t.Skipf("IPv6 loopback unavailable: %v", err)
+		}
+		listener.Close()
+		control("operator", "config", "set", "reader.implicit-tls", "[::1]:0")
+		conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+		defer conn.Close()
+		readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
+		checkAddress("::1", "<IPv6Trace@example.net>")
+	})
+
+}
+
+func checkPostingTrace(t *testing.T, parsed article.Parsed, site, addr, complaints string) {
+	t.Helper()
+	info := parsed.Headers.Get("Injection-Info")
+	identity, params, err := mime.ParseMediaType(info)
+	host := params["posting-host"]
+	pathHost := addr
+	if host != addr {
+		name, found := strings.CutSuffix(host, ":"+addr)
+		if !found || name == "" {
+			t.Fatalf("posting-host %q does not report the connection address %s", host, addr)
+		}
+		pathHost = name
+	}
+	if err != nil || identity != site || params["mail-complaints-to"] != complaints ||
+		len(params) != 1 && complaints == "" || len(params) != 2 && complaints != "" {
+		t.Fatalf("unexpected Injection-Info %q for site %s and complaints address %q: %v", info, site, complaints, err)
+	}
+	if want, got := site+"!.POSTED."+pathHost+"!not-for-mail", parsed.Headers.Get("Path"); got != want {
+		t.Fatalf("Path = %q, want %q", got, want)
+	}
 }
