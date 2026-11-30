@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -18,10 +20,11 @@ import (
 const readerAccountsFile = "readers.yaml"
 
 type readerAccount struct {
-	Username string `yaml:"username"`
-	Verifier string `yaml:"verifier"`
-	Groups   string `yaml:"groups,omitempty"`
-	Disabled bool   `yaml:"disabled,omitempty"`
+	Username  string `yaml:"username"`
+	AccountID string `yaml:"account-id,omitempty"`
+	Verifier  string `yaml:"verifier"`
+	Groups    string `yaml:"groups,omitempty"`
+	Disabled  bool   `yaml:"disabled,omitempty"`
 
 	policy groups.Policy
 }
@@ -34,11 +37,16 @@ type readerAccounts map[string]readerAccount
 
 // readerIdentity ties a live session to the credentials it presented at login.
 type readerIdentity struct {
-	username string
-	verifier string
+	username  string
+	verifier  string
+	accountID string
 }
 
 func readReaderAccounts(site string) (readerAccounts, error) {
+	return loadReaderAccounts(site, nil)
+}
+
+func loadReaderAccounts(site string, current readerAccounts) (readerAccounts, error) {
 	path := sitePath(site, readerAccountsFile)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -67,6 +75,8 @@ func readReaderAccounts(site string) (readerAccounts, error) {
 		return nil, fmt.Errorf("%s: expected one reader account document", path)
 	}
 	accounts := make(readerAccounts, len(entries.Users))
+	accountIDs := make(map[string]bool, len(entries.Users))
+	migrated := false
 	for _, account := range entries.Users {
 		if !password.ValidUsername(account.Username) {
 			return nil, fmt.Errorf("%s: invalid reader username", path)
@@ -81,7 +91,27 @@ func readReaderAccounts(site string) (readerAccounts, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: reader %q has invalid group patterns", path, account.Username)
 		}
+		if account.AccountID == "" {
+			prior := current[account.Username]
+			if prior.Verifier == account.Verifier {
+				account.AccountID = prior.AccountID
+			}
+			if account.AccountID == "" {
+				account.AccountID = newReaderAccountID()
+			}
+			migrated = true
+		}
+		if id, err := hex.DecodeString(account.AccountID); err != nil || len(id) != 16 || hex.EncodeToString(id) != account.AccountID ||
+			accountIDs[account.AccountID] {
+			return nil, fmt.Errorf("%s: reader %q has an invalid or duplicate account ID", path, account.Username)
+		}
+		accountIDs[account.AccountID] = true
 		accounts[account.Username] = account
+	}
+	if migrated {
+		if err := writeReaderAccounts(site, accounts); err != nil {
+			return nil, err
+		}
 	}
 	return accounts, nil
 }
@@ -95,7 +125,7 @@ func (s *controlServer) authenticateReader(username, secret string) (readerIdent
 	if !enabled || !password.Verify(account.Verifier, secret) {
 		return readerIdentity{}, false
 	}
-	identity := readerIdentity{username: account.Username, verifier: account.Verifier}
+	identity := readerIdentity{username: account.Username, verifier: account.Verifier, accountID: account.AccountID}
 	if _, allowed := s.readerAccess(identity); !allowed {
 		return readerIdentity{}, false
 	}
@@ -111,7 +141,7 @@ func (s *controlServer) readerAccess(identity readerIdentity) (groups.Policy, bo
 
 func (s *controlServer) readerAccessLocked(identity readerIdentity) (groups.Policy, bool) {
 	account, exists := s.readers[identity.username]
-	if !s.cfg.Reader.Enabled || !exists || account.Disabled || account.Verifier != identity.verifier {
+	if !s.cfg.Reader.Enabled || !exists || account.Disabled || (account.Verifier != identity.verifier || account.AccountID != identity.accountID) {
 		return groups.Policy{}, false
 	}
 	return account.policy, true
@@ -148,6 +178,7 @@ func (s *controlServer) changeReaderAccount(action string, args []string) (strin
 			return "", fmt.Errorf("reader %q already exists", username)
 		}
 		account.Username = username
+		account.AccountID = newReaderAccountID()
 	} else if !exists {
 		return "", fmt.Errorf("unknown reader %q", username)
 	}
@@ -183,13 +214,23 @@ func (s *controlServer) changeReaderAccount(action string, args []string) (strin
 	} else {
 		next[username] = account
 	}
-	entries := readerAccountFile{Users: make([]readerAccount, 0, len(next))}
-	for _, name := range slices.Sorted(maps.Keys(next)) {
-		entries.Users = append(entries.Users, next[name])
-	}
-	if err := replaceYAML(sitePath(s.site, readerAccountsFile), entries); err != nil {
+	if err := writeReaderAccounts(s.site, next); err != nil {
 		return "", err
 	}
 	s.readers = next
 	return "", nil
+}
+
+func newReaderAccountID() string {
+	var id [16]byte
+	rand.Read(id[:])
+	return hex.EncodeToString(id[:])
+}
+
+func writeReaderAccounts(site string, accounts readerAccounts) error {
+	entries := readerAccountFile{Users: make([]readerAccount, 0, len(accounts))}
+	for _, name := range slices.Sorted(maps.Keys(accounts)) {
+		entries.Users = append(entries.Users, accounts[name])
+	}
+	return replaceYAML(sitePath(site, readerAccountsFile), entries)
 }

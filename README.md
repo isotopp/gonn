@@ -127,6 +127,8 @@ Authenticated readers can submit ordinary posts with `POST`. Every destination m
 
 Local posts publish the reader connection's hostname and IP address in `Injection-Info` and include the hostname in the `Path` posting diagnostic. If reverse DNS supplies no usable qualified hostname, both headers use the numeric address. Set an optional complaints mailbox with `gonn operator config set --site ./news mail-complaints-to abuse@example.net`. Pass an empty value to clear it.
 
+Locally injected posts carry a site-generated `Cancel-Lock` alongside valid client locks. The site retains ownership information for 30 days from injection. Set the window for new posts with `gonn operator config set articles.owner-withdrawal-window 720h`. Ownership has its own deadline and can outlast the article body and history. Password rotation preserves account ownership, and a recreated login starts with a new account identity. Earlier posts retain their original ownership state.
+
 ## Rotate TLS certificates
 
 Replace the certificate chain and key at the paths in `site.yaml`, then run `gonn reload --site ./news` as the daemon user. New TLS connections use a valid replacement. Existing connections continue with the TLS session they negotiated. A missing, expired, malformed, or mismatched replacement leaves the last valid pair in service. The daemon also checks the active paths every 12 hours.

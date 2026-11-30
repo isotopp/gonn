@@ -17,11 +17,11 @@ import (
 const expiryBatch = 128
 
 type expiryResult struct {
-	Bodies, History, Queues int64
+	Bodies, History, Queues, Ownership int64
 }
 
 func (r expiryResult) String() string {
-	return fmt.Sprintf("cleared %d body references, %d history entries, and %d queued deliveries\n", r.Bodies, r.History, r.Queues)
+	return fmt.Sprintf("cleared %d body references, %d history entries, %d queued deliveries, and %d ownership records\n", r.Bodies, r.History, r.Queues, r.Ownership)
 }
 
 func expiryCommand(site *string) *cobra.Command {
@@ -60,6 +60,18 @@ func (s *controlServer) expire(ctx context.Context, now time.Time) (expiryResult
 		result.History += removed
 		if err != nil {
 			errs = append(errs, fmt.Errorf("prune article history: %w", err))
+			break
+		}
+		if removed < expiryBatch {
+			break
+		}
+	}
+
+	for {
+		removed, err := s.admission.history.PruneOwnedPosts(ctx, now, expiryBatch)
+		result.Ownership += removed
+		if err != nil {
+			errs = append(errs, fmt.Errorf("prune post ownership: %w", err))
 			break
 		}
 		if removed < expiryBatch {

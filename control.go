@@ -310,7 +310,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		if err != nil {
 			return "", err
 		}
-		readers, err := readReaderAccounts(s.site)
+		readers, err := loadReaderAccounts(s.site, s.readers)
 		if err != nil {
 			return "", err
 		}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"mime"
 	"net"
@@ -101,9 +103,9 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		t.Fatal(err)
 	}
 	checkPostingTrace(t, retained, "submit.example.net", "127.0.0.1", complaints)
-	if _, present := parsed.Headers["Cancel-Lock"]; present ||
+	if got := parsed.Headers.Values("Cancel-Lock"); len(got) != 1 || !strings.HasPrefix(got[0], "sha256:") ||
 		!strings.Contains(string(a.raw), folded+mime) || !strings.HasSuffix(string(a.raw), "\r\n\r\n"+body) {
-		t.Fatalf("injected article changed its MIME bytes or added a deferred lock: %q", a.raw)
+		t.Fatalf("injected article changed its MIME bytes or lacks a site lock: %q", a.raw)
 	}
 	for _, group := range []string{"local.one", "local.two"} {
 		browseResponse(t, conn, read, "GROUP "+group, "211 1 1 1 "+group)
@@ -119,6 +121,51 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		t.Fatal(err)
 	}
 	defer db.Close()
+	accounts, err := readReaderAccounts(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountID := accounts["reader-fixture"].AccountID
+	checkLock := func(id string, body article.Parsed, head []string, wantClient ...string) {
+		t.Helper()
+		entry, err := db.Lookup(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, found, err := db.OwnedPostKey(t.Context(), id, accountID, entry.ArrivedAt)
+		if err != nil || !found {
+			t.Fatalf("published ID %s has no owner key: %v, %v", id, found, err)
+		}
+		digest := sha256.Sum256([]byte(base64.StdEncoding.EncodeToString(key[:])))
+		want := strings.Join(append(wantClient, "sha256:"+base64.StdEncoding.EncodeToString(digest[:])), " ")
+		locks := body.Headers.Values("Cancel-Lock")
+		if len(locks) != 1 || locks[0] != want {
+			t.Fatalf("forwarded post %s has incorrect lock values: %q, want %q", id, locks, want)
+		}
+		headLockFields := 0
+		var headLock strings.Builder
+		for i, line := range head {
+			field, value, _ := strings.Cut(line, ":")
+			if strings.EqualFold(field, "Cancel-Key") {
+				t.Fatalf("reader saw a Cancel-Key on ordinary post %s", id)
+			}
+			if !strings.EqualFold(field, "Cancel-Lock") {
+				continue
+			}
+			headLockFields++
+			headLock.WriteString(value)
+			for _, continuation := range head[i+1:] {
+				if !strings.HasPrefix(continuation, " ") && !strings.HasPrefix(continuation, "\t") {
+					break
+				}
+				headLock.WriteString(continuation)
+			}
+		}
+		if headLockFields != 1 || strings.Join(strings.Fields(headLock.String()), " ") != want {
+			t.Fatalf("retrieved post %s has incorrect lock values: %q, want %q", id, headLock.String(), want)
+		}
+	}
+	checkLock(a.id, parsed, browseLines(t, conn, read, "HEAD "+a.id, "221"))
 	checkUnknown := func(id string) {
 		t.Helper()
 		if known, err := db.Known(t.Context(), id); known || err != nil {
@@ -176,13 +223,15 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 
 	const suppliedID = "<Reader-Supplied@example.net>"
 	date := time.Now().UTC().Add(-time.Minute).Format(time.RFC1123Z)
-	const suppliedLock = "Cancel-Lock: sha256:fixture\r\n"
+	const clientLock = "sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	const secondLock = "other:YWJjZA=="
+	const suppliedLock = "Cancel-Lock: " + clientLock + "\r\n (comment) sha256:fixture " + secondLock + "\r\n"
 	extra := "Message-ID: " + suppliedID + "\r\nDate: " + date + "\r\nPath: not-for-mail\r\n" + suppliedLock
 	submit(proto("local.three", extra, body), 240)
 	submit(proto("local.three", extra, body), 441)
 	delivered := firstPeer.receive(t)
 	if got := string(delivered.raw); delivered.kind != "article" || delivered.id != suppliedID ||
-		!strings.Contains(got, "Message-ID: "+suppliedID+"\r\nDate: "+date+"\r\n"+suppliedLock) ||
+		!strings.Contains(got, "Message-ID: "+suppliedID+"\r\nDate: "+date+"\r\n") ||
 		strings.Contains(got, "Injection-Date:") {
 		t.Fatalf("supplied post headers changed or generated a duplicate: %q", delivered.raw)
 	}
@@ -246,8 +295,14 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		event := firstPeer.receive(t)
 		parsed, err := article.Parse(event.raw)
 		if err != nil || event.id != test.published || parsed.MessageID != test.published ||
-			parsed.Headers.Get("Injection-Date") != "" || parsed.Headers.Get("Cancel-Lock") != "sha256:fixture" {
+			parsed.Headers.Get("Injection-Date") != "" {
 			t.Fatalf("forwarded post %s: %+v, %v", test.supplied, event, err)
+		}
+		checkLock(test.published, parsed, headers, clientLock, secondLock)
+		if test.supplied != test.published {
+			if _, found, err := db.OwnedPostKey(t.Context(), test.supplied, accountID, time.Now()); err != nil || found {
+				t.Fatalf("unpublished ID %s has an owner record: %v, %v", test.supplied, found, err)
+			}
 		}
 		if test.supplied == test.published && !strings.Contains(string(event.raw), "mEsSaGe-Id:\t"+test.supplied+"\r\n") {
 			t.Fatalf("preserved Message-ID header changed for %s", test.supplied)
