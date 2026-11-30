@@ -94,7 +94,8 @@ Use HTTP Basic authentication over the management HTTPS listener with the peer's
   "effective": {
     "allowed": "comp.*,!comp.test",
     "requested": "comp.*,kiel.*"
-  }
+  },
+  "effectiveGroups": ["comp.lang.go", "comp.lang.python"]
 }
 ```
 
@@ -104,7 +105,7 @@ Send `PUT` with `Content-Type: application/json` and a single `If-Match` header 
 {"requested":"comp.lang.*"}
 ```
 
-A successful save returns `200` with the current representation and its ETag. A missing `If-Match` returns `428 Precondition Required`. An outdated tag, weak tag, wildcard, or list returns `412 Precondition Failed`. Fetch the subscription again before retrying a stale edit. Administrator limit changes also update the ETag when they change the active expressions. A saved subscription applies to newly arriving articles. Previously queued articles retain their existing queue entries.
+A successful save returns `200` with the current representation and its ETag. A missing `If-Match` returns `428 Precondition Required`. An outdated tag, weak tag, wildcard, or list returns `412 Precondition Failed`. Fetch the subscription again before retrying a stale edit. The ETag changes when the active expressions or selected carried groups change. A saved subscription applies to newly arriving articles. Previously queued articles retain their existing queue entries.
 
 ## Reader accounts
 
@@ -228,11 +229,11 @@ Enable the management listener and set its address under `management` in `site.y
 ./gonn peer user add --site ./news downstream subscription-operator
 ```
 
-A peer's primary inbound login and its dedicated management users can read `GET /api/v1/peers/{peer}/subscription` using HTTP Basic over verified HTTPS. The response contains `allowed`, `requested`, and `effective` with its own `allowed` and `requested` patterns. Management logins can access only their peer, and dedicated logins have subscription access only.
+A peer's primary inbound login and its dedicated management users can read `GET /api/v1/peers/{peer}/subscription` using HTTP Basic over verified HTTPS. The response contains `allowed`, `requested`, the committed `effective` patterns, and `effectiveGroups`, the sorted list of carried groups that match both committed patterns. Management logins can access only their peer, and dedicated logins have subscription access only.
 
 Use `gonn peer user list <peer>`, `gonn peer user rotate <peer> <username>`, and `gonn peer user remove <peer> <username>` to manage dedicated users. Provisioning and rotation accept the same password file and non-echoing prompt options as other peer credential commands. HTTPS uses the site's TLS certificate and reload schedule.
 
-Open the site's management HTTPS address in a browser to use the bundled app. Sign in with the peer name, username, and password. The editor shows requested, allowed, and effective patterns. If another edit makes your draft stale, the app keeps your draft visible until you choose **Reload subscription** to load the current version.
+Open the site's management HTTPS address in a browser to use the bundled app. Sign in with the peer name, username, and password. The editor shows the peer's requested patterns, the active local operator limit, and the carried groups selected by both policies. Crossposts can also match groups outside the local catalogue. If a change to the subscription or selected groups makes your draft stale, the app keeps your draft visible until you choose **Reload subscription** to load the current version.
 
 The executable embeds the Vite production build in `web/dist`. A vendored Go build uses those committed assets, and the installed binary serves them alongside the REST API.
 

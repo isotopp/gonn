@@ -151,15 +151,6 @@ textarea {
 
 .policy { display: grid; gap: 1rem; }
 
-dl { margin: 0; }
-
-dt {
-  margin: .8rem 0 .35rem;
-  color: var(--muted);
-  font-size: .8rem;
-  font-weight: 700;
-}
-
 .patterns {
   margin: .65rem 0 0;
   padding: .65rem .7rem;
@@ -171,6 +162,12 @@ dt {
   font: .85rem/1.45 ui-monospace, "SFMono-Regular", Consolas, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.group-list {
+  padding-inline-start: 1.65rem;
+  max-height: 18rem;
+  overflow: auto;
 }
 
 .form-actions {

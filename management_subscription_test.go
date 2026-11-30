@@ -246,6 +246,39 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 		t.Fatalf("HTTPS edit activated the staged administrator limit: %+v", afterRestart)
 	}
 	checkPersisted("effective.yaml", afterRestart.Effective)
+
+	checkEffectiveGroups := func(method, tag string, body io.Reader, want ...string) string {
+		t.Helper()
+		reply, err := requestSubscription(t.Context(), clients[0], method, endpoint, tag, body)
+		if err != nil || reply.status != http.StatusOK {
+			t.Fatalf("%s subscription = %d, %v: %s", method, reply.status, err, reply.body)
+		}
+		var view subscriptionAPIView
+		if err := json.Unmarshal(reply.body, &view); err != nil {
+			t.Fatal(err)
+		}
+		if view.EffectiveGroups == nil || !slices.Equal(view.EffectiveGroups, want) {
+			t.Fatalf("%s effective groups = %#v; want %v", method, view.EffectiveGroups, want)
+		}
+		return reply.tag
+	}
+	checkEffectiveGroups(http.MethodGet, "", nil)
+	controlTestCommand(t, binary, site, true, "peer", "subscription", "limit", "down", "local.*,!local.beta")
+	_, tag := get(clients[0])
+	tag = checkEffectiveGroups(http.MethodPut, tag, strings.NewReader(`{"requested":"local.*,!local.alpha"}`), "local.before", "local.future")
+	if got := checkEffectiveGroups(http.MethodGet, "", nil, "local.before", "local.future"); got != tag {
+		t.Fatalf("GET and PUT returned different ETags for the same selected groups")
+	}
+	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.new")
+	newTag := checkEffectiveGroups(http.MethodGet, "", nil, "local.before", "local.future", "local.new")
+	if newTag == tag {
+		t.Fatal("adding a matching carried group did not change the ETag")
+	}
+	put(tag, `{"requested":"local.before"}`, http.StatusPreconditionFailed)
+	controlTestCommand(t, binary, site, true, "operator", "group", "add", "other.new")
+	if got := checkEffectiveGroups(http.MethodGet, "", nil, "local.before", "local.future", "local.new"); got != newTag {
+		t.Fatal("adding a nonmatching carried group changed the ETag")
+	}
 }
 
 type blockedSubscriptionBody struct {

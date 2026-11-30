@@ -39,19 +39,20 @@ def api(method="GET", requested=None, validator=None):
         return json.load(response), etag
 
 
-def assert_subscription(view, requested):
+def assert_subscription(view, requested, effective_group):
     assert view == {
         "allowed": ALLOWED,
         "requested": requested,
         "effective": {"allowed": ALLOWED, "requested": requested},
+        "effectiveGroups": [effective_group],
     }, view
 
 
 def edit_rest(requested):
     current, validator = api()
-    assert_subscription(current, "local.one")
+    assert_subscription(current, "local.one", "local.one")
     saved, updated = api("PUT", requested, validator)
-    assert_subscription(saved, requested)
+    assert_subscription(saved, requested, "local.two")
     assert validator != updated
     print("Direct HTTPS GET/PUT preserved the denied request and returned a new strong ETag.")
 
@@ -107,6 +108,9 @@ def edit_browser(requested):
         def click(selector):
             evaluate("document.querySelector(arguments[0]).click()", selector)
 
+        def selected_groups():
+            return evaluate("return Array.from(document.querySelectorAll('#effective-groups li'), item => item.textContent)")
+
         try:
             webdriver(endpoint + "/url", "POST", {"url": MANAGEMENT_URL})
             wait_for("embedded Chromium login",
@@ -117,13 +121,15 @@ def edit_browser(requested):
             wait_for("Chromium loads REST-edited subscription",
                      lambda: evaluate("return document.querySelector('#requested').value")
                      == "local.two,local.blocked")
+            assert selected_groups() == ["local.two"]
             set_value("#requested", requested)
             click("#save-subscription")
             wait_for("Chromium confirms save",
                      lambda: evaluate("return document.querySelector('#editor-status').textContent")
                      == "Subscription saved.")
             saved, _ = api()
-            assert_subscription(saved, requested)
+            assert_subscription(saved, requested, "local.one")
+            assert selected_groups() == ["local.one"]
         finally:
             with contextlib.suppress(urllib.error.URLError):
                 webdriver(endpoint, "DELETE")

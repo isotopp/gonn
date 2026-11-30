@@ -22,8 +22,9 @@ const workspace = element("workspace");
 const editorForm = element<HTMLFormElement>("subscription-form");
 const requested = element<HTMLTextAreaElement>("requested");
 const allowed = element("allowed");
-const effectiveAllowed = element("effective-allowed");
-const effectiveRequested = element("effective-requested");
+const activeRequest = element("active-request");
+const effectiveGroups = element("effective-groups");
+const noEffectiveGroups = element("no-effective-groups");
 const save = element<HTMLButtonElement>("save-subscription");
 const reload = element<HTMLButtonElement>("reload-subscription");
 const conflict = element("conflict");
@@ -113,9 +114,18 @@ function showSubscription(): void {
   }
   const view = editor.view;
   requested.value = view.requested;
-  allowed.textContent = displayPatterns(view.allowed);
-  effectiveAllowed.textContent = displayPatterns(view.effective.allowed);
-  effectiveRequested.textContent = displayPatterns(view.effective.requested);
+  allowed.textContent = displayPatterns(view.effective.allowed);
+  activeRequest.hidden = view.requested === view.effective.requested;
+  activeRequest.textContent = activeRequest.hidden ? "" : `Active request uses ${displayPatterns(view.effective.requested)}.`;
+  const items = document.createDocumentFragment();
+  for (const name of view.effectiveGroups) {
+    const item = document.createElement("li");
+    item.textContent = name;
+    items.append(item);
+  }
+  effectiveGroups.replaceChildren(items);
+  effectiveGroups.hidden = view.effectiveGroups.length === 0;
+  noEffectiveGroups.hidden = !effectiveGroups.hidden;
   conflict.hidden = !editor.conflict;
 }
 
@@ -128,8 +138,8 @@ function showLogin(note = ""): void {
   currentPeer.textContent = "";
   requested.value = "";
   allowed.textContent = "";
-  effectiveAllowed.textContent = "";
-  effectiveRequested.textContent = "";
+  activeRequest.textContent = "";
+  effectiveGroups.replaceChildren();
   peerInput.value = "";
   username.value = "";
   password.value = "";

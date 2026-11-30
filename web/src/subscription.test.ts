@@ -5,7 +5,7 @@ const endpoint = "/api/v1/peers/relay.example/subscription";
 
 function document(requested: string, tag: string, allowed = "local.*"): Response {
   return Response.json(
-    { allowed, requested, effective: { allowed, requested } },
+    { allowed, requested, effective: { allowed, requested }, effectiveGroups: [requested] },
     { headers: { ETag: tag } },
   );
 }
@@ -19,8 +19,10 @@ describe("subscription editor", () => {
 
     const editor = await openSubscription("relay.example", "reader", "fixture", fetch);
     expect(editor.view.requested).toBe("local.old");
+    expect(editor.view.effectiveGroups).toEqual(["local.old"]);
     await expect(editor.save("local.new")).resolves.toBe("saved");
     expect(editor.view.effective.allowed).toBe("local.*,comp.*");
+    expect(editor.view.effectiveGroups).toEqual(["local.new"]);
 
     const [path, request] = fetch.mock.calls[1] ?? [];
     expect(path).toBe(endpoint);

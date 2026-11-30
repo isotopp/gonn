@@ -37,6 +37,11 @@ func (c Catalogue) Lookup(name string) (Group, bool) {
 	return group, found
 }
 
+// Equal reports whether two snapshots have the same carried groups and moderation state.
+func (c Catalogue) Equal(other Catalogue) bool {
+	return maps.Equal(c.groups, other.groups)
+}
+
 func (c Catalogue) Entries() []Group {
 	entries := make([]Group, 0, len(c.groups))
 	for _, name := range slices.Sorted(maps.Keys(c.groups)) {

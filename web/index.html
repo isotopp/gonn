@@ -42,6 +42,7 @@
           <h2><label for="requested">Requested groups</label></h2>
           <p id="requested-help">Separate patterns with commas. Prefix an exclusion with <code>!</code>.</p>
           <textarea id="requested" rows="7" aria-describedby="requested-help" spellcheck="false" autocapitalize="none" placeholder="local.*, !local.test"></textarea>
+          <p id="active-request" hidden></p>
           <div id="conflict" class="conflict" hidden>
             <p role="alert">The subscription changed while you were editing. Reload the current subscription to replace this draft.</p>
             <button id="reload-subscription" class="button button-secondary" type="button">Reload subscription</button>
@@ -54,18 +55,14 @@
 
         <aside class="policy" aria-label="Subscription policy">
           <section class="card">
-            <h2>Allowed groups</h2>
+            <h2>Local operator limit</h2>
             <p id="allowed" class="patterns"></p>
           </section>
           <section class="card">
-            <h2>Effective subscription</h2>
-            <p>A group must match both effective policies.</p>
-            <dl>
-              <dt>Allowed</dt>
-              <dd id="effective-allowed" class="patterns"></dd>
-              <dt>Requested</dt>
-              <dd id="effective-requested" class="patterns"></dd>
-            </dl>
+            <h2 id="effective-heading">Effective subscription</h2>
+            <p>Carried groups matching both policies. Crossposts can also match groups outside the local catalogue.</p>
+            <ul id="effective-groups" class="patterns group-list" aria-labelledby="effective-heading" tabindex="0" hidden></ul>
+            <p id="no-effective-groups" class="patterns" hidden>No matching carried groups</p>
           </section>
         </aside>
       </section>

@@ -2,6 +2,7 @@ export interface SubscriptionView {
   readonly allowed: string;
   readonly requested: string;
   readonly effective: { readonly allowed: string; readonly requested: string };
+  readonly effectiveGroups: readonly string[];
 }
 
 export interface SubscriptionEditor {
@@ -109,7 +110,9 @@ function isSubscriptionView(value: unknown): value is SubscriptionView {
     "requested" in value && typeof value.requested === "string" &&
     "effective" in value && typeof value.effective === "object" && value.effective !== null &&
     "allowed" in value.effective && typeof value.effective.allowed === "string" &&
-    "requested" in value.effective && typeof value.effective.requested === "string"
+    "requested" in value.effective && typeof value.effective.requested === "string" &&
+    "effectiveGroups" in value && Array.isArray(value.effectiveGroups) &&
+    value.effectiveGroups.every((name) => typeof name === "string")
   );
 }
 

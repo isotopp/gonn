@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 
+	"gonn/internal/groups"
 	"gonn/internal/peers"
 )
 
@@ -25,8 +26,22 @@ type subscriptionDocument struct {
 	etag string
 }
 
-func newSubscriptionDocument(subscription peers.Subscription) (subscriptionDocument, error) {
-	body, err := json.Marshal(viewOfSubscription(subscription))
+type subscriptionAPIView struct {
+	subscriptionView
+	EffectiveGroups []string `json:"effectiveGroups"`
+}
+
+func newSubscriptionDocument(subscription peers.Subscription, catalogue groups.Catalogue) (subscriptionDocument, error) {
+	view := subscriptionAPIView{
+		subscriptionView: viewOfSubscription(subscription),
+		EffectiveGroups:  []string{},
+	}
+	for _, group := range catalogue.Entries() {
+		if subscription.Effective.Match(group.Name) {
+			view.EffectiveGroups = append(view.EffectiveGroups, group.Name)
+		}
+	}
+	body, err := json.Marshal(view)
 	if err != nil {
 		return subscriptionDocument{}, err
 	}
@@ -75,10 +90,12 @@ func (s *controlServer) subscriptionReply(
 	credential peers.ManagementCredential, method string, matches []string, requested string, parseErr error,
 ) (subscriptionDocument, int, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	var empty subscriptionDocument
 	peer, found := s.peers.Lookup(credential.Peer)
-	if !found || !s.managementCredentialCurrentLocked(credential) {
+	authorized := found && s.managementCredentialCurrentLocked(credential)
+	catalogue := s.groups
+	s.mu.Unlock()
+	var empty subscriptionDocument
+	if !authorized {
 		return empty, http.StatusUnauthorized, nil
 	}
 	if method != http.MethodGet && method != http.MethodPut {
@@ -88,7 +105,7 @@ func (s *controlServer) subscriptionReply(
 		return empty, http.StatusPreconditionRequired, errors.New("If-Match is required")
 	}
 
-	current, err := newSubscriptionDocument(peer.Subscription)
+	current, err := newSubscriptionDocument(peer.Subscription, catalogue)
 	if err != nil {
 		return empty, http.StatusInternalServerError, err
 	}
@@ -114,11 +131,37 @@ func (s *controlServer) subscriptionReply(
 	next := peer.Subscription
 	next.Requested = requested
 	next.Effective = effective
-	document, err := newSubscriptionDocument(next)
+	document, err := newSubscriptionDocument(next, catalogue)
 	if err != nil {
 		return empty, http.StatusInternalServerError, err
 	}
-	if err := s.storeSubscriptionLocked(peer, next, false); err != nil {
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	livePeer, found := s.peers.Lookup(credential.Peer)
+	if !found || !s.managementCredentialCurrentLocked(credential) {
+		return empty, http.StatusUnauthorized, nil
+	}
+	if viewOfSubscription(livePeer.Subscription) != viewOfSubscription(peer.Subscription) {
+		return empty, http.StatusPreconditionFailed, errors.New("reload the subscription before saving")
+	}
+	// Usually the catalogue captured above is still current. If it changed,
+	// preserve the ETag contract and project the saved request onto the live
+	// catalogue. A change outside the current selection may keep the tag valid.
+	if !s.groups.Equal(catalogue) {
+		live, err := newSubscriptionDocument(livePeer.Subscription, s.groups)
+		if err != nil {
+			return empty, http.StatusInternalServerError, err
+		}
+		if live.etag != current.etag {
+			return empty, http.StatusPreconditionFailed, errors.New("reload the subscription before saving")
+		}
+		document, err = newSubscriptionDocument(next, s.groups)
+		if err != nil {
+			return empty, http.StatusInternalServerError, err
+		}
+	}
+	if err := s.storeSubscriptionLocked(livePeer, next, false); err != nil {
 		return empty, http.StatusInternalServerError, err
 	}
 	return document, http.StatusOK, nil
