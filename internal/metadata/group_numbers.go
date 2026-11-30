@@ -86,3 +86,51 @@ ORDER BY g.article_number LIMIT ?`, group, first, last, limit)
 	}
 	return result, rows.Err()
 }
+
+// GroupWatermarks describe the article-number bounds of a selected group.
+// High remains unchanged when an article expires. An empty group has Low one
+// greater than High, and First is zero when there is no current article.
+type GroupWatermarks struct {
+	First int64
+	High  int64
+}
+
+func (w GroupWatermarks) Low() uint64 {
+	if w.First == 0 {
+		return uint64(w.High) + 1
+	}
+	return uint64(w.First)
+}
+
+const groupHighNumber = `COALESCE((SELECT last_number FROM group_number_high_water WHERE name = ?), 0)`
+
+// GroupWatermarks reads the bounds without counting every article in the group.
+func (s *Store) GroupWatermarks(ctx context.Context, group string) (GroupWatermarks, error) {
+	var water GroupWatermarks
+	err := s.db.QueryRowContext(ctx, `
+SELECT COALESCE((
+	SELECT g.article_number
+	FROM article_groups AS g
+	JOIN articles AS a ON a.history_id = g.history_id
+	WHERE g.name = ? AND g.article_number IS NOT NULL AND a.unavailable = 0
+	ORDER BY g.article_number LIMIT 1
+), 0), `+groupHighNumber, group, group).Scan(&water.First, &water.High)
+	return water, err
+}
+
+// GroupSummary reports the exact indexed article count and its bounds.
+type GroupSummary struct {
+	GroupWatermarks
+	Count int64
+}
+
+func (s *Store) GroupSummary(ctx context.Context, group string) (GroupSummary, error) {
+	var stats GroupSummary
+	err := s.db.QueryRowContext(ctx, `
+SELECT COUNT(*), COALESCE(MIN(g.article_number), 0), `+groupHighNumber+`
+FROM article_groups AS g
+JOIN articles AS a ON a.history_id = g.history_id
+WHERE g.name = ? AND g.article_number IS NOT NULL AND a.unavailable = 0`, group, group).
+		Scan(&stats.Count, &stats.First, &stats.High)
+	return stats, err
+}

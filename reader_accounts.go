@@ -106,6 +106,10 @@ func (s *controlServer) authenticateReader(username, secret string) (readerIdent
 func (s *controlServer) readerAccess(identity readerIdentity) (groups.Policy, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.readerAccessLocked(identity)
+}
+
+func (s *controlServer) readerAccessLocked(identity readerIdentity) (groups.Policy, bool) {
 	account, exists := s.readers[identity.username]
 	if !s.cfg.Reader.Enabled || !exists || account.Disabled || account.Verifier != identity.verifier {
 		return groups.Policy{}, false

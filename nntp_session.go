@@ -31,6 +31,8 @@ type nntpSession struct {
 	login          string
 	identity       peers.FeedIdentity
 	readerIdentity readerIdentity
+	readerGroup    string
+	readerArticle  int64
 	inbound        *inboundLink
 	interrupt      func()
 	failed         int
@@ -228,6 +230,9 @@ func (s *nntpSession) capabilities() error {
 		extra = "AUTHINFO USER\r\n"
 	} else if s.service.role == transitRole {
 		extra = "IHAVE\r\nSTREAMING\r\n"
+	}
+	if s.encrypted && s.service.role == readerRole {
+		extra += "READER\r\nOVER\r\nLIST ACTIVE NEWSGROUPS OVERVIEW.FMT\r\n"
 	}
 	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)
 	return err
