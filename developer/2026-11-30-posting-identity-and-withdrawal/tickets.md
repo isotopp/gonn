@@ -41,6 +41,8 @@ Approved story set `ebf771243219ae461d6dfbc30801f862aa01d7e0`. Integration branc
 
 ## T-04 · Accept an owner's cancel through reader POST
 
+**Status.** Integrated as `16328be`. Authenticated NNTP and downstream fixtures verified owner cancellation, the site key and preserved client key, pending delivery suppression, account recreation refusal, restart and credential rotation, and separate body and ownership expiry. The full Go suite passed on the integration branch.
+
 **Stories** US-03, US-04. **Prerequisites** T-03.
 
 **Acceptance criteria.** Authorize a reader-submitted `Control: cancel` against retained ownership for its target. Add the matching site key to the same header field as any valid client keys. Give the cancel article its own published ID and site lock under T-01 and T-03. File and relay the cancel article through the ordinary control flow and apply withdrawal using the existing `auth` rules during filing. Accept an eligible owner's cancel after body expiry while ownership remains, and apply local withdrawal only when the target's headers are retrievable. Reject a different account and reject attempts to obtain a site key after ownership expiry. Continue rejecting unrelated reader control commands.
