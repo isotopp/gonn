@@ -105,6 +105,9 @@ VALUES ('<legacy@example.net>', 1740123000, 0, 1740123001, 0);
 	replacement := entry
 	replacement.ArrivedAt = injection.Add(time.Minute)
 	replacement.PostedAt = replacement.ArrivedAt
+	if err := db.File(ctx, replacement, ""); !errors.Is(err, ErrKnown) {
+		t.Fatalf("ordinary filing reused a still-owned Message-ID: %v", err)
+	}
 	other := PostOwnership{AccountID: "different-account", Key: [32]byte{4}, ExpiresAt: deadline}
 	if err := db.Record(ctx, replacement, "", func(f *Filing) error {
 		return f.RecordOwner(replacement.History, other)

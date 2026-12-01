@@ -54,12 +54,14 @@ WHERE (owned_posts.expires_at, owned_posts.expires_ns) <= (?, ?)`,
 
 const livePostOwnership = "message_id = ? AND (expires_at, expires_ns) > (?, ?)"
 
-// IsOwnedPost reports whether id still has a live ownership record, even when
-// the article's body and history are gone.
-func (s *Store) IsOwnedPost(ctx context.Context, id string, now time.Time) (bool, error) {
+// KnownForOffer checks both ordinary history and live post ownership, since
+// history can expire before an independent ownership deadline.
+func (s *Store) KnownForOffer(ctx context.Context, id string, now time.Time) (bool, error) {
 	var exists bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM owned_posts WHERE "+livePostOwnership+")",
-		id, now.Unix(), now.Nanosecond()).Scan(&exists)
+	err := s.db.QueryRowContext(ctx, `
+SELECT EXISTS(SELECT 1 FROM history WHERE message_id = ?)
+	OR EXISTS(SELECT 1 FROM owned_posts WHERE `+livePostOwnership+`)`,
+		id, id, now.Unix(), now.Nanosecond()).Scan(&exists)
 	return exists, err
 }
 

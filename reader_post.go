@@ -121,11 +121,6 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 		return admittedArticle{}, deferPost, errors.New("Message-ID cannot currently be reserved")
 	}
 	defer release()
-	if owned, err := a.history.IsOwnedPost(ctx, parsed.MessageID, arrived); err != nil {
-		return admittedArticle{}, deferPost, err
-	} else if owned {
-		return admittedArticle{}, reject, errors.New("Message-ID is already known")
-	}
 	incoming := admittedArticle{
 		parsed: parsed, raw: post.Raw, arrived: arrived, filed: parsed.Newsgroups, destination: destination,
 		ownership: &metadata.PostOwnership{

@@ -71,7 +71,7 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 			a.mu.Unlock()
 		}
 	}
-	known, err := a.history.Known(ctx, id)
+	known, err := a.history.KnownForOffer(ctx, id, a.now())
 	if err != nil || known {
 		if release != nil {
 			release()

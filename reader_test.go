@@ -191,6 +191,40 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 		t.Fatalf("recreated login inherited earlier post ownership: %v, %v", found, err)
 	}
 
+	var refs []metadata.BufferReference
+	if err := ownership.VisitBufferReferences(t.Context(), entry.Body.Token.BufferID, func(ref metadata.BufferReference) error {
+		if ref.MessageID == owned {
+			refs = append(refs, ref)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := ownership.ClearBodyReferences(t.Context(), refs); err != nil || count != 1 {
+		t.Fatalf("clear body while retaining ownership: %d, %v", count, err)
+	}
+	if _, err := ownership.PruneAbsentHistory(t.Context(), entry.ArrivedAt.Add(time.Nanosecond), 10); err != nil {
+		t.Fatal(err)
+	}
+	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
+		t.Fatalf("ordinary history remains before retry: %v, %v", known, err)
+	}
+
+	transitConn, transitReader := dialIHAVEPeer(t, binary, site)
+	defer transitConn.Close()
+	sendNNTPCommand(t, transitConn, transitReader, "CHECK "+owned, 438)
+	sendNNTPCommand(t, transitConn, transitReader, "IHAVE "+owned, 435)
+
+	replacementConn, replacementReader := connectReaderFixture(t, site, transitTestAddress(t, restarted, "reader implicit TLS"), false)
+	defer replacementConn.Close()
+	readerFixtureAuth(t, replacementConn, replacementReader, "reader-fixture", "fixture-rotated", 281)
+	browseResponse(t, replacementConn, replacementReader, "POST", "340")
+	sendIHAVEBody(t, replacementConn, replacementReader, "Message-ID: "+owned+"\r\nFrom: Reader <reader@example.net>\r\n"+
+		"Newsgroups: local.carried\r\nSubject: Reused Message-ID\r\n\r\nno new publication\r\n", 441)
+	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
+		t.Fatalf("a reused ID was published while ownership remained: %v, %v", known, err)
+	}
+
 }
 
 func connectReaderFixture(t *testing.T, site, address string, upgrade bool) (net.Conn, *bufio.Reader) {
