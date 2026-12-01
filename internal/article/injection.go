@@ -49,9 +49,9 @@ type InjectedPost struct {
 	Key    [32]byte
 }
 
-// InjectPost completes a reader proto-article. It calls authorizeCancel to
-// obtain the site key for a valid reader cancel control command.
-func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, accountID string, authorizeCancel func(string) ([32]byte, error)) (InjectedPost, error) {
+// InjectPost completes a reader proto-article. It calls authorizeWithdrawal
+// to obtain the site key for a valid cancel or supersede request.
+func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, accountID string, authorizeWithdrawal func(string) ([32]byte, error)) (InjectedPost, error) {
 	headers, end, err := readHeaders(raw)
 	if err != nil {
 		return InjectedPost{}, err
@@ -61,10 +61,8 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, 
 			return InjectedPost{}, errors.New("malformed article header name")
 		}
 	}
-	for _, name := range []string{"Also-Control", "Supersedes"} {
-		if len(headers.Values(name)) != 0 {
-			return InjectedPost{}, errors.New("unsupported reader control or replacement")
-		}
+	if len(headers.Values("Also-Control")) != 0 {
+		return InjectedPost{}, errors.New("unsupported reader Also-Control header")
 	}
 	if len(headers.Values("Injection-Info")) != 0 || len(headers.Values("Xref")) != 0 {
 		return InjectedPost{}, errors.New("post contains an existing injection trace")
@@ -110,13 +108,20 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, 
 		return InjectedPost{}, errors.New("post date is too far in the future")
 	}
 
-	cancel := len(headers.Values("Control")) != 0
-	if cancel {
-		target := withdrawal.CancelTarget(headers.Get("Control"))
-		if !ValidMessageID(target) || authorizeCancel == nil || parsed.MessageID == target {
-			return InjectedPost{}, errors.New("expected a cancel control targeting another Message-ID")
+	control := len(headers.Values("Control")) != 0
+	supersede := len(headers.Values("Supersedes")) != 0
+	if control && supersede {
+		return InjectedPost{}, errors.New("reader post cannot combine Control and Supersedes")
+	}
+	if control || supersede {
+		target := strings.TrimSpace(headers.Get("Supersedes"))
+		if control {
+			target = withdrawal.CancelTarget(headers.Get("Control"))
 		}
-		key, err := authorizeCancel(target)
+		if !ValidMessageID(target) || authorizeWithdrawal == nil || parsed.MessageID == target {
+			return InjectedPost{}, errors.New("expected a cancel or supersede targeting another Message-ID")
+		}
+		key, err := authorizeWithdrawal(target)
 		if err != nil {
 			return InjectedPost{}, err
 		}
@@ -137,7 +142,7 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, 
 			name, _, _ := bytes.Cut(line, []byte(":"))
 			skip = bytes.EqualFold(name, []byte("Path")) || bytes.EqualFold(name, []byte("Cancel-Lock")) ||
 				id != "" && bytes.EqualFold(name, []byte("Message-ID")) ||
-				cancel && bytes.EqualFold(name, []byte("Cancel-Key"))
+				(control || supersede) && bytes.EqualFold(name, []byte("Cancel-Key"))
 		}
 		if !skip {
 			output = append(output, line...)

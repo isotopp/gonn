@@ -17,7 +17,7 @@ import (
 	"gonn/internal/spool"
 )
 
-func TestReaderCancelsOwnedPost(t *testing.T) {
+func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -152,6 +152,42 @@ func TestReaderCancelsOwnedPost(t *testing.T) {
 	checkSiteCancelKey(t, receive(expiredBodyCancel).Headers.Get("Cancel-Key"), expiredBodyLock)
 	browseResponse(t, owner, ownerRead, "STAT "+expiredBodyCancel, "223")
 	waitDownstreamQueueEmpty(t, site)
+	const originalID = "<Superseded@example.net>"
+	const submittedID = "<Replacement@127.0.0.1>"
+	const replacementID = "<Replacement@submit.example.net>"
+	post(owner, ownerRead, originalID, "", "original", 240)
+	superseded := receive(originalID)
+	fields := "Supersedes: " + originalID + "\r\n"
+	post(other, otherRead, submittedID, fields, "replacement", 441)
+	control("operator", "group", "add", "local.denied")
+	browseResponse(t, owner, ownerRead, "POST", "340")
+	sendIHAVEBody(t, owner, ownerRead, "From: reader@example.net\r\nSubject: Denied replacement\r\n"+
+		"Message-ID: "+submittedID+"\r\nNewsgroups: local.carried,local.denied\r\n"+fields+"\r\nreplacement\r\n", 441)
+	browseResponse(t, owner, ownerRead, "STAT "+originalID, "223")
+	post(owner, ownerRead, submittedID, fields, "replacement", 240)
+	replacement := receive(replacementID)
+	if got := replacement.Headers.Get("Supersedes"); got != originalID {
+		t.Fatalf("Supersedes = %q, want %q", got, originalID)
+	}
+	checkSiteCancelKey(t, replacement.Headers.Get("Cancel-Key"), superseded.Headers.Get("Cancel-Lock"))
+	browseResponse(t, owner, ownerRead, "STAT "+originalID, "430")
+	checkBrowseLines(t, owner, ownerRead, "BODY "+replacementID, "222 0 "+replacementID, "replacement")
+
+	const replacementCancel = "<CancelReplacement@example.net>"
+	post(owner, ownerRead, replacementCancel, "Control: cancel "+replacementID+"\r\n", "cancel", 240)
+	checkSiteCancelKey(t, receive(replacementCancel).Headers.Get("Cancel-Key"), replacement.Headers.Get("Cancel-Lock"))
+	browseResponse(t, owner, ownerRead, "STAT "+replacementID, "430")
+
+	const expiredReplacement = "<ReplaceExpiredBody@example.net>"
+	post(owner, ownerRead, expiredReplacement, "Supersedes: "+expiredBody+"\r\n", "replacement", 240)
+	checkSiteCancelKey(t, receive(expiredReplacement).Headers.Get("Cancel-Key"), expiredBodyLock)
+	browseResponse(t, owner, ownerRead, "STAT "+expiredReplacement, "223")
+
+	const expiredReplacementRefused = "<ReplaceExpiredOwnership@example.net>"
+	post(owner, ownerRead, expiredReplacementRefused, "Supersedes: "+expiredOwnership+"\r\n", "replacement", 441)
+	browseResponse(t, owner, ownerRead, "STAT "+expiredReplacementRefused, "430")
+	waitDownstreamQueueEmpty(t, site)
+
 }
 
 func checkSiteCancelKey(t *testing.T, key, lock string) {

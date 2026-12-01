@@ -101,7 +101,7 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 	}
 	arrived := a.now()
 	var request *readerWithdrawal
-	authorizeCancel := func(target string) ([32]byte, error) {
+	authorizeWithdrawal := func(target string) ([32]byte, error) {
 		key, owned, err := a.history.OwnedPostKey(ctx, target, identity.accountID, arrived)
 		if err != nil {
 			return [32]byte{}, fmt.Errorf("%w: %w", errReaderWithdrawalLookup, err)
@@ -112,7 +112,7 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 		request = &readerWithdrawal{target: target, key: key}
 		return key, nil
 	}
-	post, err := article.InjectPost(raw, pathIdentity, arrived, trace, identity.accountID, authorizeCancel)
+	post, err := article.InjectPost(raw, pathIdentity, arrived, trace, identity.accountID, authorizeWithdrawal)
 	if errors.Is(err, errReaderWithdrawalLookup) {
 		return admittedArticle{}, deferPost, err
 	}
