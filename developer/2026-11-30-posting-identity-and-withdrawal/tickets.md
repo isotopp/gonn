@@ -51,7 +51,7 @@ Approved story set `ebf771243219ae461d6dfbc30801f862aa01d7e0`. Integration branc
 
 ## T-05 · Accept an owner's supersede through reader POST
 
-**Status.** Integrated as `d650de7`. The authenticated NNTP tests verified ownership and destination checks, local and downstream replacement, independent replacement locks, and behavior after body or ownership expiry. The full Go suite passed on the integration branch.
+**Status.** Integrated as `d650de7`. The authenticated NNTP tests verified ownership and destination checks, local and downstream replacement, independent replacement locks, and behavior after body or ownership expiry. The release review added a wraparound guard and verified that a replacement refusal leaves the original retrievable. The full Go suite passed on the integration branch.
 
 **Stories** US-03, US-04. **Prerequisites** T-04.
 
@@ -61,7 +61,7 @@ Approved story set `ebf771243219ae461d6dfbc30801f862aa01d7e0`. Integration branc
 
 ## T-06 · Verify the integrated posting release
 
-**Status.** The Go suite and stock INN `posting` and `relay` fixtures passed against the integrated implementation at `d650de7`. The live Clean Express 1.0.6 (133) check remains pending because the desktop was locked. The merge to `main` remains gated on that check.
+**Status.** Passed. Clean Express 1.0.6 (133) posted successfully to the live gonn test site, and stock INN accepted an exact replay of the retained article. The full Go suite and stock INN posting fixture passed after the [release review correction](code-review.md). The stock INN relay and withdrawal parity fixtures had already passed.
 
 **Stories** US-01–US-04. **Prerequisites** T-02, T-05.
 
@@ -82,6 +82,15 @@ Cancel-Lock: sha256:s/pmK/3grrz++29ce2/mQydzJuc7iqHn1nqcJiQTPMc=
 ```
 
 The same account superseded that article and then canceled the replacement. Both requests returned `240`, each corresponding target returned `430` locally, and INN removed both targets. The fixture independently hashed each forwarded site key and compared the result with its target lock. The relay run also passed the T-21B parity cases for both withdrawal forms.
+
+**Recorded Clean Express evidence.** The user retrieved the live post through Clean Express 1.0.6 (133), and the gonn storage listing independently confirmed retention of the published ID. The configured live peer still had the article queued when checked. A separate Linux arm64 gonn relay submitted the exact retained article to isolated stock INN `2.7.3-1`. The fixture verified stock storage and compared the forwarded article byte for byte with the retained original.
+
+```text
+Message-ID: <8f0b84eb-9989-4534-9c4d-3e6edf7ff364@gonn.home.koehntopp.de>
+Path: gonn.home.koehntopp.de!.POSTED.127.0.0.1!not-for-mail
+Injection-Info: gonn.home.koehntopp.de; posting-host="127.0.0.1"; mail-complaints-to="usenet@gonn.home.koehntopp.de"
+Cancel-Lock: sha256:WIhQXiykjnEU8DNZlMe87pU6Q+DzexvdpeTUYji5u9M=
+```
 
 ## Shared code
 
