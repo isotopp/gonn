@@ -187,6 +187,12 @@ func (b *Buffer) Fits(length int) bool {
 // Store appends an article as a single checksummed record. Sync makes the most
 // recent body durable. A torn record after interruption reads as unavailable.
 func (b *Buffer) Store(article []byte) (Token, error) {
+	return b.StorePreserving(article, Token{})
+}
+
+// StorePreserving appends an article only if a still-retained protected record
+// remains readable. A token in another buffer or an expired token has no effect.
+func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error) {
 	length := int64(len(article))
 	if !b.Fits(len(article)) {
 		return Token{}, fmt.Errorf("%w: length %d", ErrRecordDoesNotFit, length)
@@ -200,6 +206,16 @@ func (b *Buffer) Store(article []byte) (Token, error) {
 		return Token{}, errors.New("cycbuff position exhausted")
 	}
 	next := position + size
+	if protected.BufferID == b.id && protected.Position >= position-b.capacity &&
+		protected.Position < next-b.capacity {
+		available, err := b.Available(protected)
+		if err != nil {
+			return Token{}, err
+		}
+		if available {
+			return Token{}, fmt.Errorf("%w without overwriting the superseded article", ErrRecordDoesNotFit)
+		}
+	}
 	slot := 1 - b.slot
 	if err := writeCursor(b.file, slot, next); err != nil {
 		return Token{}, fmt.Errorf("reserve cycbuff position: %w", err)

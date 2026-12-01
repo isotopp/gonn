@@ -178,7 +178,15 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 			return articleCommit{result: transferDeferred}, errors.New("article storage destination was retired")
 		}
 		defer release()
-		token, err := buffer.Store(incoming.raw)
+		var protected spool.Token
+		if incoming.withdrawal != nil && parsed.Headers.Get("Supersedes") != "" {
+			var err error
+			protected, err = a.history.Token(ctx, incoming.withdrawal.target)
+			if err != nil && !errors.Is(err, spool.ErrUnavailable) {
+				return articleCommit{result: transferDeferred}, err
+			}
+		}
+		token, err := buffer.StorePreserving(incoming.raw, protected)
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
 			return articleCommit{result: transferRejected}, err
 		}

@@ -188,6 +188,18 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	browseResponse(t, owner, ownerRead, "STAT "+expiredReplacementRefused, "430")
 	waitDownstreamQueueEmpty(t, site)
 
+	const protected = "<KeepOnWrap@example.net>"
+	const nearWrap = "<NearWrap@example.net>"
+	const wouldWrap = "<ReplacementWouldWrap@example.net>"
+	post(owner, ownerRead, protected, "", "keep original", 240)
+	receive(protected)
+	post(owner, ownerRead, nearWrap, "", strings.Repeat("x", 2800), 240)
+	receive(nearWrap)
+	checkBrowseLines(t, owner, ownerRead, "BODY "+protected, "222 0 "+protected, "keep original")
+	post(owner, ownerRead, wouldWrap, "Supersedes: "+protected+"\r\n", strings.Repeat("x", 1000), 441)
+	checkBrowseLines(t, owner, ownerRead, "BODY "+protected, "222 0 "+protected, "keep original")
+	browseResponse(t, owner, ownerRead, "STAT "+wouldWrap, "430")
+
 }
 
 func checkSiteCancelKey(t *testing.T, key, lock string) {
