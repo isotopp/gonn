@@ -30,9 +30,7 @@ func ValidLocks(values []string) []string {
 	for _, value := range values {
 		for _, element := range elements(value) {
 			scheme, digest, found := strings.Cut(element, ":")
-			if !found || scheme == "" || strings.IndexFunc(scheme, func(c rune) bool {
-				return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '/')
-			}) >= 0 {
+			if !found || !validScheme(scheme) {
 				continue
 			}
 			decoded, err := base64.StdEncoding.Strict().DecodeString(digest)
@@ -53,4 +51,29 @@ func ValidLocks(values []string) []string {
 		}
 	}
 	return valid
+}
+
+// EncodeKey formats a site's private withdrawal key for a Cancel-Key field.
+func EncodeKey(key [32]byte) string {
+	return "sha256:" + base64.StdEncoding.EncodeToString(key[:])
+}
+
+// ValidKeys extracts key values, including the legacy key syntax accepted by RFC 8315.
+func ValidKeys(values []string) []string {
+	var valid []string
+	for _, value := range values {
+		for _, element := range elements(value) {
+			scheme, text, found := strings.Cut(element, ":")
+			if found && validScheme(scheme) && validKeyText(text) {
+				valid = append(valid, element)
+			}
+		}
+	}
+	return valid
+}
+
+func validScheme(scheme string) bool {
+	return scheme != "" && strings.IndexFunc(scheme, func(c rune) bool {
+		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '/')
+	}) < 0
 }

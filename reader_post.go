@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"strings"
@@ -12,6 +13,16 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 )
+
+var (
+	errReaderWithdrawalNotOwned = errors.New("target has no active ownership for this account")
+	errReaderWithdrawalLookup   = errors.New("look up reader withdrawal key")
+)
+
+type readerWithdrawal struct {
+	target string
+	key    [32]byte
+}
 
 func (s *nntpSession) readerPost(args string) error {
 	if strings.Trim(args, " \t") != "" {
@@ -89,7 +100,22 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 		return admittedArticle{}, reject, errors.New("reader credentials are no longer valid")
 	}
 	arrived := a.now()
-	post, err := article.InjectPost(raw, pathIdentity, arrived, trace, identity.accountID)
+	var request *readerWithdrawal
+	authorizeCancel := func(target string) ([32]byte, error) {
+		key, owned, err := a.history.OwnedPostKey(ctx, target, identity.accountID, arrived)
+		if err != nil {
+			return [32]byte{}, fmt.Errorf("%w: %w", errReaderWithdrawalLookup, err)
+		}
+		if !owned {
+			return [32]byte{}, errReaderWithdrawalNotOwned
+		}
+		request = &readerWithdrawal{target: target, key: key}
+		return key, nil
+	}
+	post, err := article.InjectPost(raw, pathIdentity, arrived, trace, identity.accountID, authorizeCancel)
+	if errors.Is(err, errReaderWithdrawalLookup) {
+		return admittedArticle{}, deferPost, err
+	}
 	if err != nil {
 		return admittedArticle{}, reject, err
 	}
@@ -123,6 +149,7 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 	defer release()
 	incoming := admittedArticle{
 		parsed: parsed, raw: post.Raw, arrived: arrived, filed: parsed.Newsgroups, destination: destination,
+		withdrawal: request,
 		ownership: &metadata.PostOwnership{
 			AccountID: identity.accountID, Key: post.Key,
 			ExpiresAt: arrived.Add(active.settings.OwnerWithdrawalWindow),

@@ -19,9 +19,7 @@ func Matches(keys, locks string) bool {
 	}
 	for _, key := range elements(keys) {
 		scheme, text, found := strings.Cut(key, ":")
-		if !found || text == "" || strings.IndexFunc(text, func(c rune) bool {
-			return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '+' || c == '/' || c == '=')
-		}) >= 0 {
+		if !found || !validKeyText(text) {
 			continue
 		}
 
@@ -43,6 +41,21 @@ func Matches(keys, locks string) bool {
 		}
 	}
 	return false
+}
+
+func validKeyText(text string) bool {
+	return text != "" && strings.IndexFunc(text, func(c rune) bool {
+		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '+' || c == '/' || c == '=')
+	}) < 0
+}
+
+// CancelTarget extracts the Message-ID argument of a cancel control command.
+func CancelTarget(control string) string {
+	fields := strings.Fields(control)
+	if len(fields) == 2 && strings.EqualFold(fields[0], "cancel") {
+		return fields[1]
+	}
+	return ""
 }
 
 // CFWS can contain nested comments and backslash-escaped comment characters.

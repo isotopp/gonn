@@ -178,7 +178,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		{"local.one,local.unknown", ""},
 		{"local.one,local.moderated", "Approved: forged@example.net\r\n"},
 		{"local.one,local.two,local.three", ""},
-		{"local.one,local.two", "Control: CaNcEl " + a.id + "\r\nCancel-Key: sha256:dummy\r\n"},
+		{"local.one,local.two", "Control: newgroup local.new\r\n"},
 		{"local.one,local.two", "Supersedes: " + a.id + "\r\nCancel-Key: sha256:dummy\r\n"},
 		{"local.one", "Xref: other.example local.one:1\r\n"},
 		{"local.one", "Injection-Info: other.example\r\n"},

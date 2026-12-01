@@ -15,11 +15,7 @@ func withdrawalTarget(incoming article.Parsed) string {
 	if len(incoming.Headers.Values("Supersedes")) != 0 {
 		return strings.TrimSpace(incoming.Headers.Get("Supersedes"))
 	}
-	control := strings.Fields(incoming.Headers.Get("Control"))
-	if len(control) == 2 && strings.EqualFold(control[0], "cancel") {
-		return control[1]
-	}
-	return ""
+	return withdrawal.CancelTarget(incoming.Headers.Get("Control"))
 }
 
 // applyWithdrawal evaluates local withdrawal within the incoming article's

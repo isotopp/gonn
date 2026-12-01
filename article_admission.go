@@ -154,6 +154,7 @@ type admittedArticle struct {
 	filed       []string
 	destination string
 	ownership   *metadata.PostOwnership
+	withdrawal  *readerWithdrawal
 }
 
 type articleCommit struct {
@@ -197,6 +198,17 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 	}
 
 	result, err := filingResult(a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
+		if request := incoming.withdrawal; request != nil {
+			// A target ID can be reused once its ownership expires. Recheck
+			// the key under the write lock before publishing the cancel.
+			key, owned, err := filing.OwnedPostKey(request.target, incoming.ownership.AccountID, a.now())
+			if err != nil {
+				return err
+			}
+			if !owned || key != request.key {
+				return errReaderWithdrawalNotOwned
+			}
+		}
 		if incoming.ownership != nil {
 			if err := filing.RecordOwner(entry.History, *incoming.ownership); err != nil {
 				return err
@@ -221,7 +233,7 @@ func (a *articleAdmission) finishArticle(ctx context.Context, incoming admittedA
 }
 
 func filingResult(err error) (transferDisposition, error) {
-	if errors.Is(err, metadata.ErrKnown) {
+	if errors.Is(err, metadata.ErrKnown) || errors.Is(err, errReaderWithdrawalNotOwned) {
 		return transferRejected, err
 	}
 	if err != nil {

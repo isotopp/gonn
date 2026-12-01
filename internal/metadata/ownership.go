@@ -68,8 +68,17 @@ SELECT EXISTS(SELECT 1 FROM history WHERE message_id = ?)
 // OwnedPostKey looks up a private key only for the matching account during the
 // ownership window. An absent, expired, or differently owned post has no key.
 func (s *Store) OwnedPostKey(ctx context.Context, id, accountID string, now time.Time) ([32]byte, bool, error) {
+	return ownedPostKey(ctx, s.db, id, accountID, now)
+}
+
+// OwnedPostKey rechecks the owner and key inside an article filing transaction.
+func (f *Filing) OwnedPostKey(id, accountID string, now time.Time) ([32]byte, bool, error) {
+	return ownedPostKey(f.ctx, f.tx, id, accountID, now)
+}
+
+func ownedPostKey(ctx context.Context, db rowQueryer, id, accountID string, now time.Time) ([32]byte, bool, error) {
 	var key []byte
-	err := s.db.QueryRowContext(ctx, "SELECT key FROM owned_posts WHERE "+livePostOwnership+" AND account_id = ?",
+	err := db.QueryRowContext(ctx, "SELECT key FROM owned_posts WHERE "+livePostOwnership+" AND account_id = ?",
 		id, now.Unix(), now.Nanosecond(), accountID).Scan(&key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return [32]byte{}, false, nil
