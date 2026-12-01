@@ -1,8 +1,10 @@
 """Run the ordinary posting release gate with tin and stock INN."""
+import base64
 import contextlib
 import email.policy
 import errno
 import fcntl
+import hashlib
 import mailbox
 import os
 import pty
@@ -15,7 +17,7 @@ import time
 from email import message_from_bytes
 
 from run import (
-    GONN_TLS_PORT, INN_PORT, ROOT, SITE, NNTP, article, gonn, news,
+    GONN_TLS_PORT, INN_PORT, ROOT, SITE, NNTP, article, gonn, inn_retains, news,
     retained_ids, run, wait_for, waiting,
 )
 
@@ -179,19 +181,15 @@ def verify_negative_posts(downstream, reader):
         ("denied", f"{ONE},local.blocked", (), "prohibited"),
         ("too-many", f"{ONE},{TWO},local.three,local.four,local.five,local.six", (), "crosspost limit"),
         ("moderated", f"{ONE},local.moderated", ("Approved: forged@checkpoint.example.test",), "prohibited"),
-        ("control", ONE, ("Control: cancel " + CROSS,), "ordinary articles"),
-        ("supersedes", ONE, ("Supersedes: " + CROSS,), "ordinary articles"),
+        ("control", ONE, ("Control: newgroup local.rejected",), "expected a cancel"),
+        ("unowned-cancel", ONE, ("Control: cancel " + UPSTREAM,), "no active ownership"),
+        ("unowned-supersedes", ONE, ("Supersedes: " + UPSTREAM,), "no active ownership"),
     )
     with NNTP(GONN_TLS_PORT, cert=CERT) as upstream:
         upstream.auth("fixture-injector", "fixture-inject-gonn")
         for name, groups, extra, error in cases:
             identifier = f"<post-{name}@checkpoint.example.test>"
-            raw = draft(identifier, groups, "Rejected " + name, extra).replace("\n", "\r\n").encode()
-            assert reader.command("POST", 340).startswith("340 ")
-            stuffed = b"".join(b"." + line if line.startswith(b".") else line
-                               for line in raw.splitlines(keepends=True))
-            reader.conn.sendall(stuffed + b".\r\n")
-            reply = reader.expect((441,))
+            reply = submit(reader, identifier, groups, "Rejected " + name, extra, 441)
             assert error in reply, reply
             assert reader.command("ARTICLE " + identifier, 430).startswith("430 ")
             assert upstream.command("CHECK " + identifier, 238).startswith("238 " + identifier)
@@ -205,6 +203,63 @@ def verify_negative_posts(downstream, reader):
     assert reader.command("STAT 4", 223).startswith("223 4 " + CROSS)
     assert reader.command("GROUP " + TWO, 211) == f"211 1 1 1 {TWO}"
     assert reader.command("STAT 1", 223).startswith("223 1 " + CROSS)
+
+
+def submit(reader, identifier, groups, subject, extra=(), code=240):
+    raw = draft(identifier, groups, subject, extra).replace("\n", "\r\n").encode()
+    reader.command("POST", 340)
+    stuffed = b"".join(b"." + line if line.startswith(b".") else line
+                       for line in raw.splitlines(keepends=True))
+    reader.conn.sendall(stuffed + b".\r\n")
+    return reader.expect((code,))
+
+
+def verify_owned_withdrawal(downstream, reader):
+    identity = "posting.checkpoint.example.test"
+    complaints = "abuse@checkpoint.example.test"
+    submitted = "<owned-fixture@127.0.0.1>"
+    original = f"<owned-fixture@{identity}>"
+    replacement = f"<owned-replacement@{identity}>"
+    cancellation = f"<owned-cancel@{identity}>"
+    client_lock = "sha256:s/pmK/3grrz++29ce2/mQydzJuc7iqHn1nqcJiQTPMc="
+    gonn("operator", "config", "set", "path-identity", identity)
+    gonn("operator", "config", "set", "mail-complaints-to", complaints)
+
+    reply = submit(reader, submitted, ONE, "Owned post with loopback Message-ID",
+                   (f"Cancel-Lock: {client_lock}",))
+    assert reply == f"240 Article received {original}", reply
+    print(f"Authenticated wire submission {submitted} -> {reply}")
+    wait_stock(downstream, original)
+    _, raw = block(reader, "HEAD " + original, 221)
+    stored = message_from_bytes(raw, policy=email.policy.default)
+    forwarded = message_from_bytes(downstream.received(original), policy=email.policy.default)
+    for name in ("Message-ID", "Path", "Injection-Info", "Cancel-Lock"):
+        assert str(stored[name]) == str(forwarded[name]), (name, stored[name], forwarded[name])
+        print(f"Stored and forwarded {name}: {stored[name]}")
+    assert str(stored["Message-ID"]) == original
+    assert str(stored["Path"]).startswith(f"{identity}!.POSTED.")
+    assert f'mail-complaints-to="{complaints}"' in str(stored["Injection-Info"])
+    assert 'posting-host="' in str(stored["Injection-Info"])
+    original_locks = str(stored["Cancel-Lock"]).split()
+    assert len(original_locks) == 2 and original_locks[0] == client_lock
+
+    def withdraw(identifier, target, header, target_lock):
+        reply = submit(reader, identifier, ONE, "Owner withdrawal", (f"{header} {target}",))
+        assert reply == f"240 Article received {identifier}", reply
+        wait_stock(downstream, identifier)
+        forwarded = message_from_bytes(downstream.received(identifier), policy=email.policy.default)
+        scheme, key = str(forwarded["Cancel-Key"]).split(":", 1)
+        assert scheme == "sha256" and len(base64.b64decode(key, validate=True)) == 32
+        digest = base64.b64encode(hashlib.sha256(key.encode("ascii")).digest()).decode("ascii")
+        assert f"sha256:{digest}" == target_lock
+        rejected = reader.command("STAT " + target, 430)
+        wait_for(f"stock INN withdraws {target}", lambda: not inn_retains(target))
+        print(f"{header} -> {reply}, {rejected}, stock INN removed target, verified site key")
+        return str(forwarded["Cancel-Lock"])
+
+    new_lock = withdraw(replacement, original, "Supersedes:", original_locks[1])
+    assert new_lock != original_locks[1] and inn_retains(replacement)
+    withdraw(cancellation, replacement, "Control: cancel", new_lock)
 
 
 def checkpoint_posting(downstream, reverse):
@@ -248,3 +303,6 @@ def checkpoint_posting(downstream, reverse):
     downstream.assert_login("gonn")
     reverse.assert_login("inn-fixture")
     print("Each tin post was delivered once. The crosspost's shared body and group numbers survived all rejected posts.")
+    with NNTP(READER_PORT, cert=CERT) as reader:
+        reader.auth(POSTER, PASSWORD)
+        verify_owned_withdrawal(downstream, reader)

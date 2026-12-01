@@ -51,6 +51,8 @@ Approved story set `ebf771243219ae461d6dfbc30801f862aa01d7e0`. Integration branc
 
 ## T-05 · Accept an owner's supersede through reader POST
 
+**Status.** Integrated as `d650de7`. The authenticated NNTP tests verified ownership and destination checks, local and downstream replacement, independent replacement locks, and behavior after body or ownership expiry. The full Go suite passed on the integration branch.
+
 **Stories** US-03, US-04. **Prerequisites** T-04.
 
 **Acceptance criteria.** Reuse owner authorization and key issuance for a reader-submitted `Supersedes`. Validate the replacement against the existing posting destination rules, assign its own published ID, owner record, and site lock, and apply existing local `auth` withdrawal during filing. An eligible replacement can be filed after the target body expires while ownership metadata remains. A refused or failed replacement leaves the target available if it was available before submission.
@@ -59,11 +61,27 @@ Approved story set `ebf771243219ae461d6dfbc30801f862aa01d7e0`. Integration branc
 
 ## T-06 · Verify the integrated posting release
 
+**Status.** The Go suite and stock INN `posting` and `relay` fixtures passed against the integrated implementation at `d650de7`. The live Clean Express 1.0.6 (133) check remains pending because the desktop was locked. The merge to `main` remains gated on that check.
+
 **Stories** US-01–US-04. **Prerequisites** T-02, T-05.
 
 **Acceptance criteria.** Verify the integrated gonn release against a real Clean Express submission, authenticated NNTP retrieval, and delivery to an INN downstream. Record the observed `POST` result and the stored and forwarded headers for the rewritten Message-ID. Preserve the existing reader and transit behavior covered by the original posting and withdrawal release fixtures.
 
 **Verification.** Set a qualified site identity and post a message from Clean Express with its normal loopback or private IPv4 suffix. Verify successful posting and consistent rewritten ID, trace, complaints address, and site lock through retrieval and INN delivery. Use authenticated wire sessions for owner cancel and supersede, and check independently emitted site keys and both local and downstream withdrawal. Run the existing posting and withdrawal interoperability fixtures and `go test ./...` on the integrated branch. Record the client and server versions and results with the epic.
+
+**Recorded stock fixture evidence.** The Linux arm64 binary ran against Debian INN `2.7.3-1` and stunnel `3:5.74-2`. The posting fixture used tin `1:2.6.5~20250409-1` for the ordinary MIME post and crosspost. A separate authenticated NNTP wire session submitted `<owned-fixture@127.0.0.1>` and received `240 Article received <owned-fixture@posting.checkpoint.example.test>`. Gonn `HEAD` and the INN feed capture agreed on these headers.
+
+```text
+Message-ID: <owned-fixture@posting.checkpoint.example.test>
+Path: posting.checkpoint.example.test!.POSTED.localhost.localdomain!not-for-mail
+Injection-Info: posting.checkpoint.example.test;
+ posting-host="localhost.localdomain:127.0.0.1";
+ mail-complaints-to="abuse@checkpoint.example.test"
+Cancel-Lock: sha256:s/pmK/3grrz++29ce2/mQydzJuc7iqHn1nqcJiQTPMc=
+ sha256:CZowr77RASGu71T8QS93PviWDDOeaE7dAnVYQvvIc3g=
+```
+
+The same account superseded that article and then canceled the replacement. Both requests returned `240`, each corresponding target returned `430` locally, and INN removed both targets. The fixture independently hashed each forwarded site key and compared the result with its target lock. The relay run also passed the T-21B parity cases for both withdrawal forms.
 
 ## Shared code
 
