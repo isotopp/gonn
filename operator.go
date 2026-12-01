@@ -140,6 +140,12 @@ func applyArticleSetting(cfg *articleSettings, name, value string) error {
 			return fmt.Errorf("articles.history-window requires a duration: %w", err)
 		}
 		cfg.HistoryWindow = parsed
+	case "owner-withdrawal-window":
+		parsed, err := time.ParseDuration(value)
+		if err != nil {
+			return fmt.Errorf("articles.owner-withdrawal-window requires a duration: %w", err)
+		}
+		cfg.OwnerWithdrawalWindow = parsed
 	case "expire-at":
 		cfg.ExpireAt = value
 	default:

@@ -71,7 +71,7 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 			a.mu.Unlock()
 		}
 	}
-	known, err := a.history.Known(ctx, id)
+	known, err := a.history.KnownForOffer(ctx, id, a.now())
 	if err != nil || known {
 		if release != nil {
 			release()
@@ -153,6 +153,7 @@ type admittedArticle struct {
 	arrived     time.Time
 	filed       []string
 	destination string
+	ownership   *metadata.PostOwnership
 }
 
 type articleCommit struct {
@@ -196,6 +197,11 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 	}
 
 	result, err := filingResult(a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
+		if incoming.ownership != nil {
+			if err := filing.RecordOwner(entry.History, *incoming.ownership); err != nil {
+				return err
+			}
+		}
 		return applyWithdrawal(filing, active.storage, parsed)
 	}))
 	return articleCommit{result: result, retained: entry.Body != nil}, err

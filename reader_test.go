@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"gonn/internal/metadata"
 )
 
 func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
@@ -54,6 +56,26 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	defer readerConn.Close()
 	sendNNTPCommand(t, readerConn, reader, "GROUP local.carried", 480)
 	readerFixtureAuth(t, readerConn, reader, "reader-fixture", "fixture-reader", 281)
+	originalAccounts, err := readReaderAccounts(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountID := originalAccounts["reader-fixture"].AccountID
+	if accountID == "" {
+		t.Fatal("reader has no persisted account ID")
+	}
+	originalConfig, err := readSite(site)
+	if err != nil || originalConfig.Articles.OwnerWithdrawalWindow != 30*24*time.Hour {
+		t.Fatalf("unexpected default ownership window: %v, %v", originalConfig.Articles.OwnerWithdrawalWindow, err)
+	}
+	set("articles.owner-withdrawal-window", "2h")
+	controlTestCommand(t, binary, site, false, "operator", "config", "set", "articles.owner-withdrawal-window", "0s")
+	const owned = "<original-reader-ownership@example.net>"
+	sendNNTPCommand(t, readerConn, reader, "POST", 340)
+	sendIHAVEBody(t, readerConn, reader, "Message-ID: "+owned+"\r\nFrom: Reader <reader@example.net>\r\n"+
+		"Newsgroups: local.carried\r\nSubject: Ownership lifecycle\r\n\r\npost before password rotation\r\n", 240)
+	set("articles.owner-withdrawal-window", "1h")
+
 	sendNNTPCommand(t, readerConn, reader, "IHAVE <reader-not-feed@example.net>", 500)
 	if caps := getTransitCapabilities(t, readerConn, reader); strings.Contains(caps, "IHAVE") || strings.Contains(caps, "STREAMING") {
 		t.Fatalf("reader advertised transit access: %q", caps)
@@ -116,6 +138,25 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if accounts["reader-fixture"].AccountID != accountID {
+		t.Fatal("password rotation or restart changed persisted account identity")
+	}
+	ownership, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadataFilename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ownership.Close()
+	entry, err := ownership.Lookup(t.Context(), owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := entry.ArrivedAt.Add(2 * time.Hour)
+	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, accountID, deadline.Add(-time.Nanosecond)); err != nil || !found {
+		t.Fatalf("ownership lost after rotation and restart or changed retention: %v, %v", found, err)
+	}
+	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, accountID, deadline); err != nil || found {
+		t.Fatalf("ownership remained available at deadline: %v, %v", found, err)
+	}
 	policy := accounts["reader-fixture"].policy
 	if !policy.Match("comp.misc") || policy.Match("comp.test") || policy.Match("local.carried") {
 		t.Fatal("saved reader group policy did not match allowed and excluded groups")
@@ -137,6 +178,53 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	}
 	controlTestCommand(t, binary, site, true, "user", "remove", "reader-fixture")
 	sendNNTPCommand(t, conn, buf, "GROUP comp.misc", 480)
+	controlTestCommand(t, binary, site, true, "user", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
+	recreated, err := readReaderAccounts(site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newID := recreated["reader-fixture"].AccountID
+	if newID == "" || newID == accountID {
+		t.Fatal("recreated login reused its old account identity")
+	}
+	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, newID, entry.ArrivedAt); err != nil || found {
+		t.Fatalf("recreated login inherited earlier post ownership: %v, %v", found, err)
+	}
+
+	var refs []metadata.BufferReference
+	if err := ownership.VisitBufferReferences(t.Context(), entry.Body.Token.BufferID, func(ref metadata.BufferReference) error {
+		if ref.MessageID == owned {
+			refs = append(refs, ref)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := ownership.ClearBodyReferences(t.Context(), refs); err != nil || count != 1 {
+		t.Fatalf("clear body while retaining ownership: %d, %v", count, err)
+	}
+	if _, err := ownership.PruneAbsentHistory(t.Context(), entry.ArrivedAt.Add(time.Nanosecond), 10); err != nil {
+		t.Fatal(err)
+	}
+	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
+		t.Fatalf("ordinary history remains before retry: %v, %v", known, err)
+	}
+
+	transitConn, transitReader := dialIHAVEPeer(t, binary, site)
+	defer transitConn.Close()
+	sendNNTPCommand(t, transitConn, transitReader, "CHECK "+owned, 438)
+	sendNNTPCommand(t, transitConn, transitReader, "IHAVE "+owned, 435)
+
+	replacementConn, replacementReader := connectReaderFixture(t, site, transitTestAddress(t, restarted, "reader implicit TLS"), false)
+	defer replacementConn.Close()
+	readerFixtureAuth(t, replacementConn, replacementReader, "reader-fixture", "fixture-rotated", 281)
+	browseResponse(t, replacementConn, replacementReader, "POST", "340")
+	sendIHAVEBody(t, replacementConn, replacementReader, "Message-ID: "+owned+"\r\nFrom: Reader <reader@example.net>\r\n"+
+		"Newsgroups: local.carried\r\nSubject: Reused Message-ID\r\n\r\nno new publication\r\n", 441)
+	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
+		t.Fatalf("a reused ID was published while ownership remained: %v, %v", known, err)
+	}
+
 }
 
 func connectReaderFixture(t *testing.T, site, address string, upgrade bool) (net.Conn, *bufio.Reader) {

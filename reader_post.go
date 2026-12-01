@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/groups"
+	"gonn/internal/metadata"
 )
 
 func (s *nntpSession) readerPost(args string) error {
@@ -88,11 +89,12 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 		return admittedArticle{}, reject, errors.New("reader credentials are no longer valid")
 	}
 	arrived := a.now()
-	raw, parsed, err := article.InjectPost(raw, pathIdentity, arrived, trace)
+	post, err := article.InjectPost(raw, pathIdentity, arrived, trace, identity.accountID)
 	if err != nil {
 		return admittedArticle{}, reject, err
 	}
-	if err := active.settings.validateArticle(len(raw), parsed.PostedAt, arrived); err != nil {
+	parsed := post.Parsed
+	if err := active.settings.validateArticle(len(post.Raw), parsed.PostedAt, arrived); err != nil {
 		return admittedArticle{}, reject, err
 	}
 	if len(parsed.Newsgroups) > active.settings.CrosspostLimit {
@@ -119,7 +121,13 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 		return admittedArticle{}, deferPost, errors.New("Message-ID cannot currently be reserved")
 	}
 	defer release()
-	incoming := admittedArticle{parsed: parsed, raw: raw, arrived: arrived, filed: parsed.Newsgroups, destination: destination}
+	incoming := admittedArticle{
+		parsed: parsed, raw: post.Raw, arrived: arrived, filed: parsed.Newsgroups, destination: destination,
+		ownership: &metadata.PostOwnership{
+			AccountID: identity.accountID, Key: post.Key,
+			ExpiresAt: arrived.Add(active.settings.OwnerWithdrawalWindow),
+		},
+	}
 	committed, err := a.commitArticle(ctx, active, incoming)
 	return incoming, committed, err
 }

@@ -11,7 +11,7 @@ import (
 	"gonn/internal/spool"
 )
 
-// ErrKnown means an article with the same exact Message-ID is already in history.
+// ErrKnown means an article with the exact Message-ID already has history or live post ownership.
 var ErrKnown = errors.New("message ID already in history")
 
 // ErrUnknown means the requested Message-ID is absent from history.
@@ -82,8 +82,7 @@ func insertHistory(ctx context.Context, writer rowQueryer, entry History) (int64
 
 // Remember adds a history entry without a body or filed group memberships.
 func (s *Store) Remember(ctx context.Context, entry History) error {
-	_, err := insertHistory(ctx, s.db, entry)
-	return err
+	return s.Record(ctx, Article{History: entry}, "", nil)
 }
 
 // File records history, the body locator, cached headers, and numbered group
@@ -108,6 +107,16 @@ func (s *Store) Record(ctx context.Context, article Article, expiresHeader strin
 	id, err := insertHistory(ctx, tx, article.History)
 	if err != nil {
 		return err
+	}
+	// The history insert has obtained the write lock. Validate the
+	// independent ownership window before filing a new instance of this ID.
+	var stillOwned bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM owned_posts WHERE "+livePostOwnership+")",
+		article.MessageID, article.ArrivedAt.Unix(), article.ArrivedAt.Nanosecond()).Scan(&stillOwned); err != nil {
+		return err
+	}
+	if stillOwned {
+		return ErrKnown
 	}
 	if article.Body != nil {
 		if err := writeArticleBody(ctx, tx, id, article.Body, expiresHeader); err != nil {

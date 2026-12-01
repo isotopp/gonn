@@ -12,7 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 7
+const schemaVersion = 8
 
 const initialSchema = `
 CREATE TABLE IF NOT EXISTS history (
@@ -142,6 +142,11 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 			if _, err := tx.ExecContext(ctx, removeDeferredWithdrawalMigration); err != nil {
 				return err
 			}
+		}
+		fallthrough
+	case 7:
+		if _, err := tx.ExecContext(ctx, ownershipMigration); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 			return err

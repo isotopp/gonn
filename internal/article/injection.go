@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"gonn/internal/withdrawal"
 )
 
 // PostingTrace carries information observed by the reader service at injection.
@@ -39,31 +41,39 @@ func (trace PostingTrace) headers(identity string) (diagnostic, injectionInfo st
 	return diagnostic, injectionInfo
 }
 
+// InjectedPost carries the outgoing article and the private key for its owner
+// record. Only Raw and Parsed describe the article sent to clients and peers.
+type InjectedPost struct {
+	Raw    []byte
+	Parsed Parsed
+	Key    [32]byte
+}
+
 // InjectPost completes an ordinary reader proto-article. It replaces private
 // and loopback IPv4 Message-ID suffixes with the site identity.
-func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace) ([]byte, Parsed, error) {
+func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, accountID string) (InjectedPost, error) {
 	headers, end, err := readHeaders(raw)
 	if err != nil {
-		return nil, Parsed{}, err
+		return InjectedPost{}, err
 	}
 	for name := range headers {
 		if strings.ContainsAny(name, " \t") {
-			return nil, Parsed{}, errors.New("malformed article header name")
+			return InjectedPost{}, errors.New("malformed article header name")
 		}
 	}
 	for _, name := range []string{"Control", "Also-Control", "Supersedes"} {
 		if len(headers.Values(name)) != 0 {
-			return nil, Parsed{}, errors.New("reader posts must be ordinary articles")
+			return InjectedPost{}, errors.New("reader posts must be ordinary articles")
 		}
 	}
 	if len(headers.Values("Injection-Info")) != 0 || len(headers.Values("Xref")) != 0 {
-		return nil, Parsed{}, errors.New("post contains an existing injection trace")
+		return InjectedPost{}, errors.New("post contains an existing injection trace")
 	}
 
 	diagnostic, injectionInfo := trace.headers(identity)
 	path, err := injectionPath(headers.Values("Path"), identity+"!"+diagnostic+"!")
 	if err != nil {
-		return nil, Parsed{}, err
+		return InjectedPost{}, err
 	}
 	headers.Set("Path", path)
 	headers.Set("Injection-Info", injectionInfo)
@@ -72,7 +82,7 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace) 
 	hasID, hasDate := len(headers.Values("Message-ID")) != 0, len(headers.Values("Date")) != 0
 	id, err := siteMessageID(headers.Values("Message-ID"), identity)
 	if err != nil {
-		return nil, Parsed{}, err
+		return InjectedPost{}, err
 	}
 	if id != "" {
 		headers.Set("Message-ID", id)
@@ -92,20 +102,25 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace) 
 
 	parsed, err := parseHeaders(headers)
 	if err != nil {
-		return nil, Parsed{}, err
+		return InjectedPost{}, err
 	}
 	composed, _ := mail.ParseDate(headers.Get("Date")) // parseHeaders has validated Date.
 	latest := now.Add(24 * time.Hour)
 	if parsed.PostedAt.After(latest) || composed.After(latest) {
-		return nil, Parsed{}, errors.New("post date is too far in the future")
+		return InjectedPost{}, errors.New("post date is too far in the future")
 	}
+
+	siteLock, privateKey := withdrawal.NewPostLock(accountID, parsed.MessageID)
+	locks := append(withdrawal.ValidLocks(headers.Values("Cancel-Lock")), siteLock)
+	headers.Set("Cancel-Lock", strings.Join(locks, " "))
+	added = append(added, [2]string{"Cancel-Lock", strings.Join(locks, "\r\n ")})
 
 	output := make([]byte, 0, len(raw)+256)
 	skip := false
 	for line := range bytes.SplitSeq(raw[:end], []byte("\r\n")) {
 		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' {
 			name, _, _ := bytes.Cut(line, []byte(":"))
-			skip = bytes.EqualFold(name, []byte("Path")) ||
+			skip = bytes.EqualFold(name, []byte("Path")) || bytes.EqualFold(name, []byte("Cancel-Lock")) ||
 				id != "" && bytes.EqualFold(name, []byte("Message-ID"))
 		}
 		if !skip {
@@ -119,7 +134,7 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace) 
 		output = append(output, field[1]...)
 		output = append(output, "\r\n"...)
 	}
-	return append(output, raw[end+2:]...), parsed, nil
+	return InjectedPost{Raw: append(output, raw[end+2:]...), Parsed: parsed, Key: privateKey}, nil
 }
 
 // siteMessageID returns the header value to write, or an empty value when the
