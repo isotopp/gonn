@@ -31,6 +31,8 @@ Approved story set `ebf771243219ae461d6dfbc30801f862aa01d7e0`. Integration branc
 
 ## T-03 · Record ownership and generate site locks
 
+**Status.** Integrated as `dc0c80d`. The integrated suite verified the published Message-ID and merged lock values through authenticated POST, HEAD, and forwarding. It also verified account identity across rotation and restart, transactional rollback, and ownership expiry independent of the body and ordinary history.
+
 **Stories** US-03. **Prerequisites** T-01.
 
 **Acceptance criteria.** Generate an RFC 8315 SHA-256 lock for each locally injected reader article using its published Message-ID. Preserve valid client lock values in the same header field. Commit the ownership record and the information needed to issue the matching key as part of successful filing. Tie ownership to the authenticated account across credential rotation and daemon restart. A deleted account's replacement with the same login name must have a distinct ownership identity. Add the configurable ownership retention window, defaulting to 30 days from injection. Keep the window independent of body and history expiry, enforce the deadline during lookup, and expire old records. Upgrade existing site data without assigning ownership to earlier posts. Document the retention setting.
