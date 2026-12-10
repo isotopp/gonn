@@ -333,7 +333,7 @@ Order follows what a new operator needs first, then what a running site needs.
 | 3 | `05-configuration.md`, `reference/site-yaml.md`, `reference/environment.md` | 2 | written |
 | 4 | `06-storage.md`, `reference/storage-yaml.md` | 3 | written |
 | 5 | `07-groups.md` | 3 | written |
-| 6 | `08-peers.md`, `handouts/peers/peering-request.md`, `depeering.md` | 4, 5 | planned |
+| 6 | `08-peers.md`, `handouts/peers/peering-request.md`, `depeering.md` | 4, 5 | written |
 | 7 | `09-subscriptions.md`, `handouts/peers/feed-subscription.md`, `reference/management-api.md` | 6 | planned |
 | 8 | `10-readers.md`, `handouts/readers/*` | 5 | planned |
 | 9 | `11-monitoring.md`, `reference/metrics.md`, `examples/prometheus/` | 3 | planned |
@@ -358,5 +358,7 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No operator command to cancel a reader's post.
 - No built-in backup of the metadata database and configuration.
 - No log level or format setting.
+- No log line when an outbound connection or login fails, or when an inbound login is rejected. A stuck outbound feed shows only as a growing waiting count (chapter 8).
+- No single command to delete a peer; removing both directions leaves an `inactive` peer and its directory.
 - No Grafana dashboard or Prometheus alert rules.
 - No changelog or release notes.
