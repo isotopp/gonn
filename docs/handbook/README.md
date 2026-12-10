@@ -30,7 +30,7 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 14. [Performance tuning](14-performance.md): where time goes, measuring hardware, and the runtime settings.
 15. [Security](15-security.md): who can reach what, file permissions, network exposure, and credentials.
 16. [Upgrading](16-upgrading.md): replacing the binary, what changes on start, and going back.
-17. Troubleshooting *(not yet written)*
+17. [Troubleshooting](17-troubleshooting.md): symptoms, how to confirm the cause, and fixes.
 
 ## Other documentation
 

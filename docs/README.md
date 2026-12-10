@@ -342,7 +342,7 @@ Order follows what a new operator needs first, then what a running site needs.
 | 10 | `12-maintenance.md`, `examples/systemd/gonn-report.*` | 4, 9 | written |
 | 11 | `13-backup-and-recovery.md`, `16-upgrading.md` | 4 | written |
 | 12 | `02-planning.md`, `14-performance.md`, `15-security.md` | most of the above | written |
-| 13 | `17-troubleshooting.md` | all | planned, grows over time |
+| 13 | `17-troubleshooting.md` | all | written, grows over time |
 | 14 | `reference/cli.md` (generated), `reference/site-directory.md`, `reference/peer-files.md`, `reference/nntp-responses.md` | — | planned |
 | 15 | Slim the top-level `README.md` to a quick start with links into `docs/` | 1–9 | planned |
 
