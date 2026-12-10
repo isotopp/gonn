@@ -151,17 +151,28 @@ func InTransaction(db *sql.DB, count int, each func(ctx context.Context, tx *sql
 		return fail(err)
 	}
 	defer tx.Rollback()
+	// Prepare the savepoint commands once: the driver otherwise parses them
+	// again for every item.
+	var savepoint, rollback, release *sql.Stmt
+	for _, prepared := range []struct {
+		stmt  **sql.Stmt
+		query string
+	}{{&savepoint, "SAVEPOINT batch_item"}, {&rollback, "ROLLBACK TO batch_item"}, {&release, "RELEASE batch_item"}} {
+		if *prepared.stmt, err = tx.PrepareContext(ctx, prepared.query); err != nil {
+			return fail(err)
+		}
+	}
 	for i := range count {
-		if _, err := tx.ExecContext(ctx, "SAVEPOINT batch_item"); err != nil {
+		if _, err := savepoint.ExecContext(ctx); err != nil {
 			return fail(err)
 		}
 		errs[i] = each(ctx, tx, i)
 		if errs[i] != nil {
-			if _, err := tx.ExecContext(ctx, "ROLLBACK TO batch_item"); err != nil {
+			if _, err := rollback.ExecContext(ctx); err != nil {
 				return fail(fmt.Errorf("roll back failed batch item: %w", err))
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "RELEASE batch_item"); err != nil {
+		if _, err := release.ExecContext(ctx); err != nil {
 			return fail(err)
 		}
 	}

@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"database/sql"
 
 	"gonn/internal/spool"
 )
@@ -10,7 +9,7 @@ import (
 // Filing is the transaction for an article and its associated withdrawals.
 type Filing struct {
 	ctx context.Context
-	tx  *sql.Tx
+	tx  writeTx
 }
 
 // Token looks up an available body locator within the filing transaction.
