@@ -29,16 +29,18 @@ type managementEndpoint struct {
 	bind     string
 	listener net.Listener
 	server   *http.Server
+	plain    bool // Serve plain HTTP, for the metrics listener.
 }
 
+// managementChange replaces the endpoint in slot when committed.
 type managementChange struct {
-	site   *controlServer
+	slot   **managementEndpoint
 	next   *managementEndpoint
 	opened bool
 }
 
 func (s *controlServer) prepareManagement(cfg listener) (*managementChange, error) {
-	change := &managementChange{site: s}
+	change := &managementChange{slot: &s.management}
 	if !cfg.Enabled {
 		return change, nil
 	}
@@ -56,6 +58,7 @@ func (s *controlServer) prepareManagement(cfg listener) (*managementChange, erro
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(managementSubscriptionRoute, s.servePeerSubscription)
+	mux.HandleFunc("GET /metrics", s.serveAuthenticatedMetrics)
 	registerSubscriptionApp(mux)
 	change.next = &managementEndpoint{
 		bind:     cfg.Address,
@@ -84,17 +87,22 @@ func (c *managementChange) discard() {
 }
 
 func (c *managementChange) commit() {
-	previous := c.site.management
-	c.site.management = c.next
+	previous := *c.slot
+	*c.slot = c.next
 	if previous != c.next && previous != nil {
 		previous.close()
 	}
 	if c.opened {
 		next := c.next
 		go func() {
-			err := next.server.ServeTLS(next.listener, "", "")
+			var err error
+			if next.plain {
+				err = next.server.Serve(next.listener)
+			} else {
+				err = next.server.ServeTLS(next.listener, "", "")
+			}
 			if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
-				slog.Warn("HTTPS management listener stopped", "error", err)
+				slog.Warn("management listener stopped", "address", next.bind, "error", err)
 			}
 		}()
 		c.opened = false
@@ -132,6 +140,9 @@ func (s *controlServer) closeManagement() {
 	work.mu.Unlock()
 	if s.management != nil {
 		s.management.close()
+	}
+	if s.metricsListener != nil {
+		s.metricsListener.close()
 	}
 	work.active.Wait()
 }

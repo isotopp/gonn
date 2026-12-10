@@ -96,6 +96,15 @@ func applySiteSetting(cfg *siteConfig, name, value string) error {
 		case "address":
 			address = &cfg.Management.Address
 		}
+	case "metrics":
+		switch setting {
+		case "enabled":
+			enabled = &cfg.Metrics.Enabled
+		case "address":
+			address = &cfg.Metrics.Address
+		case "token-file":
+			address = &cfg.Metrics.TokenFile
+		}
 	case "tls":
 		switch setting {
 		case "certificate":
