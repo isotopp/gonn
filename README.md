@@ -27,6 +27,9 @@ Use the same site directory when administering the daemon from another terminal.
 - The filing writer's batches, the articles they held, and the time it spent running them. If that time grows almost as fast as the uptime, the writer is saturated.
 - Syncs of each cycbuff and the time they took.
 - For each outbound peer, its accepted, refused, and deferred replies, and the deliveries waiting in its queue.
+- For each cycbuff, lines that start with `storage <name>`: its state (`active` or `retired`), its capacity in bytes, its fill level, its article count, and the arrival and posting times of its oldest and newest article in RFC 3339 UTC, or `none` for an empty buffer.
+
+The storage figures are approximate. The article count is the number of article references to the buffer. It includes withdrawn articles until daily expiry and overwritten articles until the wrap sweep clears them. A background task recounts each buffer once a minute, and the count reads `pending` until the first count after start. The oldest article is the oldest reference whose record is still in the buffer, and the newest is the most recently filed reference. The fill level is the share of the buffer's data area that holds articles, and stays at 100% once the buffer has wrapped. After a restart it includes the positions the spool reserved before shutdown.
 
 Use operator commands for routine changes. To apply a manual edit to `site.yaml`, run `gonn reload --site ./news`. A failed reload preserves the running settings. Changes to paths under `paths` take effect after a restart.
 
@@ -92,6 +95,7 @@ Other environment variables set the daemon's concurrency:
 | `GONN_METADATA_READERS` | Metadata database connections for queries alongside the writer | `GONN_THREADS` |
 | `GONN_WRITE_BATCH` | Most concurrent article filings, or queue appends for one peer, that share a database transaction | `256` |
 | `GONN_OUTBOUND_WINDOW` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. | `256` |
+| `GONN_STORAGE_METRICS_INTERVAL` | How often the article count of each cycbuff in `gonn stats` is refreshed, as a Go duration | `1m` |
 
 Concurrent filings and queue appends commit together, so a busy feed needs far fewer database transactions. A single filing still commits at once. The daemon logs the effective settings when it starts, and refuses to start if a value is invalid.
 

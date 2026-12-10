@@ -68,6 +68,7 @@ type controlServer struct {
 	groupControls []groupControlMessage
 	expiryMu      sync.Mutex
 	expiryChanged chan struct{}
+	storageCounts storageReferenceCounts
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -84,7 +85,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
-		"spool-reserve", settings.Spool.Reserve)
+		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.storageMetricsInterval())
 	cfg, err := readSite(site)
 	if err != nil {
 		return err
@@ -181,6 +182,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	defer stopExpiry()
 	stopWrapSweep := server.watchWrappedBuffers(ctx)
 	defer stopWrapSweep()
+	stopStorageCounts := server.watchStorageReferences(ctx, settings.storageMetricsInterval())
+	defer stopStorageCounts()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
 }
@@ -308,7 +311,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
 			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress())
 		s.mu.Unlock()
-		return addresses + s.countersText(ctx), nil
+		return addresses + s.countersText(ctx) + s.storageText(ctx), nil
 	}
 	if req.Action == "operator.expire" {
 		if len(req.Args) != 0 {
