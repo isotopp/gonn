@@ -8,17 +8,17 @@ Derived from the approved [user stories](user-stories.md) and [ADR 0001](adr/000
 
 | Ticket | Branch | Status | Merge commit |
 |---|---|---|---|
-| T-01 | `metabuf/T-01` | in progress | |
-| T-02 | | blocked by T-01 | |
-| T-03 | | blocked by T-01 | |
+| T-01 | `metabuf/T-01` | merged, verified | `9fbe3e9` |
+| T-02 | `metabuf/T-02` | in progress | |
+| T-03 | `metabuf/T-03` | in progress | |
 | T-04 | | blocked by T-02, T-03 | |
 | T-05 | | blocked by T-03 | |
-| T-06 | `metabuf/T-06` | in progress | |
+| T-06 | `metabuf/T-06` | merged, verified | `cc8c57a` |
 | T-07 | | blocked by T-03 | |
 | T-08 | | blocked by T-05, T-07 | |
-| T-09 | | blocked by T-01 | |
-| T-10 | `metabuf/T-10` | in progress | |
-| T-11 | | blocked by T-03, T-07, T-09, T-10 | |
+| T-09 | | ready; waits for T-02 (shared storage files) | |
+| T-10 | `metabuf/T-10` | merged, verified | `5d36b13` |
+| T-11 | | blocked by T-03, T-07, T-09 | |
 
 ```mermaid
 flowchart TB
@@ -47,6 +47,8 @@ flowchart TB
   T09 --> T11
   T10 --> T11
 ```
+
+Verification of each merge: `go vet ./...`, `go test -count=1 ./...`, and `GONN_TEST_DAEMON_RACE=1 go test -count=1 -timeout 40m ./...` (the race-built `gonn` package takes about 14 minutes, beyond the default 10-minute limit).
 
 ## Shared definition of done
 
