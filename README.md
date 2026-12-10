@@ -36,7 +36,7 @@ Manage the carried-group catalogue through the running daemon.
 
 Group policies accept comma-separated exact names such as `comp.test`, hierarchy patterns such as `comp.*`, and an explicit catch-all `*`. A leading `!` excludes matching groups. An empty policy selects no groups. More specific matches take precedence and denying patterns win ties. Storage rules use the first matching rule in configuration order.
 
-Transit accepts authenticated `IHAVE` offers for articles with at least one carried newsgroup. The default article size limit is 131,072 bytes and the default posting-age window is 90 days. Set `articles.max-bytes` or `articles.history-window` with `gonn operator config set`. The history window uses Go duration strings such as `2160h`.
+Transit accepts authenticated `IHAVE` offers for articles with at least one carried newsgroup. Streaming peers (`CHECK` and `TAKETHIS`) are pipelined: gonn reads further articles while earlier ones are still being filed, and replies in command order. A `TAKETHIS` for an article that another feed is transferring at that moment is refused with `439`, and the session stays open. If that other transfer fails, its sender retries it. The default article size limit is 131,072 bytes and the default posting-age window is 90 days. Set `articles.max-bytes` or `articles.history-window` with `gonn operator config set`. The history window uses Go duration strings such as `2160h`.
 
 Stage buffers and storage rules through the running daemon. The first matching rule selects the destination for the whole crosspost, and the final rule must match all groups.
 
@@ -66,6 +66,7 @@ Other environment variables set the daemon's concurrency:
 | Variable | Meaning | Default |
 |---|---|---|
 | `GONN_THREADS` | OS threads running Go code (`GOMAXPROCS`) | CPU count, or the container's CPU limit |
+| `GONN_INGEST_WORKERS` | Articles being filed at once, across all transit sessions | 8 × `GONN_THREADS` |
 | `GONN_MAX_SESSIONS` | Concurrent NNTP sessions per service, transit and reader each | `128` |
 | `GONN_METADATA_READERS` | Metadata database connections for queries alongside the writer | `GONN_THREADS` |
 | `GONN_WRITE_BATCH` | Most concurrent article filings, or queue appends for one peer, that share a database transaction | `256` |
