@@ -70,7 +70,9 @@ The fsync only protects one invariant: an old token must never resolve to new by
 > - `internal/sqlbatch` collects concurrent writes and runs each in its own savepoint inside one shared transaction, so a failing filing rolls back only itself. `metadata.Store.Record` and `queue.Store.Enqueue` use it, and `enqueueRetained` hands an article to every peer's queue before waiting for any of them.
 > - `temp_store=MEMORY` keeps savepoint and statement journals out of a temporary file. Before, they cost one `pwrite` per changed page.
 >
-> Results with 144 concurrent writers on an Apple M-series machine: filing went from 112 to 56 µs per article, and queue appends from 50 to 8 µs. Serial filing is still about 110 µs, mostly SQLite writing WAL frames, since each article dirties pages in five indexes, one of them the random-order `message_id` index. Pipelined `TAKETHIS`, buffered replies and the redundant `Token` read are still to do.
+> Results with 144 concurrent writers on an Apple M-series machine: filing went from 112 to 56 µs per article, and queue appends from 50 to 8 µs. Serial filing is still about 110 µs, mostly SQLite writing WAL frames, since each article dirties pages in five indexes, one of them the random-order `message_id` index. The redundant `Token` read is still to do.
+>
+> **Status (2026-12-10): streaming sessions are pipelined.** In `nntp_pipeline.go`, a transit session reads up to 64 streaming commands ahead. It hands each `TAKETHIS` article to a shared pool of `GONN_INGEST_WORKERS` (default 8 × `GONN_THREADS`). One writer goroutine sends replies in command order through a buffered writer, flushing only when it has to wait. A repeated Message-ID within one session waits for the earlier transfer. Transit sessions read through a 64 KiB buffer. The loopback load test (`TestTransitLoad`, opt-in through `GONN_LOAD_ARTICLES`) with 2 KiB articles went from 6,967 to 12,053 articles/s on one connection, and from 11,103 to 13,115 on four. The remaining ceiling is the single SQLite writer.
 
 Even without the fsync, the architecture caps throughput:
 
@@ -92,7 +94,7 @@ Add a small `runtime_config.go` that reads, at startup, and logs the effective v
 | Variable | Meaning | Default |
 |---|---|---|
 | `GONN_THREADS` | Sets `runtime.GOMAXPROCS` and the default for the pools below (implemented) | Go's default |
-| `GONN_INGEST_WORKERS` | Article parse/validate/spool-write workers | `GONN_THREADS` |
+| `GONN_INGEST_WORKERS` | Concurrent article filings across transit sessions (implemented) | 8 × `GONN_THREADS` |
 | `GONN_WRITE_BATCH` | Max filings or queue appends per SQLite transaction (implemented) | 256 |
 | `GONN_METADATA_READERS` | SQLite read connections, besides the writer (implemented) | `GONN_THREADS` |
 | `GONN_OUTBOUND_CONNS` | Max concurrent connections per outbound peer | 2 |
@@ -119,6 +121,7 @@ Notes:
 
 ### P5. Behaviour under load
 
+- **(Partly done.)** A `TAKETHIS` for an article another feed is transferring now gets `439` and keeps the session. Before, it got `400` and was disconnected. A deferral caused by an error still closes the session, since RFC 4644 has no "retry later" reply for `TAKETHIS`.
 - **A deferral on `TAKETHIS` drops the connection.** Any `transferDeferred` path, including a transient `SQLITE_BUSY` or a pending duplicate, replies `400` and closes the session. Under contention that tears down a full feed. Use `431`, or `439` for a pending duplicate, where RFC 4644 allows it, and keep the connection.
 - **Dot-unstuffing grows `article` by `append`.** Pre-size it (for example 64 KiB from a `sync.Pool`) and return buffers to the pool after filing. The default `MaxBytes` is 128 KiB, so pooling slabs of that size is cheap and removes most garbage per article.
 - **The `bufio.Reader` is 4 KiB.** For transit sessions 64 KiB reads cut syscalls and TLS record handling a lot. Readers can keep 4 KiB.
@@ -129,7 +132,7 @@ Notes:
 ### P6. Engineering hygiene (lower priority)
 
 - **The SQLite driver is a pure-Go transpilation (`modernc.org/sqlite`).** It is convenient for `CGO_ENABLED=0` builds but roughly 1.5–3× slower than `mattn/go-sqlite3`. Batching (P2) matters far more. Revisit only if profiles still show SQLite on top.
-- **There is no load benchmark in CI.** `developer/2026-11-29-gonn/inn-relay/load.py` exists. Go benchmarks now exist for `spool.Store`, `metadata.Store.File` and `queue.Store.Enqueue`, serial and parallel. An end-to-end `TAKETHIS` loopback benchmark is still missing, and is needed so regressions in the hot path show up. Track articles/s and p99 reply latency.
+- **There is no load benchmark in CI.** `developer/2026-11-29-gonn/inn-relay/load.py` exists. Go benchmarks now exist for `spool.Store`, `metadata.Store.File` and `queue.Store.Enqueue`, serial and parallel. `TestTransitLoad` streams articles into a real daemon over TLS and reports articles/s. It runs only when `GONN_LOAD_ARTICLES` is set, and it isn't in CI yet. `GONN_TEST_DAEMON_RACE=1` builds the test daemons with the race detector. Several older tests time out with it, because their client deadlines are fixed at 5 s. Track articles/s and p99 reply latency.
 - **Observability**: export counters (accepted, refused, deferred, bytes, fsyncs, queue depth per peer, SQLite batch size and latency). Without them it is guesswork to tell whether the server is keeping up.
 
 ## Suggested order of work
