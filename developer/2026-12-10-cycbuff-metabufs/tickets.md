@@ -2,7 +2,23 @@
 
 Derived from the approved [user stories](user-stories.md) and [ADR 0001](adr/0001-sequential-metabufs.md).
 
-**Integration branch:** to be recorded when implementation starts, with its starting commit.
+**Integration branch:** `claude/cycbuff-metabuf-design-b4bba5`, starting at `0e3ceed` (the approved ticket plan).
+
+## Status
+
+| Ticket | Branch | Status | Merge commit |
+|---|---|---|---|
+| T-01 | `metabuf/T-01` | in progress | |
+| T-02 | | blocked by T-01 | |
+| T-03 | | blocked by T-01 | |
+| T-04 | | blocked by T-02, T-03 | |
+| T-05 | | blocked by T-03 | |
+| T-06 | `metabuf/T-06` | in progress | |
+| T-07 | | blocked by T-03 | |
+| T-08 | | blocked by T-05, T-07 | |
+| T-09 | | blocked by T-01 | |
+| T-10 | `metabuf/T-10` | in progress | |
+| T-11 | | blocked by T-03, T-07, T-09, T-10 | |
 
 ```mermaid
 flowchart TB
