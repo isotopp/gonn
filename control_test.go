@@ -26,7 +26,13 @@ func shortControlTestDir(t *testing.T) string {
 func buildControlTestBinary(t *testing.T) string {
 	t.Helper()
 	binary := filepath.Join(t.TempDir(), "gonn")
-	if output, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+	args := []string{"build", "-o", binary}
+	// Race-built daemons are too slow for the fixed client deadlines in
+	// several tests, so this is opt-in for checking the streaming paths.
+	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
+		args = append(args, "-race")
+	}
+	if output, err := exec.Command("go", append(args, ".")...).CombinedOutput(); err != nil {
 		t.Fatalf("build gonn: %v\n%s", err, output)
 	}
 	return binary
