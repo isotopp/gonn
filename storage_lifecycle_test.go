@@ -35,7 +35,7 @@ func TestRetireDrainAndRemoveCycbuffs(t *testing.T) {
 	sendStorageTestArticle(t, binary, site, replacement)
 
 	list := controlTestCommand(t, binary, site, true, "storage", "buffer", "list")
-	for _, fields := range []string{"default\t1 GiB\tretired\t1", "replacement\t64 KiB\tactive\t1"} {
+	for _, fields := range []string{"default\tdefault\t1 GiB\tretired\t1", "replacement\treplacement\t64 KiB\tactive\t1"} {
 		if !strings.Contains(list, fields) {
 			t.Fatalf("buffer list missing %q: %q", fields, list)
 		}
