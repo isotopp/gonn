@@ -176,6 +176,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	server.expiryChanged = make(chan struct{}, 1)
 	stopExpiry := server.watchExpiry(ctx)
 	defer stopExpiry()
+	stopWrapSweep := server.watchWrappedBuffers(ctx)
+	defer stopWrapSweep()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
 }

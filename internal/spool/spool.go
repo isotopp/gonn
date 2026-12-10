@@ -261,6 +261,13 @@ func recoverCursor(file *os.File) (int64, cursor, bool) {
 // ID identifies this incarnation of the cycbuff in storage tokens.
 func (b *Buffer) ID() [16]byte { return b.id }
 
+// OverwrittenBefore returns the position below which every record has been
+// overwritten. Positions never repeat, so a record below it never becomes
+// readable again.
+func (b *Buffer) OverwrittenBefore() int64 {
+	return max(0, b.end.Load()-b.capacity)
+}
+
 // Size is the preallocated file size, including its headers.
 func (b *Buffer) Size() int64 {
 	return b.capacity + dataStart
