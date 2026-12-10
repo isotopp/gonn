@@ -85,7 +85,7 @@ Even without the fsync, the architecture caps throughput:
 
 ### P3. No configurable worker count
 
-> **Status (2026-12-10): done for the existing pools.** `runtime_settings.go` reads `GONN_THREADS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS` and `GONN_WRITE_BATCH` (renamed from `GONN_METADATA_BATCH`, because it also sizes queue batches), together with the sync settings. It logs the effective values at startup and rejects invalid ones. `GONN_INGEST_WORKERS` now sizes the ingest pool (step 5). `GONN_OUTBOUND_CONNS` is still to come, since each peer still uses one connection.
+> **Status (2026-12-10): done for the existing pools.** `runtime_settings.go` reads `GONN_THREADS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS` and `GONN_WRITE_BATCH` (renamed from `GONN_METADATA_BATCH`, because it also sizes queue batches), together with the sync settings. It logs the effective values at startup and rejects invalid ones. `GONN_INGEST_WORKERS` now sizes the ingest pool (step 5). `GONN_OUTBOUND_WINDOW` replaced the planned `GONN_OUTBOUND_CONNS` (step 6).
 
 There is no `GOMAXPROCS` handling and no environment variable for concurrency. The only limits are hard-coded: `maxNNTPSessions = 128`, `maxNNTPAuth = 4`, `db.SetMaxOpenConns(4)`, a queue connection count of 1, and one outbound connection per peer.
 
@@ -97,7 +97,7 @@ Add a small `runtime_config.go` that reads, at startup, and logs the effective v
 | `GONN_INGEST_WORKERS` | Concurrent article filings across transit sessions (implemented) | 8 × `GONN_THREADS` |
 | `GONN_WRITE_BATCH` | Max filings or queue appends per SQLite transaction (implemented) | 256 |
 | `GONN_METADATA_READERS` | SQLite read connections, besides the writer (implemented) | `GONN_THREADS` |
-| `GONN_OUTBOUND_CONNS` | Max concurrent connections per outbound peer | 2 |
+| `GONN_OUTBOUND_WINDOW` | `CHECK`s outstanding per streaming downstream (implemented; replaces `GONN_OUTBOUND_CONNS`) | 256 |
 | `GONN_SYNC_INTERVAL` | Group-commit interval for spool (implemented) and metadata | `1s` |
 | `GONN_SYNC_BYTES` | Group-commit byte threshold per buffer (implemented) | `64MiB` |
 | `GONN_SPOOL_RESERVE` | Cursor reservation ahead of the write position (implemented) | `64MiB` |
@@ -116,10 +116,12 @@ Notes:
 - **A new TLS connection per batch of 64.** `deliverPeerBatch` dials, authenticates, negotiates `CAPABILITIES`, sends at most 64 articles and closes. It then waits for the next 500 ms tick. That caps each peer at roughly `64 / (handshake + RTTs + 0.5 s)`, which is about 100 articles/s on a LAN and much less over a WAN. Keep persistent connections per peer (`GONN_OUTBOUND_CONNS`), and loop on the queue while it has eligible work. Wake on enqueue through a per-peer `chan struct{}` signal instead of polling.
 - **The streaming window is 8 and runs in lock-step.** Pipeline instead: keep up to `W` (for example 64–256) `CHECK`s outstanding, issue `TAKETHIS` as each `238` arrives, and use a reader goroutine for responses. With `W = 8`, a 50 ms RTT means at most about 80 articles/s per connection.
 - **Each article is read twice.** In `deliverStreamingWindow`, `eligibleArticle` reads the body from the spool for the `CHECK` phase, and `prepareArticle` reads it again for `TAKETHIS`. The first read only needs an availability check (`history.Token` plus `buffer.Available`). Better still, have `CHECK` not read the body at all.
-- **`readArticleToken` iterates over every buffer** instead of looking up the buffer by `token.BufferID`. Add a `map[[16]byte]*storageBuffer`.
+- **(Not needed.)** A foreign token fails `Buffer.Read`'s first check, an in-memory ID comparison, before any I/O, so the scan costs a few comparisons per buffer. `readArticleToken` iterates over every buffer instead of looking up the buffer by `token.BufferID`. Add a `map[[16]byte]*storageBuffer`.
 - **One `Ack` per article** is one SQLite write transaction each. Ack in batches per window.
 
 > **Status (2026-12-10): mostly done.** A delivery worker now keeps its connection open while the peer has work, and loops on the queue without waiting for a tick. It closes the connection after 30 s idle, and restarts when the agreement or path identity changes. Each queued arrival wakes the peer's worker. The streaming window is 64. Each article is read from the spool once; before `TAKETHIS`, only the queue window and history are rechecked. Settled entries are acknowledged in one transaction per window. `TestRelayLoad` feeds 20,000 2 KiB articles into one daemon over four connections, and measures how fast it forwards them to a second gonn daemon. Throughput went from 128 to 5,682 articles/s. Still open: `GONN_OUTBOUND_CONNS` (each peer still has one connection), a reader goroutine so `CHECK` and `TAKETHIS` overlap instead of running in lock-step windows, and the `readArticleToken` buffer lookup.
+>
+> **Status (2026-12-10): done.** A streaming connection now has a reply reader goroutine. The sender keeps up to `GONN_OUTBOUND_WINDOW` (default 256) `CHECK`s outstanding and sends each `TAKETHIS` as soon as its `238` arrives. Transfers are not counted against the window: each article spends one round trip as a `CHECK` and one as a transfer, so counting both halves the rate, back to lock-step. The delivery batch grew from 256 to 1,024 entries, because each batch drains completely and costs two idle round trips at its end. `TestRelayLoad` takes `GONN_LOAD_RTT` to insert a delaying proxy. At a 40 ms round trip, relaying went from 671 articles/s (lock-step, window 64) to 3,282 with the default window, and 5,711 with a window of 1,024. On loopback it went from 8,476 to about 10,400. A deep window on one connection gives what `GONN_OUTBOUND_CONNS` was meant to, without dividing one queue among several connections. A downstream that handles each connection on one thread would still benefit from more connections; that remains possible later. The `readArticleToken` lookup turned out not to matter.
 
 ### P5. Behaviour under load
 
