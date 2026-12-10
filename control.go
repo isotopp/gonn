@@ -21,6 +21,7 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/peers"
+	"gonn/internal/queue"
 )
 
 const (
@@ -138,7 +139,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	defer server.admission.close()
-	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers))
+	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers), queue.Options{})
 	defer server.queues.close()
 	server.certificate.Store(&certificate)
 	server.transit = newNNTPService(ctx, server, transitRole)

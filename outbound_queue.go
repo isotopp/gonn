@@ -18,9 +18,10 @@ import (
 const outboundQueueFile = "outbound.sqlite"
 
 type outboundQueues struct {
-	root  string
-	mu    sync.Mutex
-	slots map[string]*queueSlot
+	root    string
+	options queue.Options
+	mu      sync.Mutex
+	slots   map[string]*queueSlot
 }
 
 type queueSlot struct {
@@ -28,8 +29,8 @@ type queueSlot struct {
 	store *queue.Store
 }
 
-func newOutboundQueues(root string) *outboundQueues {
-	return &outboundQueues{root: root, slots: make(map[string]*queueSlot)}
+func newOutboundQueues(root string, options queue.Options) *outboundQueues {
+	return &outboundQueues{root: root, options: options, slots: make(map[string]*queueSlot)}
 }
 
 // forPeer lazily opens an independent queue database. Failed opens can be
@@ -67,7 +68,7 @@ func (q *outboundQueues) openPeer(ctx context.Context, peer string, create bool)
 			return nil, err
 		}
 	}
-	store, err := queue.Open(ctx, filename)
+	store, err := queue.OpenWithOptions(ctx, filename, q.options)
 	if err != nil {
 		return nil, err
 	}
@@ -99,6 +100,13 @@ func (s *controlServer) enqueueRetained(ctx context.Context, source string, pars
 		visited[strings.ToLower(name)] = true
 	}
 
+	// Hand the article to every matching queue before waiting, so the
+	// per-peer writers commit in parallel.
+	type appended struct {
+		peer string
+		wait func() error
+	}
+	var pending []appended
 	for _, peer := range registry.Entries() {
 		if peer.Outbound == nil || visited[peer.Name] || !peer.Subscription.Effective.MatchAny(parsed.Newsgroups) {
 			continue
@@ -108,8 +116,11 @@ func (s *controlServer) enqueueRetained(ctx context.Context, source string, pars
 			slog.Warn("open outbound queue after article acceptance", "peer", peer.Name, "message-id", parsed.MessageID, "error", err)
 			continue
 		}
-		if err := store.Enqueue(ctx, parsed.MessageID, at, at.Add(-peer.Outbound.QueueRetention())); err != nil {
-			slog.Warn("append outbound queue after article acceptance", "peer", peer.Name, "message-id", parsed.MessageID, "error", err)
+		pending = append(pending, appended{peer.Name, store.EnqueueAsync(ctx, parsed.MessageID, at, at.Add(-peer.Outbound.QueueRetention()))})
+	}
+	for _, queued := range pending {
+		if err := queued.wait(); err != nil {
+			slog.Warn("append outbound queue after article acceptance", "peer", queued.peer, "message-id", parsed.MessageID, "error", err)
 		}
 	}
 }

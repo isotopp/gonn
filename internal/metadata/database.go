@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
+
+	"gonn/internal/sqlbatch"
 )
 
 const schemaVersion = 8
@@ -63,11 +65,31 @@ ALTER TABLE articles DROP COLUMN cancel_lock;
 
 // Store records history separately from mutable article metadata.
 type Store struct {
-	db *sql.DB
+	db      *sql.DB
+	filings *sqlbatch.Batcher[*recordRequest]
 }
 
-// Open opens or initializes the SQLite metadata file at path.
+// Options size the connection pool and the filing batches.
+type Options struct {
+	// Readers is the number of connections available for queries while a
+	// batch of filings holds the write connection. Zero selects 4.
+	Readers int
+	// BatchSize limits how many concurrent filings share one transaction.
+	// Zero selects sqlbatch.DefaultSize.
+	BatchSize int
+}
+
+// Open opens or initializes the SQLite metadata file at path with default
+// Options.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return OpenWithOptions(ctx, path, Options{})
+}
+
+// OpenWithOptions opens or initializes the SQLite metadata file at path.
+func OpenWithOptions(ctx context.Context, path string, options Options) (*Store, error) {
+	if options.Readers <= 0 {
+		options.Readers = 4
+	}
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -93,12 +115,15 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(4)
+	db.SetMaxOpenConns(options.Readers + 1)
+	db.SetMaxIdleConns(options.Readers + 1)
 	if err := openSchema(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open metadata database %q: %w", path, err)
 	}
-	return &Store{db: db}, nil
+	store := &Store{db: db}
+	store.filings = sqlbatch.New(options.BatchSize, store.recordBatch)
+	return store, nil
 }
 
 func openSchema(ctx context.Context, db *sql.DB) error {
@@ -161,7 +186,8 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
-// Close closes the metadata database.
+// Close finishes the filing batch in progress and closes the database.
 func (s *Store) Close() error {
+	s.filings.Close()
 	return s.db.Close()
 }

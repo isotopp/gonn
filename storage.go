@@ -20,21 +20,24 @@ type activeStorage struct {
 	buffers map[string]*storageBuffer
 }
 
-// storageBuffer serializes a spool append and its metadata filing against
-// operator lifecycle changes. The per-buffer gate never acquires server.mu.
+// storageBuffer fences each spool append and its metadata filing against
+// operator lifecycle changes and expiry. Filings hold the gate shared, so
+// they can run concurrently and share metadata transactions. Lifecycle
+// changes and expiry pages hold it exclusively. The gate never acquires
+// server.mu.
 type storageBuffer struct {
 	*spool.Buffer
-	writers sync.Mutex
+	writers sync.RWMutex
 	retired bool // Written under writers and controlServer.mu.
 }
 
 func (b *storageBuffer) beginWrite() (func(), bool) {
-	b.writers.Lock()
+	b.writers.RLock()
 	if b.retired {
-		b.writers.Unlock()
+		b.writers.RUnlock()
 		return nil, false
 	}
-	return sync.OnceFunc(b.writers.Unlock), true
+	return sync.OnceFunc(b.writers.RUnlock), true
 }
 
 type storageManager struct {
