@@ -85,6 +85,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	params.Add("_pragma", "busy_timeout(5000)")
 	params.Add("_pragma", "foreign_keys(ON)")
 	params.Add("_pragma", "synchronous(NORMAL)")
+	// Savepoint and statement journals stay in memory instead of a temporary
+	// file, which otherwise costs a write system call for every page changed.
+	params.Add("_pragma", "temp_store(MEMORY)")
 	uri.RawQuery = params.Encode()
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
