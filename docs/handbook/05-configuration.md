@@ -1,0 +1,207 @@
+# 5. Configuration
+
+This chapter explains where gonn keeps its configuration, how to change it on a running site, and which changes need a restart. It describes the settings that shape the whole site. For a complete list of keys, see the [`site.yaml` reference](../reference/site-yaml.md) and the [environment variable reference](../reference/environment.md).
+
+## Where configuration lives
+
+| File (in the site directory) | Holds | Changed with |
+|---|---|---|
+| `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths | `gonn operator config set` |
+| `storage.yaml` | Article buffers and storage rules | `gonn storage ...` (chapter 6) |
+| `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
+| `groups.yaml` | Carried groups, and control messages waiting for review | `gonn operator group ...`, `gonn operator controlmsg ...` (chapter 7) |
+| `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn user ...` (chapter 10) |
+| `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
+| `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
+| Environment variables `GONN_*` | Concurrency and flush tuning | The service manager; read at start |
+
+`init` writes only `site.yaml`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers, no peers, and one storage rule that sends everything to the `default` buffer.
+
+## Changing settings on a running site
+
+The usual way to change a setting is through the daemon:
+
+```sh
+gonn operator config set --site /var/lib/gonn articles.max-bytes 1048576
+```
+
+The daemon checks the new value, applies it, and saves `site.yaml`, in that order. If the value is invalid or cannot be applied, for example because a listener address is already in use, the command fails and nothing changes:
+
+```console
+$ gonn operator config set --site /var/lib/gonn articles.history-window 30d
+gonn: articles.history-window requires a duration: time: unknown unit "d" in duration "30d"
+```
+
+Changes take effect at once. A listener change opens the new address before closing the old one, so a failure leaves the old listener in place. Peer sessions that arrived on a closed address carry on until they end. Reader sessions on a closed address are disconnected.
+
+To see what is in effect:
+
+```sh
+gonn operator config show --site /var/lib/gonn
+```
+
+This prints the daemon's active settings, which can differ from `site.yaml` if someone has edited the file without reloading.
+
+### Value formats
+
+| Kind | Format | Examples |
+|---|---|---|
+| Boolean | `true` or `false` (also `1`, `0`, `t`, `f`) | `true` |
+| Address | `host:port`, numeric port. Empty turns the listener off. | `[::]:563`, `192.0.2.10:119`, `''` |
+| Duration | Go duration: hours, minutes, seconds. No days. | `2160h` (90 days), `720h` (30 days), `90m` |
+| Byte count | Plain integer | `131072` |
+| Time of day | `HH:MM`, 24-hour, server-local, two digits each | `03:14` |
+
+## Editing files by hand
+
+You can edit any of the files above with a text editor, then tell the daemon to read them again:
+
+```sh
+gonn reload --site /var/lib/gonn
+```
+
+With systemd, `systemctl reload gonn` does the same.
+
+`reload` reads `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml`, every peer's files, and the TLS certificate. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
+
+```console
+$ gonn reload --site /var/lib/gonn
+gonn: /var/lib/gonn/site.yaml: articles.max-bytes and articles.history-window must be positive
+```
+
+Fix the file and run `reload` again. Until you do, the file on disk and the running site disagree, and the next restart will fail on the same error. Treat a failed reload as something to fix now.
+
+Things to know about hand edits:
+
+- **Unknown keys are errors.** A misspelled key is reported, not ignored.
+- **gonn rewrites the files.** The next `config set`, `storage`, `group`, `user`, or `peer` command saves the file again from the daemon's settings. Comments and formatting in your edit are lost. Keep notes elsewhere.
+- **Storage buffers cannot be added, resized, or retired by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects any change to the buffer list with `buffer changes require storage commands`. Use the commands in chapter 6.
+- **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten.
+
+Write a hand-edited file through a temporary file and a rename, keeping it private to the daemon user, so the daemon never reads half a file:
+
+```sh
+install -m 0600 -o gonn -g gonn groups.yaml.new /var/lib/gonn/groups.yaml
+```
+
+## What needs a restart
+
+Almost everything applies at once or on `reload`. Two kinds of setting need a restart of `gonn serve`:
+
+- **Data paths** under `paths` in `site.yaml`: `storage`, `peers`, and `control-socket`. `config set` does not accept them. Edit `site.yaml` and restart; a `reload` with changed paths fails with `changes to site data paths require a daemon restart`.
+- **Environment variables** (`GONN_*`). They are read once at start. The daemon logs the values it uses:
+
+  ```text
+  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864
+  ```
+
+  An invalid value stops the daemon at start with an error naming the variable.
+
+A restart closes every connection. Peers reconnect and resend; queued outbound work survives.
+
+## Settings that shape the site
+
+### Site identity
+
+`path-identity` is your site's name in the `Path` header of every article you relay. Set it to your fully qualified Netnews name before exchanging articles, and do not change it afterwards: peers record it, and other sites use it to detect loops. A new site has the placeholder `gonn`.
+
+```sh
+gonn operator config set --site /var/lib/gonn path-identity news.example.net
+```
+
+It is also used to generate Message-IDs for reader posts that lack one.
+
+`mail-complaints-to` is an optional abuse address added to the `Injection-Info` header of posts made by your readers. Set it if you run a reader service:
+
+```sh
+gonn operator config set --site /var/lib/gonn mail-complaints-to abuse@example.net
+```
+
+Set it to the empty string to remove it.
+
+### Listeners
+
+Each service has an `enabled` switch and one or more addresses:
+
+| Service | Keys | Defaults |
+|---|---|---|
+| Transit | `transit.enabled`, `transit.implicit-tls`, `transit.starttls` | on, `127.0.0.1:1564`, `127.0.0.1:1118` |
+| Reader | `reader.enabled`, `reader.implicit-tls`, `reader.starttls` | off, `127.0.0.1:1563`, `127.0.0.1:1119` |
+| Management | `management.enabled`, `management.address` | off, `127.0.0.1:8443` |
+| Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
+
+The transit and reader services can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
+
+The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). If you run transit and reader on the same host, they need different ports or different addresses.
+
+### Article limits
+
+These apply to everything the site accepts: articles from peers and posts from readers.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `articles.max-bytes` | `131072` (128 KiB) | Largest article accepted. Larger offers are refused. Raise it if you carry binaries. |
+| `articles.history-window` | `2160h` (90 days) | How long a Message-ID is remembered. Also the oldest posting date accepted. |
+| `articles.crosspost-limit` | `5` | Most distinct groups a reader post may name. Does not apply to peer feeds. |
+| `articles.owner-withdrawal-window` | `720h` (30 days) | How long readers can cancel or supersede their own posts. |
+| `articles.expire-at` | `03:14` | When daily expiry runs, server-local time. |
+
+The history window does two jobs. History keeps every accepted Message-ID for this long so that the same article is refused if it is offered again. And an article whose `Date` is older than the window is refused outright, so an old article cannot slip back in after history has forgotten it. A longer window means a larger metadata database; a shorter one refuses more late or re-injected articles. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.
+
+Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with backups. Chapter 12 covers what expiry does.
+
+### TLS
+
+`tls.certificate` and `tls.key` are the paths to the site's certificate chain and key, relative to the site directory or absolute. Change them together by editing `site.yaml` and reloading; setting one at a time with `config set` fails because the pair would not match. Chapter 4 covers certificates.
+
+### Data paths
+
+| Key | Default | Holds |
+|---|---|---|
+| `paths.storage` | `storage` | Cycbuffs and `metadata.sqlite` |
+| `paths.peers` | `peers` | One directory per peer, with credentials, subscriptions, and outbound queues |
+| `paths.control-socket` | `run/control.sock` | The control socket |
+
+Relative paths are relative to the site directory. Changing a path does not move anything: stop the daemon, move the files, edit `site.yaml`, and start it. If you move the control socket, its directory must exist, belong to the daemon user, and be inaccessible to anyone else.
+
+## Runtime tuning
+
+Environment variables set concurrency and how often article data is flushed to disk. The defaults suit most sites; change them only when monitoring shows a reason. The [environment variable reference](../reference/environment.md) lists them all. Chapter 6 explains the flush settings and chapter 14 the concurrency settings.
+
+With systemd, set them in a drop-in:
+
+```sh
+systemctl edit gonn
+```
+
+```ini
+[Service]
+Environment=GONN_THREADS=8
+Environment=GONN_SYNC_INTERVAL=500ms
+```
+
+then restart:
+
+```sh
+systemctl restart gonn
+```
+
+## Keeping configuration under version control
+
+Tracking the configuration in git makes changes reviewable and reversible. Not every file is safe to commit.
+
+| Safe to commit | Do not commit |
+|---|---|
+| `site.yaml`, `storage.yaml`, `groups.yaml` | `readers.yaml` (password verifiers) |
+| `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
+| | `tls/key.pem`, the metrics token file |
+| | `storage/`, `peers/*/outbound.sqlite` (data, not configuration) |
+
+Because gonn rewrites the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.
+
+## See also
+
+- [`site.yaml` reference](../reference/site-yaml.md)
+- [Environment variable reference](../reference/environment.md)
+- [Setting up storage](06-storage.md)
+- [TLS certificates](04-tls.md)

@@ -12,12 +12,12 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 2. Planning a site *(not yet written)*
 3. [Installing a server](03-installing.md): building, the daemon user, the site directory, and running under systemd.
 4. [TLS certificates](04-tls.md): the self-signed default, public certificates, and rotation.
-5. Configuration *(not yet written)*
+5. [Configuration](05-configuration.md): where settings live, changing them live or by hand, and what needs a restart.
 
 **Running a site**
 
-6. Setting up storage *(not yet written)*
-7. Newsgroups and control messages *(not yet written)*
+6. [Setting up storage](06-storage.md): sizing cycbuffs, storage rules, replacing buffers, and durability.
+7. [Newsgroups and control messages](07-groups.md): the catalogue, `newgroup` and `rmgroup` review, and group patterns.
 8. Adding peers *(not yet written)*
 9. Subscriptions and unsubscriptions *(not yet written)*
 10. Reader accounts *(not yet written)*
