@@ -32,7 +32,7 @@ func storageCommand(site *string) *cobra.Command {
 	buffer.AddCommand(add,
 		bufferLifecycleCommand(site, "list", "List cycbuffs or their retained articles", cobra.MaximumNArgs(1)),
 		bufferLifecycleCommand(site, "retire", "Retire a cycbuff after redirecting writes", cobra.ExactArgs(1)),
-		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff", cobra.ExactArgs(1)),
+		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff and clear their references", cobra.ExactArgs(1)),
 		bufferLifecycleCommand(site, "remove", "Remove an empty retired cycbuff", cobra.ExactArgs(1)),
 	)
 
