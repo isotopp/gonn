@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gonn/internal/peers"
+	"gonn/internal/spool"
 )
 
 func TestOutboundRetryIsolationAndRetention(t *testing.T) {
@@ -119,7 +120,7 @@ func retryTestServer(t *testing.T, site string, entries []peers.Peer) *controlSe
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage))
+	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage), spool.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
