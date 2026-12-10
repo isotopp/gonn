@@ -335,7 +335,7 @@ Order follows what a new operator needs first, then what a running site needs.
 | 5 | `07-groups.md` | 3 | written |
 | 6 | `08-peers.md`, `handouts/peers/peering-request.md`, `depeering.md` | 4, 5 | written |
 | 7 | `09-subscriptions.md`, `handouts/peers/feed-subscription.md`, `reference/management-api.md` | 6 | written |
-| 8 | `10-readers.md`, `handouts/readers/*` | 5 | planned |
+| 8 | `10-readers.md`, `handouts/readers/*` | 5 | written |
 | 9 | `11-monitoring.md`, `reference/metrics.md`, `examples/prometheus/` | 3 | planned |
 | 10 | `12-maintenance.md` | 4, 9 | planned |
 | 11 | `13-backup-and-recovery.md`, `16-upgrading.md` | 4 | planned |
@@ -354,8 +354,9 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No way to place individual cycbuffs on different filesystems; all live in `paths.storage`.
 - No PGP verification of `newgroup` and `rmgroup` control messages.
 - No forwarding of reader posts to moderators of moderated groups.
-- No bulk reader provisioning.
-- No operator command to cancel a reader's post.
+- No bulk reader provisioning (chapter 10 shows a shell loop).
+- The reader service lacks `NEXT`, `LAST`, `HDR`/`XHDR`, `NEWGROUPS`, `NEWNEWS`, and `DATE`, and has no group descriptions for `LIST NEWSGROUPS`.
+- No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - No built-in backup of the metadata database and configuration.
 - No log level or format setting.
 - No log line when an outbound connection or login fails, or when an inbound login is rejected. A stuck outbound feed shows only as a growing waiting count (chapter 8).

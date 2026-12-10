@@ -20,7 +20,7 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 7. [Newsgroups and control messages](07-groups.md): the catalogue, `newgroup` and `rmgroup` review, and group patterns.
 8. [Adding peers](08-peers.md): inbound and outbound agreements, testing, pausing, purging, and removing a peer.
 9. [Subscriptions and unsubscriptions](09-subscriptions.md): what you send downstream peers, self-service for peers, and what upstreams send you.
-10. Reader accounts *(not yet written)*
+10. [Reader accounts](10-readers.md): the reader service, accounts and group access, posting, cancels, and abuse.
 
 **Looking after a site**
 
