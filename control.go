@@ -21,7 +21,6 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/peers"
-	"gonn/internal/queue"
 )
 
 const (
@@ -42,6 +41,7 @@ type controlResponse struct {
 }
 
 type controlServer struct {
+	runtime        runtimeSettings
 	socket         *net.UnixListener
 	site           string
 	cfg            siteConfig
@@ -72,11 +72,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	defer siteLock.Close()
-	spoolOptions, err := spoolOptionsFromEnv(os.LookupEnv)
+	settings, err := runtimeSettingsFromEnv(os.LookupEnv)
 	if err != nil {
 		return err
 	}
-	slog.Info("cycbuff sync settings", "interval", spoolOptions.SyncInterval, "bytes", spoolOptions.SyncBytes, "reserve", spoolOptions.Reserve)
+	settings = settings.apply()
+	slog.Info("runtime settings", "threads", settings.Threads, "max-sessions", settings.MaxSessions,
+		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch,
+		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
+		"spool-reserve", settings.Spool.Reserve)
 	cfg, err := readSite(site)
 	if err != nil {
 		return err
@@ -97,7 +101,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
-	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage), spoolOptions)
+	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage), settings.Spool)
 	if err != nil {
 		return err
 	}
@@ -132,14 +136,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage}
+	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings}
 	server.groupControls = groupControls
 	server.admission, err = openArticleAdmission(ctx, server)
 	if err != nil {
 		return err
 	}
 	defer server.admission.close()
-	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers), queue.Options{})
+	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers), settings.queueOptions())
 	defer server.queues.close()
 	server.certificate.Store(&certificate)
 	server.transit = newNNTPService(ctx, server, transitRole)

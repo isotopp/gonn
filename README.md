@@ -59,7 +59,18 @@ Gonn does not sync a cycbuff after every article. A background flush makes store
 | `GONN_SYNC_BYTES` | Bytes written to one buffer that trigger an early flush | `64MiB` |
 | `GONN_SPOOL_RESERVE` | Positions reserved ahead of the write position by each cursor update | `64MiB` |
 
-The reservation is capped at a sixteenth of each buffer. A larger reservation means fewer cursor syncs. After a crash, writing resumes at the reserved position, and the oldest retained articles that the reservation covers become unavailable. A clean shutdown records the exact position and loses nothing. The daemon logs the effective settings when it starts.
+The reservation is capped at a sixteenth of each buffer. A larger reservation means fewer cursor syncs. After a crash, writing resumes at the reserved position, and the oldest retained articles that the reservation covers become unavailable. A clean shutdown records the exact position and loses nothing.
+
+Other environment variables set the daemon's concurrency:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `GONN_THREADS` | OS threads running Go code (`GOMAXPROCS`) | CPU count, or the container's CPU limit |
+| `GONN_MAX_SESSIONS` | Concurrent NNTP sessions per service, transit and reader each | `128` |
+| `GONN_METADATA_READERS` | Metadata database connections for queries alongside the writer | `GONN_THREADS` |
+| `GONN_WRITE_BATCH` | Most concurrent article filings, or queue appends for one peer, that share a database transaction | `256` |
+
+Concurrent filings and queue appends commit together, so a busy feed needs far fewer database transactions. A single filing still commits at once. The daemon logs the effective settings when it starts, and refuses to start if a value is invalid.
 
 Run `gonn operator expire` to remove unavailable body references, old history, and stale delivery work. Gonn also runs expiry daily at 03:14 server-local time. Change the schedule with `gonn operator config set articles.expire-at HH:MM`. A retired buffer's bodies expire at the posting cutoff. History for unavailable bodies stays until the posting timestamp falls strictly before that cutoff.
 
