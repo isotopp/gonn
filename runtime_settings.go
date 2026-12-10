@@ -24,6 +24,9 @@ const (
 	syncBytesEnv       = "GONN_SYNC_BYTES"
 	spoolReserveEnv    = "GONN_SPOOL_RESERVE"
 	outboundWindowEnv  = "GONN_OUTBOUND_WINDOW"
+	// storageMetricsIntervalEnv sets how often the storage section of
+	// gonn stats recounts each cycbuff's references.
+	storageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
 )
 
 // runtimeSettings are the effective values. A zero field selects the
@@ -44,6 +47,9 @@ type runtimeSettings struct {
 	// round trip, and each one holds its article in memory until answered.
 	OutboundWindow int
 	Spool          spool.Options
+	// StorageMetricsInterval is how often each cycbuff's references are
+	// recounted for gonn stats. Zero selects storageMetricsInterval.
+	StorageMetricsInterval time.Duration
 }
 
 // runtimeSettingsFromEnv returns the effective settings, with defaults for
@@ -87,6 +93,13 @@ func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings
 			return runtimeSettings{}, fmt.Errorf("%s must be a positive duration such as 1s, not %q", syncIntervalEnv, value)
 		}
 		settings.Spool.SyncInterval = interval
+	}
+	if value, set := lookup(storageMetricsIntervalEnv); set {
+		interval, err := time.ParseDuration(value)
+		if err != nil || interval <= 0 {
+			return runtimeSettings{}, fmt.Errorf("%s must be a positive duration such as 1m, not %q", storageMetricsIntervalEnv, value)
+		}
+		settings.StorageMetricsInterval = interval
 	}
 	for _, size := range []struct {
 		name   string
@@ -146,4 +159,11 @@ func (s runtimeSettings) maxSessions() int {
 		return maxNNTPSessions
 	}
 	return s.MaxSessions
+}
+
+func (s runtimeSettings) storageMetricsInterval() time.Duration {
+	if s.StorageMetricsInterval > 0 {
+		return s.StorageMetricsInterval
+	}
+	return storageMetricsInterval
 }
