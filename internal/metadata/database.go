@@ -188,6 +188,11 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 }
 
 // Close finishes the filing batch in progress and closes the database.
+// FilingStats reports the batched filing writer's work since Open.
+func (s *Store) FilingStats() sqlbatch.Stats {
+	return s.filings.Stats()
+}
+
 func (s *Store) Close() error {
 	s.filings.Close()
 	s.statements.close()
