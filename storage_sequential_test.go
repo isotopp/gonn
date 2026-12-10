@@ -1,0 +1,439 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"gonn/internal/metadata"
+	"gonn/internal/spool"
+)
+
+// ringMembers is the member list of the metabuf "ring" in list order. Each
+// member's data capacity holds exactly records articles of the fixture's
+// fixed size, so with clean writes every turn ends exactly at the member's
+// physical wrap.
+var ringMembers = []struct {
+	name    string
+	records int64
+}{{"small", 4}, {"large", 6}, {"medium", 3}}
+
+// ringFixture is a daemon whose catch-all rule names the metabuf "ring".
+// Every fixture article has the same length, so positions count records.
+type ringFixture struct {
+	t            *testing.T
+	binary, site string
+	date         time.Time
+	recordSize   int64
+	members      map[[16]byte]string
+	process      *os.Process
+	stopped      <-chan error
+	running      bool
+	conn         net.Conn
+	reader       *bufio.Reader
+}
+
+const ringDataStart = 3 * 4096 // spool header and cursor pages
+
+func newRingFixture(t *testing.T) *ringFixture {
+	t.Helper()
+	f := &ringFixture{t: t, binary: buildControlTestBinary(t), site: shortControlTestDir(t),
+		date: time.Now().Truncate(time.Second), members: make(map[[16]byte]string)}
+	initControlTestSite(t, f.binary, f.site)
+	f.recordSize = int64(len(f.article(0))) + 28
+	dir := filepath.Join(f.site, "storage")
+	info, err := os.Stat(filepath.Join(dir, "default.cycbuff"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := "buffers:\n  - {name: default, size: " + formatBufferCapacity(info.Size()) + "}\n"
+	var members string
+	for _, member := range ringMembers {
+		path := filepath.Join(dir, member.name+".cycbuff")
+		size := ringDataStart + member.records*f.recordSize
+		if err := spool.Create(path, size); err != nil {
+			t.Fatal(err)
+		}
+		buffer, err := spool.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.members[buffer.ID()] = member.name
+		if err := buffer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		config += "  - {name: " + member.name + ", size: " + formatBufferCapacity(size) + "}\n"
+		if members != "" {
+			members += ", "
+		}
+		members += member.name
+	}
+	config += "metabufs:\n  - {name: default, members: [default]}\n  - {name: ring, members: [" + members + "]}\n" +
+		"rules:\n  - {name: default, groups: '*', to: ring}\n"
+	if err := os.WriteFile(filepath.Join(f.site, "storage.yaml"), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.start()
+	t.Cleanup(f.stop)
+	configureIHAVEPeer(t, f.binary, f.site)
+	controlTestCommand(t, f.binary, f.site, true, "operator", "group", "add", "local.carried")
+	return f
+}
+
+func ringID(i int) string { return fmt.Sprintf("<ring-%04d@example.net>", i) }
+
+func (f *ringFixture) article(i int) string {
+	return ihaveArticle(ringID(i), "local.carried", f.date, "", "ring fixture\r\n")
+}
+
+func (f *ringFixture) start() {
+	f.t.Helper()
+	f.process, f.stopped = startControlTestProcess(f.t, f.binary, f.site)
+	f.running = true
+}
+
+// stop shuts the daemon down cleanly.
+func (f *ringFixture) stop() {
+	f.t.Helper()
+	if !f.running {
+		return
+	}
+	f.disconnect()
+	_ = f.process.Signal(syscall.SIGTERM)
+	f.wait("stop")
+}
+
+// crash kills the daemon without letting it close its buffers.
+func (f *ringFixture) crash() {
+	f.t.Helper()
+	f.disconnect()
+	if err := f.process.Kill(); err != nil {
+		f.t.Fatal(err)
+	}
+	f.wait("kill")
+}
+
+func (f *ringFixture) wait(action string) {
+	f.t.Helper()
+	f.running = false
+	select {
+	case <-f.stopped:
+	case <-time.After(daemonWait(5 * time.Second)):
+		_ = f.process.Kill()
+		<-f.stopped
+		f.t.Fatalf("daemon did not exit after %s", action)
+	}
+}
+
+func (f *ringFixture) disconnect() {
+	if f.conn != nil {
+		_ = f.conn.Close()
+		f.conn, f.reader = nil, nil
+	}
+}
+
+// file offers the articles numbered from first to last and expects each to
+// be accepted.
+func (f *ringFixture) file(first, last int) {
+	f.t.Helper()
+	if f.conn == nil {
+		f.conn, f.reader = dialIHAVEPeer(f.t, f.binary, f.site)
+	}
+	for i := first; i <= last; i++ {
+		offerArticle(f.t, f.conn, f.reader, ringID(i), f.article(i), 235)
+	}
+}
+
+func (f *ringFixture) openMetadata() *metadata.Store {
+	f.t.Helper()
+	db, err := metadata.Open(f.t.Context(), filepath.Join(f.site, "storage", "metadata.sqlite"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return db
+}
+
+// ringPlace is where an article was filed: a member and the record slot,
+// its position counted in fixture records.
+type ringPlace struct {
+	member string
+	slot   int64
+}
+
+func (p ringPlace) String() string { return fmt.Sprintf("%s#%d", p.member, p.slot) }
+
+// place reports where the metadata says an article was filed.
+func (f *ringFixture) place(db *metadata.Store, i int) (ringPlace, spool.Token) {
+	f.t.Helper()
+	token, err := db.Token(f.t.Context(), ringID(i))
+	if err != nil {
+		f.t.Fatalf("%s: %v", ringID(i), err)
+	}
+	member, ok := f.members[token.BufferID]
+	if !ok {
+		f.t.Fatalf("%s was filed outside the ring", ringID(i))
+	}
+	return ringPlace{member, token.Position / f.recordSize}, token
+}
+
+// expectPlaces checks the placement of the articles numbered from first.
+func (f *ringFixture) expectPlaces(first int, want ...ringPlace) {
+	f.t.Helper()
+	db := f.openMetadata()
+	defer db.Close()
+	for n, expected := range want {
+		if got, token := f.place(db, first+n); got != expected || token.Position%f.recordSize != 0 {
+			f.t.Errorf("%s filed at %s (position %d); want %s", ringID(first+n), got, token.Position, expected)
+		}
+	}
+}
+
+// expectMember checks only the member of an article filed after a crash,
+// when the reservation has moved positions off record boundaries.
+func (f *ringFixture) expectMember(i int, member string) {
+	f.t.Helper()
+	db := f.openMetadata()
+	defer db.Close()
+	if got, token := f.place(db, i); got.member != member {
+		f.t.Errorf("%s filed in %s at %d; want %s", ringID(i), got.member, token.Position, member)
+	}
+}
+
+// unavailable stops the daemon and returns the numbers, from 0 to last, of
+// the articles that can no longer be read.
+func (f *ringFixture) unavailable(last int) []int {
+	f.t.Helper()
+	f.stop()
+	dir := filepath.Join(f.site, "storage")
+	buffers := make(map[[16]byte]*spool.Buffer)
+	for id, name := range f.members {
+		buffer, err := spool.Open(filepath.Join(dir, name+".cycbuff"))
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		defer buffer.Close()
+		buffers[id] = buffer
+	}
+	db := f.openMetadata()
+	defer db.Close()
+	var lost []int
+	for i := 0; i <= last; i++ {
+		token, err := db.Token(f.t.Context(), ringID(i))
+		if errors.Is(err, spool.ErrUnavailable) {
+			lost = append(lost, i)
+			continue
+		}
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		buffer := buffers[token.BufferID]
+		if buffer == nil {
+			f.t.Fatalf("%s was filed outside the ring", ringID(i))
+		}
+		if available, err := buffer.Available(token); err != nil {
+			f.t.Fatal(err)
+		} else if !available {
+			lost = append(lost, i)
+		}
+	}
+	return lost
+}
+
+func turnPlaces(member string, first, last int64) []ringPlace {
+	var places []ringPlace
+	for slot := first; slot <= last; slot++ {
+		places = append(places, ringPlace{member, slot})
+	}
+	return places
+}
+
+// A metabuf writes each member in list order until its physical wrap, then
+// starts over with the first member, so the ring overwrites its oldest
+// articles first.
+func TestMetabufWritesMembersInTurnUntilEachWraps(t *testing.T) {
+	f := newRingFixture(t)
+	// First round: small 0-3, large 4-9, medium 10-12. Each turn ends where
+	// the member's data area ends.
+	f.file(0, 12)
+	f.expectPlaces(0, slices.Concat(
+		turnPlaces("small", 0, 3), turnPlaces("large", 0, 5), turnPlaces("medium", 0, 2))...)
+	// Second round: small starts over at its next wrap, overwriting the
+	// first round's oldest articles, then large follows.
+	f.file(13, 17)
+	f.expectPlaces(13, slices.Concat(turnPlaces("small", 4, 7), turnPlaces("large", 6, 6))...)
+
+	if lost, want := f.unavailable(17), []int{0, 1, 2, 3, 4}; !slices.Equal(lost, want) {
+		t.Fatalf("unavailable articles = %v; want the oldest %v", lost, want)
+	}
+}
+
+// A metabuf resumes writing in the right member after a restart. A clean
+// shutdown keeps every article and every position. A crash loses only what
+// the spool reservation documents: in this fixture, the first small
+// member's reservation reaches past its wrap and overwrites its first
+// article. A missing or invalid recorded turn starts over with the first
+// member at its next wrap.
+func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
+	for _, scenario := range []struct {
+		name      string
+		filed     int
+		interrupt func(*ringFixture)
+		next      string
+		place     *ringPlace
+		lost      []int
+	}{
+		{name: "clean shutdown in the middle of a turn", filed: 5,
+			interrupt: (*ringFixture).stop, next: "large", place: &ringPlace{"large", 2}},
+		{name: "crash in the middle of a turn", filed: 5,
+			interrupt: (*ringFixture).crash, next: "large", lost: []int{0}},
+		{name: "crash at the end of a turn before the switch", filed: 3,
+			interrupt: (*ringFixture).crash, next: "large", place: &ringPlace{"large", 0}, lost: []int{0}},
+		{name: "crash right after a switch", filed: 4,
+			interrupt: (*ringFixture).crash, next: "large", lost: []int{0}},
+		{name: "deleted metabuf state", filed: 5,
+			interrupt: func(f *ringFixture) {
+				f.stop()
+				f.changeState(func(db *metadata.Store) error { return db.DeleteMetabufState(f.t.Context(), "ring") })
+			},
+			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
+		{name: "state naming a removed member", filed: 5,
+			interrupt: func(f *ringFixture) {
+				f.stop()
+				f.changeState(func(db *metadata.Store) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "removed", End: 6 * f.recordSize})
+				})
+			},
+			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
+		{name: "state naming a member of another metabuf", filed: 5,
+			interrupt: func(f *ringFixture) {
+				f.stop()
+				f.changeState(func(db *metadata.Store) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "default", End: 1 << 30})
+				})
+			},
+			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
+		{name: "state with a turn end beyond the member's next wrap", filed: 5,
+			interrupt: func(f *ringFixture) {
+				f.stop()
+				f.changeState(func(db *metadata.Store) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "large", End: 12 * f.recordSize})
+				})
+			},
+			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRingFixture(t)
+			f.file(0, scenario.filed)
+			scenario.interrupt(f)
+			f.start()
+			next := scenario.filed + 1
+			f.file(next, next)
+			if scenario.place != nil {
+				f.expectPlaces(next, *scenario.place)
+			} else {
+				f.expectMember(next, scenario.next)
+			}
+			if lost := f.unavailable(next); !slices.Equal(lost, scenario.lost) {
+				t.Fatalf("unavailable articles = %v; want %v", lost, scenario.lost)
+			}
+		})
+	}
+}
+
+// changeState edits the metadata database while the daemon is stopped.
+func (f *ringFixture) changeState(change func(*metadata.Store) error) {
+	f.t.Helper()
+	db := f.openMetadata()
+	defer db.Close()
+	if err := change(db); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// Concurrent filings never write past the end of a turn: the ring holds
+// exactly the records a serial feed would leave.
+func TestConcurrentFilingsKeepTurnsAtTheWrap(t *testing.T) {
+	f := newRingFixture(t)
+	const feeds, perFeed = 3, 6
+	type feed struct {
+		conn   net.Conn
+		reader *bufio.Reader
+	}
+	var connections []feed
+	for range feeds {
+		conn, reader := dialIHAVEPeer(t, f.binary, f.site)
+		defer conn.Close()
+		connections = append(connections, feed{conn, reader})
+	}
+	var done sync.WaitGroup
+	for n, c := range connections {
+		done.Go(func() {
+			for i := n * perFeed; i < (n+1)*perFeed; i++ {
+				if err := offerRingArticle(c.conn, c.reader, ringID(i), f.article(i)); err != nil {
+					t.Errorf("%s: %v", ringID(i), err)
+					return
+				}
+			}
+		})
+	}
+	done.Wait()
+	if t.Failed() {
+		t.FailNow()
+	}
+	last := feeds*perFeed - 1
+	db := f.openMetadata()
+	var places []string
+	for i := 0; i <= last; i++ {
+		place, _ := f.place(db, i)
+		places = append(places, place.String())
+	}
+	_ = db.Close()
+	lost := f.unavailable(last)
+	var kept []string
+	for i, place := range places {
+		if !slices.Contains(lost, i) {
+			kept = append(kept, place)
+		}
+	}
+	var want []string
+	for _, place := range slices.Concat(turnPlaces("small", 4, 7), turnPlaces("large", 1, 6), turnPlaces("medium", 0, 2)) {
+		want = append(want, place.String())
+	}
+	slices.Sort(kept)
+	slices.Sort(want)
+	if len(lost) != 5 || !slices.Equal(kept, want) {
+		t.Fatalf("after concurrent filing, %v were lost and the ring keeps %v; want 5 lost and %v", lost, kept, want)
+	}
+}
+
+func offerRingArticle(conn net.Conn, reader *bufio.Reader, id, raw string) error {
+	expect := func(want string) error {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		if len(line) < 4 || line[:4] != want+" " {
+			return fmt.Errorf("got %q; want %s", line, want)
+		}
+		return nil
+	}
+	if _, err := fmt.Fprintf(conn, "IHAVE %s\r\n", id); err != nil {
+		return err
+	}
+	if err := expect("335"); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprint(conn, raw, ".\r\n"); err != nil {
+		return err
+	}
+	return expect("235")
+}

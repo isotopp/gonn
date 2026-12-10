@@ -20,24 +20,6 @@ type activeStorage struct {
 	buffers map[string]*storageBuffer
 }
 
-// writeMember resolves a rule's destination metabuf to the cycbuff that
-// receives its next article: the first member that is active in this
-// snapshot. It returns nil when the metabuf is unknown or has no active
-// member. Sequential writing replaces this choice with the current member.
-func (s activeStorage) writeMember(metabuf string) *storageBuffer {
-	index := metabufIndex(s.config.Metabufs, metabuf)
-	if index < 0 {
-		return nil
-	}
-	for _, member := range s.config.Metabufs[index].Members {
-		settings := bufferIndex(s.config.Buffers, member)
-		if settings >= 0 && !s.config.Buffers[settings].Retired {
-			return s.buffers[member]
-		}
-	}
-	return nil
-}
-
 // storageBuffer fences each spool append and its metadata filing against
 // operator lifecycle changes and expiry. Filings hold the gate shared, so
 // they can run concurrently and share metadata transactions. Lifecycle

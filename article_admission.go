@@ -26,10 +26,11 @@ const (
 )
 
 type articleAdmission struct {
-	server  *controlServer
-	history *metadata.Store
-	mu      sync.Mutex
-	pending map[string]struct{}
+	server   *controlServer
+	history  *metadata.Store
+	rotation *metabufRotation
+	mu       sync.Mutex
+	pending  map[string]struct{}
 
 	now func() time.Time
 }
@@ -41,7 +42,7 @@ func openArticleAdmission(ctx context.Context, server *controlServer) (*articleA
 		return nil, err
 	}
 	return &articleAdmission{
-		server: server, history: history, pending: make(map[string]struct{}),
+		server: server, history: history, rotation: newMetabufRotation(history), pending: make(map[string]struct{}),
 		now: time.Now,
 	}, nil
 }
@@ -183,15 +184,6 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 	id := parsed.MessageID
 	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: incoming.arrived, PostedAt: parsed.PostedAt}}
 	if incoming.destination != "trash" {
-		buffer := active.storage.writeMember(incoming.destination)
-		if buffer == nil {
-			return articleCommit{result: transferDeferred}, errors.New("article storage destination is unavailable")
-		}
-		release, writable := buffer.beginWrite()
-		if !writable {
-			return articleCommit{result: transferDeferred}, errors.New("article storage destination was retired")
-		}
-		defer release()
 		var protected spool.Token
 		if incoming.withdrawal != nil && parsed.Headers.Get("Supersedes") != "" {
 			var err error
@@ -200,13 +192,14 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 				return articleCommit{result: transferDeferred}, err
 			}
 		}
-		token, err := buffer.StorePreserving(incoming.raw, protected)
+		token, release, err := a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
 			return articleCommit{result: transferRejected}, err
 		}
 		if err != nil {
 			return articleCommit{result: transferDeferred}, err
 		}
+		defer release()
 		headers := parsed.Headers
 		entry.Body = &metadata.BodyMetadata{
 			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.filed,
