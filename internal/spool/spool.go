@@ -270,6 +270,14 @@ func (b *Buffer) OverwrittenBefore() int64 {
 	return max(0, b.end.Load()-b.capacity)
 }
 
+// Fill returns how many bytes of the data area hold records, and the size of
+// the data area. Once the buffer has wrapped, the whole area holds records.
+// After a reopen the write position resumes at the reserved position, so
+// the reservation counts as filled.
+func (b *Buffer) Fill() (used, capacity int64) {
+	return min(b.end.Load(), b.capacity), b.capacity
+}
+
 // Size is the preallocated file size, including its headers.
 func (b *Buffer) Size() int64 {
 	return b.capacity + dataStart
