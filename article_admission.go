@@ -53,6 +53,13 @@ func (a *articleAdmission) close() error {
 // offer checks history and prevents simultaneous transfers from filing the
 // same ID. The caller owns the reservation until it has finished the transfer.
 func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (transferDisposition, func()) {
+	disposition, release, _ := a.offerTransfer(ctx, id, reserve)
+	return disposition, release
+}
+
+// offerTransfer is offer that also reports whether a deferral is due to
+// another transfer of the same ID being in progress, rather than an error.
+func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve bool) (transferDisposition, func(), bool) {
 	a.mu.Lock()
 	_, pending := a.pending[id]
 	if reserve && !pending {
@@ -60,7 +67,7 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 	}
 	a.mu.Unlock()
 	if pending {
-		return transferDeferred, nil
+		return transferDeferred, nil, true
 	}
 
 	var release func()
@@ -77,11 +84,11 @@ func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (
 			release()
 		}
 		if err != nil {
-			return transferDeferred, nil
+			return transferDeferred, nil, false
 		}
-		return transferRefused, nil
+		return transferRefused, nil, false
 	}
-	return transferWanted, release
+	return transferWanted, release, false
 }
 
 type intakeState struct {

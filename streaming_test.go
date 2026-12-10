@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"path/filepath"
 	"strings"
@@ -41,16 +40,14 @@ func TestStreamingCheckPipeline(t *testing.T) {
 	expectStreamingResponse(t, secondReader, 431, pending)
 	expectStreamingResponse(t, secondReader, 438, known)
 
-	// An unsolicited TAKETHIS can race an existing reservation. A 400
-	// reply closes this connection and tells the sender to retry later.
+	// An unsolicited TAKETHIS can race another feed's transfer of the same
+	// article. It is refused, and the session stays open for other work.
 	racer, racerReader := dialIHAVEPeer(t, binary, site)
 	defer racer.Close()
 	writeStreamingTestCommands(t, racer, streamingTestArticle(pending,
-		ihaveArticle(pending, "local.carried", now, "", "racing transfer\r\n")))
-	expectNNTPResponse(t, racerReader, 400)
-	if _, err := racerReader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("deferred TAKETHIS did not close the session: %v", err)
-	}
+		ihaveArticle(pending, "local.carried", now, "", "racing transfer\r\n"))+"CHECK "+wanted+"\r\n")
+	expectStreamingResponse(t, racerReader, 439, pending)
+	expectStreamingResponse(t, racerReader, 238, wanted)
 
 	sendIHAVEBody(t, first, firstReader, "malformed\r\n", 437)
 	writeStreamingTestCommands(t, second, "CHECK "+pending+"\r\n"+streamingTestArticle(pending, ihaveArticle(pending, "local.carried", now, "", "retry\r\n")))

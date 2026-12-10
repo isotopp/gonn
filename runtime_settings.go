@@ -16,6 +16,7 @@ import (
 // daemon start.
 const (
 	threadsEnv         = "GONN_THREADS"
+	ingestWorkersEnv   = "GONN_INGEST_WORKERS"
 	maxSessionsEnv     = "GONN_MAX_SESSIONS"
 	metadataReadersEnv = "GONN_METADATA_READERS"
 	writeBatchEnv      = "GONN_WRITE_BATCH"
@@ -29,7 +30,11 @@ const (
 type runtimeSettings struct {
 	// Threads is the GOMAXPROCS value. Zero keeps Go's default, which
 	// follows the CPU count and any container CPU limit.
-	Threads         int
+	Threads int
+	// IngestWorkers limits articles being filed at once across all transit
+	// sessions. Filings mostly wait for the shared database transaction, so
+	// the default is several per thread.
+	IngestWorkers   int
 	MaxSessions     int
 	MetadataReaders int
 	WriteBatch      int
@@ -54,6 +59,7 @@ func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings
 		target *int
 	}{
 		{threadsEnv, &settings.Threads},
+		{ingestWorkersEnv, &settings.IngestWorkers},
 		{maxSessionsEnv, &settings.MaxSessions},
 		{metadataReadersEnv, &settings.MetadataReaders},
 		{writeBatchEnv, &settings.WriteBatch},
@@ -102,7 +108,15 @@ func (s runtimeSettings) apply() runtimeSettings {
 	if s.MetadataReaders == 0 {
 		s.MetadataReaders = s.Threads
 	}
+	s.IngestWorkers = s.ingestWorkers()
 	return s
+}
+
+func (s runtimeSettings) ingestWorkers() int {
+	if s.IngestWorkers > 0 {
+		return s.IngestWorkers
+	}
+	return 8 * max(s.Threads, runtime.GOMAXPROCS(0))
 }
 
 func (s runtimeSettings) metadataOptions() metadata.Options {

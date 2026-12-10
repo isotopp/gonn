@@ -35,6 +35,7 @@ type nntpSession struct {
 	readerArticle  int64
 	inbound        *inboundLink
 	interrupt      func()
+	pipe           *replyPipeline
 	failed         int
 	loginBy        time.Time
 }
@@ -47,7 +48,7 @@ func (s *nntpService) serveSession(ctx context.Context, conn net.Conn, implicit 
 		ctx:       ctx,
 		service:   s,
 		conn:      conn,
-		reader:    bufio.NewReaderSize(conn, nntpBufferSize),
+		reader:    bufio.NewReaderSize(conn, s.readBufferSize()),
 		loginBy:   time.Now().Add(nntpLoginTime),
 		interrupt: func() { _ = conn.Close() },
 	}
@@ -68,6 +69,13 @@ func (s *nntpService) serveSession(ctx context.Context, conn net.Conn, implicit 
 	}
 }
 
+func (s *nntpService) readBufferSize() int {
+	if s.role == transitRole {
+		return transitBufferSize
+	}
+	return nntpBufferSize
+}
+
 func (s *nntpSession) secure() error {
 	ctx, cancel := context.WithTimeout(s.ctx, nntpTLSHandshakeTime)
 	defer cancel()
@@ -83,6 +91,7 @@ func (s *nntpSession) secure() error {
 }
 
 func (s *nntpSession) run() {
+	defer s.drainPipeline()
 	for {
 		deadline := s.loginBy
 		if s.authenticated() {
@@ -237,6 +246,7 @@ func (s *nntpSession) capabilities() error {
 			extra += "POST\r\n"
 		}
 	}
+	s.drainPipeline()
 	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)
 	return err
 }
@@ -261,26 +271,23 @@ func (s *nntpSession) transitCommand(command, args string) (bool, error) {
 		}
 	}
 	switch command {
-	case "IHAVE", "TAKETHIS":
+	case "IHAVE":
 		if !s.service.control.beginInbound(s.inbound, true) {
 			return true, s.reply(400, "Inbound feed temporarily unavailable")
 		}
 		defer s.service.control.finishInbound(s.inbound)
-		if command == "IHAVE" {
-			return false, s.ihave(args)
-		}
-		return s.takeArticle(args)
+		return false, s.ihave(args)
+	case "TAKETHIS":
+		return s.pipelineTake(args)
 	case "CHECK":
-		if !s.service.control.beginInbound(s.inbound, false) {
-			return true, s.reply(400, "Inbound feed temporarily unavailable")
-		}
-		return false, s.checkArticle(args)
+		return s.pipelineCheck(args)
 	default:
 		return false, s.reply(500, "Command unavailable")
 	}
 }
 
 func (s *nntpSession) reply(code int, text string) error {
+	s.drainPipeline()
 	_, err := fmt.Fprintf(s.conn, "%03d %s\r\n", code, text)
 	return err
 }

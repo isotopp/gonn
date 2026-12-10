@@ -42,55 +42,6 @@ func (s *nntpSession) ihave(args string) error {
 	}
 }
 
-func (s *nntpSession) checkArticle(args string) error {
-	id := strings.Trim(args, " \t")
-	if !article.ValidMessageID(id) {
-		return s.reply(501, "Expected a Message-ID")
-	}
-	disposition, _ := s.service.admission.offer(s.service.ctx, id, false)
-	switch disposition {
-	case transferRefused:
-		return s.reply(438, id)
-	case transferDeferred:
-		return s.reply(431, id)
-	default:
-		return s.reply(238, id)
-	}
-}
-
-func (s *nntpSession) takeArticle(args string) (bool, error) {
-	id := strings.Trim(args, " \t")
-	if !article.ValidMessageID(id) {
-		if err := s.discardArticle(); err != nil {
-			return true, err
-		}
-		return false, s.reply(501, "Expected a Message-ID")
-	}
-
-	disposition, release := s.service.admission.offer(s.service.ctx, id, true)
-	var err error
-	if disposition == transferWanted {
-		disposition, err = s.receiveArticle(id)
-		release()
-	} else if err := s.discardArticle(); err != nil {
-		return true, err
-	}
-
-	switch disposition {
-	case transferAccepted:
-		return false, s.reply(239, id)
-	case transferRefused, transferRejected:
-		return false, s.reply(439, id)
-	case transferDeferred:
-		if err != nil {
-			slog.Warn("streaming article transfer deferred", "message-id", id, "error", err)
-		}
-		return true, s.reply(400, "Article transfer temporarily unavailable")
-	default:
-		return true, err
-	}
-}
-
 func (s *nntpSession) discardArticle() error {
 	_, err := readNNTPArticle(s.reader, 0)
 	if errors.Is(err, errArticleTooLarge) || errors.Is(err, errArticleFraming) {

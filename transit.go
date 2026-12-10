@@ -57,6 +57,7 @@ type nntpService struct {
 	bindings  map[nntpListenerKey]activeNNTPListener
 	sessions  chan struct{}
 	auth      chan struct{}
+	ingest    chan struct{} // Limits concurrent article filings.
 	workers   sync.WaitGroup
 }
 
@@ -74,6 +75,7 @@ func newNNTPService(ctx context.Context, server *controlServer, role nntpRole) *
 		control:   server,
 		sessions:  make(chan struct{}, server.runtime.maxSessions()),
 		auth:      make(chan struct{}, maxNNTPAuth),
+		ingest:    make(chan struct{}, server.runtime.ingestWorkers()),
 	}
 }
 

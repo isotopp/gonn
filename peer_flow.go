@@ -21,7 +21,7 @@ type peerFlow struct {
 type inboundLink struct {
 	peer     string
 	close    func()
-	inFlight bool
+	inFlight int // Article transfers in progress, which can be pipelined.
 	retiring bool
 }
 
@@ -60,7 +60,7 @@ func (s *controlServer) beginInbound(link *inboundLink, body bool) bool {
 		return false
 	}
 	if body {
-		link.inFlight = true
+		link.inFlight++
 	}
 	return true
 }
@@ -68,8 +68,8 @@ func (s *controlServer) beginInbound(link *inboundLink, body bool) bool {
 func (s *controlServer) finishInbound(link *inboundLink) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	link.inFlight = false
-	if link.retiring {
+	link.inFlight--
+	if link.retiring && link.inFlight == 0 {
 		link.close()
 	}
 }
@@ -142,7 +142,7 @@ func (s *controlServer) publishPeerRegistry(next peers.Registry) {
 		peer, found := next.Lookup(link.peer)
 		if !found || peer.Inbound == nil || peer.InboundPaused {
 			link.retiring = true
-			if !link.inFlight {
+			if link.inFlight == 0 {
 				link.close()
 			}
 		}
