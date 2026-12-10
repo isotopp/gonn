@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -37,7 +39,8 @@ func TestTransitLoad(t *testing.T) {
 // TestRelayLoad feeds one daemon and measures how fast it forwards the
 // articles to a second gonn daemon over its outbound queue. It runs only
 // when GONN_LOAD_ARTICLES is set, and takes the same settings as
-// TestTransitLoad.
+// TestTransitLoad. GONN_LOAD_RTT adds a round-trip delay in milliseconds
+// between the two daemons, to model a wide-area link.
 func TestRelayLoad(t *testing.T) {
 	articles := loadSetting(t, "GONN_LOAD_ARTICLES", 0)
 	if articles == 0 {
@@ -69,6 +72,9 @@ func TestRelayLoad(t *testing.T) {
 	prepareLoadStorage(t, binary, relay)
 
 	address := transitTestAddress(t, controlTestCommand(t, binary, relay, true, "stats"), "transit implicit TLS")
+	if rtt := loadSetting(t, "GONN_LOAD_RTT", 0); rtt > 0 {
+		address = startDelayProxy(t, address, time.Duration(rtt)*time.Millisecond/2)
+	}
 	setDownstream(t, binary, site, address, "--tls-ca", filepath.Join(relay, "tls", "cert.pem"))
 	subscribeDownstream(t, binary, site)
 
@@ -239,4 +245,60 @@ func loadSetting(t *testing.T, name string, fallback int) int {
 		t.Fatalf("%s must be a non-negative integer, not %q", name, value)
 	}
 	return n
+}
+
+// startDelayProxy forwards TCP connections to target, delaying the bytes in
+// each direction by delay without limiting throughput.
+func startDelayProxy(t *testing.T, target string, delay time.Duration) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			client, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			server, err := net.Dial("tcp", target)
+			if err != nil {
+				_ = client.Close()
+				continue
+			}
+			go delayCopy(server, client, delay)
+			go delayCopy(client, server, delay)
+		}
+	}()
+	return listener.Addr().String()
+}
+
+func delayCopy(to, from net.Conn, delay time.Duration) {
+	type chunk struct {
+		due  time.Time
+		data []byte
+	}
+	chunks := make(chan chunk, 1<<14)
+	go func() {
+		defer close(chunks)
+		for {
+			buf := make([]byte, 32<<10)
+			n, err := from.Read(buf)
+			if n > 0 {
+				chunks <- chunk{due: time.Now().Add(delay), data: buf[:n]}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	for c := range chunks {
+		time.Sleep(time.Until(c.due))
+		if _, err := to.Write(c.data); err != nil {
+			break
+		}
+	}
+	_ = to.Close()
+	_, _ = io.Copy(io.Discard, from)
 }
