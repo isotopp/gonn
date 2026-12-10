@@ -35,8 +35,12 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 ## Other documentation
 
 - [Glossary](../reference/glossary.md) of the terms this handbook uses.
-- Handouts for peer administrators and readers, and the reference section, are planned in [docs/README.md](../README.md).
-- Until the remaining chapters exist, the top-level [README](../../README.md) describes every command.
+- **Handouts** to give other people, with placeholders to fill in:
+  - for peer administrators: [peering request](../handouts/peers/peering-request.md), [feed subscription](../handouts/peers/feed-subscription.md), [ending a peering](../handouts/peers/depeering.md);
+  - for readers: [getting started](../handouts/readers/getting-started.md), [posting](../handouts/readers/posting.md), [cancel and supersede](../handouts/readers/cancel-and-supersede.md).
+- **Reference**: [commands](../reference/cli.md), [`site.yaml`](../reference/site-yaml.md), [`storage.yaml`](../reference/storage-yaml.md), [peer files](../reference/peer-files.md), [site directory](../reference/site-directory.md), [environment variables](../reference/environment.md), [metrics](../reference/metrics.md), [management API](../reference/management-api.md), [NNTP responses](../reference/nntp-responses.md).
+- **Examples**: [systemd](../examples/systemd/), [TLS hooks](../examples/tls/), [Prometheus](../examples/prometheus/).
+- [The documentation plan](../README.md), with the list of known gaps.
 
 ## Conventions
 

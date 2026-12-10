@@ -202,6 +202,8 @@ Buffers have a fixed size. To grow storage, or move it to a new buffer, add a ne
    gonn storage buffer drain --site /var/lib/gonn main
    ```
 
+   **`drain` does not check that the buffer is retired.** On an active buffer it makes every article in it unavailable at once, without asking. Check the name before you run it.
+
 4. **Remove the buffer** once nothing refers to it any more. Run expiry first if you drained it:
 
    ```sh
