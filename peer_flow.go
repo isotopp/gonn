@@ -198,16 +198,9 @@ func (s *controlServer) peerStatus(ctx context.Context, args []string) (string, 
 	if peer.Outbound != nil {
 		outbound = fmt.Sprintf("%s (%s as %s)", peerDirectionState(peer.OutboundPaused), peer.Outbound.Address, peer.Outbound.Username)
 	}
-	store, err := s.queues.existingForPeer(ctx, peer.Name)
+	waiting, err := s.waitingDeliveries(ctx, peer.Name)
 	if err != nil {
 		return "", err
-	}
-	var waiting int64
-	if store != nil {
-		waiting, err = store.CountWaiting(ctx, peerQueueCutoff(peer), inFlight)
-		if err != nil {
-			return "", err
-		}
 	}
 	return fmt.Sprintf("%s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
 		peer.Name, inbound, outbound, waiting, len(inFlight)), nil
@@ -218,6 +211,19 @@ func peerDirectionState(paused bool) string {
 		return "paused"
 	}
 	return "active"
+}
+
+// waitingDeliveries counts a peer's queued articles that are not in transfer.
+func (s *controlServer) waitingDeliveries(ctx context.Context, name string) (int64, error) {
+	s.mu.Lock()
+	peer, _ := s.peers.Lookup(name)
+	inFlight := s.outboundInFlight(name)
+	s.mu.Unlock()
+	store, err := s.queues.existingForPeer(ctx, name)
+	if err != nil || store == nil {
+		return 0, err
+	}
+	return store.CountWaiting(ctx, peerQueueCutoff(peer), inFlight)
 }
 
 func peerQueueCutoff(peer peers.Peer) time.Time {

@@ -131,6 +131,11 @@ func TestRelayLoad(t *testing.T) {
 	if missing != 0 {
 		t.Fatalf("%d of %d articles did not reach the relay", missing, len(ids))
 	}
+	for name, dir := range map[string]string{"origin": site, "relay": relay} {
+		stats := controlTestCommand(t, binary, dir, true, "stats")
+		_, counters, _ := strings.Cut(stats, "uptime: ")
+		t.Logf("%s counters:\nuptime: %s", name, counters)
+	}
 }
 
 func prepareLoadStorage(t *testing.T, binary, site string) {
