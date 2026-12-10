@@ -93,6 +93,10 @@ func (s *controlServer) expire(ctx context.Context, now time.Time) (expiryResult
 			errs = append(errs, fmt.Errorf("expire outbound queue for %s: %w", peer.Name, err))
 		}
 	}
+	// Lock order: expiryMu, then s.mu, as the wrap sweep takes them.
+	s.mu.Lock()
+	s.removeMarkedBuffers(ctx)
+	s.mu.Unlock()
 	return result, errors.Join(errs...)
 }
 

@@ -55,8 +55,10 @@ func (s *controlServer) watchWrappedBuffers(ctx context.Context) func() {
 	}
 }
 
-// pass sweeps every active buffer that has advanced since the last pass. It
-// skips a pass while daily expiry runs, since that clears the same references.
+// pass sweeps every active buffer that has advanced since the last pass,
+// then removes the cycbuffs marked for automatic removal that have become
+// ready. It skips a pass while daily expiry runs, since that clears the same
+// references.
 func (w *wrapSweeper) pass(ctx context.Context) (int64, error) {
 	s := w.server
 	if !s.expiryMu.TryLock() {
@@ -86,6 +88,9 @@ func (w *wrapSweeper) pass(ctx context.Context) (int64, error) {
 			delete(w.cursors, id)
 		}
 	}
+	s.mu.Lock()
+	s.removeMarkedBuffers(ctx)
+	s.mu.Unlock()
 	return total, nil
 }
 
