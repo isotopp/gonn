@@ -24,7 +24,7 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 
 **Looking after a site**
 
-11. Monitoring *(not yet written)*
+11. [Monitoring](11-monitoring.md): `gonn stats`, Prometheus, alerts, external checks, and logs.
 12. Maintenance jobs *(not yet written)*
 13. Backup and recovery *(not yet written)*
 14. Performance tuning *(not yet written)*
