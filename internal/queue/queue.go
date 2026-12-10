@@ -13,6 +13,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"gonn/internal/sqlbatch"
 )
 
 const (
@@ -41,12 +43,24 @@ type Entry struct {
 // Store owns one peer's queue. A single connection permits frequent WAL
 // checkpoints without long-running read transactions retaining the old WAL.
 type Store struct {
-	db *sql.DB
+	db      *sql.DB
+	appends *sqlbatch.Batcher[appendRequest]
+}
+
+// Options size the append batches. A zero BatchSize selects
+// sqlbatch.DefaultSize.
+type Options struct {
+	BatchSize int
 }
 
 // Open creates or recovers one queue. SQLite applies only committed WAL frames
 // and leaves the indexed backlog in the database rather than scanning it.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return OpenWithOptions(ctx, path, Options{})
+}
+
+// OpenWithOptions creates or recovers one queue with the given Options.
+func OpenWithOptions(ctx context.Context, path string, options Options) (*Store, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -78,7 +92,9 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("open outbound queue %q: %w", path, err)
 	}
-	return &Store{db: db}, nil
+	store := &Store{db: db}
+	store.appends = sqlbatch.New(options.BatchSize, store.appendBatch)
+	return store, nil
 }
 
 func openSchema(ctx context.Context, db *sql.DB) error {
@@ -119,7 +135,9 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
+// Close finishes the append batch in progress and closes the database.
 func (s *Store) Close() error {
+	s.appends.Close()
 	return s.db.Close()
 }
 
@@ -137,25 +155,50 @@ const deleteExpired = `
 // also removes one bounded batch of older work. An expired instance of the
 // offered ID does not prevent a fresh entry from being accepted.
 func (s *Store) Enqueue(ctx context.Context, messageID string, at, cutoff time.Time) error {
-	if cutoff.IsZero() {
-		_, err := s.db.ExecContext(ctx, insertEntry, messageID, at.UnixNano())
-		return err
+	return s.EnqueueAsync(ctx, messageID, at, cutoff)()
+}
+
+// EnqueueAsync hands the append to the queue's writer and returns a function
+// that waits for its result. Concurrent appends share one transaction.
+func (s *Store) EnqueueAsync(ctx context.Context, messageID string, at, cutoff time.Time) func() error {
+	return s.appends.Submit(ctx, appendRequest{ctx: ctx, messageID: messageID, at: at, cutoff: cutoff})
+}
+
+type appendRequest struct {
+	ctx       context.Context
+	messageID string
+	at        time.Time
+	cutoff    time.Time
+}
+
+func (s *Store) appendBatch(requests []appendRequest) []error {
+	// One bounded expiry per batch, at the oldest cutoff, removes only work
+	// that every request in the batch considers expired.
+	var oldest time.Time
+	for _, request := range requests {
+		if !request.cutoff.IsZero() && (oldest.IsZero() || request.cutoff.Before(oldest)) {
+			oldest = request.cutoff
+		}
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	return sqlbatch.InTransaction(s.db, len(requests), func(ctx context.Context, tx *sql.Tx, i int) error {
+		request := requests[i]
+		if err := request.ctx.Err(); err != nil {
+			return err
+		}
+		if i == 0 && !oldest.IsZero() {
+			if _, err := tx.ExecContext(ctx, deleteExpired, oldest.UnixNano(), mutationBatch); err != nil {
+				return err
+			}
+		}
+		if !request.cutoff.IsZero() {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM entries WHERE message_id = ? AND queued_at <= ?",
+				request.messageID, request.cutoff.UnixNano()); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, insertEntry, request.messageID, request.at.UnixNano())
 		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM entries WHERE message_id = ? AND queued_at <= ?", messageID, cutoff.UnixNano()); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, deleteExpired, cutoff.UnixNano(), mutationBatch); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, insertEntry, messageID, at.UnixNano()); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // Newest returns up to limit undelivered entries strictly newer than cutoff.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gonn/internal/peers"
+	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
 
@@ -135,7 +136,7 @@ func retryTestServer(t *testing.T, site string, entries []peers.Peer) *controlSe
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = server.admission.close() })
-	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers))
+	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers), queue.Options{})
 	t.Cleanup(func() { _ = server.queues.close() })
 	return server
 }

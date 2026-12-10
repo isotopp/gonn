@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/spool"
+	"gonn/internal/sqlbatch"
 )
 
 // ErrKnown means an article with the exact Message-ID already has history or live post ownership.
@@ -98,12 +99,33 @@ func (s *Store) File(ctx context.Context, article Article, expiresHeader string)
 // Record files an article or history-only entry and applies associated
 // withdrawals in the same transaction. The callback must finish before the
 // caller publishes delivery work.
+//
+// Concurrent calls share transactions, each in its own savepoint, so a
+// failure rolls back only that call's changes. The callback runs on the
+// filing goroutine and must not wait for another Record call.
 func (s *Store) Record(ctx context.Context, article Article, expiresHeader string, apply func(*Filing) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	return s.filings.Do(ctx, &recordRequest{ctx: ctx, article: article, expiresHeader: expiresHeader, apply: apply})
+}
+
+type recordRequest struct {
+	ctx           context.Context
+	article       Article
+	expiresHeader string
+	apply         func(*Filing) error
+}
+
+func (s *Store) recordBatch(requests []*recordRequest) []error {
+	return sqlbatch.InTransaction(s.db, len(requests), func(ctx context.Context, tx *sql.Tx, i int) error {
+		request := requests[i]
+		// A cancelled caller may already have given up on the result.
+		if err := request.ctx.Err(); err != nil {
+			return err
+		}
+		return record(ctx, tx, request.article, request.expiresHeader, request.apply)
+	})
+}
+
+func record(ctx context.Context, tx *sql.Tx, article Article, expiresHeader string, apply func(*Filing) error) error {
 	id, err := insertHistory(ctx, tx, article.History)
 	if err != nil {
 		return err
@@ -124,11 +146,9 @@ func (s *Store) Record(ctx context.Context, article Article, expiresHeader strin
 		}
 	}
 	if apply != nil {
-		if err := apply(&Filing{ctx: ctx, tx: tx}); err != nil {
-			return err
-		}
+		return apply(&Filing{ctx: ctx, tx: tx})
 	}
-	return tx.Commit()
+	return nil
 }
 
 func writeArticleBody(ctx context.Context, tx *sql.Tx, id int64, body *BodyMetadata, expiresHeader string) error {
