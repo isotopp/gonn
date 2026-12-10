@@ -183,7 +183,7 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 	id := parsed.MessageID
 	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: incoming.arrived, PostedAt: parsed.PostedAt}}
 	if incoming.destination != "trash" {
-		buffer := active.storage.buffers[incoming.destination]
+		buffer := active.storage.writeMember(incoming.destination)
 		if buffer == nil {
 			return articleCommit{result: transferDeferred}, errors.New("article storage destination is unavailable")
 		}

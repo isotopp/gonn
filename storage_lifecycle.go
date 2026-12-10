@@ -85,10 +85,8 @@ func (s *controlServer) retireBuffer(args []string) (string, error) {
 		return "", errors.New("storage sync is in progress")
 	}
 	name := args[0]
-	for _, rule := range m.active.config.Rules {
-		if rule.Destination == name {
-			return "", fmt.Errorf("redirect active storage rule %q before retiring cycbuff %q", rule.Name, name)
-		}
+	if err := m.active.config.checkRetirement(name); err != nil {
+		return "", err
 	}
 
 	buffer.writers.Lock()
@@ -96,8 +94,7 @@ func (s *controlServer) retireBuffer(args []string) (string, error) {
 	if buffer.retired {
 		return "", fmt.Errorf("cycbuff %q is already retired", name)
 	}
-	cfg := m.active.config
-	cfg.Buffers = markBufferRetired(cfg.Buffers, name)
+	cfg := markBufferRetired(m.active.config, name)
 	if err := m.publishBufferChange(cfg, markBufferRetired, name); err != nil {
 		return "", err
 	}
@@ -164,8 +161,7 @@ func (s *controlServer) removeBuffer(ctx context.Context, args []string) (string
 		return "", errors.Join(err, os.Rename(marker, path))
 	}
 
-	cfg := m.active.config
-	cfg.Buffers = removeNamedBuffer(cfg.Buffers, name)
+	cfg := removeNamedBuffer(m.active.config, name)
 	if err := m.publishBufferChange(cfg, removeNamedBuffer, name); err != nil {
 		return "", errors.Join(err, os.Rename(marker, path))
 	}
@@ -193,27 +189,54 @@ func (m *storageManager) findBuffer(args []string) (*storageBuffer, error) {
 	return buffer, nil
 }
 
+// checkRetirement refuses to retire the last active member of a metabuf
+// that an active rule names, because the rule would lose its destination.
+func (cfg storageConfiguration) checkRetirement(name string) error {
+	for _, metabuf := range cfg.Metabufs {
+		if !slices.Contains(metabuf.Members, name) {
+			continue
+		}
+		for _, member := range metabuf.Members {
+			index := bufferIndex(cfg.Buffers, member)
+			if member != name && index >= 0 && !cfg.Buffers[index].Retired {
+				return nil
+			}
+		}
+		for _, rule := range cfg.Rules {
+			if rule.Destination == metabuf.Name {
+				return fmt.Errorf("redirect active storage rule %q before retiring cycbuff %q, the last active member of metabuf %q", rule.Name, name, metabuf.Name)
+			}
+		}
+	}
+	return nil
+}
+
 func bufferIndex(settings []storageBufferSettings, name string) int {
 	return slices.IndexFunc(settings, func(buffer storageBufferSettings) bool { return buffer.Name == name })
 }
 
-func markBufferRetired(settings []storageBufferSettings, name string) []storageBufferSettings {
-	next := slices.Clone(settings)
-	if index := bufferIndex(next, name); index >= 0 {
-		next[index].Retired = true
+func markBufferRetired(cfg storageConfiguration, name string) storageConfiguration {
+	next := cloneStorageConfiguration(cfg)
+	if index := bufferIndex(next.Buffers, name); index >= 0 {
+		next.Buffers[index].Retired = true
 	}
 	return next
 }
 
-func removeNamedBuffer(settings []storageBufferSettings, name string) []storageBufferSettings {
-	index := bufferIndex(settings, name)
-	if index < 0 {
-		return settings
+// removeNamedBuffer drops a cycbuff and its metabuf membership. The metabuf
+// stays, possibly without members.
+func removeNamedBuffer(cfg storageConfiguration, name string) storageConfiguration {
+	next := cloneStorageConfiguration(cfg)
+	if index := bufferIndex(next.Buffers, name); index >= 0 {
+		next.Buffers = slices.Delete(next.Buffers, index, index+1)
 	}
-	return slices.Delete(slices.Clone(settings), index, index+1)
+	for i, metabuf := range next.Metabufs {
+		next.Metabufs[i].Members = slices.DeleteFunc(metabuf.Members, func(member string) bool { return member == name })
+	}
+	return next
 }
 
-func (m *storageManager) publishBufferChange(cfg storageConfiguration, change func([]storageBufferSettings, string) []storageBufferSettings, name string) error {
+func (m *storageManager) publishBufferChange(cfg storageConfiguration, change func(storageConfiguration, string) storageConfiguration, name string) error {
 	draftPath := sitePath(m.site, storageDraftFilename)
 	draft, err := readStorageConfiguration(draftPath)
 	haveDraft := err == nil
@@ -221,9 +244,7 @@ func (m *storageManager) publishBufferChange(cfg storageConfiguration, change fu
 		return err
 	}
 	if haveDraft {
-		next := draft
-		next.Buffers = change(draft.Buffers, name)
-		if err := m.saveDraft(next); err != nil {
+		if err := m.saveDraft(change(withImplicitMetabufs(draft), name)); err != nil {
 			return err
 		}
 	}
