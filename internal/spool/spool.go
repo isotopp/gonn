@@ -12,6 +12,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -21,12 +22,24 @@ const (
 	pageSize         = 4096
 	dataStart        = 3 * pageSize
 	fileHeaderSize   = 36
-	cursorHeaderSize = 20
+	cursorHeaderSize = 36
 	recordHeaderSize = 28
 
-	fileMagic   = "GONNCYC1"
-	cursorMagic = "GONNCUR1"
-	recordMagic = "GONNREC1"
+	// Version 1 cursors hold only the end position. Files written by older
+	// releases still open, and their next cursor update uses version 2.
+	legacyCursorSize = 20
+
+	fileMagic         = "GONNCYC1"
+	cursorMagic       = "GONNCUR2"
+	legacyCursorMagic = "GONNCUR1"
+	recordMagic       = "GONNREC1"
+)
+
+// Defaults for Options fields left at zero.
+const (
+	DefaultReserve      = 64 << 20
+	DefaultSyncInterval = time.Second
+	DefaultSyncBytes    = 64 << 20
 )
 
 // ErrUnavailable means the token no longer resolves to a complete article.
@@ -48,19 +61,75 @@ type Token struct {
 	Length   int64
 }
 
+// Options control how often a Buffer forces its data to stable storage.
+//
+// A cursor write reserves Reserve bytes of positions ahead of the write
+// position and syncs, so ordinary appends do not sync. After a crash the
+// buffer resumes at the reserved position. Retained articles that the
+// reservation would have overwritten become unavailable, which keeps every
+// old token from resolving to newer bytes. The reservation is capped at a
+// sixteenth of the buffer.
+//
+// Appended articles become durable at the next background sync, which runs
+// every SyncInterval or once SyncBytes have been written since the last sync,
+// whichever comes first. A negative value disables that trigger.
+type Options struct {
+	Reserve      int64
+	SyncInterval time.Duration
+	SyncBytes    int64
+}
+
+func (o Options) withDefaults() Options {
+	if o.Reserve == 0 {
+		o.Reserve = DefaultReserve
+	}
+	if o.SyncInterval == 0 {
+		o.SyncInterval = DefaultSyncInterval
+	}
+	if o.SyncBytes == 0 {
+		o.SyncBytes = DefaultSyncBytes
+	}
+	return o
+}
+
+// cursor is one persisted copy of the write state. Reserved is the highest
+// position any record can occupy, and the position at which writing resumes
+// after a crash. Every record that ends at or before Durable was on stable
+// storage when the cursor was written. Generation orders the two copies.
+type cursor struct {
+	generation int64
+	reserved   int64
+	durable    int64
+}
+
 // Buffer is a cyclic file open for one writer and concurrent readers.
 type Buffer struct {
 	file     *os.File
 	id       [16]byte
 	capacity int64
-	// The last two persisted cursor positions can include interrupted writes.
-	recoveredEnds [2]int64
+	reserve  int64
+	// Records written before this Open that end at or after recoveredDurable
+	// may be torn by a crash, so availability checks verify their payload.
+	// Records written since start at or after recoveredReserved.
+	recoveredDurable  int64
+	recoveredReserved int64
 
-	// Serialize appends and syncs. A reader checks the published cursor before
-	// reading the record and never takes the writer lock.
-	writer sync.Mutex
-	slot   int64
-	end    atomic.Int64
+	// Serialize appends and cursor updates. A reader checks the published
+	// end before reading the record and never takes the writer lock.
+	writer   sync.Mutex
+	slot     int64
+	cursor   cursor
+	end      atomic.Int64
+	unsynced atomic.Int64
+
+	// Serialize data syncs. A sync never holds the writer lock.
+	syncer    sync.Mutex
+	syncBytes int64
+	failure   atomic.Pointer[error]
+	kick      chan struct{}
+	stop      chan struct{}
+	stopped   chan struct{}
+	closeOnce sync.Once
 }
 
 // Create preallocates a new cycbuff of the given total file size in bytes.
@@ -92,14 +161,21 @@ func Create(path string, size int64) (err error) {
 	if _, err := file.WriteAt(header[:], 0); err != nil {
 		return err
 	}
-	if err := writeCursor(file, 0, 0); err != nil {
+	if err := writeCursor(file, 0, cursor{generation: 1}); err != nil {
 		return err
 	}
 	return file.Sync()
 }
 
-// Open finds the latest complete cursor without scanning retained articles.
+// Open opens a cycbuff with default Options.
 func Open(path string) (*Buffer, error) {
+	return OpenWithOptions(path, Options{})
+}
+
+// OpenWithOptions finds the latest complete cursor without scanning retained
+// articles, and starts the background sync.
+func OpenWithOptions(path string, options Options) (*Buffer, error) {
+	options = options.withDefaults()
 	file, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return nil, err
@@ -132,23 +208,54 @@ func Open(path string) (*Buffer, error) {
 	if size <= dataStart+recordHeaderSize || binary.LittleEndian.Uint64(header[24:32]) != uint64(size) {
 		return nil, fmt.Errorf("%w: size does not match header", ErrInvalidFile)
 	}
-	first, firstOK := readCursor(file, 0)
-	second, secondOK := readCursor(file, 1)
-	if !firstOK && !secondOK {
+	slot, current, found := recoverCursor(file)
+	if !found {
 		return nil, fmt.Errorf("%w: invalid cursors", ErrInvalidFile)
 	}
+	capacity := size - dataStart
 	buffer := &Buffer{
-		file: file, id: [16]byte(header[8:24]), capacity: size - dataStart,
-		recoveredEnds: [2]int64{first, second},
+		file: file, id: [16]byte(header[8:24]), capacity: capacity,
+		reserve:           max(0, min(options.Reserve, capacity/16)),
+		recoveredDurable:  current.durable,
+		recoveredReserved: current.reserved,
+		slot:              slot,
+		cursor:            current,
+		syncBytes:         options.SyncBytes,
+		kick:              make(chan struct{}, 1),
+		stop:              make(chan struct{}),
+		stopped:           make(chan struct{}),
 	}
-	if secondOK && (!firstOK || second > first) {
-		buffer.slot = 1
-		buffer.end.Store(second)
-	} else {
-		buffer.end.Store(first)
-	}
+	buffer.end.Store(current.reserved)
+	go buffer.flush(options.SyncInterval)
 	ok = true
 	return buffer, nil
+}
+
+// recoverCursor selects the newest valid cursor copy. Two legacy copies
+// select the larger end, and every record after the smaller one is suspect.
+func recoverCursor(file *os.File) (int64, cursor, bool) {
+	first, firstOK := readCursor(file, 0)
+	second, secondOK := readCursor(file, 1)
+	switch {
+	case !firstOK && !secondOK:
+		return 0, cursor{}, false
+	case !secondOK:
+		return 0, first, true
+	case !firstOK:
+		return 1, second, true
+	}
+	durable := min(first.durable, second.durable)
+	if second.generation > first.generation ||
+		second.generation == first.generation && second.reserved > first.reserved {
+		if second.generation == 0 {
+			second.durable = durable
+		}
+		return 1, second, true
+	}
+	if first.generation == 0 {
+		first.durable = durable
+	}
+	return 0, first, true
 }
 
 // ID identifies this incarnation of the cycbuff in storage tokens.
@@ -159,24 +266,51 @@ func (b *Buffer) Size() int64 {
 	return b.capacity + dataStart
 }
 
-func readCursor(file *os.File, slot int64) (int64, bool) {
-	var cursor [cursorHeaderSize]byte
-	if _, err := file.ReadAt(cursor[:], (1+slot)*pageSize); err != nil {
-		return 0, false
+func readCursor(file *os.File, slot int64) (cursor, bool) {
+	var raw [cursorHeaderSize]byte
+	if _, err := file.ReadAt(raw[:], (1+slot)*pageSize); err != nil {
+		return cursor{}, false
 	}
-	end := binary.LittleEndian.Uint64(cursor[8:16])
-	ok := string(cursor[:8]) == cursorMagic && end <= math.MaxInt64 &&
-		binary.LittleEndian.Uint32(cursor[16:]) == crc32.ChecksumIEEE(cursor[:16])
-	return int64(end), ok
+	if string(raw[:8]) == legacyCursorMagic {
+		end := binary.LittleEndian.Uint64(raw[8:16])
+		ok := end <= math.MaxInt64 &&
+			binary.LittleEndian.Uint32(raw[16:legacyCursorSize]) == crc32.ChecksumIEEE(raw[:16])
+		return cursor{reserved: int64(end), durable: int64(end)}, ok
+	}
+	generation := binary.LittleEndian.Uint64(raw[8:16])
+	reserved := binary.LittleEndian.Uint64(raw[16:24])
+	durable := binary.LittleEndian.Uint64(raw[24:32])
+	ok := string(raw[:8]) == cursorMagic && generation <= math.MaxInt64 && reserved <= math.MaxInt64 &&
+		durable <= reserved && binary.LittleEndian.Uint32(raw[32:]) == crc32.ChecksumIEEE(raw[:32])
+	return cursor{generation: int64(generation), reserved: int64(reserved), durable: int64(durable)}, ok
 }
 
-func writeCursor(file *os.File, slot, end int64) error {
-	var cursor [cursorHeaderSize]byte
-	copy(cursor[:8], cursorMagic)
-	binary.LittleEndian.PutUint64(cursor[8:16], uint64(end))
-	binary.LittleEndian.PutUint32(cursor[16:], crc32.ChecksumIEEE(cursor[:16]))
-	_, err := file.WriteAt(cursor[:], (1+slot)*pageSize)
+func writeCursor(file *os.File, slot int64, value cursor) error {
+	var raw [cursorHeaderSize]byte
+	copy(raw[:8], cursorMagic)
+	binary.LittleEndian.PutUint64(raw[8:16], uint64(value.generation))
+	binary.LittleEndian.PutUint64(raw[16:24], uint64(value.reserved))
+	binary.LittleEndian.PutUint64(raw[24:32], uint64(value.durable))
+	binary.LittleEndian.PutUint32(raw[32:], crc32.ChecksumIEEE(raw[:32]))
+	_, err := file.WriteAt(raw[:], (1+slot)*pageSize)
 	return err
+}
+
+// publishCursor requires the writer lock. It writes the copy not holding the
+// current cursor and syncs, so a torn write leaves the previous copy intact.
+func (b *Buffer) publishCursor(reserved, durable int64) error {
+	next := cursor{generation: b.cursor.generation + 1, reserved: reserved, durable: durable}
+	slot := 1 - b.slot
+	if err := writeCursor(b.file, slot, next); err != nil {
+		return err
+	}
+	if err := datasync(b.file); err != nil {
+		b.fail(err)
+		return err
+	}
+	b.slot, b.cursor = slot, next
+	b.unsynced.Store(0)
+	return nil
 }
 
 // Fits reports whether one article of length bytes can fit in this cycbuff.
@@ -184,8 +318,8 @@ func (b *Buffer) Fits(length int) bool {
 	return length > 0 && int64(length) <= b.capacity-recordHeaderSize
 }
 
-// Store appends an article as a single checksummed record. Sync makes the most
-// recent body durable. A torn record after interruption reads as unavailable.
+// Store appends an article as a single checksummed record. It is durable
+// after the next Sync. A torn record after interruption reads as unavailable.
 func (b *Buffer) Store(article []byte) (Token, error) {
 	return b.StorePreserving(article, Token{})
 }
@@ -196,6 +330,9 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 	length := int64(len(article))
 	if !b.Fits(len(article)) {
 		return Token{}, fmt.Errorf("%w: length %d", ErrRecordDoesNotFit, length)
+	}
+	if err := b.failed(); err != nil {
+		return Token{}, err
 	}
 	size := length + recordHeaderSize
 	b.writer.Lock()
@@ -216,16 +353,15 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 			return Token{}, fmt.Errorf("%w without overwriting the superseded article", ErrRecordDoesNotFit)
 		}
 	}
-	slot := 1 - b.slot
-	if err := writeCursor(b.file, slot, next); err != nil {
-		return Token{}, fmt.Errorf("reserve cycbuff position: %w", err)
+	if next > b.cursor.reserved {
+		// Persist the reservation before touching any previous article. Even
+		// a partial overwrite then invalidates every token that was in its
+		// way. The sync also makes every earlier record durable.
+		reserved := next + min(b.reserve, math.MaxInt64-next)
+		if err := b.publishCursor(reserved, position); err != nil {
+			return Token{}, fmt.Errorf("reserve cycbuff position: %w", err)
+		}
 	}
-	// Persist the reservation before touching any previous article. Even a
-	// partial overwrite then invalidates every token that was in its way.
-	if err := b.file.Sync(); err != nil {
-		return Token{}, fmt.Errorf("sync cycbuff reservation: %w", err)
-	}
-	b.slot = slot
 	b.end.Store(next)
 
 	record := make([]byte, size)
@@ -244,6 +380,12 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 			return Token{}, fmt.Errorf("write wrapped cycbuff article: %w", err)
 		}
 	}
+	if pending := b.unsynced.Add(size); b.syncBytes > 0 && pending >= b.syncBytes {
+		select {
+		case b.kick <- struct{}{}:
+		default:
+		}
+	}
 	return Token{BufferID: b.id, Position: position, Length: length}, nil
 }
 
@@ -258,15 +400,13 @@ func (b *Buffer) Read(token Token) ([]byte, error) {
 }
 
 // Available reports whether the token currently reaches a retained record. It
-// checks the record header, and verifies the payload around the recovered
-// cursor where a write may have been interrupted.
+// checks the record header, and verifies the payload of records that were not
+// known to be durable when the buffer was opened.
 func (b *Buffer) Available(token Token) (bool, error) {
 	checksum, err := b.recordChecksum(token)
-	if err == nil {
-		end := token.Position + recordHeaderSize + token.Length
-		if end == b.recoveredEnds[0] || end == b.recoveredEnds[1] {
-			_, err = b.readPayload(token, checksum)
-		}
+	if err == nil && token.Position < b.recoveredReserved &&
+		token.Position+recordHeaderSize+token.Length >= b.recoveredDurable {
+		_, err = b.readPayload(token, checksum)
 	}
 	if errors.Is(err, ErrUnavailable) {
 		return false, nil
@@ -320,16 +460,72 @@ func (b *Buffer) readAt(dst []byte, position int64) error {
 	return err
 }
 
-// Sync flushes the latest article to disk.
+// Sync makes every article stored before the call durable. It does not block
+// concurrent appends. After a failed sync the buffer refuses further appends,
+// because the kernel may already have dropped the unwritten pages.
 func (b *Buffer) Sync() error {
-	b.writer.Lock()
-	defer b.writer.Unlock()
-	return b.file.Sync()
+	b.syncer.Lock()
+	defer b.syncer.Unlock()
+	if err := b.failed(); err != nil {
+		return err
+	}
+	b.unsynced.Store(0)
+	if err := datasync(b.file); err != nil {
+		b.fail(err)
+		return err
+	}
+	return nil
 }
 
-// Close flushes the cycbuff and releases its file lock.
+func (b *Buffer) flush(interval time.Duration) {
+	defer close(b.stopped)
+	var ticks <-chan time.Time
+	if interval > 0 {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		ticks = ticker.C
+	}
+	for {
+		select {
+		case <-b.stop:
+			return
+		case <-ticks:
+		case <-b.kick:
+		}
+		if b.unsynced.Load() != 0 {
+			// A failure is recorded for the next append and Close.
+			_ = b.Sync()
+		}
+	}
+}
+
+func (b *Buffer) fail(err error) {
+	wrapped := fmt.Errorf("cycbuff sync failed: %w", err)
+	b.failure.CompareAndSwap(nil, &wrapped)
+}
+
+func (b *Buffer) failed() error {
+	if err := b.failure.Load(); err != nil {
+		return *err
+	}
+	return nil
+}
+
+// Close stops the background sync, flushes the cycbuff, records the exact end
+// so a clean restart keeps every retained article, and releases its file lock.
 func (b *Buffer) Close() error {
-	b.writer.Lock()
-	defer b.writer.Unlock()
-	return errors.Join(b.file.Sync(), b.file.Close())
+	var err error
+	b.closeOnce.Do(func() {
+		close(b.stop)
+		<-b.stopped
+		b.writer.Lock()
+		defer b.writer.Unlock()
+		err = b.failed()
+		if err == nil {
+			end := b.end.Load()
+			err = b.publishCursor(end, end)
+		}
+		err = errors.Join(err, b.file.Close())
+	})
+	return err
 }

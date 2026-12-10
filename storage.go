@@ -39,12 +39,13 @@ func (b *storageBuffer) beginWrite() (func(), bool) {
 
 type storageManager struct {
 	site, dir string
+	options   spool.Options
 	active    activeStorage // Published under controlServer.mu.
 	syncing   bool
 }
 
-func openStorage(site, dir string) (*storageManager, error) {
-	manager := &storageManager{site: site, dir: dir}
+func openStorage(site, dir string, options spool.Options) (*storageManager, error) {
+	manager := &storageManager{site: site, dir: dir, options: options}
 	cfg, err := manager.readActive()
 	if err != nil {
 		return nil, err
@@ -63,7 +64,7 @@ func openStorage(site, dir string) (*storageManager, error) {
 	manager.active = activeStorage{config: cfg, rules: rules, buffers: make(map[string]*storageBuffer, len(definitions))}
 	for _, entry := range cfg.Buffers {
 		definition := definitions[entry.Name]
-		buffer, err := openStorageBuffer(manager.bufferPath(entry.Name), definition.size)
+		buffer, err := openStorageBuffer(manager.bufferPath(entry.Name), definition.size, options)
 		if err != nil {
 			_ = manager.close()
 			return nil, err
@@ -144,8 +145,8 @@ func (m *storageManager) close() error {
 	return errors.Join(errs...)
 }
 
-func openStorageBuffer(path string, size int64) (*spool.Buffer, error) {
-	buffer, err := spool.Open(path)
+func openStorageBuffer(path string, size int64, options spool.Options) (*spool.Buffer, error) {
+	buffer, err := spool.OpenWithOptions(path, options)
 	if err != nil {
 		return nil, fmt.Errorf("open cycbuff %q: %w", path, err)
 	}
@@ -190,7 +191,7 @@ func (m *storageManager) prepare(cfg storageConfiguration, current activeStorage
 			err := fmt.Errorf("new cycbuff %q cannot be retired before activation", entry.Name)
 			return nil, errors.Join(err, p.discard())
 		}
-		addition, err := prepareBuffer(m.bufferPath(entry.Name), definitions[entry.Name].size)
+		addition, err := m.prepareBuffer(m.bufferPath(entry.Name), definitions[entry.Name].size)
 		if err != nil {
 			return nil, errors.Join(err, p.discard())
 		}
@@ -233,7 +234,7 @@ func removePublishedBufferLink(path string) {
 	}
 }
 
-func prepareBuffer(path string, size int64) (pendingBuffer, error) {
+func (m *storageManager) prepareBuffer(path string, size int64) (pendingBuffer, error) {
 	staged := stagedBufferPath(path)
 	finalInfo, err := existingRegularFile(path)
 	if err != nil {
@@ -251,7 +252,7 @@ func prepareBuffer(path string, size int64) (pendingBuffer, error) {
 			return pendingBuffer{}, err
 		}
 	}
-	buffer, err := openStorageBuffer(staged, size)
+	buffer, err := openStorageBuffer(staged, size, m.options)
 	if err != nil && finalInfo == nil && errors.Is(err, spool.ErrInvalidFile) {
 		// An interrupted allocation can leave only the temporary file. Retry
 		// under the same reserved name without adopting an unrelated final file.
@@ -261,7 +262,7 @@ func prepareBuffer(path string, size int64) (pendingBuffer, error) {
 		if createErr := spool.Create(staged, size); createErr != nil {
 			return pendingBuffer{}, createErr
 		}
-		buffer, err = openStorageBuffer(staged, size)
+		buffer, err = openStorageBuffer(staged, size, m.options)
 	}
 	if err != nil {
 		return pendingBuffer{}, err

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -70,6 +71,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	defer siteLock.Close()
+	spoolOptions, err := spoolOptionsFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	slog.Info("cycbuff sync settings", "interval", spoolOptions.SyncInterval, "bytes", spoolOptions.SyncBytes, "reserve", spoolOptions.Reserve)
 	cfg, err := readSite(site)
 	if err != nil {
 		return err
@@ -90,7 +96,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
-	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage))
+	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage), spoolOptions)
 	if err != nil {
 		return err
 	}

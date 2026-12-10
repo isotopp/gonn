@@ -51,6 +51,16 @@ Storage sync preallocates new buffers before publishing their rules. Staged chan
 
 Inspect buffers with `gonn storage buffer list` or list a buffer's articles and posting cutoffs with `gonn storage buffer list <name>`. Redirect every active rule away from an old buffer and sync before retiring it. Retirement closes the buffer to new writes and preserves its retained articles. Use `gonn storage buffer drain <name>` to expire those articles immediately. Remove the retired buffer after expiry has cleared its remaining article references.
 
+Gonn does not sync a cycbuff after every article. A background flush makes stored articles durable every second, or after 64 MiB of writes to a buffer, whichever comes first. A crash can lose articles accepted since the last flush, as with INN. To change these limits, set environment variables before `gonn serve`:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `GONN_SYNC_INTERVAL` | Longest time between flushes, as a Go duration such as `500ms` | `1s` |
+| `GONN_SYNC_BYTES` | Bytes written to one buffer that trigger an early flush | `64MiB` |
+| `GONN_SPOOL_RESERVE` | Positions reserved ahead of the write position by each cursor update | `64MiB` |
+
+The reservation is capped at a sixteenth of each buffer. A larger reservation means fewer cursor syncs. After a crash, writing resumes at the reserved position, and the oldest retained articles that the reservation covers become unavailable. A clean shutdown records the exact position and loses nothing. The daemon logs the effective settings when it starts.
+
 Run `gonn operator expire` to remove unavailable body references, old history, and stale delivery work. Gonn also runs expiry daily at 03:14 server-local time. Change the schedule with `gonn operator config set articles.expire-at HH:MM`. A retired buffer's bodies expire at the posting cutoff. History for unavailable bodies stays until the posting timestamp falls strictly before that cutoff.
 
 Incoming cancels and superseding articles follow ordinary transit admission and relay rules. Gonn uses INN `auth` behavior for local withdrawal. If the target's headers are available, gonn withdraws an unlocked target or a locked target with a matching RFC 8315 SHA-256 or SHA-512 key. If the headers are unavailable, gonn discards the withdrawal request. A later arrival of the target follows ordinary admission.
