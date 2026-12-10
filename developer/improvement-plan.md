@@ -85,7 +85,7 @@ Even without the fsync, the architecture caps throughput:
 
 ### P3. No configurable worker count
 
-> **Status (2026-12-10): done for the existing pools.** `runtime_settings.go` reads `GONN_THREADS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS` and `GONN_WRITE_BATCH` (renamed from `GONN_METADATA_BATCH`, because it also sizes queue batches), together with the sync settings. It logs the effective values at startup and rejects invalid ones. `GONN_INGEST_WORKERS` and `GONN_OUTBOUND_CONNS` wait for the pools they size, in steps 5 and 6.
+> **Status (2026-12-10): done for the existing pools.** `runtime_settings.go` reads `GONN_THREADS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS` and `GONN_WRITE_BATCH` (renamed from `GONN_METADATA_BATCH`, because it also sizes queue batches), together with the sync settings. It logs the effective values at startup and rejects invalid ones. `GONN_INGEST_WORKERS` now sizes the ingest pool (step 5). `GONN_OUTBOUND_CONNS` is still to come, since each peer still uses one connection.
 
 There is no `GOMAXPROCS` handling and no environment variable for concurrency. The only limits are hard-coded: `maxNNTPSessions = 128`, `maxNNTPAuth = 4`, `db.SetMaxOpenConns(4)`, a queue connection count of 1, and one outbound connection per peer.
 
@@ -118,6 +118,8 @@ Notes:
 - **Each article is read twice.** In `deliverStreamingWindow`, `eligibleArticle` reads the body from the spool for the `CHECK` phase, and `prepareArticle` reads it again for `TAKETHIS`. The first read only needs an availability check (`history.Token` plus `buffer.Available`). Better still, have `CHECK` not read the body at all.
 - **`readArticleToken` iterates over every buffer** instead of looking up the buffer by `token.BufferID`. Add a `map[[16]byte]*storageBuffer`.
 - **One `Ack` per article** is one SQLite write transaction each. Ack in batches per window.
+
+> **Status (2026-12-10): mostly done.** A delivery worker now keeps its connection open while the peer has work, and loops on the queue without waiting for a tick. It closes the connection after 30 s idle, and restarts when the agreement or path identity changes. Each queued arrival wakes the peer's worker. The streaming window is 64. Each article is read from the spool once; before `TAKETHIS`, only the queue window and history are rechecked. Settled entries are acknowledged in one transaction per window. `TestRelayLoad` feeds 20,000 2 KiB articles into one daemon over four connections, and measures how fast it forwards them to a second gonn daemon. Throughput went from 128 to 5,682 articles/s. Still open: `GONN_OUTBOUND_CONNS` (each peer still has one connection), a reader goroutine so `CHECK` and `TAKETHIS` overlap instead of running in lock-step windows, and the `readArticleToken` buffer lookup.
 
 ### P5. Behaviour under load
 
