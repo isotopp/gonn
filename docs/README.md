@@ -334,7 +334,7 @@ Order follows what a new operator needs first, then what a running site needs.
 | 4 | `06-storage.md`, `reference/storage-yaml.md` | 3 | written |
 | 5 | `07-groups.md` | 3 | written |
 | 6 | `08-peers.md`, `handouts/peers/peering-request.md`, `depeering.md` | 4, 5 | written |
-| 7 | `09-subscriptions.md`, `handouts/peers/feed-subscription.md`, `reference/management-api.md` | 6 | planned |
+| 7 | `09-subscriptions.md`, `handouts/peers/feed-subscription.md`, `reference/management-api.md` | 6 | written |
 | 8 | `10-readers.md`, `handouts/readers/*` | 5 | planned |
 | 9 | `11-monitoring.md`, `reference/metrics.md`, `examples/prometheus/` | 3 | planned |
 | 10 | `12-maintenance.md` | 4, 9 | planned |
@@ -359,6 +359,7 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No built-in backup of the metadata database and configuration.
 - No log level or format setting.
 - No log line when an outbound connection or login fails, or when an inbound login is rejected. A stuck outbound feed shows only as a growing waiting count (chapter 8).
+- No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
 - No single command to delete a peer; removing both directions leaves an `inactive` peer and its directory.
 - No Grafana dashboard or Prometheus alert rules.
 - No changelog or release notes.

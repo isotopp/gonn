@@ -19,7 +19,7 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 6. [Setting up storage](06-storage.md): sizing cycbuffs, storage rules, replacing buffers, and durability.
 7. [Newsgroups and control messages](07-groups.md): the catalogue, `newgroup` and `rmgroup` review, and group patterns.
 8. [Adding peers](08-peers.md): inbound and outbound agreements, testing, pausing, purging, and removing a peer.
-9. Subscriptions and unsubscriptions *(not yet written)*
+9. [Subscriptions and unsubscriptions](09-subscriptions.md): what you send downstream peers, self-service for peers, and what upstreams send you.
 10. Reader accounts *(not yet written)*
 
 **Looking after a site**

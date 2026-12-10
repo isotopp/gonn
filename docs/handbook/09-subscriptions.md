@@ -1,0 +1,175 @@
+# 9. Subscriptions and unsubscriptions
+
+"Subscription" means two things for a news operator, and this chapter keeps them apart:
+
+- **What you send to a downstream peer.** gonn controls this with a per-peer subscription, which you and the peer set together.
+- **What an upstream peer sends to you.** The upstream controls this on its side. You control what you accept with your catalogue.
+
+## What you send to a downstream peer
+
+### Limit, request, and effective subscription
+
+Every outbound peer has two group patterns (pattern syntax: [chapter 7](07-groups.md#group-patterns)):
+
+| Pattern | Set by | Meaning |
+|---|---|---|
+| **Limit** (`allowed`) | You | The groups you are willing to send this peer. |
+| **Request** (`requested`) | The peer, or you on its behalf | The groups the peer wants. |
+
+The **effective subscription** is what both select. gonn queues an article for the peer when at least one of its newsgroups is selected by both the limit and the request. A crosspost to `comp.lang.go` and `alt.test` is sent to a peer subscribed only to `comp.*`, with its full `Newsgroups` header.
+
+Both patterns start empty, and an empty pattern selects nothing, so a new peer receives nothing until both are set.
+
+The request may name groups outside the limit. They stay in the request but have no effect. If you later widen the limit, those groups start flowing without the peer having to ask again.
+
+### Setting and viewing
+
+```sh
+gonn peer subscription limit --site /var/lib/gonn downstream.example.com 'comp.*,sci.*,!comp.binaries.*'
+gonn peer subscription request --site /var/lib/gonn downstream.example.com 'comp.lang.*,sci.*'
+```
+
+```console
+$ gonn peer subscription show --site /var/lib/gonn downstream.example.com
+downstream.example.com
+allowed: comp.*,sci.*,!comp.binaries.*
+requested: comp.lang.*,sci.*
+effective:
+    allowed: comp.*,sci.*,!comp.binaries.*
+    requested: comp.lang.*,sci.*
+```
+
+The `effective` block shows the patterns in use. It differs from the lines above it only after a hand edit that was not reloaded, or that failed to reload.
+
+Each command replaces the whole pattern. To add a hierarchy, repeat the existing pattern with the addition.
+
+### Changes apply to new arrivals
+
+gonn decides whether to queue an article for a peer when the article arrives. A subscription change applies to articles that arrive after it:
+
+- **Widening** does not send articles you already have. The peer must get those elsewhere.
+- **Narrowing** does not remove articles already queued. They are still sent. To drop them, pause the peer, purge its queue, change the subscription, and resume:
+
+```sh
+gonn peer pause --site /var/lib/gonn downstream.example.com outbound
+gonn peer purge --site /var/lib/gonn downstream.example.com
+gonn peer subscription limit --site /var/lib/gonn downstream.example.com 'comp.*,sci.*'
+gonn peer resume --site /var/lib/gonn downstream.example.com outbound
+```
+
+The purge removes everything waiting, including articles that still match. That is usually acceptable for a peer that is keeping up, because its queue is short.
+
+### Unsubscribing a peer
+
+| To stop sending | Do this |
+|---|---|
+| One hierarchy, by your decision | Add an exclusion to the limit, such as `!alt.binaries.*`, or remove it from the limit. |
+| One hierarchy, at the peer's wish | Have the peer change its request, or change it for them. |
+| Everything, for a while | `gonn peer pause <peer> outbound` |
+| Everything, for good | Pause, purge, then `gonn peer outbound remove <peer>` (chapter 8). |
+
+An empty limit or request also stops the feed while keeping the agreement:
+
+```sh
+gonn peer subscription request --site /var/lib/gonn downstream.example.com ''
+```
+
+### Letting the peer manage its own request
+
+A downstream peer can view its subscription and change its request without asking you, over HTTPS. It cannot change your limit.
+
+**1. Turn on the management listener.** It serves the subscription API, a small web app for the same purpose, and optionally Prometheus metrics (chapter 11). It uses the site's TLS certificate.
+
+```sh
+gonn operator config set --site /var/lib/gonn management.address '[::]:8443'
+gonn operator config set --site /var/lib/gonn management.enabled true
+```
+
+Open the port in your firewall to the peers that will use it. The listener answers only HTTPS.
+
+**2. Give the peer a login.** Two kinds of login work:
+
+- The peer's **inbound feed login**, if it feeds you. It can read and change its own subscription.
+- A **dedicated management login**, which can only read and change the subscription. Use this for peers you only feed, and for staff at the peer who should not have the feed password.
+
+```sh
+gonn peer user add --site /var/lib/gonn downstream.example.com downstream-admin
+gonn peer user list --site /var/lib/gonn downstream.example.com
+gonn peer user rotate --site /var/lib/gonn downstream.example.com downstream-admin
+gonn peer user remove --site /var/lib/gonn downstream.example.com downstream-admin
+```
+
+`add` and `rotate` prompt for the password, or take `--password-file`. Usernames must be unique across all peers' feed and management logins. A login can reach only its own peer's subscription.
+
+**3. Send the peer the instructions.** Fill in and send [the feed subscription handout](../handouts/peers/feed-subscription.md), and the login through a separate channel.
+
+A peer's change takes effect at once, for new arrivals, exactly as if you had run `peer subscription request`. `peer subscription show` shows it.
+
+Turning `management.enabled` off rejects all management logins at once, including requests already authenticated.
+
+### Editing subscription files by hand
+
+Each peer directory holds the patterns in `allowed.yaml` and `requested.yaml`:
+
+```yaml
+groups: comp.*,sci.*,!comp.binaries.*
+```
+
+After editing, run `gonn reload`. An invalid pattern fails the reload with a message naming the file, and the running subscription stays as it was:
+
+```text
+gonn: peer subscriptions in /var/lib/gonn/peers/downstream.example.com: allowed groups: invalid group pattern "comp*"
+```
+
+`effective.yaml` is written by gonn. Do not edit it. See the [peer files reference](../reference/peer-files.md).
+
+## What an upstream peer sends you
+
+### Your catalogue is the filter
+
+gonn accepts an article only if at least one of its newsgroups is in your catalogue ([chapter 7](07-groups.md)). Removing a group from the catalogue stops accepting it at once; adding a group starts accepting it with the next offer.
+
+But the check happens after the article has been transferred. gonn cannot tell from a Message-ID which groups an article is in, so an upstream that sends groups you do not carry costs you bandwidth for every article, and gets `437 Article rejected: article has no carried newsgroup` for each. gonn does not remember rejected articles, so the same article offered again is transferred again.
+
+So ask your upstream to send only what you carry.
+
+### Asking an upstream to change your feed
+
+Tell the upstream which groups you want, as patterns, and from when. A message such as:
+
+```text
+Subject: Feed change for news.example.net
+
+Please change the groups you send to news.example.net (Path identity
+news.example.net) to:
+
+    comp.*,sci.*,de.*,!de.alt.binaries.*
+
+from <date>. We no longer carry alt.*. Thank you.
+```
+
+If the upstream runs gonn and has given you a management login, change it yourself in its web app or with its API; see [the feed subscription handout](../handouts/peers/feed-subscription.md), which describes the upstream's side.
+
+### Signs that an upstream sends too much
+
+Compare the inbound counters in `gonn stats`:
+
+- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, or too old or too large.
+- `articles refused` high is normal with several upstreams: they offer the same articles, and only the first transfer is accepted.
+
+In Prometheus, `rate(gonn_articles_total{decision="rejected"}[1h])` shows the same (chapter 11).
+
+## Checklist
+
+- [ ] Every outbound peer has a limit you chose and a request it asked for
+- [ ] `peer subscription show` lists what you expect
+- [ ] Self-service peers have a management login and the handout
+- [ ] Upstreams send only groups in your catalogue; `articles rejected` is low
+
+## See also
+
+- [Adding peers](08-peers.md)
+- [Group patterns](07-groups.md#group-patterns)
+- [Feed subscription handout](../handouts/peers/feed-subscription.md)
+- [Management API reference](../reference/management-api.md)
+- [Peer files reference](../reference/peer-files.md)
