@@ -239,3 +239,18 @@ func (c *outboundClient) close() {
 	c.stopCancel()
 	_ = c.conn.Close()
 }
+
+// alive reports whether an idle connection can carry another command: the
+// downstream has neither closed it nor sent anything unprompted. A read
+// timeout leaves a TLS connection usable.
+func (c *outboundClient) alive() bool {
+	if c.reader.Buffered() != 0 {
+		return false
+	}
+	if err := c.conn.SetReadDeadline(time.Now().Add(time.Millisecond)); err != nil {
+		return false
+	}
+	_, err := c.reader.Peek(1)
+	var timeout net.Error
+	return errors.As(err, &timeout) && timeout.Timeout()
+}

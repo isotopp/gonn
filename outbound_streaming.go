@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	outboundStreamWindow      = 8
+	outboundStreamWindow      = 64
 	maxCapabilityResponseSize = 64 << 10
 )
 

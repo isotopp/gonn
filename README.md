@@ -235,7 +235,7 @@ Outbound feeds use implicit TLS by default. Set `--tls-mode starttls` for a peer
 
 Set `path-identity` to the local site's Netnews name. Outbound articles prepend that identity to `Path` and omit the incoming site-local `Xref`. Other headers and the body keep their original bytes.
 
-Gonn uses streaming when the authenticated downstream supports it and falls back to `IHAVE` for other peers.
+Gonn uses streaming when the authenticated downstream supports it and falls back to `IHAVE` for other peers. It keeps one connection open per downstream while there is work to send, and new arrivals are sent right away. An idle connection closes after 30 seconds.
 
 Temporary failures remain queued and retry within the peer's queue window. Delivery to other peers continues during a downstream outage.
 
