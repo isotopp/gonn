@@ -121,7 +121,33 @@ func (s *controlServer) drainBuffer(ctx context.Context, args []string) (string,
 	if err := s.admission.history.MarkBufferUnavailable(ctx, buffer.ID()); err != nil {
 		return "", err
 	}
+	if err := clearBufferReferences(ctx, s.admission.history, buffer.ID()); err != nil {
+		return "", fmt.Errorf("clear drained references in cycbuff %s: %w", args[0], err)
+	}
 	return fmt.Sprintf("expired %d article(s) in cycbuff %s\n", count, args[0]), nil
+}
+
+// clearBufferReferences deletes every reference to a drained buffer the way
+// expiry clears unavailable ones: in bounded transactions, keeping history
+// for the posting cutoff to prune. The caller holds the writers lock, so no
+// new reference appears behind the cursor.
+func clearBufferReferences(ctx context.Context, history *metadata.Store, bufferID [16]byte) error {
+	last, err := history.LastBufferReference(ctx, bufferID)
+	if err != nil {
+		return err
+	}
+	var previous int64
+	for previous < last {
+		refs, err := history.BufferReferencesAfter(ctx, bufferID, previous, last, expiryBatch)
+		if err != nil || len(refs) == 0 {
+			return err
+		}
+		previous = refs[len(refs)-1].HistoryID
+		if _, err := history.ClearBodyReferences(ctx, refs); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *controlServer) removeBuffer(ctx context.Context, args []string) (string, error) {
