@@ -23,6 +23,7 @@ const (
 	syncIntervalEnv    = "GONN_SYNC_INTERVAL"
 	syncBytesEnv       = "GONN_SYNC_BYTES"
 	spoolReserveEnv    = "GONN_SPOOL_RESERVE"
+	outboundWindowEnv  = "GONN_OUTBOUND_WINDOW"
 )
 
 // runtimeSettings are the effective values. A zero field selects the
@@ -38,7 +39,11 @@ type runtimeSettings struct {
 	MaxSessions     int
 	MetadataReaders int
 	WriteBatch      int
-	Spool           spool.Options
+	// OutboundWindow limits CHECKs outstanding on each streaming downstream
+	// connection. Throughput over a link is at most this many articles per
+	// round trip, and each one holds its article in memory until answered.
+	OutboundWindow int
+	Spool          spool.Options
 }
 
 // runtimeSettingsFromEnv returns the effective settings, with defaults for
@@ -46,8 +51,9 @@ type runtimeSettings struct {
 // duration such as 500ms, and a size uses KiB, MiB, or GiB.
 func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings, error) {
 	settings := runtimeSettings{
-		MaxSessions: maxNNTPSessions,
-		WriteBatch:  sqlbatch.DefaultSize,
+		MaxSessions:    maxNNTPSessions,
+		WriteBatch:     sqlbatch.DefaultSize,
+		OutboundWindow: outboundStreamWindow,
 		Spool: spool.Options{
 			SyncInterval: spool.DefaultSyncInterval,
 			SyncBytes:    spool.DefaultSyncBytes,
@@ -63,6 +69,7 @@ func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings
 		{maxSessionsEnv, &settings.MaxSessions},
 		{metadataReadersEnv, &settings.MetadataReaders},
 		{writeBatchEnv, &settings.WriteBatch},
+		{outboundWindowEnv, &settings.OutboundWindow},
 	} {
 		value, set := lookup(count.name)
 		if !set {
@@ -117,6 +124,13 @@ func (s runtimeSettings) ingestWorkers() int {
 		return s.IngestWorkers
 	}
 	return 8 * max(s.Threads, runtime.GOMAXPROCS(0))
+}
+
+func (s runtimeSettings) outboundWindow() int {
+	if s.OutboundWindow > 0 {
+		return s.OutboundWindow
+	}
+	return outboundStreamWindow
 }
 
 func (s runtimeSettings) metadataOptions() metadata.Options {

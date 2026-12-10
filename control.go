@@ -79,7 +79,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	}
 	settings = settings.apply()
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
-		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch,
+		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
 		"spool-reserve", settings.Spool.Reserve)
 	cfg, err := readSite(site)
