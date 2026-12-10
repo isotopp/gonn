@@ -31,7 +31,7 @@ func storageCommand(site *string) *cobra.Command {
 	_ = add.MarkFlagRequired("size")
 	buffer.AddCommand(add,
 		bufferLifecycleCommand(site, "list", "List cycbuffs or their retained articles", cobra.MaximumNArgs(1)),
-		bufferLifecycleCommand(site, "retire", "Retire a cycbuff after redirecting writes", cobra.ExactArgs(1)),
+		bufferLifecycleCommand(site, "retire", "Close a cycbuff to new writes", cobra.ExactArgs(1)),
 		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff", cobra.ExactArgs(1)),
 		bufferLifecycleCommand(site, "remove", "Remove an empty retired cycbuff", cobra.ExactArgs(1)),
 	)
@@ -47,7 +47,7 @@ func storageCommand(site *string) *cobra.Command {
 		},
 	}
 	set.Flags().StringVar(&patterns, "groups", "", "comma-separated group patterns")
-	set.Flags().StringVar(&destination, "to", "", "cycbuff name or trash")
+	set.Flags().StringVar(&destination, "to", "", "metabuf name or trash")
 	set.Flags().StringVar(&before, "before", "", "place the rule before this named rule")
 	_ = set.MarkFlagRequired("groups")
 	_ = set.MarkFlagRequired("to")
@@ -133,12 +133,16 @@ func (m *storageManager) setRule(args []string) (string, error) {
 		return "", err
 	}
 	if destination != "trash" {
-		index := bufferIndex(cfg.Buffers, destination)
+		index := metabufIndex(cfg.Metabufs, destination)
 		if index < 0 {
-			return "", fmt.Errorf("unknown cycbuff %q", destination)
+			return "", fmt.Errorf("unknown metabuf %q", destination)
 		}
-		if cfg.Buffers[index].Retired {
-			return "", fmt.Errorf("cycbuff %q is retired", destination)
+		active := func(member string) bool {
+			buffer := bufferIndex(cfg.Buffers, member)
+			return buffer >= 0 && !cfg.Buffers[buffer].Retired
+		}
+		if !slices.ContainsFunc(cfg.Metabufs[index].Members, active) {
+			return "", fmt.Errorf("metabuf %q has no active member", destination)
 		}
 	}
 
