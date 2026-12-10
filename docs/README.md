@@ -65,7 +65,8 @@ docs/
     ├── systemd/gonn.service
     ├── prometheus/scrape.yml
     ├── prometheus/alerts.yml
-    └── tls/gonn-md-message        the Apache mod_md hook now in the top-level README
+    ├── tls/gonn-md-message        Apache mod_md hook
+    └── tls/certbot-deploy-hook    certbot deploy hook
 ```
 
 Numbered chapter files keep the reading order visible in a directory listing. Links between pages use relative paths so they work on GitHub and in a checkout.
@@ -109,7 +110,7 @@ From nothing to a running daemon under a service manager.
 - Creating the daemon user and group, and the site directory (`/var/lib/gonn`, mode `0700`).
 - `gonn init --site`, with and without `--tls-cert`/`--tls-key`. What `init` creates.
 - Running in the foreground with `gonn serve`, stopping with SIGTERM or SIGINT.
-- Running under systemd: a unit file in `examples/systemd/`, hardening options, environment variables, restart policy, logging to the journal. gonn has no daemon mode of its own, which is the right fit for systemd. **(gap: no shipped unit file yet.)**
+- Running under systemd: a unit file in `examples/systemd/`, hardening options, environment variables, restart policy, logging to the journal. gonn has no daemon mode of its own, which is the right fit for systemd.
 - Running in a container: volume for the site directory, `GONN_THREADS` and CPU limits.
 - Running administrative commands as the daemon user (`runuser -u gonn -- gonn ...`), and the control socket's ownership rules.
 - First checks: `gonn stats`, `gonn operator config show`.
@@ -118,7 +119,7 @@ From nothing to a running daemon under a service manager.
 ### 04 TLS certificates
 
 - Self-signed certificate from `init` and when it is acceptable (testing, peers that pin a CA file).
-- Using a public certificate. The ACME paths: Apache `mod_md` (move the hook script from the top-level README into `examples/tls/`), certbot deploy hook, other ACME clients. **(gap: certbot example not yet written.)**
+- Using a public certificate. The ACME paths: Apache `mod_md` (move the hook script from the top-level README into `examples/tls/`), certbot deploy hook, other ACME clients.
 - Key and certificate file permissions for the daemon user.
 - Rotation: replace files, `gonn reload`; the 12-hour automatic check; what happens with a bad replacement.
 - One certificate serves transit, reader, and management.
@@ -327,8 +328,8 @@ Order follows what a new operator needs first, then what a running site needs.
 
 | # | Page | Depends on | Status |
 |---|---|---|---|
-| 1 | `handbook/README.md`, `01-concepts.md`, `reference/glossary.md` | — | planned |
-| 2 | `03-installing.md`, `04-tls.md`, `examples/systemd/`, `examples/tls/` | 1 | planned |
+| 1 | `handbook/README.md`, `01-concepts.md`, `reference/glossary.md` | — | written |
+| 2 | `03-installing.md`, `04-tls.md`, `examples/systemd/`, `examples/tls/` | 1 | written |
 | 3 | `05-configuration.md`, `reference/site-yaml.md`, `reference/environment.md` | 2 | planned |
 | 4 | `06-storage.md`, `reference/storage-yaml.md` | 3 | planned |
 | 5 | `07-groups.md` | 3 | planned |
@@ -347,8 +348,8 @@ Order follows what a new operator needs first, then what a running site needs.
 
 Operators will ask about these. The handbook documents the workaround; each is a candidate for `developer/` follow-up.
 
-- No shipped systemd unit or container image.
-- No certbot deploy-hook example (only Apache `mod_md`).
+- No container image.
+- No `gonn version` command, so an operator cannot tell which build is running.
 - No command to import a carried-group catalogue from an upstream's `active` file.
 - No bulk reader provisioning.
 - No operator command to cancel a reader's post.

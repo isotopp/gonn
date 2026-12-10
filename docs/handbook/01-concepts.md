@@ -1,0 +1,120 @@
+# 1. Concepts
+
+This chapter gives you the model you need to run gonn. It names the parts of a site, shows how an article moves through them, and explains a few ideas that the later chapters rely on. Terms in **bold** are defined in the [glossary](../reference/glossary.md).
+
+## What gonn is
+
+gonn is a Usenet news server in the tradition of INN. One executable does everything: it exchanges articles with other news servers, stores them, serves them to newsreaders, accepts posts, and passes articles on.
+
+A gonn installation is a **site**. A site has its own name in the Netnews `Path` header, its own list of carried newsgroups, its own article store, and its own peers and readers.
+
+All of a site's state lives in one directory, the **site directory**. You name it with `--site` on every command. One daemon process serves one site directory, and it runs as an ordinary unprivileged user, the **daemon user**.
+
+## The services
+
+A running site offers up to four services. Each can be switched on or off, and each listens on addresses you choose.
+
+| Service | Who uses it | Protocol | Default |
+|---|---|---|---|
+| Transit | Other news servers (peers) | NNTP over TLS: implicit TLS or mandatory STARTTLS | On, loopback only (ports 1564 and 1118) |
+| Reader | People with a newsreader | NNTP over TLS, `AUTHINFO USER/PASS` | Off (ports 1563 and 1119) |
+| Management | Peer administrators, Prometheus | HTTPS: REST API, a web app, `/metrics` | Off (port 8443) |
+| Metrics | Prometheus on a trusted network | Plain HTTP, no authentication | Off (port 9564) |
+
+Every NNTP and HTTPS service uses the same TLS certificate. gonn never accepts a password over an unencrypted connection.
+
+There is a fifth way in: the **control socket**, a Unix socket inside the site directory. Every administrative command (`gonn stats`, `gonn peer ...`, `gonn user ...`) talks to the running daemon through it. Only the daemon user can use it.
+
+## How an article moves through a site
+
+```mermaid
+flowchart LR
+    U[Upstream peer] -- "offer (IHAVE / CHECK)" --> A{Admission}
+    R[Reader] -- POST --> A
+    A -- refused or deferred --> X[Reply to sender]
+    A -- accepted --> F[Filing]
+    F --> C[(Cycbuff:<br/>article body)]
+    F --> M[(Metadata database:<br/>history, overview,<br/>article numbers)]
+    F --> Q[(Outbound queue,<br/>one per downstream)]
+    Q --> D[Delivery] --> P[Downstream peer]
+    M --> N[Reader service] --> RR[Readers]
+    C --> N
+```
+
+1. **Offer.** An upstream peer offers an article by its Message-ID. gonn answers whether it wants it. It refuses an article it already knows, one for no carried group, one that is too old or too large, and one another peer is sending at that moment.
+2. **Admission.** gonn reads the article and checks its headers. A reader's post goes through the same checks, plus the reader's posting rules.
+3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to that **cycbuff** and records the Message-ID in **history**, the overview data, and an article number in each carried group the article names.
+4. **Queueing.** For every downstream peer whose **effective subscription** matches at least one of the article's groups, gonn adds the Message-ID to that peer's **outbound queue**. This decision is made once, at arrival.
+5. **Delivery.** gonn keeps a connection open to each downstream peer that has work waiting and sends queued articles, newest first. It adds its own name to `Path` on the way out and never sends an article back to a site already in its `Path`.
+6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the cycbuffs.
+
+## Ideas you will meet again
+
+### Feed agreements have two directions
+
+A **peer** is another news site. What it sends you and what you send it are two separate **feed agreements**, configured with separate commands and separate credentials:
+
+- **Inbound:** the peer connects to your transit service and offers articles. You give it a login.
+- **Outbound:** your site connects to the peer and offers articles. The peer gives you a login.
+
+A peer can have one direction, the other, or both. Chapter 8 covers setting them up.
+
+### Subscriptions are an intersection
+
+What you send a downstream peer is decided by two group patterns:
+
+- the **requested subscription**, which the peer manages, and
+- the **admin subscription limits**, which you set.
+
+A group is sent only if it matches both. The result is the **effective subscription**. A peer can ask for more than you allow; the extra patterns wait until you widen the limit. Chapter 9 covers this.
+
+There is no inbound subscription in gonn. What an upstream sends you is up to the upstream; gonn refuses anything outside your carried groups.
+
+### Storage is circular
+
+Article bodies live in **cycbuffs**: files of fixed size, created at full size up front. New articles are written after the previous one. When a buffer is full, writing wraps around to the start and overwrites the oldest articles. How long an article stays available depends on the buffer's size and how fast articles arrive, not on a configured age.
+
+A site starts with one 1 GiB buffer, `default.cycbuff`. Chapter 6 explains how to size and add buffers, and how storage rules send different groups to different buffers.
+
+### Known is not the same as available
+
+**History** remembers every Message-ID the site has accepted, so it can refuse duplicates. It keeps an entry for the **history window** (90 days by default) even after the body has been overwritten. An article can therefore be known to the site but no longer readable. Overview rows can also briefly outlive their bodies.
+
+Articles older than the history window are refused on offer, so a forgotten Message-ID cannot come back.
+
+### Changes apply to new arrivals
+
+Many decisions are made once, when an article arrives: which buffer it goes to, which downstream peers it is queued for. Changing a storage rule or a subscription affects articles that arrive afterwards. It does not move stored articles or rewrite queues.
+
+### Configuration lives on disk and in the daemon
+
+Site settings are in `site.yaml`, storage in `storage.yaml`, carried groups in `groups.yaml`, reader accounts in `readers.yaml`, and each peer in its own directory under `peers/`. The usual way to change them is through the running daemon with `gonn operator config set`, `gonn storage ...`, `gonn peer ...`, and `gonn user ...`. The daemon validates the change, applies it, and saves the file.
+
+You can also edit the files by hand and run `gonn reload`. If the new settings are invalid, the daemon keeps running with the old ones. Chapter 5 covers configuration.
+
+## The site directory
+
+After `gonn init` and a first start, a site directory looks like this:
+
+```text
+/var/lib/gonn/
+├── site.yaml                 site settings
+├── tls/
+│   ├── cert.pem              certificate chain (self-signed by default)
+│   └── key.pem               private key
+├── storage/
+│   ├── default.cycbuff       1 GiB article buffer
+│   └── metadata.sqlite       history, overview, article numbers, post ownership
+├── peers/                    one directory per peer
+├── run/
+│   └── control.sock          control socket
+├── .control-address          where commands find the control socket
+└── .serve.lock               held while the daemon runs
+```
+
+Further files appear as you configure the site: `groups.yaml` (the carried-group catalogue), `readers.yaml`, `storage.yaml` (buffers and storage rules) with its staged draft `storage-proposed.yaml`, and per-peer files. Everything in the directory is private to the daemon user.
+
+## See also
+
+- [Installing a server](03-installing.md)
+- [Glossary](../reference/glossary.md)

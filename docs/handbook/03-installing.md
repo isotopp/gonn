@@ -1,0 +1,220 @@
+# 3. Installing a server
+
+This chapter takes you from source code to a gonn site running under systemd, reachable by peers. It assumes a Linux server. gonn also builds and runs on macOS, which is useful for testing; the systemd parts do not apply there.
+
+You will:
+
+1. build the executable,
+2. create the daemon user and site directory,
+3. initialize the site,
+4. run it under systemd,
+5. check it,
+6. open the transit service to the network.
+
+Before you start, decide your site's Netnews name (its Path identity) and the host name peers will connect to. If you plan to use a public TLS certificate, read [chapter 4](04-tls.md) first: it is easiest to pass the certificate to `gonn init`.
+
+## Requirements
+
+- Linux or macOS. gonn uses platform-specific calls to preallocate and flush article storage and supports only these two.
+- Go 1.27 or later, to build. The build needs no network access: dependencies are vendored.
+- Disk space for article storage. A new site creates a 1 GiB buffer; a real feed needs far more (chapter 6).
+- A host name with forward and reverse DNS, and a TLS certificate for it, if peers or readers connect over the internet.
+
+## Build the executable
+
+From a checkout of the source:
+
+```sh
+CGO_ENABLED=0 go build -mod=vendor -o gonn .
+```
+
+`CGO_ENABLED=0` produces a static executable with no C library dependency, which you can copy to any Linux machine of the same architecture. To build on a Mac for a Linux server, add the target:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=vendor -o gonn .
+```
+
+Install it as root:
+
+```sh
+install -o root -g root -m 0755 gonn /usr/local/bin/gonn
+```
+
+The executable contains the web app for the management service, so there are no other files to install.
+
+## Create the daemon user and site directory
+
+gonn runs as an ordinary user that owns the site directory and nothing else. As root:
+
+```sh
+useradd --system --home-dir /var/lib/gonn --shell /usr/sbin/nologin gonn
+install -d -o gonn -g gonn -m 0700 /var/lib/gonn
+```
+
+The site directory must be private to the daemon user. gonn creates every file in it readable only by that user, and it refuses to start if the control socket's directory is accessible to anyone else.
+
+Put the site directory on the filesystem where you want article storage. You can move individual buffers to other disks later (chapter 6).
+
+## Initialize the site
+
+Run `gonn init` as the daemon user. With no certificate options it creates a self-signed certificate for `localhost`, which is enough to try gonn out on one machine:
+
+```sh
+runuser -u gonn -- gonn init --site /var/lib/gonn
+```
+
+To use a certificate you already have, pass the chain and key. gonn checks that they load and are currently valid, and records their absolute paths in `site.yaml`:
+
+```sh
+runuser -u gonn -- gonn init --site /var/lib/gonn \
+    --tls-cert /etc/gonn/tls/cert.pem --tls-key /etc/gonn/tls/key.pem
+```
+
+The daemon user must be able to read both files. Chapter 4 shows how to keep them up to date.
+
+`init` creates:
+
+| Path | Contents |
+|---|---|
+| `site.yaml` | Site settings, all at their defaults |
+| `tls/cert.pem`, `tls/key.pem` | Self-signed certificate and key, valid for one year (only without `--tls-cert`) |
+| `storage/default.cycbuff` | A 1 GiB article buffer, allocated in full |
+| `peers/` | Empty; one directory per peer will appear here |
+
+`init` refuses to run on a directory that already has a `site.yaml`, so it cannot overwrite a working site.
+
+The new site has two defaults you will change before going live: its Path identity is the placeholder `gonn`, and every listener is on `127.0.0.1`. You can change both once the daemon is running.
+
+## Run in the foreground
+
+To try the site out, run it in a terminal:
+
+```sh
+runuser -u gonn -- gonn serve --site /var/lib/gonn
+```
+
+gonn logs its runtime settings and then `gonn ready`. It runs until you press Ctrl-C or send it `SIGTERM`, then shuts down cleanly. Only one daemon can serve a site directory at a time; a second `gonn serve` on the same directory exits with a lock error.
+
+For real use, run it under systemd.
+
+## Run under systemd
+
+gonn has no daemon mode of its own. It runs in the foreground, logs to standard error, and stops on `SIGTERM`, which is what systemd expects.
+
+Copy [`docs/examples/systemd/gonn.service`](../examples/systemd/gonn.service) to `/etc/systemd/system/gonn.service`, adjust the paths if yours differ, and start it:
+
+```sh
+systemctl daemon-reload
+systemctl enable --now gonn
+systemctl status gonn
+```
+
+What the unit does:
+
+- **Runs as `gonn`**, with the site directory as the only writable path.
+- **Grants `CAP_NET_BIND_SERVICE`**, so gonn can listen on the standard NNTP ports 119 and 563 without root. Remove it if you only use ports above 1023.
+- **Maps `systemctl reload gonn` to `gonn reload`**, which re-reads the configuration files and certificate without dropping connections.
+- **Waits up to 60 seconds on stop.** A clean shutdown records the exact write position in each buffer. After a crash or a kill, gonn skips a reserved stretch of each buffer and the oldest articles in it become unavailable (chapter 6).
+- **Applies systemd's hardening options.** If you keep TLS files outside `/etc` or the site directory, check that `ProtectSystem` and `ProtectHome` still allow gonn to read them.
+
+Runtime settings such as `GONN_THREADS` are environment variables, read once at start. Set them with `Environment=` lines in the unit, or in a drop-in made with `systemctl edit gonn`, then restart.
+
+Read the logs with:
+
+```sh
+journalctl -u gonn
+```
+
+### In a container
+
+The same applies in a container: run `gonn serve --site /var/lib/gonn` as the container's command, as a non-root user, with the site directory on a persistent volume. gonn respects the container's CPU limit when choosing how many threads to use. Run administrative commands with `docker exec` or `podman exec` as the same user, inside the container, because the control socket is only reachable there.
+
+## Administer the running site
+
+Every administrative command talks to the running daemon through the control socket, `run/control.sock` in the site directory. Run them as the daemon user:
+
+```sh
+runuser -u gonn -- gonn stats --site /var/lib/gonn
+```
+
+To save typing, define a shell alias for root:
+
+```sh
+alias gonn='runuser -u gonn -- /usr/local/bin/gonn --site /var/lib/gonn'
+```
+
+The rest of this handbook writes commands as `gonn ... --site /var/lib/gonn` and assumes you run them as the daemon user.
+
+If you move the control socket with `paths.control-socket`, its parent directory must exist, belong to the daemon user, and be inaccessible to anyone else.
+
+## Check the site
+
+`gonn stats` confirms the daemon is running and lists its listeners and counters:
+
+```console
+$ gonn stats --site /var/lib/gonn
+gonn is running
+transit implicit TLS: 127.0.0.1:1564
+transit STARTTLS: 127.0.0.1:1118
+reader implicit TLS:
+reader STARTTLS:
+management HTTPS:
+metrics HTTP:
+uptime: 2s
+articles accepted: 0
+...
+```
+
+An empty address means that service is off. `gonn operator config show` prints the full active configuration.
+
+## Set the site's name
+
+Set the Path identity to your site's fully qualified Netnews name before you exchange articles with anyone. It goes into the `Path` header of every article you pass on, and peers name your site after it:
+
+```sh
+gonn operator config set --site /var/lib/gonn path-identity news.example.net
+```
+
+Choose it once. Peers record it, and changing it later confuses loop detection on other sites.
+
+## Open the transit service to the network
+
+The transit service listens on loopback until you change it. To accept peers from the network on the standard ports:
+
+```sh
+gonn operator config set --site /var/lib/gonn transit.implicit-tls '[::]:563'
+gonn operator config set --site /var/lib/gonn transit.starttls '[::]:119'
+```
+
+The change takes effect at once; there is no need to restart. `[::]` listens on all IPv4 and IPv6 addresses on most systems. Use a specific address to listen on one interface only. Set an address to the empty string to turn that mode off:
+
+```sh
+gonn operator config set --site /var/lib/gonn transit.starttls ''
+```
+
+Peers must use the port that matches their TLS mode: implicit TLS on 563, STARTTLS on 119.
+
+Then allow the ports through the firewall, for example with nftables:
+
+```sh
+nft add rule inet filter input tcp dport { 119, 563 } accept
+```
+
+You may want to restrict these ports to your peers' addresses. gonn requires every peer to authenticate, but a firewall keeps out connection floods.
+
+Before peers can connect, the site needs a certificate they trust (chapter 4) and a feed agreement for each of them (chapter 8). Leave the reader, management, and metrics services off until you reach their chapters.
+
+## Checklist
+
+- [ ] `gonn` installed in `/usr/local/bin`
+- [ ] User `gonn` and private directory `/var/lib/gonn`
+- [ ] Site initialized, with a real certificate or a plan to install one
+- [ ] `gonn.service` enabled and running
+- [ ] `gonn stats` answers
+- [ ] `path-identity` set
+- [ ] Transit listeners on the network addresses and firewall open
+
+## See also
+
+- [TLS certificates](04-tls.md)
+- [Concepts](01-concepts.md), for the site directory layout
