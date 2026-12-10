@@ -121,11 +121,11 @@ func (s *Store) recordBatch(requests []*recordRequest) []error {
 		if err := request.ctx.Err(); err != nil {
 			return err
 		}
-		return record(ctx, tx, request.article, request.expiresHeader, request.apply)
+		return record(ctx, writeTx{tx: tx, cache: &s.statements}, request.article, request.expiresHeader, request.apply)
 	})
 }
 
-func record(ctx context.Context, tx *sql.Tx, article Article, expiresHeader string, apply func(*Filing) error) error {
+func record(ctx context.Context, tx writeTx, article Article, expiresHeader string, apply func(*Filing) error) error {
 	id, err := insertHistory(ctx, tx, article.History)
 	if err != nil {
 		return err
@@ -151,7 +151,7 @@ func record(ctx context.Context, tx *sql.Tx, article Article, expiresHeader stri
 	return nil
 }
 
-func writeArticleBody(ctx context.Context, tx *sql.Tx, id int64, body *BodyMetadata, expiresHeader string) error {
+func writeArticleBody(ctx context.Context, tx writeTx, id int64, body *BodyMetadata, expiresHeader string) error {
 	filed, err := filingGroups(body)
 	if err != nil {
 		return err
@@ -173,14 +173,9 @@ INSERT INTO articles (
 		return fmt.Errorf("file article metadata: %w", err)
 	}
 
-	groupInsert, err := tx.PrepareContext(ctx, `
-INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES (?, ?, ?, ?)`)
-	if err != nil {
-		return err
-	}
-	defer groupInsert.Close()
 	for ordinal, group := range body.Newsgroups {
-		if _, err := groupInsert.ExecContext(ctx, id, ordinal, group, filed[group]); err != nil {
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO article_groups (history_id, ordinal, name, filed) VALUES (?, ?, ?, ?)`, id, ordinal, group, filed[group]); err != nil {
 			return fmt.Errorf("file group membership: %w", err)
 		}
 	}
@@ -222,7 +217,7 @@ func (s *Store) Known(ctx context.Context, messageID string) (bool, error) {
 // Token looks up a stored body locator and rejects explicitly expired bodies.
 // A caller must resolve the locator through the spool to detect overwrite.
 func (s *Store) Token(ctx context.Context, messageID string) (spool.Token, error) {
-	return lookupToken(ctx, s.db, messageID)
+	return lookupToken(ctx, &s.statements, messageID)
 }
 
 func lookupToken(ctx context.Context, query rowQueryer, messageID string) (spool.Token, error) {

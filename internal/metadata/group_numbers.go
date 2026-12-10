@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"gonn/internal/spool"
@@ -39,7 +38,7 @@ SELECT name, MAX(article_number) FROM article_groups WHERE article_number IS NOT
 
 // assignGroupNumbers runs within the filing transaction. The high-water rows
 // survive deletion of article memberships so a number can never be reused.
-func assignGroupNumbers(ctx context.Context, tx *sql.Tx, id int64) error {
+func assignGroupNumbers(ctx context.Context, tx writeTx, id int64) error {
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO group_number_high_water (name, last_number)
 SELECT name, 1 FROM article_groups WHERE history_id = ? AND filed = 1

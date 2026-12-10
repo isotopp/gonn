@@ -65,8 +65,9 @@ ALTER TABLE articles DROP COLUMN cancel_lock;
 
 // Store records history separately from mutable article metadata.
 type Store struct {
-	db      *sql.DB
-	filings *sqlbatch.Batcher[*recordRequest]
+	db         *sql.DB
+	filings    *sqlbatch.Batcher[*recordRequest]
+	statements statementCache
 }
 
 // Options size the connection pool and the filing batches.
@@ -121,7 +122,7 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 		_ = db.Close()
 		return nil, fmt.Errorf("open metadata database %q: %w", path, err)
 	}
-	store := &Store{db: db}
+	store := &Store{db: db, statements: statementCache{db: db}}
 	store.filings = sqlbatch.New(options.BatchSize, store.recordBatch)
 	return store, nil
 }
@@ -189,5 +190,6 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 // Close finishes the filing batch in progress and closes the database.
 func (s *Store) Close() error {
 	s.filings.Close()
+	s.statements.close()
 	return s.db.Close()
 }

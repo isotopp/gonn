@@ -58,7 +58,7 @@ const livePostOwnership = "message_id = ? AND (expires_at, expires_ns) > (?, ?)"
 // history can expire before an independent ownership deadline.
 func (s *Store) KnownForOffer(ctx context.Context, id string, now time.Time) (bool, error) {
 	var exists bool
-	err := s.db.QueryRowContext(ctx, `
+	err := s.statements.QueryRowContext(ctx, `
 SELECT EXISTS(SELECT 1 FROM history WHERE message_id = ?)
 	OR EXISTS(SELECT 1 FROM owned_posts WHERE `+livePostOwnership+`)`,
 		id, id, now.Unix(), now.Nanosecond()).Scan(&exists)
