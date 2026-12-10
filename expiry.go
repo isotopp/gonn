@@ -119,9 +119,20 @@ func (s *controlServer) expireBuffer(ctx context.Context, buffer *storageBuffer,
 }
 
 func expireBufferPage(ctx context.Context, history *metadata.Store, buffer *storageBuffer, retired bool, cutoff time.Time, refs []metadata.BufferReference) (int64, error) {
-	// Only pause writes to this buffer while checking and clearing one page.
-	buffer.writers.Lock()
-	defer buffer.writers.Unlock()
+	expired, err := unavailableReferences(buffer, retired, cutoff, refs)
+	if err != nil {
+		return 0, err
+	}
+	return history.ClearBodyReferences(ctx, expired)
+}
+
+// unavailableReferences checks one page against the spool. A record only
+// ever goes from available to overwritten, so a concurrent filing cannot
+// make the answer wrong: the shared lock only keeps the buffer from being
+// retired and closed while it is read, and filings continue meanwhile.
+func unavailableReferences(buffer *storageBuffer, retired bool, cutoff time.Time, refs []metadata.BufferReference) ([]metadata.BufferReference, error) {
+	buffer.writers.RLock()
+	defer buffer.writers.RUnlock()
 	var expired []metadata.BufferReference
 	for _, ref := range refs {
 		if ref.Unavailable || retired && !ref.PostedAt.After(cutoff) {
@@ -130,13 +141,13 @@ func expireBufferPage(ctx context.Context, history *metadata.Store, buffer *stor
 		}
 		available, err := buffer.Available(ref.Token)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		if !available {
 			expired = append(expired, ref)
 		}
 	}
-	return history.ClearBodyReferences(ctx, expired)
+	return expired, nil
 }
 
 func (s *controlServer) expirePeerQueue(ctx context.Context, peer peers.Peer, now time.Time, available func(string) (bool, error)) (int64, error) {
