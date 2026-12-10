@@ -1,0 +1,89 @@
+# NNTP responses reference
+
+The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (NNTP), RFC 4642 (STARTTLS), RFC 4643 (AUTHINFO), and RFC 4644 (streaming). Handbook chapters 8, 10, and 17 explain what to do about them.
+
+## Both services
+
+| Code | Text | When |
+|---|---|---|
+| `201` | `gonn transit ready`, `gonn reader ready` | Greeting |
+| `101` | `Capability list follows` | `CAPABILITIES` |
+| `205` | `Connection closing` | `QUIT` |
+| `382` | `Continue with TLS negotiation` | `STARTTLS` accepted |
+| `580` | `Cannot initiate TLS` | Data was sent after `STARTTLS` before the handshake; the connection closes |
+| `502` | `TLS is already active` | `STARTTLS` on a TLS connection |
+| `483` | `Encryption required` | Any other command before TLS |
+| `381` | `Password required` | `AUTHINFO USER` |
+| `281` | `Authentication accepted` | `AUTHINFO PASS` succeeded |
+| `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or reader service off. The third failure closes the connection. |
+| `482` | `Send AUTHINFO USER first` | `AUTHINFO PASS` without `USER` |
+| `502` | `Already authenticated` | `AUTHINFO` after logging in |
+| `400` | `Authentication temporarily unavailable` | Four password checks already running on this service; the connection closes |
+| `480` | `Authentication required` | Command needs a login; also when a reader's login stops being valid mid-session (the session then closes) |
+| `500` | `Command unavailable` | Command not supported on this service |
+| `501` | various | Syntax errors: `Command too long` (over 512 bytes), `Invalid command line`, and command-specific texts |
+
+Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO USER` after TLS and before login; `IHAVE` and `STREAMING` on transit after login; `READER`, `OVER`, `LIST ACTIVE NEWSGROUPS OVERVIEW.FMT` on the reader service after TLS, and `POST` once a reader with access has logged in.
+
+## Transit
+
+| Code | Text | When |
+|---|---|---|
+| `203` | `Streaming permitted` | `MODE STREAM` after login |
+| `400` | `Inbound feed temporarily unavailable` | After login, the peer's inbound direction is paused or removed; also mid-session when it becomes so. The connection closes. |
+| `335` | `Send article` | `IHAVE` for an unknown article |
+| `435` | `Article not wanted` | `IHAVE` for an article already in history |
+| `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, or after the transfer when it could not be filed |
+| `235` | `Article transferred` | Stored |
+| `437` | `Article rejected: <reason>` | Not stored: `article has no carried newsgroup`, `article is older than the posting cutoff`, `article exceeds the size limit`, a malformed header, or `article Message-ID differs from offer` |
+| `238` | `<message-id>` | `CHECK`: send it |
+| `438` | `<message-id>` | `CHECK`: already have it |
+| `431` | `<message-id>` | `CHECK`: in transfer from another peer, or history lookup failed; try later |
+| `239` | `<message-id>` | `TAKETHIS`: stored |
+| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, rejected, or in transfer from another peer at that moment) |
+| `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
+
+Rejected articles are not remembered: the same article offered again is transferred again.
+
+## Reader
+
+| Code | Text | When |
+|---|---|---|
+| `200` | `Reader mode, posting permitted` | `MODE READER` for a reader who may post |
+| `201` | `Reader mode, posting prohibited` | `MODE READER` before login, or for a reader without access |
+| `215` | `List of newsgroups follows`, `Group descriptions follow`, `Overview format follows` | `LIST`, `LIST ACTIVE`, `LIST NEWSGROUPS`, `LIST OVERVIEW.FMT` |
+| `211` | `<count> <low> <high> <group>` | `GROUP`, `LISTGROUP` |
+| `411` | `No such newsgroup` | Group not carried or not visible to the account |
+| `412` | `No newsgroup selected` | Numbered command without a current group |
+| `224` | `Overview information follows` | `OVER`, `XOVER` |
+| `420` | `Current article number is invalid` | No current article |
+| `423` | `No articles in that range`, `No article with that number` | Nothing at that number or range |
+| `220`, `221`, `222`, `223` | `... Article follows`, `Headers follow`, `Body follows`, `Article exists` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
+| `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
+| `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Overview temporarily unavailable` | A local error while reading; try again |
+| `340` | `Send article` | `POST` |
+| `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
+| `441` | `Posting failed: <reason>` | Post refused; see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
+| `441` | `Posting temporarily unavailable` | A local error while filing; try again |
+| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, ... | Syntax errors |
+
+Not supported on the reader service: `NEXT`, `LAST`, `HDR`, `XHDR`, `NEWGROUPS`, `NEWNEWS`, `DATE`, `HELP`. They get `500`.
+
+## Outbound
+
+When gonn feeds a peer, it reads the peer's replies:
+
+| Peer reply | gonn counts it as | Then |
+|---|---|---|
+| `200`, `201` greeting | | Continues |
+| Other greeting | | Disconnects, retries in 2 seconds |
+| `382` to `STARTTLS` | | Starts TLS |
+| `235`, `239` | `accepted` | Removes from queue |
+| `435`, `437`, `438`, `439` | `refused` | Removes from queue |
+| `436`, `431` | `deferred` | Keeps in queue, retries |
+| Anything else | | Disconnects, retries in 2 seconds |
+
+## See also
+
+- [Troubleshooting](../handbook/17-troubleshooting.md)
+- [Metrics reference](metrics.md)

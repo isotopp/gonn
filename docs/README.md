@@ -343,10 +343,14 @@ Order follows what a new operator needs first, then what a running site needs.
 | 11 | `13-backup-and-recovery.md`, `16-upgrading.md` | 4 | written |
 | 12 | `02-planning.md`, `14-performance.md`, `15-security.md` | most of the above | written |
 | 13 | `17-troubleshooting.md` | all | written, grows over time |
-| 14 | `reference/cli.md` (generated), `reference/site-directory.md`, `reference/peer-files.md`, `reference/nntp-responses.md` | — | planned |
-| 15 | Slim the top-level `README.md` to a quick start with links into `docs/` | 1–9 | planned |
+| 14 | `reference/cli.md` (by hand from `--help`; generate later), `reference/site-directory.md`, `reference/peer-files.md`, `reference/nntp-responses.md` | — | written |
+| 15 | Slim the top-level `README.md` to a quick start with links into `docs/` | 1–9 | done |
 
-## Gaps found while planning
+## Pending code changes
+
+The pages were checked against `main` at `ad6166d`. Storage work on the `claude/cycbuff-metabuf-design-b4bba5` and `metabuf/T-*` branches, not yet merged, changes behaviour these pages describe: metabufs that group cycbuffs, `drain` clearing references at once so `remove` works without `operator expire`, automatic and bulk removal of retired buffers, and per-buffer figures in `gonn stats`. When it lands, revise `handbook/06-storage.md`, `12-maintenance.md`, `13-backup-and-recovery.md`, `reference/storage-yaml.md`, `cli.md`, `metrics.md`, and `site-directory.md` in the same change.
+
+## Gaps found while writing
 
 Operators will ask about these. The handbook documents the workaround; each is a candidate for `developer/` follow-up.
 
@@ -363,12 +367,13 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No way to recreate an empty cycbuff for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
 - Metadata schema upgrades are one-way; going back needs the database copy taken before the upgrade.
 - No log level or format setting.
-- No logging of failed logins, no lockout, and no address blocking on any service.
 - The opt-in load test always creates its site under `/tmp`, so it cannot measure another disk without remounting.
-- No log line when an outbound connection or login fails, or when an inbound login is rejected. A stuck outbound feed shows only as a growing waiting count (chapter 8).
+- No log line for rejected logins on any service, and no lockout or address blocking (chapter 15).
+- No log line when an outbound connection or login fails. A stuck outbound feed shows only as a growing waiting count (chapter 8).
 - No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
+- `storage buffer drain` accepts an active buffer and empties it without confirmation; chapter 6 warns about it.
 - No single command to delete a peer; removing both directions leaves an `inactive` peer and its directory.
 - No Grafana dashboard (chapter 11 suggests a layout). Alert rules are in `examples/prometheus/`, not yet checked with `promtool`.
-- Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`, although the top-level README and the metric's help text say they are.
+- Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`, although the metric's help text says they are.
 - No log line or metric when scheduled expiry succeeds, so an operator cannot confirm it ran.
 - No changelog or release notes.
