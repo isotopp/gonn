@@ -239,10 +239,10 @@ func (a *articleAdmission) finishArticle(ctx context.Context, incoming admittedA
 		return
 	}
 	if committed.retained {
-		// Recheck in case another accepted article has just withdrawn this one.
-		if _, err := a.history.Token(ctx, incoming.parsed.MessageID); err == nil {
-			a.server.enqueueRetained(ctx, incoming.source, incoming.parsed, incoming.arrived)
-		}
+		// A withdrawal can commit at any time after this article, before or
+		// after it is queued. Delivery rechecks availability before each
+		// offer and each body, so a withdrawn article is dropped there.
+		a.server.enqueueRetained(ctx, incoming.source, incoming.parsed, incoming.arrived)
 	}
 	a.server.rememberGroupControl(incoming.parsed)
 }
