@@ -48,7 +48,7 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 			if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
 				t.Errorf("daemon exit = %v; want SIGKILL", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(daemonWait(5 * time.Second)):
 			t.Error("killed daemon did not exit")
 		}
 	})

@@ -139,7 +139,7 @@ func replaceBrowseHeader(t *testing.T, raw, name, value string) string {
 
 func browseResponse(t *testing.T, conn net.Conn, read *bufio.Reader, command, want string) {
 	t.Helper()
-	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonWait(5 * time.Second))); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fmt.Fprintf(conn, "%s\r\n", command); err != nil {

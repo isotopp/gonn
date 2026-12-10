@@ -207,7 +207,7 @@ func subscriptionFixtureHTTP(t *testing.T, site, status string) (*http.Client, s
 	t.Helper()
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+	client := &http.Client{Transport: transport, Timeout: daemonWait(5 * time.Second)}
 	return client, "https://" + transitTestAddress(t, status, "management HTTPS") + "/api/v1/peers/down/subscription"
 }
 

@@ -228,7 +228,7 @@ func expectRetryFixture(t *testing.T, result <-chan error, description string) {
 		if err != nil {
 			t.Fatalf("%s: %v", description, err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(daemonWait(5 * time.Second)):
 		t.Fatalf("no delivery result from %s", description)
 	}
 }
@@ -239,7 +239,7 @@ func waitRetryQueue(t *testing.T, server *controlServer, name string, now time.T
 	if err != nil || store == nil {
 		t.Fatalf("open queue for %s: %v", name, err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(daemonWait(5 * time.Second)); time.Now().Before(deadline); {
 		entries, err := store.Newest(t.Context(), time.Time{}, 10)
 		if err != nil {
 			t.Fatal(err)

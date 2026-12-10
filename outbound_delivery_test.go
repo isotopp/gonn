@@ -200,7 +200,7 @@ func newDownstreamWireFixture(t *testing.T, startTLS bool, wire downstreamWireSe
 		_ = listener.Close()
 		select {
 		case <-done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(daemonWait(5 * time.Second)):
 			t.Error("downstream fixture did not stop")
 		}
 	})
@@ -212,7 +212,7 @@ func (f downstreamFixture) serve(conn net.Conn, startTLS bool, certificate tls.C
 	report := func(step string, err error) {
 		f.events <- downstreamObservation{kind: step, err: err}
 	}
-	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(daemonWait(5 * time.Second)))
 	reader := bufio.NewReader(conn)
 	if startTLS {
 		_, _ = io.WriteString(conn, "201 Downstream fixture\r\n")
@@ -303,7 +303,7 @@ func (f downstreamFixture) receive(t *testing.T) downstreamObservation {
 	select {
 	case event := <-f.events:
 		return event
-	case <-time.After(7 * time.Second):
+	case <-time.After(daemonWait(7 * time.Second)):
 		t.Fatal("no outbound delivery event")
 		return downstreamObservation{}
 	}
@@ -332,7 +332,7 @@ func waitDownstreamQueueEmpty(t *testing.T, site string) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(daemonWait(5 * time.Second)); time.Now().Before(deadline); {
 		entries, err := store.Newest(t.Context(), time.Time{}, 5)
 		if err != nil {
 			t.Fatal(err)

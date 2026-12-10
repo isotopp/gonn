@@ -140,7 +140,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 		case <-started:
 		case early := <-saves:
 			t.Fatalf("request finished before both start transmitting: %+v", early)
-		case <-time.After(5 * time.Second):
+		case <-time.After(daemonWait(5 * time.Second)):
 			t.Fatal("concurrent PUT request did not begin transmission")
 		}
 	}
