@@ -121,6 +121,8 @@ func (s *controlServer) enqueueRetained(ctx context.Context, source string, pars
 	for _, queued := range pending {
 		if err := queued.wait(); err != nil {
 			slog.Warn("append outbound queue after article acceptance", "peer", queued.peer, "message-id", parsed.MessageID, "error", err)
+			continue
 		}
+		s.outboundWake.notify(queued.peer)
 	}
 }

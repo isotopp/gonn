@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -189,4 +190,62 @@ func expectStreamingFixtureCommand(reader *bufio.Reader, want string) error {
 		return fmt.Errorf("received %q, expected %q", line, want)
 	}
 	return nil
+}
+
+func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+
+	var sessions atomic.Int32
+	fixture := newDownstreamWireFixture(t, false, func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
+		sessions.Add(1)
+		if err := advertiseStreaming(conn, reader); err != nil {
+			return
+		}
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			command, id := splitNNTPToken(strings.TrimSuffix(line, "\r\n"))
+			switch command {
+			case "CHECK":
+				_, err = fmt.Fprintf(conn, "238 %s\r\n", id)
+			case "TAKETHIS":
+				if _, err = readNNTPArticle(reader, 128<<10); err == nil {
+					_, err = fmt.Fprintf(conn, "239 %s\r\n", id)
+				}
+			default:
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	})
+
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(stop)
+	configureIHAVEPeer(t, binary, site)
+	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
+	subscribeDownstream(t, binary, site)
+	upstream, reader := dialIHAVEPeer(t, binary, site)
+	defer upstream.Close()
+
+	now := time.Now()
+	for i := range 3 {
+		id := fmt.Sprintf("<Kept.%d@Example.NET>", i)
+		offerArticle(t, upstream, reader, id, ihaveArticle(id, "local.carried", now, "", "body\r\n"), 235)
+		began := time.Now()
+		waitDownstreamQueueEmpty(t, site)
+		// Arrivals wake the delivery worker instead of waiting for a poll.
+		if waited := time.Since(began); i > 0 && waited > 400*time.Millisecond {
+			t.Errorf("article %d took %v to leave the queue", i, waited)
+		}
+	}
+	if got := sessions.Load(); got != 1 {
+		t.Fatalf("delivered over %d downstream sessions, want 1", got)
+	}
 }

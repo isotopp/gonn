@@ -42,6 +42,7 @@ type controlResponse struct {
 
 type controlServer struct {
 	runtime        runtimeSettings
+	outboundWake   outboundWakeups
 	socket         *net.UnixListener
 	site           string
 	cfg            siteConfig

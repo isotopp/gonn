@@ -9,12 +9,15 @@ import (
 
 	"gonn/internal/peers"
 	"gonn/internal/queue"
+	"gonn/internal/spool"
 )
 
 const (
 	outboundPollInterval  = 500 * time.Millisecond
-	outboundDeliveryBatch = 64
+	outboundDeliveryBatch = 256
 	outboundRetryDelay    = 2 * time.Second
+	// An open connection waits this long for new work before closing.
+	outboundIdleTime = 30 * time.Second
 )
 
 func (s *controlServer) startOutboundDelivery(ctx context.Context) func() {
@@ -35,6 +38,46 @@ func (s *controlServer) startOutboundDelivery(ctx context.Context) func() {
 type outboundBackoff struct {
 	agreement peers.Outbound
 	deadline  time.Time
+}
+
+// outboundWakeups signal that a peer's queue has new work, so an idle
+// delivery worker or the dispatcher does not wait for its next poll.
+type outboundWakeups struct {
+	mu    sync.Mutex
+	peers map[string]chan struct{}
+	any   chan struct{}
+}
+
+func (w *outboundWakeups) forPeer(name string) chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.peers == nil {
+		w.peers = make(map[string]chan struct{})
+	}
+	wake := w.peers[name]
+	if wake == nil {
+		wake = make(chan struct{}, 1)
+		w.peers[name] = wake
+	}
+	return wake
+}
+
+func (w *outboundWakeups) dispatcher() chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.any == nil {
+		w.any = make(chan struct{}, 1)
+	}
+	return w.any
+}
+
+func (w *outboundWakeups) notify(name string) {
+	for _, wake := range []chan struct{}{w.forPeer(name), w.dispatcher()} {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time.Time, ticks <-chan time.Time) {
@@ -74,7 +117,7 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time
 			active[peer.Name] = true
 			workers.Go(func() {
 				result := completion{name: peer.Name}
-				if err := s.deliverPeerBatch(link, peer, pathIdentity, now); err != nil && link.ctx.Err() == nil {
+				if err := s.deliverPeer(link, peer, pathIdentity, now); err != nil && link.ctx.Err() == nil {
 					slog.Debug("outbound delivery attempt deferred", "peer", peer.Name, "error", err)
 					result.backoff = outboundBackoff{agreement: *peer.Outbound, deadline: now().Add(outboundRetryDelay)}
 				}
@@ -86,6 +129,7 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time
 			})
 		}
 	}
+	wake := s.outboundWake.dispatcher()
 	dispatch()
 	for {
 		select {
@@ -103,13 +147,73 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time
 				return
 			}
 			dispatch()
+		case <-wake:
+			dispatch()
 		}
 	}
 }
 
+// outboundConnection is one authenticated downstream session, kept open
+// across batches while the peer has work.
+type outboundConnection struct {
+	client    *outboundClient
+	streaming bool
+}
+
+func (c *outboundConnection) close() {
+	if c.client != nil {
+		c.client.close()
+		c.client = nil
+	}
+}
+
+// deliverPeer sends batches over one connection until the queue has had no
+// eligible work for outboundIdleTime, the link retires, or the peer's
+// agreement or the site's path identity changes. A change ends the worker so
+// the dispatcher starts a new one with the new settings.
+func (s *controlServer) deliverPeer(link *outboundLink, peer peers.Peer, pathIdentity string, now func() time.Time) error {
+	var connection outboundConnection
+	defer connection.close()
+	wake := s.outboundWake.forPeer(peer.Name)
+	idleSince := time.Now()
+	for {
+		// A retiring link (pause or purge) ends the worker, and the
+		// dispatcher attaches a fresh one once the peer may deliver again.
+		if link.ctx.Err() != nil || !s.beginOutbound(link, 0) || !s.outboundCurrent(peer, pathIdentity) {
+			return nil
+		}
+		worked, err := s.deliverPeerBatch(link, peer, pathIdentity, now, &connection)
+		if err != nil {
+			return err
+		}
+		if worked {
+			idleSince = time.Now()
+			continue
+		}
+		if connection.client == nil || time.Since(idleSince) >= outboundIdleTime {
+			return nil
+		}
+		select {
+		case <-link.ctx.Done():
+			return nil
+		case <-wake:
+		case <-time.After(outboundPollInterval):
+		}
+	}
+}
+
+func (s *controlServer) outboundCurrent(peer peers.Peer, pathIdentity string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, found := s.peers.Lookup(peer.Name)
+	return found && s.cfg.Transit.Enabled && s.cfg.PathIdentity == pathIdentity &&
+		current.Outbound != nil && !current.OutboundPaused && *current.Outbound == *peer.Outbound
+}
+
 // An attempt tracks work offered to the peer and unsettled after a reply or
 // transport error. Retry times are relative to the end of each bounded batch,
-// so deferred work does not immediately refill the next batch.
+// so deferred work does not immediately refill the next batch. Settled
+// entries are acknowledged together, once per streaming window or batch.
 type outboundAttempt struct {
 	server       *controlServer
 	link         *outboundLink
@@ -118,74 +222,112 @@ type outboundAttempt struct {
 	window       time.Duration
 	pathIdentity string
 	retry        map[string]queue.Entry
+	settled      []queue.Entry
 }
 
-func (s *controlServer) deliverPeerBatch(link *outboundLink, peer peers.Peer, pathIdentity string, now func() time.Time) (deliveryErr error) {
+// deliverPeerBatch offers one batch of eligible entries and reports whether
+// there were any. It dials or reuses the connection only when an entry
+// still has a body to send.
+func (s *controlServer) deliverPeerBatch(link *outboundLink, peer peers.Peer, pathIdentity string, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
 	ctx := link.ctx
 	store, err := s.queues.existingForPeer(ctx, peer.Name)
 	if err != nil || store == nil {
-		return err
+		return false, err
 	}
 	at := now()
 	window := peer.Outbound.QueueRetention()
 	cutoff := at.Add(-window)
 	if _, err := store.Expire(ctx, cutoff, outboundDeliveryBatch); err != nil {
-		return err
+		return false, err
 	}
 	entries, err := store.NewestEligible(ctx, cutoff, at, outboundDeliveryBatch)
-	if err != nil {
-		return err
+	if err != nil || len(entries) == 0 {
+		return false, err
 	}
 	attempt := outboundAttempt{
 		server: s, link: link, store: store, now: now, window: window, pathIdentity: pathIdentity,
 		retry: make(map[string]queue.Entry),
 	}
 	defer func() {
-		deliveryErr = errors.Join(deliveryErr, attempt.deferUnsettled(ctx))
-	}()
-
-	var client *outboundClient
-	defer func() {
-		if client != nil {
-			client.close()
+		deliveryErr = errors.Join(deliveryErr, attempt.flushSettled(ctx), attempt.deferUnsettled(ctx))
+		if deliveryErr != nil {
+			connection.close()
 		}
 	}()
+
 	for i, entry := range entries {
-		wire, err := attempt.prepareArticle(ctx, entry)
+		raw, err := attempt.eligibleArticle(ctx, entry)
+		if err != nil {
+			return true, err
+		}
+		if raw == nil {
+			continue
+		}
+		if err := s.connectOutbound(ctx, peer, connection); err != nil {
+			return true, err
+		}
+		if connection.streaming {
+			return true, attempt.deliverStreamingBatch(ctx, connection.client, entries[i:])
+		}
+		return true, attempt.deliverIHAVEBatch(ctx, connection, entries[i:])
+	}
+	return true, nil
+}
+
+// connectOutbound reuses a live connection, or dials and negotiates a new
+// one. A downstream may close an idle feed at any time.
+func (s *controlServer) connectOutbound(ctx context.Context, peer peers.Peer, connection *outboundConnection) error {
+	if connection.client != nil {
+		if connection.client.alive() {
+			return nil
+		}
+		connection.close()
+	}
+	client, err := dialOutbound(ctx, s.site, *peer.Outbound)
+	if err != nil {
+		return err
+	}
+	streaming, err := client.streaming()
+	if err != nil {
+		client.close()
+		return err
+	}
+	connection.client, connection.streaming = client, streaming
+	return nil
+}
+
+func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *outboundConnection, entries []queue.Entry) error {
+	s := a.server
+	for _, entry := range entries {
+		if connection.client == nil {
+			// A previous offer aborted its session mid-transfer.
+			return nil
+		}
+		wire, err := a.prepareArticle(ctx, entry)
 		if err != nil {
 			return err
 		}
 		if wire == nil {
 			continue
 		}
-		if client == nil {
-			client, err = dialOutbound(ctx, s.site, *peer.Outbound)
-			if err != nil {
-				return err
-			}
-			streaming, err := client.streaming()
-			if err != nil {
-				return err
-			}
-			if streaming {
-				return attempt.deliverStreamingBatch(ctx, client, entries[i:])
-			}
-		}
-		if !s.beginOutbound(link, entry.Sequence) {
+		if !s.beginOutbound(a.link, entry.Sequence) {
 			return nil
 		}
-		attempt.retry[entry.MessageID] = entry
-		result, err := client.offerIHAVE(entry.MessageID, func() ([]byte, error) {
-			return attempt.prepareArticle(ctx, entry)
+		a.retry[entry.MessageID] = entry
+		result, err := connection.client.offerIHAVE(entry.MessageID, func() ([]byte, error) {
+			// The body is already in memory: recheck only what can change.
+			if offer, err := a.stillOffered(ctx, entry); err != nil || !offer {
+				return nil, err
+			}
+			return wire, nil
 		})
 		if result == deliveryAborted {
-			client.close()
-			client = nil
+			connection.close()
 		}
 		if err == nil && result != deliveryDeferred {
-			err = attempt.settle(ctx, entry)
+			a.settle(entry)
 		}
-		s.finishOutbound(link, entry.Sequence)
+		s.finishOutbound(a.link, entry.Sequence)
 		if err != nil {
 			return err
 		}
@@ -201,20 +343,38 @@ func (a *outboundAttempt) deferUnsettled(ctx context.Context) error {
 	for _, entry := range a.retry {
 		entries = append(entries, entry)
 	}
-	return a.store.Defer(ctx, entries, a.now().Add(outboundRetryDelay))
+	for start := 0; start < len(entries); start += 128 {
+		if err := a.store.Defer(ctx, entries[start:min(start+128, len(entries))], a.now().Add(outboundRetryDelay)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func (a *outboundAttempt) settle(ctx context.Context, entry queue.Entry) error {
-	_, err := a.store.Ack(ctx, entry)
-	if err == nil {
-		delete(a.retry, entry.MessageID)
+// settle marks an entry as finished. It is removed from the queue at the
+// next flush. If that fails, the entry stays queued and is offered again.
+func (a *outboundAttempt) settle(entry queue.Entry) {
+	delete(a.retry, entry.MessageID)
+	a.settled = append(a.settled, entry)
+}
+
+func (a *outboundAttempt) flushSettled(ctx context.Context) error {
+	if len(a.settled) == 0 {
+		return nil
 	}
+	_, err := a.store.AckAll(ctx, a.settled)
+	a.settled = a.settled[:0]
 	return err
 }
 
+func (a *outboundAttempt) withinWindow(entry queue.Entry) bool {
+	return entry.QueuedAt.After(a.now().Add(-a.window))
+}
+
 func (a *outboundAttempt) eligibleArticle(ctx context.Context, entry queue.Entry) ([]byte, error) {
-	if !entry.QueuedAt.After(a.now().Add(-a.window)) {
-		return nil, a.settle(ctx, entry)
+	if !a.withinWindow(entry) {
+		a.settle(entry)
+		return nil, nil
 	}
 	raw, err := a.server.readStoredArticle(ctx, entry.MessageID)
 	if err != nil {
@@ -222,7 +382,8 @@ func (a *outboundAttempt) eligibleArticle(ctx context.Context, entry queue.Entry
 		return nil, err
 	}
 	if raw == nil {
-		return nil, a.settle(ctx, entry)
+		a.settle(entry)
+		return nil, nil
 	}
 	return raw, nil
 }
@@ -232,12 +393,39 @@ func (a *outboundAttempt) prepareArticle(ctx context.Context, entry queue.Entry)
 	if err != nil || raw == nil {
 		return nil, err
 	}
+	return a.wireArticle(entry, raw), nil
+}
+
+// wireArticle returns the bytes to send, or nil after settling an article
+// that cannot be forwarded.
+func (a *outboundAttempt) wireArticle(entry queue.Entry, raw []byte) []byte {
 	wire, err := outboundArticleBytes(raw, a.pathIdentity)
 	if err != nil {
 		slog.Warn("cannot forward retained article", "message-id", entry.MessageID, "error", err)
-		return nil, a.settle(ctx, entry)
+		a.settle(entry)
+		return nil
 	}
-	return wire, nil
+	return wire
+}
+
+// stillOffered rechecks an article read for CHECK before its body is sent.
+// The bytes are already in memory, so only the queue window and a
+// withdrawal since the read can change the decision.
+func (a *outboundAttempt) stillOffered(ctx context.Context, entry queue.Entry) (bool, error) {
+	if !a.withinWindow(entry) {
+		a.settle(entry)
+		return false, nil
+	}
+	_, err := a.server.admission.history.Token(ctx, entry.MessageID)
+	if errors.Is(err, spool.ErrUnavailable) {
+		a.settle(entry)
+		return false, nil
+	}
+	if err != nil {
+		a.retry[entry.MessageID] = entry
+		return false, err
+	}
+	return true, nil
 }
 
 func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *outboundClient, entries []queue.Entry) error {
@@ -249,12 +437,16 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 		if err := a.deliverStreamingWindow(ctx, client, entries[start:end]); err != nil {
 			return err
 		}
+		if err := a.flushSettled(ctx); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 func (a *outboundAttempt) deliverStreamingWindow(ctx context.Context, client *outboundClient, entries []queue.Entry) error {
 	offered := make(map[string]queue.Entry, len(entries))
+	bodies := make(map[string][]byte, len(entries))
 	var checks []string
 	for _, entry := range entries {
 		raw, err := a.eligibleArticle(ctx, entry)
@@ -264,6 +456,7 @@ func (a *outboundAttempt) deliverStreamingWindow(ctx context.Context, client *ou
 		if raw != nil {
 			checks = append(checks, entry.MessageID)
 			offered[entry.MessageID] = entry
+			bodies[entry.MessageID] = raw
 		}
 	}
 	if len(checks) == 0 || !a.server.beginOutbound(a.link, 0) {
@@ -281,7 +474,7 @@ func (a *outboundAttempt) deliverStreamingWindow(ctx context.Context, client *ou
 		case 238:
 			wanted[id] = true
 		case 438:
-			return a.settle(ctx, offered[id])
+			a.settle(offered[id])
 		}
 		return nil
 	}); err != nil {
@@ -297,10 +490,14 @@ func (a *outboundAttempt) deliverStreamingWindow(ctx context.Context, client *ou
 			continue
 		}
 		// Recheck retention after the downstream's reply before sending a body.
-		wire, err := a.prepareArticle(ctx, offered[id])
+		offer, err := a.stillOffered(ctx, offered[id])
 		if err != nil {
 			return err
 		}
+		if !offer {
+			continue
+		}
+		wire := a.wireArticle(offered[id], bodies[id])
 		if wire == nil {
 			continue
 		}
@@ -316,8 +513,8 @@ func (a *outboundAttempt) deliverStreamingWindow(ctx context.Context, client *ou
 		transfers = append(transfers, id)
 	}
 	return client.streamResponses("TAKETHIS", transfers, func(id string, _ int) error {
-		err := a.settle(ctx, offered[id])
+		a.settle(offered[id])
 		a.server.finishOutbound(a.link, offered[id].Sequence)
-		return err
+		return nil
 	})
 }

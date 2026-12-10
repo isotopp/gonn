@@ -88,3 +88,10 @@ func (s *Store) removeEntries(ctx context.Context, entries []Entry) (int64, erro
 	}
 	return total, nil
 }
+
+// AckAll removes exactly the given delivered entries in one transaction and
+// reports how many were still pending. Like Ack, a stale entry cannot remove
+// a newer instance of the same Message-ID.
+func (s *Store) AckAll(ctx context.Context, entries []Entry) (int64, error) {
+	return s.removeEntries(ctx, entries)
+}
