@@ -32,9 +32,60 @@ type storageBufferSettings struct {
 	Retired bool   `yaml:"retired,omitempty"`
 }
 
+// storageMetabufSettings names an ordered group of member cycbuffs. Rules
+// write to metabufs, never to cycbuffs directly. Metabuf and cycbuff names
+// are separate namespaces.
+type storageMetabufSettings struct {
+	Name    string   `yaml:"name"`
+	Members []string `yaml:"members"`
+}
+
 type storageConfiguration struct {
-	Buffers []storageBufferSettings `yaml:"buffers"`
-	Rules   []storageRuleSettings   `yaml:"rules"`
+	Buffers  []storageBufferSettings  `yaml:"buffers"`
+	Metabufs []storageMetabufSettings `yaml:"metabufs"`
+	Rules    []storageRuleSettings    `yaml:"rules"`
+}
+
+// withImplicitMetabufs returns a copy of cfg in which every cycbuff that no
+// metabuf lists joins the metabuf of the same name, created at the end of
+// the list if needed. A configuration from before metabufs therefore loads
+// with one single-member metabuf per cycbuff, and a newly added cycbuff gets
+// its own metabuf. Saving the result writes the section out.
+func withImplicitMetabufs(cfg storageConfiguration) storageConfiguration {
+	next := cloneStorageConfiguration(cfg)
+	listed := make(map[string]bool)
+	for _, metabuf := range next.Metabufs {
+		for _, member := range metabuf.Members {
+			listed[member] = true
+		}
+	}
+	for _, buffer := range next.Buffers {
+		if listed[buffer.Name] {
+			continue
+		}
+		listed[buffer.Name] = true
+		if index := metabufIndex(next.Metabufs, buffer.Name); index >= 0 {
+			next.Metabufs[index].Members = append(next.Metabufs[index].Members, buffer.Name)
+			continue
+		}
+		next.Metabufs = append(next.Metabufs, storageMetabufSettings{Name: buffer.Name, Members: []string{buffer.Name}})
+	}
+	return next
+}
+
+func cloneStorageConfiguration(cfg storageConfiguration) storageConfiguration {
+	next := storageConfiguration{
+		Buffers: slices.Clone(cfg.Buffers),
+		Rules:   slices.Clone(cfg.Rules),
+	}
+	for _, metabuf := range cfg.Metabufs {
+		next.Metabufs = append(next.Metabufs, storageMetabufSettings{Name: metabuf.Name, Members: slices.Clone(metabuf.Members)})
+	}
+	return next
+}
+
+func metabufIndex(settings []storageMetabufSettings, name string) int {
+	return slices.IndexFunc(settings, func(metabuf storageMetabufSettings) bool { return metabuf.Name == name })
 }
 
 func defaultStorageConfiguration() storageConfiguration {
@@ -61,7 +112,60 @@ func readStorageConfiguration(filename string) (storageConfiguration, error) {
 	return cfg, nil
 }
 
-func compileStorageRules(settings []storageRuleSettings, buffers map[string]bufferDefinition) ([]groups.StorageRule, error) {
+// storageLayout is a validated storage configuration: its cycbuffs, the
+// ordered members of each metabuf, and the compiled rules.
+type storageLayout struct {
+	buffers  map[string]bufferDefinition
+	metabufs map[string][]string
+	rules    []groups.StorageRule
+}
+
+func compileStorage(cfg storageConfiguration) (storageLayout, error) {
+	buffers, err := bufferDefinitions(cfg.Buffers)
+	if err != nil {
+		return storageLayout{}, err
+	}
+	metabufs, err := metabufDefinitions(cfg.Metabufs, buffers)
+	if err != nil {
+		return storageLayout{}, err
+	}
+	rules, err := compileStorageRules(cfg.Rules, buffers, metabufs)
+	if err != nil {
+		return storageLayout{}, err
+	}
+	return storageLayout{buffers: buffers, metabufs: metabufs, rules: rules}, nil
+}
+
+func metabufDefinitions(settings []storageMetabufSettings, buffers map[string]bufferDefinition) (map[string][]string, error) {
+	metabufs := make(map[string][]string, len(settings))
+	owners := make(map[string]string, len(buffers))
+	for _, metabuf := range settings {
+		if !validStorageName(metabuf.Name) || metabuf.Name == "trash" {
+			return nil, fmt.Errorf("invalid metabuf name %q", metabuf.Name)
+		}
+		if _, exists := metabufs[metabuf.Name]; exists {
+			return nil, fmt.Errorf("duplicate metabuf name %q", metabuf.Name)
+		}
+		for _, member := range metabuf.Members {
+			if _, exists := buffers[member]; !exists {
+				return nil, fmt.Errorf("metabuf %q lists unknown cycbuff %q", metabuf.Name, member)
+			}
+			if owner, exists := owners[member]; exists {
+				return nil, fmt.Errorf("cycbuff %q belongs to metabufs %q and %q", member, owner, metabuf.Name)
+			}
+			owners[member] = metabuf.Name
+		}
+		metabufs[metabuf.Name] = slices.Clone(metabuf.Members)
+	}
+	for name := range buffers {
+		if _, exists := owners[name]; !exists {
+			return nil, fmt.Errorf("cycbuff %q belongs to no metabuf", name)
+		}
+	}
+	return metabufs, nil
+}
+
+func compileStorageRules(settings []storageRuleSettings, buffers map[string]bufferDefinition, metabufs map[string][]string) ([]groups.StorageRule, error) {
 	if len(settings) == 0 || strings.TrimSpace(settings[len(settings)-1].Groups) != "*" {
 		return nil, errors.New("storage rules require a final catch-all")
 	}
@@ -73,12 +177,15 @@ func compileStorageRules(settings []storageRuleSettings, buffers map[string]buff
 		}
 		seen[setting.Name] = true
 		if setting.Destination != "trash" {
-			buffer, exists := buffers[setting.Destination]
+			members, exists := metabufs[setting.Destination]
 			if !exists {
-				return nil, fmt.Errorf("storage rule %q has unknown destination %q", setting.Name, setting.Destination)
+				if _, cycbuff := buffers[setting.Destination]; cycbuff {
+					return nil, fmt.Errorf("storage rule %q names cycbuff %q; rules name a metabuf or trash", setting.Name, setting.Destination)
+				}
+				return nil, fmt.Errorf("storage rule %q has unknown metabuf %q", setting.Name, setting.Destination)
 			}
-			if buffer.retired {
-				return nil, fmt.Errorf("storage rule %q points to retired cycbuff %q", setting.Name, setting.Destination)
+			if !slices.ContainsFunc(members, func(member string) bool { return !buffers[member].retired }) {
+				return nil, fmt.Errorf("storage rule %q points to metabuf %q, which has no active member", setting.Name, setting.Destination)
 			}
 		}
 		policy, err := groups.Compile(setting.Groups)
@@ -154,5 +261,11 @@ func formatBufferCapacity(bytes int64) string {
 }
 
 func equalStorageConfigurations(a, b storageConfiguration) bool {
-	return slices.Equal(a.Buffers, b.Buffers) && slices.Equal(a.Rules, b.Rules)
+	return slices.Equal(a.Buffers, b.Buffers) && equalMetabufs(a.Metabufs, b.Metabufs) && slices.Equal(a.Rules, b.Rules)
+}
+
+func equalMetabufs(a, b []storageMetabufSettings) bool {
+	return slices.EqualFunc(a, b, func(x, y storageMetabufSettings) bool {
+		return x.Name == y.Name && slices.Equal(x.Members, y.Members)
+	})
 }
