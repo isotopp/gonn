@@ -330,9 +330,9 @@ Order follows what a new operator needs first, then what a running site needs.
 |---|---|---|---|
 | 1 | `handbook/README.md`, `01-concepts.md`, `reference/glossary.md` | — | written |
 | 2 | `03-installing.md`, `04-tls.md`, `examples/systemd/`, `examples/tls/` | 1 | written |
-| 3 | `05-configuration.md`, `reference/site-yaml.md`, `reference/environment.md` | 2 | planned |
-| 4 | `06-storage.md`, `reference/storage-yaml.md` | 3 | planned |
-| 5 | `07-groups.md` | 3 | planned |
+| 3 | `05-configuration.md`, `reference/site-yaml.md`, `reference/environment.md` | 2 | written |
+| 4 | `06-storage.md`, `reference/storage-yaml.md` | 3 | written |
+| 5 | `07-groups.md` | 3 | written |
 | 6 | `08-peers.md`, `handouts/peers/peering-request.md`, `depeering.md` | 4, 5 | planned |
 | 7 | `09-subscriptions.md`, `handouts/peers/feed-subscription.md`, `reference/management-api.md` | 6 | planned |
 | 8 | `10-readers.md`, `handouts/readers/*` | 5 | planned |
@@ -350,7 +350,10 @@ Operators will ask about these. The handbook documents the workaround; each is a
 
 - No container image.
 - No `gonn version` command, so an operator cannot tell which build is running.
-- No command to import a carried-group catalogue from an upstream's `active` file.
+- No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
+- No way to place individual cycbuffs on different filesystems; all live in `paths.storage`.
+- No PGP verification of `newgroup` and `rmgroup` control messages.
+- No forwarding of reader posts to moderators of moderated groups.
 - No bulk reader provisioning.
 - No operator command to cancel a reader's post.
 - No built-in backup of the metadata database and configuration.
