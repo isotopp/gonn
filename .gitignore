@@ -12,3 +12,6 @@ coverage.html
 
 # Frontend development dependencies
 /web/node_modules/
+
+# Local site directory for development runs
+/news/
