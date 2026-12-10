@@ -1,0 +1,54 @@
+# gonn operators handbook
+
+This handbook explains how to set up, connect, and look after a gonn news site. It is written for the person who runs the site: the operator.
+
+Read chapters 1 to 5 in order before you put a site into service. The later chapters each cover one area and can be read when you need them.
+
+## Chapters
+
+**Getting started**
+
+1. [Concepts](01-concepts.md): what gonn is, its services, and how an article moves through a site.
+2. Planning a site *(not yet written)*
+3. [Installing a server](03-installing.md): building, the daemon user, the site directory, and running under systemd.
+4. [TLS certificates](04-tls.md): the self-signed default, public certificates, and rotation.
+5. Configuration *(not yet written)*
+
+**Running a site**
+
+6. Setting up storage *(not yet written)*
+7. Newsgroups and control messages *(not yet written)*
+8. Adding peers *(not yet written)*
+9. Subscriptions and unsubscriptions *(not yet written)*
+10. Reader accounts *(not yet written)*
+
+**Looking after a site**
+
+11. Monitoring *(not yet written)*
+12. Maintenance jobs *(not yet written)*
+13. Backup and recovery *(not yet written)*
+14. Performance tuning *(not yet written)*
+15. Security *(not yet written)*
+16. Upgrading *(not yet written)*
+17. Troubleshooting *(not yet written)*
+
+## Other documentation
+
+- [Glossary](../reference/glossary.md) of the terms this handbook uses.
+- Handouts for peer administrators and readers, and the reference section, are planned in [docs/README.md](../README.md).
+- Until the remaining chapters exist, the top-level [README](../../README.md) describes every command.
+
+## Conventions
+
+The examples assume:
+
+| Item | Example value |
+|---|---|
+| Site directory | `/var/lib/gonn` |
+| Daemon user and group | `gonn` |
+| Executable | `/usr/local/bin/gonn` |
+| This site's Netnews name | `news.example.net` |
+| An upstream peer | `upstream.example.org` |
+| A downstream peer | `downstream.example.com` |
+
+Replace them with your own. Run every `gonn` command as the daemon user unless the text says otherwise. Commands in code blocks can be pasted as they are.

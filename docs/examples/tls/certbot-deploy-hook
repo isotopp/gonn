@@ -1,0 +1,33 @@
+#!/bin/sh
+# certbot deploy hook: copy a renewed certificate to gonn.
+#
+# Install as /etc/letsencrypt/renewal-hooks/deploy/gonn, owned by root,
+# mode 0755. certbot runs every executable in that directory as root after
+# each successful renewal, with RENEWED_LINEAGE set to the live directory
+# of the renewed certificate.
+#
+# Adjust the domain and paths below. See docs/handbook/04-tls.md.
+set -eu
+
+domain=news.example.net
+tls_dir=/etc/gonn/tls
+site_dir=/var/lib/gonn
+
+lineage=${RENEWED_LINEAGE:-/etc/letsencrypt/live/$domain}
+[ "$lineage" = "/etc/letsencrypt/live/$domain" ] || exit 0
+
+install -d -o root -g gonn -m 0750 "$tls_dir"
+tmp_dir=$(mktemp -d "$tls_dir/.rollover.XXXXXXXX")
+trap 'rm -f "$tmp_dir/cert.pem" "$tmp_dir/key.pem"; rmdir "$tmp_dir"' 0
+
+# fullchain.pem holds the certificate followed by its intermediates.
+install -o root -g gonn -m 0640 "$lineage/fullchain.pem" "$tmp_dir/cert.pem"
+install -o root -g gonn -m 0640 "$lineage/privkey.pem" "$tmp_dir/key.pem"
+mv -f "$tmp_dir/cert.pem" "$tls_dir/cert.pem"
+mv -f "$tmp_dir/key.pem" "$tls_dir/key.pem"
+
+if [ -S "$site_dir/run/control.sock" ]; then
+    if ! /usr/sbin/runuser -u gonn -- /usr/local/bin/gonn reload --site "$site_dir"; then
+        printf '%s\n' 'gonn reload failed; its scheduled TLS check will retry' >&2
+    fi
+fi
