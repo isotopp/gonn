@@ -1,0 +1,115 @@
+# Management HTTPS API reference
+
+The management listener serves the peer subscription API, the subscription web app, and optionally authenticated Prometheus metrics. Chapter 9 of the handbook explains how to use it; this page lists every endpoint and response.
+
+## Listener
+
+| Setting | Default | Notes |
+|---|---|---|
+| `management.enabled` | `false` | Turning it off closes the listener and rejects requests still in progress at their next check. |
+| `management.address` | `127.0.0.1:8443` | Host and port. Use `[::]:8443` for all addresses. |
+
+The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or later), HTTP/1.1 and HTTP/2. A plain HTTP request gets `400`. Timeouts: 5 s to read headers, 15 s to read a request, 15 s to write a response, 60 s idle. Headers are limited to 16 KiB.
+
+`gonn stats` shows the bound address as `management HTTPS`.
+
+## Endpoints
+
+| Method and path | Authentication | Purpose |
+|---|---|---|
+| `GET /` | none | The subscription web app (HTML) |
+| `GET /assets/{name}` | none | The web app's scripts and styles |
+| `GET /api/v1/peers/{peer}/subscription` | peer login | Read a peer's subscription |
+| `PUT /api/v1/peers/{peer}/subscription` | peer login | Change the peer's request |
+| `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |
+
+## Authentication for subscription endpoints
+
+HTTP Basic, with either:
+
+- the peer's inbound feed username and password, or
+- a dedicated management user created with `gonn peer user add <peer> <username>`.
+
+Usernames are unique across all peers. A login can access only the peer it belongs to. At most four password checks run at once; more get `503` with `Retry-After: 1`.
+
+Every subscription response carries `Cache-Control: no-store`. A `401` carries `WWW-Authenticate: Basic realm="gonn peer subscriptions", charset="UTF-8"`.
+
+## `GET /api/v1/peers/{peer}/subscription`
+
+Returns `200` with `Content-Type: application/json` and a strong `ETag`:
+
+```json
+{
+  "allowed": "comp.*,!comp.binaries.*",
+  "requested": "comp.lang.*,sci.*",
+  "effective": {
+    "allowed": "comp.*,!comp.binaries.*",
+    "requested": "comp.lang.*,sci.*"
+  },
+  "effectiveGroups": ["comp.lang.c", "comp.lang.go"]
+}
+```
+
+(The server sends it on one line.)
+
+| Field | Meaning |
+|---|---|
+| `allowed` | The operator's limit, from `allowed.yaml` |
+| `requested` | The peer's request, from `requested.yaml` |
+| `effective.allowed`, `effective.requested` | The patterns in force, from `effective.yaml`. They differ from the fields above only after an unapplied or failed hand edit. |
+| `effectiveGroups` | Carried groups matched by both effective patterns, sorted |
+
+The ETag is a SHA-256 of the response body. It changes when any pattern changes or when the catalogue changes which groups are selected.
+
+## `PUT /api/v1/peers/{peer}/subscription`
+
+Request headers:
+
+- `If-Match`: exactly one header, containing the exact quoted ETag from the last `GET`. Weak tags, `*`, and lists are refused.
+- `Content-Type: application/json`
+
+Body: a JSON object with exactly one field, at most 64 KiB:
+
+```json
+{"requested":"comp.lang.*,sci.math"}
+```
+
+On success, the request is saved to `requested.yaml` and `effective.yaml`, applies to articles arriving from then on, and the response is `200` with the new representation and ETag, as for `GET`. The limit cannot be changed through the API.
+
+## Status codes
+
+| Status | Body text | Cause |
+|---|---|---|
+| `200` | JSON | Success |
+| `400` | `HTTPS required` | Plain HTTP request |
+| `400` | `expected a JSON object containing only a requested string` | Malformed body |
+| `400` | `requested groups: invalid group pattern "..."` | Invalid pattern |
+| `401` | `Authentication required` | Missing or wrong credentials, or the login was removed, or management was disabled during the request |
+| `403` | `Forbidden` | The login belongs to another peer |
+| `404` | | Invalid peer name in the path, or unknown path |
+| `405` | `method not allowed` | Method other than `GET` or `PUT`; `Allow: GET, PUT` |
+| `412` | `reload the subscription before saving` | `If-Match` stale, weak, `*`, a list, or repeated |
+| `413` | `http: request body too large` | Body larger than 64 KiB |
+| `415` | `Content-Type must be application/json` | Wrong or missing content type |
+| `428` | `If-Match is required` | `PUT` without `If-Match` |
+| `500` | `Could not process peer subscription` | Server error; logged as `manage peer subscription` |
+| `503` | `Authentication temporarily unavailable` | Too many concurrent logins |
+| `503` | `Management service stopping` | Daemon shutting down |
+
+## Examples
+
+```sh
+url=https://news.example.net:8443/api/v1/peers/downstream.example.com/subscription
+curl -s -u downstream-admin -D headers.txt "$url"
+etag=$(awk -F': ' 'tolower($1) == "etag" { print $2 }' headers.txt | tr -d '\r')
+curl -s -u downstream-admin -X PUT -H "If-Match: $etag" \
+    -H 'Content-Type: application/json' -d '{"requested":"comp.lang.*"}' "$url"
+```
+
+For a self-signed site certificate, add `--cacert cert.pem`.
+
+## See also
+
+- [Subscriptions and unsubscriptions](../handbook/09-subscriptions.md)
+- [Feed subscription handout](../handouts/peers/feed-subscription.md)
+- [Metrics reference](metrics.md)
