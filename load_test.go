@@ -20,7 +20,9 @@ import (
 //	GONN_LOAD_ARTICLES=20000 GONN_LOAD_CONNS=4 go test -mod=vendor -run TestTransitLoad -v .
 //
 // The daemon inherits the environment, so GONN_* runtime settings apply.
-// GONN_LOAD_BODY sets the body size in bytes (default 2048).
+// GONN_LOAD_BODY sets the body size in bytes (default 2048), and
+// GONN_LOAD_BUFFER the cycbuff size (default 1GiB). A smaller buffer makes the
+// spool wrap during the run.
 func TestTransitLoad(t *testing.T) {
 	articles := loadSetting(t, "GONN_LOAD_ARTICLES", 0)
 	if articles == 0 {
@@ -127,7 +129,11 @@ func TestRelayLoad(t *testing.T) {
 
 func prepareLoadStorage(t *testing.T, binary, site string) {
 	t.Helper()
-	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", "1GiB")
+	size := os.Getenv("GONN_LOAD_BUFFER")
+	if size == "" {
+		size = "1GiB"
+	}
+	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", size)
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "all", "--groups", "*", "--to", "load")
 	controlTestCommand(t, binary, site, true, "storage", "sync")
 }
