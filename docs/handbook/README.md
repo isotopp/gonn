@@ -9,7 +9,7 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 **Getting started**
 
 1. [Concepts](01-concepts.md): what gonn is, its services, and how an article moves through a site.
-2. Planning a site *(not yet written)*
+2. [Planning a site](02-planning.md): role, names, ports, hardware, and policies to decide first.
 3. [Installing a server](03-installing.md): building, the daemon user, the site directory, and running under systemd.
 4. [TLS certificates](04-tls.md): the self-signed default, public certificates, and rotation.
 5. [Configuration](05-configuration.md): where settings live, changing them live or by hand, and what needs a restart.
@@ -27,8 +27,8 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 11. [Monitoring](11-monitoring.md): `gonn stats`, Prometheus, alerts, external checks, and logs.
 12. [Maintenance jobs](12-maintenance.md): expiry, a schedule of routine checks, and a daily report timer.
 13. [Backup and recovery](13-backup-and-recovery.md): what to back up, crash recovery, restoring, and moving a site.
-14. Performance tuning *(not yet written)*
-15. Security *(not yet written)*
+14. [Performance tuning](14-performance.md): where time goes, measuring hardware, and the runtime settings.
+15. [Security](15-security.md): who can reach what, file permissions, network exposure, and credentials.
 16. [Upgrading](16-upgrading.md): replacing the binary, what changes on start, and going back.
 17. Troubleshooting *(not yet written)*
 
