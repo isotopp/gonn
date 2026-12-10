@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // ErrClosed is returned for a request submitted after Close.
@@ -39,6 +41,20 @@ type Batcher[R any] struct {
 	closed  bool
 	wake    chan struct{}
 	stopped chan struct{}
+
+	batches, items, busyNanos atomic.Int64
+}
+
+// Stats reports the batches run since the Batcher started, the items they
+// held, and the time spent running them. Busy close to the elapsed time
+// means the writer is saturated.
+type Stats struct {
+	Batches, Items int64
+	Busy           time.Duration
+}
+
+func (b *Batcher[R]) Stats() Stats {
+	return Stats{Batches: b.batches.Load(), Items: b.items.Load(), Busy: time.Duration(b.busyNanos.Load())}
 }
 
 // New starts a batcher. A size of zero or less selects DefaultSize.
@@ -118,7 +134,11 @@ func (b *Batcher[R]) loop() {
 		for _, request := range batch {
 			items = append(items, request.item)
 		}
+		started := time.Now()
 		errs := b.run(items)
+		b.busyNanos.Add(int64(time.Since(started)))
+		b.batches.Add(1)
+		b.items.Add(int64(len(items)))
 		for i, request := range batch {
 			request.done <- errs[i]
 		}
