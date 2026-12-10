@@ -25,11 +25,11 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 **Looking after a site**
 
 11. [Monitoring](11-monitoring.md): `gonn stats`, Prometheus, alerts, external checks, and logs.
-12. Maintenance jobs *(not yet written)*
-13. Backup and recovery *(not yet written)*
+12. [Maintenance jobs](12-maintenance.md): expiry, a schedule of routine checks, and a daily report timer.
+13. [Backup and recovery](13-backup-and-recovery.md): what to back up, crash recovery, restoring, and moving a site.
 14. Performance tuning *(not yet written)*
 15. Security *(not yet written)*
-16. Upgrading *(not yet written)*
+16. [Upgrading](16-upgrading.md): replacing the binary, what changes on start, and going back.
 17. Troubleshooting *(not yet written)*
 
 ## Other documentation

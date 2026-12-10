@@ -63,6 +63,7 @@ docs/
 │   └── glossary.md               operator-facing glossary
 └── examples/
     ├── systemd/gonn.service
+    ├── systemd/gonn-report.service and .timer
     ├── prometheus/scrape.yml
     ├── prometheus/alerts.yml
     ├── prometheus/blackbox.yml
@@ -338,8 +339,8 @@ Order follows what a new operator needs first, then what a running site needs.
 | 7 | `09-subscriptions.md`, `handouts/peers/feed-subscription.md`, `reference/management-api.md` | 6 | written |
 | 8 | `10-readers.md`, `handouts/readers/*` | 5 | written |
 | 9 | `11-monitoring.md`, `reference/metrics.md`, `examples/prometheus/` | 3 | written |
-| 10 | `12-maintenance.md` | 4, 9 | planned |
-| 11 | `13-backup-and-recovery.md`, `16-upgrading.md` | 4 | planned |
+| 10 | `12-maintenance.md`, `examples/systemd/gonn-report.*` | 4, 9 | written |
+| 11 | `13-backup-and-recovery.md`, `16-upgrading.md` | 4 | written |
 | 12 | `02-planning.md`, `14-performance.md`, `15-security.md` | most of the above | planned |
 | 13 | `17-troubleshooting.md` | all | planned, grows over time |
 | 14 | `reference/cli.md` (generated), `reference/site-directory.md`, `reference/peer-files.md`, `reference/nntp-responses.md` | — | planned |
@@ -350,7 +351,7 @@ Order follows what a new operator needs first, then what a running site needs.
 Operators will ask about these. The handbook documents the workaround; each is a candidate for `developer/` follow-up.
 
 - No container image.
-- No `gonn version` command, so an operator cannot tell which build is running.
+- No `gonn version` command, so an operator cannot tell which build is running (`go version -m` works for builds from git; chapter 16).
 - No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
 - No way to place individual cycbuffs on different filesystems; all live in `paths.storage`.
 - No PGP verification of `newgroup` and `rmgroup` control messages.
@@ -359,6 +360,8 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - The reader service lacks `NEXT`, `LAST`, `HDR`/`XHDR`, `NEWGROUPS`, `NEWNEWS`, and `DATE`, and has no group descriptions for `LIST NEWSGROUPS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - No built-in backup of the metadata database and configuration.
+- No way to recreate an empty cycbuff for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
+- Metadata schema upgrades are one-way; going back needs the database copy taken before the upgrade.
 - No log level or format setting.
 - No log line when an outbound connection or login fails, or when an inbound login is rejected. A stuck outbound feed shows only as a growing waiting count (chapter 8).
 - No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
