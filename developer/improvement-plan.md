@@ -65,6 +65,13 @@ The fsync only protects one invariant: an old token must never resolve to new by
 
 ### P2. All inbound work is serialized end to end
 
+> **Status (2026-12-10): the SQLite part is done.** Done so far:
+> - The buffer gate is a read/write lock. Filings hold it shared, and retire, drain, remove and expiry pages hold it exclusively.
+> - `internal/sqlbatch` collects concurrent writes and runs each in its own savepoint inside one shared transaction, so a failing filing rolls back only itself. `metadata.Store.Record` and `queue.Store.Enqueue` use it, and `enqueueRetained` hands an article to every peer's queue before waiting for any of them.
+> - `temp_store=MEMORY` keeps savepoint and statement journals out of a temporary file. Before, they cost one `pwrite` per changed page.
+>
+> Results with 144 concurrent writers on an Apple M-series machine: filing went from 112 to 56 µs per article, and queue appends from 50 to 8 µs. Serial filing is still about 110 µs, mostly SQLite writing WAL frames, since each article dirties pages in five indexes, one of them the random-order `message_id` index. Pipelined `TAKETHIS`, buffered replies and the redundant `Token` read are still to do.
+
 Even without the fsync, the architecture caps throughput:
 
 - **One writer per buffer, and it holds the lock across SQLite.** Move the SQLite filing outside `storageBuffer.writers`. The lock only needs to cover position allocation and the `pwrite`. Allocation can be a short critical section (`end += size`), and the `pwrite`s of different articles can then run in parallel, because they target disjoint ranges.
@@ -76,22 +83,24 @@ Even without the fsync, the architecture caps throughput:
 
 ### P3. No configurable worker count
 
+> **Status (2026-12-10): done for the existing pools.** `runtime_settings.go` reads `GONN_THREADS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS` and `GONN_WRITE_BATCH` (renamed from `GONN_METADATA_BATCH`, because it also sizes queue batches), together with the sync settings. It logs the effective values at startup and rejects invalid ones. `GONN_INGEST_WORKERS` and `GONN_OUTBOUND_CONNS` wait for the pools they size, in steps 5 and 6.
+
 There is no `GOMAXPROCS` handling and no environment variable for concurrency. The only limits are hard-coded: `maxNNTPSessions = 128`, `maxNNTPAuth = 4`, `db.SetMaxOpenConns(4)`, a queue connection count of 1, and one outbound connection per peer.
 
 Add a small `runtime_config.go` that reads, at startup, and logs the effective values:
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `GONN_THREADS` | Sets `runtime.GOMAXPROCS` and the default for the pools below | `runtime.NumCPU()` |
+| `GONN_THREADS` | Sets `runtime.GOMAXPROCS` and the default for the pools below (implemented) | Go's default |
 | `GONN_INGEST_WORKERS` | Article parse/validate/spool-write workers | `GONN_THREADS` |
-| `GONN_METADATA_BATCH` | Max articles per SQLite transaction | 256 |
-| `GONN_METADATA_READERS` | SQLite read connections (`SetMaxOpenConns`) | `GONN_THREADS` |
+| `GONN_WRITE_BATCH` | Max filings or queue appends per SQLite transaction (implemented) | 256 |
+| `GONN_METADATA_READERS` | SQLite read connections, besides the writer (implemented) | `GONN_THREADS` |
 | `GONN_OUTBOUND_CONNS` | Max concurrent connections per outbound peer | 2 |
 | `GONN_SYNC_INTERVAL` | Group-commit interval for spool (implemented) and metadata | `1s` |
 | `GONN_SYNC_BYTES` | Group-commit byte threshold per buffer (implemented) | `64MiB` |
 | `GONN_SPOOL_RESERVE` | Cursor reservation ahead of the write position (implemented) | `64MiB` |
 | `GONN_SYNC_MODE` | `periodic` (reply before sync) or `group` (reply after) | `periodic` |
-| `GONN_MAX_SESSIONS` | Concurrent NNTP sessions | 128 |
+| `GONN_MAX_SESSIONS` | Concurrent NNTP sessions per service (implemented) | 128 |
 
 Notes:
 
@@ -120,9 +129,8 @@ Notes:
 ### P6. Engineering hygiene (lower priority)
 
 - **The SQLite driver is a pure-Go transpilation (`modernc.org/sqlite`).** It is convenient for `CGO_ENABLED=0` builds but roughly 1.5–3× slower than `mattn/go-sqlite3`. Batching (P2) matters far more. Revisit only if profiles still show SQLite on top.
-- **There is no load benchmark in CI.** `developer/2026-11-29-gonn/inn-relay/load.py` exists. Add Go benchmarks for `spool.Store`, `metadata.Record`, `queue.Enqueue` and an end-to-end `TAKETHIS` loopback benchmark, so regressions in the hot path show up. Track articles/s and p99 reply latency.
+- **There is no load benchmark in CI.** `developer/2026-11-29-gonn/inn-relay/load.py` exists. Go benchmarks now exist for `spool.Store`, `metadata.Store.File` and `queue.Store.Enqueue`, serial and parallel. An end-to-end `TAKETHIS` loopback benchmark is still missing, and is needed so regressions in the hot path show up. Track articles/s and p99 reply latency.
 - **Observability**: export counters (accepted, refused, deferred, bytes, fsyncs, queue depth per peer, SQLite batch size and latency). Without them it is guesswork to tell whether the server is keeping up.
-- **Repository clutter**: there is a stray untracked file `p` in the root.
 
 ## Suggested order of work
 
