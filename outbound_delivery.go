@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 const (
 	outboundPollInterval  = 500 * time.Millisecond
-	outboundDeliveryBatch = 256
+	outboundDeliveryBatch = 1024
 	outboundRetryDelay    = 2 * time.Second
 	// An open connection waits this long for new work before closing.
 	outboundIdleTime = 30 * time.Second
@@ -292,6 +293,12 @@ func (s *controlServer) connectOutbound(ctx context.Context, peer peers.Peer, co
 		client.close()
 		return err
 	}
+	if streaming {
+		if err := client.startStreamReader(); err != nil {
+			client.close()
+			return err
+		}
+	}
 	connection.client, connection.streaming = client, streaming
 	return nil
 }
@@ -428,93 +435,128 @@ func (a *outboundAttempt) stillOffered(ctx context.Context, entry queue.Entry) (
 	return true, nil
 }
 
+// deliverStreamingBatch keeps up to GONN_OUTBOUND_WINDOW CHECKs outstanding.
+// A TAKETHIS goes out as soon as the downstream wants the article, while
+// later CHECKs and their replies are still in flight. Transfers are not
+// limited separately: each comes from a CHECK, and the batch bounds them.
+// Counting them against the window would stop new CHECKs whenever a
+// window's transfers are in flight, which is lock-step again.
 func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *outboundClient, entries []queue.Entry) error {
-	for start := 0; start < len(entries); start += outboundStreamWindow {
-		if !a.server.beginOutbound(a.link, 0) {
+	type offer struct {
+		entry queue.Entry
+		body  []byte
+	}
+	checks := make(map[string]offer)
+	transfers := make(map[string]queue.Entry)
+	next, offering := 0, true
+	window := a.server.runtime.outboundWindow()
+	timer := time.NewTimer(outboundOfferTimeout)
+	defer timer.Stop()
+
+	handle := func(reply streamReply) error {
+		switch reply.code {
+		case 238, 431, 438:
+			o, found := checks[reply.id]
+			if !found {
+				return fmt.Errorf("uncorrelated downstream CHECK response (status %d)", reply.code)
+			}
+			delete(checks, reply.id)
+			switch reply.code {
+			case 438:
+				a.settle(o.entry)
+			case 238:
+				// Recheck retention after the downstream's reply before
+				// sending a body.
+				offer, err := a.stillOffered(ctx, o.entry)
+				if err != nil || !offer {
+					return err
+				}
+				wire := a.wireArticle(o.entry, o.body)
+				if wire == nil {
+					return nil
+				}
+				if !a.server.beginOutbound(a.link, o.entry.Sequence) {
+					offering = false
+					return nil
+				}
+				if err := client.writeTakeThis(reply.id, wire); err != nil {
+					return err
+				}
+				transfers[reply.id] = o.entry
+			}
+		case 239, 439:
+			entry, found := transfers[reply.id]
+			if !found {
+				return fmt.Errorf("uncorrelated downstream TAKETHIS response (status %d)", reply.code)
+			}
+			delete(transfers, reply.id)
+			a.settle(entry)
+			a.server.finishOutbound(a.link, entry.Sequence)
+		default:
+			return fmt.Errorf("unexpected downstream streaming response (status %d)", reply.code)
+		}
+		return nil
+	}
+
+	for {
+		if err := client.conn.SetWriteDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
+			return err
+		}
+		for offering && next < len(entries) && len(checks) < window {
+			entry := entries[next]
+			next++
+			if _, found := checks[entry.MessageID]; found {
+				continue // A repeated ID waits for the next batch.
+			}
+			if _, found := transfers[entry.MessageID]; found {
+				continue
+			}
+			raw, err := a.eligibleArticle(ctx, entry)
+			if err != nil {
+				return err
+			}
+			if raw == nil {
+				continue
+			}
+			if !a.server.beginOutbound(a.link, 0) {
+				offering = false
+				break
+			}
+			a.retry[entry.MessageID] = entry
+			checks[entry.MessageID] = offer{entry: entry, body: raw}
+			if _, err := client.writer.WriteString("CHECK " + entry.MessageID + "\r\n"); err != nil {
+				return err
+			}
+		}
+		if len(checks)+len(transfers) == 0 {
 			return nil
 		}
-		end := min(start+outboundStreamWindow, len(entries))
-		if err := a.deliverStreamingWindow(ctx, client, entries[start:end]); err != nil {
+		if err := client.writer.Flush(); err != nil {
 			return err
 		}
-		if err := a.flushSettled(ctx); err != nil {
-			return err
+		if len(a.settled) >= outboundStreamWindow {
+			if err := a.flushSettled(ctx); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
-}
-
-func (a *outboundAttempt) deliverStreamingWindow(ctx context.Context, client *outboundClient, entries []queue.Entry) error {
-	offered := make(map[string]queue.Entry, len(entries))
-	bodies := make(map[string][]byte, len(entries))
-	var checks []string
-	for _, entry := range entries {
-		raw, err := a.eligibleArticle(ctx, entry)
+		timer.Reset(outboundOfferTimeout)
+		reply, err := client.nextReply(ctx, timer.C)
 		if err != nil {
 			return err
 		}
-		if raw != nil {
-			checks = append(checks, entry.MessageID)
-			offered[entry.MessageID] = entry
-			bodies[entry.MessageID] = raw
+		// Answer every reply that has already arrived before flushing, so
+		// several transfers share a write.
+		for {
+			if err := handle(reply); err != nil {
+				return err
+			}
+			var ready bool
+			if reply, ready = client.pendingReply(); !ready {
+				break
+			}
+			if reply.err != nil {
+				return reply.err
+			}
 		}
 	}
-	if len(checks) == 0 || !a.server.beginOutbound(a.link, 0) {
-		return nil
-	}
-	for id, entry := range offered {
-		a.retry[id] = entry
-	}
-	if err := client.writeChecks(checks); err != nil {
-		return err
-	}
-	wanted := make(map[string]bool, len(checks))
-	if err := client.streamResponses("CHECK", checks, func(id string, code int) error {
-		switch code {
-		case 238:
-			wanted[id] = true
-		case 438:
-			a.settle(offered[id])
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-
-	if err := client.conn.SetDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
-		return err
-	}
-	var transfers []string
-	for _, id := range checks {
-		if !wanted[id] {
-			continue
-		}
-		// Recheck retention after the downstream's reply before sending a body.
-		offer, err := a.stillOffered(ctx, offered[id])
-		if err != nil {
-			return err
-		}
-		if !offer {
-			continue
-		}
-		wire := a.wireArticle(offered[id], bodies[id])
-		if wire == nil {
-			continue
-		}
-		if !a.server.beginOutbound(a.link, offered[id].Sequence) {
-			break
-		}
-		if err := client.command("TAKETHIS " + id); err != nil {
-			return err
-		}
-		if err := client.article(wire); err != nil {
-			return err
-		}
-		transfers = append(transfers, id)
-	}
-	return client.streamResponses("TAKETHIS", transfers, func(id string, _ int) error {
-		a.settle(offered[id])
-		a.server.finishOutbound(a.link, offered[id].Sequence)
-		return nil
-	})
 }

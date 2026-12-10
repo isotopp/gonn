@@ -70,6 +70,7 @@ Other environment variables set the daemon's concurrency:
 | `GONN_MAX_SESSIONS` | Concurrent NNTP sessions per service, transit and reader each | `128` |
 | `GONN_METADATA_READERS` | Metadata database connections for queries alongside the writer | `GONN_THREADS` |
 | `GONN_WRITE_BATCH` | Most concurrent article filings, or queue appends for one peer, that share a database transaction | `256` |
+| `GONN_OUTBOUND_WINDOW` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. | `256` |
 
 Concurrent filings and queue appends commit together, so a busy feed needs far fewer database transactions. A single filing still commits at once. The daemon logs the effective settings when it starts, and refuses to start if a value is invalid.
 
@@ -235,7 +236,7 @@ Outbound feeds use implicit TLS by default. Set `--tls-mode starttls` for a peer
 
 Set `path-identity` to the local site's Netnews name. Outbound articles prepend that identity to `Path` and omit the incoming site-local `Xref`. Other headers and the body keep their original bytes.
 
-Gonn uses streaming when the authenticated downstream supports it and falls back to `IHAVE` for other peers. It keeps one connection open per downstream while there is work to send, and new arrivals are sent right away. An idle connection closes after 30 seconds.
+Gonn uses streaming when the authenticated downstream supports it and falls back to `IHAVE` for other peers. It keeps one connection open per downstream while there is work to send, and new arrivals are sent right away. An idle connection closes after 30 seconds. A streaming connection offers up to `GONN_OUTBOUND_WINDOW` articles ahead and sends each one as soon as the downstream wants it, so throughput holds up over long round trips.
 
 Temporary failures remain queued and retry within the peer's queue window. Delivery to other peers continues during a downstream outage.
 

@@ -139,10 +139,18 @@ func firstStreamingTestSession(conn net.Conn, reader *bufio.Reader, ids []string
 	if _, err := fmt.Fprintf(conn, "431 %s\r\n238 %s\r\n438 %s\r\n238 %s\r\n", ids[3], ids[2], ids[1], ids[0]); err != nil {
 		return err
 	}
-	for _, id := range []string{ids[0], ids[2]} {
-		if err := expectStreamingFixtureCommand(reader, "TAKETHIS "+id); err != nil {
+	// Transfers follow the order of the 238 replies, not of the CHECKs.
+	wanted := map[string]bool{ids[0]: true, ids[2]: true}
+	for range len(wanted) {
+		line, err := reader.ReadString('\n')
+		if err != nil {
 			return err
 		}
+		command, id := splitNNTPToken(strings.TrimSuffix(line, "\r\n"))
+		if command != "TAKETHIS" || !wanted[id] {
+			return fmt.Errorf("received %q, expected TAKETHIS for %s or %s", line, ids[0], ids[2])
+		}
+		delete(wanted, id)
 		body, err := readNNTPArticle(reader, 128<<10)
 		if err != nil {
 			return err

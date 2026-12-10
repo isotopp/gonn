@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,7 +10,9 @@ import (
 )
 
 const (
-	outboundStreamWindow      = 64
+	// outboundStreamWindow is the default GONN_OUTBOUND_WINDOW: at most
+	// this many articles per round trip to each downstream.
+	outboundStreamWindow      = 256
 	maxCapabilityResponseSize = 64 << 10
 )
 
@@ -72,42 +75,71 @@ func (c *outboundClient) readStreamingCapability() (bool, error) {
 	return false, errors.New("downstream capability list too large")
 }
 
-func (c *outboundClient) writeChecks(ids []string) error {
-	if err := c.conn.SetDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if _, err := c.writer.WriteString("CHECK " + id + "\r\n"); err != nil {
-			return err
-		}
-	}
-	return c.writer.Flush()
+// streamReply is one downstream reply in a streaming session, or the error
+// that ended the session.
+type streamReply struct {
+	code int
+	id   string
+	err  error
 }
 
-// streamResponses reports only responses belonging to the current window.
-// Previously correlated responses remain valid if a later read fails.
-func (c *outboundClient) streamResponses(command string, ids []string, report func(string, int) error) error {
-	pending := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		pending[id] = true
+// startStreamReader reads replies for the rest of the connection's life. It
+// stops at the first read error, which closing the connection causes. Reads
+// have no deadline: the sender times out waiting for replies instead, so an
+// idle connection survives between batches.
+func (c *outboundClient) startStreamReader() error {
+	if err := c.conn.SetReadDeadline(time.Time{}); err != nil {
+		return err
 	}
-	for len(pending) != 0 {
-		code, text, err := c.response()
-		if err != nil {
-			return err
+	c.replies = make(chan streamReply, outboundStreamWindow)
+	c.readerDone = make(chan struct{})
+	go func() {
+		defer close(c.readerDone)
+		for {
+			code, text, err := c.response()
+			reply := streamReply{code: code, err: err}
+			if err == nil {
+				reply.id, _ = splitNNTPToken(strings.TrimLeft(text, " \t"))
+			}
+			select {
+			case c.replies <- reply:
+			case <-c.closed:
+				return
+			}
+			if err != nil {
+				return
+			}
 		}
-		if command == "CHECK" && code != 238 && code != 431 && code != 438 ||
-			command == "TAKETHIS" && code != 239 && code != 439 {
-			return fmt.Errorf("unexpected downstream %s response (status %d)", command, code)
-		}
-		id, _ := splitNNTPToken(strings.TrimLeft(text, " \t"))
-		if !pending[id] {
-			return fmt.Errorf("uncorrelated downstream %s response (status %d)", command, code)
-		}
-		delete(pending, id)
-		if err := report(id, code); err != nil {
-			return err
-		}
-	}
+	}()
 	return nil
+}
+
+// nextReply waits for the next streaming reply.
+func (c *outboundClient) nextReply(ctx context.Context, timeout <-chan time.Time) (streamReply, error) {
+	select {
+	case reply := <-c.replies:
+		return reply, reply.err
+	case <-timeout:
+		return streamReply{}, errors.New("downstream streaming replies timed out")
+	case <-ctx.Done():
+		return streamReply{}, ctx.Err()
+	}
+}
+
+// pendingReply returns a reply that has already arrived, without waiting.
+func (c *outboundClient) pendingReply() (streamReply, bool) {
+	select {
+	case reply := <-c.replies:
+		return reply, true
+	default:
+		return streamReply{}, false
+	}
+}
+
+// writeTakeThis buffers one transfer; the sender flushes when it waits.
+func (c *outboundClient) writeTakeThis(id string, article []byte) error {
+	if _, err := c.writer.WriteString("TAKETHIS " + id + "\r\n"); err != nil {
+		return err
+	}
+	return c.article(article)
 }

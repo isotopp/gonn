@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gonn/internal/peers"
@@ -37,6 +38,13 @@ type outboundClient struct {
 	reader     *bufio.Reader
 	writer     *bufio.Writer
 	stopCancel func() bool
+
+	// A streaming session reads replies on its own goroutine, so commands
+	// can be written while earlier replies are still arriving.
+	replies    chan streamReply
+	readerDone chan struct{}
+	closed     chan struct{}
+	closeOnce  sync.Once
 }
 
 func dialOutbound(ctx context.Context, site string, agreement peers.Outbound) (*outboundClient, error) {
@@ -49,6 +57,7 @@ func dialOutbound(ctx context.Context, site string, agreement peers.Outbound) (*
 		return nil, err
 	}
 	client := &outboundClient{
+		closed:     make(chan struct{}),
 		conn:       rawConn,
 		reader:     bufio.NewReaderSize(rawConn, nntpBufferSize),
 		writer:     bufio.NewWriter(rawConn),
@@ -236,14 +245,27 @@ func (c *outboundClient) response() (int, string, error) {
 }
 
 func (c *outboundClient) close() {
-	c.stopCancel()
-	_ = c.conn.Close()
+	c.closeOnce.Do(func() {
+		close(c.closed)
+		c.stopCancel()
+		_ = c.conn.Close()
+	})
 }
 
 // alive reports whether an idle connection can carry another command: the
 // downstream has neither closed it nor sent anything unprompted. A read
 // timeout leaves a TLS connection usable.
 func (c *outboundClient) alive() bool {
+	if c.replies != nil {
+		// Between batches the reader holds nothing unless the downstream
+		// closed the session or sent something unprompted.
+		select {
+		case <-c.readerDone:
+			return false
+		default:
+			return len(c.replies) == 0
+		}
+	}
 	if c.reader.Buffered() != 0 {
 		return false
 	}

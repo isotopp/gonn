@@ -17,7 +17,7 @@ func lookupFrom(values map[string]string) func(string) (string, bool) {
 
 func TestRuntimeSettingsFromEnv(t *testing.T) {
 	defaults := runtimeSettings{
-		MaxSessions: 128, WriteBatch: 256,
+		MaxSessions: 128, WriteBatch: 256, OutboundWindow: 256,
 		Spool: spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
 	}
 	if got, err := runtimeSettingsFromEnv(lookupFrom(nil)); err != nil || got != defaults {
@@ -25,10 +25,10 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 	}
 	got, err := runtimeSettingsFromEnv(lookupFrom(map[string]string{
 		threadsEnv: "6", ingestWorkersEnv: "40", maxSessionsEnv: "512", metadataReadersEnv: "3", writeBatchEnv: "64",
-		syncIntervalEnv: "250ms", syncBytesEnv: "16MiB", spoolReserveEnv: "1GiB",
+		outboundWindowEnv: "1024", syncIntervalEnv: "250ms", syncBytesEnv: "16MiB", spoolReserveEnv: "1GiB",
 	}))
 	want := runtimeSettings{
-		Threads: 6, IngestWorkers: 40, MaxSessions: 512, MetadataReaders: 3, WriteBatch: 64,
+		Threads: 6, IngestWorkers: 40, MaxSessions: 512, MetadataReaders: 3, WriteBatch: 64, OutboundWindow: 1024,
 		Spool: spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
 	}
 	if err != nil || got != want {
@@ -36,7 +36,7 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 	}
 	for _, bad := range []map[string]string{
 		{threadsEnv: "0"}, {threadsEnv: "many"}, {ingestWorkersEnv: "0"}, {maxSessionsEnv: "-1"}, {metadataReadersEnv: ""},
-		{writeBatchEnv: "1.5"}, {syncIntervalEnv: "0s"}, {syncIntervalEnv: "-1s"}, {syncIntervalEnv: "soon"},
+		{writeBatchEnv: "1.5"}, {outboundWindowEnv: "0"}, {syncIntervalEnv: "0s"}, {syncIntervalEnv: "-1s"}, {syncIntervalEnv: "soon"},
 		{syncBytesEnv: "0MiB"}, {syncBytesEnv: "64"}, {spoolReserveEnv: "lots"},
 	} {
 		if _, err := runtimeSettingsFromEnv(lookupFrom(bad)); err == nil {
