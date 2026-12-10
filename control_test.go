@@ -161,7 +161,7 @@ func startControlTestDaemon(t *testing.T, binary, site string) func() {
 			if err != nil {
 				t.Errorf("stop gonn: %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(daemonWait(5 * time.Second)):
 			_ = process.Kill()
 			<-stopped
 			t.Error("daemon did not stop")
@@ -194,7 +194,7 @@ func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-
 			err := <-stopped
 			t.Fatalf("expected readiness, got %q (daemon exit %v)", line, err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(daemonWait(5 * time.Second)):
 		_ = cmd.Process.Kill()
 		<-stopped
 		t.Fatal("daemon did not become ready")
@@ -227,4 +227,13 @@ func configureEphemeralTransit(t *testing.T, site string) {
 func statsListeners(stats string) string {
 	listeners, _, _ := strings.Cut(stats, "uptime: ")
 	return listeners
+}
+
+// daemonWait stretches a wait on a test daemon when it is race-built, since
+// the race detector slows it several times over.
+func daemonWait(d time.Duration) time.Duration {
+	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
+		return 6 * d
+	}
+	return d
 }

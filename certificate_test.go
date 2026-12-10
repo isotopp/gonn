@@ -101,7 +101,7 @@ func startCertificateTestDaemon(t *testing.T, site string, ticks <-chan time.Tim
 	case err := <-finished:
 		cancel()
 		t.Fatalf("daemon exited before readiness: %v", err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(daemonWait(5 * time.Second)):
 		cancel()
 		t.Fatal("daemon did not become ready")
 	}
@@ -112,7 +112,7 @@ func startCertificateTestDaemon(t *testing.T, site string, ticks <-chan time.Tim
 			if err != nil {
 				t.Errorf("stop certificate test daemon: %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(daemonWait(5 * time.Second)):
 			t.Error("certificate test daemon did not stop")
 		}
 	}

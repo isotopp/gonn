@@ -55,7 +55,7 @@ func testPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T, streaming bool) {
 			if id == active {
 				select {
 				case <-release:
-				case <-time.After(5 * time.Second):
+				case <-time.After(daemonWait(5 * time.Second)):
 					return errors.New("test did not release the in-flight transfer")
 				}
 			}
@@ -142,7 +142,7 @@ func peerFlowStreamingSession(conn net.Conn, reader *bufio.Reader, active string
 	if id == active {
 		select {
 		case <-release:
-		case <-time.After(5 * time.Second):
+		case <-time.After(daemonWait(5 * time.Second)):
 			return errors.New("test did not release the in-flight streaming transfer")
 		}
 	}
@@ -222,7 +222,7 @@ func expectPeerFlowOffer(t *testing.T, offers <-chan string, want string) {
 		if id != want {
 			t.Fatalf("unexpected outbound offer %q, want %q", id, want)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(daemonWait(5 * time.Second)):
 		t.Fatalf("no downstream offer for %q", want)
 	}
 }

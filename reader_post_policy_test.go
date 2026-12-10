@@ -77,7 +77,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 		if !strings.HasPrefix(line, "240 ") {
 			t.Fatalf("post did not complete after storage became writable: %s", line)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(daemonWait(3 * time.Second)):
 		t.Fatal("post remained blocked after releasing storage")
 	}
 }
