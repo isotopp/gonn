@@ -1,0 +1,137 @@
+# gonn improvement plan: throughput, durability batching, and threading
+
+Review date: 2026-12-10, at commit `55aa009`.
+
+## What gonn is
+
+gonn is a single-binary Usenet transit and reader server in the style of INN. It:
+
+- accepts peer feeds over TLS NNTP (`IHAVE`, and streaming `CHECK`/`TAKETHIS`) on the transit listeners,
+- stores article bodies in INN-style fixed-size cyclic buffers (`internal/spool`, `*.cycbuff`),
+- keeps history, header caches, group numbering and post ownership in one SQLite database (`internal/metadata`, `storage/metadata.sqlite`, pure-Go `modernc.org/sqlite`),
+- queues each accepted article for every matching outbound peer in a per-peer SQLite queue (`internal/queue`, `peers/<name>/outbound.sqlite`),
+- pushes queued articles to downstream peers (`outbound_delivery.go`),
+- serves authenticated readers (`GROUP`, `OVER`, `ARTICLE`, `POST`, cancel and supersede),
+- is administered through a Unix control socket and an HTTPS management API with a small web app.
+
+## How an article flows in today
+
+For each inbound `TAKETHIS` or `IHAVE`, all of this runs on the session goroutine, before the reply is sent:
+
+1. `articleAdmission.offer`: in-memory pending map plus a SQLite `KnownForOffer` read.
+2. `readNNTPArticle`: dot-unstuffing into a growing `[]byte`.
+3. `article.Parse`: `textproto` header parse, plus address and date validation.
+4. `commitArticle` takes the **per-buffer `writers` mutex** and then:
+   - `spool.StorePreserving`: writes a new cursor, **`fsync`s the whole file**, then writes the record (with no sync afterwards);
+   - `metadata.Record`: one SQLite write transaction (history insert, ownership check, articles row, one row per group, group-number high-water update and assignment).
+5. `finishArticle`: another SQLite `Token` read, then `enqueueRetained`: **one SQLite transaction per matching peer** (delete stale ID, delete an expired batch, insert).
+6. Reply `239` or `235`, written unbuffered straight to the TLS connection.
+
+Outbound: one dispatcher polls every 500 ms. For each idle peer it opens a **new TLS connection**, reads up to 64 queue entries, delivers them in lock-step windows of 8 (`CHECK` ×8 → wait → `TAKETHIS` → wait), acks each entry with its own SQLite statement, and closes the connection.
+
+## Measurements
+
+On an Apple M-series (18 cores, APFS SSD), with microbenchmarks against the internal packages:
+
+| Operation | Cost | Ceiling |
+|---|---|---|
+| `spool.Buffer.Store` (4 KiB) | 3.67 ms | ≈270 articles/s, 1.1 MB/s **per buffer** |
+| `metadata.Store.File` (2 groups) | 110 µs | ≈9,000 filings/s (single SQLite writer) |
+| `metadata.KnownForOffer` | 5.8 µs | — |
+| `queue.Store.Enqueue` | 47 µs | paid per article × per matching peer |
+
+Notes: on macOS, `os.File.Sync` issues `F_FULLFSYNC`, so the spool figure is pessimistic. On Linux with a good NVMe drive expect 0.1–1 ms per fsync. The fsync still dominates the write path, and it runs under a lock that serializes the whole buffer.
+
+## Biggest problems, ranked
+
+### P1. One fsync per article, under the buffer lock
+
+> **Status (2026-12-10): done, except the optional strict mode.** `internal/spool` now reserves positions ahead in the cursor (`GONN_SPOOL_RESERVE`, default 64 MiB, capped at 1/16 of the buffer) and syncs data in the background every `GONN_SYNC_INTERVAL` (1 s) or `GONN_SYNC_BYTES` (64 MiB). Cursors are version 2 (generation, reserved, durable), and files with version 1 cursors still open. A clean `Close` records the exact end. On Linux a sync is `fdatasync`; Darwin keeps `F_FULLFSYNC`. A failed sync makes the buffer refuse further appends. `BenchmarkStore` (4 KiB, Apple M-series) went from 3.67 ms to about 4–6 µs per append. Not done: `GONN_SYNC_MODE=group` (replying only once the article is durable), and syncing the metadata database on the same schedule.
+
+`internal/spool/spool.go` `StorePreserving` rewrites the cursor and calls `b.file.Sync()` for **every** article, while holding `b.writer`. `commitArticle` also holds `storageBuffer.writers` across both the spool write and the SQLite transaction. So:
+
+- each buffer does at most one article per fsync and SQLite commit, whatever the number of peers or connections;
+- all routing rules that target one buffer share that ceiling (≈270/s measured here);
+- the fsync **does not make the article durable**. It runs *before* the record is written, and nothing syncs afterwards. SQLite runs `synchronous=NORMAL` in WAL mode, so its commits are not fsynced either. The design pays the full fsync cost and still loses the last articles on a power cut.
+
+The fsync only protects one invariant: an old token must never resolve to new bytes after a crash. That needs ordering, not a sync per article.
+
+**Fix: reserve the cursor ahead and group-commit data.**
+
+- Persist a cursor *reservation* that runs ahead of the real end (for example `end + max(64 MiB, 1% of capacity)`) and fsync only when the write position crosses it. On recovery, treat everything between the last durable `end` and the reservation as invalid, as `recoveredEnds` already does for the last two cursors. Records carry their own position and a CRC, so a reader can never misread stale bytes. This turns roughly 1 fsync per article into 1 per 64 MiB.
+- Add a background flusher per buffer (and for the metadata DB) that runs `fdatasync` (`unix.Fdatasync` on Linux, plain `fsync` rather than `F_FULLFSYNC` on Darwin, configurable) every `GONN_SYNC_INTERVAL` (default 1 s) **or** every `GONN_SYNC_BYTES` (default 64 MiB), whichever comes first. This matches INN's behaviour of trusting the page cache and syncing periodically.
+- Optional strict mode (`GONN_SYNC_MODE=group`): reply `239` only after the next group commit covers the article. Waiters park on a channel that the flusher closes, so many sessions share one fsync instead of serializing on it.
+- Drop the per-article `Sync` in `StorePreserving`. Keep a single `Sync` on `Close` and before a retire or drain.
+
+### P2. All inbound work is serialized end to end
+
+Even without the fsync, the architecture caps throughput:
+
+- **One writer per buffer, and it holds the lock across SQLite.** Move the SQLite filing outside `storageBuffer.writers`. The lock only needs to cover position allocation and the `pwrite`. Allocation can be a short critical section (`end += size`), and the `pwrite`s of different articles can then run in parallel, because they target disjoint ranges.
+- **SQLite gets one transaction per article, plus one more per peer.** Replace this with a single **metadata writer goroutine** that drains a channel and commits batches (for example up to 256 articles or 5 ms per transaction). That is the standard SQLite high-ingest pattern. It cuts the 110 µs per-article cost to a few µs amortised and removes `SQLITE_BUSY` contention between ingest, expiry and readers. Sessions wait on a per-article result channel.
+- **Queue fan-out runs inline.** `enqueueRetained` does N SQLite transactions on the session goroutine before replying. Push `(messageID, arrived, matched peers)` to the same batching writer, or to a per-peer appender that batches inserts. With 20 outbound peers that is about 1 ms per article today.
+- **Redundant reads**: `finishArticle` re-reads `Token` after the commit. `Record` could return whether the article is still retained, since the withdrawal is applied in the same transaction.
+- **`TAKETHIS` is not pipelined on the receive side.** A streaming peer sends many `TAKETHIS` commands back to back, but gonn reads, files, and replies to one before it reads the next. Split each streaming session into a reader goroutine that parses and dispatches to the worker pool (P3) and a writer goroutine that emits replies in order. NNTP streaming allows out-of-order replies, but keeping order is simpler and enough.
+- **Replies are unbuffered.** `nntpSession.reply` uses `fmt.Fprintf(s.conn, …)`, so each reply becomes its own TLS record and syscall. Use a `bufio.Writer` and flush when the input buffer is empty (`reader.Buffered() == 0`) or before blocking.
+
+### P3. No configurable worker count
+
+There is no `GOMAXPROCS` handling and no environment variable for concurrency. The only limits are hard-coded: `maxNNTPSessions = 128`, `maxNNTPAuth = 4`, `db.SetMaxOpenConns(4)`, a queue connection count of 1, and one outbound connection per peer.
+
+Add a small `runtime_config.go` that reads, at startup, and logs the effective values:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `GONN_THREADS` | Sets `runtime.GOMAXPROCS` and the default for the pools below | `runtime.NumCPU()` |
+| `GONN_INGEST_WORKERS` | Article parse/validate/spool-write workers | `GONN_THREADS` |
+| `GONN_METADATA_BATCH` | Max articles per SQLite transaction | 256 |
+| `GONN_METADATA_READERS` | SQLite read connections (`SetMaxOpenConns`) | `GONN_THREADS` |
+| `GONN_OUTBOUND_CONNS` | Max concurrent connections per outbound peer | 2 |
+| `GONN_SYNC_INTERVAL` | Group-commit interval for spool (implemented) and metadata | `1s` |
+| `GONN_SYNC_BYTES` | Group-commit byte threshold per buffer (implemented) | `64MiB` |
+| `GONN_SPOOL_RESERVE` | Cursor reservation ahead of the write position (implemented) | `64MiB` |
+| `GONN_SYNC_MODE` | `periodic` (reply before sync) or `group` (reply after) | `periodic` |
+| `GONN_MAX_SESSIONS` | Concurrent NNTP sessions | 128 |
+
+Notes:
+
+- Go ≥1.25 already respects cgroup CPU limits for `GOMAXPROCS`. Set it explicitly only when `GONN_THREADS` is present.
+- The ingest pool bounds CPU-heavy work (header parsing, CRC32, TLS) separately from the number of connections, which mostly wait on I/O.
+- Use separate `*sql.DB` handles for SQLite: one writer connection (`SetMaxOpenConns(1)`) and a read pool of `GONN_METADATA_READERS`. Today's shared pool of 4 lets readers and expiry stall writers through `busy_timeout`.
+- Consider these as `site.yaml` settings too, with environment variables taking precedence. The env var is what the deployment asked for.
+
+### P4. Outbound delivery cannot keep up with a busy feed
+
+- **A new TLS connection per batch of 64.** `deliverPeerBatch` dials, authenticates, negotiates `CAPABILITIES`, sends at most 64 articles and closes. It then waits for the next 500 ms tick. That caps each peer at roughly `64 / (handshake + RTTs + 0.5 s)`, which is about 100 articles/s on a LAN and much less over a WAN. Keep persistent connections per peer (`GONN_OUTBOUND_CONNS`), and loop on the queue while it has eligible work. Wake on enqueue through a per-peer `chan struct{}` signal instead of polling.
+- **The streaming window is 8 and runs in lock-step.** Pipeline instead: keep up to `W` (for example 64–256) `CHECK`s outstanding, issue `TAKETHIS` as each `238` arrives, and use a reader goroutine for responses. With `W = 8`, a 50 ms RTT means at most about 80 articles/s per connection.
+- **Each article is read twice.** In `deliverStreamingWindow`, `eligibleArticle` reads the body from the spool for the `CHECK` phase, and `prepareArticle` reads it again for `TAKETHIS`. The first read only needs an availability check (`history.Token` plus `buffer.Available`). Better still, have `CHECK` not read the body at all.
+- **`readArticleToken` iterates over every buffer** instead of looking up the buffer by `token.BufferID`. Add a `map[[16]byte]*storageBuffer`.
+- **One `Ack` per article** is one SQLite write transaction each. Ack in batches per window.
+
+### P5. Behaviour under load
+
+- **A deferral on `TAKETHIS` drops the connection.** Any `transferDeferred` path, including a transient `SQLITE_BUSY` or a pending duplicate, replies `400` and closes the session. Under contention that tears down a full feed. Use `431`, or `439` for a pending duplicate, where RFC 4644 allows it, and keep the connection.
+- **Dot-unstuffing grows `article` by `append`.** Pre-size it (for example 64 KiB from a `sync.Pool`) and return buffers to the pool after filing. The default `MaxBytes` is 128 KiB, so pooling slabs of that size is cheap and removes most garbage per article.
+- **The `bufio.Reader` is 4 KiB.** For transit sessions 64 KiB reads cut syscalls and TLS record handling a lot. Readers can keep 4 KiB.
+- **Expiry pauses ingest.** `expireBufferPage` takes `buffer.writers` while it runs SQLite reads and a delete transaction for each page of 128. Once the lock is narrowed (P2) this becomes harmless. Until then it competes directly with ingest at 03:14 every day.
+- **Wrapped articles stay indexed until daily expiry.** After a cycbuff wraps, `GROUP` counts and `OVER` keep listing overwritten articles until the next expiry run (as the README documents). At high ingest a buffer can wrap several times a day. Consider a light incremental sweep, triggered when the write position crosses each `capacity/N` boundary, that clears references below `end - capacity`. It can use `articles_by_buffer` plus an index on `token_position`.
+- **The metadata indexes need checking at scale.** `articles_by_buffer` indexes only `token_buffer`, so `BufferReferencesAfter` filters on `history_id` after the index lookup. An index on `(token_buffer, history_id)` matches the query. (`owned_posts` is keyed by `message_id`, so its per-offer check is already a primary-key lookup.)
+
+### P6. Engineering hygiene (lower priority)
+
+- **The SQLite driver is a pure-Go transpilation (`modernc.org/sqlite`).** It is convenient for `CGO_ENABLED=0` builds but roughly 1.5–3× slower than `mattn/go-sqlite3`. Batching (P2) matters far more. Revisit only if profiles still show SQLite on top.
+- **There is no load benchmark in CI.** `developer/2026-11-29-gonn/inn-relay/load.py` exists. Add Go benchmarks for `spool.Store`, `metadata.Record`, `queue.Enqueue` and an end-to-end `TAKETHIS` loopback benchmark, so regressions in the hot path show up. Track articles/s and p99 reply latency.
+- **Observability**: export counters (accepted, refused, deferred, bytes, fsyncs, queue depth per peer, SQLite batch size and latency). Without them it is guesswork to tell whether the server is keeping up.
+- **Repository clutter**: there is a stray untracked file `p` in the root.
+
+## Suggested order of work
+
+1. **Benchmarks first** (P6). Add Go benchmarks and a loopback `TAKETHIS` benchmark so every later step shows a number.
+2. **Spool group commit** (P1). Reserve the cursor ahead, add a periodic flusher, remove the per-article fsync. Expect the biggest single gain, an order of magnitude or more per buffer.
+3. **Runtime config** (P3). Add `GONN_*` environment variables and log the effective values at startup.
+4. **Batched metadata writer and enqueue fan-out** (P2). Add a single SQLite writer goroutine and move the queue inserts into its batches.
+5. **Narrow the buffer lock, and add an ingest worker pool with pipelined `TAKETHIS` and buffered replies** (P2, P3).
+6. **Persistent, pipelined outbound connections** (P4).
+7. **Load-behaviour fixes** (P5): deferral codes, pooled buffers, expiry lock, incremental wrap sweep.
+
+Each step keeps the existing crash-safety invariant: a token never resolves to bytes it did not write. The recovery tests in `recovery_test.go`, `recovery_trace_linux_test.go` and `internal/spool/spool_test.go` should be extended for the reservation-ahead cursor before step 2 lands.
