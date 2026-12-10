@@ -16,24 +16,49 @@ import (
 func storageCommand(site *string) *cobra.Command {
 	storage := &cobra.Command{Use: "storage", Short: "Configure article storage"}
 	buffer := &cobra.Command{Use: "buffer", Short: "Configure cyclic article buffers"}
+	metabuf := &cobra.Command{Use: "metabuf", Short: "Configure metabufs, the ordered groups of cycbuffs that rules name"}
 	rule := &cobra.Command{Use: "rule", Short: "Configure first-match storage rules"}
 
-	var capacity string
+	var capacity, member string
 	add := &cobra.Command{
 		Use:   "add <name>",
-		Short: "Stage a new cycbuff",
-		Args:  cobra.ExactArgs(1),
+		Short: "Stage a new cycbuff as the last member of a metabuf",
+		Long: "Stage a new cycbuff as the last member of a metabuf.\n\n" +
+			"With --metabuf, the metabuf must exist in the proposed configuration.\n" +
+			"Without it, the cycbuff joins the metabuf of its own name, which is\n" +
+			"staged as well if it does not exist yet.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer.add", Args: []string{args[0], capacity}})
+			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer.add", Args: []string{args[0], capacity, member}})
 		},
 	}
 	add.Flags().StringVar(&capacity, "size", "", "preallocated capacity in KiB, MiB, or GiB")
+	add.Flags().StringVar(&member, "metabuf", "", "metabuf to append the cycbuff to (default: the metabuf of the same name)")
 	_ = add.MarkFlagRequired("size")
 	buffer.AddCommand(add,
-		bufferLifecycleCommand(site, "list", "List cycbuffs or their retained articles", cobra.MaximumNArgs(1)),
+		bufferLifecycleCommand(site, "list", "List cycbuffs grouped by metabuf, or the retained articles of one cycbuff", cobra.MaximumNArgs(1)),
 		bufferLifecycleCommand(site, "retire", "Close a cycbuff to new writes", cobra.ExactArgs(1)),
 		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff and clear their references", cobra.ExactArgs(1)),
 		bufferLifecycleCommand(site, "remove", "Remove an empty retired cycbuff", cobra.ExactArgs(1)),
+	)
+
+	metabuf.AddCommand(
+		&cobra.Command{
+			Use:   "add <name>",
+			Short: "Stage an empty metabuf",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "storage.metabuf.add", Args: args})
+			},
+		},
+		&cobra.Command{
+			Use:   "remove <name>",
+			Short: "Stage the removal of a metabuf without members or rules",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "storage.metabuf.remove", Args: args})
+			},
+		},
 	)
 
 	var patterns, destination, before string
@@ -70,7 +95,7 @@ func storageCommand(site *string) *cobra.Command {
 			},
 		},
 	)
-	storage.AddCommand(buffer, rule, &cobra.Command{
+	storage.AddCommand(buffer, metabuf, rule, &cobra.Command{
 		Use:   "sync",
 		Short: "Preallocate new buffers and activate the proposed configuration",
 		Args:  cobra.NoArgs,
@@ -96,8 +121,16 @@ func bufferLifecycleCommand(site *string, action, description string, validate c
 	}
 }
 
+// addBuffer stages a cycbuff as the last member of a metabuf. Without a
+// named metabuf, the cycbuff joins the metabuf of its own name, which is
+// staged too if it does not exist. That keeps the one-step workflow of a
+// buffer and a same-named destination, and re-adding a removed member puts
+// it back into its metabuf.
 func (m *storageManager) addBuffer(args []string) (string, error) {
-	if len(args) != 2 || !validStorageName(args[0]) || args[0] == "trash" {
+	if len(args) == 2 {
+		args = append(args, "")
+	}
+	if len(args) != 3 || !validStorageName(args[0]) || args[0] == "trash" {
 		return "", errors.New("expected a valid cycbuff name and capacity")
 	}
 	capacity, err := parseBufferCapacity(args[1])
@@ -112,12 +145,73 @@ func (m *storageManager) addBuffer(args []string) (string, error) {
 	if slices.ContainsFunc(cfg.Buffers, func(b storageBufferSettings) bool { return b.Name == name }) {
 		return "", fmt.Errorf("cycbuff %q is already configured", name)
 	}
+	target := args[2]
+	if target == "" {
+		target = name
+		if metabufIndex(cfg.Metabufs, target) < 0 {
+			cfg.Metabufs = append(cfg.Metabufs, storageMetabufSettings{Name: target})
+		}
+	}
+	index := metabufIndex(cfg.Metabufs, target)
+	if index < 0 {
+		return "", fmt.Errorf("unknown metabuf %q; stage it with storage metabuf add", target)
+	}
 	size := formatBufferCapacity(capacity)
 	cfg.Buffers = append(cfg.Buffers, storageBufferSettings{Name: name, Size: size})
+	cfg.Metabufs[index].Members = append(cfg.Metabufs[index].Members, name)
 	if err := m.saveDraft(cfg); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s\t%s\tawaiting sync\n", name, size), nil
+	return fmt.Sprintf("%s\t%s\tmember of metabuf %s\tawaiting sync\n", name, size, target), nil
+}
+
+func (m *storageManager) addMetabuf(args []string) (string, error) {
+	if len(args) != 1 || !validStorageName(args[0]) || args[0] == "trash" {
+		return "", errors.New("expected a valid metabuf name")
+	}
+	cfg, err := m.editDraft()
+	if err != nil {
+		return "", err
+	}
+	name := args[0]
+	if metabufIndex(cfg.Metabufs, name) >= 0 {
+		return "", fmt.Errorf("metabuf %q is already configured", name)
+	}
+	cfg.Metabufs = append(cfg.Metabufs, storageMetabufSettings{Name: name, Members: []string{}})
+	if err := m.saveDraft(cfg); err != nil {
+		return "", err
+	}
+	return name + "\tawaiting sync\n", nil
+}
+
+// removeMetabuf stages the removal of a metabuf. Members and rules would
+// lose their metabuf, so the operator removes or redirects them first.
+func (m *storageManager) removeMetabuf(args []string) (string, error) {
+	if len(args) != 1 {
+		return "", errors.New("expected a metabuf name")
+	}
+	cfg, err := m.editDraft()
+	if err != nil {
+		return "", err
+	}
+	name := args[0]
+	index := metabufIndex(cfg.Metabufs, name)
+	if index < 0 {
+		return "", fmt.Errorf("unknown metabuf %q", name)
+	}
+	if members := cfg.Metabufs[index].Members; len(members) > 0 {
+		return "", fmt.Errorf("metabuf %q still has members %s; remove them first", name, strings.Join(members, ", "))
+	}
+	for _, rule := range cfg.Rules {
+		if rule.Destination == name {
+			return "", fmt.Errorf("storage rule %q names metabuf %q; redirect or remove it first", rule.Name, name)
+		}
+	}
+	cfg.Metabufs = slices.Delete(cfg.Metabufs, index, index+1)
+	if err := m.saveDraft(cfg); err != nil {
+		return "", err
+	}
+	return name + "\tremoval awaiting sync\n", nil
 }
 
 func (m *storageManager) setRule(args []string) (string, error) {
