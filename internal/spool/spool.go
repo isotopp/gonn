@@ -270,6 +270,13 @@ func (b *Buffer) OverwrittenBefore() int64 {
 	return max(0, b.end.Load()-b.capacity)
 }
 
+// End returns the write position: the position at which the next record
+// starts. It only increases. After a reopen it resumes at the reserved
+// position, which skips the reservation when the buffer was not closed.
+func (b *Buffer) End() int64 {
+	return b.end.Load()
+}
+
 // Fill returns how many bytes of the data area hold records, and the size of
 // the data area. Once the buffer has wrapped, the whole area holds records.
 // After a reopen the write position resumes at the reserved position, so

@@ -141,3 +141,28 @@ func TestRecordSpansWrapWithoutExpiringUntouchedArticle(t *testing.T) {
 	checkArticle(t, buffer, second, secondBody)
 	checkArticle(t, buffer, straddling, straddlingBody)
 }
+
+// End is the position the next record starts at. It grows by each record
+// and its 28-byte header, and a clean reopen resumes there.
+func TestEndIsTheNextRecordPosition(t *testing.T) {
+	path := newBufferFile(t, 16384)
+	buffer := openBuffer(t, path)
+	if end := buffer.End(); end != 0 {
+		t.Fatalf("new buffer end = %d", end)
+	}
+	storeArticle(t, buffer, bytes.Repeat([]byte("a"), 100))
+	if end := buffer.End(); end != 128 {
+		t.Fatalf("end after a 100-byte article = %d; want 128", end)
+	}
+	if err := buffer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	buffer = openBuffer(t, path)
+	defer buffer.Close()
+	if end := buffer.End(); end != 128 {
+		t.Fatalf("end after reopen = %d; want 128", end)
+	}
+	if token := storeArticle(t, buffer, []byte("b")); token.Position != 128 {
+		t.Fatalf("next record at %d; want 128", token.Position)
+	}
+}
