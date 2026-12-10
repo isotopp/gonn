@@ -48,7 +48,7 @@ Group policies accept comma-separated exact names such as `comp.test`, hierarchy
 
 Transit accepts authenticated `IHAVE` offers for articles with at least one carried newsgroup. Streaming peers (`CHECK` and `TAKETHIS`) are pipelined: gonn reads further articles while earlier ones are still being filed, and replies in command order. A `TAKETHIS` for an article that another feed is transferring at that moment is refused with `439`, and the session stays open. If that other transfer fails, its sender retries it. The default article size limit is 131,072 bytes and the default posting-age window is 90 days. Set `articles.max-bytes` or `articles.history-window` with `gonn operator config set`. The history window uses Go duration strings such as `2160h`.
 
-Articles are stored in cycbuffs: preallocated files that overwrite their oldest articles when they wrap. Cycbuffs are grouped into metabufs, and storage rules name a metabuf, not a cycbuff. Stage buffers and storage rules through the running daemon. The first matching rule selects the destination metabuf for the whole crosspost, and the final rule must match all groups. `gonn storage buffer add` also creates a metabuf of the same name, so a new buffer can be named in a rule at once.
+Articles are stored in cycbuffs: preallocated files that overwrite their oldest articles when they wrap. Cycbuffs are grouped into metabufs, and storage rules name a metabuf, not a cycbuff. Stage buffers and storage rules through the running daemon. The first matching rule selects the destination metabuf for the whole crosspost, and the final rule must match all groups. `gonn storage buffer add` without `--metabuf` puts the new buffer into the metabuf of the same name, and stages that metabuf too if it does not exist yet, so a new buffer can be named in a rule at once. If a metabuf of that name already exists, the buffer joins it as its last member.
 
 ```sh
 ./gonn storage buffer add --site ./news archive --size 1GiB
@@ -71,9 +71,18 @@ rules:
   - {name: default, groups: '*', to: news}
 ```
 
+To group several buffers, stage an empty metabuf with `gonn storage metabuf add <name>`, then add each buffer with `--metabuf <name>`. Members are appended in the order they are added. `--metabuf` must name a metabuf that exists in the staged configuration. `gonn storage metabuf remove <name>` stages the removal of a metabuf that has no members and that no rule names; remove its buffers and redirect its rules first. Like buffer and rule changes, these take effect on `gonn storage sync`, and they are refused while a sync is in progress.
+
+```sh
+./gonn storage metabuf add --site ./news news
+./gonn storage buffer add --site ./news news1 --size 8GiB --metabuf news
+./gonn storage buffer add --site ./news news2 --size 8GiB --metabuf news
+./gonn storage sync --site ./news
+```
+
 A metabuf currently writes to its first member that is not retired. Sync and reload refuse a rule that names an unknown metabuf, a rule that names a cycbuff instead of a metabuf, a rule whose metabuf has no active member, a cycbuff listed in two metabufs, and a member that is not a configured cycbuff. Metabuf membership changes through `storage sync`, not `reload`. A `storage.yaml` written before metabufs existed has no `metabufs:` section. It loads as one metabuf per cycbuff, named after the cycbuff, so its rules keep working, and the next saved storage configuration writes the section out.
 
-Inspect buffers with `gonn storage buffer list` or list a buffer's articles and posting cutoffs with `gonn storage buffer list <name>`. Before retiring the last active member of a metabuf, redirect every active rule that names the metabuf and sync. Retirement closes the buffer to new writes and preserves its retained articles. Use `gonn storage buffer drain <name>` to expire those articles immediately: the drain also clears their article references, so `gonn storage buffer remove <name>` can delete the retired buffer right afterwards. Without a drain, remove the retired buffer after expiry has cleared its remaining article references. Drained articles stay in history, and are refused as duplicates, until their posting cutoff, like any other expired article.
+`gonn storage buffer list` shows the active buffers grouped by metabuf: one line per member with its metabuf, name, capacity, write state (`active` or `retired`), and retained article count, with metabufs and members in configuration order. A metabuf without members still gets a line, with dashes in the other columns. List a buffer's articles and posting cutoffs with `gonn storage buffer list <name>`. Before retiring the last active member of a metabuf, redirect every active rule that names the metabuf and sync. Retirement closes the buffer to new writes and preserves its retained articles. Use `gonn storage buffer drain <name>` to expire those articles immediately: the drain also clears their article references, so `gonn storage buffer remove <name>` can delete the retired buffer right afterwards. Without a drain, remove the retired buffer after expiry has cleared its remaining article references. Drained articles stay in history, and are refused as duplicates, until their posting cutoff, like any other expired article.
 
 Gonn does not sync a cycbuff after every article. A background flush makes stored articles durable every second, or after 64 MiB of writes to a buffer, whichever comes first. A crash can lose articles accepted since the last flush, as with INN. To change these limits, set environment variables before `gonn serve`:
 

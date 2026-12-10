@@ -377,6 +377,10 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		return s.drainBuffer(ctx, req.Args)
 	case "storage.buffer.remove":
 		return s.removeBuffer(ctx, req.Args)
+	case "storage.metabuf.add":
+		return s.storage.addMetabuf(req.Args)
+	case "storage.metabuf.remove":
+		return s.storage.removeMetabuf(req.Args)
 	case "storage.rule.list":
 		return s.storage.listRules()
 	case "storage.rule.set":

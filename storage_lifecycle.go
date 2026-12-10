@@ -41,18 +41,26 @@ func (s *controlServer) listBuffers(ctx context.Context, args []string) (string,
 		})
 		return out.String(), err
 	}
-	fmt.Fprintln(&out, "Name\tCapacity\tWrite state\tRetained articles")
-	for _, settings := range s.storage.active.config.Buffers {
-		buffer := s.storage.active.buffers[settings.Name]
-		count, err := s.visitRetained(ctx, buffer, nil)
-		if err != nil {
-			return "", err
+	// Group the cycbuffs by metabuf: metabufs and their members in
+	// configuration order. A metabuf without members still gets a row.
+	cfg := s.storage.active.config
+	fmt.Fprintln(&out, "Metabuf\tMember\tCapacity\tWrite state\tRetained articles")
+	for _, metabuf := range cfg.Metabufs {
+		if len(metabuf.Members) == 0 {
+			fmt.Fprintf(&out, "%s\t-\t-\t-\t-\n", metabuf.Name)
 		}
-		state := "active"
-		if settings.Retired {
-			state = "retired"
+		for _, name := range metabuf.Members {
+			buffer := s.storage.active.buffers[name]
+			count, err := s.visitRetained(ctx, buffer, nil)
+			if err != nil {
+				return "", err
+			}
+			state := "active"
+			if cfg.Buffers[bufferIndex(cfg.Buffers, name)].Retired {
+				state = "retired"
+			}
+			fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%d\n", metabuf.Name, name, formatBufferCapacity(buffer.Size()), state, count)
 		}
-		fmt.Fprintf(&out, "%s\t%s\t%s\t%d\n", settings.Name, formatBufferCapacity(buffer.Size()), state, count)
 	}
 	return out.String(), nil
 }

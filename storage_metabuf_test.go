@@ -174,3 +174,138 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 		t.Errorf("rule set accepted an unknown metabuf: %q", out)
 	}
 }
+
+// An operator stages an empty metabuf, adds cycbuffs to it as members, and
+// adds a cycbuff without --metabuf, which gets a metabuf of its own name.
+// Nothing changes until sync. Afterwards the buffer list groups the cycbuffs
+// by metabuf, in configuration order, and an empty metabuf still appears.
+func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	defer startControlTestDaemon(t, binary, site)()
+	configureIHAVEPeer(t, binary, site)
+	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
+	control("operator", "group", "add", "local.carried")
+
+	if out := control("storage", "metabuf", "add", "zeta"); !strings.Contains(out, "zeta\tawaiting sync") {
+		t.Fatalf("metabuf add output %q", out)
+	}
+	if out := control("storage", "buffer", "add", "zb", "--size", "64KiB", "--metabuf", "zeta"); !strings.Contains(out, "member of metabuf zeta") {
+		t.Fatalf("buffer add --metabuf output %q", out)
+	}
+	control("storage", "buffer", "add", "za", "--size", "64KiB", "--metabuf", "zeta")
+	if out := control("storage", "buffer", "add", "alpha", "--size", "64KiB"); !strings.Contains(out, "member of metabuf alpha") {
+		t.Fatalf("buffer add without --metabuf output %q", out)
+	}
+	control("storage", "metabuf", "add", "spare")
+	const before = "Metabuf\tMember\tCapacity\tWrite state\tRetained articles\n" +
+		"default\tdefault\t1 GiB\tactive\t0\n"
+	if out := control("storage", "buffer", "list"); out != before {
+		t.Fatalf("buffer list before sync:\n%s\nwant:\n%s", out, before)
+	}
+
+	control("storage", "sync")
+	const staged = "metabufs:\n" +
+		"    - name: default\n      members:\n        - default\n" +
+		"    - name: zeta\n      members:\n        - zb\n        - za\n" +
+		"    - name: alpha\n      members:\n        - alpha\n" +
+		"    - name: spare\n      members: []\n"
+	if raw, err := os.ReadFile(filepath.Join(site, "storage.yaml")); err != nil || !strings.Contains(string(raw), staged) {
+		t.Fatalf("storage.yaml lacks the staged metabufs:\n%s\n%v", raw, err)
+	}
+	control("storage", "rule", "set", "default", "--groups", "*", "--to", "zeta")
+	control("storage", "sync")
+	const filed = "<filed-in-staged-metabuf@example.net>"
+	sendStorageTestArticle(t, binary, site, filed)
+	control("storage", "buffer", "retire", "default")
+
+	const after = "Metabuf\tMember\tCapacity\tWrite state\tRetained articles\n" +
+		"default\tdefault\t1 GiB\tretired\t0\n" +
+		"zeta\tzb\t64 KiB\tactive\t1\n" +
+		"zeta\tza\t64 KiB\tactive\t0\n" +
+		"alpha\talpha\t64 KiB\tactive\t0\n" +
+		"spare\t-\t-\t-\t-\n"
+	if out := control("storage", "buffer", "list"); out != after {
+		t.Fatalf("buffer list after sync:\n%s\nwant:\n%s", out, after)
+	}
+}
+
+// A metabuf can be removed only once it has no members and no rule names
+// it, and the removal takes effect on sync.
+func TestMetabufRemovalRequiresNoMembersAndNoRules(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	defer startControlTestDaemon(t, binary, site)()
+	refused := func(want string, args ...string) {
+		t.Helper()
+		if out := controlTestCommand(t, binary, site, false, args...); !strings.Contains(out, want) {
+			t.Fatalf("gonn %v output %q; want %q", args, out, want)
+		}
+	}
+	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
+
+	refused(`metabuf "default" still has members default`, "storage", "metabuf", "remove", "default")
+	refused(`unknown metabuf "ghost"`, "storage", "metabuf", "remove", "ghost")
+	control("storage", "metabuf", "add", "spare")
+	refused(`metabuf "spare" is already configured`, "storage", "metabuf", "add", "spare")
+	control("storage", "metabuf", "add", "doomed")
+	control("storage", "sync")
+
+	// A rule can only be staged for a metabuf with an active member, so a
+	// rule naming an empty metabuf comes from a hand-edited proposal.
+	writeStorageProposal(t, site, "buffers:\n  - {name: default, size: 1 GiB}\n"+
+		"metabufs:\n  - {name: default, members: [default]}\n  - {name: spare, members: []}\n  - {name: doomed, members: []}\n"+
+		"rules:\n  - {name: spare-rule, groups: local.*, to: spare}\n  - {name: default, groups: '*', to: default}\n")
+	refused(`storage rule "spare-rule" names metabuf "spare"`, "storage", "metabuf", "remove", "spare")
+	control("storage", "rule", "remove", "spare-rule")
+
+	if out := control("storage", "metabuf", "remove", "doomed"); !strings.Contains(out, "doomed\tremoval awaiting sync") {
+		t.Fatalf("metabuf remove output %q", out)
+	}
+	if out := control("storage", "buffer", "list"); !strings.Contains(out, "doomed\t") {
+		t.Fatalf("metabuf removed before sync:\n%s", out)
+	}
+	control("storage", "sync")
+	const after = "Metabuf\tMember\tCapacity\tWrite state\tRetained articles\n" +
+		"default\tdefault\t1 GiB\tactive\t0\n" +
+		"spare\t-\t-\t-\t-\n"
+	if out := control("storage", "buffer", "list"); out != after {
+		t.Fatalf("buffer list after sync:\n%s\nwant:\n%s", out, after)
+	}
+	if raw, err := os.ReadFile(filepath.Join(site, "storage.yaml")); err != nil || strings.Contains(string(raw), "doomed") {
+		t.Fatalf("storage.yaml still lists the removed metabuf:\n%s\n%v", raw, err)
+	}
+}
+
+// buffer add --metabuf refuses a metabuf the proposal does not have. Without
+// --metabuf, a cycbuff joins an existing metabuf of its own name as its last
+// member instead of creating a second one.
+func TestBufferAddChoosesItsMetabuf(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	defer startControlTestDaemon(t, binary, site)()
+	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
+
+	if out := controlTestCommand(t, binary, site, false, "storage", "buffer", "add", "news1", "--size", "64KiB", "--metabuf", "news"); !strings.Contains(out, `unknown metabuf "news"`) {
+		t.Fatalf("buffer add accepted an unknown metabuf: %q", out)
+	}
+	if _, err := os.Stat(filepath.Join(site, "storage-proposed.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("refused buffer add staged a proposal: %v", err)
+	}
+	control("storage", "metabuf", "add", "news")
+	control("storage", "buffer", "add", "news1", "--size", "64KiB", "--metabuf", "news")
+	if out := control("storage", "buffer", "add", "news", "--size", "64KiB"); !strings.Contains(out, "member of metabuf news") {
+		t.Fatalf("same-named buffer did not join its metabuf: %q", out)
+	}
+	control("storage", "sync")
+	const after = "Metabuf\tMember\tCapacity\tWrite state\tRetained articles\n" +
+		"default\tdefault\t1 GiB\tactive\t0\n" +
+		"news\tnews1\t64 KiB\tactive\t0\n" +
+		"news\tnews\t64 KiB\tactive\t0\n"
+	if out := control("storage", "buffer", "list"); out != after {
+		t.Fatalf("buffer list after sync:\n%s\nwant:\n%s", out, after)
+	}
+}
