@@ -4,11 +4,14 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"gonn/internal/queue"
 )
 
 // TestTransitLoad streams articles into a real daemon over TLS and reports
@@ -23,28 +26,133 @@ func TestTransitLoad(t *testing.T) {
 	if articles == 0 {
 		t.Skip("set GONN_LOAD_ARTICLES to run the transit load test")
 	}
-	conns := loadSetting(t, "GONN_LOAD_CONNS", 1)
-	bodySize := loadSetting(t, "GONN_LOAD_BODY", 2048)
 	binary, site, stop := startStreamingTestSite(t)
 	defer stop()
+	prepareLoadStorage(t, binary, site)
+	feedLoad(t, binary, site, articles)
+}
+
+// TestRelayLoad feeds one daemon and measures how fast it forwards the
+// articles to a second gonn daemon over its outbound queue. It runs only
+// when GONN_LOAD_ARTICLES is set, and takes the same settings as
+// TestTransitLoad.
+func TestRelayLoad(t *testing.T) {
+	articles := loadSetting(t, "GONN_LOAD_ARTICLES", 0)
+	if articles == 0 {
+		t.Skip("set GONN_LOAD_ARTICLES to run the relay load test")
+	}
+	binary, site, stop := startStreamingTestSite(t)
+	defer stop()
+	prepareLoadStorage(t, binary, site)
+
+	relay := shortControlTestDir(t)
+	initControlTestSite(t, binary, relay)
+	cfg, err := readSite(relay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.PathIdentity = "relay"
+	if err := replaceYAML(sitePath(relay, siteFile), cfg); err != nil {
+		t.Fatal(err)
+	}
+	stopRelay := sync.OnceFunc(startControlTestDaemon(t, binary, relay))
+	defer stopRelay()
+	configureIHAVEPeer(t, binary, relay)
+	secret := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(secret, []byte("fixture-outbound\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, relay, true, "peer", "inbound", "set", "origin", "remote-login", "--password-file", secret)
+	controlTestCommand(t, binary, relay, true, "operator", "group", "add", "local.carried")
+	prepareLoadStorage(t, binary, relay)
+
+	address := transitTestAddress(t, controlTestCommand(t, binary, relay, true, "stats"), "transit implicit TLS")
+	setDownstream(t, binary, site, address, "--tls-ca", filepath.Join(relay, "tls", "cert.pem"))
+	subscribeDownstream(t, binary, site)
+
+	began := time.Now()
+	ids := feedLoad(t, binary, site, articles)
+	fed := time.Since(began)
+	store, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", "outbound.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	for {
+		entries, err := store.Newest(t.Context(), time.Time{}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) == 0 {
+			break
+		}
+		if time.Since(began) > 10*time.Minute {
+			t.Fatal("outbound queue did not drain")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	elapsed := time.Since(began)
+	t.Logf("relayed %d articles in %v (feed finished after %v): %.0f articles/s",
+		articles, elapsed.Round(time.Millisecond), fed.Round(time.Millisecond), float64(articles)/elapsed.Seconds())
+
+	// Every article must have reached the relay, not merely left the queue.
+	conn, reader := dialIHAVEPeer(t, binary, relay)
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	writeStreamingTestCommands(t, conn, "MODE STREAM\r\n")
+	expectNNTPResponse(t, reader, 203)
+	go func() {
+		out := bufio.NewWriter(conn)
+		for _, id := range ids {
+			_, _ = out.WriteString("CHECK " + id + "\r\n")
+		}
+		_ = out.Flush()
+	}()
+	missing := 0
+	for range ids {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(line, "438 ") {
+			missing++
+		}
+	}
+	if missing != 0 {
+		t.Fatalf("%d of %d articles did not reach the relay", missing, len(ids))
+	}
+}
+
+func prepareLoadStorage(t *testing.T, binary, site string) {
+	t.Helper()
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "load", "--size", "1GiB")
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "all", "--groups", "*", "--to", "load")
 	controlTestCommand(t, binary, site, true, "storage", "sync")
+}
 
+// feedLoad streams the articles over GONN_LOAD_CONNS connections, reports
+// the accepted rate, and returns the Message-IDs.
+func feedLoad(t *testing.T, binary, site string, articles int) []string {
+	t.Helper()
+	conns := loadSetting(t, "GONN_LOAD_CONNS", 1)
+	bodySize := loadSetting(t, "GONN_LOAD_BODY", 2048)
 	body := strings.Repeat(strings.Repeat("x", 70)+"\r\n", max(1, bodySize/72))
 	now := time.Now()
 	type stream struct {
-		wire  string
+		wire  strings.Builder
 		count int
 	}
 	streams := make([]stream, conns)
+	ids := make([]string, articles)
 	for i := range articles {
 		id := fmt.Sprintf("<load-%d@example.net>", i)
+		ids[i] = id
 		s := &streams[i%conns]
-		s.wire += streamingTestArticle(id, ihaveArticle(id, "local.carried", now, "", body))
+		s.wire.WriteString(streamingTestArticle(id, ihaveArticle(id, "local.carried", now, "", body)))
 		s.count++
 	}
-
 	type result struct {
 		accepted int
 		other    map[string]int
@@ -69,7 +177,7 @@ func TestTransitLoad(t *testing.T) {
 				ready.Done()
 				start.Wait()
 				out := bufio.NewWriterSize(conn, 256<<10)
-				if _, err := out.WriteString(streams[i].wire); err == nil {
+				if _, err := out.WriteString(streams[i].wire.String()); err == nil {
 					_ = out.Flush()
 				}
 			}()
@@ -111,6 +219,7 @@ func TestTransitLoad(t *testing.T) {
 	if accepted != articles {
 		t.Fatalf("accepted %d of %d articles", accepted, articles)
 	}
+	return ids
 }
 
 func loadSetting(t *testing.T, name string, fallback int) int {
