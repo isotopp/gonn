@@ -91,7 +91,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	// keeps the previous reader sockets and the transit service.
 	transit := transitTestAddress(t, status, "transit implicit TLS")
 	controlTestCommand(t, binary, site, false, "operator", "config", "set", "reader.implicit-tls", transit)
-	if updated := controlTestCommand(t, binary, site, true, "stats"); updated != status {
+	if updated := controlTestCommand(t, binary, site, true, "stats"); statsListeners(updated) != statsListeners(status) {
 		t.Fatalf("failed reader rebind changed listeners: %q", updated)
 	}
 	upgrade, upgradeReader := connectReaderFixture(t, site, startTLS, true)

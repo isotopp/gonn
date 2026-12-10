@@ -42,6 +42,9 @@ type controlResponse struct {
 
 type controlServer struct {
 	runtime        runtimeSettings
+	started        time.Time
+	inbound        inboundCounters
+	outboundStats  outboundCounters
 	outboundWake   outboundWakeups
 	socket         *net.UnixListener
 	site           string
@@ -137,7 +140,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings}
+	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings, started: time.Now()}
 	server.groupControls = groupControls
 	server.admission, err = openArticleAdmission(ctx, server)
 	if err != nil {
@@ -298,6 +301,15 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	if req.Action == "peer.status" {
 		return s.peerStatus(ctx, req.Args)
 	}
+	if req.Action == "stats" {
+		// Counting queues reads SQLite, so it runs without the server lock.
+		s.mu.Lock()
+		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\n",
+			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
+			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress())
+		s.mu.Unlock()
+		return addresses + s.countersText(ctx), nil
+	}
 	if req.Action == "operator.expire" {
 		if len(req.Args) != 0 {
 			return "", errors.New("expire takes no arguments")
@@ -311,10 +323,6 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch req.Action {
-	case "stats":
-		return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\n",
-			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
-			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress()), nil
 	case "reload":
 		cfg, err := readSite(s.site)
 		if err != nil {

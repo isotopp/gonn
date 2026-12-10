@@ -221,3 +221,10 @@ func configureEphemeralTransit(t *testing.T, site string) {
 		t.Fatal(err)
 	}
 }
+
+// statsListeners returns the listener addresses from stats output, without
+// the counters that follow them and change as the daemon runs.
+func statsListeners(stats string) string {
+	listeners, _, _ := strings.Cut(stats, "uptime: ")
+	return listeners
+}

@@ -256,4 +256,17 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 	if got := sessions.Load(); got != 1 {
 		t.Fatalf("delivered over %d downstream sessions, want 1", got)
 	}
+
+	// Offering a known article again is counted as refused.
+	sendNNTPCommand(t, upstream, reader, "IHAVE <Kept.0@Example.NET>", 435)
+	stats := controlTestCommand(t, binary, site, true, "stats")
+	for _, want := range []string{
+		"\narticles accepted: 3\n", "\narticles refused: 1\n", "\narticles rejected: 0\n",
+		"\noutbound down accepted: 3\n", "\noutbound down refused: 0\n", "\noutbound down waiting: 0\n",
+		"\nfiling batch items: 3\n",
+	} {
+		if !strings.Contains(stats, want) {
+			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), stats)
+		}
+	}
 }

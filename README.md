@@ -21,6 +21,13 @@ Use the same site directory when administering the daemon from another terminal.
 ./gonn operator config set --site ./news transit.implicit-tls 127.0.0.1:2563
 ```
 
+`gonn stats` lists the listening addresses, followed by counters since the daemon started, one `name: value` per line:
+
+- Articles accepted, with their bytes, and articles refused as already known, rejected, or deferred. Reader posts count with feed articles.
+- The filing writer's batches, the articles they held, and the time it spent running them. If that time grows almost as fast as the uptime, the writer is saturated.
+- Syncs of each cycbuff and the time they took.
+- For each outbound peer, its accepted, refused, and deferred replies, and the deliveries waiting in its queue.
+
 Use operator commands for routine changes. To apply a manual edit to `site.yaml`, run `gonn reload --site ./news`. A failed reload preserves the running settings. Changes to paths under `paths` take effect after a restart.
 
 Run administrative commands as the daemon's OS user. The default control socket is `run/control.sock` inside the site directory. If you configure a different socket path, its parent directory must exist, belong to the daemon user, and allow access only to that user.

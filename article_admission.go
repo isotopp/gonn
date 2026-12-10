@@ -86,6 +86,7 @@ func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve
 		if err != nil {
 			return transferDeferred, nil, false
 		}
+		a.server.inbound.record(transferRefused, 0)
 		return transferRefused, nil, false
 	}
 	return transferWanted, release, false
@@ -110,6 +111,12 @@ func (a *articleAdmission) stateLocked() intakeState {
 }
 
 func (a *articleAdmission) file(ctx context.Context, source, id string, raw []byte) (transferDisposition, error) {
+	disposition, err := a.fileArticle(ctx, source, id, raw)
+	a.server.inbound.record(disposition, len(raw))
+	return disposition, err
+}
+
+func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, raw []byte) (transferDisposition, error) {
 	parsed, err := article.Parse(raw)
 	if err != nil {
 		return transferRejected, err

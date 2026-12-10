@@ -124,7 +124,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 			if after := readSubscriptionFixture(t, effectiveFile); after != lastEffective {
 				t.Fatalf("failed %s prepare published an effective policy: %q", failure.name, after)
 			}
-			if after := controlTestCommand(t, binary, site, true, "stats"); after != status {
+			if after := controlTestCommand(t, binary, site, true, "stats"); statsListeners(after) != statsListeners(status) {
 				t.Fatalf("failed %s prepare changed listeners: %q", failure.name, after)
 			}
 			after := getSubscriptionFixture(t, client, endpoint)
@@ -185,7 +185,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		if err != nil || len(orphans) > 0 {
 			t.Fatalf("failed publication left staged files: %v (%v)", orphans, err)
 		}
-		if after := controlTestCommand(t, binary, site, true, "stats"); after != status {
+		if after := controlTestCommand(t, binary, site, true, "stats"); statsListeners(after) != statsListeners(status) {
 			t.Fatalf("failed subscription staging changed listeners: %q", after)
 		}
 		released, err := net.Listen("tcp", cfg.Management.Address)

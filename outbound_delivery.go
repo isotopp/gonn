@@ -222,6 +222,7 @@ type outboundAttempt struct {
 	now          func() time.Time
 	window       time.Duration
 	pathIdentity string
+	counters     *deliveryCounters
 	retry        map[string]queue.Entry
 	settled      []queue.Entry
 }
@@ -247,7 +248,8 @@ func (s *controlServer) deliverPeerBatch(link *outboundLink, peer peers.Peer, pa
 	}
 	attempt := outboundAttempt{
 		server: s, link: link, store: store, now: now, window: window, pathIdentity: pathIdentity,
-		retry: make(map[string]queue.Entry),
+		counters: s.outboundStats.forPeer(peer.Name),
+		retry:    make(map[string]queue.Entry),
 	}
 	defer func() {
 		deliveryErr = errors.Join(deliveryErr, attempt.flushSettled(ctx), attempt.deferUnsettled(ctx))
@@ -330,6 +332,9 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		})
 		if result == deliveryAborted {
 			connection.close()
+		}
+		if err == nil {
+			a.counters.record(result)
 		}
 		if err == nil && result != deliveryDeferred {
 			a.settle(entry)
@@ -462,7 +467,10 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 			}
 			delete(checks, reply.id)
 			switch reply.code {
+			case 431:
+				a.counters.record(deliveryDeferred)
 			case 438:
+				a.counters.record(deliveryRefused)
 				a.settle(o.entry)
 			case 238:
 				// Recheck retention after the downstream's reply before
@@ -490,6 +498,11 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				return fmt.Errorf("uncorrelated downstream TAKETHIS response (status %d)", reply.code)
 			}
 			delete(transfers, reply.id)
+			if reply.code == 239 {
+				a.counters.record(deliveryAccepted)
+			} else {
+				a.counters.record(deliveryRefused)
+			}
 			a.settle(entry)
 			a.server.finishOutbound(a.link, entry.Sequence)
 		default:
