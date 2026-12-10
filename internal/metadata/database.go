@@ -14,7 +14,7 @@ import (
 	"gonn/internal/sqlbatch"
 )
 
-const schemaVersion = 8
+const schemaVersion = 9
 
 const initialSchema = `
 CREATE TABLE IF NOT EXISTS history (
@@ -175,6 +175,11 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 		fallthrough
 	case 7:
 		if _, err := tx.ExecContext(ctx, ownershipMigration); err != nil {
+			return err
+		}
+		fallthrough
+	case 8:
+		if _, err := tx.ExecContext(ctx, metabufStateMigration); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
