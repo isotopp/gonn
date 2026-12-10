@@ -137,6 +137,21 @@ Send `PUT` with `Content-Type: application/json` and a single `If-Match` header 
 
 A successful save returns `200` with the current representation and its ETag. A missing `If-Match` returns `428 Precondition Required`. An outdated tag, weak tag, wildcard, or list returns `412 Precondition Failed`. Fetch the subscription again before retrying a stale edit. The ETag changes when the active expressions or selected carried groups change. A saved subscription applies to newly arriving articles. Previously queued articles retain their existing queue entries.
 
+## Prometheus metrics
+
+The counters that `gonn stats` prints are also available in the Prometheus text format, as `gonn_*` metrics, in two ways. Use either or both.
+
+- **On the management HTTPS listener**, at `/metrics`, when that listener is enabled. Write a token to a file in the site directory, readable only by the daemon user, and point `metrics.token-file` at it. Requests must send the token as a bearer token. Peer logins cannot read metrics, because they cover every peer. The file is read for each request, so you can replace the token without a reload. Without a token file, `/metrics` does not exist.
+- **On a separate plain-HTTP listener**, for a Prometheus on the same host or network. It has no authentication: anyone who can reach its address can read the metrics. It is off by default.
+
+```sh
+./gonn operator config set --site ./news metrics.token-file metrics.token
+./gonn operator config set --site ./news metrics.address 127.0.0.1:9564
+./gonn operator config set --site ./news metrics.enabled true
+```
+
+In Prometheus, scrape the HTTPS endpoint with `scheme: https` and `authorization: {credentials_file: ...}`, or the plain listener with the default settings. `gonn stats` lists the plain listener's address as `metrics HTTP`.
+
 ## Reader accounts
 
 The separate reader service is disabled by default. Enable it with `gonn operator config set reader.enabled true`. Its default listeners are implicit TLS on loopback port 1563 and mandatory STARTTLS on loopback port 1119. Set `reader.implicit-tls` or `reader.starttls` to change the addresses, and use an empty address to omit one mode. Readers use the site's TLS certificate and dedicated `AUTHINFO USER/PASS` credentials.

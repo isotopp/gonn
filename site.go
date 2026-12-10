@@ -37,6 +37,7 @@ type siteConfig struct {
 	Transit          nntpSettings    `yaml:"transit"`
 	Reader           nntpSettings    `yaml:"reader"`
 	Management       listener        `yaml:"management"`
+	Metrics          metricsSettings `yaml:"metrics"`
 	Articles         articleSettings `yaml:"articles"`
 	TLS              tlsSettings     `yaml:"tls"`
 	Paths            dataPaths       `yaml:"paths"`
@@ -68,6 +69,16 @@ type listener struct {
 	Address string `yaml:"address"`
 }
 
+// metricsSettings expose counters in the Prometheus text format. TokenFile
+// enables GET /metrics on the management HTTPS listener for requests that
+// present its token as a bearer token. Enabled starts a separate listener
+// that serves the same metrics over plain HTTP without authentication.
+type metricsSettings struct {
+	TokenFile string `yaml:"token-file,omitempty"`
+	Enabled   bool   `yaml:"enabled"`
+	Address   string `yaml:"address"`
+}
+
 type tlsSettings struct {
 	Certificate string `yaml:"certificate"`
 	Key         string `yaml:"key"`
@@ -85,6 +96,7 @@ func defaultSite() siteConfig {
 		Transit:      nntpSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
 		Reader:       nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Management:   listener{Address: "127.0.0.1:8443"},
+		Metrics:      metricsSettings{Address: "127.0.0.1:9564"},
 		Articles:     defaultArticleSettings(),
 		TLS:          tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
 		Paths:        dataPaths{Storage: "storage", Peers: "peers", Control: defaultControlPath},
@@ -251,12 +263,16 @@ func (cfg siteConfig) validate() error {
 	if cfg.Management.Enabled && cfg.Management.Address == "" {
 		return errors.New("management.address is required when management is enabled")
 	}
+	if cfg.Metrics.Enabled && cfg.Metrics.Address == "" {
+		return errors.New("metrics.address is required when metrics is enabled")
+	}
 	addresses := []struct{ name, value string }{
 		{"transit.implicit-tls", cfg.Transit.Implicit},
 		{"transit.starttls", cfg.Transit.StartTLS},
 		{"reader.implicit-tls", cfg.Reader.Implicit},
 		{"reader.starttls", cfg.Reader.StartTLS},
 		{"management.address", cfg.Management.Address},
+		{"metrics.address", cfg.Metrics.Address},
 	}
 	for _, address := range addresses {
 		if address.value == "" {

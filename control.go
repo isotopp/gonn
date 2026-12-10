@@ -41,28 +41,30 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	runtime        runtimeSettings
-	started        time.Time
-	inbound        inboundCounters
-	outboundStats  outboundCounters
-	outboundWake   outboundWakeups
-	socket         *net.UnixListener
-	site           string
-	cfg            siteConfig
-	groups         groups.Catalogue
-	peers          peers.Registry
-	storage        *storageManager
-	admission      *articleAdmission
-	transit        *nntpService
-	reader         *nntpService
-	readers        readerAccounts
-	queues         *outboundQueues
-	management     *managementEndpoint
-	managementAuth chan struct{}
-	managementWork managementRequests
-	certificate    atomic.Pointer[tls.Certificate]
-	mu             sync.Mutex
-	postPolicy     sync.RWMutex
+	runtime       runtimeSettings
+	started       time.Time
+	inbound       inboundCounters
+	outboundStats outboundCounters
+	outboundWake  outboundWakeups
+	socket        *net.UnixListener
+	site          string
+	cfg           siteConfig
+	groups        groups.Catalogue
+	peers         peers.Registry
+	storage       *storageManager
+	admission     *articleAdmission
+	transit       *nntpService
+	reader        *nntpService
+	readers       readerAccounts
+	queues        *outboundQueues
+	management    *managementEndpoint
+	// metricsListener serves metrics over plain HTTP when enabled.
+	metricsListener *managementEndpoint
+	managementAuth  chan struct{}
+	managementWork  managementRequests
+	certificate     atomic.Pointer[tls.Certificate]
+	mu              sync.Mutex
+	postPolicy      sync.RWMutex
 
 	flow          peerFlow
 	groupControls []groupControlMessage
@@ -168,9 +170,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
+	metricsListener, err := server.prepareMetricsListener(cfg.Metrics)
+	if err != nil {
+		management.discard()
+		return fmt.Errorf("bind metrics listener: %w", err)
+	}
 	transit.commit()
 	reader.commit()
 	management.commit()
+	metricsListener.commit()
 	defer server.closeManagement()
 	stopOutbound := server.startOutboundDelivery(ctx)
 	defer stopOutbound()
@@ -304,9 +312,9 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	if req.Action == "stats" {
 		// Counting queues reads SQLite, so it runs without the server lock.
 		s.mu.Lock()
-		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\n",
+		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
 			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
-			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress())
+			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress(), s.metricsAddress())
 		s.mu.Unlock()
 		return addresses + s.countersText(ctx), nil
 	}
@@ -455,6 +463,11 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, publish func() error) er
 		return err
 	}
 	defer management.discard()
+	metricsListener, err := s.prepareMetricsListener(cfg.Metrics)
+	if err != nil {
+		return fmt.Errorf("bind metrics listener: %w", err)
+	}
+	defer metricsListener.discard()
 	if err := publish(); err != nil {
 		return err
 	}
@@ -470,6 +483,7 @@ func (s *controlServer) applySiteConfig(cfg siteConfig, publish func() error) er
 	transit.commit()
 	reader.commit()
 	management.commit()
+	metricsListener.commit()
 	return nil
 }
 
