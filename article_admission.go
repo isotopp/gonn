@@ -36,7 +36,7 @@ type articleAdmission struct {
 
 func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
 	dir := sitePath(server.site, server.cfg.Paths.Storage)
-	history, err := metadata.Open(ctx, filepath.Join(dir, metadataFilename))
+	history, err := metadata.OpenWithOptions(ctx, filepath.Join(dir, metadataFilename), server.runtime.metadataOptions())
 	if err != nil {
 		return nil, err
 	}

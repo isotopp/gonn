@@ -72,7 +72,7 @@ func newNNTPService(ctx context.Context, server *controlServer, role nntpRole) *
 		},
 		admission: server.admission,
 		control:   server,
-		sessions:  make(chan struct{}, maxNNTPSessions),
+		sessions:  make(chan struct{}, server.runtime.maxSessions()),
 		auth:      make(chan struct{}, maxNNTPAuth),
 	}
 }
