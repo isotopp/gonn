@@ -9,14 +9,14 @@ Derived from the approved [user stories](user-stories.md) and [ADR 0001](adr/000
 | Ticket | Branch | Status | Merge commit |
 |---|---|---|---|
 | T-01 | `metabuf/T-01` | merged, verified | `9fbe3e9` |
-| T-02 | `metabuf/T-02` | in progress | |
-| T-03 | `metabuf/T-03` | in progress | |
+| T-02 | `metabuf/T-02` | merged, verified | `69d54f2` |
+| T-03 | `metabuf/T-03` | in progress; turn rule amended | |
 | T-04 | | blocked by T-02, T-03 | |
 | T-05 | | blocked by T-03 | |
 | T-06 | `metabuf/T-06` | merged, verified | `cc8c57a` |
 | T-07 | | blocked by T-03 | |
 | T-08 | | blocked by T-05, T-07 | |
-| T-09 | | ready; waits for T-02 (shared storage files) | |
+| T-09 | `metabuf/T-09` | in progress | |
 | T-10 | `metabuf/T-10` | merged, verified | `5d36b13` |
 | T-11 | | blocked by T-03, T-07, T-09 | |
 
@@ -88,11 +88,11 @@ Introduce metabufs as the destination of storage rules, with a single write targ
 **Stories:** US-02 · **Prerequisites:** T-01
 
 - A metadata migration adds `metabuf_state(metabuf, member, turn_end, horizon)`. T-07 uses `horizon`.
-- Each metabuf writes to its current member. When the member's write position reaches `turn_end`, the next active member in list order becomes current, with `turn_end` set to that member's next physical wrap. The switch is stored before the first write to the new member.
-- A missing, stale, or invalid row makes the metabuf start with the first active member and that member's next wrap point.
+- Each metabuf writes to its current member. A member that becomes current at write position `s` gets `turn_end = s + capacity`. When the next record would take its write position past `turn_end`, the next active member in list order becomes current and the record goes there. The switch is stored before the first write to the new member. (Amended during T-03; see the ADR.)
+- A missing, stale, or invalid row makes the metabuf start a fresh turn in the first active member.
 - Retrieval, wrap sweep, expiry, and per-file statistics keep working per cycbuff.
 
-**Evidence.** Tests with several small members of different sizes, covering: each member written in turn; each turn ends at the member's physical wrap; the oldest articles across the metabuf become unavailable first. Restart tests after a clean shutdown, after a crash in the middle of a turn, and after a crash right after a switch, with a deleted row, and with a row naming a removed member. Each must resume in the right member without losing retrievable articles beyond the documented reservation loss.
+**Evidence.** Tests with several small members of different sizes, covering: each member written in turn; no turn exceeds one capacity, also with member sizes that are not whole multiples of the article size; the oldest articles across the metabuf become unavailable first. Restart tests after a clean shutdown, after a crash in the middle of a turn, and after a crash right after a switch, with a deleted row, and with a row naming a removed member. Each must resume in the right member without losing retrievable articles beyond the documented reservation loss.
 
 ## T-04 · Add a member at the write point
 
