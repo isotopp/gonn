@@ -1,0 +1,227 @@
+package nntp
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+
+	"gonn/internal/article"
+	"gonn/internal/counters"
+	"gonn/internal/nntpwire"
+)
+
+const (
+	// Streaming commands a session reads ahead of their replies. Bounding
+	// the depth bounds the article bytes one session holds in memory.
+	nntpPipelineDepth = 64
+	// Transit sessions read whole articles, so a larger buffer saves reads.
+	transitBufferSize = 64 << 10
+)
+
+// nntpReply is one response line. A closing reply ends the session after it
+// is written, as a streaming deferral must.
+type nntpReply struct {
+	code  int
+	text  string
+	close bool
+}
+
+// replyPipeline lets a streaming session read and file further articles while
+// earlier ones are still being filed. Replies leave in command order from one
+// writer goroutine, which flushes only when it has to wait, so a burst of
+// replies shares one TLS record.
+type replyPipeline struct {
+	replies chan chan nntpReply
+	done    chan struct{}
+	// transfers maps a Message-ID to the completion of this session's latest
+	// unfinished transfer of it, so a repeated ID waits for the earlier one
+	// and is then refused as known instead of colliding with its
+	// reservation. Each transfer removes its own entry when it finishes.
+	mu        sync.Mutex
+	transfers map[string]chan struct{}
+}
+
+func (s *nntpSession) pipeline() *replyPipeline {
+	if s.pipe != nil {
+		return s.pipe
+	}
+	pipe := &replyPipeline{
+		replies:   make(chan chan nntpReply, nntpPipelineDepth),
+		done:      make(chan struct{}),
+		transfers: make(map[string]chan struct{}),
+	}
+	conn := s.conn
+	go func() {
+		defer close(pipe.done)
+		out := bufio.NewWriterSize(conn, 16<<10)
+		failed := false
+		// After a write error or a closing reply, closing the connection
+		// stops the session from reading articles it cannot acknowledge.
+		fail := func() {
+			failed = true
+			_ = conn.Close()
+		}
+		for future := range pipe.replies {
+			var reply nntpReply
+			select {
+			case reply = <-future:
+			default:
+				if !failed && out.Flush() != nil {
+					fail()
+				}
+				reply = <-future
+			}
+			if failed {
+				continue // Keep draining so every transfer can finish.
+			}
+			if _, err := fmt.Fprintf(out, "%03d %s\r\n", reply.code, reply.text); err != nil {
+				fail()
+				continue
+			}
+			if reply.close || len(pipe.replies) == 0 {
+				if out.Flush() != nil {
+					fail()
+				}
+			}
+			if reply.close {
+				fail()
+			}
+		}
+		if !failed {
+			_ = out.Flush()
+		}
+	}()
+	s.pipe = pipe
+	return pipe
+}
+
+// drainPipeline waits until every queued reply is written. Every other way of
+// writing to the connection drains first, so replies never interleave.
+func (s *nntpSession) drainPipeline() {
+	if s.pipe == nil {
+		return
+	}
+	close(s.pipe.replies)
+	<-s.pipe.done
+	s.pipe = nil
+}
+
+func (s *nntpSession) queueReply(reply nntpReply) {
+	future := make(chan nntpReply, 1)
+	future <- reply
+	s.pipeline().replies <- future
+}
+
+// pipelineCheck answers CHECK in order with any pending TAKETHIS replies.
+func (s *nntpSession) pipelineCheck(args string) (bool, error) {
+	id := strings.Trim(args, " \t")
+	if !article.ValidMessageID(id) {
+		s.queueReply(nntpReply{code: 501, text: "Expected a Message-ID"})
+		return false, nil
+	}
+	if !s.service.flow.BeginInbound(s.inbound, false) {
+		s.queueReply(nntpReply{code: 400, text: "Inbound feed temporarily unavailable", close: true})
+		return true, nil
+	}
+	disposition, _ := s.service.admission.Offer(s.service.ctx, id, false)
+	switch disposition {
+	case counters.TransferRefused:
+		s.queueReply(nntpReply{code: 438, text: id})
+	case counters.TransferDeferred:
+		s.queueReply(nntpReply{code: 431, text: id})
+	default:
+		s.queueReply(nntpReply{code: 238, text: id})
+	}
+	return false, nil
+}
+
+// pipelineTake reads one TAKETHIS article and files it on an ingest worker,
+// so the session can read the next article meanwhile.
+func (s *nntpSession) pipelineTake(args string) (bool, error) {
+	id := strings.Trim(args, " \t")
+	if !article.ValidMessageID(id) {
+		if err := s.discardArticle(); err != nil {
+			return true, err
+		}
+		s.queueReply(nntpReply{code: 501, text: "Expected a Message-ID"})
+		return false, nil
+	}
+	flow := s.service.flow
+	if !flow.BeginInbound(s.inbound, true) {
+		s.queueReply(nntpReply{code: 400, text: "Inbound feed temporarily unavailable", close: true})
+		return true, nil
+	}
+	admission := s.service.admission
+	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
+	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
+		flow.FinishInbound(s.inbound)
+		s.queueReply(nntpReply{code: 439, text: id})
+		return false, nil
+	}
+	if err != nil {
+		flow.FinishInbound(s.inbound)
+		return true, err
+	}
+
+	pipe := s.pipeline()
+	future := make(chan nntpReply, 1)
+	pipe.replies <- future
+	finished := make(chan struct{})
+	pipe.mu.Lock()
+	earlier := pipe.transfers[id]
+	pipe.transfers[id] = finished
+	pipe.mu.Unlock()
+	ctx, peer, link, workers := s.service.ctx, s.identity.Peer, s.inbound, s.service.ingest
+	go func() {
+		defer func() {
+			pipe.mu.Lock()
+			if pipe.transfers[id] == finished {
+				delete(pipe.transfers, id)
+			}
+			pipe.mu.Unlock()
+			close(finished)
+		}()
+		if earlier != nil {
+			<-earlier
+		}
+		workers <- struct{}{}
+		reply := takeReply(id, func() (counters.TransferDisposition, bool, error) {
+			disposition, release, pending := admission.OfferTransfer(ctx, id, true)
+			if disposition != counters.TransferWanted {
+				return disposition, pending, nil
+			}
+			defer release()
+			disposition, err := admission.File(ctx, peer, id, raw)
+			return disposition, false, err
+		})
+		<-workers
+		flow.FinishInbound(link)
+		future <- reply
+	}()
+	return false, nil
+}
+
+func takeReply(id string, transfer func() (counters.TransferDisposition, bool, error)) nntpReply {
+	disposition, pending, err := transfer()
+	switch disposition {
+	case counters.TransferAccepted:
+		return nntpReply{code: 239, text: id}
+	case counters.TransferRefused, counters.TransferRejected:
+		return nntpReply{code: 439, text: id}
+	case counters.TransferDeferred:
+		if pending {
+			// Another feed is transferring this article now. Refusing this
+			// copy keeps the session open. If that transfer fails, its
+			// sender retries it.
+			return nntpReply{code: 439, text: id}
+		}
+		slog.Warn("streaming article transfer deferred", "message-id", id, "error", err)
+		return nntpReply{code: 400, text: "Article transfer temporarily unavailable", close: true}
+	default:
+		slog.Warn("streaming article transfer failed", "message-id", id, "error", err)
+		return nntpReply{code: 400, text: "Article transfer temporarily unavailable", close: true}
+	}
+}

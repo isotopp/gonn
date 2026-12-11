@@ -1,0 +1,110 @@
+package nntp
+
+import (
+	"sync"
+
+	"gonn/internal/groups"
+	"gonn/internal/password"
+	"gonn/internal/peers"
+)
+
+// Settings are the daemon's values that sessions check logins, reader
+// access and reader posts against.
+type Settings struct {
+	// Registry is the peer registry; transit logins authenticate against it.
+	Registry peers.Registry
+	// Readers are the reader accounts; reader logins are allowed only when
+	// ReaderEnabled is set.
+	Readers       ReaderAccounts
+	ReaderEnabled bool
+	// Catalogue is the carried catalogue. A reader sees the groups in it
+	// that the reader's policy allows.
+	Catalogue groups.Catalogue
+	// PathIdentity names the site in Xref and in the Path of a reader post.
+	PathIdentity string
+	// ComplaintsTo is the address a reader post's Injection-Info names.
+	ComplaintsTo string
+}
+
+// Access holds the published Settings and the post lock, shared by the
+// transit and the reader service. Use NewAccess to create one.
+type Access struct {
+	// posts is held for reading while a reader post is checked and filed,
+	// and for writing by HoldPosts.
+	posts    sync.RWMutex
+	mu       sync.Mutex
+	settings Settings
+}
+
+// NewAccess returns the access state for the first settings.
+func NewAccess(settings Settings) *Access {
+	return &Access{settings: settings}
+}
+
+// Publish replaces the settings. The daemon publishes after every change to
+// any of them, so the sessions read all of them from one step.
+func (a *Access) Publish(settings Settings) {
+	a.mu.Lock()
+	a.settings = settings
+	a.mu.Unlock()
+}
+
+// HoldPosts waits until no reader post is being filed, and keeps new posts
+// from filing until release is called. The daemon holds it while it changes
+// what a post is authorized under, so a post is filed under one policy.
+func (a *Access) HoldPosts() (release func()) {
+	a.posts.Lock()
+	return a.posts.Unlock
+}
+
+func (a *Access) current() Settings {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.settings
+}
+
+func (a *Access) authenticateInbound(username, secret string) (peers.FeedIdentity, bool) {
+	active := a.current().Registry
+	return active.AuthenticateInbound(username, secret)
+}
+
+func (a *Access) authenticateReader(username, secret string) (readerIdentity, bool) {
+	a.mu.Lock()
+	account, exists := a.settings.Readers[username]
+	enabled := a.settings.ReaderEnabled && exists && !account.Disabled
+	a.mu.Unlock()
+
+	if !enabled || !password.Verify(account.Verifier, secret) {
+		return readerIdentity{}, false
+	}
+	identity := readerIdentity{username: account.Username, verifier: account.Verifier, accountID: account.AccountID}
+	if _, allowed := a.readerAccess(identity); !allowed {
+		return readerIdentity{}, false
+	}
+	return identity, true
+}
+
+// readerAccess returns the current group policy for a live reader session.
+func (a *Access) readerAccess(identity readerIdentity) (groups.Policy, bool) {
+	return a.current().readerAccess(identity)
+}
+
+func (s Settings) readerAccess(identity readerIdentity) (groups.Policy, bool) {
+	account, exists := s.Readers[identity.username]
+	if !s.ReaderEnabled || !exists || account.Disabled || (account.Verifier != identity.verifier || account.AccountID != identity.accountID) {
+		return groups.Policy{}, false
+	}
+	return account.policy, true
+}
+
+type readerView struct {
+	policy       groups.Policy
+	catalogue    groups.Catalogue
+	pathIdentity string
+}
+
+func (a *Access) readerView(identity readerIdentity) (readerView, bool) {
+	settings := a.current()
+	policy, ok := settings.readerAccess(identity)
+	return readerView{policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity}, ok
+}

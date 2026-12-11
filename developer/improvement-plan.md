@@ -175,7 +175,7 @@ Decided:
 ### Order
 
 1. **Done: `Makefile` and `cmd/gonn`.** `package main` moved from the repository root to `cmd/gonn/`. The web app is embedded from a small `gonn/web` package, because `//go:embed` can't reach `..`. `make help` lists the targets. Docs now build `./cmd/gonn`.
-2. **Package split.** Turn `cmd/gonn` into a thin command over packages in `internal/`. This needs design first, see below.
+2. **Done: package split** (epic `developer/2026-12-11-package-split/`). `cmd/gonn` is a thin command over `internal/` packages layered as in its ADR 0001; the daemon tests live in `tests/` (`make test-daemon`). Follow-ups from its code review: one shared expiry batch size, a shared control-protocol package for `cmd/gonn` and `tests/`, `peerflow` package tests, and a new load baseline.
 3. **Latency percentiles in the metrics.** For example: reply latency per transit command, filing batch time, sync time, and outbound round trip. Serve them as Prometheus histograms, and give `gonn stats` the p50/p99. Small; no review needed.
 4. **The P1 leftovers.** `GONN_SYNC_MODE=group`, which replies only once the article is durable, and syncing the metadata database on the spool's schedule.
 5. **Epic: security review.**

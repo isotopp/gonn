@@ -1,0 +1,310 @@
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"slices"
+	"strings"
+
+	"gonn/internal/groups"
+	"gonn/internal/sitefile"
+)
+
+// AddBuffer stages a cycbuff as the last member of a metabuf in the
+// proposal; sync moves it to the metabuf's write point. Without a
+// named metabuf, the cycbuff joins the metabuf of its own name, which is
+// staged too if it does not exist. That keeps the one-step workflow of a
+// buffer and a same-named destination, and re-adding a removed member puts
+// it back into its metabuf.
+func (m *Manager) AddBuffer(args []string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(args) == 2 {
+		args = append(args, "")
+	}
+	if len(args) != 3 || !validName(args[0]) || args[0] == "trash" {
+		return "", errors.New("expected a valid cycbuff name and capacity")
+	}
+	capacity, err := sitefile.ParseCapacity(args[1])
+	if err != nil {
+		return "", err
+	}
+	cfg, err := m.editDraft()
+	if err != nil {
+		return "", err
+	}
+	name := args[0]
+	if slices.ContainsFunc(cfg.Buffers, func(b BufferSettings) bool { return b.Name == name }) {
+		return "", fmt.Errorf("cycbuff %q is already configured", name)
+	}
+	target := args[2]
+	if target == "" {
+		target = name
+		if MetabufIndex(cfg.Metabufs, target) < 0 {
+			cfg.Metabufs = append(cfg.Metabufs, MetabufSettings{Name: target})
+		}
+	}
+	index := MetabufIndex(cfg.Metabufs, target)
+	if index < 0 {
+		return "", fmt.Errorf("unknown metabuf %q; stage it with storage metabuf add", target)
+	}
+	size := sitefile.FormatCapacity(capacity)
+	cfg.Buffers = append(cfg.Buffers, BufferSettings{Name: name, Size: size})
+	cfg.Metabufs[index].Members = append(cfg.Metabufs[index].Members, name)
+	if err := m.saveDraft(cfg); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s\t%s\tmember of metabuf %s\tawaiting sync\n", name, size, target), nil
+}
+
+// AddMetabuf stages an empty metabuf in the proposal.
+func (m *Manager) AddMetabuf(args []string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(args) != 1 || !validName(args[0]) || args[0] == "trash" {
+		return "", errors.New("expected a valid metabuf name")
+	}
+	cfg, err := m.editDraft()
+	if err != nil {
+		return "", err
+	}
+	name := args[0]
+	if MetabufIndex(cfg.Metabufs, name) >= 0 {
+		return "", fmt.Errorf("metabuf %q is already configured", name)
+	}
+	cfg.Metabufs = append(cfg.Metabufs, MetabufSettings{Name: name, Members: []string{}})
+	if err := m.saveDraft(cfg); err != nil {
+		return "", err
+	}
+	return name + "\tawaiting sync\n", nil
+}
+
+// RemoveMetabuf stages the removal of a metabuf. Members and rules would
+// lose their metabuf, so the operator removes or redirects them first.
+func (m *Manager) RemoveMetabuf(args []string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(args) != 1 {
+		return "", errors.New("expected a metabuf name")
+	}
+	cfg, err := m.editDraft()
+	if err != nil {
+		return "", err
+	}
+	name := args[0]
+	index := MetabufIndex(cfg.Metabufs, name)
+	if index < 0 {
+		return "", fmt.Errorf("unknown metabuf %q", name)
+	}
+	if members := cfg.Metabufs[index].Members; len(members) > 0 {
+		return "", fmt.Errorf("metabuf %q still has members %s; remove them first", name, strings.Join(members, ", "))
+	}
+	for _, rule := range cfg.Rules {
+		if rule.Destination == name {
+			return "", fmt.Errorf("storage rule %q names metabuf %q; redirect or remove it first", rule.Name, name)
+		}
+	}
+	cfg.Metabufs = slices.Delete(cfg.Metabufs, index, index+1)
+	if err := m.saveDraft(cfg); err != nil {
+		return "", err
+	}
+	return name + "\tremoval awaiting sync\n", nil
+}
+
+// SetRule stages a storage rule: a new one goes before the final
+// catch-all, or before the named rule.
+func (m *Manager) SetRule(args []string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(args) != 4 || !validName(args[0]) {
+		return "", errors.New("expected a valid rule name, group patterns, and destination")
+	}
+	name, pattern, destination, before := args[0], args[1], args[2], args[3]
+	if _, err := groups.Compile(pattern); err != nil {
+		return "", err
+	}
+	cfg, err := m.editDraft()
+	if err != nil {
+		return "", err
+	}
+	if destination != "trash" {
+		index := MetabufIndex(cfg.Metabufs, destination)
+		if index < 0 {
+			return "", fmt.Errorf("unknown metabuf %q", destination)
+		}
+		active := func(member string) bool {
+			buffer := bufferIndex(cfg.Buffers, member)
+			return buffer >= 0 && !cfg.Buffers[buffer].Retired
+		}
+		if !slices.ContainsFunc(cfg.Metabufs[index].Members, active) {
+			return "", fmt.Errorf("metabuf %q has no active member", destination)
+		}
+	}
+
+	rule := RuleSettings{Name: name, Groups: pattern, Destination: destination}
+	oldIndex := ruleIndex(cfg.Rules, name)
+	if oldIndex >= 0 && (before == "" || before == name) {
+		cfg.Rules[oldIndex] = rule
+	} else {
+		if oldIndex >= 0 {
+			cfg.Rules = slices.Delete(cfg.Rules, oldIndex, oldIndex+1)
+		}
+		at := len(cfg.Rules)
+		if before != "" {
+			at = ruleIndex(cfg.Rules, before)
+			if at < 0 {
+				return "", fmt.Errorf("unknown rule %q", before)
+			}
+		} else if at > 0 && strings.TrimSpace(cfg.Rules[at-1].Groups) == "*" {
+			at--
+		}
+		cfg.Rules = slices.Insert(cfg.Rules, at, rule)
+	}
+	if err := m.saveDraft(cfg); err != nil {
+		return "", err
+	}
+	return name + "\tawaiting sync\n", nil
+}
+
+// RemoveRule stages the removal of a storage rule.
+func (m *Manager) RemoveRule(args []string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(args) != 1 {
+		return "", errors.New("expected a rule name")
+	}
+	cfg, err := m.editDraft()
+	if err != nil {
+		return "", err
+	}
+	index := ruleIndex(cfg.Rules, args[0])
+	if index < 0 {
+		return "", fmt.Errorf("unknown rule %q", args[0])
+	}
+	cfg.Rules = slices.Delete(cfg.Rules, index, index+1)
+	if err := m.saveDraft(cfg); err != nil {
+		return "", err
+	}
+	return args[0] + "\tawaiting sync\n", nil
+}
+
+// editDraft requires mu.
+func (m *Manager) editDraft() (Configuration, error) {
+	if m.syncing {
+		return Configuration{}, errors.New("storage sync is in progress")
+	}
+	return m.draft()
+}
+
+func ruleIndex(rules []RuleSettings, name string) int {
+	return slices.IndexFunc(rules, func(rule RuleSettings) bool { return rule.Name == name })
+}
+
+// ListRules lists the active storage rules, and the proposed ones when a
+// proposal differs from the active configuration.
+func (m *Manager) ListRules() (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	proposed, err := m.draft()
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	write := func(heading string, rules []RuleSettings) {
+		fmt.Fprintln(&out, heading)
+		for _, rule := range rules {
+			fmt.Fprintf(&out, "%s\t%s\t%s\n", rule.Name, rule.Groups, rule.Destination)
+		}
+	}
+	write("active", m.active.Config.Rules)
+	if !equalConfigurations(m.active.Config, proposed) {
+		write("proposed (awaiting sync)", proposed.Rules)
+	}
+	return out.String(), nil
+}
+
+// Sync preallocates the buffers the proposal adds and activates the
+// proposal. Filing continues in the running configuration while the
+// buffers are allocated. Storage changes are refused meanwhile.
+func (m *Manager) Sync(ctx context.Context) error {
+	m.mu.Lock()
+	cfg, err := m.editDraft()
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	current := m.active
+	m.syncing = true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.syncing = false
+		m.mu.Unlock()
+	}()
+
+	// Keep the running snapshot available to transit while preallocating.
+	prepared, err := m.prepare(cfg, current)
+	if err != nil {
+		return err
+	}
+	if err := m.publish(ctx, prepared); err != nil {
+		return errors.Join(err, prepared.discard())
+	}
+	for _, allocation := range prepared.additions {
+		removePublishedBufferLink(allocation.final)
+	}
+	return nil
+}
+
+// publish activates the prepared configuration. A member added to a
+// metabuf goes in directly after the metabuf's current member and becomes
+// current at once, so filing continues in the new capacity. The metabuf's
+// turn lock is held from choosing that place until the switch is recorded.
+// The recorded state of each metabuf the sync removes is dropped before the
+// configuration is published: such a metabuf has no members, so losing its
+// state to a failed publish costs nothing.
+func (m *Manager) publish(ctx context.Context, prepared *preparedStorage) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	draft, err := m.draft()
+	if err != nil {
+		return err
+	}
+	if !equalConfigurations(draft, prepared.next.Config) {
+		return errors.New("storage proposal changed during sync")
+	}
+	activation, err := m.rotation.placeAdded(ctx, m.active, &prepared.next)
+	if err != nil {
+		return err
+	}
+	if err := m.forgetRemovedMetabufs(ctx, m.active, prepared.next); err != nil {
+		activation.cancel()
+		return err
+	}
+	if err := sitefile.ReplaceYAML(sitefile.Path(m.site, rulesFilename), prepared.next.Config); err != nil {
+		activation.cancel()
+		return err
+	}
+	m.active = prepared.next
+	activation.activate(ctx, prepared.next)
+	if err := os.Remove(sitefile.Path(m.site, draftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("remove published storage draft", "error", err)
+	}
+	return nil
+}
+
+// forgetRemovedMetabufs drops the recorded state of every metabuf that
+// running has and next does not.
+func (m *Manager) forgetRemovedMetabufs(ctx context.Context, running, next Snapshot) error {
+	for _, metabuf := range running.Config.Metabufs {
+		if MetabufIndex(next.Config.Metabufs, metabuf.Name) < 0 {
+			if err := m.rotation.forget(ctx, metabuf.Name); err != nil {
+				return fmt.Errorf("forget removed metabuf %q: %w", metabuf.Name, err)
+			}
+		}
+	}
+	return nil
+}

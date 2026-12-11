@@ -1,0 +1,87 @@
+// Package nntpwire reads the NNTP wire format: dot-stuffed article data
+// blocks and command tokens. Both the server sessions and the outbound
+// client use it.
+package nntpwire
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"strings"
+)
+
+// BufferSize is the read buffer size of an NNTP connection.
+const BufferSize = 4096
+
+// ReadArticle returns these errors after consuming the whole data block, so
+// the session can reply and continue.
+var (
+	ErrArticleTooLarge = errors.New("article exceeds the size limit")
+	ErrArticleFraming  = errors.New("invalid article framing")
+)
+
+// ReadArticle consumes a whole NNTP data block, including rejected blocks,
+// and returns only the original article bytes. An I/O error before the final
+// dot leaves the session out of sync and must close the connection.
+func ReadArticle(reader *bufio.Reader, maxBytes int) ([]byte, error) {
+	var article []byte
+	var rejection error
+	continued, previousCR := false, false
+	for {
+		part, err := reader.ReadSlice('\n')
+		complete := err == nil
+		if !complete && !errors.Is(err, bufio.ErrBufferFull) {
+			return nil, err
+		}
+		if !continued && complete && bytes.Equal(part, []byte(".\r\n")) {
+			return article, rejection
+		}
+
+		if rejection == nil {
+			if !validArticleFragment(part, complete, previousCR) {
+				rejection = ErrArticleFraming
+			}
+			if !continued && part[0] == '.' {
+				if len(part) < 2 || part[1] != '.' {
+					rejection = ErrArticleFraming
+				}
+				part = part[1:]
+			}
+			if len(part) > maxBytes-len(article) {
+				rejection = ErrArticleTooLarge
+			}
+			if rejection == nil {
+				article = append(article, part...)
+			} else {
+				article = nil
+			}
+		}
+		continued = !complete
+		previousCR = !complete && part[len(part)-1] == '\r'
+	}
+}
+
+// A large line may break at the buffer boundary, including between CR and LF.
+func validArticleFragment(part []byte, complete, previousCR bool) bool {
+	if previousCR {
+		return complete && len(part) == 1
+	}
+	if complete {
+		if !bytes.HasSuffix(part, []byte("\r\n")) {
+			return false
+		}
+		part = part[:len(part)-2]
+	} else if part[len(part)-1] == '\r' {
+		part = part[:len(part)-1]
+	}
+	return !bytes.ContainsAny(part, "\x00\r")
+}
+
+// SplitToken splits value at the first space or tab into the leading token
+// and the rest after that one separator.
+func SplitToken(value string) (token, rest string) {
+	if index := strings.IndexAny(value, " \t"); index >= 0 {
+		return value[:index], value[index+1:]
+	}
+	return value, ""
+}

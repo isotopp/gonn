@@ -1,0 +1,265 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"gonn/internal/admission"
+	"gonn/internal/management"
+	"gonn/internal/metadata"
+	"gonn/internal/nntp"
+	"gonn/internal/outbound"
+	"gonn/internal/peerflow"
+	"gonn/internal/peers"
+	"gonn/internal/site"
+	"gonn/internal/sitefile"
+	"gonn/internal/storage"
+)
+
+const metadataFilename = "metadata.sqlite"
+
+// daemon is a running site. It builds the subsystems, holds the active
+// configuration (the site settings, the peer registry and the reader
+// accounts), hands each subsystem its part of it, and runs reload as
+// prepare, publish, commit (reload.go). The control socket's handlers call
+// it (control.go).
+//
+// # The daemon's mutex
+//
+// mu guards what the daemon owns: cfg, peers and readers, and the order of
+// the steps that change them. It is held by reload, config set, the peer,
+// peer user, subscription and reader account commands, the management
+// callbacks (managementLocked) and the certificate refresh, and by stats
+// while it reads the listener addresses. Every listener call (Prepare,
+// Commit, Discard and Address of the NNTP and management services) runs
+// under it once the daemon serves, since those must not run concurrently;
+// startup makes the same calls before any other goroutine runs, without it.
+// The subsystems own and lock the rest themselves, so the storage
+// commands, the group and control message commands, expiry, peer status
+// and purge, and the counters run without mu; a group change takes mu
+// only to publish the session settings afterwards.
+//
+// # Lock order
+//
+// This is the order of all daemon locks; each package's documentation
+// describes its own part.
+//
+//  1. storage's expiry exclusion (Manager.BeginExpiry), held by a whole
+//     expiry run or wrap sweep pass;
+//  2. nntp's post lock (Access.HoldPosts), held by the control actions that
+//     change what a reader post is authorized under;
+//  3. the daemon's mutex;
+//  4. admission's groups lock, held by a reload from PrepareGroupsReload
+//     to its commit;
+//  5. storage's Manager lock, held by a reload from PrepareReload to its
+//     commit, then its turn locks, gates and the spool writer;
+//  6. outbound's Service lock, then the peer flow's lock;
+//  7. locks under which none of the above is taken: admission's settings
+//     and reservation locks, nntp's Access lock, outbound's queue locks
+//     (the map of open queues, then one slot) and management's request
+//     tracker.
+//
+// One exception: a reload commits the groups before it publishes the
+// registry, and the session settings it publishes read the catalogue
+// (admission.Groups) while the reload still holds storage's lock. Only a
+// reload holds either lock while it waits for the other, and reloads run
+// one at a time under the daemon's mutex, so this cannot deadlock.
+// No package takes the daemon's mutex; management runs its callbacks
+// under it through Options.Locked.
+type daemon struct {
+	runtime     site.Runtime
+	started     time.Time
+	socket      *net.UnixListener
+	site        string
+	certificate atomic.Pointer[tls.Certificate]
+
+	mu      sync.Mutex
+	cfg     site.Config
+	peers   peers.Registry
+	readers nntp.ReaderAccounts
+
+	history    *metadata.Store
+	storage    *storage.Manager
+	admission  *admission.Service
+	transit    *nntp.Service
+	reader     *nntp.Service
+	access     *nntp.Access
+	outbound   *outbound.Service
+	management *management.Service
+	flow       *peerflow.Flow
+}
+
+func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
+	siteLock, err := lockControlFile(sitefile.Path(siteDir, ".serve.lock"))
+	if err != nil {
+		return err
+	}
+	defer siteLock.Close()
+	settings, err := site.RuntimeFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	settings = settings.Apply()
+	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
+		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
+		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
+		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod())
+	cfg, err := site.Read(siteDir)
+	if err != nil {
+		return err
+	}
+	certificate, err := cfg.LoadCertificate(siteDir)
+	if err != nil {
+		return err
+	}
+	catalogue, groupControls, err := admission.ReadGroups(siteDir)
+	if err != nil {
+		return err
+	}
+	registry, err := management.LoadPeerRegistry(sitefile.Path(siteDir, cfg.Paths.Peers), false)
+	if err != nil {
+		return err
+	}
+	readers, err := nntp.ReadReaderAccounts(siteDir)
+	if err != nil {
+		return err
+	}
+	history, err := openMetadata(ctx, siteDir, cfg, settings.MetadataOptions())
+	if err != nil {
+		return err
+	}
+	defer history.Close()
+	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), settings.Spool, history)
+	if err != nil {
+		return err
+	}
+	defer storageManager.Close()
+	socketPath, err := filepath.Abs(sitefile.Path(siteDir, cfg.Paths.Control))
+	if err != nil {
+		return err
+	}
+	socketDir := filepath.Dir(socketPath)
+	if cfg.Paths.Control == site.DefaultControlPath {
+		if err := os.Mkdir(socketDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	if err := checkSocketDir(socketDir); err != nil {
+		return err
+	}
+	socketLock, err := lockControlFile(socketPath + ".lock")
+	if err != nil {
+		return err
+	}
+	defer socketLock.Close()
+
+	socket, err := listenControl(socketPath)
+	if err != nil {
+		return err
+	}
+	defer socket.Close()
+	addressFile := sitefile.Path(siteDir, controlAddressFile)
+	if err := sitefile.ReplaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
+		return err
+	}
+	defer os.Remove(addressFile)
+
+	server := &daemon{socket: socket, site: siteDir, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
+	server.outbound = outbound.New(outbound.Options{
+		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
+		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
+		Settings: server.outboundSettings(),
+	})
+	defer server.outbound.Close()
+	server.admission = admission.New(admission.Options{
+		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
+		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls,
+	})
+	server.certificate.Store(&certificate)
+	server.access = nntp.NewAccess(server.sessionSettings())
+	server.transit = server.newNNTPService(ctx, nntp.TransitRole)
+	defer server.transit.Close()
+	server.reader = server.newNNTPService(ctx, nntp.ReaderRole)
+	defer server.reader.Close()
+	server.management = management.New(management.Options{
+		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
+		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
+	})
+	listeners, err := server.prepareListeners(cfg)
+	if err != nil {
+		return err
+	}
+	listeners.commit()
+	defer server.management.Close()
+	stopOutbound := server.outbound.Start(ctx)
+	defer stopOutbound()
+	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
+	defer stopCertificateChecks()
+	stopExpiry := server.admission.WatchExpiry(ctx)
+	defer stopExpiry()
+	stopWrapSweep := server.storage.WatchWrapped(ctx)
+	defer stopWrapSweep()
+	stopStorageCounts := server.storage.WatchReferences(ctx, settings.StorageMetricsPeriod())
+	defer stopStorageCounts()
+	fmt.Fprintln(out, "gonn ready")
+	return server.serve(ctx)
+}
+
+// openMetadata opens the site's metadata store, which holds article
+// history, the storage references, and the metabuf state. The daemon owns
+// it and passes it to the subsystems that use it.
+func openMetadata(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
+	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadataFilename), options)
+}
+
+func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Service {
+	return nntp.New(ctx, nntp.Options{
+		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
+		Flow: s.flow, History: s.history, Storage: s.storage,
+		SessionLimit: s.runtime.SessionLimit(), IngestLimit: s.runtime.IngestLimit(),
+	})
+}
+
+// config returns a copy of the active configuration.
+func (s *daemon) config() site.Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg
+}
+
+// managementLocked calls fn under the daemon's mutex with the state the
+// management handlers read and change. A subscription update checks,
+// writes and publishes the registry inside one call, so it stays one step
+// against every other change of the registry.
+func (s *daemon) managementLocked(fn func(management.Daemon)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(management.Daemon{
+		Registry: s.peers, ManagementEnabled: s.cfg.Management.Enabled, MetricsTokenFile: s.cfg.Metrics.TokenFile,
+		PeerRoot: s.peerRoot(), PublishRegistry: s.publishPeerRegistry,
+	})
+}
+
+// peerRoot requires the daemon's mutex. It is the directory of the peer
+// directories.
+func (s *daemon) peerRoot() string {
+	return sitefile.Path(s.site, s.cfg.Paths.Peers)
+}
+
+func (s *daemon) currentCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	certificate := s.certificate.Load()
+	if certificate == nil {
+		return nil, errors.New("no active TLS certificate")
+	}
+	return certificate, nil
+}

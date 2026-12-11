@@ -1,0 +1,93 @@
+package nntp
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"gonn/internal/article"
+	"gonn/internal/metadata"
+)
+
+var overviewField = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\x00", " ")
+
+func (s *nntpSession) readerOverview(ctx context.Context, args string) error {
+	args = strings.Trim(args, " \t")
+	var numbers readerRange
+	if args != "" {
+		if article.ValidMessageID(args) {
+			return s.reply(503, "Overview by Message-ID unavailable")
+		}
+		var valid bool
+		if numbers, valid = parseReaderRange(args); !valid {
+			return s.reply(501, "Invalid article range")
+		}
+	}
+	if s.readerGroup == "" {
+		return s.reply(412, "No newsgroup selected")
+	}
+	if args == "" {
+		numbers = readerRange{s.readerArticle, s.readerArticle}
+		if s.readerArticle == 0 {
+			return s.reply(420, "Current article number is invalid")
+		}
+	} else {
+		// Freeze the range at the current high-water mark so arrivals cannot
+		// extend a running command.
+		stats, err := s.service.history.GroupWatermarks(ctx, s.readerGroup)
+		if err != nil {
+			return s.reply(403, "Group temporarily unavailable")
+		}
+		numbers.last = min(numbers.last, stats.High)
+	}
+
+	started := false
+	output := bufio.NewWriter(s.conn)
+	err := s.walkReaderNumbers(ctx, numbers, func(entry metadata.GroupArticle) error {
+		indexed, err := s.service.history.IndexedArticle(ctx, entry.MessageID)
+		if err != nil {
+			return err
+		}
+		// A number found by the range scan may have expired by now. Check
+		// that the body token still belongs to this exact numbered filing.
+		membership := metadata.GroupMembership{Group: s.readerGroup, Number: entry.Number}
+		if !slices.Contains(indexed.Memberships, membership) {
+			return nil
+		}
+		raw, err := s.service.storage.ReadArticle(indexed.Token)
+		if err != nil || raw == nil {
+			return err
+		}
+		parsed, err := article.Parse(raw)
+		if err != nil {
+			return err
+		}
+		if !started {
+			started = true
+			if err := s.reply(224, "Overview information follows"); err != nil {
+				return err
+			}
+		}
+		_, body, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
+		_, err = fmt.Fprintf(output, "%d\t%s\t%s\t%s\t%s\t%s\t%d\t%d\r\n",
+			entry.Number, overviewField.Replace(parsed.Headers.Get("Subject")),
+			overviewField.Replace(parsed.Headers.Get("From")), overviewField.Replace(parsed.Headers.Get("Date")),
+			entry.MessageID, overviewField.Replace(parsed.Headers.Get("References")), len(raw), bytes.Count(body, []byte("\r\n")))
+		return err
+	})
+	switch {
+	case started && err != nil:
+		return err
+	case started:
+		return finishReaderBlock(output)
+	case err != nil:
+		return s.reply(403, "Overview temporarily unavailable")
+	case args == "":
+		return s.reply(420, "Current article number is invalid")
+	default:
+		return s.reply(423, "No articles in that range")
+	}
+}

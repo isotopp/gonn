@@ -2,30 +2,27 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/groups"
+	"gonn/internal/management"
+	"gonn/internal/nntp"
 	"gonn/internal/peers"
+	"gonn/internal/sitefile"
 )
 
 const (
 	controlAddressFile = ".control-address"
-	defaultControlPath = "run/control.sock"
 	controlTimeout     = 5 * time.Second
 	controlRequestSize = 64 << 10
 )
@@ -38,162 +35,6 @@ type controlRequest struct {
 type controlResponse struct {
 	Output string `json:"output,omitempty"`
 	Error  string `json:"error,omitempty"`
-}
-
-type controlServer struct {
-	runtime       runtimeSettings
-	started       time.Time
-	inbound       inboundCounters
-	outboundStats outboundCounters
-	outboundWake  outboundWakeups
-	socket        *net.UnixListener
-	site          string
-	cfg           siteConfig
-	groups        groups.Catalogue
-	peers         peers.Registry
-	storage       *storageManager
-	admission     *articleAdmission
-	transit       *nntpService
-	reader        *nntpService
-	readers       readerAccounts
-	queues        *outboundQueues
-	management    *managementEndpoint
-	// metricsListener serves metrics over plain HTTP when enabled.
-	metricsListener *managementEndpoint
-	managementAuth  chan struct{}
-	managementWork  managementRequests
-	certificate     atomic.Pointer[tls.Certificate]
-	mu              sync.Mutex
-	postPolicy      sync.RWMutex
-
-	flow          peerFlow
-	groupControls []groupControlMessage
-	expiryMu      sync.Mutex
-	expiryChanged chan struct{}
-	storageCounts storageReferenceCounts
-}
-
-func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
-	siteLock, err := lockControlFile(sitePath(site, ".serve.lock"))
-	if err != nil {
-		return err
-	}
-	defer siteLock.Close()
-	settings, err := runtimeSettingsFromEnv(os.LookupEnv)
-	if err != nil {
-		return err
-	}
-	settings = settings.apply()
-	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
-		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
-		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
-		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.storageMetricsInterval())
-	cfg, err := readSite(site)
-	if err != nil {
-		return err
-	}
-	certificate, err := cfg.loadCertificate(site)
-	if err != nil {
-		return err
-	}
-	catalogue, groupControls, err := readGroupCatalogue(site)
-	if err != nil {
-		return err
-	}
-	registry, err := readPeerRegistry(sitePath(site, cfg.Paths.Peers))
-	if err != nil {
-		return err
-	}
-	readers, err := readReaderAccounts(site)
-	if err != nil {
-		return err
-	}
-	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage), settings.Spool)
-	if err != nil {
-		return err
-	}
-	defer storage.close()
-	socketPath, err := filepath.Abs(sitePath(site, cfg.Paths.Control))
-	if err != nil {
-		return err
-	}
-	socketDir := filepath.Dir(socketPath)
-	if cfg.Paths.Control == defaultControlPath {
-		if err := os.Mkdir(socketDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-			return err
-		}
-	}
-	if err := checkSocketDir(socketDir); err != nil {
-		return err
-	}
-	socketLock, err := lockControlFile(socketPath + ".lock")
-	if err != nil {
-		return err
-	}
-	defer socketLock.Close()
-
-	socket, err := listenControl(socketPath)
-	if err != nil {
-		return err
-	}
-	defer socket.Close()
-	addressFile := sitePath(site, controlAddressFile)
-	if err := replaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
-		return err
-	}
-	defer os.Remove(addressFile)
-
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings, started: time.Now()}
-	server.groupControls = groupControls
-	server.admission, err = openArticleAdmission(ctx, server)
-	if err != nil {
-		return err
-	}
-	defer server.admission.close()
-	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers), settings.queueOptions())
-	defer server.queues.close()
-	server.certificate.Store(&certificate)
-	server.transit = newNNTPService(ctx, server, transitRole)
-	defer server.transit.close()
-	transit, err := server.transit.prepare(cfg.Transit)
-	if err != nil {
-		return err
-	}
-	defer transit.discard()
-	server.reader = newNNTPService(ctx, server, readerRole)
-	defer server.reader.close()
-	reader, err := server.reader.prepare(cfg.Reader)
-	if err != nil {
-		return err
-	}
-	defer reader.discard()
-	management, err := server.prepareManagement(cfg.Management)
-	if err != nil {
-		return err
-	}
-	metricsListener, err := server.prepareMetricsListener(cfg.Metrics)
-	if err != nil {
-		management.discard()
-		return fmt.Errorf("bind metrics listener: %w", err)
-	}
-	transit.commit()
-	reader.commit()
-	management.commit()
-	metricsListener.commit()
-	defer server.closeManagement()
-	stopOutbound := server.startOutboundDelivery(ctx)
-	defer stopOutbound()
-	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
-	defer stopCertificateChecks()
-	server.expiryChanged = make(chan struct{}, 1)
-	stopExpiry := server.watchExpiry(ctx)
-	defer stopExpiry()
-	stopWrapSweep := server.watchWrappedBuffers(ctx)
-	defer stopWrapSweep()
-	stopStorageCounts := server.watchStorageReferences(ctx, settings.storageMetricsInterval())
-	defer stopStorageCounts()
-	fmt.Fprintln(out, "gonn ready")
-	return server.serve(ctx)
 }
 
 func checkSocketDir(dir string) error {
@@ -250,7 +91,7 @@ func listenControl(path string) (*net.UnixListener, error) {
 	return socket, nil
 }
 
-func (s *controlServer) serve(ctx context.Context) error {
+func (s *daemon) serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(ctx, func() { _ = s.socket.Close() })
 	var active sync.WaitGroup
@@ -274,7 +115,7 @@ func (s *controlServer) serve(ctx context.Context) error {
 	}
 }
 
-func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
+func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -298,145 +139,159 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 	_ = json.NewEncoder(conn).Encode(resp)
 }
 
-func (s *controlServer) handle(ctx context.Context, req controlRequest) (string, error) {
+// longStorageAction reports whether a control action may outlast the
+// control deadline: storage allocation, retained-record scans, and expiry.
+func longStorageAction(action string) bool {
+	switch action {
+	case "storage.sync", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
+		"storage.buffer.autoremove", "storage.buffer.cleanup", "operator.expire":
+		return true
+	default:
+		return false
+	}
+}
+
+// changesReaderPostPolicy identifies control operations that can change the
+// account, catalogue, or site settings a post was authorized under. They
+// are also all the operations that change the NNTP sessions' settings
+// other than the peer registry, which publishPeerRegistry publishes; handle
+// publishes the session settings after each of them.
+func changesReaderPostPolicy(action string) bool {
+	switch action {
+	case "reload", "config.set", "group.add", "group.moderate", "group.remove",
+		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
+		"user.enable", "user.disable", "user.remove":
+		return true
+	default:
+		return false
+	}
+}
+
+// handle runs a control action. Actions on state a subsystem owns run
+// without the daemon's mutex; handleLocked runs the rest under it.
+func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error) {
 	if changesReaderPostPolicy(req.Action) {
-		s.postPolicy.Lock()
-		defer s.postPolicy.Unlock()
+		release := s.access.HoldPosts()
+		defer release()
+		// Runs before the post lock is released, so posts see the change
+		// whole.
+		defer s.publishSessionSettings()
 	}
-	if req.Action == "storage.sync" {
-		return s.syncStorage(ctx)
-	}
-	if req.Action == "peer.purge" {
-		return s.purgePeer(ctx, req.Args)
-	}
-	if req.Action == "peer.status" {
-		return s.peerStatus(ctx, req.Args)
-	}
-	if req.Action == "stats" {
-		// Counting queues reads SQLite, so it runs without the server lock.
+	switch req.Action {
+	case "stats":
+		// The listener addresses change only under the daemon's mutex, so
+		// they are read under it as one snapshot. Counting queues reads
+		// SQLite, so it runs without the mutex.
 		s.mu.Lock()
 		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
-			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
-			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress(), s.metricsAddress())
+			s.transit.Address(nntp.ImplicitTLS), s.transit.Address(nntp.StartTLS),
+			s.reader.Address(nntp.ImplicitTLS), s.reader.Address(nntp.StartTLS), s.management.Address(), s.management.MetricsAddress())
 		s.mu.Unlock()
-		return addresses + s.countersText(ctx) + s.storageText(ctx), nil
-	}
-	if req.Action == "operator.expire" {
+		return addresses + s.management.CountersText(ctx) + s.storage.StatsText(ctx), nil
+	case "operator.expire":
 		if len(req.Args) != 0 {
 			return "", errors.New("expire takes no arguments")
 		}
-		result, err := s.expire(ctx, time.Now())
+		result, err := s.admission.Expire(ctx, time.Now())
 		if err != nil {
 			return "", fmt.Errorf("expiry incomplete (%s): %w", strings.TrimSpace(result.String()), err)
 		}
 		return result.String(), nil
+	case "storage.sync":
+		return s.syncStorage(ctx)
+	case "storage.buffer.add":
+		return s.storage.AddBuffer(req.Args)
+	case "storage.buffer.list":
+		return s.storage.ListBuffers(ctx, req.Args, s.config().Articles.HistoryWindow)
+	case "storage.buffer.retire":
+		return s.storage.RetireBuffer(ctx, req.Args)
+	case "storage.buffer.drain":
+		return s.storage.DrainBuffer(ctx, req.Args)
+	case "storage.buffer.remove":
+		return s.storage.RemoveBuffer(ctx, req.Args)
+	case "storage.buffer.autoremove":
+		return s.storage.AutoRemoveBuffer(ctx, req.Args)
+	case "storage.buffer.cleanup":
+		return s.storage.CleanupBuffers(ctx, req.Args)
+	case "storage.metabuf.add":
+		return s.storage.AddMetabuf(req.Args)
+	case "storage.metabuf.remove":
+		return s.storage.RemoveMetabuf(req.Args)
+	case "storage.rule.list":
+		return s.storage.ListRules()
+	case "storage.rule.set":
+		return s.storage.SetRule(req.Args)
+	case "storage.rule.remove":
+		return s.storage.RemoveRule(req.Args)
+	case "group.list":
+		return s.admission.ListGroups(), nil
+	case "group.add":
+		return s.admission.SetGroup(req.Args, true)
+	case "group.moderate":
+		return s.admission.SetGroup(req.Args, false)
+	case "group.remove":
+		return s.admission.RemoveGroup(req.Args)
+	case "controlmsg.list":
+		return s.admission.ListControls(), nil
+	case "controlmsg.approve":
+		return s.admission.ReviewControl(req.Args, true)
+	case "controlmsg.ignore":
+		return s.admission.ReviewControl(req.Args, false)
+	case "peer.status":
+		return s.peerStatus(ctx, req.Args)
+	case "peer.purge":
+		return s.purgePeer(ctx, req.Args)
+	default:
+		return s.handleLocked(req)
 	}
+}
+
+// handleLocked runs the control actions that read or change the active
+// configuration, the peer registry or the reader accounts, under the
+// daemon's mutex.
+func (s *daemon) handleLocked(req controlRequest) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch req.Action {
 	case "reload":
-		cfg, err := readSite(s.site)
-		if err != nil {
-			return "", err
-		}
-		catalogue, groupControls, err := readGroupCatalogue(s.site)
-		if err != nil {
-			return "", err
-		}
-		readers, err := loadReaderAccounts(s.site, s.readers)
-		if err != nil {
-			return "", err
-		}
-		storage, err := s.storage.reload()
-		if err != nil {
-			return "", err
-		}
-		peerRoot := sitePath(s.site, cfg.Paths.Peers)
-		registry, err := loadPeerRegistry(peerRoot, true)
-		if err != nil {
-			return "", err
-		}
-		if err := s.applySiteConfig(cfg, func() error {
-			return publishReloadedSubscriptions(peerRoot, registry)
-		}); err != nil {
-			return "", err
-		}
-		s.readers = readers
-		s.groups = catalogue
-		s.groupControls = groupControls
-		s.publishPeerRegistry(registry)
-		s.storage.active = storage
-		return "reloaded site configuration\n", nil
-	case "user.list":
-		return s.listReaderAccounts(), nil
-	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
-		return s.changeReaderAccount(req.Action, req.Args)
+		return s.reload()
 	case "config.show":
 		return s.showConfig()
 	case "config.set":
 		return s.setConfig(req.Args)
-	case "storage.buffer.add":
-		return s.storage.addBuffer(req.Args)
-	case "storage.buffer.list":
-		return s.listBuffers(ctx, req.Args)
-	case "storage.buffer.retire":
-		return s.retireBuffer(ctx, req.Args)
-	case "storage.buffer.drain":
-		return s.drainBuffer(ctx, req.Args)
-	case "storage.buffer.remove":
-		return s.removeBuffer(ctx, req.Args)
-	case "storage.buffer.autoremove":
-		return s.autoRemoveBuffer(ctx, req.Args)
-	case "storage.buffer.cleanup":
-		return s.cleanupBuffers(ctx, req.Args)
-	case "storage.metabuf.add":
-		return s.storage.addMetabuf(req.Args)
-	case "storage.metabuf.remove":
-		return s.storage.removeMetabuf(req.Args)
-	case "storage.rule.list":
-		return s.storage.listRules()
-	case "storage.rule.set":
-		return s.storage.setRule(req.Args)
-	case "storage.rule.remove":
-		return s.storage.removeRule(req.Args)
-	case "group.list":
-		return s.listGroups(), nil
-	case "group.add":
-		return s.setGroup(req.Args, true)
-	case "group.moderate":
-		return s.setGroup(req.Args, false)
-	case "group.remove":
-		return s.removeGroup(req.Args)
-	case "controlmsg.list":
-		return s.listGroupControlMessages(), nil
-	case "controlmsg.approve":
-		return s.reviewGroupControlMessage(req.Args, true)
-	case "controlmsg.ignore":
-		return s.reviewGroupControlMessage(req.Args, false)
+	case "user.list":
+		return s.readers.List(), nil
+	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
+		next, err := s.readers.Change(s.site, req.Action, req.Args)
+		if err != nil {
+			return "", err
+		}
+		s.readers = next
+		return "", nil
 	case "peer.list":
-		return s.listPeers(), nil
+		return management.ListPeers(s.peers), nil
 	case "peer.pause":
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":
 		return s.pausePeer(req.Args, false)
 	case "peer.inbound.set":
-		return s.setInboundPeer(req.Args)
+		return s.savePeer(management.InboundPeer(s.peers, req.Args))
 	case "peer.outbound.set":
-		return s.setOutboundPeer(req.Args)
+		return s.savePeer(management.OutboundPeer(s.peers, req.Args))
 	case "peer.inbound.remove":
-		return s.removePeerDirection(req.Args, true)
+		return s.savePeer(management.PeerWithoutDirection(s.peers, req.Args, true))
 	case "peer.outbound.remove":
-		return s.removePeerDirection(req.Args, false)
+		return s.savePeer(management.PeerWithoutDirection(s.peers, req.Args, false))
 	case "peer.user.add":
-		return s.setPeerUser(req.Args, true)
+		return s.savePeer(management.PeerWithUser(s.peers, req.Args, true))
 	case "peer.user.rotate":
-		return s.setPeerUser(req.Args, false)
+		return s.savePeer(management.PeerWithUser(s.peers, req.Args, false))
 	case "peer.user.remove":
-		return s.removePeerUser(req.Args)
+		return s.savePeer(management.PeerWithoutUser(s.peers, req.Args))
 	case "peer.user.list":
-		return s.listPeerUsers(req.Args)
+		return management.ListPeerUsers(s.peers, req.Args)
 	case "peer.subscription.show":
-		return s.showSubscription(req.Args)
+		return management.ShowSubscription(s.peers, req.Args)
 	case "peer.subscription.limit":
 		return s.updateSubscription(req.Args, true)
 	case "peer.subscription.request":
@@ -446,68 +301,23 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	}
 }
 
-// applySiteConfig prepares new listeners before calling publish. The daemon
-// holds mu until publication and listener activation complete.
-func (s *controlServer) applySiteConfig(cfg siteConfig, publish func() error) error {
-	if cfg.Paths != s.cfg.Paths {
-		return errors.New("changes to site data paths require a daemon restart")
-	}
-	if err := cfg.validate(); err != nil {
-		return err
-	}
-	certificate, err := cfg.loadCertificate(s.site)
+// savePeer requires the daemon's mutex. It saves a peer one of the
+// management peer changes returned, unless that failed, and publishes the
+// registry with it.
+func (s *daemon) savePeer(peer peers.Peer, err error) (string, error) {
 	if err != nil {
-		return err
+		return "", err
 	}
-	transit, err := s.transit.prepare(cfg.Transit)
+	next, err := management.SavePeer(s.peerRoot(), s.peers, peer)
 	if err != nil {
-		return err
+		return "", err
 	}
-	defer transit.discard()
-	reader, err := s.reader.prepare(cfg.Reader)
-	if err != nil {
-		return err
-	}
-	defer reader.discard()
-	management, err := s.prepareManagement(cfg.Management)
-	if err != nil {
-		return err
-	}
-	defer management.discard()
-	metricsListener, err := s.prepareMetricsListener(cfg.Metrics)
-	if err != nil {
-		return fmt.Errorf("bind metrics listener: %w", err)
-	}
-	defer metricsListener.discard()
-	if err := publish(); err != nil {
-		return err
-	}
-	s.certificate.Store(&certificate)
-	expiryChanged := s.cfg.Articles.ExpireAt != cfg.Articles.ExpireAt
-	s.cfg = cfg
-	if expiryChanged {
-		select {
-		case s.expiryChanged <- struct{}{}:
-		default:
-		}
-	}
-	transit.commit()
-	reader.commit()
-	management.commit()
-	metricsListener.commit()
-	return nil
-}
-
-func (s *controlServer) currentCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-	certificate := s.certificate.Load()
-	if certificate == nil {
-		return nil, errors.New("no active TLS certificate")
-	}
-	return certificate, nil
+	s.publishPeerRegistry(next)
+	return peer.Name + "\n", nil
 }
 
 func callControl(ctx context.Context, site string, req controlRequest) (string, error) {
-	address, err := os.ReadFile(sitePath(site, controlAddressFile))
+	address, err := os.ReadFile(sitefile.Path(site, controlAddressFile))
 	if err != nil {
 		return "", fmt.Errorf("find the running site: %w", err)
 	}
