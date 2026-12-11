@@ -22,6 +22,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
+	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 	"gonn/internal/site"
@@ -47,23 +48,21 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	runtime       site.Runtime
-	started       time.Time
-	inbound       counters.Inbound
-	outboundStats counters.Outbound
-	outboundWake  outboundWakeups
-	socket        *net.UnixListener
-	site          string
-	cfg           site.Config
-	groups        groups.Catalogue
-	peers         peers.Registry
-	storage       *storage.Manager
-	admission     *articleAdmission
-	transit       *nntpService
-	reader        *nntpService
-	readers       readerAccounts
-	queues        *outboundQueues
-	management    *managementEndpoint
+	runtime    site.Runtime
+	started    time.Time
+	inbound    counters.Inbound
+	socket     *net.UnixListener
+	site       string
+	cfg        site.Config
+	groups     groups.Catalogue
+	peers      peers.Registry
+	storage    *storage.Manager
+	admission  *articleAdmission
+	transit    *nntpService
+	reader     *nntpService
+	readers    readerAccounts
+	outbound   *outbound.Service
+	management *managementEndpoint
 	// metricsListener serves metrics over plain HTTP when enabled.
 	metricsListener *managementEndpoint
 	managementAuth  chan struct{}
@@ -155,8 +154,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, flow: peerflow.New(registry), readers: readers, storage: storageManager, runtime: settings, started: time.Now()}
 	server.groupControls = groupControls
 	server.admission = newArticleAdmission(server, history)
-	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), settings.QueueOptions())
-	defer server.queues.close()
+	server.outbound = outbound.New(outbound.Options{
+		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
+		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
+		Settings: server.outboundSettings(),
+	})
+	defer server.outbound.Close()
 	server.certificate.Store(&certificate)
 	server.transit = newNNTPService(ctx, server, transitRole)
 	defer server.transit.close()
@@ -186,7 +189,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	management.commit()
 	metricsListener.commit()
 	defer server.closeManagement()
-	stopOutbound := server.startOutboundDelivery(ctx)
+	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
 	defer stopCertificateChecks()
@@ -513,6 +516,7 @@ func (s *controlServer) applySiteConfig(cfg site.Config, publish func() error) e
 	s.certificate.Store(&certificate)
 	expiryChanged := s.cfg.Articles.ExpireAt != cfg.Articles.ExpireAt
 	s.cfg = cfg
+	s.publishOutboundSettings()
 	if expiryChanged {
 		select {
 		case s.expiryChanged <- struct{}{}:

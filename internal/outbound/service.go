@@ -1,0 +1,158 @@
+package outbound
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"gonn/internal/counters"
+	"gonn/internal/metadata"
+	"gonn/internal/peerflow"
+	"gonn/internal/peers"
+	"gonn/internal/queue"
+	"gonn/internal/storage"
+)
+
+// Settings are the parts of the daemon's configuration that delivery reads.
+type Settings struct {
+	Registry       peers.Registry
+	TransitEnabled bool
+	PathIdentity   string
+}
+
+// Options are what New needs to build a Service.
+type Options struct {
+	// Site is the site directory; a peer's TLS CA file is relative to it.
+	Site string
+	// QueueRoot is the directory holding one directory per peer, where
+	// the peer's queue database lives.
+	QueueRoot    string
+	QueueOptions queue.Options
+	// StreamWindow is the number of CHECKs outstanding on each streaming
+	// connection.
+	StreamWindow int
+	Flow         *peerflow.Flow
+	History      *metadata.Store
+	Storage      *storage.Manager
+	Settings     Settings
+}
+
+// Service is the outbound side of the daemon: the peer queues, the delivery
+// workers, and their counters. Use New to create one.
+type Service struct {
+	site         string
+	streamWindow int
+	queues       *queues
+	stats        counters.Outbound
+	wake         wakeups
+	flow         *peerflow.Flow
+	history      *metadata.Store
+	storage      *storage.Manager
+
+	mu       sync.Mutex
+	settings Settings
+}
+
+// New returns a Service that delivers under the given settings. Queue
+// databases open on first use; Close closes them.
+func New(o Options) *Service {
+	return &Service{
+		site: o.Site, streamWindow: o.StreamWindow, queues: newQueues(o.QueueRoot, o.QueueOptions),
+		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings,
+	}
+}
+
+// Close closes every open queue database.
+func (s *Service) Close() error {
+	return s.queues.close()
+}
+
+// Publish replaces the settings. Workers attach under the new settings from
+// now on, and a running worker ends at its next batch when its peer's
+// agreement or pause state, transit, or the path identity changed.
+func (s *Service) Publish(settings Settings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings = settings
+}
+
+func (s *Service) current() Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settings
+}
+
+// attach registers the named peer's delivery worker while transit is
+// enabled. It reads the settings and attaches under the Service's lock, as
+// one step, so a worker cannot attach after transit was disabled.
+func (s *Service) attach(ctx context.Context, name string) *peerflow.OutboundLink {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.settings.TransitEnabled {
+		return nil
+	}
+	return s.flow.AttachOutbound(ctx, name)
+}
+
+// Queue returns the named peer's queue database, opening and creating it
+// on first use. A failed open can be retried without affecting any other
+// peer's queue.
+func (s *Service) Queue(ctx context.Context, peer string) (*queue.Store, error) {
+	return s.queues.forPeer(ctx, peer)
+}
+
+// ExistingQueue returns the named peer's queue database, or nil when the
+// peer has none yet.
+func (s *Service) ExistingQueue(ctx context.Context, peer string) (*queue.Store, error) {
+	return s.queues.existingForPeer(ctx, peer)
+}
+
+// PeerCounters returns the named downstream's reply counts and its waiting
+// deliveries.
+func (s *Service) PeerCounters(ctx context.Context, name string) counters.Peer {
+	delivery := s.stats.ForPeer(name).Peer(name)
+	delivery.Waiting, delivery.WaitingErr = s.Waiting(ctx, name)
+	return delivery
+}
+
+// Waiting counts a peer's queued articles that are not in transfer.
+func (s *Service) Waiting(ctx context.Context, name string) (int64, error) {
+	peer, inFlight, _ := s.flow.Status(name)
+	store, err := s.queues.existingForPeer(ctx, name)
+	if err != nil || store == nil {
+		return 0, err
+	}
+	return store.CountWaiting(ctx, queueCutoff(peer), inFlight)
+}
+
+func queueCutoff(peer peers.Peer) time.Time {
+	if peer.Outbound == nil {
+		return time.Time{}
+	}
+	return time.Now().Add(-peer.Outbound.QueueRetention())
+}
+
+// Purge removes a peer's waiting deliveries, keeping the ones in transfer,
+// and returns how many it removed. The peer's worker stays away until the
+// purge ends.
+func (s *Service) Purge(ctx context.Context, name string) (int64, error) {
+	peer, inFlight, err := s.flow.BeginPurge(name)
+	if err != nil {
+		return 0, err
+	}
+	defer s.flow.EndPurge(name)
+
+	store, err := s.queues.existingForPeer(ctx, name)
+	if err != nil {
+		return 0, err
+	}
+	var count int64
+	if store != nil {
+		count, err = store.PurgeWaiting(ctx, queueCutoff(peer), inFlight)
+		if err != nil {
+			return count, fmt.Errorf("purged %d waiting deliveries before error: %w", count, err)
+		}
+	}
+	return count, nil
+}

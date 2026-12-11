@@ -26,9 +26,7 @@ func (s *controlServer) counters(ctx context.Context) counters.Snapshot {
 		if peer.Outbound == nil {
 			continue
 		}
-		delivery := s.outboundStats.ForPeer(peer.Name).Peer(peer.Name)
-		delivery.Waiting, delivery.WaitingErr = s.waitingDeliveries(ctx, peer.Name)
-		snapshot.Peers = append(snapshot.Peers, delivery)
+		snapshot.Peers = append(snapshot.Peers, s.outbound.PeerCounters(ctx, peer.Name))
 	}
 	return snapshot
 }
