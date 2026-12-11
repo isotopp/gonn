@@ -14,11 +14,11 @@ func (s *controlServer) counters(ctx context.Context) counters.Snapshot {
 	snapshot := s.inbound.Snapshot()
 	snapshot.Started = s.started
 	snapshot.Filings = s.admission.history.FilingStats()
+	active := s.storage.Active()
 	s.mu.Lock()
-	active := s.storage.active
 	registry := s.peers
 	s.mu.Unlock()
-	for name, buffer := range active.buffers {
+	for name, buffer := range active.Buffers {
 		snapshot.Spools = append(snapshot.Spools, counters.Spool{Name: name, Syncs: buffer.SyncStats()})
 	}
 	slices.SortFunc(snapshot.Spools, func(a, b counters.Spool) int { return strings.Compare(a.Name, b.Name) })

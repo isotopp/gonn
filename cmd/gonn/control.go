@@ -25,6 +25,7 @@ import (
 	"gonn/internal/peers"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/storage"
 )
 
 const (
@@ -55,7 +56,7 @@ type controlServer struct {
 	cfg           site.Config
 	groups        groups.Catalogue
 	peers         peers.Registry
-	storage       *storageManager
+	storage       *storage.Manager
 	admission     *articleAdmission
 	transit       *nntpService
 	reader        *nntpService
@@ -117,11 +118,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	defer history.Close()
-	storage, err := openStorage(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), settings.Spool)
+	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), settings.Spool, history)
 	if err != nil {
 		return err
 	}
-	defer storage.close()
+	defer storageManager.Close()
 	socketPath, err := filepath.Abs(sitefile.Path(siteDir, cfg.Paths.Control))
 	if err != nil {
 		return err
@@ -152,7 +153,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings, started: time.Now()}
+	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storageManager, runtime: settings, started: time.Now()}
 	server.groupControls = groupControls
 	server.admission = newArticleAdmission(server, history)
 	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), settings.QueueOptions())
@@ -359,10 +360,14 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		if err != nil {
 			return "", err
 		}
-		storage, err := s.storage.reload()
+		// The prepared reload holds the storage lock until it is
+		// committed or discarded, as the daemon's mutex held storage
+		// before.
+		storageReload, err := s.storage.PrepareReload()
 		if err != nil {
 			return "", err
 		}
+		defer storageReload.Discard()
 		peerRoot := sitefile.Path(s.site, cfg.Paths.Peers)
 		registry, err := loadPeerRegistry(peerRoot, true)
 		if err != nil {
@@ -377,7 +382,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		s.groups = catalogue
 		s.groupControls = groupControls
 		s.publishPeerRegistry(registry)
-		s.storage.active = storage
+		storageReload.Commit()
 		return "reloaded site configuration\n", nil
 	case "user.list":
 		return s.listReaderAccounts(), nil
@@ -388,7 +393,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	case "config.set":
 		return s.setConfig(req.Args)
 	case "storage.buffer.add":
-		return s.storage.addBuffer(req.Args)
+		return s.storage.AddBuffer(req.Args)
 	case "storage.buffer.list":
 		return s.listBuffers(ctx, req.Args)
 	case "storage.buffer.retire":
@@ -402,15 +407,15 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	case "storage.buffer.cleanup":
 		return s.cleanupBuffers(ctx, req.Args)
 	case "storage.metabuf.add":
-		return s.storage.addMetabuf(req.Args)
+		return s.storage.AddMetabuf(req.Args)
 	case "storage.metabuf.remove":
-		return s.storage.removeMetabuf(req.Args)
+		return s.storage.RemoveMetabuf(req.Args)
 	case "storage.rule.list":
-		return s.storage.listRules()
+		return s.storage.ListRules()
 	case "storage.rule.set":
-		return s.storage.setRule(req.Args)
+		return s.storage.SetRule(req.Args)
 	case "storage.rule.remove":
-		return s.storage.removeRule(req.Args)
+		return s.storage.RemoveRule(req.Args)
 	case "group.list":
 		return s.listGroups(), nil
 	case "group.add":

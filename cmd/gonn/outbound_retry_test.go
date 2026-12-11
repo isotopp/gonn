@@ -20,6 +20,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
+	"gonn/internal/storage"
 )
 
 func TestOutboundRetryIsolationAndRetention(t *testing.T) {
@@ -125,21 +126,21 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *contro
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage, err := openStorage(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), spool.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = storage.close() })
-	registry, err := peers.NewRegistry(entries)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := &controlServer{site: siteDir, cfg: cfg, storage: storage, peers: registry}
 	history, err := openMetadata(t.Context(), siteDir, cfg, metadata.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = history.Close() })
+	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), spool.Options{}, history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = storageManager.Close() })
+	registry, err := peers.NewRegistry(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &controlServer{site: siteDir, cfg: cfg, storage: storageManager, peers: registry}
 	server.admission = newArticleAdmission(server, history)
 	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), queue.Options{})
 	t.Cleanup(func() { _ = server.queues.close() })

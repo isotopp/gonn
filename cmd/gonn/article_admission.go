@@ -13,14 +13,14 @@ import (
 	"gonn/internal/nntpwire"
 	"gonn/internal/site"
 	"gonn/internal/spool"
+	"gonn/internal/storage"
 )
 
 type articleAdmission struct {
-	server   *controlServer
-	history  *metadata.Store
-	rotation *metabufRotation
-	mu       sync.Mutex
-	pending  map[string]struct{}
+	server  *controlServer
+	history *metadata.Store
+	mu      sync.Mutex
+	pending map[string]struct{}
 
 	now func() time.Time
 }
@@ -29,7 +29,7 @@ type articleAdmission struct {
 // daemon has opened. The daemon closes the store.
 func newArticleAdmission(server *controlServer, history *metadata.Store) *articleAdmission {
 	return &articleAdmission{
-		server: server, history: history, rotation: newMetabufRotation(history), pending: make(map[string]struct{}),
+		server: server, history: history, pending: make(map[string]struct{}),
 		now: time.Now,
 	}
 }
@@ -79,7 +79,7 @@ func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve
 type intakeState struct {
 	settings site.ArticleSettings
 	groups   groups.Catalogue
-	storage  activeStorage
+	storage  storage.Snapshot
 }
 
 func (a *articleAdmission) state() intakeState {
@@ -90,7 +90,7 @@ func (a *articleAdmission) state() intakeState {
 
 func (a *articleAdmission) stateLocked() intakeState {
 	return intakeState{
-		settings: a.server.cfg.Articles, groups: a.server.groups, storage: a.server.storage.active,
+		settings: a.server.cfg.Articles, groups: a.server.groups, storage: a.server.storage.Active(),
 	}
 }
 
@@ -123,7 +123,7 @@ func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, r
 	if len(filed) == 0 {
 		return counters.TransferRejected, errors.New("article has no carried newsgroup")
 	}
-	destination, found := groups.SelectStorageDestination(active.storage.rules, parsed.Newsgroups)
+	destination, found := groups.SelectStorageDestination(active.storage.Rules, parsed.Newsgroups)
 	if !found {
 		return counters.TransferDeferred, errors.New("article storage has no matching rule")
 	}
@@ -175,14 +175,14 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 				return articleCommit{result: counters.TransferDeferred}, err
 			}
 		}
-		token, release, err := a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
-		for errors.Is(err, errStaleStorage) || errors.Is(err, errMemberRetired) {
+		token, release, err := a.server.storage.Store(ctx, active.storage, incoming.destination, incoming.raw, protected)
+		for errors.Is(err, storage.ErrStaleStorage) || errors.Is(err, storage.ErrMemberRetired) {
 			// A sync made a member current after this filing took its
 			// snapshot, or the member it chose was retired before it could
 			// append. Either change is published by now, so file into the
 			// published configuration instead.
 			active.storage = a.state().storage
-			token, release, err = a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
+			token, release, err = a.server.storage.Store(ctx, active.storage, incoming.destination, incoming.raw, protected)
 		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
 			return articleCommit{result: counters.TransferRejected}, err

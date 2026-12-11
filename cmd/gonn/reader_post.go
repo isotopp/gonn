@@ -134,7 +134,7 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 			return admittedArticle{}, reject, errors.New("posting is prohibited in one or more destinations")
 		}
 	}
-	destination, found := groups.SelectStorageDestination(active.storage.rules, parsed.Newsgroups)
+	destination, found := groups.SelectStorageDestination(active.storage.Rules, parsed.Newsgroups)
 	if !found {
 		return admittedArticle{}, deferPost, errors.New("article storage has no matching rule")
 	}

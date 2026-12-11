@@ -24,9 +24,7 @@ func (s *controlServer) readStoredArticle(ctx context.Context, id string) ([]byt
 }
 
 func (s *controlServer) readArticleToken(token spool.Token) ([]byte, error) {
-	s.mu.Lock()
-	buffers := s.storage.active.buffers
-	s.mu.Unlock()
+	buffers := s.storage.Active().Buffers
 	for _, buffer := range buffers {
 		raw, err := buffer.Read(token)
 		if !errors.Is(err, spool.ErrUnavailable) {
