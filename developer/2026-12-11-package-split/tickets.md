@@ -206,6 +206,7 @@ Stories: US-10. Prerequisites: T-13.
 - T-11: one `nntp.Access` holds the published session settings (registry, reader accounts, reader service on, catalogue copy, path identity) and the post lock. Readers' browse, login, `MODE READER` and `CAPABILITIES` no longer wait on `s.mu` during a reload or command; they see the state from just before the change. Posts still wait through the post lock. Lock order: post lock, daemon mutex, admission/storage locks, Access lock (a leaf).
 - T-12: management reaches daemon state only through a callback (`Options.Locked`) that runs under `s.mu`, so each former locked section keeps its content and blocking; a subscription PUT still checks, writes and publishes in one step. Lock order: daemon mutex, then admission's groups lock.
 - T-13: `controlServer` is now `daemon`; its doc comment holds the whole lock order. Reload and config set run prepare, write, commit; outbound gets configuration and registry in one `Publish` (closes T-09's gap). Storage, group and control-message commands no longer take the daemon mutex. One documented exception: reload reads the catalogue (groups lock) while holding storage's lock; no section holding the groups lock takes storage's lock, so it cannot deadlock (checked by the orchestrator). `managementLocked` and the listener slots stay under the mutex, on purpose.
+- T-14: 42 of 43 daemon test files moved to `tests/`; only `TestCertificateRotation` stays in `cmd/gonn` (it injects certificate-check ticks in process). The test binary is now built once per test process, which cut `make check` from about 105 s to 62 s. `outbound_retry_test.go` moved too, with a small `retryTestDaemon` wired as the daemon wires the packages.
 
 ## Integration
 
@@ -227,4 +228,4 @@ Stories: US-10. Prerequisites: T-13.
 | T-11 | merged, verified (load medians: CONNS=1 22963 +2.7%, CONNS=4 27707 +32.2%, relay 11198 +3.7%) | `58e2a71` |
 | T-12 | merged, verified | `83bafcd` |
 | T-13 | merged, verified | `fde1f71` |
-| T-14 | planned | |
+| T-14 | merged, verified (load medians: CONNS=1 22742 +1.7%, CONNS=4 27726 +32.3%, relay 11297 +4.6%; make test-internal 1.6 s vs make test 61.4 s) | `2c0342a` |
