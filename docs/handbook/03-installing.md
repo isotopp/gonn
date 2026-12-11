@@ -53,7 +53,7 @@ install -d -o gonn -g gonn -m 0700 /var/lib/gonn
 
 The site directory must be private to the daemon user. gonn creates every file in it readable only by that user, and it refuses to start if the control socket's directory is accessible to anyone else.
 
-Put the site directory on the filesystem where you want article storage. You can move individual buffers to other disks later (chapter 6).
+Put the site directory on the filesystem where you want article storage. All cycbuffs live in its `storage` directory (`paths.storage`), so that is where the space must be (chapter 6).
 
 ## Initialize the site
 

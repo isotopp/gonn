@@ -21,6 +21,12 @@ Administrative commands ignore them.
 
 All are positive integers.
 
+## Storage figures
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GONN_STORAGE_METRICS_INTERVAL` | `1m` | How often the article count of each cycbuff in `gonn stats` is refreshed. A Go duration. |
+
 ## Flushing article storage
 
 | Variable | Default | Meaning |

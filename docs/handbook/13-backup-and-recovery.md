@@ -9,11 +9,11 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `site.yaml` | Site settings | Yes |
 | `groups.yaml` | Carried-group catalogue | Yes |
 | `readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
-| `storage.yaml`, `storage-proposed.yaml` | Buffers and rules, if you have changed storage | Yes |
+| `storage.yaml`, `storage-proposed.yaml` | Cycbuffs, metabufs, and rules, if you have changed storage | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
 | `peers/*/outbound.sqlite` | Queued deliveries | Optional; useful only for a short outage |
-| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, pending control messages | Yes, if you keep the cycbuffs too (below) |
+| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, pending control messages, each metabuf's current member and ring horizon | Yes, if you keep the cycbuffs too (below) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 | `tls/` or wherever `tls.certificate` and `tls.key` point | Certificate and key | Yes, unless your ACME client can reissue at once |
 | Your metrics token file | Bearer token | Yes, or regenerate |
@@ -39,7 +39,7 @@ Arguments for:
 - Readers lose everything older than the restore.
 - Without the cycbuffs, the metadata database is useless: its entries refer to articles in specific buffers.
 
-A common compromise: keep local groups in their own small buffer (chapter 6) and back up that buffer and the metadata database together, from a snapshot. Treat the large feed buffers as replaceable.
+A common compromise: keep local groups in their own small metabuf (chapter 6) and back up that buffer and the metadata database together, from a snapshot. Treat the large feed buffers as replaceable.
 
 **`metadata.sqlite` and the cycbuffs belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. Restore both from the same moment, or neither.
 
@@ -127,7 +127,7 @@ Use this after losing the disk when you did not keep the cycbuffs.
 
 4. Fix ownership: `chown -R gonn:gonn /var/lib/gonn`.
 5. Start gonn. It creates a new metadata database.
-6. Recreate your buffers and storage rules with the storage commands (chapter 6), and retire the 1 GiB default.
+6. Recreate your metabufs, cycbuffs, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` cycbuff ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
 
 Everything else is back: groups, accounts, peers, subscriptions. History is empty, so peers' next offers are accepted. Reader post ownership is lost: readers cannot cancel posts made before the restore. Article numbers restart at 1, so newsreaders should reset their read markers for the site.
 

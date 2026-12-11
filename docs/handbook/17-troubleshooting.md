@@ -32,7 +32,8 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 | Message contains | Cause |
 |---|---|
 | `changes to site data paths require a daemon restart` | You changed `paths.*`. Restart instead. |
-| `buffer changes require storage commands` | You edited buffers in `storage.yaml`. Undo, and use `gonn storage` (chapter 6). |
+| `buffer changes require storage commands`, `metabuf changes require storage sync` | You edited cycbuffs or metabuf members in `storage.yaml`. Undo, and use `gonn storage` (chapter 6). |
+| `storage rule "..." names cycbuff "..."; rules name a metabuf or trash` | A rule's `to:` names a cycbuff. Name its metabuf instead. |
 | `invalid group pattern`, `has invalid group patterns` | A pattern in `readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file. Valid forms: chapter 7. |
 | `private key does not match public key`, `failed to find any PEM data` | The certificate or key file is wrong or half-written (chapter 4). |
 | `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP service. |
@@ -63,7 +64,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
 | `invalid ... header`, `article Message-ID differs from offer` | Malformed article from the peer. Tell its administrator. |
 
-**`deferred`.** gonn could not file the article and told the peer to retry. The journal shows `article transfer deferred` with the error. Common causes: no storage rule matches (the last rule must be `*`), the destination buffer was retired while a rule still points at it, or a disk error.
+**`deferred`.** gonn could not file the article and told the peer to retry. The journal shows `article transfer deferred` with the error. Common causes: no storage rule matches (the last rule must be `*`), or a disk error such as a full metadata filesystem.
 
 ## A downstream does not receive articles
 
@@ -143,7 +144,7 @@ See the [management API reference](../reference/management-api.md) for all codes
 
 gonn's buffers are preallocated and do not grow; `metadata.sqlite`, its write-ahead log, and peers' queues do. A full disk makes filings fail, and gonn defers articles.
 
-1. Free space: remove retired buffers that have emptied (chapter 6), clear long queues of peers that will not return (`gonn peer purge`).
+1. Free space: `gonn storage buffer cleanup` deletes retired cycbuffs that have emptied, and `drain` empties one at once (chapter 6); clear long queues of peers that will not return (`gonn peer purge`).
 2. Run `gonn operator expire` to clear old history and queue entries.
 3. Plan more space (chapter 12).
 

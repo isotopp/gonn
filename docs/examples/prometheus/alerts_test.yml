@@ -62,7 +62,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: defer}
             exp_annotations:
-              description: "Storage errors, a missing storage rule, or a retired destination buffer."
+              description: "Storage errors or a missing storage rule."
               summary: "gonn on defer is deferring incoming articles"
 
   # Storage: a saturated writer and slow syncs on one buffer.
