@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"os"
@@ -11,7 +11,7 @@ import (
 
 func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	site := t.TempDir()
-	path := filepath.Join(site, readerAccountsFile)
+	path := filepath.Join(site, ReaderAccountsFile)
 	verifier, err := password.Hash("legacy-fixture-password")
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +25,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	}
 	invalid := legacy + "  - username: invalid\n    verifier: rejected\n"
 	write(invalid)
-	if _, err := readReaderAccounts(site); err == nil {
+	if _, err := ReadReaderAccounts(site); err == nil {
 		t.Fatal("invalid legacy accounts were accepted")
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != invalid {
@@ -33,7 +33,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	}
 
 	write(legacy)
-	accounts, err := readReaderAccounts(site)
+	accounts, err := ReadReaderAccounts(site)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || id == "" || !strings.Contains(string(data), "account-id: "+id) {
 		t.Fatalf("legacy reader ID was not persisted: %v", err)
 	}
-	reopened, err := readReaderAccounts(site)
+	reopened, err := ReadReaderAccounts(site)
 	if err != nil || reopened["legacy"].AccountID != id {
 		t.Fatalf("reopened account did not keep its ID: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	// A live reload with the same legacy credentials restores the persisted
 	// identity if an operator's source file omits its newly added field.
 	write(legacy)
-	reloaded, err := loadReaderAccounts(site, reopened)
+	reloaded, err := LoadReaderAccounts(site, reopened)
 	if err != nil || reloaded["legacy"].AccountID != id {
 		t.Fatalf("legacy reload changed the active account identity: %v", err)
 	}

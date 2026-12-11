@@ -10,12 +10,13 @@ import (
 )
 
 // publishPeerRegistry requires controlServer.mu. The peer flow fences the
-// links of peers that next pauses or removes, and outbound delivery reads
-// the registry from then on.
+// links of peers that next pauses or removes, and outbound delivery and the
+// NNTP sessions read the registry from then on.
 func (s *controlServer) publishPeerRegistry(next peers.Registry) {
 	s.peers = next
 	s.flow.Publish(next)
 	s.publishOutboundSettings()
+	s.publishSessionSettings()
 }
 
 // publishOutboundSettings requires controlServer.mu. It hands outbound

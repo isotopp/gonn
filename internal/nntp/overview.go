@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"bufio"
@@ -37,7 +37,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, args string) error {
 	} else {
 		// Freeze the range at the current high-water mark so arrivals cannot
 		// extend a running command.
-		stats, err := s.service.control.history.GroupWatermarks(ctx, s.readerGroup)
+		stats, err := s.service.history.GroupWatermarks(ctx, s.readerGroup)
 		if err != nil {
 			return s.reply(403, "Group temporarily unavailable")
 		}
@@ -47,7 +47,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, args string) error {
 	started := false
 	output := bufio.NewWriter(s.conn)
 	err := s.walkReaderNumbers(ctx, numbers, func(entry metadata.GroupArticle) error {
-		indexed, err := s.service.control.history.IndexedArticle(ctx, entry.MessageID)
+		indexed, err := s.service.history.IndexedArticle(ctx, entry.MessageID)
 		if err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, args string) error {
 		if !slices.Contains(indexed.Memberships, membership) {
 			return nil
 		}
-		raw, err := s.service.control.storage.ReadArticle(indexed.Token)
+		raw, err := s.service.storage.ReadArticle(indexed.Token)
 		if err != nil || raw == nil {
 			return err
 		}
