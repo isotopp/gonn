@@ -15,11 +15,13 @@ import (
 // expiry prunes history and storage references.
 const expiryBatch = 128
 
-// ExpireQueues prunes the queue of every peer in registry: entries older
-// than the peer's queue window at now, and entries whose article is no
-// longer available. It returns how many entries it removed and the joined
-// errors of the peers whose queue failed; the other peers are still pruned.
-func (s *Service) ExpireQueues(ctx context.Context, registry peers.Registry, now time.Time) (int64, error) {
+// ExpireQueues prunes the queue of every peer in the published registry:
+// entries older than the peer's queue window at now, and entries whose
+// article is no longer available. It returns how many entries it removed
+// and the joined errors of the peers whose queue failed; the other peers
+// are still pruned.
+func (s *Service) ExpireQueues(ctx context.Context, now time.Time) (int64, error) {
+	registry := s.current().Registry
 	available := func(id string) (bool, error) {
 		_, err := s.history.Token(ctx, id)
 		if errors.Is(err, spool.ErrUnavailable) {

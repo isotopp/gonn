@@ -16,7 +16,7 @@ import (
 
 func (s *nntpSession) retrieveReaderArticle(ctx context.Context, view readerView, command, args string) error {
 	args = strings.Trim(args, " \t")
-	history := s.service.admission.history
+	history := s.service.control.history
 	id := args
 	byID := article.ValidMessageID(args)
 	var number int64

@@ -29,7 +29,7 @@ func (s *controlServer) readerView(identity readerIdentity) (readerView, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	policy, ok := s.readerAccessLocked(identity)
-	return readerView{policy: policy, catalogue: s.groups, pathIdentity: s.cfg.PathIdentity}, ok
+	return readerView{policy: policy, catalogue: s.admission.Groups(), pathIdentity: s.cfg.PathIdentity}, ok
 }
 
 func (v readerView) visible(group string) bool {
@@ -138,7 +138,7 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, li
 	if !view.visible(name) {
 		return s.reply(411, "No such newsgroup")
 	}
-	stats, err := s.service.admission.history.GroupSummary(ctx, name)
+	stats, err := s.service.control.history.GroupSummary(ctx, name)
 	if err != nil {
 		return s.reply(403, "Group temporarily unavailable")
 	}
@@ -198,7 +198,7 @@ func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, arg
 		if !wildmat.match(group.Name) || !view.policy.Match(group.Name) {
 			continue
 		}
-		stats, err := s.service.admission.history.GroupWatermarks(ctx, group.Name)
+		stats, err := s.service.control.history.GroupWatermarks(ctx, group.Name)
 		if err != nil {
 			return err
 		}
@@ -250,7 +250,7 @@ func (patterns readerWildmat) match(name string) bool {
 func (s *nntpSession) walkReaderNumbers(ctx context.Context, numbers readerRange, visit func(metadata.GroupArticle) error) error {
 	const batch = 128
 	for numbers.first <= numbers.last {
-		page, err := s.service.admission.history.GroupArticles(ctx, s.readerGroup, numbers.first, numbers.last, batch)
+		page, err := s.service.control.history.GroupArticles(ctx, s.readerGroup, numbers.first, numbers.last, batch)
 		if err != nil {
 			return err
 		}

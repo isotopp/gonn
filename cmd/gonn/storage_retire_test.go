@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/metadata"
@@ -121,21 +122,21 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 	f.stop()
 
 	server := retryTestServer(t, f.site, nil)
-	admission := server.admission
-	commit := func(i int, state intakeState) (articleCommit, error) {
+	intake := server.admission
+	commit := func(i int, state admission.State) (admission.Committed, error) {
 		raw := []byte(f.article(i))
 		parsed, err := article.Parse(raw)
 		if err != nil {
-			return articleCommit{}, err
+			return admission.Committed{}, err
 		}
-		return admission.commitArticle(t.Context(), state, admittedArticle{
-			source: "test", parsed: parsed, raw: raw, arrived: time.Now(),
-			filed: []string{"local.carried"}, destination: "ring",
+		return intake.Commit(t.Context(), state, admission.Article{
+			Source: "test", Parsed: parsed, Raw: raw, Arrived: time.Now(),
+			Filed: []string{"local.carried"}, Destination: "ring",
 		})
 	}
 	settle := func() { time.Sleep(daemonWait(200 * time.Millisecond)) }
 	type outcome struct {
-		commit articleCommit
+		commit admission.Committed
 		err    error
 	}
 
@@ -143,17 +144,17 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 	held, release := make(chan struct{}), make(chan struct{})
 	holder := make(chan error, 1)
 	go func() {
-		holder <- admission.history.Record(t.Context(), metadata.Article{History: metadata.History{
+		holder <- server.history.Record(t.Context(), metadata.Article{History: metadata.History{
 			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}}, "",
 			func(*metadata.Filing) error { close(held); <-release; return nil })
 	}()
 	<-held
 	earlier := make(chan outcome, 1)
-	go func() { c, err := commit(3, admission.state()); earlier <- outcome{c, err} }()
+	go func() { c, err := commit(3, intake.State()); earlier <- outcome{c, err} }()
 	settle()
 	// The later filing reads its snapshot before the retirement, which
 	// then waits for the earlier filing to leave second's gate.
-	snapshot := admission.state()
+	snapshot := intake.State()
 	retired := make(chan error, 1)
 	go func() {
 		_, err := server.handle(t.Context(), controlRequest{Action: "storage.buffer.retire", Args: []string{"second"}})
@@ -173,12 +174,12 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, filing := range map[int]chan outcome{3: earlier, 4: later} {
-		if o := <-filing; o.err != nil || o.commit.result != counters.TransferAccepted {
-			t.Fatalf("filing %s = %v, %v; want accepted", ringID(i), o.commit.result, o.err)
+		if o := <-filing; o.err != nil || o.commit.Result != counters.TransferAccepted {
+			t.Fatalf("filing %s = %v, %v; want accepted", ringID(i), o.commit.Result, o.err)
 		}
 	}
 	for i, want := range map[int]string{3: "second", 4: "third"} {
-		token, err := admission.history.Token(t.Context(), ringID(i))
+		token, err := server.history.Token(t.Context(), ringID(i))
 		if err != nil {
 			t.Fatal(err)
 		}

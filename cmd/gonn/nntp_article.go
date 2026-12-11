@@ -15,7 +15,7 @@ func (s *nntpSession) ihave(args string) error {
 	if !article.ValidMessageID(id) {
 		return s.reply(501, "Expected a Message-ID")
 	}
-	disposition, release := s.service.admission.offer(s.service.ctx, id, true)
+	disposition, release := s.service.admission.Offer(s.service.ctx, id, true)
 	switch disposition {
 	case counters.TransferRefused:
 		return s.reply(435, "Article not wanted")
@@ -55,12 +55,12 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 
 func (s *nntpSession) receiveArticle(id string) (counters.TransferDisposition, error) {
 	admission := s.service.admission
-	raw, err := nntpwire.ReadArticle(s.reader, admission.state().settings.MaxBytes)
+	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		return counters.TransferRejected, err
 	}
 	if err != nil {
 		return counters.TransferWanted, err
 	}
-	return admission.file(s.service.ctx, s.identity.Peer, id, raw)
+	return admission.File(s.service.ctx, s.identity.Peer, id, raw)
 }
