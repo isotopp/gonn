@@ -183,6 +183,22 @@ func (r *metabufRotation) leave(ctx context.Context, storage activeStorage, meta
 	return r.switchTo(ctx, turn, metabuf, next, storage.buffers[next])
 }
 
+// forget drops everything recorded about a metabuf that a sync removes:
+// its turn and its ring horizon. A metabuf added again under the same name
+// then starts like a new one, with a fresh turn and a horizon of zero, so an
+// old horizon cannot drain the new members. A removed metabuf has no
+// members, so nothing files to it while this runs.
+func (r *metabufRotation) forget(ctx context.Context, metabuf string) error {
+	turn := r.turn(metabuf)
+	turn.mu.Lock()
+	defer turn.mu.Unlock()
+	if err := r.history.DeleteMetabufState(ctx, metabuf); err != nil {
+		return err
+	}
+	turn.loaded, turn.member, turn.end = false, "", 0
+	return nil
+}
+
 // memberActivation holds the turn locks of the metabufs that a sync adds
 // members to, from placing the members until the sync has published them.
 type memberActivation struct {
