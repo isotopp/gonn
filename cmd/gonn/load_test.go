@@ -19,7 +19,7 @@ import (
 // TestTransitLoad streams articles into a real daemon over TLS and reports
 // the accepted rate. It runs only when GONN_LOAD_ARTICLES is set, for example:
 //
-//	GONN_LOAD_ARTICLES=20000 GONN_LOAD_CONNS=4 go test -mod=vendor -run TestTransitLoad -v .
+//	GONN_LOAD_ARTICLES=20000 GONN_LOAD_CONNS=4 go test -mod=vendor -run TestTransitLoad -v ./cmd/gonn
 //
 // The daemon inherits the environment, so GONN_* runtime settings apply.
 // GONN_LOAD_BODY sets the body size in bytes (default 2048), and
