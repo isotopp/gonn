@@ -1,4 +1,4 @@
-package main
+package management
 
 import (
 	"crypto/sha256"
@@ -26,14 +26,16 @@ type subscriptionDocument struct {
 	etag string
 }
 
-type subscriptionAPIView struct {
-	subscriptionView
+// SubscriptionAPIView is the JSON document of a peer's subscription in the
+// HTTPS API: the subscription and the carried groups it selects.
+type SubscriptionAPIView struct {
+	SubscriptionView
 	EffectiveGroups []string `json:"effectiveGroups"`
 }
 
 func newSubscriptionDocument(subscription peers.Subscription, catalogue groups.Catalogue) (subscriptionDocument, error) {
-	view := subscriptionAPIView{
-		subscriptionView: viewOfSubscription(subscription),
+	view := SubscriptionAPIView{
+		SubscriptionView: viewOfSubscription(subscription),
 		EffectiveGroups:  []string{},
 	}
 	for _, group := range catalogue.Entries() {
@@ -49,7 +51,7 @@ func newSubscriptionDocument(subscription peers.Subscription, catalogue groups.C
 	return subscriptionDocument{json: body, etag: fmt.Sprintf("\"%x\"", sha256.Sum256(body))}, nil
 }
 
-func (s *controlServer) servePeerSubscription(w http.ResponseWriter, r *http.Request) {
+func (s *Service) servePeerSubscription(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("peer")
 	if !peers.ValidName(name) {
 		http.NotFound(w, r)
@@ -86,14 +88,18 @@ func (s *controlServer) servePeerSubscription(w http.ResponseWriter, r *http.Req
 	}
 }
 
-func (s *controlServer) subscriptionReply(
+func (s *Service) subscriptionReply(
 	credential peers.ManagementCredential, method string, matches []string, requested string, parseErr error,
 ) (subscriptionDocument, int, error) {
-	s.mu.Lock()
-	peer, found := s.peers.Lookup(credential.Peer)
-	authorized := found && s.managementCredentialCurrentLocked(credential)
-	catalogue := s.admission.Groups()
-	s.mu.Unlock()
+	var peer peers.Peer
+	var authorized bool
+	var catalogue groups.Catalogue
+	s.locked(func(d Daemon) {
+		var found bool
+		peer, found = d.Registry.Lookup(credential.Peer)
+		authorized = found && d.managementCredentialCurrent(credential)
+		catalogue = s.admission.Groups()
+	})
 	var empty subscriptionDocument
 	if !authorized {
 		return empty, http.StatusUnauthorized, nil
@@ -136,10 +142,23 @@ func (s *controlServer) subscriptionReply(
 		return empty, http.StatusInternalServerError, err
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	livePeer, found := s.peers.Lookup(credential.Peer)
-	if !found || !s.managementCredentialCurrentLocked(credential) {
+	var status int
+	s.locked(func(d Daemon) {
+		document, status, err = s.storeSubscriptionReply(d, credential, peer, next, catalogue, current, document)
+	})
+	return document, status, err
+}
+
+// storeSubscriptionReply runs under the daemon's mutex. It checks that the
+// credential and the subscription are still those the reply was computed
+// for, and stores the update.
+func (s *Service) storeSubscriptionReply(
+	d Daemon, credential peers.ManagementCredential, peer peers.Peer, next peers.Subscription,
+	catalogue groups.Catalogue, current, document subscriptionDocument,
+) (subscriptionDocument, int, error) {
+	var empty subscriptionDocument
+	livePeer, found := d.Registry.Lookup(credential.Peer)
+	if !found || !d.managementCredentialCurrent(credential) {
 		return empty, http.StatusUnauthorized, nil
 	}
 	if viewOfSubscription(livePeer.Subscription) != viewOfSubscription(peer.Subscription) {
@@ -161,9 +180,11 @@ func (s *controlServer) subscriptionReply(
 			return empty, http.StatusInternalServerError, err
 		}
 	}
-	if err := s.storeSubscriptionLocked(livePeer, next, false); err != nil {
+	registry, err := storeSubscription(d.PeerRoot, d.Registry, livePeer, next, false)
+	if err != nil {
 		return empty, http.StatusInternalServerError, err
 	}
+	d.PublishRegistry(registry)
 	return document, http.StatusOK, nil
 }
 

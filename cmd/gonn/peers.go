@@ -10,6 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"gonn/internal/management"
 	"gonn/internal/password"
 	"gonn/internal/peers"
 	"gonn/internal/sitefile"
@@ -43,7 +44,7 @@ func loadPeerRegistry(root string, recomputeSubscriptions bool) (peers.Registry,
 			return peers.Registry{}, err
 		}
 		peer.Name = dir.Name()
-		peer.Subscription, err = readPeerSubscription(peerDir, recomputeSubscriptions)
+		peer.Subscription, err = management.ReadSubscription(peerDir, recomputeSubscriptions)
 		if err != nil {
 			return peers.Registry{}, err
 		}
@@ -171,7 +172,7 @@ func (s *controlServer) savePeer(peer peers.Peer) (string, error) {
 	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return "", fmt.Errorf("peer directory %s must be private", dir)
 	}
-	if err := ensurePeerSubscriptionFiles(dir); err != nil {
+	if err := management.EnsureSubscriptionFiles(dir); err != nil {
 		return "", err
 	}
 	if err := sitefile.ReplaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
