@@ -2,15 +2,16 @@ package main
 
 import (
 	"bytes"
-	"embed"
 	"net/http"
 	"path"
 	"strings"
 	"time"
+
+	"gonn/web"
 )
 
-//go:embed web/dist/index.html web/dist/assets/*
-var subscriptionApp embed.FS
+// subscriptionApp is the built peer subscription app.
+var subscriptionApp = web.Dist
 
 func registerSubscriptionApp(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +28,7 @@ func registerSubscriptionApp(mux *http.ServeMux) {
 }
 
 func serveSubscriptionAsset(w http.ResponseWriter, r *http.Request, name, cacheControl string) {
-	body, err := subscriptionApp.ReadFile("web/dist/" + name)
+	body, err := subscriptionApp.ReadFile("dist/" + name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
