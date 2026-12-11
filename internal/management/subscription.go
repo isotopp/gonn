@@ -1,4 +1,4 @@
-package main
+package management
 
 import (
 	"errors"
@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/groups"
@@ -15,60 +14,40 @@ import (
 	"gonn/internal/sitefile"
 )
 
+// The subscription files in each peer's directory: the operator's limit,
+// the peer's request, and the effective subscription committed from both.
 const (
-	peerAllowedFile   = "allowed.yaml"
-	peerRequestedFile = "requested.yaml"
-	peerEffectiveFile = "effective.yaml"
+	PeerAllowedFile   = "allowed.yaml"
+	PeerRequestedFile = "requested.yaml"
+	PeerEffectiveFile = "effective.yaml"
 )
 
-type subscriptionPatterns struct {
+// SubscriptionPatterns is the content of the allowed and requested files.
+type SubscriptionPatterns struct {
 	Groups string `yaml:"groups"`
 }
 
-type effectiveSubscriptionFile struct {
+// EffectiveSubscriptionFile is the content of the effective file.
+type EffectiveSubscriptionFile struct {
 	Allowed   string `yaml:"allowed" json:"allowed"`
 	Requested string `yaml:"requested" json:"requested"`
 }
 
-type subscriptionView struct {
+// SubscriptionView is a subscription as the subscription commands and the
+// HTTPS API show it.
+type SubscriptionView struct {
 	Allowed   string                    `yaml:"allowed" json:"allowed"`
 	Requested string                    `yaml:"requested" json:"requested"`
-	Effective effectiveSubscriptionFile `yaml:"effective" json:"effective"`
+	Effective EffectiveSubscriptionFile `yaml:"effective" json:"effective"`
 }
 
-func subscriptionCommand(site *string) *cobra.Command {
-	subscription := &cobra.Command{Use: "subscription", Short: "Manage peer subscriptions"}
-	subscription.AddCommand(
-		&cobra.Command{
-			Use:   "show <peer>",
-			Short: "Show the allowed, requested, and effective subscription",
-			Args:  cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.subscription.show", Args: args})
-			},
-		},
-		editSubscriptionCommand(site, "limit", "Set the peer's allowed group patterns"),
-		editSubscriptionCommand(site, "request", "Set the peer's requested group patterns"),
-	)
-	return subscription
-}
-
-func editSubscriptionCommand(site *string, action, description string) *cobra.Command {
-	return &cobra.Command{
-		Use:   action + " <peer> <patterns>",
-		Short: description,
-		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "peer.subscription." + action, Args: args})
-		},
-	}
-}
-
-func (s *controlServer) showSubscription(args []string) (string, error) {
+// ShowSubscription reports the allowed, requested and effective
+// subscription of the peer named in args, as YAML.
+func ShowSubscription(registry peers.Registry, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a peer name")
 	}
-	subscription, found := s.peers.Subscription(args[0])
+	subscription, found := registry.Subscription(args[0])
 	if !found {
 		return "", fmt.Errorf("unknown peer %q", args[0])
 	}
@@ -76,83 +55,92 @@ func (s *controlServer) showSubscription(args []string) (string, error) {
 	return string(doc), err
 }
 
-func viewOfSubscription(subscription peers.Subscription) subscriptionView {
-	return subscriptionView{
+func viewOfSubscription(subscription peers.Subscription) SubscriptionView {
+	return SubscriptionView{
 		Allowed: subscription.Allowed, Requested: subscription.Requested,
 		Effective: effectiveFile(subscription.Effective),
 	}
 }
 
-func (s *controlServer) updateSubscription(args []string, setAllowed bool) (string, error) {
+// UpdateSubscription sets the allowed (setAllowed) or requested group
+// patterns of the peer named in args to the patterns in args, writes the
+// peer's subscription files under root, the directory of the peer
+// directories, and returns the registry for the caller to publish.
+func UpdateSubscription(root string, registry peers.Registry, args []string, setAllowed bool) (peers.Registry, string, error) {
 	if len(args) != 2 {
-		return "", errors.New("expected a peer name and group patterns")
+		return peers.Registry{}, "", errors.New("expected a peer name and group patterns")
 	}
-	peer, found := s.peers.Lookup(args[0])
+	peer, found := registry.Lookup(args[0])
 	if !found {
-		return "", fmt.Errorf("unknown peer %q", args[0])
+		return peers.Registry{}, "", fmt.Errorf("unknown peer %q", args[0])
 	}
-	dir := filepath.Join(sitefile.Path(s.site, s.cfg.Paths.Peers), peer.Name)
+	dir := filepath.Join(root, peer.Name)
 	var allowed, requested string
 	var err error
 	if setAllowed {
 		allowed = args[1]
-		requested, err = readSubscriptionPatterns(dir, peerRequestedFile)
+		requested, err = readSubscriptionPatterns(dir, PeerRequestedFile)
 	} else {
 		requested = args[1]
-		allowed, err = readSubscriptionPatterns(dir, peerAllowedFile)
+		allowed, err = readSubscriptionPatterns(dir, PeerAllowedFile)
 	}
 	if err != nil {
-		return "", err
+		return peers.Registry{}, "", err
 	}
 	effective, err := peers.CompileEffectiveSubscription(allowed, requested)
 	if err != nil {
-		return "", err
+		return peers.Registry{}, "", err
 	}
 	subscription := peers.Subscription{Allowed: allowed, Requested: requested, Effective: effective}
-	if err := s.storeSubscriptionLocked(peer, subscription, setAllowed); err != nil {
-		return "", err
+	next, err := storeSubscription(root, registry, peer, subscription, setAllowed)
+	if err != nil {
+		return peers.Registry{}, "", err
 	}
-	return peer.Name + "\n", nil
+	return next, peer.Name + "\n", nil
 }
 
-// storeSubscriptionLocked publishes a previously validated update. Both local
-// control and HTTPS writes hold the daemon lock through publication.
-func (s *controlServer) storeSubscriptionLocked(peer peers.Peer, subscription peers.Subscription, setAllowed bool) error {
+// storeSubscription writes a previously validated update and returns the
+// registry for the caller to publish. Both local control and HTTPS writes
+// hold the daemon lock through publication.
+func storeSubscription(root string, registry peers.Registry, peer peers.Peer, subscription peers.Subscription, setAllowed bool) (peers.Registry, error) {
 	peer.Subscription = subscription
-	next, err := s.peers.WithPeer(peer)
+	next, err := registry.WithPeer(peer)
 	if err != nil {
-		return err
+		return peers.Registry{}, err
 	}
-	dir := filepath.Join(sitefile.Path(s.site, s.cfg.Paths.Peers), peer.Name)
-	if err := ensurePeerSubscriptionFiles(dir); err != nil {
-		return err
+	dir := filepath.Join(root, peer.Name)
+	if err := EnsureSubscriptionFiles(dir); err != nil {
+		return peers.Registry{}, err
 	}
-	filename, patterns := peerRequestedFile, subscription.Requested
+	filename, patterns := PeerRequestedFile, subscription.Requested
 	if setAllowed {
-		filename, patterns = peerAllowedFile, subscription.Allowed
+		filename, patterns = PeerAllowedFile, subscription.Allowed
 	}
 
 	// Publish the source first. If publication is interrupted in the middle,
 	// the previous complete effective file still controls routing.
-	if err := sitefile.ReplaceYAML(filepath.Join(dir, filename), subscriptionPatterns{Groups: patterns}); err != nil {
-		return err
+	if err := sitefile.ReplaceYAML(filepath.Join(dir, filename), SubscriptionPatterns{Groups: patterns}); err != nil {
+		return peers.Registry{}, err
 	}
 	if err := writeEffectiveSubscription(dir, subscription.Effective); err != nil {
-		return err
+		return peers.Registry{}, err
 	}
-	s.publishPeerRegistry(next)
-	return nil
+	return next, nil
 }
 
-func readPeerSubscription(dir string, recompute bool) (peers.Subscription, error) {
+// ReadSubscription reads the subscription of the peer whose directory is
+// dir. Without recompute it is the committed effective file, shown with the
+// source patterns where they are still valid; with recompute, the effective
+// subscription is compiled again from the source files.
+func ReadSubscription(dir string, recompute bool) (peers.Subscription, error) {
 	if !recompute {
 		return readCommittedSubscription(dir)
 	}
-	allowed, err := readSubscriptionPatterns(dir, peerAllowedFile)
+	allowed, err := readSubscriptionPatterns(dir, PeerAllowedFile)
 	if err != nil {
 		return peers.Subscription{}, err
 	}
-	requested, err := readSubscriptionPatterns(dir, peerRequestedFile)
+	requested, err := readSubscriptionPatterns(dir, PeerRequestedFile)
 	if err != nil {
 		return peers.Subscription{}, err
 	}
@@ -164,8 +152,8 @@ func readPeerSubscription(dir string, recompute bool) (peers.Subscription, error
 }
 
 func readCommittedSubscription(dir string) (peers.Subscription, error) {
-	filename := filepath.Join(dir, peerEffectiveFile)
-	persisted, err := readSubscriptionYAML[effectiveSubscriptionFile](filename)
+	filename := filepath.Join(dir, PeerEffectiveFile)
+	persisted, err := readSubscriptionYAML[EffectiveSubscriptionFile](filename)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return peers.Subscription{}, err
 	}
@@ -174,14 +162,14 @@ func readCommittedSubscription(dir string) (peers.Subscription, error) {
 		return peers.Subscription{}, fmt.Errorf("%s: %w", filename, err)
 	}
 	return peers.Subscription{
-		Allowed:   subscriptionSourceForDisplay(dir, peerAllowedFile, persisted.Allowed),
-		Requested: subscriptionSourceForDisplay(dir, peerRequestedFile, persisted.Requested),
+		Allowed:   subscriptionSourceForDisplay(dir, PeerAllowedFile, persisted.Allowed),
+		Requested: subscriptionSourceForDisplay(dir, PeerRequestedFile, persisted.Requested),
 		Effective: effective,
 	}, nil
 }
 
 func subscriptionSourceForDisplay(dir, name, committed string) string {
-	source, err := readSubscriptionYAML[subscriptionPatterns](filepath.Join(dir, name))
+	source, err := readSubscriptionYAML[SubscriptionPatterns](filepath.Join(dir, name))
 	if err != nil {
 		return committed
 	}
@@ -192,7 +180,7 @@ func subscriptionSourceForDisplay(dir, name, committed string) string {
 }
 
 func readSubscriptionPatterns(dir, name string) (string, error) {
-	patterns, err := readSubscriptionYAML[subscriptionPatterns](filepath.Join(dir, name))
+	patterns, err := readSubscriptionYAML[SubscriptionPatterns](filepath.Join(dir, name))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
@@ -237,13 +225,15 @@ type subscriptionFile struct {
 
 func defaultPeerSubscriptionFiles() []subscriptionFile {
 	return []subscriptionFile{
-		{peerAllowedFile, subscriptionPatterns{}},
-		{peerRequestedFile, subscriptionPatterns{}},
-		{peerEffectiveFile, effectiveSubscriptionFile{}},
+		{PeerAllowedFile, SubscriptionPatterns{}},
+		{PeerRequestedFile, SubscriptionPatterns{}},
+		{PeerEffectiveFile, EffectiveSubscriptionFile{}},
 	}
 }
 
-func ensurePeerSubscriptionFiles(dir string) error {
+// EnsureSubscriptionFiles creates the subscription files missing from the
+// peer directory dir, empty.
+func EnsureSubscriptionFiles(dir string) error {
 	for _, file := range defaultPeerSubscriptionFiles() {
 		path := filepath.Join(dir, file.name)
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
@@ -257,7 +247,10 @@ func ensurePeerSubscriptionFiles(dir string) error {
 	return nil
 }
 
-func publishReloadedSubscriptions(root string, registry peers.Registry) error {
+// PublishReloadedSubscriptions writes the effective file of every peer in
+// registry, and creates missing source files, under root, the directory of
+// the peer directories. All files are staged before the first is published.
+func PublishReloadedSubscriptions(root string, registry peers.Registry) error {
 	var staged []sitefile.StagedFile
 	defer func() {
 		for _, file := range staged {
@@ -274,7 +267,7 @@ func publishReloadedSubscriptions(root string, registry peers.Registry) error {
 			case err != nil && !errors.Is(err, os.ErrNotExist):
 				return err
 			}
-			if file.name == peerEffectiveFile {
+			if file.name == PeerEffectiveFile {
 				file.value = effectiveFile(peer.Subscription.Effective)
 			} else if err == nil {
 				continue
@@ -296,11 +289,11 @@ func publishReloadedSubscriptions(root string, registry peers.Registry) error {
 	return nil
 }
 
-func effectiveFile(policy peers.EffectiveSubscription) effectiveSubscriptionFile {
+func effectiveFile(policy peers.EffectiveSubscription) EffectiveSubscriptionFile {
 	allowed, requested := policy.Patterns()
-	return effectiveSubscriptionFile{Allowed: allowed, Requested: requested}
+	return EffectiveSubscriptionFile{Allowed: allowed, Requested: requested}
 }
 
 func writeEffectiveSubscription(dir string, policy peers.EffectiveSubscription) error {
-	return sitefile.ReplaceYAML(filepath.Join(dir, peerEffectiveFile), effectiveFile(policy))
+	return sitefile.ReplaceYAML(filepath.Join(dir, PeerEffectiveFile), effectiveFile(policy))
 }

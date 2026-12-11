@@ -1,4 +1,4 @@
-package main
+package management
 
 import (
 	"crypto/subtle"
@@ -19,11 +19,10 @@ const prometheusContentType = "text/plain; version=0.0.4; charset=utf-8"
 // listener to a client presenting the token from metrics.token-file. The
 // file is read for each request, so the token can be rotated in place.
 // Without a token file the endpoint does not exist.
-func (s *controlServer) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Request) {
+func (s *Service) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	s.mu.Lock()
-	tokenFile := s.cfg.Metrics.TokenFile
-	s.mu.Unlock()
+	var tokenFile string
+	s.locked(func(d Daemon) { tokenFile = d.MetricsTokenFile })
 	if tokenFile == "" {
 		http.NotFound(w, r)
 		return
@@ -48,15 +47,15 @@ func (s *controlServer) serveAuthenticatedMetrics(w http.ResponseWriter, r *http
 	s.serveMetrics(w, r)
 }
 
-func (s *controlServer) serveMetrics(w http.ResponseWriter, r *http.Request) {
+func (s *Service) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", prometheusContentType)
 	_, _ = w.Write([]byte(s.prometheusText(r.Context())))
 }
 
-// prepareMetricsListener opens the plain-HTTP metrics listener when it is
-// enabled, reusing the running one if its address is unchanged.
-func (s *controlServer) prepareMetricsListener(cfg site.MetricsSettings) (*managementChange, error) {
-	change := &managementChange{slot: &s.metricsListener}
+// PrepareMetrics opens the plain-HTTP metrics listener when it is enabled,
+// reusing the running one if its address is unchanged.
+func (s *Service) PrepareMetrics(cfg site.MetricsSettings) (*Change, error) {
+	change := &Change{slot: &s.metricsListener}
 	if !cfg.Enabled {
 		return change, nil
 	}
@@ -87,7 +86,9 @@ func (s *controlServer) prepareMetricsListener(cfg site.MetricsSettings) (*manag
 	return change, nil
 }
 
-func (s *controlServer) metricsAddress() string {
+// MetricsAddress is the address of the plain-HTTP metrics listener, or
+// empty.
+func (s *Service) MetricsAddress() string {
 	if s.metricsListener == nil {
 		return ""
 	}

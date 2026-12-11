@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"gonn/internal/management"
 	"gonn/internal/outbound"
 	"gonn/internal/queue"
 )
@@ -48,7 +49,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 		t.Cleanup(transport.CloseIdleConnections)
 		clients[i] = &http.Client{Transport: transport, Timeout: 8 * time.Second}
 	}
-	get := func(client *http.Client) (subscriptionView, string) {
+	get := func(client *http.Client) (management.SubscriptionView, string) {
 		t.Helper()
 		reply, err := requestSubscription(t.Context(), client, http.MethodGet, endpoint, "", nil)
 		if err != nil || reply.status != http.StatusOK {
@@ -147,7 +148,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	}
 	unblock()
 	winning := -1
-	var winnerView subscriptionView
+	var winnerView management.SubscriptionView
 	var winnerETag string
 	conflicts := 0
 	for range candidates {
@@ -182,26 +183,26 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 			t.Fatal(err)
 		}
 		switch expected := expected.(type) {
-		case subscriptionPatterns:
-			var got subscriptionPatterns
+		case management.SubscriptionPatterns:
+			var got management.SubscriptionPatterns
 			if err := yaml.Unmarshal(data, &got); err != nil || got != expected {
 				t.Fatalf("%s = %+v, %v; want %+v", filename, got, err, expected)
 			}
-		case effectiveSubscriptionFile:
-			var got effectiveSubscriptionFile
+		case management.EffectiveSubscriptionFile:
+			var got management.EffectiveSubscriptionFile
 			if err := yaml.Unmarshal(data, &got); err != nil || got != expected {
 				t.Fatalf("%s = %+v, %v; want %+v", filename, got, err, expected)
 			}
 		}
 	}
-	wantEffective := effectiveSubscriptionFile{Allowed: initialLimit, Requested: candidates[winning]}
+	wantEffective := management.EffectiveSubscriptionFile{Allowed: initialLimit, Requested: candidates[winning]}
 	if winnerView.Effective != wantEffective {
 		t.Fatalf("winning effective representation = %+v, want %+v", winnerView.Effective, wantEffective)
 	}
 	if data, err := os.ReadFile(allowedFile); err != nil || string(data) != stagedLimit {
 		t.Fatalf("requested edit modified the staged administrator limit: %q, %v", data, err)
 	}
-	checkPersisted("requested.yaml", subscriptionPatterns{Groups: candidates[winning]})
+	checkPersisted("requested.yaml", management.SubscriptionPatterns{Groups: candidates[winning]})
 	checkPersisted("effective.yaml", wantEffective)
 
 	winGroup, _, _ := strings.Cut(candidates[winning], ",")
@@ -217,10 +218,10 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	put(winnerETag, `{"requested":"local.before"}`, http.StatusPreconditionFailed)
 	afterLimit, limitETag := get(clients[1])
 	if limitETag == winnerETag || afterLimit.Allowed != "local.future" || afterLimit.Requested != candidates[winning] ||
-		afterLimit.Effective != (effectiveSubscriptionFile{Allowed: "local.future", Requested: candidates[winning]}) {
+		afterLimit.Effective != (management.EffectiveSubscriptionFile{Allowed: "local.future", Requested: candidates[winning]}) {
 		t.Fatalf("admin limit did not invalidate the stale edit: %+v, %q", afterLimit, limitETag)
 	}
-	checkPersisted("requested.yaml", subscriptionPatterns{Groups: candidates[winning]})
+	checkPersisted("requested.yaml", management.SubscriptionPatterns{Groups: candidates[winning]})
 	checkPersisted("effective.yaml", afterLimit.Effective)
 	const queuedFuture = "<queued-after-admin-limit@example.net>"
 	ingest(queuedFuture, "local.future")
@@ -243,7 +244,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	put(restartETag, `{"requested":"local.alpha"}`, http.StatusOK)
 	afterRestart, _ := get(clients[0])
 	if afterRestart.Allowed != "local.before" || afterRestart.Requested != "local.alpha" ||
-		afterRestart.Effective != (effectiveSubscriptionFile{Allowed: "local.future", Requested: "local.alpha"}) {
+		afterRestart.Effective != (management.EffectiveSubscriptionFile{Allowed: "local.future", Requested: "local.alpha"}) {
 		t.Fatalf("HTTPS edit activated the staged administrator limit: %+v", afterRestart)
 	}
 	checkPersisted("effective.yaml", afterRestart.Effective)
@@ -254,7 +255,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 		if err != nil || reply.status != http.StatusOK {
 			t.Fatalf("%s subscription = %d, %v: %s", method, reply.status, err, reply.body)
 		}
-		var view subscriptionAPIView
+		var view management.SubscriptionAPIView
 		if err := json.Unmarshal(reply.body, &view); err != nil {
 			t.Fatal(err)
 		}
@@ -324,9 +325,9 @@ func requestSubscription(ctx context.Context, client *http.Client, method, endpo
 	return subscriptionHTTPReply{status: resp.StatusCode, tag: resp.Header.Get("ETag"), body: data}, err
 }
 
-func decodeSubscriptionReply(t *testing.T, reply subscriptionHTTPReply) (subscriptionView, string) {
+func decodeSubscriptionReply(t *testing.T, reply subscriptionHTTPReply) (management.SubscriptionView, string) {
 	t.Helper()
-	var view subscriptionView
+	var view management.SubscriptionView
 	if err := json.Unmarshal(reply.body, &view); err != nil {
 		t.Fatal(err)
 	}
