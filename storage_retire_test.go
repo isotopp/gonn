@@ -7,6 +7,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/metadata"
 )
 
 // Retiring the current member ends its turn at once: the next active member
@@ -101,5 +104,85 @@ func TestRetiringMembersWhileFeedsFile(t *testing.T) {
 	}
 	if lost := f.unavailable(last); len(lost) != 0 {
 		t.Fatalf("unavailable articles = %v; want none", lost)
+	}
+}
+
+// A filing that chose a member just before it was retired, and could not
+// append before the retirement, retries in the metabuf's new current member
+// instead of being deferred. The race is too narrow to provoke over the
+// network, so the test files through the daemon's admission in process and
+// holds the metadata store, which keeps an earlier filing inside the
+// member's gate while the retirement waits for it.
+func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
+	f := newRingFixtureOf(t, []ringMember{{"first", 2, 0}, {"second", 4, 0}, {"third", 4, 0}}, "ring fixture\r\n")
+	// first 0-1, then second holds 2 and is current.
+	f.file(0, 2)
+	f.stop()
+
+	server := retryTestServer(t, f.site, nil)
+	admission := server.admission
+	commit := func(i int, state intakeState) (articleCommit, error) {
+		raw := []byte(f.article(i))
+		parsed, err := article.Parse(raw)
+		if err != nil {
+			return articleCommit{}, err
+		}
+		return admission.commitArticle(t.Context(), state, admittedArticle{
+			source: "test", parsed: parsed, raw: raw, arrived: time.Now(),
+			filed: []string{"local.carried"}, destination: "ring",
+		})
+	}
+	settle := func() { time.Sleep(daemonWait(200 * time.Millisecond)) }
+	type outcome struct {
+		commit articleCommit
+		err    error
+	}
+
+	// Hold the metadata store, so the next filing keeps second's gate.
+	held, release := make(chan struct{}), make(chan struct{})
+	holder := make(chan error, 1)
+	go func() {
+		holder <- admission.history.Record(t.Context(), metadata.Article{History: metadata.History{
+			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}}, "",
+			func(*metadata.Filing) error { close(held); <-release; return nil })
+	}()
+	<-held
+	earlier := make(chan outcome, 1)
+	go func() { c, err := commit(3, admission.state()); earlier <- outcome{c, err} }()
+	settle()
+	// The later filing reads its snapshot before the retirement, which
+	// then waits for the earlier filing to leave second's gate.
+	snapshot := admission.state()
+	retired := make(chan error, 1)
+	go func() {
+		_, err := server.handle(t.Context(), controlRequest{Action: "storage.buffer.retire", Args: []string{"second"}})
+		retired <- err
+	}()
+	settle()
+	// This filing chooses second and waits at its gate behind the retirement.
+	later := make(chan outcome, 1)
+	go func() { c, err := commit(4, snapshot); later <- outcome{c, err} }()
+	settle()
+	close(release)
+
+	if err := <-holder; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-retired; err != nil {
+		t.Fatal(err)
+	}
+	for i, filing := range map[int]chan outcome{3: earlier, 4: later} {
+		if o := <-filing; o.err != nil || o.commit.result != transferAccepted {
+			t.Fatalf("filing %s = %v, %v; want accepted", ringID(i), o.commit.result, o.err)
+		}
+	}
+	for i, want := range map[int]string{3: "second", 4: "third"} {
+		token, err := admission.history.Token(t.Context(), ringID(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if member := f.members[token.BufferID]; member != want {
+			t.Fatalf("%s filed in %q; want %s", ringID(i), member, want)
+		}
 	}
 }
