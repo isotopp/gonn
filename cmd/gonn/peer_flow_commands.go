@@ -4,41 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"gonn/internal/outbound"
-	"gonn/internal/peers"
 )
 
-// publishPeerRegistry requires controlServer.mu. The peer flow fences the
-// links of peers that next pauses or removes, and outbound delivery and the
-// NNTP sessions read the registry from then on.
-func (s *controlServer) publishPeerRegistry(next peers.Registry) {
-	s.peers = next
-	s.flow.Publish(next)
-	s.publishOutboundSettings()
-	s.publishSessionSettings()
+func (s *daemon) pausePeer(args []string, pause bool) (string, error) {
+	return s.savePeer(s.flow.Pause(args, pause))
 }
 
-// publishOutboundSettings requires controlServer.mu. It hands outbound
-// delivery the registry and configuration it reads.
-func (s *controlServer) publishOutboundSettings() {
-	s.outbound.Publish(s.outboundSettings())
-}
-
-// outboundSettings requires controlServer.mu.
-func (s *controlServer) outboundSettings() outbound.Settings {
-	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled, PathIdentity: s.cfg.PathIdentity}
-}
-
-func (s *controlServer) pausePeer(args []string, pause bool) (string, error) {
-	peer, err := s.flow.Pause(args, pause)
-	if err != nil {
-		return "", err
-	}
-	return s.savePeer(peer)
-}
-
-func (s *controlServer) peerStatus(ctx context.Context, args []string) (string, error) {
+func (s *daemon) peerStatus(ctx context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a peer name")
 	}
@@ -68,7 +40,7 @@ func peerDirectionState(paused bool) string {
 	return "active"
 }
 
-func (s *controlServer) purgePeer(ctx context.Context, args []string) (string, error) {
+func (s *daemon) purgePeer(ctx context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a peer name")
 	}

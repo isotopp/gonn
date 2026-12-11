@@ -123,7 +123,7 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	waitRetryQueue(t, server, "slow", now(), 0, 0)
 }
 
-func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *controlServer {
+func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *daemon {
 	t.Helper()
 	cfg, err := site.Read(siteDir)
 	if err != nil {
@@ -143,7 +143,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *contro
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &controlServer{site: siteDir, cfg: cfg, history: history, storage: storageManager, peers: registry, flow: peerflow.New(registry)}
+	server := &daemon{site: siteDir, cfg: cfg, history: history, storage: storageManager, peers: registry, flow: peerflow.New(registry)}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: queue.Options{},
 		StreamWindow: server.runtime.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -248,7 +248,7 @@ func expectRetryFixture(t *testing.T, result <-chan error, description string) {
 	}
 }
 
-func waitRetryQueue(t *testing.T, server *controlServer, name string, now time.Time, count, eligible int) {
+func waitRetryQueue(t *testing.T, server *daemon, name string, now time.Time, count, eligible int) {
 	t.Helper()
 	store, err := server.outbound.ExistingQueue(t.Context(), name)
 	if err != nil || store == nil {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/management"
 	"gonn/internal/queue"
 	"gonn/internal/sitefile"
 )
@@ -114,7 +115,7 @@ func TestConfiguredOutboundQueueWindow(t *testing.T) {
 
 	peerDir := filepath.Join(site, "peers", "down")
 	identityFile := filepath.Join(peerDir, "identity.yaml")
-	peer, err := readPeer(identityFile)
+	peer, err := management.ReadPeer(identityFile)
 	if err != nil {
 		t.Fatal(err)
 	}

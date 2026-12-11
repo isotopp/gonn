@@ -1,0 +1,245 @@
+package main
+
+import (
+	"crypto/tls"
+	"errors"
+	"fmt"
+
+	"gonn/internal/management"
+	"gonn/internal/nntp"
+	"gonn/internal/outbound"
+	"gonn/internal/peers"
+	"gonn/internal/site"
+	"gonn/internal/sitefile"
+)
+
+// A configuration change runs in three steps, all under the daemon's
+// mutex:
+//
+//   - prepare: each subsystem that reacts to the change prepares it without
+//     making it visible. prepareSite validates the configuration, loads the
+//     certificate and binds the new listeners; a reload also prepares the
+//     group file (admission), the storage rules (storage), the reader
+//     accounts and the peer registry. A prepared change is committed or
+//     discarded, and a failing step discards everything prepared before it,
+//     so a failed change leaves the running daemon as it was.
+//   - write: the change is saved (site.yaml for config set, the effective
+//     subscriptions for a reload). Failing here also discards everything.
+//   - commit: nothing can fail any more. activate makes the configuration
+//     active and hands admission its article settings; the listeners
+//     switch; then the registry, outbound delivery (configuration and
+//     registry in one Publish) and the NNTP sessions get theirs.
+
+// listenerChange is a prepared listener change of one service.
+type listenerChange interface {
+	Commit()
+	Discard()
+}
+
+// listeners are the prepared listeners of the NNTP and management
+// services.
+type listeners []listenerChange
+
+// prepareListeners requires the daemon's mutex. It binds the listeners cfg
+// names; on error, it discards those it already prepared.
+func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
+	var prepared listeners
+	transit, err := s.transit.Prepare(cfg.Transit)
+	if err != nil {
+		return nil, err
+	}
+	prepared = append(prepared, transit)
+	reader, err := s.reader.Prepare(cfg.Reader)
+	if err != nil {
+		prepared.discard()
+		return nil, err
+	}
+	prepared = append(prepared, reader)
+	https, err := s.management.PrepareHTTPS(cfg.Management)
+	if err != nil {
+		prepared.discard()
+		return nil, err
+	}
+	prepared = append(prepared, https)
+	metricsListener, err := s.management.PrepareMetrics(cfg.Metrics)
+	if err != nil {
+		prepared.discard()
+		return nil, fmt.Errorf("bind metrics listener: %w", err)
+	}
+	return append(prepared, metricsListener), nil
+}
+
+func (l listeners) commit() {
+	for _, change := range l {
+		change.Commit()
+	}
+}
+
+func (l listeners) discard() {
+	for i := len(l) - 1; i >= 0; i-- {
+		l[i].Discard()
+	}
+}
+
+// siteChange is a site configuration prepared for activation.
+type siteChange struct {
+	cfg         site.Config
+	certificate tls.Certificate
+	listeners   listeners
+	done        bool
+}
+
+// prepareSite requires the daemon's mutex. It checks that cfg can replace
+// the active configuration, loads its certificate and binds its listeners.
+// The caller commits the change with activate or discards it.
+func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
+	if cfg.Paths != s.cfg.Paths {
+		return nil, errors.New("changes to site data paths require a daemon restart")
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	certificate, err := cfg.LoadCertificate(s.site)
+	if err != nil {
+		return nil, err
+	}
+	prepared, err := s.prepareListeners(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &siteChange{cfg: cfg, certificate: certificate, listeners: prepared}, nil
+}
+
+// Discard closes the listeners the change bound. It does nothing after
+// activate.
+func (c *siteChange) Discard() {
+	if c.done {
+		return
+	}
+	c.done = true
+	c.listeners.discard()
+}
+
+// activate requires the daemon's mutex. It makes the prepared configuration
+// active: the certificate, the configuration and admission's article
+// settings (which reschedule expiry when its time changed), then the
+// listeners. The caller then publishes the settings outbound delivery and
+// the NNTP sessions read, with publishPeerRegistry or publishSettings.
+func (s *daemon) activate(change *siteChange) {
+	change.done = true
+	s.certificate.Store(&change.certificate)
+	s.cfg = change.cfg
+	s.admission.PublishArticles(change.cfg.Articles)
+	change.listeners.commit()
+}
+
+// setConfig changes one setting: prepare, write site.yaml, commit.
+func (s *daemon) setConfig(args []string) (string, error) {
+	if len(args) != 2 {
+		return "", fmt.Errorf("config.set requires a setting and value")
+	}
+	cfg := s.cfg
+	if err := cfg.Set(args[0], args[1]); err != nil {
+		return "", err
+	}
+	change, err := s.prepareSite(cfg)
+	if err != nil {
+		return "", err
+	}
+	defer change.Discard()
+	if err := sitefile.ReplaceYAML(sitefile.Path(s.site, site.File), cfg); err != nil {
+		return "", err
+	}
+	s.activate(change)
+	s.publishSettings()
+	return "updated " + args[0] + "\n", nil
+}
+
+// reload requires the daemon's mutex. It reads the site's configuration,
+// group file, reader accounts, storage rules and peers again, and
+// activates them all or, on any error, none.
+func (s *daemon) reload() (string, error) {
+	cfg, err := site.Read(s.site)
+	if err != nil {
+		return "", err
+	}
+	// The prepared groups reload holds the groups lock until it is
+	// committed or discarded, so a control message accepted meanwhile
+	// is not lost, as the daemon's mutex kept it out before.
+	groupsReload, err := s.admission.PrepareGroupsReload()
+	if err != nil {
+		return "", err
+	}
+	defer groupsReload.Discard()
+	readers, err := nntp.LoadReaderAccounts(s.site, s.readers)
+	if err != nil {
+		return "", err
+	}
+	// The prepared reload holds the storage lock until it is committed or
+	// discarded, as the daemon's mutex held storage before.
+	storageReload, err := s.storage.PrepareReload()
+	if err != nil {
+		return "", err
+	}
+	defer storageReload.Discard()
+	peerRoot := sitefile.Path(s.site, cfg.Paths.Peers)
+	registry, err := management.LoadPeerRegistry(peerRoot, true)
+	if err != nil {
+		return "", err
+	}
+	change, err := s.prepareSite(cfg)
+	if err != nil {
+		return "", err
+	}
+	defer change.Discard()
+	if err := management.PublishReloadedSubscriptions(peerRoot, registry); err != nil {
+		return "", err
+	}
+	s.activate(change)
+	s.readers = readers
+	groupsReload.Commit()
+	s.publishPeerRegistry(registry)
+	storageReload.Commit()
+	return "reloaded site configuration\n", nil
+}
+
+// publishPeerRegistry requires the daemon's mutex. It makes next the
+// active registry: the peer flow fences the links of peers that next
+// pauses or removes, and outbound delivery and the NNTP sessions read the
+// registry, with the rest of their settings, from then on.
+func (s *daemon) publishPeerRegistry(next peers.Registry) {
+	s.peers = next
+	s.flow.Publish(next)
+	s.publishSettings()
+}
+
+// publishSettings requires the daemon's mutex. It hands outbound delivery
+// and the NNTP sessions the active registry and the parts of the
+// configuration they read.
+func (s *daemon) publishSettings() {
+	s.outbound.Publish(s.outboundSettings())
+	s.access.Publish(s.sessionSettings())
+}
+
+// outboundSettings requires the daemon's mutex.
+func (s *daemon) outboundSettings() outbound.Settings {
+	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled, PathIdentity: s.cfg.PathIdentity}
+}
+
+// sessionSettings requires the daemon's mutex. The catalogue comes from
+// admission.
+func (s *daemon) sessionSettings() nntp.Settings {
+	return nntp.Settings{
+		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
+		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
+	}
+}
+
+// publishSessionSettings hands the NNTP sessions their settings after a
+// change the daemon's mutex does not cover: the group catalogue, which
+// admission owns.
+func (s *daemon) publishSessionSettings() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.access.Publish(s.sessionSettings())
+}
