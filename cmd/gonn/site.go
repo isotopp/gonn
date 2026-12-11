@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 
 	"go.yaml.in/yaml/v3"
@@ -123,13 +124,13 @@ func initSite(site, cert, key string) (err error) {
 		return err
 	}
 
-	lock := sitePath(site, ".init.lock")
+	lock := sitefile.Path(site, ".init.lock")
 	if err := os.Mkdir(lock, 0700); err != nil {
 		return fmt.Errorf("reserve site for initialization: %w", err)
 	}
 	defer os.Remove(lock)
 
-	filename := sitePath(site, siteFile)
+	filename := sitefile.Path(site, siteFile)
 	if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
 		if err != nil {
 			return err
@@ -146,7 +147,7 @@ func initSite(site, cert, key string) (err error) {
 		}
 	}()
 	makeDir := func(name string) error {
-		dir := sitePath(site, name)
+		dir := sitefile.Path(site, name)
 		if err := os.Mkdir(dir, 0700); err != nil {
 			return err
 		}
@@ -164,7 +165,7 @@ func initSite(site, cert, key string) (err error) {
 	if err := makeDir(cfg.Paths.Storage); err != nil {
 		return err
 	}
-	if err := spool.Create(filepath.Join(sitePath(site, cfg.Paths.Storage), defaultCycbuffName), defaultCycbuffBytes); err != nil {
+	if err := spool.Create(filepath.Join(sitefile.Path(site, cfg.Paths.Storage), defaultCycbuffName), defaultCycbuffBytes); err != nil {
 		return err
 	}
 	if err := makeDir(cfg.Paths.Peers); err != nil {
@@ -188,7 +189,7 @@ func readSite(site string) (siteConfig, error) {
 	cfg := siteConfig{
 		PathIdentity: "gonn", Articles: defaultArticleSettings(),
 	}
-	filename := sitePath(site, siteFile)
+	filename := sitefile.Path(site, siteFile)
 	f, err := os.Open(filename)
 	if err != nil {
 		return cfg, err
@@ -237,7 +238,7 @@ func (cfg siteConfig) validate() error {
 	if cfg.Articles.CrosspostLimit <= 0 {
 		return errors.New("articles.crosspost-limit must be positive")
 	}
-	if _, err := parseExpiryTime(cfg.Articles.ExpireAt); err != nil {
+	if _, err := sitefile.ParseExpiryTime(cfg.Articles.ExpireAt); err != nil {
 		return err
 	}
 	fields := []struct{ name, value string }{
@@ -289,15 +290,8 @@ func (cfg siteConfig) validate() error {
 	return nil
 }
 
-func sitePath(site, name string) string {
-	if filepath.IsAbs(name) {
-		return name
-	}
-	return filepath.Join(site, name)
-}
-
 func (cfg siteConfig) loadCertificate(site string) (tls.Certificate, error) {
-	cert, err := tls.LoadX509KeyPair(sitePath(site, cfg.TLS.Certificate), sitePath(site, cfg.TLS.Key))
+	cert, err := tls.LoadX509KeyPair(sitefile.Path(site, cfg.TLS.Certificate), sitefile.Path(site, cfg.TLS.Key))
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("load site TLS certificate: %w", err)
 	}
@@ -344,8 +338,8 @@ func generateCertificate(site string, files tlsSettings) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(sitePath(site, files.Key), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
+	if err := os.WriteFile(sitefile.Path(site, files.Key), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
 		return err
 	}
-	return os.WriteFile(sitePath(site, files.Certificate), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0644)
+	return os.WriteFile(sitefile.Path(site, files.Certificate), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0644)
 }

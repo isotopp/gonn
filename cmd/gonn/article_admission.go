@@ -11,6 +11,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
+	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
 
@@ -37,7 +38,7 @@ type articleAdmission struct {
 }
 
 func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
-	dir := sitePath(server.site, server.cfg.Paths.Storage)
+	dir := sitefile.Path(server.site, server.cfg.Paths.Storage)
 	history, err := metadata.OpenWithOptions(ctx, filepath.Join(dir, metadataFilename), server.runtime.metadataOptions())
 	if err != nil {
 		return nil, err

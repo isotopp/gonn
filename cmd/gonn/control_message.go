@@ -11,6 +11,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/groups"
+	"gonn/internal/sitefile"
 )
 
 type groupControlMessage struct {
@@ -87,7 +88,7 @@ func (s *controlServer) rememberGroupControl(parsed article.Parsed) {
 // atomic replacement. The caller holds the control mutex.
 func (s *controlServer) saveGroupReview(catalogue groups.Catalogue, pending []groupControlMessage) error {
 	contents := groupFileContents{Groups: catalogue.Entries(), Pending: pending}
-	if err := replaceYAML(sitePath(s.site, groupFile), contents); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(s.site, groupFile), contents); err != nil {
 		return err
 	}
 	s.groups = catalogue

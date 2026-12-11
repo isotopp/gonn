@@ -8,6 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
+
+	"gonn/internal/sitefile"
 )
 
 func operatorCommand(site *string) *cobra.Command {
@@ -52,7 +54,7 @@ func (s *controlServer) setConfig(args []string) (string, error) {
 		return "", err
 	}
 	if err := s.applySiteConfig(cfg, func() error {
-		return replaceYAML(sitePath(s.site, siteFile), cfg)
+		return sitefile.ReplaceYAML(sitefile.Path(s.site, siteFile), cfg)
 	}); err != nil {
 		return "", err
 	}

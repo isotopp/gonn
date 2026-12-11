@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/groups"
+	"gonn/internal/sitefile"
 )
 
 const groupFile = "groups.yaml"
@@ -22,7 +23,7 @@ type groupFileContents struct {
 }
 
 func readGroupCatalogue(site string) (groups.Catalogue, []groupControlMessage, error) {
-	filename := sitePath(site, groupFile)
+	filename := sitefile.Path(site, groupFile)
 	f, err := os.Open(filename)
 	if errors.Is(err, os.ErrNotExist) {
 		return groups.Catalogue{}, nil, nil

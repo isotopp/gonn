@@ -16,6 +16,7 @@ import (
 	"gonn/internal/nntpwire"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
+	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
 
@@ -122,7 +123,7 @@ func retryTestServer(t *testing.T, site string, entries []peers.Peer) *controlSe
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage), spool.Options{})
+	storage, err := openStorage(site, sitefile.Path(site, cfg.Paths.Storage), spool.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func retryTestServer(t *testing.T, site string, entries []peers.Peer) *controlSe
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = server.admission.close() })
-	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers), queue.Options{})
+	server.queues = newOutboundQueues(sitefile.Path(site, cfg.Paths.Peers), queue.Options{})
 	t.Cleanup(func() { _ = server.queues.close() })
 	return server
 }

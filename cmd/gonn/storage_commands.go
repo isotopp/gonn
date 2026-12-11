@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/groups"
+	"gonn/internal/sitefile"
 )
 
 func storageCommand(site *string) *cobra.Command {
@@ -191,7 +192,7 @@ func (m *storageManager) addBuffer(args []string) (string, error) {
 	if len(args) != 3 || !validStorageName(args[0]) || args[0] == "trash" {
 		return "", errors.New("expected a valid cycbuff name and capacity")
 	}
-	capacity, err := parseBufferCapacity(args[1])
+	capacity, err := sitefile.ParseCapacity(args[1])
 	if err != nil {
 		return "", err
 	}
@@ -214,7 +215,7 @@ func (m *storageManager) addBuffer(args []string) (string, error) {
 	if index < 0 {
 		return "", fmt.Errorf("unknown metabuf %q; stage it with storage metabuf add", target)
 	}
-	size := formatBufferCapacity(capacity)
+	size := sitefile.FormatCapacity(capacity)
 	cfg.Buffers = append(cfg.Buffers, storageBufferSettings{Name: name, Size: size})
 	cfg.Metabufs[index].Members = append(cfg.Metabufs[index].Members, name)
 	if err := m.saveDraft(cfg); err != nil {
@@ -429,13 +430,13 @@ func (s *controlServer) publishStorage(ctx context.Context, prepared *preparedSt
 		activation.cancel()
 		return err
 	}
-	if err := replaceYAML(sitePath(s.site, storageRulesFilename), prepared.next.config); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(s.site, storageRulesFilename), prepared.next.config); err != nil {
 		activation.cancel()
 		return err
 	}
 	manager.active = prepared.next
 	activation.activate(ctx, prepared.next)
-	if err := os.Remove(sitePath(s.site, storageDraftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(sitefile.Path(s.site, storageDraftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("remove published storage draft", "error", err)
 	}
 	return nil

@@ -15,6 +15,7 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/password"
+	"gonn/internal/sitefile"
 )
 
 const readerAccountsFile = "readers.yaml"
@@ -47,7 +48,7 @@ func readReaderAccounts(site string) (readerAccounts, error) {
 }
 
 func loadReaderAccounts(site string, current readerAccounts) (readerAccounts, error) {
-	path := sitePath(site, readerAccountsFile)
+	path := sitefile.Path(site, readerAccountsFile)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return make(readerAccounts), nil
@@ -232,5 +233,5 @@ func writeReaderAccounts(site string, accounts readerAccounts) error {
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		entries.Users = append(entries.Users, accounts[name])
 	}
-	return replaceYAML(sitePath(site, readerAccountsFile), entries)
+	return sitefile.ReplaceYAML(sitefile.Path(site, readerAccountsFile), entries)
 }
