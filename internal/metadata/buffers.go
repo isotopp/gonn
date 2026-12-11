@@ -50,12 +50,6 @@ func (s *Store) MarkBufferUnavailable(ctx context.Context, bufferID [16]byte) er
 	return nil
 }
 
-func (s *Store) HasBufferReferences(ctx context.Context, bufferID [16]byte) (bool, error) {
-	var found bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM articles WHERE token_buffer = ?)", bufferID[:]).Scan(&found)
-	return found, err
-}
-
 func scanBufferReference(row *sql.Rows, bufferID [16]byte) (BufferReference, error) {
 	entry := BufferReference{Token: spool.Token{BufferID: bufferID}}
 	var seconds, nanos int64
