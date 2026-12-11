@@ -1,4 +1,7 @@
-package main
+// Package site holds the site configuration: the site.yaml file, its defaults
+// and validation, creating a new site, loading the site certificate, and the
+// runtime settings taken from the environment at daemon start.
+package site
 
 import (
 	"crypto/ecdsa"
@@ -27,30 +30,34 @@ import (
 )
 
 const (
-	siteFile            = "site.yaml"
+	// File is the name of the site configuration in the site directory.
+	File                = "site.yaml"
 	defaultCycbuffName  = "default.cycbuff"
 	defaultCycbuffBytes = 1 << 30
 )
 
-type siteConfig struct {
+// Config is the site configuration as site.yaml holds it.
+type Config struct {
 	PathIdentity     string          `yaml:"path-identity"`
 	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
-	Transit          nntpSettings    `yaml:"transit"`
-	Reader           nntpSettings    `yaml:"reader"`
-	Management       listener        `yaml:"management"`
-	Metrics          metricsSettings `yaml:"metrics"`
-	Articles         articleSettings `yaml:"articles"`
-	TLS              tlsSettings     `yaml:"tls"`
-	Paths            dataPaths       `yaml:"paths"`
+	Transit          NNTPSettings    `yaml:"transit"`
+	Reader           NNTPSettings    `yaml:"reader"`
+	Management       Listener        `yaml:"management"`
+	Metrics          MetricsSettings `yaml:"metrics"`
+	Articles         ArticleSettings `yaml:"articles"`
+	TLS              TLSSettings     `yaml:"tls"`
+	Paths            DataPaths       `yaml:"paths"`
 }
 
-type nntpSettings struct {
+// NNTPSettings are the listeners of the transit or reader NNTP service.
+type NNTPSettings struct {
 	Enabled  bool   `yaml:"enabled"`
 	Implicit string `yaml:"implicit-tls"`
 	StartTLS string `yaml:"starttls"`
 }
 
-type articleSettings struct {
+// ArticleSettings limit and expire the articles the site accepts.
+type ArticleSettings struct {
 	MaxBytes              int           `yaml:"max-bytes"`
 	HistoryWindow         time.Duration `yaml:"history-window"`
 	ExpireAt              string        `yaml:"expire-at"`
@@ -58,57 +65,69 @@ type articleSettings struct {
 	OwnerWithdrawalWindow time.Duration `yaml:"owner-withdrawal-window"`
 }
 
-func defaultArticleSettings() articleSettings {
-	return articleSettings{
-		MaxBytes: 128 << 10, HistoryWindow: 90 * 24 * time.Hour, ExpireAt: defaultExpiryTime,
+// DefaultArticleSettings returns the article settings a site has when
+// site.yaml sets none.
+func DefaultArticleSettings() ArticleSettings {
+	return ArticleSettings{
+		MaxBytes: 128 << 10, HistoryWindow: 90 * 24 * time.Hour, ExpireAt: DefaultExpiryTime,
 		CrosspostLimit: 5, OwnerWithdrawalWindow: 30 * 24 * time.Hour,
 	}
 }
 
-type listener struct {
+// Listener is an optional listening address, such as the management
+// endpoint.
+type Listener struct {
 	Enabled bool   `yaml:"enabled"`
 	Address string `yaml:"address"`
 }
 
-// metricsSettings expose counters in the Prometheus text format. TokenFile
+// MetricsSettings expose counters in the Prometheus text format. TokenFile
 // enables GET /metrics on the management HTTPS listener for requests that
 // present its token as a bearer token. Enabled starts a separate listener
 // that serves the same metrics over plain HTTP without authentication.
-type metricsSettings struct {
+type MetricsSettings struct {
 	TokenFile string `yaml:"token-file,omitempty"`
 	Enabled   bool   `yaml:"enabled"`
 	Address   string `yaml:"address"`
 }
 
-type tlsSettings struct {
+// TLSSettings name the site certificate and key files, relative to the site.
+type TLSSettings struct {
 	Certificate string `yaml:"certificate"`
 	Key         string `yaml:"key"`
 }
 
-type dataPaths struct {
+// DataPaths name the site's data directories and control socket, relative
+// to the site. Changing them requires a restart.
+type DataPaths struct {
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
 	Control string `yaml:"control-socket"`
 }
 
-func defaultSite() siteConfig {
-	return siteConfig{
+// Default returns the configuration Init writes for a new site.
+func Default() Config {
+	return Config{
 		PathIdentity: "gonn",
-		Transit:      nntpSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
-		Reader:       nntpSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
-		Management:   listener{Address: "127.0.0.1:8443"},
-		Metrics:      metricsSettings{Address: "127.0.0.1:9564"},
-		Articles:     defaultArticleSettings(),
-		TLS:          tlsSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:        dataPaths{Storage: "storage", Peers: "peers", Control: defaultControlPath},
+		Transit:      NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
+		Reader:       NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
+		Management:   Listener{Address: "127.0.0.1:8443"},
+		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
+		Articles:     DefaultArticleSettings(),
+		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:        DataPaths{Storage: "storage", Peers: "peers", Control: DefaultControlPath},
 	}
 }
 
-func initSite(site, cert, key string) (err error) {
+// Init creates a site in the directory site: the TLS certificate, unless
+// cert and key name existing files, the storage directory with a default
+// cycbuff, the peers directory, and site.yaml last. It fails if the site
+// already exists, and removes what it created when it fails.
+func Init(site, cert, key string) (err error) {
 	if (cert == "") != (key == "") {
 		return errors.New("--tls-cert and --tls-key must be provided together")
 	}
-	cfg := defaultSite()
+	cfg := Default()
 	if cert != "" {
 		if cfg.TLS.Certificate, err = filepath.Abs(cert); err != nil {
 			return err
@@ -116,7 +135,7 @@ func initSite(site, cert, key string) (err error) {
 		if cfg.TLS.Key, err = filepath.Abs(key); err != nil {
 			return err
 		}
-		if _, err = cfg.loadCertificate(site); err != nil {
+		if _, err = cfg.LoadCertificate(site); err != nil {
 			return err
 		}
 	}
@@ -130,7 +149,7 @@ func initSite(site, cert, key string) (err error) {
 	}
 	defer os.Remove(lock)
 
-	filename := sitefile.Path(site, siteFile)
+	filename := sitefile.Path(site, File)
 	if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
 		if err != nil {
 			return err
@@ -158,7 +177,7 @@ func initSite(site, cert, key string) (err error) {
 		if err := makeDir(filepath.Dir(cfg.TLS.Certificate)); err != nil {
 			return err
 		}
-		if err := generateCertificate(site, cfg.TLS); err != nil {
+		if err := GenerateCertificate(site, cfg.TLS); err != nil {
 			return err
 		}
 	}
@@ -177,7 +196,7 @@ func initSite(site, cert, key string) (err error) {
 	if err != nil {
 		return err
 	}
-	draft := filepath.Join(lock, siteFile)
+	draft := filepath.Join(lock, File)
 	if err := os.WriteFile(draft, data, 0600); err != nil {
 		return err
 	}
@@ -185,11 +204,13 @@ func initSite(site, cert, key string) (err error) {
 	return os.Rename(draft, filename)
 }
 
-func readSite(site string) (siteConfig, error) {
-	cfg := siteConfig{
-		PathIdentity: "gonn", Articles: defaultArticleSettings(),
+// Read loads and validates site.yaml from the site directory. Unknown keys
+// are refused, and settings it omits keep their defaults.
+func Read(site string) (Config, error) {
+	cfg := Config{
+		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 	}
-	filename := sitefile.Path(site, siteFile)
+	filename := sitefile.Path(site, File)
 	f, err := os.Open(filename)
 	if err != nil {
 		return cfg, err
@@ -200,9 +221,9 @@ func readSite(site string) (siteConfig, error) {
 	// Read existing site files with the retired withdrawal section. It is
 	// omitted when the active configuration is saved.
 	onDisk := struct {
-		*siteConfig      `yaml:",inline"`
+		*Config          `yaml:",inline"`
 		LegacyWithdrawal yaml.Node `yaml:"withdrawal"`
-	}{siteConfig: &cfg}
+	}{Config: &cfg}
 	if err := dec.Decode(&onDisk); err != nil {
 		return cfg, fmt.Errorf("%s: %w", filename, err)
 	}
@@ -213,13 +234,14 @@ func readSite(site string) (siteConfig, error) {
 		}
 		return cfg, fmt.Errorf("%s: %w", filename, err)
 	}
-	if err := cfg.validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		return cfg, fmt.Errorf("%s: %w", filename, err)
 	}
 	return cfg, nil
 }
 
-func (cfg siteConfig) validate() error {
+// Validate reports the first setting that is missing or invalid.
+func (cfg Config) Validate() error {
 	if !article.ValidPathIdentity(cfg.PathIdentity) {
 		return errors.New("invalid site path-identity")
 	}
@@ -255,7 +277,7 @@ func (cfg siteConfig) validate() error {
 	}
 	for _, service := range []struct {
 		name string
-		nntpSettings
+		NNTPSettings
 	}{{"transit", cfg.Transit}, {"reader", cfg.Reader}} {
 		if service.Enabled && service.Implicit == "" && service.StartTLS == "" {
 			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
@@ -290,7 +312,9 @@ func (cfg siteConfig) validate() error {
 	return nil
 }
 
-func (cfg siteConfig) loadCertificate(site string) (tls.Certificate, error) {
+// LoadCertificate loads the configured certificate and key, and refuses a
+// certificate outside its validity period or with an unparsable chain.
+func (cfg Config) LoadCertificate(site string) (tls.Certificate, error) {
 	cert, err := tls.LoadX509KeyPair(sitefile.Path(site, cfg.TLS.Certificate), sitefile.Path(site, cfg.TLS.Key))
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("load site TLS certificate: %w", err)
@@ -315,7 +339,9 @@ func (cfg siteConfig) loadCertificate(site string) (tls.Certificate, error) {
 	return cert, nil
 }
 
-func generateCertificate(site string, files tlsSettings) error {
+// GenerateCertificate writes a self-signed certificate for localhost, valid
+// for a year, and its key to the files named in files.
+func GenerateCertificate(site string, files TLSSettings) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gonn/internal/queue"
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
@@ -63,16 +64,16 @@ func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {
 
 func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	binary := buildControlTestBinary(t)
-	site := shortControlTestDir(t)
-	initControlTestSite(t, binary, site)
-	defer startControlTestDaemon(t, binary, site)()
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	defer startControlTestDaemon(t, binary, siteDir)()
 	control := func(success bool, args ...string) string {
 		t.Helper()
-		return controlTestCommand(t, binary, site, success, args...)
+		return controlTestCommand(t, binary, siteDir, success, args...)
 	}
-	configureIHAVEPeer(t, binary, site)
-	configureBidirectionalInbound(t, binary, site)
-	configureSubscriptionPeer(t, binary, site)
+	configureIHAVEPeer(t, binary, siteDir)
+	configureBidirectionalInbound(t, binary, siteDir)
+	configureSubscriptionPeer(t, binary, siteDir)
 	control(true, "operator", "group", "add", "local.old")
 	control(true, "operator", "config", "set", "management.address", "127.0.0.1:0")
 	control(true, "operator", "config", "set", "management.enabled", "true")
@@ -83,17 +84,17 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	writeSubscriptionFixture(t, secret, "fixture-password\n")
 	control(true, "peer", "outbound", "set", "z-last", "127.0.0.1:1", "fixture", "--password-file", secret)
 	for _, action := range []string{"limit", "request"} {
-		runSubscriptionCLI(t, binary, site, true, action, "down", "local.old")
+		runSubscriptionCLI(t, binary, siteDir, true, action, "down", "local.old")
 	}
 	status := control(true, "stats")
-	client, endpoint := subscriptionFixtureHTTP(t, site, status)
+	client, endpoint := subscriptionFixtureHTTP(t, siteDir, status)
 	baseline := getSubscriptionFixture(t, client, endpoint)
-	beforeCfg, err := readSite(site)
+	beforeCfg, err := site.Read(siteDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	dir := filepath.Join(site, "peers", "down")
+	dir := filepath.Join(siteDir, "peers", "down")
 	effectiveFile := filepath.Join(dir, peerEffectiveFile)
 	lastEffective := readSubscriptionFixture(t, effectiveFile)
 	writeSubscriptionFixture(t, filepath.Join(dir, peerAllowedFile), "groups: local.new\n")
@@ -108,31 +109,31 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	var accepted []string
 	for _, failure := range []struct {
 		name   string
-		change func(*siteConfig)
+		change func(*site.Config)
 	}{
-		{"certificate", func(cfg *siteConfig) { cfg.TLS.Key = "missing.pem" }},
-		{"transit", func(cfg *siteConfig) { cfg.Transit.Implicit = address }},
-		{"reader", func(cfg *siteConfig) { cfg.Reader.Implicit = address }},
-		{"management", func(cfg *siteConfig) { cfg.Management.Address = address }},
+		{"certificate", func(cfg *site.Config) { cfg.TLS.Key = "missing.pem" }},
+		{"transit", func(cfg *site.Config) { cfg.Transit.Implicit = address }},
+		{"reader", func(cfg *site.Config) { cfg.Reader.Implicit = address }},
+		{"management", func(cfg *site.Config) { cfg.Management.Address = address }},
 	} {
 		t.Run(failure.name, func(t *testing.T) {
 			cfg := beforeCfg
 			failure.change(&cfg)
-			if err := sitefile.ReplaceYAML(sitefile.Path(site, siteFile), cfg); err != nil {
+			if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
 				t.Fatal(err)
 			}
-			controlTestCommand(t, binary, site, false, "reload")
+			controlTestCommand(t, binary, siteDir, false, "reload")
 			if after := readSubscriptionFixture(t, effectiveFile); after != lastEffective {
 				t.Fatalf("failed %s prepare published an effective policy: %q", failure.name, after)
 			}
-			if after := controlTestCommand(t, binary, site, true, "stats"); statsListeners(after) != statsListeners(status) {
+			if after := controlTestCommand(t, binary, siteDir, true, "stats"); statsListeners(after) != statsListeners(status) {
 				t.Fatalf("failed %s prepare changed listeners: %q", failure.name, after)
 			}
 			after := getSubscriptionFixture(t, client, endpoint)
 			if after.tag != baseline.tag || string(after.body) != string(baseline.body) {
 				t.Fatalf("failed %s prepare changed the active subscription: %+v", failure.name, after)
 			}
-			feed, reader := dialIHAVEPeer(t, binary, site)
+			feed, reader := dialIHAVEPeer(t, binary, siteDir)
 			defer feed.Close()
 			id := "<reload-" + failure.name + "@fixture.test>"
 			offerArticle(t, feed, reader, id, ihaveArticle(id, "local.old", time.Now(), "", "fixture\r\n"), 235)
@@ -159,7 +160,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	}
 
 	t.Run("later-peer-file", func(t *testing.T) {
-		lastFile := filepath.Join(site, "peers", "z-last", peerEffectiveFile)
+		lastFile := filepath.Join(siteDir, "peers", "z-last", peerEffectiveFile)
 		if err := os.Remove(lastFile); err != nil {
 			t.Fatal(err)
 		}
@@ -175,10 +176,10 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		cfg := beforeCfg
 		cfg.Management.Address = candidate.Addr().String()
 		candidate.Close()
-		if err := sitefile.ReplaceYAML(sitefile.Path(site, siteFile), cfg); err != nil {
+		if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
 			t.Fatal(err)
 		}
-		controlTestCommand(t, binary, site, false, "reload")
+		controlTestCommand(t, binary, siteDir, false, "reload")
 		if after := readSubscriptionFixture(t, effectiveFile); after != lastEffective {
 			t.Fatalf("a later peer's invalid destination partially published changes: %q", after)
 		}
@@ -186,7 +187,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		if err != nil || len(orphans) > 0 {
 			t.Fatalf("failed publication left staged files: %v (%v)", orphans, err)
 		}
-		if after := controlTestCommand(t, binary, site, true, "stats"); statsListeners(after) != statsListeners(status) {
+		if after := controlTestCommand(t, binary, siteDir, true, "stats"); statsListeners(after) != statsListeners(status) {
 			t.Fatalf("failed subscription staging changed listeners: %q", after)
 		}
 		released, err := net.Listen("tcp", cfg.Management.Address)
@@ -195,7 +196,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		}
 		released.Close()
 	})
-	if err := sitefile.ReplaceYAML(sitefile.Path(site, siteFile), beforeCfg); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), beforeCfg); err != nil {
 		t.Fatal(err)
 	}
 	control(true, "reload")

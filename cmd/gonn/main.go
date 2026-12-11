@@ -8,6 +8,8 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/site"
 )
 
 func main() {
@@ -20,7 +22,7 @@ func main() {
 }
 
 func command() *cobra.Command {
-	var site, cert, key string
+	var siteDir, cert, key string
 	root := &cobra.Command{
 		Use:           "gonn",
 		Short:         "Run and administer a Usenet site",
@@ -28,14 +30,14 @@ func command() *cobra.Command {
 		SilenceUsage:  true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.PersistentFlags().StringVar(&site, "site", ".", "site directory")
+	root.PersistentFlags().StringVar(&siteDir, "site", ".", "site directory")
 
 	init := &cobra.Command{
 		Use:   "init",
 		Short: "Initialize a site",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			return initSite(site, cert, key)
+			return site.Init(siteDir, cert, key)
 		},
 	}
 	init.Flags().StringVar(&cert, "tls-cert", "", "path to an existing PEM certificate chain")
@@ -46,10 +48,10 @@ func command() *cobra.Command {
 		Short: "Run the site in the foreground",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return serveSite(cmd.Context(), site, cmd.OutOrStdout())
+			return serveSite(cmd.Context(), siteDir, cmd.OutOrStdout())
 		},
 	}
 	root.AddCommand(init, serve)
-	root.AddCommand(controlCommands(&site)...)
+	root.AddCommand(controlCommands(&siteDir)...)
 	return root
 }

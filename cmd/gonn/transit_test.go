@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
@@ -159,9 +160,9 @@ func getTransitCapabilities(t *testing.T, conn net.Conn, reader *bufio.Reader) s
 
 func TestTransitListenerReload(t *testing.T) {
 	binary := buildControlTestBinary(t)
-	site := shortControlTestDir(t)
-	initControlTestSite(t, binary, site)
-	cfg, err := readSite(site)
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	cfg, err := site.Read(siteDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +178,7 @@ func TestTransitListenerReload(t *testing.T) {
 	implicitPort, startTLSPort, occupied := reserve(), reserve(), reserve()
 	implicit, startTLS := implicitPort.Addr().String(), startTLSPort.Addr().String()
 	cfg.Transit.Implicit, cfg.Transit.StartTLS = implicit, startTLS
-	config := sitefile.Path(site, siteFile)
+	config := sitefile.Path(siteDir, site.File)
 	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -187,10 +188,10 @@ func TestTransitListenerReload(t *testing.T) {
 	if err := startTLSPort.Close(); err != nil {
 		t.Fatal(err)
 	}
-	stop := startControlTestDaemon(t, binary, site)
+	stop := startControlTestDaemon(t, binary, siteDir)
 	defer stop()
 
-	tlsConfig := transitTestCertificate(t, site)
+	tlsConfig := transitTestCertificate(t, siteDir)
 	expectImplicit := func(address string) {
 		t.Helper()
 		conn := dialTransitTest(t, address)
@@ -218,7 +219,7 @@ func TestTransitListenerReload(t *testing.T) {
 	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
-	controlTestCommand(t, binary, site, false, "reload")
+	controlTestCommand(t, binary, siteDir, false, "reload")
 	expectImplicit(implicit)
 	expectStartTLS(startTLS)
 
@@ -226,7 +227,7 @@ func TestTransitListenerReload(t *testing.T) {
 	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
-	controlTestCommand(t, binary, site, true, "reload")
+	controlTestCommand(t, binary, siteDir, true, "reload")
 	expectImplicit(startTLS)
 	expectStartTLS(implicit)
 }

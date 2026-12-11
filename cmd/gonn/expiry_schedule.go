@@ -8,8 +8,6 @@ import (
 	"gonn/internal/sitefile"
 )
 
-const defaultExpiryTime = "03:14"
-
 // nextExpiryRun chooses a future local wall-clock occurrence. A date without
 // the requested minute, such as an hour skipped for daylight saving, is skipped.
 func nextExpiryRun(now time.Time, at string) (time.Time, error) {
