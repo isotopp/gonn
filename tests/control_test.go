@@ -1,0 +1,298 @@
+package tests
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"gonn/internal/site"
+	"gonn/internal/sitefile"
+)
+
+func shortControlTestDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "gonn-control-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+// testBinary is the gonn binary the daemon tests run. It is built once per
+// test process, in a directory TestMain removes.
+var testBinary struct {
+	once sync.Once
+	dir  string
+	path string
+	err  error
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if testBinary.dir != "" {
+		_ = os.RemoveAll(testBinary.dir)
+	}
+	os.Exit(code)
+}
+
+// moduleRoot returns the directory of the module's go.mod, where the build
+// of ./cmd/gonn runs.
+func moduleRoot() (string, error) {
+	out, err := exec.Command("go", "env", "GOMOD").Output()
+	if err != nil {
+		return "", fmt.Errorf("go env GOMOD: %w", err)
+	}
+	gomod := strings.TrimSpace(string(out))
+	if gomod == "" || gomod == os.DevNull {
+		return "", errors.New("go env GOMOD: not inside a module")
+	}
+	return filepath.Dir(gomod), nil
+}
+
+// buildGonn builds ./cmd/gonn into dir with the extra go build flags.
+func buildGonn(dir string, flags ...string) (string, error) {
+	root, err := moduleRoot()
+	if err != nil {
+		return "", err
+	}
+	binary := filepath.Join(dir, "gonn")
+	args := append(append([]string{"build", "-o", binary}, flags...), "./cmd/gonn")
+	build := exec.Command("go", args...)
+	build.Dir = root
+	if output, err := build.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("%v\n%s", err, output)
+	}
+	return binary, nil
+}
+
+func buildControlTestBinary(t *testing.T) string {
+	t.Helper()
+	testBinary.once.Do(func() {
+		testBinary.dir, testBinary.err = os.MkdirTemp("", "gonn-test-binary-")
+		if testBinary.err != nil {
+			return
+		}
+		var flags []string
+		// Race-built daemons are too slow for the fixed client deadlines in
+		// several tests, so this is opt-in for checking the streaming paths.
+		if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
+			flags = append(flags, "-race")
+		}
+		testBinary.path, testBinary.err = buildGonn(testBinary.dir, flags...)
+	})
+	if testBinary.err != nil {
+		t.Fatalf("build gonn: %v", testBinary.err)
+	}
+	return testBinary.path
+}
+
+func controlTestCommand(t *testing.T, binary, site string, wantSuccess bool, args ...string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...).CombinedOutput()
+	if ctx.Err() != nil || (err == nil) != wantSuccess {
+		t.Fatalf("gonn %v: %v\n%s", args, err, output)
+	}
+	return string(output)
+}
+
+func TestLocalControlStats(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	if err := os.Chmod(site, 0755); err != nil {
+		t.Fatal(err)
+	}
+	initControlTestSite(t, binary, site)
+	if err := os.WriteFile(filepath.Join(site, ".site.yaml.tmp-orphan"), []byte("invalid orphan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+	info, err := os.Lstat(filepath.Join(site, "run", "control.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != 0600 {
+		t.Fatalf("control socket mode = %v", info.Mode())
+	}
+	info, err = os.Stat(filepath.Join(site, "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("control socket directory is accessible to other users, mode = %v", info.Mode())
+	}
+	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, "running") {
+		t.Fatalf("expected running status, got %q", status)
+	}
+}
+
+func TestLocalControlReload(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+	config := filepath.Join(site, "site.yaml")
+	original, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedAddress := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(original), "127.0.0.1:0", updatedAddress, 1)
+	if err := os.WriteFile(config, []byte(updated), 0600); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, site, true, "reload")
+	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, updatedAddress) {
+		t.Fatalf("active config didn't reflect the valid reload: %q", status)
+	}
+
+	invalid := strings.Replace(updated, updatedAddress, "invalid-listen-address", 1)
+	if err := os.WriteFile(config, []byte(invalid), 0600); err != nil {
+		t.Fatal(err)
+	}
+	controlTestCommand(t, binary, site, false, "reload")
+	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, updatedAddress) {
+		t.Fatalf("failed reload replaced the active config: %q", status)
+	}
+}
+
+func TestLocalControlOperatorConfig(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+
+	const updatedAddress = "127.0.0.1:0"
+	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", "")
+	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", updatedAddress)
+	active := controlTestCommand(t, binary, site, true, "operator", "config", "show")
+	if !strings.Contains(active, updatedAddress) {
+		t.Fatalf("active config didn't reflect the operator update: %q", active)
+	}
+	config := filepath.Join(site, "site.yaml")
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != active {
+		t.Fatalf("operator update did not persist the active settings: %s", data)
+	}
+
+	controlTestCommand(t, binary, site, false, "operator", "config", "set", "transit.implicit-tls", "invalid")
+	after, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != active {
+		t.Fatalf("invalid operator update changed persisted settings: %s", after)
+	}
+}
+
+func startControlTestDaemon(t *testing.T, binary, site string) func() {
+	t.Helper()
+	process, stopped := startControlTestProcess(t, binary, site)
+	return func() {
+		_ = process.Signal(syscall.SIGTERM)
+		select {
+		case err := <-stopped:
+			if err != nil {
+				t.Errorf("stop gonn: %v", err)
+			}
+		case <-time.After(daemonWait(5 * time.Second)):
+			_ = process.Kill()
+			<-stopped
+			t.Error("daemon did not stop")
+		}
+	}
+}
+
+func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-chan error) {
+	t.Helper()
+	cmd := exec.Command(binary, "--site", site, "serve")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- cmd.Wait() }()
+	ready := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(stdout).ReadString('\n')
+		ready <- line
+	}()
+	select {
+	case line := <-ready:
+		if line != "gonn ready\n" {
+			_ = cmd.Process.Kill()
+			err := <-stopped
+			t.Fatalf("expected readiness, got %q (daemon exit %v)", line, err)
+		}
+	case <-time.After(daemonWait(5 * time.Second)):
+		_ = cmd.Process.Kill()
+		<-stopped
+		t.Fatal("daemon did not become ready")
+	}
+	return cmd.Process, stopped
+}
+
+func initControlTestSite(t *testing.T, binary, site string) {
+	t.Helper()
+	controlTestCommand(t, binary, site, true, "init")
+	configureEphemeralTransit(t, site)
+}
+
+func configureEphemeralTransit(t *testing.T, siteDir string) {
+	t.Helper()
+	cfg, err := site.Read(siteDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Transit.Implicit = "127.0.0.1:0"
+	cfg.Transit.StartTLS = "127.0.0.1:0"
+	cfg.Reader.StartTLS = "127.0.0.1:0"
+	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// statsListeners returns the listener addresses from stats output, without
+// the counters that follow them and change as the daemon runs.
+func statsListeners(stats string) string {
+	listeners, _, _ := strings.Cut(stats, "uptime: ")
+	return listeners
+}
+
+// daemonWait stretches a wait on a test daemon when it is race-built, since
+// the race detector slows it several times over.
+func daemonWait(d time.Duration) time.Duration {
+	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
+		return 6 * d
+	}
+	return d
+}
