@@ -296,7 +296,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		defer s.postPolicy.Unlock()
 	}
 	if req.Action == "storage.sync" {
-		return s.syncStorage()
+		return s.syncStorage(ctx)
 	}
 	if req.Action == "peer.purge" {
 		return s.purgePeer(ctx, req.Args)
