@@ -19,6 +19,8 @@ func ReplaceYAML(path string, value any) error {
 	return file.Publish()
 }
 
+// ReplaceFile publishes data as the complete contents of path, through a
+// temporary file in the same directory.
 func ReplaceFile(path string, data []byte) error {
 	file, err := StageFile(path, data)
 	if err != nil {
@@ -28,11 +30,14 @@ func ReplaceFile(path string, data []byte) error {
 	return file.Publish()
 }
 
+// StagedFile is a complete file written and synced under a temporary name
+// next to its destination. Publish renames it into place; Discard removes it.
 type StagedFile struct {
 	path string
 	temp string
 }
 
+// StageYAML stages value, marshalled as YAML, for path.
 func StageYAML(path string, value any) (StagedFile, error) {
 	data, err := yaml.Marshal(value)
 	if err != nil {
@@ -41,6 +46,7 @@ func StageYAML(path string, value any) (StagedFile, error) {
 	return StageFile(path, data)
 }
 
+// StageFile stages data for path.
 func StageFile(path string, data []byte) (_ StagedFile, err error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -65,10 +71,12 @@ func StageFile(path string, data []byte) (_ StagedFile, err error) {
 	return StagedFile{path: path, temp: tmp.Name()}, nil
 }
 
+// Discard removes the temporary file. After Publish it does nothing.
 func (f StagedFile) Discard() {
 	_ = os.Remove(f.temp)
 }
 
+// Publish renames the temporary file over the destination.
 func (f StagedFile) Publish() error {
 	if err := os.Rename(f.temp, f.path); err != nil {
 		return &fs.PathError{Op: "publish", Path: f.path, Err: err}
