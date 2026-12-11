@@ -15,7 +15,7 @@ export CGO_ENABLED = 0
 ARTICLES  ?= 20000
 CONNS     ?= 4
 
-.PHONY: all help build web web-test test test-internal test-race load relay-load vet fmt fmt-check check clean
+.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load vet fmt fmt-check check clean
 
 all: check build ## Format check, vet, test and build
 
@@ -37,6 +37,9 @@ test: ## Run all Go tests (the daemon tests take several minutes)
 test-internal: ## Run only the internal package tests (fast)
 	$(GO) test $(GOFLAGS) ./internal/...
 
+test-daemon: ## Run only the tests in tests/, which build and run the binary (several minutes)
+	$(GO) test $(GOFLAGS) $(TESTS)/...
+
 test-race: ## Run all tests with the race detector, daemons race-built too (about 15 minutes)
 	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -timeout 60m ./...
 
@@ -50,10 +53,10 @@ vet: ## Run go vet
 	$(GO) vet $(GOFLAGS) ./...
 
 fmt: ## Format the Go sources
-	gofmt -w cmd internal web
+	gofmt -w cmd internal tests web
 
 fmt-check: ## Fail if any Go source needs formatting
-	@out=$$(gofmt -l cmd internal web); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	@out=$$(gofmt -l cmd internal tests web); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 check: fmt-check vet test ## Everything to run before a merge
 
