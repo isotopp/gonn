@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/admission"
+	"gonn/internal/management"
 	"gonn/internal/metadata"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
@@ -48,27 +49,23 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	runtime    site.Runtime
-	started    time.Time
-	socket     *net.UnixListener
-	site       string
-	cfg        site.Config
-	peers      peers.Registry
-	history    *metadata.Store
-	storage    *storage.Manager
-	admission  *admission.Service
-	transit    *nntp.Service
-	reader     *nntp.Service
-	readers    nntp.ReaderAccounts
-	access     *nntp.Access
-	outbound   *outbound.Service
-	management *managementEndpoint
-	// metricsListener serves metrics over plain HTTP when enabled.
-	metricsListener *managementEndpoint
-	managementAuth  chan struct{}
-	managementWork  managementRequests
-	certificate     atomic.Pointer[tls.Certificate]
-	mu              sync.Mutex
+	runtime     site.Runtime
+	started     time.Time
+	socket      *net.UnixListener
+	site        string
+	cfg         site.Config
+	peers       peers.Registry
+	history     *metadata.Store
+	storage     *storage.Manager
+	admission   *admission.Service
+	transit     *nntp.Service
+	reader      *nntp.Service
+	readers     nntp.ReaderAccounts
+	access      *nntp.Access
+	outbound    *outbound.Service
+	management  *management.Service
+	certificate atomic.Pointer[tls.Certificate]
+	mu          sync.Mutex
 
 	flow          *peerflow.Flow
 	expiryChanged chan struct{}
@@ -176,20 +173,24 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	defer reader.Discard()
-	management, err := server.prepareManagement(cfg.Management)
+	server.management = management.New(management.Options{
+		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
+		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
+	})
+	https, err := server.management.PrepareHTTPS(cfg.Management)
 	if err != nil {
 		return err
 	}
-	metricsListener, err := server.prepareMetricsListener(cfg.Metrics)
+	metricsListener, err := server.management.PrepareMetrics(cfg.Metrics)
 	if err != nil {
-		management.discard()
+		https.Discard()
 		return fmt.Errorf("bind metrics listener: %w", err)
 	}
 	transit.Commit()
 	reader.Commit()
-	management.commit()
-	metricsListener.commit()
-	defer server.closeManagement()
+	https.Commit()
+	metricsListener.Commit()
+	defer server.management.Close()
 	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
@@ -361,9 +362,9 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		s.mu.Lock()
 		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
 			s.transit.Address(nntp.ImplicitTLS), s.transit.Address(nntp.StartTLS),
-			s.reader.Address(nntp.ImplicitTLS), s.reader.Address(nntp.StartTLS), s.managementAddress(), s.metricsAddress())
+			s.reader.Address(nntp.ImplicitTLS), s.reader.Address(nntp.StartTLS), s.management.Address(), s.management.MetricsAddress())
 		s.mu.Unlock()
-		return addresses + s.countersText(ctx) + s.storage.StatsText(ctx), nil
+		return addresses + s.management.CountersText(ctx) + s.storage.StatsText(ctx), nil
 	}
 	if req.Action == "operator.expire" {
 		if len(req.Args) != 0 {
@@ -414,7 +415,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 			return "", err
 		}
 		if err := s.applySiteConfig(cfg, func() error {
-			return publishReloadedSubscriptions(peerRoot, registry)
+			return management.PublishReloadedSubscriptions(peerRoot, registry)
 		}); err != nil {
 			return "", err
 		}
@@ -530,16 +531,16 @@ func (s *controlServer) applySiteConfig(cfg site.Config, publish func() error) e
 		return err
 	}
 	defer reader.Discard()
-	management, err := s.prepareManagement(cfg.Management)
+	https, err := s.management.PrepareHTTPS(cfg.Management)
 	if err != nil {
 		return err
 	}
-	defer management.discard()
-	metricsListener, err := s.prepareMetricsListener(cfg.Metrics)
+	defer https.Discard()
+	metricsListener, err := s.management.PrepareMetrics(cfg.Metrics)
 	if err != nil {
 		return fmt.Errorf("bind metrics listener: %w", err)
 	}
-	defer metricsListener.discard()
+	defer metricsListener.Discard()
 	if err := publish(); err != nil {
 		return err
 	}
@@ -556,8 +557,8 @@ func (s *controlServer) applySiteConfig(cfg site.Config, publish func() error) e
 	}
 	transit.Commit()
 	reader.Commit()
-	management.commit()
-	metricsListener.commit()
+	https.Commit()
+	metricsListener.Commit()
 	return nil
 }
 
@@ -582,6 +583,17 @@ func (s *controlServer) sessionSettings() nntp.Settings {
 // check.
 func (s *controlServer) publishSessionSettings() {
 	s.access.Publish(s.sessionSettings())
+}
+
+// managementLocked calls fn under controlServer.mu with the state the
+// management handlers read and change.
+func (s *controlServer) managementLocked(fn func(management.Daemon)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(management.Daemon{
+		Registry: s.peers, ManagementEnabled: s.cfg.Management.Enabled, MetricsTokenFile: s.cfg.Metrics.TokenFile,
+		PeerRoot: sitefile.Path(s.site, s.cfg.Paths.Peers), PublishRegistry: s.publishPeerRegistry,
+	})
 }
 
 func (s *controlServer) currentCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
