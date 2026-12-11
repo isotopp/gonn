@@ -122,7 +122,7 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 		s.queueReply(nntpReply{code: 501, text: "Expected a Message-ID"})
 		return false, nil
 	}
-	if !s.service.control.beginInbound(s.inbound, false) {
+	if !s.service.control.flow.BeginInbound(s.inbound, false) {
 		s.queueReply(nntpReply{code: 400, text: "Inbound feed temporarily unavailable", close: true})
 		return true, nil
 	}
@@ -150,19 +150,19 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		return false, nil
 	}
 	control := s.service.control
-	if !control.beginInbound(s.inbound, true) {
+	if !control.flow.BeginInbound(s.inbound, true) {
 		s.queueReply(nntpReply{code: 400, text: "Inbound feed temporarily unavailable", close: true})
 		return true, nil
 	}
 	admission := s.service.admission
 	raw, err := nntpwire.ReadArticle(s.reader, admission.state().settings.MaxBytes)
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
-		control.finishInbound(s.inbound)
+		control.flow.FinishInbound(s.inbound)
 		s.queueReply(nntpReply{code: 439, text: id})
 		return false, nil
 	}
 	if err != nil {
-		control.finishInbound(s.inbound)
+		control.flow.FinishInbound(s.inbound)
 		return true, err
 	}
 
@@ -198,7 +198,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 			return disposition, false, err
 		})
 		<-workers
-		control.finishInbound(link)
+		control.flow.FinishInbound(link)
 		future <- reply
 	}()
 	return false, nil

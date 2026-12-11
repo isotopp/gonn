@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/nntpwire"
+	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 )
 
@@ -33,7 +34,7 @@ type nntpSession struct {
 	readerIdentity readerIdentity
 	readerGroup    string
 	readerArticle  int64
-	inbound        *inboundLink
+	inbound        *peerflow.InboundLink
 	interrupt      func()
 	pipe           *replyPipeline
 	failed         int
@@ -65,7 +66,7 @@ func (s *nntpService) serveSession(ctx context.Context, conn net.Conn, implicit 
 	}
 	session.run()
 	if session.inbound != nil {
-		s.control.detachInbound(session.inbound)
+		s.control.flow.DetachInbound(session.inbound)
 	}
 }
 
@@ -210,7 +211,7 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 			if !ok {
 				return s.rejectLogin()
 			}
-			s.inbound = s.service.control.attachInbound(identity.Peer, s.interrupt)
+			s.inbound = s.service.control.flow.AttachInbound(identity.Peer, s.interrupt)
 			if s.inbound == nil {
 				return true, s.reply(400, "Inbound feed temporarily unavailable")
 			}
@@ -272,10 +273,10 @@ func (s *nntpSession) transitCommand(command, args string) (bool, error) {
 	}
 	switch command {
 	case "IHAVE":
-		if !s.service.control.beginInbound(s.inbound, true) {
+		if !s.service.control.flow.BeginInbound(s.inbound, true) {
 			return true, s.reply(400, "Inbound feed temporarily unavailable")
 		}
-		defer s.service.control.finishInbound(s.inbound)
+		defer s.service.control.flow.FinishInbound(s.inbound)
 		return false, s.ihave(args)
 	case "TAKETHIS":
 		return s.pipelineTake(args)

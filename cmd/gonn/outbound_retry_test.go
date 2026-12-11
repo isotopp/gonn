@@ -15,6 +15,7 @@ import (
 
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
+	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
 	"gonn/internal/site"
@@ -140,7 +141,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *contro
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &controlServer{site: siteDir, cfg: cfg, storage: storageManager, peers: registry}
+	server := &controlServer{site: siteDir, cfg: cfg, storage: storageManager, peers: registry, flow: peerflow.New(registry)}
 	server.admission = newArticleAdmission(server, history)
 	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), queue.Options{})
 	t.Cleanup(func() { _ = server.queues.close() })

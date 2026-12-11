@@ -140,7 +140,7 @@ func (s *controlServer) storeSubscriptionLocked(peer peers.Peer, subscription pe
 	if err := writeEffectiveSubscription(dir, subscription.Effective); err != nil {
 		return err
 	}
-	s.peers = next
+	s.publishPeerRegistry(next)
 	return nil
 }
 
