@@ -136,7 +136,7 @@ func (m *Manager) SetRule(args []string) (string, error) {
 			return "", fmt.Errorf("unknown metabuf %q", destination)
 		}
 		active := func(member string) bool {
-			buffer := BufferIndex(cfg.Buffers, member)
+			buffer := bufferIndex(cfg.Buffers, member)
 			return buffer >= 0 && !cfg.Buffers[buffer].Retired
 		}
 		if !slices.ContainsFunc(cfg.Metabufs[index].Members, active) {

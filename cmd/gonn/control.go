@@ -73,9 +73,7 @@ type controlServer struct {
 
 	flow          peerFlow
 	groupControls []groupControlMessage
-	expiryMu      sync.Mutex
 	expiryChanged chan struct{}
-	storageCounts storageReferenceCounts
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -194,9 +192,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.expiryChanged = make(chan struct{}, 1)
 	stopExpiry := server.watchExpiry(ctx)
 	defer stopExpiry()
-	stopWrapSweep := server.watchWrappedBuffers(ctx)
+	stopWrapSweep := server.storage.WatchWrapped(ctx)
 	defer stopWrapSweep()
-	stopStorageCounts := server.watchStorageReferences(ctx, settings.StorageMetricsPeriod())
+	stopStorageCounts := server.storage.WatchReferences(ctx, settings.StorageMetricsPeriod())
 	defer stopStorageCounts()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
@@ -311,6 +309,18 @@ func (s *controlServer) serveConn(ctx context.Context, conn *net.UnixConn) {
 	_ = json.NewEncoder(conn).Encode(resp)
 }
 
+// longStorageAction reports whether a control action may outlast the
+// control deadline: storage allocation, retained-record scans, and expiry.
+func longStorageAction(action string) bool {
+	switch action {
+	case "storage.sync", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
+		"storage.buffer.autoremove", "storage.buffer.cleanup", "operator.expire":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *controlServer) handle(ctx context.Context, req controlRequest) (string, error) {
 	if changesReaderPostPolicy(req.Action) {
 		s.postPolicy.Lock()
@@ -332,7 +342,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
 			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress(), s.metricsAddress())
 		s.mu.Unlock()
-		return addresses + s.countersText(ctx) + s.storageText(ctx), nil
+		return addresses + s.countersText(ctx) + s.storage.StatsText(ctx), nil
 	}
 	if req.Action == "operator.expire" {
 		if len(req.Args) != 0 {
@@ -395,17 +405,17 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	case "storage.buffer.add":
 		return s.storage.AddBuffer(req.Args)
 	case "storage.buffer.list":
-		return s.listBuffers(ctx, req.Args)
+		return s.storage.ListBuffers(ctx, req.Args, s.cfg.Articles.HistoryWindow)
 	case "storage.buffer.retire":
-		return s.retireBuffer(ctx, req.Args)
+		return s.storage.RetireBuffer(ctx, req.Args)
 	case "storage.buffer.drain":
-		return s.drainBuffer(ctx, req.Args)
+		return s.storage.DrainBuffer(ctx, req.Args)
 	case "storage.buffer.remove":
-		return s.removeBuffer(ctx, req.Args)
+		return s.storage.RemoveBuffer(ctx, req.Args)
 	case "storage.buffer.autoremove":
-		return s.autoRemoveBuffer(ctx, req.Args)
+		return s.storage.AutoRemoveBuffer(ctx, req.Args)
 	case "storage.buffer.cleanup":
-		return s.cleanupBuffers(ctx, req.Args)
+		return s.storage.CleanupBuffers(ctx, req.Args)
 	case "storage.metabuf.add":
 		return s.storage.AddMetabuf(req.Args)
 	case "storage.metabuf.remove":
