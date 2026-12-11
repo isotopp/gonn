@@ -20,7 +20,7 @@ func (f *ringFixture) sweep() {
 	f.stop()
 	server := retryTestServer(f.t, f.site, nil)
 	sweeper := server.storage.NewWrapSweeper()
-	if _, err := server.sweepWrapped(f.t.Context(), sweeper); err != nil {
+	if _, err := sweeper.Run(f.t.Context()); err != nil {
 		f.t.Fatal(err)
 	}
 	_ = server.queues.close()

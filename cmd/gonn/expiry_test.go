@@ -169,7 +169,7 @@ func TestExpiryKeepsAbsentHistoryAtExactCutoff(t *testing.T) {
 		admission: &articleAdmission{history: db},
 		storage: storage.Fixed(
 			storage.Configuration{Buffers: []storage.BufferSettings{{Name: "test", Retired: true}}},
-			map[string]*spool.Buffer{"test": rawBuffer},
+			map[string]*spool.Buffer{"test": rawBuffer}, db,
 		),
 	}
 	if result, err := s.expire(ctx, now); err != nil || result.Bodies != 2 || result.History != 1 {

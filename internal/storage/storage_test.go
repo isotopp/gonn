@@ -82,7 +82,7 @@ func TestOpenWithoutStorageFileServesTheDefaultBuffer(t *testing.T) {
 	if len(active.Rules) != 1 || active.Rules[0].Destination != "default" {
 		t.Fatalf("compiled rules = %+v", active.Rules)
 	}
-	if buffer := active.Buffers["default"]; buffer == nil || buffer.Retired() || buffer.Size() != 64<<10 {
+	if buffer := active.Buffers["default"]; buffer == nil || buffer.retired || buffer.Size() != 64<<10 {
 		t.Fatalf("default buffer = %+v", buffer)
 	}
 }
@@ -117,8 +117,8 @@ func TestIndexesFindSettingsByName(t *testing.T) {
 		Buffers:  []BufferSettings{{Name: "one"}, {Name: "two"}},
 		Metabufs: []MetabufSettings{{Name: "ring"}, {Name: "spare"}},
 	}
-	if BufferIndex(cfg.Buffers, "two") != 1 || BufferIndex(cfg.Buffers, "three") != -1 {
-		t.Error("BufferIndex does not find cycbuffs by name")
+	if bufferIndex(cfg.Buffers, "two") != 1 || bufferIndex(cfg.Buffers, "three") != -1 {
+		t.Error("bufferIndex does not find cycbuffs by name")
 	}
 	if MetabufIndex(cfg.Metabufs, "spare") != 1 || MetabufIndex(cfg.Metabufs, "two") != -1 {
 		t.Error("MetabufIndex does not find metabufs by name")
@@ -246,52 +246,52 @@ func TestRetireAutoRemoveAndDeleteBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	manager.Lock()
-	defer manager.Unlock()
-	if manager.Syncing() {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if manager.syncing {
 		t.Fatal("a sync is reported after it finished")
 	}
-	if _, err := manager.FindBuffer([]string{"missing"}); err == nil {
-		t.Fatal("FindBuffer found an unknown cycbuff")
+	if _, err := manager.findBuffer([]string{"missing"}); err == nil {
+		t.Fatal("findBuffer found an unknown cycbuff")
 	}
-	extra, err := manager.FindBuffer([]string{"extra"})
+	extra, err := manager.findBuffer([]string{"extra"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.Retire(t.Context(), "extra", extra); err != nil {
+	if err := manager.retire(t.Context(), "extra", extra); err != nil {
 		t.Fatal(err)
 	}
-	if !extra.Retired() {
+	if !extra.retired {
 		t.Fatal("retired cycbuff still takes writes")
 	}
-	if err := manager.Retire(t.Context(), "extra", extra); err == nil || !strings.Contains(err.Error(), "already retired") {
-		t.Fatalf("second Retire = %v", err)
+	if err := manager.retire(t.Context(), "extra", extra); err == nil || !strings.Contains(err.Error(), "already retired") {
+		t.Fatalf("second retire = %v", err)
 	}
-	defaultBuffer, err := manager.FindBuffer([]string{"default"})
+	defaultBuffer, err := manager.findBuffer([]string{"default"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.Retire(t.Context(), "default", defaultBuffer); err == nil || !strings.Contains(err.Error(), "redirect active storage rule") {
+	if err := manager.retire(t.Context(), "default", defaultBuffer); err == nil || !strings.Contains(err.Error(), "redirect active storage rule") {
 		t.Fatalf("retiring the last active member = %v", err)
 	}
-	if err := manager.MarkAutoRemove("extra"); err != nil {
+	if err := manager.markAutoRemove("extra"); err != nil {
 		t.Fatal(err)
 	}
 	cfg := site.read("storage.yaml")
-	if index := BufferIndex(cfg.Buffers, "extra"); index < 0 || !cfg.Buffers[index].Retired || !cfg.Buffers[index].AutoRemove {
+	if index := bufferIndex(cfg.Buffers, "extra"); index < 0 || !cfg.Buffers[index].Retired || !cfg.Buffers[index].AutoRemove {
 		t.Fatalf("storage.yaml after retire and auto-remove = %+v", cfg.Buffers)
 	}
 
-	extra.Lock()
-	err = manager.DeleteBuffer("extra", extra)
-	extra.Unlock()
+	extra.writers.Lock()
+	err = manager.deleteBuffer("extra", extra)
+	extra.writers.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manager.ActiveLocked().Buffers["extra"] != nil || BufferIndex(manager.ActiveLocked().Config.Buffers, "extra") >= 0 {
+	if manager.active.Buffers["extra"] != nil || bufferIndex(manager.active.Config.Buffers, "extra") >= 0 {
 		t.Fatal("deleted cycbuff is still active")
 	}
-	if cfg := site.read("storage.yaml"); BufferIndex(cfg.Buffers, "extra") >= 0 || !slices.Equal(cfg.Metabufs[0].Members, []string{"default"}) {
+	if cfg := site.read("storage.yaml"); bufferIndex(cfg.Buffers, "extra") >= 0 || !slices.Equal(cfg.Metabufs[0].Members, []string{"default"}) {
 		t.Fatalf("storage.yaml after delete = %+v", cfg)
 	}
 	entries, err := os.ReadDir(site.storage)
@@ -312,8 +312,8 @@ func TestWrapSweeperPassWithoutOverwritesClearsNothing(t *testing.T) {
 	} else {
 		release()
 	}
-	if cleared, err := manager.NewWrapSweeper().Pass(t.Context()); err != nil || cleared != 0 {
-		t.Fatalf("Pass = %d, %v; want nothing cleared", cleared, err)
+	if cleared, err := manager.NewWrapSweeper().pass(t.Context()); err != nil || cleared != 0 {
+		t.Fatalf("pass = %d, %v; want nothing cleared", cleared, err)
 	}
 }
 
@@ -332,8 +332,8 @@ func TestFixedServesGivenBuffers(t *testing.T) {
 		return buffer
 	}
 	cfg := Configuration{Buffers: []BufferSettings{{Name: "old", Retired: true}, {Name: "new"}}}
-	active := Fixed(cfg, map[string]*spool.Buffer{"old": open("old"), "new": open("new")}).Active()
-	if !active.Buffers["old"].Retired() || active.Buffers["new"].Retired() {
+	active := Fixed(cfg, map[string]*spool.Buffer{"old": open("old"), "new": open("new")}, nil).Active()
+	if !active.Buffers["old"].retired || active.Buffers["new"].retired {
 		t.Fatal("Fixed does not take retirement from the configuration")
 	}
 	if !equalConfigurations(active.Config, cfg) {

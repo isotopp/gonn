@@ -2,13 +2,14 @@ package storage
 
 import (
 	"context"
+	"log/slog"
 	"time"
 )
 
-// WrapSweepInterval is how often the daemon runs a wrap sweep pass, to
-// look for references to articles that a cycbuff has overwritten since
-// its last pass.
-const WrapSweepInterval = 10 * time.Second
+// wrapSweepInterval is how often WatchWrapped runs a wrap sweep, to look
+// for references to articles that a cycbuff has overwritten since its last
+// pass.
+const wrapSweepInterval = 10 * time.Second
 
 // wrapSweepBatch references are cleared per transaction. Larger pages than
 // expiry's take the SQLite write lock from filings less often.
@@ -36,15 +37,59 @@ func (m *Manager) NewWrapSweeper() *WrapSweeper {
 	return &WrapSweeper{manager: m, cursors: make(map[[16]byte]wrapCursor)}
 }
 
-// Pass sweeps every buffer that has advanced since the last pass, then
+// WatchWrapped runs a wrap sweep every wrapSweepInterval until ctx ends
+// or the returned function is called; that function waits for the sweep
+// in progress to finish.
+func (m *Manager) WatchWrapped(ctx context.Context) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sweeper := m.NewWrapSweeper()
+		ticker := time.NewTicker(wrapSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if cleared, err := sweeper.Run(ctx); err != nil && ctx.Err() == nil {
+					slog.Warn("sweep overwritten articles", "cleared", cleared, "error", err)
+				}
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// Run runs one wrap sweep pass, then removes the cycbuffs marked for
+// automatic removal that have become ready. It skips the pass while daily
+// expiry runs (BeginExpiry), since that clears the same references. It
+// returns the number of references cleared.
+func (w *WrapSweeper) Run(ctx context.Context) (int64, error) {
+	m := w.manager
+	if !m.expiry.TryLock() {
+		return 0, nil
+	}
+	defer m.expiry.Unlock()
+	total, err := w.pass(ctx)
+	if err != nil {
+		return total, err
+	}
+	m.RemoveMarkedBuffers(ctx)
+	return total, nil
+}
+
+// pass sweeps every buffer that has advanced since the last pass, then
 // drains every retired member up to its metabuf's ring horizon. A retired
 // member is swept too: it may have overwritten records while it was active
 // that no pass has cleared yet. The sweeps go first, so the drain uses the
 // horizon they have just raised. It returns the number of references
-// cleared. The caller keeps it from running during daily expiry, which
-// clears the same references, and removes the cycbuffs marked for
-// automatic removal afterwards.
-func (w *WrapSweeper) Pass(ctx context.Context) (int64, error) {
+// cleared.
+func (w *WrapSweeper) pass(ctx context.Context) (int64, error) {
 	active := w.manager.Active()
 
 	var total int64
@@ -55,7 +100,7 @@ func (w *WrapSweeper) Pass(ctx context.Context) (int64, error) {
 			continue
 		}
 		seen[buffer.ID()] = true
-		cleared, err := w.sweep(ctx, buffer, active.MetabufOf(settings.Name))
+		cleared, err := w.sweep(ctx, buffer, active.metabufOf(settings.Name))
 		total += cleared
 		if err != nil {
 			return total, err
@@ -71,7 +116,7 @@ func (w *WrapSweeper) Pass(ctx context.Context) (int64, error) {
 		if buffer == nil || !settings.Retired {
 			continue
 		}
-		cleared, err := w.drain(ctx, buffer, active.MetabufOf(settings.Name))
+		cleared, err := w.drain(ctx, buffer, active.metabufOf(settings.Name))
 		total += cleared
 		if err != nil {
 			return total, err
@@ -107,7 +152,7 @@ func (w *WrapSweeper) sweep(ctx context.Context, buffer *Buffer, metabuf string)
 				break
 			}
 		}
-		cleared, err := ClearOverwritten(ctx, history, metabuf, overwritten)
+		cleared, err := clearOverwritten(ctx, history, metabuf, overwritten)
 		total += cleared
 		if err != nil {
 			w.cursors[buffer.ID()] = cursor
