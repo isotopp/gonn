@@ -27,9 +27,34 @@ Use the same site directory when administering the daemon from another terminal.
 - The filing writer's batches, the articles they held, and the time it spent running them. If that time grows almost as fast as the uptime, the writer is saturated.
 - Syncs of each cycbuff and the time they took.
 - For each outbound peer, its accepted, refused, and deferred replies, and the deliveries waiting in its queue.
-- For each cycbuff, lines that start with `storage <name>`: its state (`active` or `retired`), its capacity in bytes, its fill level, its article count, and the arrival and posting times of its oldest and newest article in RFC 3339 UTC, or `none` for an empty buffer.
+- The storage section, grouped by metabuf in configuration order. Each metabuf has lines that start with `storage metabuf <name>`: its members in member order, the sum of their article counts, the arrival and posting times of the oldest and newest article across them, its current member (`none` when no member is active), and its ring horizon. The horizon is the history ID of the newest article the ring has overwritten, `0` until it has overwritten one, and `horizon arrived` gives that article's arrival time while its history entry exists, else `none`. After each metabuf come its members, in member order, with lines that start with `storage <cycbuff>`: its state (`active` or `retired`), its capacity in bytes, its fill level, its article count, the arrival and posting times of its oldest and newest article, and `yes` or `no` for whether it is the metabuf's current member, whether it is marked for automatic removal, and whether it is ready for removal (retired with no article references left). Cycbuffs that no metabuf lists come last, sorted by name. Times are RFC 3339 UTC, or `none` when there is no article.
 
-The storage figures are approximate. The article count is the number of article references to the buffer. It includes withdrawn articles until daily expiry and overwritten articles until the wrap sweep clears them. A background task recounts each buffer once a minute, and the count reads `pending` until the first count after start. The oldest article is the oldest reference whose record is still in the buffer, and the newest is the most recently filed reference. The fill level is the share of the buffer's data area that holds articles, and stays at 100% once the buffer has wrapped. After a restart it includes the positions the spool reserved before shutdown.
+```
+storage metabuf ring members: small, large
+storage metabuf ring articles: 10
+storage metabuf ring oldest arrived: 2026-12-11T06:36:30Z
+storage metabuf ring oldest posted: 2026-12-11T05:54:29Z
+storage metabuf ring newest arrived: 2026-12-11T06:36:31Z
+storage metabuf ring newest posted: 2026-12-11T06:06:29Z
+storage metabuf ring current member: large
+storage metabuf ring horizon: 17
+storage metabuf ring horizon arrived: 2026-12-11T06:36:30Z
+storage small state: retired
+storage small capacity bytes: 13719
+storage small fill: 100.0%
+storage small articles: 4
+storage small oldest arrived: 2026-12-11T06:36:30Z
+storage small oldest posted: 2026-12-11T06:02:29Z
+storage small newest arrived: 2026-12-11T06:36:30Z
+storage small newest posted: 2026-12-11T06:05:29Z
+storage small current: no
+storage small auto-remove: yes
+storage small ready for removal: no
+storage large state: active
+...
+```
+
+The storage figures are approximate. The article count is the number of article references to the buffer. It includes withdrawn articles until daily expiry and overwritten articles until the wrap sweep clears them. A background task recounts each buffer once a minute, and the count reads `pending` until the first count after start. A metabuf's count is the sum of these cached counts, and reads `pending` while any member's does. The oldest article is the oldest reference whose record is still in the buffer, and the newest is the most recently filed reference. A metabuf's oldest and newest are the earliest and latest filed of its members'. The current member is read from the recorded turn: the member the next article goes to, as far as gonn knows without waiting for filing. The fill level is the share of the buffer's data area that holds articles, and stays at 100% once the buffer has wrapped. After a restart it includes the positions the spool reserved before shutdown.
 
 Use operator commands for routine changes. To apply a manual edit to `site.yaml`, run `gonn reload --site ./news`. A failed reload preserves the running settings. Changes to paths under `paths` take effect after a restart.
 

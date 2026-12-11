@@ -70,3 +70,17 @@ func scanBufferArticle(row interface{ Scan(...any) error }, bufferID [16]byte) (
 	article.ArrivedAt = time.Unix(arrived, arrivedNanos).UTC()
 	return article, err
 }
+
+// HistoryArrival returns when the article with the given history ID
+// arrived, and false once its history row has expired.
+func (s *Store) HistoryArrival(ctx context.Context, historyID int64) (time.Time, bool, error) {
+	var arrived, arrivedNanos int64
+	err := s.db.QueryRowContext(ctx, "SELECT arrived_at, arrived_ns FROM history WHERE id = ?", historyID).Scan(&arrived, &arrivedNanos)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return time.Unix(arrived, arrivedNanos).UTC(), true, nil
+}
