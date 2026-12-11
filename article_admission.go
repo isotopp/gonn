@@ -193,6 +193,12 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 			}
 		}
 		token, release, err := a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
+		for errors.Is(err, errStaleStorage) {
+			// A sync made a member current after this filing took its
+			// snapshot. File into the published configuration instead.
+			active.storage = a.state().storage
+			token, release, err = a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
+		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
 			return articleCommit{result: transferRejected}, err
 		}

@@ -18,6 +18,10 @@ type activeStorage struct {
 	config  storageConfiguration
 	rules   []groups.StorageRule
 	buffers map[string]*storageBuffer
+	// generation counts the syncs that published this snapshot's
+	// membership. A filing whose snapshot is older than the turn of its
+	// metabuf retries with a newer one.
+	generation uint64
 }
 
 // storageBuffer fences each spool append and its metadata filing against
@@ -116,7 +120,7 @@ func (m *storageManager) reload() (activeStorage, error) {
 	if !equalMetabufs(cfg.Metabufs, m.active.config.Metabufs) {
 		return activeStorage{}, errors.New("metabuf changes require storage sync")
 	}
-	return activeStorage{config: cfg, rules: layout.rules, buffers: m.active.buffers}, nil
+	return activeStorage{config: cfg, rules: layout.rules, buffers: m.active.buffers, generation: m.active.generation}, nil
 }
 
 func (m *storageManager) draft() (storageConfiguration, error) {
@@ -175,7 +179,7 @@ func (m *storageManager) prepare(cfg storageConfiguration, current activeStorage
 	}
 	definitions := layout.buffers
 
-	p := &preparedStorage{next: activeStorage{config: cfg, rules: layout.rules, buffers: maps.Clone(current.buffers)}}
+	p := &preparedStorage{next: activeStorage{config: cfg, rules: layout.rules, buffers: maps.Clone(current.buffers), generation: current.generation + 1}}
 	for name, buffer := range current.buffers {
 		if definitions[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
 			return nil, fmt.Errorf("storage sync cannot remove, resize, or change the retirement of cycbuff %q", name)
