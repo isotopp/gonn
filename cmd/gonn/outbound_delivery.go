@@ -12,6 +12,8 @@ import (
 	"gonn/internal/peers"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
+
+	"gonn/internal/site"
 )
 
 const (
@@ -455,7 +457,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 	checks := make(map[string]offer)
 	transfers := make(map[string]queue.Entry)
 	next, offering := 0, true
-	window := a.server.runtime.outboundWindow()
+	window := a.server.runtime.StreamWindow()
 	timer := time.NewTimer(outboundOfferTimeout)
 	defer timer.Stop()
 
@@ -548,7 +550,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 		if err := client.writer.Flush(); err != nil {
 			return err
 		}
-		if len(a.settled) >= outboundStreamWindow {
+		if len(a.settled) >= site.DefaultOutboundWindow {
 			if err := a.flushSettled(ctx); err != nil {
 				return err
 			}

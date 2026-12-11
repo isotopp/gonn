@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gonn/internal/queue"
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
@@ -47,18 +48,18 @@ func TestRelayLoad(t *testing.T) {
 	if articles == 0 {
 		t.Skip("set GONN_LOAD_ARTICLES to run the relay load test")
 	}
-	binary, site, stop := startStreamingTestSite(t)
+	binary, siteDir, stop := startStreamingTestSite(t)
 	defer stop()
-	prepareLoadStorage(t, binary, site)
+	prepareLoadStorage(t, binary, siteDir)
 
 	relay := shortControlTestDir(t)
 	initControlTestSite(t, binary, relay)
-	cfg, err := readSite(relay)
+	cfg, err := site.Read(relay)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.PathIdentity = "relay"
-	if err := sitefile.ReplaceYAML(sitefile.Path(relay, siteFile), cfg); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(relay, site.File), cfg); err != nil {
 		t.Fatal(err)
 	}
 	stopRelay := sync.OnceFunc(startControlTestDaemon(t, binary, relay))
@@ -76,13 +77,13 @@ func TestRelayLoad(t *testing.T) {
 	if rtt := loadSetting(t, "GONN_LOAD_RTT", 0); rtt > 0 {
 		address = startDelayProxy(t, address, time.Duration(rtt)*time.Millisecond/2)
 	}
-	setDownstream(t, binary, site, address, "--tls-ca", filepath.Join(relay, "tls", "cert.pem"))
-	subscribeDownstream(t, binary, site)
+	setDownstream(t, binary, siteDir, address, "--tls-ca", filepath.Join(relay, "tls", "cert.pem"))
+	subscribeDownstream(t, binary, siteDir)
 
 	began := time.Now()
-	ids := feedLoad(t, binary, site, articles)
+	ids := feedLoad(t, binary, siteDir, articles)
 	fed := time.Since(began)
-	store, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", "outbound.sqlite"))
+	store, err := queue.Open(t.Context(), filepath.Join(siteDir, "peers", "down", "outbound.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestRelayLoad(t *testing.T) {
 	if missing != 0 {
 		t.Fatalf("%d of %d articles did not reach the relay", missing, len(ids))
 	}
-	for name, dir := range map[string]string{"origin": site, "relay": relay} {
+	for name, dir := range map[string]string{"origin": siteDir, "relay": relay} {
 		stats := controlTestCommand(t, binary, dir, true, "stats")
 		_, counters, _ := strings.Cut(stats, "uptime: ")
 		t.Logf("%s counters:\nuptime: %s", name, counters)

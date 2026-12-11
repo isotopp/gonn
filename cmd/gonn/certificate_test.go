@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
@@ -135,8 +136,8 @@ func (r certificateTestReadiness) Write(data []byte) (int, error) {
 func newCertificateFixture(t *testing.T) (cert, key []byte) {
 	t.Helper()
 	dir := t.TempDir()
-	files := tlsSettings{Certificate: "cert.pem", Key: "key.pem"}
-	if err := generateCertificate(dir, files); err != nil {
+	files := site.TLSSettings{Certificate: "cert.pem", Key: "key.pem"}
+	if err := site.GenerateCertificate(dir, files); err != nil {
 		t.Fatal(err)
 	}
 	return readTLSFixture(t, filepath.Join(dir, files.Certificate)), readTLSFixture(t, filepath.Join(dir, files.Key))

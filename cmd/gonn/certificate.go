@@ -43,7 +43,7 @@ func (s *controlServer) watchCertificate(ctx context.Context, ticks <-chan time.
 func (s *controlServer) refreshCertificate() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	certificate, err := s.cfg.loadCertificate(s.site)
+	certificate, err := s.cfg.LoadCertificate(s.site)
 	if err != nil {
 		return err
 	}

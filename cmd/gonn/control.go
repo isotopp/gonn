@@ -22,12 +22,12 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/peers"
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
 const (
 	controlAddressFile = ".control-address"
-	defaultControlPath = "run/control.sock"
 	controlTimeout     = 5 * time.Second
 	controlRequestSize = 64 << 10
 )
@@ -43,14 +43,14 @@ type controlResponse struct {
 }
 
 type controlServer struct {
-	runtime       runtimeSettings
+	runtime       site.Runtime
 	started       time.Time
 	inbound       counters.Inbound
 	outboundStats counters.Outbound
 	outboundWake  outboundWakeups
 	socket        *net.UnixListener
 	site          string
-	cfg           siteConfig
+	cfg           site.Config
 	groups        groups.Catalogue
 	peers         peers.Registry
 	storage       *storageManager
@@ -75,52 +75,52 @@ type controlServer struct {
 	storageCounts storageReferenceCounts
 }
 
-func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
-	siteLock, err := lockControlFile(sitefile.Path(site, ".serve.lock"))
+func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
+	siteLock, err := lockControlFile(sitefile.Path(siteDir, ".serve.lock"))
 	if err != nil {
 		return err
 	}
 	defer siteLock.Close()
-	settings, err := runtimeSettingsFromEnv(os.LookupEnv)
+	settings, err := site.RuntimeFromEnv(os.LookupEnv)
 	if err != nil {
 		return err
 	}
-	settings = settings.apply()
+	settings = settings.Apply()
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
-		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.storageMetricsInterval())
-	cfg, err := readSite(site)
+		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod())
+	cfg, err := site.Read(siteDir)
 	if err != nil {
 		return err
 	}
-	certificate, err := cfg.loadCertificate(site)
+	certificate, err := cfg.LoadCertificate(siteDir)
 	if err != nil {
 		return err
 	}
-	catalogue, groupControls, err := readGroupCatalogue(site)
+	catalogue, groupControls, err := readGroupCatalogue(siteDir)
 	if err != nil {
 		return err
 	}
-	registry, err := readPeerRegistry(sitefile.Path(site, cfg.Paths.Peers))
+	registry, err := readPeerRegistry(sitefile.Path(siteDir, cfg.Paths.Peers))
 	if err != nil {
 		return err
 	}
-	readers, err := readReaderAccounts(site)
+	readers, err := readReaderAccounts(siteDir)
 	if err != nil {
 		return err
 	}
-	storage, err := openStorage(site, sitefile.Path(site, cfg.Paths.Storage), settings.Spool)
+	storage, err := openStorage(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), settings.Spool)
 	if err != nil {
 		return err
 	}
 	defer storage.close()
-	socketPath, err := filepath.Abs(sitefile.Path(site, cfg.Paths.Control))
+	socketPath, err := filepath.Abs(sitefile.Path(siteDir, cfg.Paths.Control))
 	if err != nil {
 		return err
 	}
 	socketDir := filepath.Dir(socketPath)
-	if cfg.Paths.Control == defaultControlPath {
+	if cfg.Paths.Control == site.DefaultControlPath {
 		if err := os.Mkdir(socketDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
@@ -139,20 +139,20 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	defer socket.Close()
-	addressFile := sitefile.Path(site, controlAddressFile)
+	addressFile := sitefile.Path(siteDir, controlAddressFile)
 	if err := sitefile.ReplaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
 		return err
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: site, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings, started: time.Now()}
+	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings, started: time.Now()}
 	server.groupControls = groupControls
 	server.admission, err = openArticleAdmission(ctx, server)
 	if err != nil {
 		return err
 	}
 	defer server.admission.close()
-	server.queues = newOutboundQueues(sitefile.Path(site, cfg.Paths.Peers), settings.queueOptions())
+	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), settings.QueueOptions())
 	defer server.queues.close()
 	server.certificate.Store(&certificate)
 	server.transit = newNNTPService(ctx, server, transitRole)
@@ -192,7 +192,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	defer stopExpiry()
 	stopWrapSweep := server.watchWrappedBuffers(ctx)
 	defer stopWrapSweep()
-	stopStorageCounts := server.watchStorageReferences(ctx, settings.storageMetricsInterval())
+	stopStorageCounts := server.watchStorageReferences(ctx, settings.StorageMetricsPeriod())
 	defer stopStorageCounts()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
@@ -337,7 +337,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	defer s.mu.Unlock()
 	switch req.Action {
 	case "reload":
-		cfg, err := readSite(s.site)
+		cfg, err := site.Read(s.site)
 		if err != nil {
 			return "", err
 		}
@@ -450,14 +450,14 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 
 // applySiteConfig prepares new listeners before calling publish. The daemon
 // holds mu until publication and listener activation complete.
-func (s *controlServer) applySiteConfig(cfg siteConfig, publish func() error) error {
+func (s *controlServer) applySiteConfig(cfg site.Config, publish func() error) error {
 	if cfg.Paths != s.cfg.Paths {
 		return errors.New("changes to site data paths require a daemon restart")
 	}
-	if err := cfg.validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		return err
 	}
-	certificate, err := cfg.loadCertificate(s.site)
+	certificate, err := cfg.LoadCertificate(s.site)
 	if err != nil {
 		return err
 	}
