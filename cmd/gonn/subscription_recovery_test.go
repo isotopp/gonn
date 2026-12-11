@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/management"
 	"gonn/internal/outbound"
 	"gonn/internal/queue"
 	"gonn/internal/site"
@@ -33,8 +34,8 @@ func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {
 
 	dir := filepath.Join(site, "peers", "down")
 	const badAllowed = "groups: ["
-	writeSubscriptionFixture(t, filepath.Join(dir, peerAllowedFile), badAllowed)
-	writeSubscriptionFixture(t, filepath.Join(dir, peerRequestedFile), "groups: comp..bad\n")
+	writeSubscriptionFixture(t, filepath.Join(dir, management.PeerAllowedFile), badAllowed)
+	writeSubscriptionFixture(t, filepath.Join(dir, management.PeerRequestedFile), "groups: comp..bad\n")
 	stop = startControlTestDaemon(t, binary, site)
 	defer stop()
 
@@ -54,10 +55,10 @@ func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {
 		t.Fatalf("PUT after recovery = %d, %v: %s", reply.status, err, reply.body)
 	}
 	view, _ := decodeSubscriptionReply(t, reply)
-	if view.Effective != (effectiveSubscriptionFile{Allowed: "comp.*", Requested: "comp.repaired,local.outside"}) {
+	if view.Effective != (management.EffectiveSubscriptionFile{Allowed: "comp.*", Requested: "comp.repaired,local.outside"}) {
 		t.Fatalf("recovered subscription updated using wrong policy: %+v", view)
 	}
-	if after := readSubscriptionFixture(t, filepath.Join(dir, peerAllowedFile)); after != badAllowed {
+	if after := readSubscriptionFixture(t, filepath.Join(dir, management.PeerAllowedFile)); after != badAllowed {
 		t.Fatalf("HTTPS request overwrote the staged operator limit: %q", after)
 	}
 	controlTestCommand(t, binary, site, false, "reload")
@@ -96,10 +97,10 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	}
 
 	dir := filepath.Join(siteDir, "peers", "down")
-	effectiveFile := filepath.Join(dir, peerEffectiveFile)
+	effectiveFile := filepath.Join(dir, management.PeerEffectiveFile)
 	lastEffective := readSubscriptionFixture(t, effectiveFile)
-	writeSubscriptionFixture(t, filepath.Join(dir, peerAllowedFile), "groups: local.new\n")
-	writeSubscriptionFixture(t, filepath.Join(dir, peerRequestedFile), "groups: local.new\n")
+	writeSubscriptionFixture(t, filepath.Join(dir, management.PeerAllowedFile), "groups: local.new\n")
+	writeSubscriptionFixture(t, filepath.Join(dir, management.PeerRequestedFile), "groups: local.new\n")
 
 	blocked, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -161,7 +162,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	}
 
 	t.Run("later-peer-file", func(t *testing.T) {
-		lastFile := filepath.Join(siteDir, "peers", "z-last", peerEffectiveFile)
+		lastFile := filepath.Join(siteDir, "peers", "z-last", management.PeerEffectiveFile)
 		if err := os.Remove(lastFile); err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +185,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		if after := readSubscriptionFixture(t, effectiveFile); after != lastEffective {
 			t.Fatalf("a later peer's invalid destination partially published changes: %q", after)
 		}
-		orphans, err := filepath.Glob(filepath.Join(dir, "."+peerEffectiveFile+".tmp-*"))
+		orphans, err := filepath.Glob(filepath.Join(dir, "."+management.PeerEffectiveFile+".tmp-*"))
 		if err != nil || len(orphans) > 0 {
 			t.Fatalf("failed publication left staged files: %v (%v)", orphans, err)
 		}

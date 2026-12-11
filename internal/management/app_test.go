@@ -1,4 +1,4 @@
-package main
+package management
 
 import (
 	"net/http"

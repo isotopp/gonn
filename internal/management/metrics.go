@@ -1,4 +1,4 @@
-package main
+package management
 
 import (
 	"context"
@@ -8,16 +8,16 @@ import (
 	"time"
 
 	"gonn/internal/counters"
+	"gonn/internal/peers"
 )
 
-func (s *controlServer) counters(ctx context.Context) counters.Snapshot {
+func (s *Service) counters(ctx context.Context) counters.Snapshot {
 	snapshot := s.admission.Counters()
 	snapshot.Started = s.started
 	snapshot.Filings = s.history.FilingStats()
 	active := s.storage.Active()
-	s.mu.Lock()
-	registry := s.peers
-	s.mu.Unlock()
+	var registry peers.Registry
+	s.locked(func(d Daemon) { registry = d.Registry })
 	for name, buffer := range active.Buffers {
 		snapshot.Spools = append(snapshot.Spools, counters.Spool{Name: name, Syncs: buffer.SyncStats()})
 	}
@@ -31,9 +31,9 @@ func (s *controlServer) counters(ctx context.Context) counters.Snapshot {
 	return snapshot
 }
 
-// countersText reports the counters as stable "name: value" lines, for the
+// CountersText reports the counters as stable "name: value" lines, for the
 // stats command.
-func (s *controlServer) countersText(ctx context.Context) string {
+func (s *Service) CountersText(ctx context.Context) string {
 	c := s.counters(ctx)
 	var out strings.Builder
 	fmt.Fprintf(&out, "uptime: %s\n", time.Since(c.Started).Round(time.Second))
@@ -58,7 +58,7 @@ func (s *controlServer) countersText(ctx context.Context) string {
 
 // prometheusText renders the counters in the Prometheus text exposition
 // format, version 0.0.4.
-func (s *controlServer) prometheusText(ctx context.Context) string {
+func (s *Service) prometheusText(ctx context.Context) string {
 	c := s.counters(ctx)
 	var out strings.Builder
 	metric := func(name, kind, help string) {
