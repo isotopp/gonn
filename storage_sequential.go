@@ -26,18 +26,28 @@ var (
 // and its turn end are kept in the metadata database and written before the
 // first article goes to a new current member.
 //
-// Each metabuf has its own turn lock, held from choosing the member until
-// the article's spool append is done, so concurrent filings never write
-// past the end of a turn. Appends to one cycbuff are serialized by its spool
-// writer lock anyway. Lock order: turn lock, buffer gate, spool writer.
+// Each metabuf has its own turn lock, metabufTurn.mu, held from choosing
+// the member until the article's spool append is done, so concurrent
+// filings never write past the end of a turn. Appends to one cycbuff are
+// serialized by its spool writer lock anyway.
+//
+// Lock order: control mutex (controlServer.mu), turn lock, buffer gate
+// (storageBuffer.writers), spool writer. Filings start at the turn lock and
+// never take the control mutex. Storage commands hold the control mutex
+// and take turn locks under it: placeAdded and forget during a sync, and
+// leave when retireBuffer ends a retired member's turn. retireBuffer
+// releases the buffer gate before it calls leave, since the gate comes
+// after the turn lock. metabufRotation.mu only guards the turns map and is
+// never held while taking another lock.
 type metabufRotation struct {
 	history *metadata.Store
-	mu      sync.Mutex
+	mu      sync.Mutex // guards turns
 	turns   map[string]*metabufTurn
 }
 
 // metabufTurn is the in-memory turn of one metabuf. Its fields are read and
-// written only under mu. Until loaded, the recorded turn has not been read.
+// written only under its own mu, the metabuf's turn lock, not under
+// metabufRotation.mu. Until loaded, the recorded turn has not been read.
 // A member added by a sync is current only in snapshots of that sync's
 // generation or later.
 type metabufTurn struct {
