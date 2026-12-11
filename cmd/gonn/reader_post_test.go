@@ -15,6 +15,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/metadata"
+	"gonn/internal/outbound"
 )
 
 func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testing.T) {
@@ -217,7 +218,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		default:
 		}
 	}
-	if _, err := os.Stat(filepath.Join(site, "peers", "excluded", outboundQueueFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(site, "peers", "excluded", outbound.QueueFile)); !os.IsNotExist(err) {
 		t.Fatalf("an ineligible peer has an outbound queue: %v", err)
 	}
 

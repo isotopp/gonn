@@ -57,7 +57,7 @@ func (s *nntpSession) retrieveReaderArticle(ctx context.Context, view readerView
 	if len(visible) == 0 || !byID && !slices.Contains(visible, metadata.GroupMembership{Group: s.readerGroup, Number: number}) {
 		return s.reply(unavailableCode, unavailableText)
 	}
-	raw, err := s.service.control.readArticleToken(indexedArticle.Token)
+	raw, err := s.service.control.storage.ReadArticle(indexedArticle.Token)
 	if err != nil {
 		return s.reply(403, "Article temporarily unavailable")
 	}

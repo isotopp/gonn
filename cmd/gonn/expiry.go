@@ -7,15 +7,11 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-
-	"gonn/internal/peers"
-	"gonn/internal/queue"
-	"gonn/internal/spool"
 )
 
-// expiryBatch history entries, ownership records, and queued deliveries are
-// pruned per transaction. Storage clears references in batches of the
-// same size.
+// expiryBatch history entries and ownership records are pruned per
+// transaction. Storage clears references, and outbound prunes queued
+// deliveries, in batches of the same size.
 const expiryBatch = 128
 
 type expiryResult struct {
@@ -77,48 +73,11 @@ func (s *controlServer) expire(ctx context.Context, now time.Time) (expiryResult
 		}
 	}
 
-	available := func(id string) (bool, error) {
-		_, err := s.admission.history.Token(ctx, id)
-		if errors.Is(err, spool.ErrUnavailable) {
-			return false, nil
-		}
-		return err == nil, err
-	}
-	for _, peer := range registry.Entries() {
-		removed, err := s.expirePeerQueue(ctx, peer, now, available)
-		result.Queues += removed
-		if err != nil {
-			errs = append(errs, fmt.Errorf("expire outbound queue for %s: %w", peer.Name, err))
-		}
+	removed, err := s.outbound.ExpireQueues(ctx, registry, now)
+	result.Queues += removed
+	if err != nil {
+		errs = append(errs, err)
 	}
 	s.storage.RemoveMarkedBuffers(ctx)
 	return result, errors.Join(errs...)
-}
-
-func (s *controlServer) expirePeerQueue(ctx context.Context, peer peers.Peer, now time.Time, available func(string) (bool, error)) (int64, error) {
-	store, err := s.queues.existingForPeer(ctx, peer.Name)
-	if err != nil || store == nil {
-		return 0, err
-	}
-	window := peers.DefaultQueueWindow
-	if peer.Outbound != nil {
-		window = peer.Outbound.QueueRetention()
-	}
-	removed, err := expireQueueAge(ctx, store, now.Add(-window))
-	if err != nil {
-		return removed, err
-	}
-	stale, err := store.PruneMissing(ctx, available)
-	return removed + stale, err
-}
-
-func expireQueueAge(ctx context.Context, store *queue.Store, cutoff time.Time) (int64, error) {
-	var total int64
-	for {
-		removed, err := store.Expire(ctx, cutoff, expiryBatch)
-		total += removed
-		if err != nil || removed < expiryBatch {
-			return total, err
-		}
-	}
 }

@@ -1,4 +1,4 @@
-package main
+package outbound
 
 import (
 	"bytes"
@@ -12,26 +12,15 @@ import (
 
 // readStoredArticle resolves the current body from its Message-ID. It returns
 // nil if the metadata or spool record is already unavailable.
-func (s *controlServer) readStoredArticle(ctx context.Context, id string) ([]byte, error) {
-	token, err := s.admission.history.Token(ctx, id)
+func (s *Service) readStoredArticle(ctx context.Context, id string) ([]byte, error) {
+	token, err := s.history.Token(ctx, id)
 	if errors.Is(err, spool.ErrUnavailable) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return s.readArticleToken(token)
-}
-
-func (s *controlServer) readArticleToken(token spool.Token) ([]byte, error) {
-	buffers := s.storage.Active().Buffers
-	for _, buffer := range buffers {
-		raw, err := buffer.Read(token)
-		if !errors.Is(err, spool.ErrUnavailable) {
-			return raw, err
-		}
-	}
-	return nil, nil
+	return s.storage.ReadArticle(token)
 }
 
 // outboundArticleBytes changes only the Path and Xref header fields. Working

@@ -1,4 +1,4 @@
-package main
+package outbound
 
 import (
 	"context"
@@ -25,14 +25,16 @@ const (
 	outboundIdleTime = 30 * time.Second
 )
 
-func (s *controlServer) startOutboundDelivery(ctx context.Context) func() {
+// Start runs delivery until ctx ends or the returned stop function is
+// called; stop waits for every worker to finish.
+func (s *Service) Start(ctx context.Context) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		ticker := time.NewTicker(outboundPollInterval)
 		defer ticker.Stop()
-		s.runOutboundDelivery(ctx, time.Now, ticker.C)
+		s.Run(ctx, time.Now, ticker.C)
 	}()
 	return func() {
 		cancel()
@@ -45,15 +47,15 @@ type outboundBackoff struct {
 	deadline  time.Time
 }
 
-// outboundWakeups signal that a peer's queue has new work, so an idle
+// wakeups signal that a peer's queue has new work, so an idle
 // delivery worker or the dispatcher does not wait for its next poll.
-type outboundWakeups struct {
+type wakeups struct {
 	mu    sync.Mutex
 	peers map[string]chan struct{}
 	any   chan struct{}
 }
 
-func (w *outboundWakeups) forPeer(name string) chan struct{} {
+func (w *wakeups) forPeer(name string) chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.peers == nil {
@@ -67,7 +69,7 @@ func (w *outboundWakeups) forPeer(name string) chan struct{} {
 	return wake
 }
 
-func (w *outboundWakeups) dispatcher() chan struct{} {
+func (w *wakeups) dispatcher() chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.any == nil {
@@ -76,7 +78,7 @@ func (w *outboundWakeups) dispatcher() chan struct{} {
 	return w.any
 }
 
-func (w *outboundWakeups) notify(name string) {
+func (w *wakeups) notify(name string) {
 	for _, wake := range []chan struct{}{w.forPeer(name), w.dispatcher()} {
 		select {
 		case wake <- struct{}{}:
@@ -85,7 +87,12 @@ func (w *outboundWakeups) notify(name string) {
 	}
 }
 
-func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time.Time, ticks <-chan time.Time) {
+// Run dispatches a delivery worker to every peer with an outbound agreement
+// that may deliver, on each tick and each wakeup, until ctx ends or ticks
+// closes. A peer whose attempt failed waits outboundRetryDelay, by now,
+// unless its agreement changes. Start runs it with the clock and a poll
+// ticker; tests run it with their own.
+func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan time.Time) {
 	ctx, cancel := context.WithCancel(ctx)
 	var workers sync.WaitGroup
 	defer func() {
@@ -101,9 +108,8 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time
 	finished := make(chan completion)
 
 	dispatch := func() {
-		s.mu.Lock()
-		registry, enabled, pathIdentity := s.peers, s.cfg.Transit.Enabled, s.cfg.PathIdentity
-		s.mu.Unlock()
+		settings := s.current()
+		registry, enabled, pathIdentity := settings.Registry, settings.TransitEnabled, settings.PathIdentity
 		if !enabled {
 			return
 		}
@@ -115,7 +121,7 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time
 			if backoff := backoffs[peer.Name]; backoff.agreement == *peer.Outbound && at.Before(backoff.deadline) {
 				continue
 			}
-			link := s.attachOutbound(ctx, peer.Name)
+			link := s.attach(ctx, peer.Name)
 			if link == nil {
 				continue
 			}
@@ -134,7 +140,7 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time
 			})
 		}
 	}
-	wake := s.outboundWake.dispatcher()
+	wake := s.wake.dispatcher()
 	dispatch()
 	for {
 		select {
@@ -176,15 +182,15 @@ func (c *outboundConnection) close() {
 // eligible work for outboundIdleTime, the link retires, or the peer's
 // agreement or the site's path identity changes. A change ends the worker so
 // the dispatcher starts a new one with the new settings.
-func (s *controlServer) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time) error {
+func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time) error {
 	var connection outboundConnection
 	defer connection.close()
-	wake := s.outboundWake.forPeer(peer.Name)
+	wake := s.wake.forPeer(peer.Name)
 	idleSince := time.Now()
 	for {
 		// A retiring link (pause or purge) ends the worker, and the
 		// dispatcher attaches a fresh one once the peer may deliver again.
-		if link.Context().Err() != nil || !s.flow.BeginOutbound(link, 0) || !s.outboundCurrent(peer, pathIdentity) {
+		if link.Context().Err() != nil || !s.flow.BeginOutbound(link, 0) || !s.isCurrent(peer, pathIdentity) {
 			return nil
 		}
 		worked, err := s.deliverPeerBatch(link, peer, pathIdentity, now, &connection)
@@ -207,11 +213,11 @@ func (s *controlServer) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer
 	}
 }
 
-func (s *controlServer) outboundCurrent(peer peers.Peer, pathIdentity string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	current, found := s.peers.Lookup(peer.Name)
-	return found && s.cfg.Transit.Enabled && s.cfg.PathIdentity == pathIdentity &&
+// isCurrent reports whether the settings a worker started with still hold.
+func (s *Service) isCurrent(peer peers.Peer, pathIdentity string) bool {
+	settings := s.current()
+	current, found := settings.Registry.Lookup(peer.Name)
+	return found && settings.TransitEnabled && settings.PathIdentity == pathIdentity &&
 		current.Outbound != nil && !current.OutboundPaused && *current.Outbound == *peer.Outbound
 }
 
@@ -220,7 +226,7 @@ func (s *controlServer) outboundCurrent(peer peers.Peer, pathIdentity string) bo
 // so deferred work does not immediately refill the next batch. Settled
 // entries are acknowledged together, once per streaming window or batch.
 type outboundAttempt struct {
-	server       *controlServer
+	server       *Service
 	link         *peerflow.OutboundLink
 	store        *queue.Store
 	now          func() time.Time
@@ -234,7 +240,7 @@ type outboundAttempt struct {
 // deliverPeerBatch offers one batch of eligible entries and reports whether
 // there were any. It dials or reuses the connection only when an entry
 // still has a body to send.
-func (s *controlServer) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
+func (s *Service) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
 	ctx := link.Context()
 	store, err := s.queues.existingForPeer(ctx, peer.Name)
 	if err != nil || store == nil {
@@ -252,7 +258,7 @@ func (s *controlServer) deliverPeerBatch(link *peerflow.OutboundLink, peer peers
 	}
 	attempt := outboundAttempt{
 		server: s, link: link, store: store, now: now, window: window, pathIdentity: pathIdentity,
-		counters: s.outboundStats.ForPeer(peer.Name),
+		counters: s.stats.ForPeer(peer.Name),
 		retry:    make(map[string]queue.Entry),
 	}
 	defer func() {
@@ -283,7 +289,7 @@ func (s *controlServer) deliverPeerBatch(link *peerflow.OutboundLink, peer peers
 
 // connectOutbound reuses a live connection, or dials and negotiates a new
 // one. A downstream may close an idle feed at any time.
-func (s *controlServer) connectOutbound(ctx context.Context, peer peers.Peer, connection *outboundConnection) error {
+func (s *Service) connectOutbound(ctx context.Context, peer peers.Peer, connection *outboundConnection) error {
 	if connection.client != nil {
 		if connection.client.alive() {
 			return nil
@@ -432,7 +438,7 @@ func (a *outboundAttempt) stillOffered(ctx context.Context, entry queue.Entry) (
 		a.settle(entry)
 		return false, nil
 	}
-	_, err := a.server.admission.history.Token(ctx, entry.MessageID)
+	_, err := a.server.history.Token(ctx, entry.MessageID)
 	if errors.Is(err, spool.ErrUnavailable) {
 		a.settle(entry)
 		return false, nil
@@ -458,7 +464,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 	checks := make(map[string]offer)
 	transfers := make(map[string]queue.Entry)
 	next, offering := 0, true
-	window := a.server.runtime.StreamWindow()
+	window := a.server.streamWindow
 	timer := time.NewTimer(outboundOfferTimeout)
 	defer timer.Stop()
 

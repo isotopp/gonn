@@ -233,7 +233,7 @@ func (a *articleAdmission) finishArticle(ctx context.Context, incoming admittedA
 		// A withdrawal can commit at any time after this article, before or
 		// after it is queued. Delivery rechecks availability before each
 		// offer and each body, so a withdrawn article is dropped there.
-		a.server.enqueueRetained(ctx, incoming.source, incoming.parsed, incoming.arrived)
+		a.server.outbound.Enqueue(ctx, incoming.source, incoming.parsed, incoming.arrived)
 	}
 	a.server.rememberGroupControl(incoming.parsed)
 }

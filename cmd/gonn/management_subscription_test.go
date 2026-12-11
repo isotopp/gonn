@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"gonn/internal/outbound"
 	"gonn/internal/queue"
 )
 
@@ -88,7 +89,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	}
 	const queuedBefore = "<queued-before-edit@example.net>"
 	ingest(queuedBefore, "local.before")
-	outbox, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", outboundQueueFile))
+	outbox, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", outbound.QueueFile))
 	if err != nil {
 		t.Fatal(err)
 	}

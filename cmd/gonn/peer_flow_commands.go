@@ -4,29 +4,29 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
-	"gonn/internal/peerflow"
+	"gonn/internal/outbound"
 	"gonn/internal/peers"
 )
 
-// attachOutbound registers the named peer's delivery worker while transit is
-// enabled. It reads the configuration and attaches under controlServer.mu, as
-// one step, so a worker cannot attach after transit was disabled.
-func (s *controlServer) attachOutbound(ctx context.Context, name string) *peerflow.OutboundLink {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.cfg.Transit.Enabled {
-		return nil
-	}
-	return s.flow.AttachOutbound(ctx, name)
-}
-
 // publishPeerRegistry requires controlServer.mu. The peer flow fences the
-// links of peers that next pauses or removes.
+// links of peers that next pauses or removes, and outbound delivery reads
+// the registry from then on.
 func (s *controlServer) publishPeerRegistry(next peers.Registry) {
 	s.peers = next
 	s.flow.Publish(next)
+	s.publishOutboundSettings()
+}
+
+// publishOutboundSettings requires controlServer.mu. It hands outbound
+// delivery the registry and configuration it reads.
+func (s *controlServer) publishOutboundSettings() {
+	s.outbound.Publish(s.outboundSettings())
+}
+
+// outboundSettings requires controlServer.mu.
+func (s *controlServer) outboundSettings() outbound.Settings {
+	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled, PathIdentity: s.cfg.PathIdentity}
 }
 
 func (s *controlServer) pausePeer(args []string, pause bool) (string, error) {
@@ -52,7 +52,7 @@ func (s *controlServer) peerStatus(ctx context.Context, args []string) (string, 
 	if peer.Outbound != nil {
 		outbound = fmt.Sprintf("%s (%s as %s)", peerDirectionState(peer.OutboundPaused), peer.Outbound.Address, peer.Outbound.Username)
 	}
-	waiting, err := s.waitingDeliveries(ctx, peer.Name)
+	waiting, err := s.outbound.Waiting(ctx, peer.Name)
 	if err != nil {
 		return "", err
 	}
@@ -67,44 +67,13 @@ func peerDirectionState(paused bool) string {
 	return "active"
 }
 
-// waitingDeliveries counts a peer's queued articles that are not in transfer.
-func (s *controlServer) waitingDeliveries(ctx context.Context, name string) (int64, error) {
-	peer, inFlight, _ := s.flow.Status(name)
-	store, err := s.queues.existingForPeer(ctx, name)
-	if err != nil || store == nil {
-		return 0, err
-	}
-	return store.CountWaiting(ctx, peerQueueCutoff(peer), inFlight)
-}
-
-func peerQueueCutoff(peer peers.Peer) time.Time {
-	if peer.Outbound == nil {
-		return time.Time{}
-	}
-	return time.Now().Add(-peer.Outbound.QueueRetention())
-}
-
 func (s *controlServer) purgePeer(ctx context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a peer name")
 	}
-	name := args[0]
-	peer, inFlight, err := s.flow.BeginPurge(name)
+	count, err := s.outbound.Purge(ctx, args[0])
 	if err != nil {
 		return "", err
-	}
-	defer s.flow.EndPurge(name)
-
-	store, err := s.queues.existingForPeer(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	var count int64
-	if store != nil {
-		count, err = store.PurgeWaiting(ctx, peerQueueCutoff(peer), inFlight)
-		if err != nil {
-			return "", fmt.Errorf("purged %d waiting deliveries before error: %w", count, err)
-		}
 	}
 	return fmt.Sprintf("Purged %d waiting deliveries\n", count), nil
 }

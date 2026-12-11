@@ -23,7 +23,7 @@ func (f *ringFixture) sweep() {
 	if _, err := sweeper.Run(f.t.Context()); err != nil {
 		f.t.Fatal(err)
 	}
-	_ = server.queues.close()
+	_ = server.outbound.Close()
 	_ = server.admission.history.Close()
 	_ = server.storage.Close()
 	f.start()

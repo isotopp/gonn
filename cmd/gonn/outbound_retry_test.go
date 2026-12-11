@@ -15,6 +15,7 @@ import (
 
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
+	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
@@ -84,7 +85,7 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
-		store, err := server.queues.forPeer(t.Context(), name)
+		store, err := server.outbound.Queue(t.Context(), name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,7 +105,7 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		server.runOutboundDelivery(ctx, now, ticks.C)
+		server.outbound.Run(ctx, now, ticks.C)
 	}()
 	defer func() {
 		cancel()
@@ -143,8 +144,12 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *contro
 	}
 	server := &controlServer{site: siteDir, cfg: cfg, storage: storageManager, peers: registry, flow: peerflow.New(registry)}
 	server.admission = newArticleAdmission(server, history)
-	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), queue.Options{})
-	t.Cleanup(func() { _ = server.queues.close() })
+	server.outbound = outbound.New(outbound.Options{
+		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: queue.Options{},
+		StreamWindow: server.runtime.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
+		Settings: server.outboundSettings(),
+	})
+	t.Cleanup(func() { _ = server.outbound.Close() })
 	return server
 }
 
@@ -242,7 +247,7 @@ func expectRetryFixture(t *testing.T, result <-chan error, description string) {
 
 func waitRetryQueue(t *testing.T, server *controlServer, name string, now time.Time, count, eligible int) {
 	t.Helper()
-	store, err := server.queues.existingForPeer(t.Context(), name)
+	store, err := server.outbound.ExistingQueue(t.Context(), name)
 	if err != nil || store == nil {
 		t.Fatalf("open queue for %s: %v", name, err)
 	}
