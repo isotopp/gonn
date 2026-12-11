@@ -78,11 +78,11 @@ func (s *controlServer) listedWriteState(ctx context.Context, settings storageBu
 	if settings.AutoRemove {
 		state += ", auto-remove"
 	}
-	referenced, err := s.admission.history.HasBufferReferences(ctx, buffer.ID())
+	readiness, err := s.removalReadiness(ctx, true, buffer)
 	if err != nil {
 		return "", err
 	}
-	if !referenced {
+	if readiness.ready() {
 		state += ", ready for removal"
 	}
 	return state, nil
@@ -225,11 +225,11 @@ func (s *controlServer) removeBuffer(ctx context.Context, args []string) (string
 	buffer.writers.Lock()
 	defer buffer.writers.Unlock()
 	name := args[0]
-	blocker, err := s.removalBlocker(ctx, buffer)
+	readiness, err := s.removalReadiness(ctx, buffer.retired, buffer)
 	if err != nil {
 		return "", err
 	}
-	if err := refuseRemoval(name, blocker); err != nil {
+	if err := readiness.refusal(name); err != nil {
 		return "", err
 	}
 	if err := s.deleteBuffer(name, buffer); err != nil {
@@ -255,14 +255,14 @@ func (s *controlServer) autoRemoveBuffer(ctx context.Context, args []string) (st
 	buffer.writers.Lock()
 	defer buffer.writers.Unlock()
 	name := args[0]
-	blocker, err := s.removalBlocker(ctx, buffer)
+	readiness, err := s.removalReadiness(ctx, buffer.retired, buffer)
 	if err != nil {
 		return "", err
 	}
-	switch blocker {
-	case notRetired:
-		return "", fmt.Errorf("retire cycbuff %q before removing it", name)
-	case "":
+	switch {
+	case !readiness.retired:
+		return "", readiness.refusal(name)
+	case readiness.ready():
 		if err := s.deleteBuffer(name, buffer); err != nil {
 			return "", err
 		}
@@ -273,7 +273,7 @@ func (s *controlServer) autoRemoveBuffer(ctx context.Context, args []string) (st
 		return "", err
 	}
 	m.active.config = cfg
-	return fmt.Sprintf("cycbuff %s will be removed when empty (%s)\n", name, blocker), nil
+	return fmt.Sprintf("cycbuff %s will be removed when empty (%s)\n", name, readiness), nil
 }
 
 // cleanupBuffers removes every retired cycbuff that is ready for removal and
@@ -291,14 +291,14 @@ func (s *controlServer) cleanupBuffers(ctx context.Context, args []string) (stri
 		if !settings.Retired {
 			continue
 		}
-		removed, blocker, err := s.removeIfReady(ctx, settings.Name)
+		removed, readiness, err := s.removeIfReady(ctx, settings.Name)
 		if err != nil {
 			return out.String(), err
 		}
 		if removed {
 			fmt.Fprintf(&out, "removed cycbuff %s\n", settings.Name)
 		} else {
-			fmt.Fprintf(&out, "kept cycbuff %s: %s\n", settings.Name, blocker)
+			fmt.Fprintf(&out, "kept cycbuff %s: %s\n", settings.Name, readiness)
 		}
 	}
 	if out.Len() == 0 {
@@ -337,53 +337,66 @@ func (s *controlServer) removeMarkedBuffers(ctx context.Context) []string {
 
 // removeIfReady removes the named cycbuff if it is ready for removal, or
 // returns why it is not. The caller holds s.mu.
-func (s *controlServer) removeIfReady(ctx context.Context, name string) (bool, string, error) {
+func (s *controlServer) removeIfReady(ctx context.Context, name string) (bool, removalReadiness, error) {
 	buffer := s.storage.active.buffers[name]
 	if buffer == nil {
-		return false, "", fmt.Errorf("unknown cycbuff %q", name)
+		return false, removalReadiness{}, fmt.Errorf("unknown cycbuff %q", name)
 	}
 	buffer.writers.Lock()
 	defer buffer.writers.Unlock()
-	blocker, err := s.removalBlocker(ctx, buffer)
-	if err != nil || blocker != "" {
-		return false, blocker, err
+	readiness, err := s.removalReadiness(ctx, buffer.retired, buffer)
+	if err != nil || !readiness.ready() {
+		return false, readiness, err
 	}
-	return true, "", s.deleteBuffer(name, buffer)
+	return true, readiness, s.deleteBuffer(name, buffer)
 }
 
-const notRetired = "not retired"
-
-// removalBlocker returns why a cycbuff is not ready for removal, or "" when
-// it is: it is retired and no articles row references it. The caller holds
-// the buffer's writers lock, so no filing adds a reference meanwhile.
-func (s *controlServer) removalBlocker(ctx context.Context, buffer *storageBuffer) (string, error) {
-	if !buffer.retired {
-		return notRetired, nil
-	}
-	history := s.admission.history
-	referenced, err := history.HasBufferReferences(ctx, buffer.ID())
-	if err != nil || !referenced {
-		return "", err
-	}
-	count, err := history.CountBufferReferences(ctx, buffer.ID())
-	if err != nil || count == 0 {
-		return "", err
-	}
-	if count == 1 {
-		return "1 article reference remains", nil
-	}
-	return fmt.Sprintf("%d article references remain", count), nil
+// removalReadiness says whether a cycbuff is ready for removal: retired,
+// with no article references left.
+type removalReadiness struct {
+	retired    bool
+	references int64
 }
 
-func refuseRemoval(name, blocker string) error {
-	switch blocker {
-	case "":
-		return nil
-	case notRetired:
+func (r removalReadiness) ready() bool {
+	return r.retired && r.references == 0
+}
+
+// String says why the cycbuff is not ready for removal, or that it is.
+func (r removalReadiness) String() string {
+	switch {
+	case !r.retired:
+		return "not retired"
+	case r.references == 0:
+		return "ready for removal"
+	case r.references == 1:
+		return "1 article reference remains"
+	}
+	return fmt.Sprintf("%d article references remain", r.references)
+}
+
+// refusal is the error that refuses to remove the cycbuff name, or nil when
+// it is ready for removal.
+func (r removalReadiness) refusal(name string) error {
+	switch {
+	case !r.retired:
 		return fmt.Errorf("retire cycbuff %q before removing it", name)
-	default:
-		return fmt.Errorf("cycbuff %q is not ready for removal: %s", name, blocker)
+	case r.ready():
+		return nil
 	}
+	return fmt.Errorf("cycbuff %q is not ready for removal: %s", name, r)
+}
+
+// removalReadiness counts the references to a retired cycbuff in one
+// query; an active cycbuff is never ready, so it needs none. To act on the
+// result, the caller holds the buffer's writers lock, so no filing adds a
+// reference meanwhile.
+func (s *controlServer) removalReadiness(ctx context.Context, retired bool, buffer *storageBuffer) (removalReadiness, error) {
+	if !retired {
+		return removalReadiness{}, nil
+	}
+	count, err := s.admission.history.CountBufferReferences(ctx, buffer.ID())
+	return removalReadiness{retired: true, references: count}, err
 }
 
 // deleteBuffer removes a cycbuff that is ready for removal through the
