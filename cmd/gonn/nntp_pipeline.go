@@ -126,7 +126,7 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 		s.queueReply(nntpReply{code: 400, text: "Inbound feed temporarily unavailable", close: true})
 		return true, nil
 	}
-	disposition, _ := s.service.admission.offer(s.service.ctx, id, false)
+	disposition, _ := s.service.admission.Offer(s.service.ctx, id, false)
 	switch disposition {
 	case counters.TransferRefused:
 		s.queueReply(nntpReply{code: 438, text: id})
@@ -155,7 +155,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		return true, nil
 	}
 	admission := s.service.admission
-	raw, err := nntpwire.ReadArticle(s.reader, admission.state().settings.MaxBytes)
+	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		control.flow.FinishInbound(s.inbound)
 		s.queueReply(nntpReply{code: 439, text: id})
@@ -189,12 +189,12 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		}
 		workers <- struct{}{}
 		reply := takeReply(id, func() (counters.TransferDisposition, bool, error) {
-			disposition, release, pending := admission.offerTransfer(ctx, id, true)
+			disposition, release, pending := admission.OfferTransfer(ctx, id, true)
 			if disposition != counters.TransferWanted {
 				return disposition, pending, nil
 			}
 			defer release()
-			disposition, err := admission.file(ctx, peer, id, raw)
+			disposition, err := admission.File(ctx, peer, id, raw)
 			return disposition, false, err
 		})
 		<-workers

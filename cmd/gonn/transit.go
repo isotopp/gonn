@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/site"
 )
 
@@ -53,7 +54,7 @@ type nntpService struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	tls       *tls.Config
-	admission *articleAdmission
+	admission *admission.Service
 	control   *controlServer
 	bindings  map[nntpListenerKey]activeNNTPListener
 	sessions  chan struct{}

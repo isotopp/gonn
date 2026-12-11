@@ -3,28 +3,16 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"strings"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/article"
 	"gonn/internal/counters"
-	"gonn/internal/groups"
-	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 )
-
-var (
-	errReaderWithdrawalNotOwned = errors.New("target has no active ownership for this account")
-	errReaderWithdrawalLookup   = errors.New("look up reader withdrawal key")
-)
-
-type readerWithdrawal struct {
-	target string
-	key    [32]byte
-}
 
 func (s *nntpSession) readerPost(args string) error {
 	if strings.Trim(args, " \t") != "" {
@@ -36,8 +24,7 @@ func (s *nntpSession) readerPost(args string) error {
 	}
 	ctx, cancel := context.WithDeadline(s.ctx, deadline)
 	defer cancel()
-	admission := s.service.admission
-	maxBytes := admission.state().settings.MaxBytes
+	maxBytes := s.service.admission.State().Articles.MaxBytes
 	if err := s.reply(340, "Send article"); err != nil {
 		return err
 	}
@@ -58,16 +45,16 @@ func (s *nntpSession) readerPost(args string) error {
 		trace.ReverseNames, _ = net.DefaultResolver.LookupAddr(lookupCtx, trace.ClientIP.String())
 		cancelLookup()
 	}
-	incoming, committed, err := admission.commitReaderPost(ctx, s.readerIdentity, raw, trace)
-	if committed.result != counters.TransferAccepted {
-		if committed.result == counters.TransferDeferred {
+	incoming, committed, err := s.service.control.commitReaderPost(ctx, s.readerIdentity, raw, trace)
+	if committed.Result != counters.TransferAccepted {
+		if committed.Result == counters.TransferDeferred {
 			slog.Warn("local post deferred", "error", err)
 			return s.reply(441, "Posting temporarily unavailable")
 		}
 		return s.reply(441, "Posting failed: "+err.Error())
 	}
-	admission.finishArticle(ctx, incoming, committed)
-	return s.reply(240, "Article received "+incoming.parsed.MessageID)
+	s.service.admission.Finish(ctx, incoming, committed)
+	return s.reply(240, "Article received "+incoming.Parsed.MessageID)
 }
 
 // changesReaderPostPolicy identifies control operations that can change the
@@ -85,78 +72,20 @@ func changesReaderPostPolicy(action string) bool {
 
 // Keep the post policy stable through filing. Storage uses its own write gate
 // and other requests can take the control mutex while the article is written.
-func (a *articleAdmission) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admittedArticle, articleCommit, error) {
-	s := a.server
+func (s *controlServer) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, error) {
 	s.postPolicy.RLock()
 	defer s.postPolicy.RUnlock()
 	s.mu.Lock()
 	policy, allowed := s.readerAccessLocked(identity)
-	active := a.stateLocked()
+	active := s.admission.State()
 	pathIdentity := s.cfg.PathIdentity
 	trace.ComplaintsTo = s.cfg.MailComplaintsTo
 	s.mu.Unlock()
 
-	reject := articleCommit{result: counters.TransferRejected}
-	deferPost := articleCommit{result: counters.TransferDeferred}
 	if !allowed {
-		return admittedArticle{}, reject, errors.New("reader credentials are no longer valid")
+		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, errors.New("reader credentials are no longer valid")
 	}
-	arrived := a.now()
-	var request *readerWithdrawal
-	authorizeWithdrawal := func(target string) ([32]byte, error) {
-		key, owned, err := a.history.OwnedPostKey(ctx, target, identity.accountID, arrived)
-		if err != nil {
-			return [32]byte{}, fmt.Errorf("%w: %w", errReaderWithdrawalLookup, err)
-		}
-		if !owned {
-			return [32]byte{}, errReaderWithdrawalNotOwned
-		}
-		request = &readerWithdrawal{target: target, key: key}
-		return key, nil
-	}
-	post, err := article.InjectPost(raw, pathIdentity, arrived, trace, identity.accountID, authorizeWithdrawal)
-	if errors.Is(err, errReaderWithdrawalLookup) {
-		return admittedArticle{}, deferPost, err
-	}
-	if err != nil {
-		return admittedArticle{}, reject, err
-	}
-	parsed := post.Parsed
-	if err := validateArticle(active.settings, len(post.Raw), parsed.PostedAt, arrived); err != nil {
-		return admittedArticle{}, reject, err
-	}
-	if len(parsed.Newsgroups) > active.settings.CrosspostLimit {
-		return admittedArticle{}, reject, errors.New("post exceeds the crosspost limit")
-	}
-	for _, name := range parsed.Newsgroups {
-		group, carried := active.groups.Lookup(name)
-		if !carried || !policy.Match(name) || group.Moderated {
-			return admittedArticle{}, reject, errors.New("posting is prohibited in one or more destinations")
-		}
-	}
-	destination, found := groups.SelectStorageDestination(active.storage.Rules, parsed.Newsgroups)
-	if !found {
-		return admittedArticle{}, deferPost, errors.New("article storage has no matching rule")
-	}
-	if destination == "trash" {
-		return admittedArticle{}, reject, errors.New("post has no retaining storage destination")
-	}
-	disposition, release := a.offer(ctx, parsed.MessageID, true)
-	switch disposition {
-	case counters.TransferRefused:
-		return admittedArticle{}, reject, errors.New("Message-ID is already known")
-	case counters.TransferDeferred:
-		return admittedArticle{}, deferPost, errors.New("Message-ID cannot currently be reserved")
-	}
-	defer release()
-	incoming := admittedArticle{
-		parsed: parsed, raw: post.Raw, arrived: arrived, filed: parsed.Newsgroups, destination: destination,
-		withdrawal: request,
-		ownership: &metadata.PostOwnership{
-			AccountID: identity.accountID, Key: post.Key,
-			ExpiresAt: arrived.Add(active.settings.OwnerWithdrawalWindow),
-		},
-	}
-	committed, err := a.commitArticle(ctx, active, incoming)
-	return incoming, committed, err
+	return s.admission.FilePost(ctx, admission.Post{
+		Raw: raw, AccountID: identity.accountID, Policy: policy, PathIdentity: pathIdentity, Trace: trace, State: active,
+	})
 }

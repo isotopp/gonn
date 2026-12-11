@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/spool"
@@ -73,11 +74,11 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	const username = "overview-reader"
 	const verifier = "authenticated-fixture"
 	server := &controlServer{
-		cfg: cfg, groups: catalogue,
+		cfg: cfg, history: history,
 		readers: readerAccounts{username: {Verifier: verifier, policy: policy}},
 		storage: storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}, history),
 	}
-	server.admission = &articleAdmission{history: history}
+	server.admission = admission.New(admission.Options{History: history, Groups: catalogue})
 	serverConn, clientConn := net.Pipe()
 	defer clientConn.Close()
 	defer serverConn.Close()
