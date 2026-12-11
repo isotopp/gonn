@@ -1,0 +1,60 @@
+# gonn build and test targets. Run `make help` for the list.
+#
+# The Go build uses the vendor tree and no cgo. The peer subscription app in
+# web/ is built with npm; its output in web/dist is committed and embedded,
+# so `make build` works without npm. Run `make web` after changing web/src.
+
+GO        ?= go
+GOFLAGS   ?= -mod=vendor
+BINARY    ?= gonn
+PKG       := ./cmd/gonn
+export CGO_ENABLED = 0
+
+# Load test settings; override on the command line, e.g. make load ARTICLES=50000.
+ARTICLES  ?= 20000
+CONNS     ?= 4
+
+.PHONY: all help build web web-test test test-internal test-race load relay-load vet fmt fmt-check check clean
+
+all: check build ## Format check, vet, test and build
+
+help: ## List the targets
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+build: ## Build ./gonn
+	$(GO) build $(GOFLAGS) -o $(BINARY) $(PKG)
+
+web: ## Rebuild the embedded web app in web/dist
+	cd web && npm ci && npm run build
+
+web-test: ## Run the web app's tests
+	cd web && npm ci && npm test
+
+test: ## Run all Go tests (the daemon tests take several minutes)
+	$(GO) test $(GOFLAGS) ./...
+
+test-internal: ## Run only the internal package tests (fast)
+	$(GO) test $(GOFLAGS) ./internal/...
+
+test-race: ## Run all tests with the race detector, daemons race-built too (about 15 minutes)
+	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -timeout 60m ./...
+
+load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)
+	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(PKG)
+
+relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS)
+	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(PKG)
+
+vet: ## Run go vet
+	$(GO) vet $(GOFLAGS) ./...
+
+fmt: ## Format the Go sources
+	gofmt -w cmd internal web
+
+fmt-check: ## Fail if any Go source needs formatting
+	@out=$$(gofmt -l cmd internal web); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+check: fmt-check vet test ## Everything to run before a merge
+
+clean: ## Remove the binary and test output
+	rm -f $(BINARY) coverage.out coverage.html
