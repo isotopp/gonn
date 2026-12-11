@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"gonn/internal/article"
+	"gonn/internal/nntpwire"
 )
 
 const (
@@ -153,8 +154,8 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		return true, nil
 	}
 	admission := s.service.admission
-	raw, err := readNNTPArticle(s.reader, admission.state().settings.MaxBytes)
-	if errors.Is(err, errArticleTooLarge) || errors.Is(err, errArticleFraming) {
+	raw, err := nntpwire.ReadArticle(s.reader, admission.state().settings.MaxBytes)
+	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		control.finishInbound(s.inbound)
 		s.queueReply(nntpReply{code: 439, text: id})
 		return false, nil

@@ -14,6 +14,7 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
+	"gonn/internal/nntpwire"
 )
 
 const readerBrowseTimeout = 30 * time.Second
@@ -116,7 +117,7 @@ func parseReaderNumber(value string) (int64, bool) {
 }
 
 func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, list bool, args string) error {
-	name, rest := splitNNTPToken(strings.Trim(args, " \t"))
+	name, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	rest = strings.Trim(rest, " \t")
 	if !list && (name == "" || rest != "") || name != "" && !groups.ValidName(name) {
 		return s.reply(501, "Invalid group arguments")
@@ -159,7 +160,7 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, li
 const overviewFormat = "Subject:\r\nFrom:\r\nDate:\r\nMessage-ID:\r\nReferences:\r\n:bytes\r\n:lines\r\n"
 
 func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, args string) error {
-	mode, wildcard := splitNNTPToken(strings.Trim(args, " \t"))
+	mode, wildcard := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	mode = strings.ToUpper(mode)
 	wildcard = strings.Trim(wildcard, " \t")
 	switch mode {
