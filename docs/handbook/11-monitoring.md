@@ -111,7 +111,14 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
 
-The thresholds are starting points. A small site with a quiet feed needs longer windows for `GonnFeedStopped`; a large one may want a lower backlog limit. The rules were checked for syntax, but not with `promtool`; run `promtool check rules alerts.yml` before you deploy them.
+The thresholds are starting points. A small site with a quiet feed needs longer windows for `GonnFeedStopped`; a large one may want a lower backlog limit.
+
+[`alerts_test.yml`](../examples/prometheus/alerts_test.yml) tests every rule with synthetic series, including a healthy site that must fire nothing. After changing a rule or threshold, run both checks:
+
+```sh
+promtool check rules alerts.yml
+promtool test rules alerts_test.yml
+```
 
 `GonnOutboundStuck` matters most: **gonn does not log failed outbound connections**, so a wrong password or certificate shows up only here. See chapter 8.
 

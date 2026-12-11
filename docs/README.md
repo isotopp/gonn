@@ -66,6 +66,7 @@ docs/
     ├── systemd/gonn-report.service and .timer
     ├── prometheus/scrape.yml
     ├── prometheus/alerts.yml
+    ├── prometheus/alerts_test.yml
     ├── prometheus/blackbox.yml
     ├── tls/gonn-md-message        Apache mod_md hook
     └── tls/certbot-deploy-hook    certbot deploy hook
@@ -373,7 +374,7 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
 - `storage buffer drain` accepts an active buffer and empties it without confirmation; chapter 6 warns about it.
 - No single command to delete a peer; removing both directions leaves an `inactive` peer and its directory.
-- No Grafana dashboard (chapter 11 suggests a layout). Alert rules are in `examples/prometheus/`, not yet checked with `promtool`.
+- No Grafana dashboard (chapter 11 suggests a layout).
 - Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`, although the metric's help text says they are.
 - No log line or metric when scheduled expiry succeeds, so an operator cannot confirm it ran.
 - No changelog or release notes.

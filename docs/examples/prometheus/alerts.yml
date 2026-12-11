@@ -1,6 +1,7 @@
 # Prometheus alerting rules for gonn. See docs/handbook/11-monitoring.md.
 # Thresholds are starting points; adjust them to your feed.
 # The rules assume the scrape job "gonn" from scrape.yml.
+# alerts_test.yml tests them: promtool test rules alerts_test.yml
 
 groups:
   - name: gonn
@@ -21,7 +22,7 @@ groups:
           summary: "gonn on {{ $labels.instance }} restarted more than twice in an hour"
 
       - alert: GonnFeedStopped
-        expr: rate(gonn_articles_total{decision="accepted"}[30m]) == 0
+        expr: sum without (decision) (rate(gonn_articles_total{decision="accepted"}[30m])) == 0
         for: 30m
         labels:
           severity: page
@@ -31,9 +32,9 @@ groups:
 
       - alert: GonnMostlyRejected
         expr: |
-          rate(gonn_articles_total{decision="rejected"}[1h])
-            > 0.5 * rate(gonn_articles_total{decision="accepted"}[1h])
-          and rate(gonn_articles_total{decision="rejected"}[1h]) > 0.1
+          sum without (decision) (rate(gonn_articles_total{decision="rejected"}[1h]))
+            > 0.5 * sum without (decision) (rate(gonn_articles_total{decision="accepted"}[1h]))
+          and sum without (decision) (rate(gonn_articles_total{decision="rejected"}[1h])) > 0.1
         for: 2h
         labels:
           severity: ticket
@@ -42,7 +43,7 @@ groups:
           description: "Upstreams send groups that are not carried, or old or large articles."
 
       - alert: GonnDeferring
-        expr: rate(gonn_articles_total{decision="deferred"}[15m]) > 1
+        expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
         for: 15m
         labels:
           severity: ticket
@@ -80,8 +81,8 @@ groups:
       - alert: GonnOutboundStuck
         expr: |
           gonn_outbound_waiting > 0
-          and rate(gonn_outbound_replies_total{result="accepted"}[30m]) == 0
-          and rate(gonn_outbound_replies_total{result="refused"}[30m]) == 0
+          unless on (job, instance, peer)
+            rate(gonn_outbound_replies_total{result=~"accepted|refused"}[30m]) > 0
         for: 30m
         labels:
           severity: ticket
@@ -90,8 +91,9 @@ groups:
 
       - alert: GonnPeerRefusesEverything
         expr: |
-          rate(gonn_outbound_replies_total{result="refused"}[1h]) > 0
-          and rate(gonn_outbound_replies_total{result="accepted"}[1h]) == 0
+          sum without (result) (rate(gonn_outbound_replies_total{result="refused"}[1h])) > 0
+          unless on (job, instance, peer)
+            rate(gonn_outbound_replies_total{result="accepted"}[1h]) > 0
         for: 2h
         labels:
           severity: ticket
