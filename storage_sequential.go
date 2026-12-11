@@ -68,8 +68,9 @@ func (r *metabufRotation) turn(metabuf string) *metabufTurn {
 // the release of the member's buffer gate, which the caller holds until the
 // article's metadata is filed. A spool.ErrRecordDoesNotFit error means the
 // article cannot be stored in the current member. errStaleStorage means a
-// sync has made a member current that storage predates; the caller retries
-// with the published snapshot.
+// sync has made a member current that storage predates, and errMemberRetired
+// that the chosen member was retired after storage was taken; in both cases
+// the caller retries with the published snapshot.
 func (r *metabufRotation) store(ctx context.Context, storage activeStorage, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), error) {
 	turn := r.turn(metabuf)
 	turn.mu.Lock()
@@ -152,6 +153,34 @@ func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metab
 	}
 	turn.member, turn.end, turn.loaded = member, end, true
 	return nil
+}
+
+// leave ends the turn of a member that has just left the rotation of
+// metabuf: when it is current, the next active member in storage becomes
+// current and the switch is recorded. A turn not loaded since start is
+// checked against the recorded one. Without an active member, the metabuf
+// keeps its turn, and filings find it unavailable.
+func (r *metabufRotation) leave(ctx context.Context, storage activeStorage, metabuf, member string) error {
+	turn := r.turn(metabuf)
+	turn.mu.Lock()
+	defer turn.mu.Unlock()
+	members := storage.activeMembers(metabuf)
+	if len(members) == 0 {
+		return nil
+	}
+	current := turn.member
+	if !turn.loaded {
+		recorded, found, err := r.history.MetabufTurn(ctx, metabuf)
+		if err != nil || !found {
+			return err
+		}
+		current = recorded.Member
+	}
+	if current != member {
+		return nil
+	}
+	next := storage.memberAfter(metabuf, members, member)
+	return r.switchTo(ctx, turn, metabuf, next, storage.buffers[next])
 }
 
 // memberActivation holds the turn locks of the metabufs that a sync adds
