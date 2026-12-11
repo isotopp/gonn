@@ -12,6 +12,7 @@ import (
 
 	"gonn/internal/password"
 	"gonn/internal/peers"
+	"gonn/internal/sitefile"
 )
 
 const peerIdentityFile = "identity.yaml"
@@ -162,7 +163,7 @@ func (s *controlServer) savePeer(peer peers.Peer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root := sitePath(s.site, s.cfg.Paths.Peers)
+	root := sitefile.Path(s.site, s.cfg.Paths.Peers)
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
 	}
@@ -180,7 +181,7 @@ func (s *controlServer) savePeer(peer peers.Peer) (string, error) {
 	if err := ensurePeerSubscriptionFiles(dir); err != nil {
 		return "", err
 	}
-	if err := replaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
+	if err := sitefile.ReplaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
 		return "", err
 	}
 	s.publishPeerRegistry(next)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gonn/internal/metadata"
+	"gonn/internal/sitefile"
 )
 
 func longStorageAction(action string) bool {
@@ -61,7 +62,7 @@ func (s *controlServer) listBuffers(ctx context.Context, args []string) (string,
 			if err != nil {
 				return "", err
 			}
-			fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%d\n", metabuf.Name, name, formatBufferCapacity(buffer.Size()), state, count)
+			fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%d\n", metabuf.Name, name, sitefile.FormatCapacity(buffer.Size()), state, count)
 		}
 	}
 	return out.String(), nil
@@ -505,7 +506,7 @@ func removeNamedBuffer(cfg storageConfiguration, name string) storageConfigurati
 }
 
 func (m *storageManager) publishBufferChange(cfg storageConfiguration, change func(storageConfiguration, string) storageConfiguration, name string) error {
-	draftPath := sitePath(m.site, storageDraftFilename)
+	draftPath := sitefile.Path(m.site, storageDraftFilename)
 	draft, err := readStorageConfiguration(draftPath)
 	haveDraft := err == nil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -516,7 +517,7 @@ func (m *storageManager) publishBufferChange(cfg storageConfiguration, change fu
 			return err
 		}
 	}
-	if err := replaceYAML(sitePath(m.site, storageRulesFilename), cfg); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(m.site, storageRulesFilename), cfg); err != nil {
 		if haveDraft {
 			return errors.Join(err, m.saveDraft(draft))
 		}

@@ -8,6 +8,7 @@ import (
 
 	"gonn/internal/metadata"
 	"gonn/internal/queue"
+	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
 )
@@ -109,7 +110,7 @@ func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings
 		if !set {
 			continue
 		}
-		bytes, err := parseBufferCapacity(value)
+		bytes, err := sitefile.ParseCapacity(value)
 		if err != nil {
 			return runtimeSettings{}, fmt.Errorf("%s: %w", size.name, err)
 		}

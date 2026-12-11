@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"os"
 	"regexp"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/groups"
+	"gonn/internal/sitefile"
 )
 
 const (
@@ -215,7 +215,7 @@ func bufferDefinitions(settings []storageBufferSettings) (map[string]bufferDefin
 		if _, exists := definitions[entry.Name]; exists {
 			return nil, fmt.Errorf("duplicate cycbuff name %q", entry.Name)
 		}
-		capacity, err := parseBufferCapacity(entry.Size)
+		capacity, err := sitefile.ParseCapacity(entry.Size)
 		if err != nil {
 			return nil, fmt.Errorf("cycbuff %q: %w", entry.Name, err)
 		}
@@ -228,44 +228,8 @@ func bufferDefinitions(settings []storageBufferSettings) (map[string]bufferDefin
 }
 
 var storageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-var capacityPattern = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)\s*(K|KB|KIB|M|MB|MIB|G|GB|GIB)$`)
 
 func validStorageName(name string) bool { return storageName.MatchString(name) }
-
-func parseBufferCapacity(input string) (int64, error) {
-	parts := capacityPattern.FindStringSubmatch(strings.ToUpper(strings.TrimSpace(input)))
-	if parts == nil {
-		return 0, fmt.Errorf("invalid capacity %q; use KiB, MiB, or GiB", input)
-	}
-
-	scale := int64(1 << 10)
-	if parts[2][0] == 'M' {
-		scale = 1 << 20
-	} else if parts[2][0] == 'G' {
-		scale = 1 << 30
-	}
-
-	value, _ := new(big.Rat).SetString(parts[1])
-	value.Mul(value, big.NewRat(scale, 1))
-	if value.Sign() <= 0 || !value.IsInt() || !value.Num().IsInt64() {
-		return 0, fmt.Errorf("capacity %q must represent a whole number of bytes in range", input)
-	}
-	return value.Num().Int64(), nil
-}
-
-func formatBufferCapacity(bytes int64) string {
-	for _, unit := range []struct {
-		size int64
-		name string
-	}{{1 << 30, "GiB"}, {1 << 20, "MiB"}} {
-		if bytes >= unit.size && bytes%unit.size == 0 {
-			return fmt.Sprintf("%d %s", bytes/unit.size, unit.name)
-		}
-	}
-	// The binary fraction of a KiB needs at most ten decimal digits.
-	value := big.NewRat(bytes, 1<<10).FloatString(10)
-	return strings.TrimRight(strings.TrimRight(value, "0"), ".") + " KiB"
-}
 
 func equalStorageConfigurations(a, b storageConfiguration) bool {
 	return slices.Equal(a.Buffers, b.Buffers) && equalMetabufs(a.Metabufs, b.Metabufs) && slices.Equal(a.Rules, b.Rules)

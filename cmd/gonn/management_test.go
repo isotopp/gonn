@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"gonn/internal/sitefile"
 )
 
 func TestHTTPSPeerManagementAuthorization(t *testing.T) {
@@ -112,10 +114,10 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	get("upstream", "feed-login", "fixture-secret", http.StatusOK)
 
 	cert, key := newCertificateFixture(t)
-	if err := replaceFile(sitePath(site, "tls/cert.pem"), cert); err != nil {
+	if err := sitefile.ReplaceFile(sitefile.Path(site, "tls/cert.pem"), cert); err != nil {
 		t.Fatal(err)
 	}
-	if err := replaceFile(sitePath(site, "tls/key.pem"), key); err != nil {
+	if err := sitefile.ReplaceFile(sitefile.Path(site, "tls/key.pem"), key); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true, "reload")

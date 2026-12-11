@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"gonn/internal/peers"
+	"gonn/internal/sitefile"
 )
 
 const (
@@ -82,7 +83,7 @@ func outboundTLSConfig(site string, agreement peers.Outbound) (*tls.Config, erro
 	}
 	cfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 	if agreement.TLSCA != "" {
-		certificates, err := os.ReadFile(sitePath(site, agreement.TLSCA))
+		certificates, err := os.ReadFile(sitefile.Path(site, agreement.TLSCA))
 		if err != nil {
 			return nil, err
 		}

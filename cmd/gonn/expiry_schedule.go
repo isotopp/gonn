@@ -2,25 +2,18 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
+
+	"gonn/internal/sitefile"
 )
 
 const defaultExpiryTime = "03:14"
 
-func parseExpiryTime(value string) (time.Time, error) {
-	parsed, err := time.Parse("15:04", value)
-	if err != nil || len(value) != len("15:04") {
-		return time.Time{}, errors.New("articles.expire-at requires a local time in HH:MM format")
-	}
-	return parsed, nil
-}
-
 // nextExpiryRun chooses a future local wall-clock occurrence. A date without
 // the requested minute, such as an hour skipped for daylight saving, is skipped.
 func nextExpiryRun(now time.Time, at string) (time.Time, error) {
-	parsed, err := parseExpiryTime(at)
+	parsed, err := sitefile.ParseExpiryTime(at)
 	if err != nil {
 		return time.Time{}, err
 	}

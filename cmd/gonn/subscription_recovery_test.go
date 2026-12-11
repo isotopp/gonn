@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gonn/internal/queue"
+	"gonn/internal/sitefile"
 )
 
 func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {
@@ -117,7 +118,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		t.Run(failure.name, func(t *testing.T) {
 			cfg := beforeCfg
 			failure.change(&cfg)
-			if err := replaceYAML(sitePath(site, siteFile), cfg); err != nil {
+			if err := sitefile.ReplaceYAML(sitefile.Path(site, siteFile), cfg); err != nil {
 				t.Fatal(err)
 			}
 			controlTestCommand(t, binary, site, false, "reload")
@@ -174,7 +175,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		cfg := beforeCfg
 		cfg.Management.Address = candidate.Addr().String()
 		candidate.Close()
-		if err := replaceYAML(sitePath(site, siteFile), cfg); err != nil {
+		if err := sitefile.ReplaceYAML(sitefile.Path(site, siteFile), cfg); err != nil {
 			t.Fatal(err)
 		}
 		controlTestCommand(t, binary, site, false, "reload")
@@ -194,7 +195,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		}
 		released.Close()
 	})
-	if err := replaceYAML(sitePath(site, siteFile), beforeCfg); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(site, siteFile), beforeCfg); err != nil {
 		t.Fatal(err)
 	}
 	control(true, "reload")

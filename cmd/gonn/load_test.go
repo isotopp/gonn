@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gonn/internal/queue"
+	"gonn/internal/sitefile"
 )
 
 // TestTransitLoad streams articles into a real daemon over TLS and reports
@@ -57,7 +58,7 @@ func TestRelayLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.PathIdentity = "relay"
-	if err := replaceYAML(sitePath(relay, siteFile), cfg); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(relay, siteFile), cfg); err != nil {
 		t.Fatal(err)
 	}
 	stopRelay := sync.OnceFunc(startControlTestDaemon(t, binary, relay))
