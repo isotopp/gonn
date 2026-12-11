@@ -1,18 +1,12 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"errors"
 	"log/slog"
 	"strings"
 
 	"gonn/internal/article"
-)
-
-var (
-	errArticleTooLarge = errors.New("article exceeds the size limit")
-	errArticleFraming  = errors.New("invalid article framing")
+	"gonn/internal/nntpwire"
 )
 
 func (s *nntpSession) ihave(args string) error {
@@ -43,8 +37,8 @@ func (s *nntpSession) ihave(args string) error {
 }
 
 func (s *nntpSession) discardArticle() error {
-	_, err := readNNTPArticle(s.reader, 0)
-	if errors.Is(err, errArticleTooLarge) || errors.Is(err, errArticleFraming) {
+	_, err := nntpwire.ReadArticle(s.reader, 0)
+	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		return nil // The terminator was consumed despite rejection.
 	}
 	return err
@@ -60,69 +54,12 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (transferDispositi
 
 func (s *nntpSession) receiveArticle(id string) (transferDisposition, error) {
 	admission := s.service.admission
-	raw, err := readNNTPArticle(s.reader, admission.state().settings.MaxBytes)
-	if errors.Is(err, errArticleTooLarge) || errors.Is(err, errArticleFraming) {
+	raw, err := nntpwire.ReadArticle(s.reader, admission.state().settings.MaxBytes)
+	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		return transferRejected, err
 	}
 	if err != nil {
 		return transferWanted, err
 	}
 	return admission.file(s.service.ctx, s.identity.Peer, id, raw)
-}
-
-// readNNTPArticle consumes a whole NNTP data block, including rejected blocks,
-// and returns only the original article bytes. An I/O error before the final
-// dot leaves the session out of sync and must close the connection.
-func readNNTPArticle(reader *bufio.Reader, maxBytes int) ([]byte, error) {
-	var article []byte
-	var rejection error
-	continued, previousCR := false, false
-	for {
-		part, err := reader.ReadSlice('\n')
-		complete := err == nil
-		if !complete && !errors.Is(err, bufio.ErrBufferFull) {
-			return nil, err
-		}
-		if !continued && complete && bytes.Equal(part, []byte(".\r\n")) {
-			return article, rejection
-		}
-
-		if rejection == nil {
-			if !validArticleFragment(part, complete, previousCR) {
-				rejection = errArticleFraming
-			}
-			if !continued && part[0] == '.' {
-				if len(part) < 2 || part[1] != '.' {
-					rejection = errArticleFraming
-				}
-				part = part[1:]
-			}
-			if len(part) > maxBytes-len(article) {
-				rejection = errArticleTooLarge
-			}
-			if rejection == nil {
-				article = append(article, part...)
-			} else {
-				article = nil
-			}
-		}
-		continued = !complete
-		previousCR = !complete && part[len(part)-1] == '\r'
-	}
-}
-
-// A large line may break at the buffer boundary, including between CR and LF.
-func validArticleFragment(part []byte, complete, previousCR bool) bool {
-	if previousCR {
-		return complete && len(part) == 1
-	}
-	if complete {
-		if !bytes.HasSuffix(part, []byte("\r\n")) {
-			return false
-		}
-		part = part[:len(part)-2]
-	} else if part[len(part)-1] == '\r' {
-		part = part[:len(part)-1]
-	}
-	return !bytes.ContainsAny(part, "\x00\r")
 }

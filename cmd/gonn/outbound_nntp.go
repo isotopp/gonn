@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"gonn/internal/nntpwire"
 	"gonn/internal/peers"
 )
 
@@ -59,7 +60,7 @@ func dialOutbound(ctx context.Context, site string, agreement peers.Outbound) (*
 	client := &outboundClient{
 		closed:     make(chan struct{}),
 		conn:       rawConn,
-		reader:     bufio.NewReaderSize(rawConn, nntpBufferSize),
+		reader:     bufio.NewReaderSize(rawConn, nntpwire.BufferSize),
 		writer:     bufio.NewWriter(rawConn),
 		stopCancel: context.AfterFunc(ctx, func() { _ = rawConn.Close() }),
 	}

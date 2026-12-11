@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/nntpwire"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
@@ -274,7 +275,7 @@ func (f downstreamFixture) serveIHAVE(secured net.Conn, reader *bufio.Reader, re
 			continue
 		}
 		_, _ = io.WriteString(secured, "335 Send article\r\n")
-		raw, err := readNNTPArticle(reader, 128<<10)
+		raw, err := nntpwire.ReadArticle(reader, 128<<10)
 		if err != nil {
 			report("read-article", err)
 			return
