@@ -1,21 +1,22 @@
-package main
+package article
 
 import "bytes"
 
-type encodedHeaderKind uint8
+// HeaderKind is the kind of a raw header line, as EncodedHeader finds it.
+type HeaderKind uint8
 
 const (
-	headerContinuation encodedHeaderKind = iota
-	headerOther
-	headerPath
-	headerXref
+	HeaderContinuation HeaderKind = iota
+	HeaderOther
+	HeaderPath
+	HeaderXref
 )
 
-// encodedHeader identifies a raw header line without changing its bytes. The
+// EncodedHeader identifies a raw header line without changing its bytes. The
 // returned offset is immediately after the colon, or zero if there is none.
-func encodedHeader(line []byte) (encodedHeaderKind, int) {
+func EncodedHeader(line []byte) (HeaderKind, int) {
 	if len(line) == 0 || line[0] == ' ' || line[0] == '\t' {
-		return headerContinuation, 0
+		return HeaderContinuation, 0
 	}
 	name, _, found := bytes.Cut(line, []byte(":"))
 	offset := 0
@@ -25,10 +26,10 @@ func encodedHeader(line []byte) (encodedHeaderKind, int) {
 	switch {
 	case bytes.EqualFold(bytes.TrimRight(name, " \t"), []byte("Xref")):
 		// Legacy transit headers can contain spaces before the colon.
-		return headerXref, offset
+		return HeaderXref, offset
 	case bytes.EqualFold(name, []byte("Path")):
-		return headerPath, offset
+		return HeaderPath, offset
 	default:
-		return headerOther, offset
+		return HeaderOther, offset
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
@@ -58,8 +59,8 @@ func (s *nntpSession) readerPost(args string) error {
 		cancelLookup()
 	}
 	incoming, committed, err := admission.commitReaderPost(ctx, s.readerIdentity, raw, trace)
-	if committed.result != transferAccepted {
-		if committed.result == transferDeferred {
+	if committed.result != counters.TransferAccepted {
+		if committed.result == counters.TransferDeferred {
 			slog.Warn("local post deferred", "error", err)
 			return s.reply(441, "Posting temporarily unavailable")
 		}
@@ -95,8 +96,8 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 	trace.ComplaintsTo = s.cfg.MailComplaintsTo
 	s.mu.Unlock()
 
-	reject := articleCommit{result: transferRejected}
-	deferPost := articleCommit{result: transferDeferred}
+	reject := articleCommit{result: counters.TransferRejected}
+	deferPost := articleCommit{result: counters.TransferDeferred}
 	if !allowed {
 		return admittedArticle{}, reject, errors.New("reader credentials are no longer valid")
 	}
@@ -142,9 +143,9 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 	}
 	disposition, release := a.offer(ctx, parsed.MessageID, true)
 	switch disposition {
-	case transferRefused:
+	case counters.TransferRefused:
 		return admittedArticle{}, reject, errors.New("Message-ID is already known")
-	case transferDeferred:
+	case counters.TransferDeferred:
 		return admittedArticle{}, deferPost, errors.New("Message-ID cannot currently be reserved")
 	}
 	defer release()

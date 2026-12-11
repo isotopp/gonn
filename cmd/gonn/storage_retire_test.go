@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/counters"
 	"gonn/internal/metadata"
 )
 
@@ -172,7 +173,7 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, filing := range map[int]chan outcome{3: earlier, 4: later} {
-		if o := <-filing; o.err != nil || o.commit.result != transferAccepted {
+		if o := <-filing; o.err != nil || o.commit.result != counters.TransferAccepted {
 			t.Fatalf("filing %s = %v, %v; want accepted", ringID(i), o.commit.result, o.err)
 		}
 	}

@@ -34,6 +34,7 @@ var layers = []layer{
 	{name: "cmd/gonn", packages: []string{"cmd/gonn"}},
 	{name: "leaf", peers: true, packages: []string{
 		"internal/article",
+		"internal/counters",
 		"internal/groups",
 		"internal/metadata",
 		"internal/nntpwire",
