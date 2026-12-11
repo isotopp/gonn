@@ -54,3 +54,35 @@ func (s *Store) DeleteMetabufState(ctx context.Context, metabuf string) error {
 	_, err := s.db.ExecContext(ctx, "DELETE FROM metabuf_state WHERE metabuf = ?", metabuf)
 	return err
 }
+
+// MetabufHorizon returns a metabuf's ring horizon: the highest history ID
+// among the articles its active members have overwritten. It is zero until
+// the ring has overwritten something, and when nothing is recorded about
+// the metabuf.
+func (s *Store) MetabufHorizon(ctx context.Context, metabuf string) (int64, error) {
+	var horizon int64
+	err := s.statements.QueryRowContext(ctx,
+		"SELECT horizon FROM metabuf_state WHERE metabuf = ?", metabuf).Scan(&horizon)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return horizon, err
+}
+
+// ClearOverwrittenReferences clears references, as ClearBodyReferences
+// does, to articles that an active member of metabuf has overwritten. In
+// the same transaction it raises the metabuf's ring horizon to the newest
+// of them. The horizon never falls. Without a recorded turn the raise is
+// dropped, as a lost horizon starts again at zero. Creating a row here
+// would hand the turn recovery a member it has to reject.
+func (s *Store) ClearOverwrittenReferences(ctx context.Context, metabuf string, entries []BufferReference) (int64, error) {
+	var newest int64
+	for _, entry := range entries {
+		newest = max(newest, entry.HistoryID)
+	}
+	return s.clearBodyReferences(ctx, entries, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			"UPDATE metabuf_state SET horizon = MAX(horizon, ?) WHERE metabuf = ?", newest, metabuf)
+		return err
+	})
+}
