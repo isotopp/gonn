@@ -10,15 +10,15 @@ Derived from the approved [user stories](user-stories.md) and [ADR 0001](adr/000
 |---|---|---|---|
 | T-01 | `metabuf/T-01` | merged, verified | `9fbe3e9` |
 | T-02 | `metabuf/T-02` | merged, verified | `69d54f2` |
-| T-03 | `metabuf/T-03` | in progress; turn rule amended | |
-| T-04 | | blocked by T-02, T-03 | |
-| T-05 | | blocked by T-03 | |
+| T-03 | `metabuf/T-03` | merged, verified; turn rule amended | `adc9070` |
+| T-04 | `metabuf/T-04` | in progress | |
+| T-05 | `metabuf/T-05` | in progress | |
 | T-06 | `metabuf/T-06` | merged, verified | `cc8c57a` |
-| T-07 | | blocked by T-03 | |
+| T-07 | `metabuf/T-07` | in progress | |
 | T-08 | | blocked by T-05, T-07 | |
-| T-09 | `metabuf/T-09` | in progress | |
+| T-09 | `metabuf/T-09` | merged, verified | `8fe91ce` |
 | T-10 | `metabuf/T-10` | merged, verified | `5d36b13` |
-| T-11 | | blocked by T-03, T-07, T-09 | |
+| T-11 | | blocked by T-07 | |
 
 ```mermaid
 flowchart TB
