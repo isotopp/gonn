@@ -57,16 +57,35 @@ func (s *controlServer) listBuffers(ctx context.Context, args []string) (string,
 			if err != nil {
 				return "", err
 			}
-			state := "active"
-			if settings := cfg.Buffers[bufferIndex(cfg.Buffers, name)]; settings.AutoRemove {
-				state = "retired, auto-remove"
-			} else if settings.Retired {
-				state = "retired"
+			state, err := s.listedWriteState(ctx, cfg.Buffers[bufferIndex(cfg.Buffers, name)], buffer)
+			if err != nil {
+				return "", err
 			}
 			fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%d\n", metabuf.Name, name, formatBufferCapacity(buffer.Size()), state, count)
 		}
 	}
 	return out.String(), nil
+}
+
+// listedWriteState is a member's write state in buffer list: active, or
+// retired with its automatic-removal mark and whether no article references
+// it any longer, so it is ready for removal.
+func (s *controlServer) listedWriteState(ctx context.Context, settings storageBufferSettings, buffer *storageBuffer) (string, error) {
+	if !settings.Retired {
+		return "active", nil
+	}
+	state := "retired"
+	if settings.AutoRemove {
+		state += ", auto-remove"
+	}
+	referenced, err := s.admission.history.HasBufferReferences(ctx, buffer.ID())
+	if err != nil {
+		return "", err
+	}
+	if !referenced {
+		state += ", ready for removal"
+	}
+	return state, nil
 }
 
 func (s *controlServer) visitRetained(ctx context.Context, buffer *storageBuffer, visit func(metadata.BufferReference)) (int, error) {
