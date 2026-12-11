@@ -57,7 +57,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, args string) error {
 		if !slices.Contains(indexed.Memberships, membership) {
 			return nil
 		}
-		raw, err := s.service.control.readArticleToken(indexed.Token)
+		raw, err := s.service.control.storage.ReadArticle(indexed.Token)
 		if err != nil || raw == nil {
 			return err
 		}

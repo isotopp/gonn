@@ -119,6 +119,21 @@ func (m *Manager) Active() Snapshot {
 	return m.active
 }
 
+// ReadArticle returns the article a token names from whichever active
+// cycbuff holds it, or nil when none does (the token was overwritten or its
+// cycbuff removed). The outbound delivery and the reader sessions read
+// articles through it.
+func (m *Manager) ReadArticle(token spool.Token) ([]byte, error) {
+	buffers := m.Active().Buffers
+	for _, buffer := range buffers {
+		raw, err := buffer.Read(token)
+		if !errors.Is(err, spool.ErrUnavailable) {
+			return raw, err
+		}
+	}
+	return nil, nil
+}
+
 func (m *Manager) readActive() (Configuration, error) {
 	cfg, err := ReadConfiguration(sitefile.Path(m.site, rulesFilename))
 	if errors.Is(err, fs.ErrNotExist) {
