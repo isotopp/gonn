@@ -303,8 +303,10 @@ func TestMetabufWritesMembersInTurnsOfOneCapacity(t *testing.T) {
 // shutdown keeps every article and every position. A crash loses only what
 // the spool reservation documents: a member whose reservation reaches past
 // its capacity overwrites its oldest articles, and a member pushed past its
-// turn end hands off. A missing or invalid recorded turn starts over with
-// the first member, for one capacity from its write position.
+// turn end hands off. A recorded turn naming a member retired before the
+// switch was recorded hands off to the next active member, as the
+// retirement would have. A missing or invalid recorded turn starts over
+// with the first member, for one capacity from its write position.
 func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 	for _, scenario := range []struct {
 		name      string
@@ -349,6 +351,15 @@ func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 				})
 			},
 			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
+		{name: "state naming a member retired before the switch was recorded", filed: 5,
+			interrupt: func(f *ringFixture) {
+				controlTestCommand(f.t, f.binary, f.site, true, "storage", "buffer", "retire", "large")
+				f.stop()
+				f.changeState(func(db *metadata.Store) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "large", End: 6 * f.recordSize})
+				})
+			},
+			next: "medium", place: &ringPlace{"medium", 0}},
 		{name: "state with a turn end past one capacity ahead", filed: 5,
 			interrupt: func(f *ringFixture) {
 				f.stop()

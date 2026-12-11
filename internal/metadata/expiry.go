@@ -43,7 +43,10 @@ func (s *Store) ClearBodyReferences(ctx context.Context, entries []BufferReferen
 	return s.clearBodyReferences(ctx, entries, nil)
 }
 
-func (s *Store) clearBodyReferences(ctx context.Context, entries []BufferReference, also func(*sql.Tx) error) (int64, error) {
+// clearBodyReferences deletes the references in one transaction and, when
+// inSameTx is set, runs it in that transaction before the commit, so its
+// change lands together with the deletes or not at all.
+func (s *Store) clearBodyReferences(ctx context.Context, entries []BufferReference, inSameTx func(*sql.Tx) error) (int64, error) {
 	if len(entries) == 0 {
 		return 0, nil
 	}
@@ -72,8 +75,8 @@ WHERE history_id = ? AND token_buffer = ? AND token_position = ? AND token_lengt
 		}
 		total += count
 	}
-	if also != nil {
-		if err := also(tx); err != nil {
+	if inSameTx != nil {
+		if err := inSameTx(tx); err != nil {
 			return 0, err
 		}
 	}
