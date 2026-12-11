@@ -14,7 +14,7 @@ On Linux with Go and Podman, run from the repository root.
 
 ```sh
 binary=$(mktemp)
-CGO_ENABLED=0 GOOS=linux go build -mod=vendor -o "$binary" .
+CGO_ENABLED=0 GOOS=linux go build -mod=vendor -o "$binary" ./cmd/gonn
 sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary"
 rm -f "$binary"
 ```
@@ -25,7 +25,7 @@ following commands use an Apple Silicon guest.
 
 ```sh
 binary=$(mktemp /private/tmp/gonn-inn-bin.XXXXXX)
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=vendor -o "$binary" .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=vendor -o "$binary" ./cmd/gonn
 fixture="$PWD/developer/2026-11-29-gonn/inn-relay/run.sh"
 podman machine start podman-machine-default
 podman machine ssh podman-machine-default "sh '$fixture' '$binary'"

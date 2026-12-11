@@ -7,8 +7,10 @@ gonn is a Usenet news server in the INN tradition: one executable that exchanges
 Build the executable:
 
 ```sh
-CGO_ENABLED=0 go build -mod=vendor -o gonn .
+CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
 ```
+
+`make build` runs the same command. `make help` lists the other targets, including the tests.
 
 Create a site and run it in the foreground:
 
@@ -64,5 +66,5 @@ npm ci
 npm test
 npm run build
 cd ..
-CGO_ENABLED=0 go build -mod=vendor -o gonn .
+CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
 ```

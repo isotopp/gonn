@@ -31,7 +31,7 @@ git diff --stat <running revision>..<new revision> -- '*.go' README.md docs/
 
    ```sh
    git -C gonn pull
-   cd gonn && CGO_ENABLED=0 go build -mod=vendor -o gonn . && cd ..
+   cd gonn && CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn && cd ..
    ```
 
 2. Install it beside the running one, then swap it in. Installing to a new name and renaming keeps the running process's file intact:

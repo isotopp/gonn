@@ -25,13 +25,15 @@ Before you start, decide your site's Netnews name (its Path identity) and the ho
 From a checkout of the source:
 
 ```sh
-CGO_ENABLED=0 go build -mod=vendor -o gonn .
+CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
 ```
+
+`make build` runs the same command. `make help` lists the other targets, including the tests.
 
 `CGO_ENABLED=0` produces a static executable with no C library dependency, which you can copy to any Linux machine of the same architecture. To build on a Mac for a Linux server, add the target:
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=vendor -o gonn .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=vendor -o gonn ./cmd/gonn
 ```
 
 Install it as root:

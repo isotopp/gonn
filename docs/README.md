@@ -109,7 +109,7 @@ Decisions to make before installing, as a checklist.
 
 From nothing to a running daemon under a service manager.
 
-- Building: `go build -mod=vendor -o gonn .`, `CGO_ENABLED=0` for a static binary, cross-compiling for Linux. Install location (`/usr/local/bin/gonn`).
+- Building: `go build -mod=vendor -o gonn ./cmd/gonn`, `CGO_ENABLED=0` for a static binary, cross-compiling for Linux. Install location (`/usr/local/bin/gonn`).
 - Creating the daemon user and group, and the site directory (`/var/lib/gonn`, mode `0700`).
 - `gonn init --site`, with and without `--tls-cert`/`--tls-key`. What `init` creates.
 - Running in the foreground with `gonn serve`, stopping with SIGTERM or SIGINT.
