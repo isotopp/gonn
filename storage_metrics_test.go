@@ -126,3 +126,90 @@ func TestStatsCountReferencesAndSkipOverwrittenOldest(t *testing.T) {
 		}
 	}
 }
+
+// TestStatsGroupCycbuffsByMetabuf files 31 articles into the ring, so it
+// wraps and loses articles 0 to 17 (see
+// TestMetabufWritesMembersInTurnsOfOneCapacity). Expiry clears them and
+// raises the horizon to article 17. Article i is posted i minutes after a
+// base time, so the posting times tell the articles apart. Large holds 18
+// to 22 and 30 and is current, small holds 26 to 29, and medium, retired
+// and marked for automatic removal, holds 23 to 25. The default cycbuff is
+// retired and empty, so it is ready for removal.
+func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
+	t.Setenv(storageMetricsIntervalEnv, "50ms")
+	f := newRingFixture(t)
+	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	posted := func(i int) time.Time { return base.Add(time.Duration(i) * time.Minute) }
+	file := func(first, last int) {
+		for i := first; i <= last; i++ {
+			f.date = posted(i)
+			f.file(i, i)
+		}
+	}
+	file(0, 29)
+	horizon := f.historyID(17)
+	file(30, 30)
+	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "medium")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "remove", "--automatic", "medium")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "default")
+
+	db := f.openMetadata()
+	horizonArticle, err := db.Lookup(t.Context(), ringID(17))
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stats := waitStatsLine(t, f.binary, f.site, "storage metabuf ring articles", "13")
+	for name, want := range map[string]string{
+		"storage metabuf ring members":            "small, large, medium",
+		"storage metabuf ring oldest posted":      posted(18).Format(time.RFC3339),
+		"storage metabuf ring newest posted":      posted(30).Format(time.RFC3339),
+		"storage metabuf ring current member":     "large",
+		"storage metabuf ring horizon":            fmt.Sprint(horizon),
+		"storage metabuf ring horizon arrived":    horizonArticle.ArrivedAt.Format(time.RFC3339),
+		"storage metabuf default members":         "default",
+		"storage metabuf default articles":        "0",
+		"storage metabuf default oldest posted":   "none",
+		"storage metabuf default newest posted":   "none",
+		"storage metabuf default current member":  "none",
+		"storage metabuf default horizon":         "0",
+		"storage metabuf default horizon arrived": "none",
+
+		"storage small articles":            "4",
+		"storage small current":             "no",
+		"storage small auto-remove":         "no",
+		"storage small ready for removal":   "no",
+		"storage large articles":            "6",
+		"storage large current":             "yes",
+		"storage large ready for removal":   "no",
+		"storage medium state":              "retired",
+		"storage medium articles":           "3",
+		"storage medium current":            "no",
+		"storage medium auto-remove":        "yes",
+		"storage medium ready for removal":  "no",
+		"storage default state":             "retired",
+		"storage default current":           "no",
+		"storage default auto-remove":       "no",
+		"storage default ready for removal": "yes",
+	} {
+		if got := statsLine(t, stats, name); got != want {
+			t.Errorf("%s = %q; want %q", name, got, want)
+		}
+	}
+	if got, want := statsLine(t, stats, "storage metabuf ring oldest arrived"), statsLine(t, stats, "storage large oldest arrived"); got != want {
+		t.Errorf("ring oldest arrived = %s; want large's %s", got, want)
+	}
+
+	// Each metabuf comes before its members, in configuration order.
+	var last int
+	for _, name := range []string{"storage metabuf default articles", "storage default state",
+		"storage metabuf ring articles", "storage small state", "storage large state", "storage medium state"} {
+		at := strings.Index(stats, "\n"+name+": ")
+		if at < last {
+			t.Errorf("%q is out of order:\n%s", name, stats)
+		}
+		last = at
+	}
+}
