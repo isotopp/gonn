@@ -35,7 +35,7 @@ var (
 // (Buffer.writers), spool writer. Filings start at the turn lock and
 // never take the Manager's lock. Storage changes hold the Manager's lock
 // and take turn locks under it: placeAdded and forget during a sync, and
-// leave when Retire ends a retired member's turn. Retire releases the
+// leave when retire ends a retired member's turn. retire releases the
 // buffer gate before it calls leave, since the gate comes after the turn
 // lock. metabufRotation.mu only guards the turns map and is never held
 // while taking another lock. The package documentation gives the whole
@@ -125,7 +125,7 @@ func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storag
 	if storage.generation < turn.generation {
 		return nil, ErrStaleStorage
 	}
-	members := storage.ActiveMembers(metabuf)
+	members := storage.activeMembers(metabuf)
 	if len(members) == 0 {
 		return nil, errMetabufUnavailable
 	}
@@ -145,8 +145,8 @@ func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storag
 	return storage.Buffers[turn.member], nil
 }
 
-// load adopts the recorded turn when RecoveredMember finds it usable, and
-// otherwise starts a new turn in the member RecoveredMember names. A member
+// load adopts the recorded turn when recoveredMember finds it usable, and
+// otherwise starts a new turn in the member recoveredMember names. A member
 // that a crash moved past its recorded turn end hands off when current next
 // checks it.
 func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage Snapshot, metabuf string, members []string) error {
@@ -154,7 +154,7 @@ func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage S
 	if err != nil {
 		return err
 	}
-	member, usable := storage.RecoveredMember(metabuf, members, recorded, found)
+	member, usable := storage.recoveredMember(metabuf, members, recorded, found)
 	if usable {
 		turn.member, turn.end, turn.loaded = recorded.Member, recorded.End, true
 		return nil
@@ -190,7 +190,7 @@ func (r *metabufRotation) leave(ctx context.Context, storage Snapshot, metabuf, 
 	turn := r.turn(metabuf)
 	turn.mu.Lock()
 	defer turn.mu.Unlock()
-	members := storage.ActiveMembers(metabuf)
+	members := storage.activeMembers(metabuf)
 	if len(members) == 0 {
 		return nil
 	}
@@ -269,7 +269,7 @@ func (r *metabufRotation) placeAdded(ctx context.Context, running Snapshot, next
 		turn := r.turn(name)
 		turn.mu.Lock()
 		activation.pending = append(activation.pending, pendingMember{metabuf: name, member: changes[name].added[0], turn: turn})
-		active := running.ActiveMembers(name)
+		active := running.activeMembers(name)
 		if len(active) == 0 {
 			continue
 		}
@@ -323,18 +323,18 @@ func validTurnEnd(buffer *Buffer, end int64) bool {
 	return capacity <= end && end <= buffer.End()+capacity
 }
 
-// ActiveMembers lists, in list order, the members of a metabuf that are
+// activeMembers lists, in list order, the members of a metabuf that are
 // active in this snapshot. It reads the retired flags from the snapshot's
 // configuration, so it needs no lock. It is empty when the metabuf is
 // unknown.
-func (s Snapshot) ActiveMembers(metabuf string) []string {
+func (s Snapshot) activeMembers(metabuf string) []string {
 	index := MetabufIndex(s.Config.Metabufs, metabuf)
 	if index < 0 {
 		return nil
 	}
 	var members []string
 	for _, member := range s.Config.Metabufs[index].Members {
-		settings := BufferIndex(s.Config.Buffers, member)
+		settings := bufferIndex(s.Config.Buffers, member)
 		if settings >= 0 && !s.Config.Buffers[settings].Retired && s.Buffers[member] != nil {
 			members = append(members, member)
 		}
@@ -342,7 +342,7 @@ func (s Snapshot) ActiveMembers(metabuf string) []string {
 	return members
 }
 
-// RecoveredMember applies the recovery rule for a recorded turn to this
+// recoveredMember applies the recovery rule for a recorded turn to this
 // snapshot's active members, which must not be empty. The record is usable
 // when it was found, names an active member, and has a turn end that fits
 // that member's file; the recorded member is then current. A record naming
@@ -350,7 +350,7 @@ func (s Snapshot) ActiveMembers(metabuf string) []string {
 // switch was recorded, hands off to the next active member, as the
 // retirement would have. Otherwise the metabuf starts over with its first
 // active member. It only reads, so stats can use it without the turn lock.
-func (s Snapshot) RecoveredMember(metabuf string, active []string, recorded metadata.MetabufTurn, found bool) (member string, usable bool) {
+func (s Snapshot) recoveredMember(metabuf string, active []string, recorded metadata.MetabufTurn, found bool) (member string, usable bool) {
 	switch {
 	case !found:
 		return active[0], false
@@ -362,9 +362,9 @@ func (s Snapshot) RecoveredMember(metabuf string, active []string, recorded meta
 	return recorded.Member, true
 }
 
-// MetabufOf names the metabuf that member belongs to in this snapshot, or
+// metabufOf names the metabuf that member belongs to in this snapshot, or
 // returns "" when no metabuf lists it.
-func (s Snapshot) MetabufOf(member string) string {
+func (s Snapshot) metabufOf(member string) string {
 	for _, metabuf := range s.Config.Metabufs {
 		if slices.Contains(metabuf.Members, member) {
 			return metabuf.Name
