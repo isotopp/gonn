@@ -45,7 +45,10 @@ func storageCommand(site *string) *cobra.Command {
 		withLongHelp(bufferLifecycleCommand(site, "retire", "Close a cycbuff to new writes", cobra.ExactArgs(1)),
 			"Close a cycbuff to new writes and take it out of its metabuf's rotation,\n"+
 				"without changing the rules that name the metabuf. Its articles stay\n"+
-				"readable. When it is the current member, the next active member becomes\n"+
+				"readable until the rest of the ring overwrites newer articles: the\n"+
+				"wrap sweep and expiry then clear every article filed before the\n"+
+				"metabuf's ring horizon, or past the posting cutoff, whichever comes\n"+
+				"first. When it is the current member, the next active member becomes\n"+
 				"current at once, and articles being filed go there. Retiring the last\n"+
 				"active member of a metabuf is refused while a rule names the metabuf."),
 		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff and clear their references", cobra.ExactArgs(1)),
