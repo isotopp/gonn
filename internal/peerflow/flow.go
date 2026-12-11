@@ -1,0 +1,280 @@
+// Package peerflow tracks the transit links of each peer: the inbound
+// sessions a peer has open and the outbound delivery worker for it, with the
+// article transfers in progress on each. Pausing, resuming or removing a peer
+// in the published registry fences its links, and a purge keeps a peer's
+// outbound worker away while waiting deliveries are removed.
+//
+// # Locks
+//
+// The Flow's lock guards the registry it was last given and all link state.
+// All session registration and transfer boundaries take it, so publishing a
+// registry fences the next transaction before Publish returns, even when a
+// worker already fetched its queue batch. It replaces the daemon's mutex,
+// which guarded peer flow before the package split.
+//
+// Lock order: the daemon's mutex (when a caller holds it), then the Flow's
+// lock. A link's close function and its context's cancel run under the
+// Flow's lock and must not take either. Nothing in this package takes the
+// daemon's mutex.
+package peerflow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"gonn/internal/peers"
+)
+
+// Flow is the link state of every peer. Use New to create one.
+type Flow struct {
+	mu       sync.Mutex
+	peers    peers.Registry
+	inbound  map[*InboundLink]struct{}
+	outbound map[string]*OutboundLink
+	purging  map[string]bool
+}
+
+// InboundLink is one authenticated inbound session of a peer.
+type InboundLink struct {
+	peer     string
+	close    func()
+	inFlight int // Article transfers in progress, which can be pipelined.
+	retiring bool
+}
+
+// OutboundLink is the delivery worker of one peer.
+type OutboundLink struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	inFlight map[int64]bool
+	retiring bool
+}
+
+// New returns the link state for a site whose peers are registry.
+func New(registry peers.Registry) *Flow {
+	return &Flow{peers: registry}
+}
+
+// AttachInbound registers an inbound session of the named peer, which close
+// interrupts. It returns nil when the peer has no inbound agreement or its
+// inbound traffic is paused.
+func (f *Flow) AttachInbound(name string, close func()) *InboundLink {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	peer, found := f.peers.Lookup(name)
+	if !found || peer.Inbound == nil || peer.InboundPaused {
+		return nil
+	}
+	link := &InboundLink{peer: name, close: close}
+	if f.inbound == nil {
+		f.inbound = make(map[*InboundLink]struct{})
+	}
+	f.inbound[link] = struct{}{}
+	return link
+}
+
+// DetachInbound forgets an inbound session when it ends.
+func (f *Flow) DetachInbound(link *InboundLink) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.inbound, link)
+}
+
+// BeginInbound reports whether the session may start a transaction. When
+// body is set, the transaction transfers an article, and the caller ends it
+// with FinishInbound.
+func (f *Flow) BeginInbound(link *InboundLink, body bool) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if link.retiring {
+		return false
+	}
+	if body {
+		link.inFlight++
+	}
+	return true
+}
+
+// FinishInbound ends an article transfer. A retiring session is closed when
+// its last transfer ends.
+func (f *Flow) FinishInbound(link *InboundLink) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	link.inFlight--
+	if link.retiring && link.inFlight == 0 {
+		link.close()
+	}
+}
+
+// AttachOutbound registers the delivery worker of the named peer, with a
+// context derived from ctx that ends when the link retires or detaches. It
+// returns nil when the peer has no outbound agreement, its outbound traffic
+// is paused, a purge is in progress, or the peer already has a worker.
+func (f *Flow) AttachOutbound(ctx context.Context, name string) *OutboundLink {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	peer, found := f.peers.Lookup(name)
+	if !found || peer.Outbound == nil || peer.OutboundPaused ||
+		f.purging[name] || f.outbound[name] != nil {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	link := &OutboundLink{ctx: ctx, cancel: cancel, inFlight: make(map[int64]bool)}
+	if f.outbound == nil {
+		f.outbound = make(map[string]*OutboundLink)
+	}
+	f.outbound[name] = link
+	return link
+}
+
+// DetachOutbound forgets the named peer's delivery worker when it ends, and
+// cancels its context.
+func (f *Flow) DetachOutbound(name string, link *OutboundLink) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.outbound, name)
+	link.cancel()
+}
+
+// BeginOutbound reports whether the worker may start a transaction. A
+// nonzero sequence moves that queued article into transfer until
+// FinishOutbound.
+func (f *Flow) BeginOutbound(link *OutboundLink, sequence int64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if link.retiring {
+		return false
+	}
+	// An offer probe does not move a queued article into transfer.
+	if sequence != 0 {
+		link.inFlight[sequence] = true
+	}
+	return true
+}
+
+// FinishOutbound ends the transfer of a queued article.
+func (f *Flow) FinishOutbound(link *OutboundLink, sequence int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(link.inFlight, sequence)
+}
+
+// Context is the worker's context. It ends when the link retires with no
+// transfer in progress, or when it detaches.
+func (l *OutboundLink) Context() context.Context {
+	return l.ctx
+}
+
+func (l *OutboundLink) retire() {
+	l.retiring = true
+	if len(l.inFlight) == 0 {
+		l.cancel()
+	}
+}
+
+// inFlight requires Flow.mu.
+func (f *Flow) inFlight(name string) []int64 {
+	var ids []int64
+	if link := f.outbound[name]; link != nil {
+		for sequence := range link.inFlight {
+			ids = append(ids, sequence)
+		}
+	}
+	return ids
+}
+
+// Publish replaces the registry and retires the links of peers that are
+// gone, lost the direction, or are paused in it. Retiring sessions stay
+// fenced, even if an operator resumes the peer before their transfer ends.
+func (f *Flow) Publish(next peers.Registry) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.peers = next
+	for link := range f.inbound {
+		peer, found := next.Lookup(link.peer)
+		if !found || peer.Inbound == nil || peer.InboundPaused {
+			link.retiring = true
+			if link.inFlight == 0 {
+				link.close()
+			}
+		}
+	}
+	for name, link := range f.outbound {
+		peer, found := next.Lookup(name)
+		if !found || peer.Outbound == nil || peer.OutboundPaused {
+			link.retire()
+		}
+	}
+}
+
+// Pause returns the peer named by args with its pause state set for the
+// direction args name ("all" when omitted). The caller saves and publishes
+// it.
+func (f *Flow) Pause(args []string, pause bool) (peers.Peer, error) {
+	if len(args) < 1 || len(args) > 2 {
+		return peers.Peer{}, errors.New("expected a peer name and optional direction")
+	}
+	direction := "all"
+	if len(args) == 2 {
+		direction = args[1]
+	}
+	f.mu.Lock()
+	peer, found := f.peers.Lookup(args[0])
+	f.mu.Unlock()
+	if !found {
+		return peers.Peer{}, fmt.Errorf("unknown peer %q", args[0])
+	}
+	switch direction {
+	case "all":
+		peer.InboundPaused, peer.OutboundPaused = pause, pause
+	case "inbound":
+		peer.InboundPaused = pause
+	case "outbound":
+		peer.OutboundPaused = pause
+	default:
+		return peers.Peer{}, fmt.Errorf("unknown peer direction %q", direction)
+	}
+	return peer, nil
+}
+
+// Status returns the named peer and the sequences of its queued articles in
+// transfer, read together.
+func (f *Flow) Status(name string) (peers.Peer, []int64, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	peer, found := f.peers.Lookup(name)
+	return peer, f.inFlight(name), found
+}
+
+// BeginPurge keeps the named peer's delivery worker away until EndPurge,
+// and retires the worker it has. It returns the peer and the sequences of
+// its queued articles still in transfer, which the purge leaves alone.
+func (f *Flow) BeginPurge(name string) (peers.Peer, []int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	peer, found := f.peers.Lookup(name)
+	if !found {
+		return peers.Peer{}, nil, fmt.Errorf("unknown peer %q", name)
+	}
+	if f.purging[name] {
+		return peers.Peer{}, nil, fmt.Errorf("purge for peer %q is already in progress", name)
+	}
+	if f.purging == nil {
+		f.purging = make(map[string]bool)
+	}
+	f.purging[name] = true
+	inFlight := f.inFlight(name)
+	if link := f.outbound[name]; link != nil {
+		link.retire()
+	}
+	return peer, inFlight, nil
+}
+
+// EndPurge lets the named peer's delivery worker attach again.
+func (f *Flow) EndPurge(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.purging, name)
+}

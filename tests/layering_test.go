@@ -34,6 +34,7 @@ var layers = []layer{
 	{name: "cmd/gonn", packages: []string{"cmd/gonn"}},
 	{name: "storage", packages: []string{"internal/storage"}},
 	{name: "site", packages: []string{"internal/site"}},
+	{name: "peerflow", packages: []string{"internal/peerflow"}},
 	{name: "leaf", peers: true, packages: []string{
 		"internal/article",
 		"internal/counters",

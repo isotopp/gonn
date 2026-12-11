@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/counters"
+	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
@@ -121,11 +122,11 @@ func (s *controlServer) runOutboundDelivery(ctx context.Context, now func() time
 			active[peer.Name] = true
 			workers.Go(func() {
 				result := completion{name: peer.Name}
-				if err := s.deliverPeer(link, peer, pathIdentity, now); err != nil && link.ctx.Err() == nil {
+				if err := s.deliverPeer(link, peer, pathIdentity, now); err != nil && link.Context().Err() == nil {
 					slog.Debug("outbound delivery attempt deferred", "peer", peer.Name, "error", err)
 					result.backoff = outboundBackoff{agreement: *peer.Outbound, deadline: now().Add(outboundRetryDelay)}
 				}
-				s.detachOutbound(peer.Name, link)
+				s.flow.DetachOutbound(peer.Name, link)
 				select {
 				case finished <- result:
 				case <-ctx.Done():
@@ -175,7 +176,7 @@ func (c *outboundConnection) close() {
 // eligible work for outboundIdleTime, the link retires, or the peer's
 // agreement or the site's path identity changes. A change ends the worker so
 // the dispatcher starts a new one with the new settings.
-func (s *controlServer) deliverPeer(link *outboundLink, peer peers.Peer, pathIdentity string, now func() time.Time) error {
+func (s *controlServer) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time) error {
 	var connection outboundConnection
 	defer connection.close()
 	wake := s.outboundWake.forPeer(peer.Name)
@@ -183,7 +184,7 @@ func (s *controlServer) deliverPeer(link *outboundLink, peer peers.Peer, pathIde
 	for {
 		// A retiring link (pause or purge) ends the worker, and the
 		// dispatcher attaches a fresh one once the peer may deliver again.
-		if link.ctx.Err() != nil || !s.beginOutbound(link, 0) || !s.outboundCurrent(peer, pathIdentity) {
+		if link.Context().Err() != nil || !s.flow.BeginOutbound(link, 0) || !s.outboundCurrent(peer, pathIdentity) {
 			return nil
 		}
 		worked, err := s.deliverPeerBatch(link, peer, pathIdentity, now, &connection)
@@ -198,7 +199,7 @@ func (s *controlServer) deliverPeer(link *outboundLink, peer peers.Peer, pathIde
 			return nil
 		}
 		select {
-		case <-link.ctx.Done():
+		case <-link.Context().Done():
 			return nil
 		case <-wake:
 		case <-time.After(outboundPollInterval):
@@ -220,7 +221,7 @@ func (s *controlServer) outboundCurrent(peer peers.Peer, pathIdentity string) bo
 // entries are acknowledged together, once per streaming window or batch.
 type outboundAttempt struct {
 	server       *controlServer
-	link         *outboundLink
+	link         *peerflow.OutboundLink
 	store        *queue.Store
 	now          func() time.Time
 	window       time.Duration
@@ -233,8 +234,8 @@ type outboundAttempt struct {
 // deliverPeerBatch offers one batch of eligible entries and reports whether
 // there were any. It dials or reuses the connection only when an entry
 // still has a body to send.
-func (s *controlServer) deliverPeerBatch(link *outboundLink, peer peers.Peer, pathIdentity string, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
-	ctx := link.ctx
+func (s *controlServer) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
+	ctx := link.Context()
 	store, err := s.queues.existingForPeer(ctx, peer.Name)
 	if err != nil || store == nil {
 		return false, err
@@ -322,7 +323,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		if wire == nil {
 			continue
 		}
-		if !s.beginOutbound(a.link, entry.Sequence) {
+		if !s.flow.BeginOutbound(a.link, entry.Sequence) {
 			return nil
 		}
 		a.retry[entry.MessageID] = entry
@@ -342,7 +343,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		if err == nil && result != counters.DeliveryDeferred {
 			a.settle(entry)
 		}
-		s.finishOutbound(a.link, entry.Sequence)
+		s.flow.FinishOutbound(a.link, entry.Sequence)
 		if err != nil {
 			return err
 		}
@@ -486,7 +487,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				if wire == nil {
 					return nil
 				}
-				if !a.server.beginOutbound(a.link, o.entry.Sequence) {
+				if !a.server.flow.BeginOutbound(a.link, o.entry.Sequence) {
 					offering = false
 					return nil
 				}
@@ -507,7 +508,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				a.counters.Record(counters.DeliveryRefused)
 			}
 			a.settle(entry)
-			a.server.finishOutbound(a.link, entry.Sequence)
+			a.server.flow.FinishOutbound(a.link, entry.Sequence)
 		default:
 			return fmt.Errorf("unexpected downstream streaming response (status %d)", reply.code)
 		}
@@ -534,7 +535,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 			if raw == nil {
 				continue
 			}
-			if !a.server.beginOutbound(a.link, 0) {
+			if !a.server.flow.BeginOutbound(a.link, 0) {
 				offering = false
 				break
 			}
