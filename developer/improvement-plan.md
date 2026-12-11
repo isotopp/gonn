@@ -204,7 +204,7 @@ The file prefixes suggest these packages:
 
 The table is a starting hypothesis. The first step is a dependency map of `controlServer`: for each of its fields, which methods read or write it. Then use `codebase-design` to decide where the boundaries go; some rows may merge. Do it as expand, migrate, contract, one package at a time, starting with `site` and `storage`. Keep `make check` green after each step. The daemon tests move to `tests/` as their internal calls become imports.
 
-This does need a short design step, so it's run as a small refactoring epic, not ad hoc. It goes first because every later epic changes these files.
+This does need a short design step, so it's run as a small refactoring epic, not ad hoc (agreed 2026-12-11). It goes first because every later epic changes these files.
 
 ### 5. Epic: security review
 
@@ -223,14 +223,9 @@ Threat model: an internet-facing Usenet server with transit peers and readers.
 
 Goal: one orthogonal shape. Every runtime setting has a `site.yaml` key, a `GONN_*` environment variable and a command-line flag. The flag overrides the variable, and the variable overrides `site.yaml`. Variables that only tests use (`GONN_LOAD_*`, `GONN_TEST_DAEMON_RACE`, `GONN_RECOVERY_PROBE_*`) stay out.
 
-**Finding: the override rule isn't implemented, because the sets don't overlap.** The ten runtime variables (`GONN_THREADS`, `GONN_INGEST_WORKERS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS`, `GONN_WRITE_BATCH`, `GONN_SYNC_INTERVAL`, `GONN_SYNC_BYTES`, `GONN_SPOOL_RESERVE`, `GONN_OUTBOUND_WINDOW`, `GONN_STORAGE_METRICS_INTERVAL`) exist only as variables. `site.yaml` keys such as `max-bytes` and `expire-at` have no variable. `serve` has no flags apart from `--site`. So nothing can override anything today. The epic adds the missing forms, implements the rule once, logs where each effective value came from, and says which settings `reload` applies and which need a restart.
+**Finding: the override rule isn't implemented, because the sets don't overlap.** The ten runtime variables (`GONN_THREADS`, `GONN_INGEST_WORKERS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS`, `GONN_WRITE_BATCH`, `GONN_SYNC_INTERVAL`, `GONN_SYNC_BYTES`, `GONN_SPOOL_RESERVE`, `GONN_OUTBOUND_WINDOW`, `GONN_STORAGE_METRICS_INTERVAL`) exist only as variables. `site.yaml` keys such as `max-bytes` and `expire-at` have no variable. `serve` has no flags apart from `--site`. So nothing can override anything today. **Decided 2026-12-11: the rule is wanted. A flag beats an environment variable, and a variable beats `site.yaml`.** The epic adds the missing forms, implements the rule once, logs where each effective value came from, and says which settings `reload` applies and which need a restart.
 
-**Files.** The target is `site.yaml`, plus the peer files and `readers.yaml`. Today the site directory also has `groups.yaml`, `storage.yaml`, `storage-proposed.yaml`, and four files per peer (`identity`, `allowed`, `requested`, `effective`). Questions for grilling:
-
-- `storage.yaml` has a staged workflow: changes go to `storage-proposed.yaml` until `storage sync` applies them. If storage moves into `site.yaml`, the staging either covers all of `site.yaml` or only its `storage` section. **Proposal:** move it, with staging limited to the `storage` section. If that turns out awkward, keep `storage.yaml` and say why.
-- `groups.yaml` is data the daemon writes (carried groups, pending control messages), not settings. **Proposal:** keep it separate, like the peer and reader files.
-- One `peers.yaml`, or a directory per peer? The per-peer files are split by owner: the operator writes `allowed`, the peer writes `requested`, and gonn computes `effective`. **Proposal:** keep the directory.
-- `operator config set` rewrites `site.yaml` and loses comments. Decide whether that is acceptable once more settings live there.
+**Files. Decided 2026-12-11: the YAML structure stays as it is.** That means `site.yaml`, `groups.yaml`, `storage.yaml` with its staged `storage-proposed.yaml`, `readers.yaml`, and a directory per peer. New settings go into `site.yaml`. Still open: `operator config set` rewrites `site.yaml` and loses comments. Is that acceptable once more settings live there?
 
 **Command line.** The tree is mostly noun-verb (`peer outbound set`, `storage buffer add`), with some uneven spots to review:
 
