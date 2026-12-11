@@ -198,8 +198,9 @@ Stories: US-10. Prerequisites: T-13.
 ## Integration
 
 - Integration branch: `epic/package-split`.
-- Starting commit: recorded here when implementation begins.
+- Starting commit: `299df02` (main, 2026-12-11).
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 to T-14 | planned | |
+| T-01 to T-04 | in progress (parallel) | |
+| T-05 to T-14 | planned | |
