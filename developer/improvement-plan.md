@@ -159,3 +159,14 @@ Notes:
 7. **Load-behaviour fixes** (P5): deferral codes, pooled buffers, expiry lock, incremental wrap sweep.
 
 Each step keeps the existing crash-safety invariant: a token never resolves to bytes it did not write. The recovery tests in `recovery_test.go`, `recovery_trace_linux_test.go` and `internal/spool/spool_test.go` should be extended for the reservation-ahead cursor before step 2 lands.
+
+## Additional TODO, markup by operator:
+
+(These need to become one epic each, then be run as a review, which then becomes part of a specialization workflow instance)
+
+- Run a refactoring review
+- Run a security review assuming a usenet news server on the internet with peers and readera
+- Run a UX/UI review: For all env vars, are there matching options and site.yaml entries?
+- Run a cmdline shape review: Does the "gonn <subcommand>" have a consistent and intuitive shape?
+- Have Claude suggest other reviews/improvements/gap analysis
+
