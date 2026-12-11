@@ -39,4 +39,10 @@
 // Storage and the metadata store are otherwise called with no lock of the
 // Service held. The group and control message commands run without the
 // daemon's mutex. Nothing in this package takes the daemon's mutex.
+//
+// One exception, during a reload only: after the groups commit, the
+// daemon reads the catalogue (Groups) to publish the session settings
+// while it still holds storage's lock. No section that holds the groups
+// lock calls into storage, and reloads run one at a time under the
+// daemon's mutex, so this cannot deadlock.
 package admission

@@ -105,8 +105,8 @@ type DataPaths struct {
 	Control string `yaml:"control-socket"`
 }
 
-// Default returns the configuration Init writes for a new site.
-func Default() Config {
+// defaultConfig returns the configuration Init writes for a new site.
+func defaultConfig() Config {
 	return Config{
 		PathIdentity: "gonn",
 		Transit:      NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
@@ -127,7 +127,7 @@ func Init(site, cert, key string) (err error) {
 	if (cert == "") != (key == "") {
 		return errors.New("--tls-cert and --tls-key must be provided together")
 	}
-	cfg := Default()
+	cfg := defaultConfig()
 	if cert != "" {
 		if cfg.TLS.Certificate, err = filepath.Abs(cert); err != nil {
 			return err

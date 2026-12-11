@@ -32,7 +32,8 @@ type wrapCursor struct {
 	threshold int64 // OverwrittenBefore at the last pass.
 }
 
-// NewWrapSweeper returns a sweeper that has not swept any buffer yet.
+// NewWrapSweeper returns a sweeper that has not swept any buffer yet. It is
+// exported for the daemon tests, which run sweep passes directly.
 func (m *Manager) NewWrapSweeper() *WrapSweeper {
 	return &WrapSweeper{manager: m, cursors: make(map[[16]byte]wrapCursor)}
 }
