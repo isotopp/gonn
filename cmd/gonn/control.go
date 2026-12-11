@@ -22,6 +22,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
+	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
@@ -71,7 +72,7 @@ type controlServer struct {
 	mu              sync.Mutex
 	postPolicy      sync.RWMutex
 
-	flow          peerFlow
+	flow          *peerflow.Flow
 	groupControls []groupControlMessage
 	expiryChanged chan struct{}
 }
@@ -151,7 +152,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storageManager, runtime: settings, started: time.Now()}
+	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, flow: peerflow.New(registry), readers: readers, storage: storageManager, runtime: settings, started: time.Now()}
 	server.groupControls = groupControls
 	server.admission = newArticleAdmission(server, history)
 	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), settings.QueueOptions())
