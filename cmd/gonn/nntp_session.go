@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/nntpwire"
 	"gonn/internal/peers"
 )
 
 const (
-	nntpBufferSize       = 4096
 	nntpCommandSize      = 512
 	nntpLoginTime        = 20 * time.Second
 	nntpIdleTime         = 3 * time.Minute
@@ -73,7 +73,7 @@ func (s *nntpService) readBufferSize() int {
 	if s.role == transitRole {
 		return transitBufferSize
 	}
-	return nntpBufferSize
+	return nntpwire.BufferSize
 }
 
 func (s *nntpSession) secure() error {
@@ -108,7 +108,7 @@ func (s *nntpSession) run() {
 			return
 		}
 		payload, terminated := strings.CutSuffix(string(line), "\r\n")
-		command, args := splitNNTPToken(payload)
+		command, args := nntpwire.SplitToken(payload)
 		command = strings.ToUpper(command)
 		if !terminated || strings.ContainsAny(payload, "\x00\r\n") {
 			if s.reply(501, "Invalid command line") != nil || command == "TAKETHIS" {
@@ -174,7 +174,7 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 	if s.authenticated() {
 		return false, s.reply(502, "Already authenticated")
 	}
-	action, argument := splitNNTPToken(args)
+	action, argument := nntpwire.SplitToken(args)
 	switch strings.ToUpper(action) {
 	case "USER":
 		name := strings.TrimSpace(argument)
@@ -254,7 +254,7 @@ func (s *nntpSession) capabilities() error {
 func (s *nntpSession) transitCommand(command, args string) (bool, error) {
 	switch command {
 	case "MODE":
-		variant, extra := splitNNTPToken(args)
+		variant, extra := nntpwire.SplitToken(args)
 		if strings.EqualFold("STREAM", variant) {
 			if strings.Trim(extra, " \t") != "" {
 				return false, s.reply(501, "MODE STREAM takes no arguments")
@@ -290,13 +290,6 @@ func (s *nntpSession) reply(code int, text string) error {
 	s.drainPipeline()
 	_, err := fmt.Fprintf(s.conn, "%03d %s\r\n", code, text)
 	return err
-}
-
-func splitNNTPToken(value string) (token, rest string) {
-	if index := strings.IndexAny(value, " \t"); index >= 0 {
-		return value[:index], value[index+1:]
-	}
-	return value, ""
 }
 
 // RFC 3977 §9.8 defines a capability keyword as a letter followed by

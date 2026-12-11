@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"gonn/internal/nntpwire"
 )
 
 func TestPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T) {
@@ -62,7 +64,7 @@ func testPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T, streaming bool) {
 			if _, err := io.WriteString(conn, "335 Send article\r\n"); err != nil {
 				return err
 			}
-			if _, err := readNNTPArticle(reader, 128<<10); err != nil {
+			if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
 				return err
 			}
 			if _, err := io.WriteString(conn, "235 Transferred\r\n"); err != nil {
@@ -135,7 +137,7 @@ func peerFlowStreamingSession(conn net.Conn, reader *bufio.Reader, active string
 	if err := expectStreamingFixtureCommand(reader, "TAKETHIS "+id); err != nil {
 		return err
 	}
-	if _, err := readNNTPArticle(reader, 128<<10); err != nil {
+	if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
 		return err
 	}
 	offers <- id

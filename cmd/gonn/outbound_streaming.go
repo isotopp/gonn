@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"gonn/internal/nntpwire"
 )
 
 const (
@@ -67,7 +69,7 @@ func (c *outboundClient) readStreamingCapability() (bool, error) {
 		if bytes.Equal(line, []byte(".\r\n")) {
 			return found, nil
 		}
-		keyword, _ := splitNNTPToken(string(line[:len(line)-2]))
+		keyword, _ := nntpwire.SplitToken(string(line[:len(line)-2]))
 		if strings.EqualFold(keyword, "STREAMING") {
 			found = true
 		}
@@ -99,7 +101,7 @@ func (c *outboundClient) startStreamReader() error {
 			code, text, err := c.response()
 			reply := streamReply{code: code, err: err}
 			if err == nil {
-				reply.id, _ = splitNNTPToken(strings.TrimLeft(text, " \t"))
+				reply.id, _ = nntpwire.SplitToken(strings.TrimLeft(text, " \t"))
 			}
 			select {
 			case c.replies <- reply:

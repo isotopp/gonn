@@ -12,6 +12,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
+	"gonn/internal/nntpwire"
 )
 
 var (
@@ -39,8 +40,8 @@ func (s *nntpSession) readerPost(args string) error {
 	if err := s.reply(340, "Send article"); err != nil {
 		return err
 	}
-	raw, err := readNNTPArticle(s.reader, maxBytes)
-	if errors.Is(err, errArticleTooLarge) || errors.Is(err, errArticleFraming) {
+	raw, err := nntpwire.ReadArticle(s.reader, maxBytes)
+	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
 		return s.reply(441, "Posting failed: "+err.Error())
 	}
 	if err != nil {
