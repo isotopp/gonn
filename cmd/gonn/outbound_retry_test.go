@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
@@ -134,11 +135,12 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *contro
 		t.Fatal(err)
 	}
 	server := &controlServer{site: siteDir, cfg: cfg, storage: storage, peers: registry}
-	server.admission, err = openArticleAdmission(t.Context(), server)
+	history, err := openMetadata(t.Context(), siteDir, cfg, metadata.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = server.admission.close() })
+	t.Cleanup(func() { _ = history.Close() })
+	server.admission = newArticleAdmission(server, history)
 	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), queue.Options{})
 	t.Cleanup(func() { _ = server.queues.close() })
 	return server

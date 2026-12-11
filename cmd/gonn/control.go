@@ -21,6 +21,7 @@ import (
 
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/metadata"
 	"gonn/internal/peers"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
@@ -28,6 +29,7 @@ import (
 
 const (
 	controlAddressFile = ".control-address"
+	metadataFilename   = "metadata.sqlite"
 	controlTimeout     = 5 * time.Second
 	controlRequestSize = 64 << 10
 )
@@ -110,6 +112,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	if err != nil {
 		return err
 	}
+	history, err := openMetadata(ctx, siteDir, cfg, settings.MetadataOptions())
+	if err != nil {
+		return err
+	}
+	defer history.Close()
 	storage, err := openStorage(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), settings.Spool)
 	if err != nil {
 		return err
@@ -147,11 +154,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 
 	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, readers: readers, storage: storage, runtime: settings, started: time.Now()}
 	server.groupControls = groupControls
-	server.admission, err = openArticleAdmission(ctx, server)
-	if err != nil {
-		return err
-	}
-	defer server.admission.close()
+	server.admission = newArticleAdmission(server, history)
 	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), settings.QueueOptions())
 	defer server.queues.close()
 	server.certificate.Store(&certificate)
@@ -196,6 +199,13 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	defer stopStorageCounts()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
+}
+
+// openMetadata opens the site's metadata store, which holds article
+// history, the storage references, and the metabuf state. The daemon owns
+// it and passes it to the subsystems that use it.
+func openMetadata(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
+	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadataFilename), options)
 }
 
 func checkSocketDir(dir string) error {

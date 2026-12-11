@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -13,11 +12,8 @@ import (
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/site"
-	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
-
-const metadataFilename = "metadata.sqlite"
 
 type articleAdmission struct {
 	server   *controlServer
@@ -29,20 +25,13 @@ type articleAdmission struct {
 	now func() time.Time
 }
 
-func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
-	dir := sitefile.Path(server.site, server.cfg.Paths.Storage)
-	history, err := metadata.OpenWithOptions(ctx, filepath.Join(dir, metadataFilename), server.runtime.MetadataOptions())
-	if err != nil {
-		return nil, err
-	}
+// newArticleAdmission files articles into history, the metadata store the
+// daemon has opened. The daemon closes the store.
+func newArticleAdmission(server *controlServer, history *metadata.Store) *articleAdmission {
 	return &articleAdmission{
 		server: server, history: history, rotation: newMetabufRotation(history), pending: make(map[string]struct{}),
 		now: time.Now,
-	}, nil
-}
-
-func (a *articleAdmission) close() error {
-	return a.history.Close()
+	}
 }
 
 // offer checks history and prevents simultaneous transfers from filing the
