@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -39,6 +40,13 @@ ORDER BY a.history_id LIMIT ?`, bufferID[:], after, last, limit)
 // ClearBodyReferences removes only the referenced incarnations and their
 // group memberships. The history rows remain eligible for separate pruning.
 func (s *Store) ClearBodyReferences(ctx context.Context, entries []BufferReference) (int64, error) {
+	return s.clearBodyReferences(ctx, entries, nil)
+}
+
+// clearBodyReferences deletes the references in one transaction and, when
+// inSameTx is set, runs it in that transaction before the commit, so its
+// change lands together with the deletes or not at all.
+func (s *Store) clearBodyReferences(ctx context.Context, entries []BufferReference, inSameTx func(*sql.Tx) error) (int64, error) {
 	if len(entries) == 0 {
 		return 0, nil
 	}
@@ -66,6 +74,11 @@ WHERE history_id = ? AND token_buffer = ? AND token_position = ? AND token_lengt
 			return 0, err
 		}
 		total += count
+	}
+	if inSameTx != nil {
+		if err := inSameTx(tx); err != nil {
+			return 0, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err

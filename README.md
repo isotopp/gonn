@@ -27,6 +27,34 @@ Use the same site directory when administering the daemon from another terminal.
 - The filing writer's batches, the articles they held, and the time it spent running them. If that time grows almost as fast as the uptime, the writer is saturated.
 - Syncs of each cycbuff and the time they took.
 - For each outbound peer, its accepted, refused, and deferred replies, and the deliveries waiting in its queue.
+- The storage section, grouped by metabuf in configuration order. Each metabuf has lines that start with `storage metabuf <name>`: its members in member order, the sum of their article counts, the arrival and posting times of the oldest and newest article across them, its current member (`none` when no member is active), and its ring horizon. The horizon is the history ID of the newest article the ring has overwritten, `0` until it has overwritten one, and `horizon arrived` gives that article's arrival time while its history entry exists, else `none`. After each metabuf come its members, in member order, with lines that start with `storage <cycbuff>`: its state (`active` or `retired`), its capacity in bytes, its fill level, its article count, the arrival and posting times of its oldest and newest article, and `yes` or `no` for whether it is the metabuf's current member, whether it is marked for automatic removal, and whether it is ready for removal (retired with no article references left). Cycbuffs that no metabuf lists come last, sorted by name. Times are RFC 3339 UTC, or `none` when there is no article.
+
+```
+storage metabuf ring members: small, large
+storage metabuf ring articles: 10
+storage metabuf ring oldest arrived: 2026-12-11T06:36:30Z
+storage metabuf ring oldest posted: 2026-12-11T05:54:29Z
+storage metabuf ring newest arrived: 2026-12-11T06:36:31Z
+storage metabuf ring newest posted: 2026-12-11T06:06:29Z
+storage metabuf ring current member: large
+storage metabuf ring horizon: 17
+storage metabuf ring horizon arrived: 2026-12-11T06:36:30Z
+storage small state: retired
+storage small capacity bytes: 13719
+storage small fill: 100.0%
+storage small articles: 4
+storage small oldest arrived: 2026-12-11T06:36:30Z
+storage small oldest posted: 2026-12-11T06:02:29Z
+storage small newest arrived: 2026-12-11T06:36:30Z
+storage small newest posted: 2026-12-11T06:05:29Z
+storage small current: no
+storage small auto-remove: yes
+storage small ready for removal: no
+storage large state: active
+...
+```
+
+The storage figures are approximate. The article count is the number of article references to the buffer. It includes withdrawn articles until daily expiry and overwritten articles until the wrap sweep clears them. A background task recounts each buffer once a minute, and the count reads `pending` until the first count after start. A metabuf's count is the sum of these cached counts, and reads `pending` while any member's does. The oldest article is the oldest reference whose record is still in the buffer, and the newest is the most recently filed reference. A metabuf's oldest and newest are the earliest and latest filed of its members'. The current member is read from the recorded turn: the member the next article goes to, as far as gonn knows without waiting for filing. The fill level is the share of the buffer's data area that holds articles, and stays at 100% once the buffer has wrapped. After a restart it includes the positions the spool reserved before shutdown.
 
 Use operator commands for routine changes. To apply a manual edit to `site.yaml`, run `gonn reload --site ./news`. A failed reload preserves the running settings. Changes to paths under `paths` take effect after a restart.
 
@@ -45,7 +73,7 @@ Group policies accept comma-separated exact names such as `comp.test`, hierarchy
 
 Transit accepts authenticated `IHAVE` offers for articles with at least one carried newsgroup. Streaming peers (`CHECK` and `TAKETHIS`) are pipelined: gonn reads further articles while earlier ones are still being filed, and replies in command order. A `TAKETHIS` for an article that another feed is transferring at that moment is refused with `439`, and the session stays open. If that other transfer fails, its sender retries it. The default article size limit is 131,072 bytes and the default posting-age window is 90 days. Set `articles.max-bytes` or `articles.history-window` with `gonn operator config set`. The history window uses Go duration strings such as `2160h`.
 
-Stage buffers and storage rules through the running daemon. The first matching rule selects the destination for the whole crosspost, and the final rule must match all groups.
+Articles are stored in cycbuffs: preallocated files that overwrite their oldest articles when they wrap. Cycbuffs are grouped into metabufs, and storage rules name a metabuf, not a cycbuff. Stage buffers and storage rules through the running daemon. The first matching rule selects the destination metabuf for the whole crosspost, and the final rule must match all groups. `gonn storage buffer add` without `--metabuf` puts the new buffer into the metabuf of the same name, and stages that metabuf too if it does not exist yet, so a new buffer can be named in a rule at once. If a metabuf of that name already exists, the buffer joins it as a new member.
 
 ```sh
 ./gonn storage buffer add --site ./news archive --size 1GiB
@@ -54,9 +82,36 @@ Stage buffers and storage rules through the running daemon. The first matching r
 ./gonn storage sync --site ./news
 ```
 
-Storage sync preallocates new buffers before publishing their rules. Staged changes survive a restart and take effect after sync. The active configuration is `storage.yaml`. If you edit its rules by hand, run `gonn reload` to apply them to the existing buffers. Use a rule destination of `trash` to remember an article in history while discarding its body.
+Storage sync preallocates new buffers before publishing their rules. Staged changes survive a restart and take effect after sync. The active configuration is `storage.yaml`, and staged changes are kept in `storage-proposed.yaml`. If you edit its rules by hand, run `gonn reload` to apply them to the existing buffers and metabufs. Use a rule destination of `trash` to remember an article in history while discarding its body.
 
-Inspect buffers with `gonn storage buffer list` or list a buffer's articles and posting cutoffs with `gonn storage buffer list <name>`. Redirect every active rule away from an old buffer and sync before retiring it. Retirement closes the buffer to new writes and preserves its retained articles. Use `gonn storage buffer drain <name>` to expire those articles immediately. Remove the retired buffer after expiry has cleared its remaining article references.
+The `metabufs:` section lists each metabuf with its ordered member cycbuffs. Each cycbuff belongs to exactly one metabuf. Metabuf and cycbuff names are separate, so a metabuf may share its name with a member:
+
+```yaml
+buffers:
+  - {name: news1, size: 8 GiB}
+  - {name: news2, size: 8 GiB}
+metabufs:
+  - {name: news, members: [news1, news2]}
+rules:
+  - {name: default, groups: '*', to: news}
+```
+
+To group several buffers, stage an empty metabuf with `gonn storage metabuf add <name>`, then add each buffer with `--metabuf <name>`. The proposal lists members in the order they are added; sync places new members of a running metabuf at its write point, as described below. `--metabuf` must name a metabuf that exists in the staged configuration. `gonn storage metabuf remove <name>` stages the removal of a metabuf that has no members and that no rule names; remove its buffers and redirect its rules first. The sync that removes a metabuf also forgets its current member and ring horizon, so a metabuf added again under the same name starts afresh, with a horizon of zero. Like buffer and rule changes, these take effect on `gonn storage sync`, and they are refused while a sync is in progress.
+
+```sh
+./gonn storage metabuf add --site ./news news
+./gonn storage buffer add --site ./news news1 --size 8GiB --metabuf news
+./gonn storage buffer add --site ./news news2 --size 8GiB --metabuf news
+./gonn storage sync --site ./news
+```
+
+A metabuf writes sequentially. Every article goes to its current member, whose turn starts at its write position and lasts one capacity of its file. When the next article would not fit in the rest of the turn, the next active member in list order becomes current and continues from its own write position, and the first member follows the last. A turn never overwrites its own articles, so each member overwrites only its oldest articles. Each metabuf thus forms one ring with the combined capacity of its active members, and the oldest articles are overwritten first. The current member and the end of its turn are kept in the metadata database, so writing resumes in the same member after a restart. A member already at the end of its turn, for example after a crash moved its write position past the spool reservation, hands off on its next write. If the recorded state names a member that has left the rotation, for example one retired just before a crash, the next active member in list order takes over, as at retirement. If the state is missing or otherwise invalid, the metabuf starts again with its first active member. That can change which old articles are overwritten next, but never makes a stored article resolve to the wrong bytes. Sync and reload refuse a rule that names an unknown metabuf, a rule that names a cycbuff instead of a metabuf, a rule whose metabuf has no active member, a cycbuff listed in two metabufs, and a member that is not a configured cycbuff. Metabuf membership changes through `storage sync`, not `reload`. A `storage.yaml` written before metabufs existed has no `metabufs:` section. It loads as one metabuf per cycbuff, named after the cycbuff, so its rules keep working, and the next saved storage configuration writes the section out.
+
+Adding a member to a metabuf that already has an active member grows it while the server runs, without touching rules. `gonn storage sync` places the new member directly after the metabuf's current member in its member list, which it saves to `storage.yaml`, and makes it current as soon as the sync activates it. Its turn starts at its write position and lasts one capacity, like any other turn, and is recorded before its first article. Filing continues during the sync, and no article is deferred because of it: the article after the sync goes to the new member. No retained article is overwritten until the new member has been filled once. The previous current member's unwritten rest waits for its next turn, so until then its last articles outlive newer articles in the members after it. Several members added to one metabuf in the same sync keep their staged order, and the first of them becomes current. A metabuf without an active member, for example a new one or one whose members are all retired, keeps the staged order and starts with its first new member.
+
+`gonn storage buffer list` shows the active buffers grouped by metabuf: one line per member with its metabuf, name, capacity, write state, and retained article count, with metabufs and members in configuration order. A metabuf without members still gets a line, with dashes in the other columns. The write state is `active` or `retired`. A retired buffer's state adds `auto-remove` when it is marked for automatic removal, and `ready for removal` once no article references it, for example `retired, auto-remove, ready for removal`. The retained article count is the number of articles a reader can still retrieve from the buffer. List a buffer's articles and posting cutoffs with `gonn storage buffer list <name>`. `gonn storage buffer retire <name>` takes a member out of its metabuf's rotation without touching the rules that name the metabuf. Retirement closes the buffer to new writes but keeps its articles in place; nothing is copied to another member. If the retired buffer was the current member, its turn ends at once: the next active member in list order becomes current, for one capacity from its write position, and the switch is recorded before the command returns. An article being filed when its member is retired is filed in the metabuf's new current member instead of being deferred. Before retiring the last active member of a metabuf, redirect every active rule that names the metabuf and sync; until then, gonn refuses the retirement. A retired member drains passively, in step with the rest of its metabuf. Each metabuf records its ring horizon: the newest article, in filing order, that its members have overwritten. The wrap sweep and expiry raise it whenever they clear references to overwritten articles, including those a member overwrote before it was retired, and it survives restarts. An article in a retired member becomes unavailable as soon as it was filed before the ring horizon, since the ring would have overwritten it by then had its buffer stayed in the rotation, or when its posting timestamp passes the posting cutoff, whichever comes first. The wrap sweep, which runs every ten seconds, applies the horizon to every retired member on each pass, so a retired buffer shrinks as fast as the ring moves. While the ring has not overwritten anything yet, the horizon is zero and only the posting cutoff applies. When a metabuf has no active member left, its horizon stops moving and the posting cutoff empties the rest. Draining a retired buffer does not move the horizon. Use `gonn storage buffer drain <name>` to expire those articles immediately instead: the drain also clears their article references, so `gonn storage buffer remove <name>` can delete the retired buffer right afterwards. Without a drain, remove the retired buffer once the wrap sweep or expiry has cleared its remaining article references, or mark it for automatic removal. Drained articles stay in history, and are refused as duplicates, until their posting cutoff, like any other expired article.
+
+A retired buffer is ready for removal once no article references it. `gonn storage buffer remove <name>` deletes a ready buffer and refuses one that is still active or still referenced, giving the number of remaining references. `gonn storage buffer remove --automatic <name>` deletes a ready buffer at once. For a retired buffer that still has references, it instead records `auto-remove: true` in the buffer's `storage.yaml` entry, and in a pending proposal. The mark takes effect immediately and survives restarts. Gonn then deletes the buffer, and logs it, as soon as it becomes ready: it checks after each wrap-sweep pass, each expiry run, and each drain, whose output lists the buffers it removed. `gonn storage buffer cleanup` deletes every ready retired buffer at once and reports each removal, and each retired buffer it keeps with the number of references that remain. All removals use the same crash-safe path, and all are refused while a storage sync is in progress; automatic removal waits for the next check instead. A metabuf whose last member is removed stays configured, without members, until `gonn storage metabuf remove` removes it.
 
 Gonn does not sync a cycbuff after every article. A background flush makes stored articles durable every second, or after 64 MiB of writes to a buffer, whichever comes first. A crash can lose articles accepted since the last flush, as with INN. To change these limits, set environment variables before `gonn serve`:
 
@@ -78,10 +133,11 @@ Other environment variables set the daemon's concurrency:
 | `GONN_METADATA_READERS` | Metadata database connections for queries alongside the writer | `GONN_THREADS` |
 | `GONN_WRITE_BATCH` | Most concurrent article filings, or queue appends for one peer, that share a database transaction | `256` |
 | `GONN_OUTBOUND_WINDOW` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. | `256` |
+| `GONN_STORAGE_METRICS_INTERVAL` | How often the article count of each cycbuff in `gonn stats` is refreshed, as a Go duration | `1m` |
 
 Concurrent filings and queue appends commit together, so a busy feed needs far fewer database transactions. A single filing still commits at once. The daemon logs the effective settings when it starts, and refuses to start if a value is invalid.
 
-Run `gonn operator expire` to remove unavailable body references, old history, and stale delivery work. Gonn also runs expiry daily at 03:14 server-local time. Change the schedule with `gonn operator config set articles.expire-at HH:MM`. A retired buffer's bodies expire at the posting cutoff. History for unavailable bodies stays until the posting timestamp falls strictly before that cutoff.
+Run `gonn operator expire` to remove unavailable body references, old history, and stale delivery work. Gonn also runs expiry daily at 03:14 server-local time. Change the schedule with `gonn operator config set articles.expire-at HH:MM`. A retired buffer's bodies expire when they were filed before their metabuf's ring horizon or pass the posting cutoff, whichever comes first. History for unavailable bodies stays until the posting timestamp falls strictly before that cutoff.
 
 Incoming cancels and superseding articles follow ordinary transit admission and relay rules. Gonn uses INN `auth` behavior for local withdrawal. If the target's headers are available, gonn withdraws an unlocked target or a locked target with a matching RFC 8315 SHA-256 or SHA-512 key. If the headers are unavailable, gonn discards the withdrawal request. A later arrival of the target follows ordinary admission.
 

@@ -26,10 +26,12 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 	got, err := runtimeSettingsFromEnv(lookupFrom(map[string]string{
 		threadsEnv: "6", ingestWorkersEnv: "40", maxSessionsEnv: "512", metadataReadersEnv: "3", writeBatchEnv: "64",
 		outboundWindowEnv: "1024", syncIntervalEnv: "250ms", syncBytesEnv: "16MiB", spoolReserveEnv: "1GiB",
+		storageMetricsIntervalEnv: "30s",
 	}))
 	want := runtimeSettings{
 		Threads: 6, IngestWorkers: 40, MaxSessions: 512, MetadataReaders: 3, WriteBatch: 64, OutboundWindow: 1024,
-		Spool: spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
+		Spool:                  spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
+		StorageMetricsInterval: 30 * time.Second,
 	}
 	if err != nil || got != want {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)
@@ -38,6 +40,7 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		{threadsEnv: "0"}, {threadsEnv: "many"}, {ingestWorkersEnv: "0"}, {maxSessionsEnv: "-1"}, {metadataReadersEnv: ""},
 		{writeBatchEnv: "1.5"}, {outboundWindowEnv: "0"}, {syncIntervalEnv: "0s"}, {syncIntervalEnv: "-1s"}, {syncIntervalEnv: "soon"},
 		{syncBytesEnv: "0MiB"}, {syncBytesEnv: "64"}, {spoolReserveEnv: "lots"},
+		{storageMetricsIntervalEnv: "0s"}, {storageMetricsIntervalEnv: "often"},
 	} {
 		if _, err := runtimeSettingsFromEnv(lookupFrom(bad)); err == nil {
 			t.Errorf("runtimeSettingsFromEnv(%v) accepted an invalid value", bad)

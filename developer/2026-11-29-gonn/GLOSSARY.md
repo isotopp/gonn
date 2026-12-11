@@ -60,13 +60,21 @@ Gonn operates a Usenet site. Its model distinguishes article identity, local ava
 
 **Cycbuff** — A fixed-capacity circular article store. New articles eventually overwrite the oldest records as the write position wraps around.
 
-**Retired cycbuff** — A cycbuff closed to new writes whose remaining articles stay readable until expiry or an operator drain.
+**Retired cycbuff** — A cycbuff closed to new writes whose remaining articles stay readable until they pass the ring horizon or the posting cutoff, or until an operator drain.
 
-**Drain** — An operator action that marks every article in a selected cycbuff expired.
+**Drain** — An operator action that force-expires every article in a selected cycbuff. Articles are never copied to another cycbuff.
+
+**Metabuf** — A named, ordered group of member cycbuffs that storage rules write to. It writes sequentially: one member at a time, moving on after one capacity of writes. [ADR](../2026-12-10-cycbuff-metabufs/adr/0001-sequential-metabufs.md)
+
+**Current member** — The metabuf member that receives new articles. Its turn covers one capacity of writes from where it became current. An article that would exceed that goes to the next member.
+
+**Ring horizon** — The newest article, in filing order, that a metabuf's active members have overwritten. A retired member's articles filed before it become unavailable, because the ring would already have overwritten them.
+
+**Ready for removal** — The state of a retired cycbuff that no article references any longer. Its file can be deleted by hand, automatically, or by cleanup.
 
 **Trash** — A storage outcome that accepts an article and remembers its Message-ID while discarding the body.
 
-**Storage rule** — A group-pattern rule that selects one cycbuff or trash for the entire article. The first matching rule wins.
+**Storage rule** — A group-pattern rule that selects one metabuf or trash for the entire article. The first matching rule wins.
 
 **Storage token** — An opaque locator for a specific article record in a cycbuff. A token becomes stale when its record is overwritten.
 

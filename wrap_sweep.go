@@ -55,8 +55,13 @@ func (s *controlServer) watchWrappedBuffers(ctx context.Context) func() {
 	}
 }
 
-// pass sweeps every active buffer that has advanced since the last pass. It
-// skips a pass while daily expiry runs, since that clears the same references.
+// pass sweeps every buffer that has advanced since the last pass, then
+// drains every retired member up to its metabuf's ring horizon, then
+// removes the cycbuffs marked for automatic removal that have become ready.
+// A retired member is swept too: it may have overwritten records while it
+// was active that no pass has cleared yet. The sweeps go first, so the
+// drain uses the horizon they have just raised. It skips a pass while daily
+// expiry runs, since that clears the same references.
 func (w *wrapSweeper) pass(ctx context.Context) (int64, error) {
 	s := w.server
 	if !s.expiryMu.TryLock() {
@@ -71,11 +76,11 @@ func (w *wrapSweeper) pass(ctx context.Context) (int64, error) {
 	seen := make(map[[16]byte]bool, len(active.buffers))
 	for _, settings := range active.config.Buffers {
 		buffer := active.buffers[settings.Name]
-		if buffer == nil || settings.Retired {
+		if buffer == nil {
 			continue
 		}
 		seen[buffer.ID()] = true
-		cleared, err := w.sweep(ctx, buffer)
+		cleared, err := w.sweep(ctx, buffer, active.metabufOf(settings.Name))
 		total += cleared
 		if err != nil {
 			return total, err
@@ -86,10 +91,27 @@ func (w *wrapSweeper) pass(ctx context.Context) (int64, error) {
 			delete(w.cursors, id)
 		}
 	}
+	for _, settings := range active.config.Buffers {
+		buffer := active.buffers[settings.Name]
+		if buffer == nil || !settings.Retired {
+			continue
+		}
+		cleared, err := w.drain(ctx, buffer, active.metabufOf(settings.Name))
+		total += cleared
+		if err != nil {
+			return total, err
+		}
+	}
+	s.mu.Lock()
+	s.removeMarkedBuffers(ctx)
+	s.mu.Unlock()
 	return total, nil
 }
 
-func (w *wrapSweeper) sweep(ctx context.Context, buffer *storageBuffer) (int64, error) {
+// sweep clears the references to records the buffer has overwritten and
+// raises the ring horizon of its metabuf with them. A retired buffer stops
+// advancing, so it is swept once after its last overwrite.
+func (w *wrapSweeper) sweep(ctx context.Context, buffer *storageBuffer, metabuf string) (int64, error) {
 	history := w.server.admission.history
 	cursor := w.cursors[buffer.ID()]
 	threshold := buffer.OverwrittenBefore()
@@ -113,7 +135,7 @@ func (w *wrapSweeper) sweep(ctx context.Context, buffer *storageBuffer) (int64, 
 				break
 			}
 		}
-		cleared, err := history.ClearBodyReferences(ctx, overwritten)
+		cleared, err := clearOverwritten(ctx, history, metabuf, overwritten)
 		total += cleared
 		if err != nil {
 			w.cursors[buffer.ID()] = cursor
@@ -130,4 +152,32 @@ func (w *wrapSweeper) sweep(ctx context.Context, buffer *storageBuffer) (int64, 
 	cursor.threshold = threshold
 	w.cursors[buffer.ID()] = cursor
 	return total, nil
+}
+
+// drain clears the references of a retired member that were filed before
+// its metabuf's ring horizon: the ring would have overwritten them by now if
+// the member were still in the rotation. References are ordered by history
+// ID, so this pages through a prefix that is gone once cleared. The clears
+// move no horizon.
+func (w *wrapSweeper) drain(ctx context.Context, buffer *storageBuffer, metabuf string) (int64, error) {
+	if metabuf == "" {
+		return 0, nil
+	}
+	history := w.server.admission.history
+	horizon, err := history.MetabufHorizon(ctx, metabuf)
+	if err != nil || horizon <= 1 {
+		return 0, err
+	}
+	var total int64
+	for {
+		refs, err := history.BufferReferencesAfter(ctx, buffer.ID(), 0, horizon-1, wrapSweepBatch)
+		if err != nil || len(refs) == 0 {
+			return total, err
+		}
+		cleared, err := history.ClearBodyReferences(ctx, refs)
+		total += cleared
+		if err != nil || cleared == 0 || len(refs) < wrapSweepBatch {
+			return total, err
+		}
+	}
 }
