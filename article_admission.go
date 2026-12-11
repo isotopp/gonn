@@ -193,6 +193,12 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 			}
 		}
 		token, release, err := a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
+		for errors.Is(err, errMemberRetired) {
+			// The member was retired after this filing chose it. The
+			// retirement is published by now, so the current storage
+			// leads to the metabuf's next current member.
+			token, release, err = a.rotation.store(ctx, a.state().storage, incoming.destination, incoming.raw, protected)
+		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
 			return articleCommit{result: transferRejected}, err
 		}
