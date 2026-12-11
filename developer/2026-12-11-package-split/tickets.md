@@ -195,6 +195,11 @@ Stories: US-10. Prerequisites: T-13.
 
 **Evidence.** Report the lists of moved and staying tests. `make check`, `make test-race`, `make load` and `make relay-load` meet the shared criteria. Report the time of `make test-internal` against `make test`.
 
+## Notes from implementation
+
+- T-06 changes the order of startup steps: the metadata store now opens before the cycbuffs. If storage then fails to open, an empty `metadata.sqlite` can be left behind. That only affects a failed startup, and the file is harmless: the next start opens it. The final review should confirm this is acceptable.
+- After T-06, the lifecycle commands still run under the daemon mutex as well as the storage lock. T-07 or T-13 narrows that.
+
 ## Integration
 
 - Integration branch: `epic/package-split`.
@@ -207,5 +212,5 @@ Stories: US-10. Prerequisites: T-13.
 | T-03 | merged, verified | `2aa3a7f` |
 | T-04 | merged, verified | `8fe45f0` |
 | T-05 | merged, verified | `c0f95a9` |
-| T-06 | in progress | |
-| T-07 to T-14 | planned | |
+| T-06 | merged, verified | `a5ad173` |
+| T-07 to T-14 | planned (paused for the usage limit, resuming 17:00) | |
