@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"crypto/rand"
@@ -18,9 +18,11 @@ import (
 	"gonn/internal/sitefile"
 )
 
-const readerAccountsFile = "readers.yaml"
+// ReaderAccountsFile is the reader account file in the site directory.
+const ReaderAccountsFile = "readers.yaml"
 
-type readerAccount struct {
+// ReaderAccount is one reader login with its group access.
+type ReaderAccount struct {
 	Username  string `yaml:"username"`
 	AccountID string `yaml:"account-id,omitempty"`
 	Verifier  string `yaml:"verifier"`
@@ -30,11 +32,17 @@ type readerAccount struct {
 	policy groups.Policy
 }
 
-type readerAccountFile struct {
-	Users []readerAccount `yaml:"users"`
+// Policy returns the compiled group patterns of the account.
+func (a ReaderAccount) Policy() groups.Policy {
+	return a.policy
 }
 
-type readerAccounts map[string]readerAccount
+type readerAccountFile struct {
+	Users []ReaderAccount `yaml:"users"`
+}
+
+// ReaderAccounts are the reader logins by username.
+type ReaderAccounts map[string]ReaderAccount
 
 // readerIdentity ties a live session to the credentials it presented at login.
 type readerIdentity struct {
@@ -43,15 +51,20 @@ type readerIdentity struct {
 	accountID string
 }
 
-func readReaderAccounts(site string) (readerAccounts, error) {
-	return loadReaderAccounts(site, nil)
+// ReadReaderAccounts reads the site's reader accounts, giving each one
+// without an account ID a new one and saving them.
+func ReadReaderAccounts(site string) (ReaderAccounts, error) {
+	return LoadReaderAccounts(site, nil)
 }
 
-func loadReaderAccounts(site string, current readerAccounts) (readerAccounts, error) {
-	path := sitefile.Path(site, readerAccountsFile)
+// LoadReaderAccounts reads the site's reader accounts as ReadReaderAccounts
+// does, but an account without an ID keeps the one it has in current if its
+// verifier is unchanged.
+func LoadReaderAccounts(site string, current ReaderAccounts) (ReaderAccounts, error) {
+	path := sitefile.Path(site, ReaderAccountsFile)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return make(readerAccounts), nil
+		return make(ReaderAccounts), nil
 	}
 	if err != nil {
 		return nil, err
@@ -75,7 +88,7 @@ func loadReaderAccounts(site string, current readerAccounts) (readerAccounts, er
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return nil, fmt.Errorf("%s: expected one reader account document", path)
 	}
-	accounts := make(readerAccounts, len(entries.Users))
+	accounts := make(ReaderAccounts, len(entries.Users))
 	accountIDs := make(map[string]bool, len(entries.Users))
 	migrated := false
 	for _, account := range entries.Users {
@@ -117,41 +130,11 @@ func loadReaderAccounts(site string, current readerAccounts) (readerAccounts, er
 	return accounts, nil
 }
 
-func (s *controlServer) authenticateReader(username, secret string) (readerIdentity, bool) {
-	s.mu.Lock()
-	account, exists := s.readers[username]
-	enabled := s.cfg.Reader.Enabled && exists && !account.Disabled
-	s.mu.Unlock()
-
-	if !enabled || !password.Verify(account.Verifier, secret) {
-		return readerIdentity{}, false
-	}
-	identity := readerIdentity{username: account.Username, verifier: account.Verifier, accountID: account.AccountID}
-	if _, allowed := s.readerAccess(identity); !allowed {
-		return readerIdentity{}, false
-	}
-	return identity, true
-}
-
-// readerAccess returns the current group policy for a live reader session.
-func (s *controlServer) readerAccess(identity readerIdentity) (groups.Policy, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.readerAccessLocked(identity)
-}
-
-func (s *controlServer) readerAccessLocked(identity readerIdentity) (groups.Policy, bool) {
-	account, exists := s.readers[identity.username]
-	if !s.cfg.Reader.Enabled || !exists || account.Disabled || (account.Verifier != identity.verifier || account.AccountID != identity.accountID) {
-		return groups.Policy{}, false
-	}
-	return account.policy, true
-}
-
-func (s *controlServer) listReaderAccounts() string {
+// List returns one line per account: name, state and group patterns.
+func (accounts ReaderAccounts) List() string {
 	var list strings.Builder
-	for _, name := range slices.Sorted(maps.Keys(s.readers)) {
-		account := s.readers[name]
+	for _, name := range slices.Sorted(maps.Keys(accounts)) {
+		account := accounts[name]
 		state := "enabled"
 		if account.Disabled {
 			state = "disabled"
@@ -161,7 +144,11 @@ func (s *controlServer) listReaderAccounts() string {
 	return list.String()
 }
 
-func (s *controlServer) changeReaderAccount(action string, args []string) (string, error) {
+// Change applies a user command (user.add, user.rotate, user.groups,
+// user.enable, user.disable or user.remove) with its arguments, saves the
+// accounts in the site directory, and returns them. The accounts it was
+// called on are not changed.
+func (accounts ReaderAccounts) Change(site, action string, args []string) (ReaderAccounts, error) {
 	count := 1
 	switch action {
 	case "user.add":
@@ -170,35 +157,35 @@ func (s *controlServer) changeReaderAccount(action string, args []string) (strin
 		count = 2
 	}
 	if len(args) != count || !password.ValidUsername(args[0]) {
-		return "", errors.New("expected a valid reader username and command arguments")
+		return nil, errors.New("expected a valid reader username and command arguments")
 	}
 	username := args[0]
-	account, exists := s.readers[username]
+	account, exists := accounts[username]
 	if action == "user.add" {
 		if exists {
-			return "", fmt.Errorf("reader %q already exists", username)
+			return nil, fmt.Errorf("reader %q already exists", username)
 		}
 		account.Username = username
 		account.AccountID = newReaderAccountID()
 	} else if !exists {
-		return "", fmt.Errorf("unknown reader %q", username)
+		return nil, fmt.Errorf("unknown reader %q", username)
 	}
 
 	if action == "user.add" || action == "user.groups" {
 		expression := strings.TrimSpace(args[1])
 		policy, err := groups.Compile(expression)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if strings.ContainsAny(expression, "\r\n\t") {
-			return "", errors.New("group patterns must fit on one line")
+			return nil, errors.New("group patterns must fit on one line")
 		}
 		account.Groups, account.policy = expression, policy
 	}
 	if action == "user.add" || action == "user.rotate" {
 		verifier, err := password.Hash(args[len(args)-1])
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		account.Verifier = verifier
 	}
@@ -209,17 +196,16 @@ func (s *controlServer) changeReaderAccount(action string, args []string) (strin
 		account.Disabled = true
 	}
 
-	next := maps.Clone(s.readers)
+	next := maps.Clone(accounts)
 	if action == "user.remove" {
 		delete(next, username)
 	} else {
 		next[username] = account
 	}
-	if err := writeReaderAccounts(s.site, next); err != nil {
-		return "", err
+	if err := writeReaderAccounts(site, next); err != nil {
+		return nil, err
 	}
-	s.readers = next
-	return "", nil
+	return next, nil
 }
 
 func newReaderAccountID() string {
@@ -228,10 +214,10 @@ func newReaderAccountID() string {
 	return hex.EncodeToString(id[:])
 }
 
-func writeReaderAccounts(site string, accounts readerAccounts) error {
-	entries := readerAccountFile{Users: make([]readerAccount, 0, len(accounts))}
+func writeReaderAccounts(site string, accounts ReaderAccounts) error {
+	entries := readerAccountFile{Users: make([]ReaderAccount, 0, len(accounts))}
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		entries.Users = append(entries.Users, accounts[name])
 	}
-	return sitefile.ReplaceYAML(sitefile.Path(site, readerAccountsFile), entries)
+	return sitefile.ReplaceYAML(sitefile.Path(site, ReaderAccountsFile), entries)
 }

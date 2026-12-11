@@ -15,6 +15,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/metadata"
+	"gonn/internal/nntp"
 	"gonn/internal/outbound"
 )
 
@@ -122,7 +123,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		t.Fatal(err)
 	}
 	defer db.Close()
-	accounts, err := readReaderAccounts(site)
+	accounts, err := nntp.ReadReaderAccounts(site)
 	if err != nil {
 		t.Fatal(err)
 	}

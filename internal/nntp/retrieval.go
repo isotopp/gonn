@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"bufio"
@@ -16,7 +16,7 @@ import (
 
 func (s *nntpSession) retrieveReaderArticle(ctx context.Context, view readerView, command, args string) error {
 	args = strings.Trim(args, " \t")
-	history := s.service.control.history
+	history := s.service.history
 	id := args
 	byID := article.ValidMessageID(args)
 	var number int64
@@ -57,7 +57,7 @@ func (s *nntpSession) retrieveReaderArticle(ctx context.Context, view readerView
 	if len(visible) == 0 || !byID && !slices.Contains(visible, metadata.GroupMembership{Group: s.readerGroup, Number: number}) {
 		return s.reply(unavailableCode, unavailableText)
 	}
-	raw, err := s.service.control.storage.ReadArticle(indexedArticle.Token)
+	raw, err := s.service.storage.ReadArticle(indexedArticle.Token)
 	if err != nil {
 		return s.reply(403, "Article temporarily unavailable")
 	}

@@ -81,11 +81,10 @@ func TestRotatePeerCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &controlServer{peers: registry}
-	if _, ok := server.authenticateInbound("feed", "first-fixture-secret"); ok {
+	if _, ok := registry.AuthenticateInbound("feed", "first-fixture-secret"); ok {
 		t.Fatal("the old password still authenticates")
 	}
-	if identity, ok := server.authenticateInbound("feed", "second-fixture-secret"); !ok || identity.Peer != "up" || identity.Username != "feed" {
+	if identity, ok := registry.AuthenticateInbound("feed", "second-fixture-secret"); !ok || identity.Peer != "up" || identity.Username != "feed" {
 		t.Fatalf("new password failed to resolve the scoped peer identity: %+v, %v", identity, ok)
 	}
 }

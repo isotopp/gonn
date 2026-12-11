@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"context"
@@ -9,12 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/admission"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/spool"
-
-	"gonn/internal/site"
 	"gonn/internal/storage"
 )
 
@@ -31,7 +28,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		t.Fatal(err)
 	}
 	defer buffer.Close()
-	history, err := metadata.Open(ctx, filepath.Join(dir, metadataFilename))
+	history, err := metadata.Open(ctx, filepath.Join(dir, "metadata.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,16 +66,16 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := site.Default()
-	cfg.Reader.Enabled = true
 	const username = "overview-reader"
 	const verifier = "authenticated-fixture"
-	server := &controlServer{
-		cfg: cfg, history: history,
-		readers: readerAccounts{username: {Verifier: verifier, policy: policy}},
+	service := &Service{
+		access: NewAccess(Settings{
+			ReaderEnabled: true, Catalogue: catalogue,
+			Readers: ReaderAccounts{username: {Verifier: verifier, policy: policy}},
+		}),
+		history: history,
 		storage: storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}, history),
 	}
-	server.admission = admission.New(admission.Options{History: history, Groups: catalogue})
 	serverConn, clientConn := net.Pipe()
 	defer clientConn.Close()
 	defer serverConn.Close()
@@ -88,7 +85,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		}
 	}
 	session := &nntpSession{
-		ctx: ctx, service: &nntpService{control: server, admission: server.admission},
+		ctx: ctx, service: service,
 		conn: serverConn, readerGroup: visible,
 		readerIdentity: readerIdentity{username: username, verifier: verifier},
 	}
@@ -135,4 +132,16 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		!strings.HasPrefix(rows[1], "1\tfirst visible article\t") || rows[2] != "." {
 		t.Fatalf("OVER returned an unexpected article after expiry and refiling: %q", response)
 	}
+}
+
+// ihaveArticle is the article fixture of the daemon's IHAVE tests.
+func ihaveArticle(id, groups string, date time.Time, extra, body string) string {
+	return "Message-ID: " + id + "\r\n" +
+		"Newsgroups: " + groups + "\r\n" +
+		"Date: " + date.Format(time.RFC1123Z) + "\r\n" +
+		"From: Poster <poster@example.net>\r\n" +
+		"Path: source.example!!other.example!.POSTED!not-for-mail\r\n" +
+		"Subject: Fixture\r\n" +
+		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n" +
+		extra + "\r\n" + body
 }

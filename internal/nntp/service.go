@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"context"
@@ -11,30 +11,36 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/metadata"
+	"gonn/internal/peerflow"
 	"gonn/internal/site"
+	"gonn/internal/storage"
 )
 
 const (
 	maxNNTPAuth = 4
 )
 
-type nntpRole string
+// Role is the kind of NNTP service: transit for peers, reader for local
+// readers.
+type Role string
 
 const (
-	transitRole nntpRole = "transit"
-	readerRole  nntpRole = "reader"
+	TransitRole Role = "transit"
+	ReaderRole  Role = "reader"
 )
 
-type nntpTransport uint8
+// Transport is how a listener starts TLS.
+type Transport uint8
 
 const (
-	startTLSTransport nntpTransport = iota
-	implicitTLSTransport
+	StartTLS Transport = iota
+	ImplicitTLS
 )
 
 type nntpListenerKey struct {
 	address   string
-	ephemeral nntpTransport
+	ephemeral Transport
 }
 
 type nntpListener struct {
@@ -45,17 +51,22 @@ type nntpListener struct {
 }
 
 type activeNNTPListener struct {
-	transport nntpTransport
+	transport Transport
 	endpoint  *nntpListener
 }
 
-type nntpService struct {
-	role      nntpRole
+// Service is the transit or the reader NNTP service: its listeners and
+// their sessions. Use New to create one.
+type Service struct {
+	role      Role
 	ctx       context.Context
 	cancel    context.CancelFunc
 	tls       *tls.Config
 	admission *admission.Service
-	control   *controlServer
+	access    *Access
+	flow      *peerflow.Flow
+	history   *metadata.Store
+	storage   *storage.Manager
 	bindings  map[nntpListenerKey]activeNNTPListener
 	sessions  chan struct{}
 	auth      chan struct{}
@@ -63,41 +74,66 @@ type nntpService struct {
 	workers   sync.WaitGroup
 }
 
-func newNNTPService(ctx context.Context, server *controlServer, role nntpRole) *nntpService {
+// Options are what a Service needs from the daemon.
+type Options struct {
+	Role Role
+	// Certificate returns the site's current TLS certificate.
+	Certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	// Access is shared by the transit and the reader service.
+	Access    *Access
+	Admission *admission.Service
+	Flow      *peerflow.Flow
+	History   *metadata.Store
+	Storage   *storage.Manager
+	// SessionLimit bounds the open sessions, IngestLimit the concurrent
+	// article filings.
+	SessionLimit int
+	IngestLimit  int
+}
+
+// New returns a service with no listeners. Prepare and commit a Change to
+// open them; Close ends the service and its sessions.
+func New(ctx context.Context, options Options) *Service {
 	ctx, cancel := context.WithCancel(ctx)
-	return &nntpService{
-		role:   role,
+	return &Service{
+		role:   options.Role,
 		ctx:    ctx,
 		cancel: cancel,
 		tls: &tls.Config{
 			MinVersion:     tls.VersionTLS12,
-			GetCertificate: server.currentCertificate,
+			GetCertificate: options.Certificate,
 		},
-		admission: server.admission,
-		control:   server,
-		sessions:  make(chan struct{}, server.runtime.SessionLimit()),
+		admission: options.Admission,
+		access:    options.Access,
+		flow:      options.Flow,
+		history:   options.History,
+		storage:   options.Storage,
+		sessions:  make(chan struct{}, options.SessionLimit),
 		auth:      make(chan struct{}, maxNNTPAuth),
-		ingest:    make(chan struct{}, server.runtime.IngestLimit()),
+		ingest:    make(chan struct{}, options.IngestLimit),
 	}
 }
 
-type nntpChange struct {
-	service *nntpService
+// Change is a prepared listener change. Commit it or Discard it.
+type Change struct {
+	service *Service
 	next    map[nntpListenerKey]activeNNTPListener
 	opened  []*nntpListener
 }
 
-// prepare binds new endpoints without changing any active listener. Port zero
+// Prepare binds new endpoints without changing any active listener. Port zero
 // is keyed by transport because each such binding receives its own port.
-func (s *nntpService) prepare(settings site.NNTPSettings) (*nntpChange, error) {
-	change := &nntpChange{service: s, next: make(map[nntpListenerKey]activeNNTPListener)}
+// Prepare, a Change's Commit and Discard, and Address must not run
+// concurrently; the daemon runs them under its mutex, and Close after them.
+func (s *Service) Prepare(settings site.NNTPSettings) (*Change, error) {
+	change := &Change{service: s, next: make(map[nntpListenerKey]activeNNTPListener)}
 	if !settings.Enabled {
 		return change, nil
 	}
 	for _, requested := range []struct {
-		transport nntpTransport
+		transport Transport
 		address   string
-	}{{implicitTLSTransport, settings.Implicit}, {startTLSTransport, settings.StartTLS}} {
+	}{{ImplicitTLS, settings.Implicit}, {StartTLS, settings.StartTLS}} {
 		if requested.address == "" {
 			continue
 		}
@@ -106,14 +142,14 @@ func (s *nntpService) prepare(settings site.NNTPSettings) (*nntpChange, error) {
 			key.ephemeral = requested.transport
 		}
 		if _, exists := change.next[key]; exists {
-			change.discard()
+			change.Discard()
 			return nil, fmt.Errorf("both %s transports specify %s", s.role, requested.address)
 		}
 		endpoint := s.bindings[key].endpoint
 		if endpoint == nil {
 			listener, err := (&net.ListenConfig{}).Listen(s.ctx, "tcp", requested.address)
 			if err != nil {
-				change.discard()
+				change.Discard()
 				return nil, fmt.Errorf("bind %s listener: %w", s.role, err)
 			}
 			ctx, cancel := context.WithCancel(s.ctx)
@@ -130,20 +166,23 @@ func (endpoint *nntpListener) close() {
 	_ = endpoint.listener.Close()
 }
 
-func (c *nntpChange) discard() {
+// Discard closes the endpoints the change opened.
+func (c *Change) Discard() {
 	for _, endpoint := range c.opened {
 		endpoint.close()
 	}
 }
 
-func (c *nntpChange) commit() {
+// Commit closes the endpoints the change does not keep and serves the new
+// ones.
+func (c *Change) Commit() {
 	for key, active := range c.service.bindings {
 		if _, retained := c.next[key]; !retained {
 			active.endpoint.close()
 		}
 	}
 	for _, active := range c.next {
-		active.endpoint.implicit.Store(active.transport == implicitTLSTransport)
+		active.endpoint.implicit.Store(active.transport == ImplicitTLS)
 	}
 	c.service.bindings = c.next
 	for _, endpoint := range c.opened {
@@ -154,7 +193,9 @@ func (c *nntpChange) commit() {
 	c.opened = nil
 }
 
-func (s *nntpService) address(transport nntpTransport) string {
+// Address returns the address of the active listener with the transport,
+// or the empty string.
+func (s *Service) Address(transport Transport) string {
 	for _, active := range s.bindings {
 		if active.transport == transport {
 			return active.endpoint.listener.Addr().String()
@@ -163,7 +204,8 @@ func (s *nntpService) address(transport nntpTransport) string {
 	return ""
 }
 
-func (s *nntpService) close() {
+// Close stops the listeners and waits for the sessions to end.
+func (s *Service) Close() {
 	s.cancel()
 	for _, active := range s.bindings {
 		active.endpoint.close()
@@ -171,7 +213,7 @@ func (s *nntpService) close() {
 	s.workers.Wait()
 }
 
-func (s *nntpService) accept(endpoint *nntpListener) {
+func (s *Service) accept(endpoint *nntpListener) {
 	for {
 		conn, err := endpoint.listener.Accept()
 		if err != nil {
@@ -187,7 +229,7 @@ func (s *nntpService) accept(endpoint *nntpListener) {
 		}
 		implicit := endpoint.implicit.Load()
 		ctx := s.ctx
-		if s.role == readerRole {
+		if s.role == ReaderRole {
 			ctx = endpoint.ctx
 		}
 		select {
