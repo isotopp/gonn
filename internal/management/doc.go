@@ -3,9 +3,13 @@
 // subscription app (the built assets of gonn/web), and the metrics: over
 // HTTPS with a bearer token, and over plain HTTP on a listener of its own.
 // It renders the counters as the stats text and in the Prometheus format.
-// It also reads and writes the subscription files in each peer's directory,
-// for the HTTPS API and for the daemon's subscription commands and peer
-// registry.
+// It also owns the peer directories: it reads the peer registry from the
+// identity and subscription files (LoadPeerRegistry), builds the peer
+// changes the daemon's peer and peer user commands ask for and saves them
+// (SavePeer), and reads and writes the subscription files, for the HTTPS
+// API and for the daemon's subscription commands. These functions take
+// the registry as a value and return the next one; the daemon calls them
+// under its mutex and publishes the result.
 //
 // Each Service owns its two listeners, which a reload changes in two steps:
 // PrepareHTTPS and PrepareMetrics bind the new endpoints, and the Change is

@@ -4,7 +4,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/management"
-	"gonn/internal/sitefile"
 )
 
 func subscriptionCommand(site *string) *cobra.Command {
@@ -35,14 +34,10 @@ func editSubscriptionCommand(site *string, action, description string) *cobra.Co
 	}
 }
 
-func (s *controlServer) showSubscription(args []string) (string, error) {
-	return management.ShowSubscription(s.peers, args)
-}
-
-// updateSubscription requires controlServer.mu, which it holds through the
-// publication of the registry.
-func (s *controlServer) updateSubscription(args []string, setAllowed bool) (string, error) {
-	next, out, err := management.UpdateSubscription(sitefile.Path(s.site, s.cfg.Paths.Peers), s.peers, args, setAllowed)
+// updateSubscription requires the daemon's mutex, which it holds through
+// the publication of the registry.
+func (s *daemon) updateSubscription(args []string, setAllowed bool) (string, error) {
+	next, out, err := management.UpdateSubscription(s.peerRoot(), s.peers, args, setAllowed)
 	if err != nil {
 		return "", err
 	}
