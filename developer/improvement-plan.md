@@ -144,7 +144,9 @@ Notes:
 - **The SQLite driver is a pure-Go transpilation (`modernc.org/sqlite`).** It is convenient for `CGO_ENABLED=0` builds but roughly 1.5–3× slower than `mattn/go-sqlite3`. Batching (P2) matters far more. Revisit only if profiles still show SQLite on top.
 >
 > **Status (2026-12-10): SQLite is now on top.** After the statement cache, the filing writer is still the ingest bottleneck, CPU-bound in SQLite. Switching to `mattn/go-sqlite3` would need cgo for every build, which is a decision for the project, not a code change.
-- **(Open: the repository has no CI yet.)** There is no load benchmark in CI. `developer/2026-11-29-gonn/inn-relay/load.py` exists. Go benchmarks now exist for `spool.Store`, `metadata.Store.File` and `queue.Store.Enqueue`, serial and parallel. `TestTransitLoad` streams articles into a real daemon over TLS and reports articles/s. It runs only when `GONN_LOAD_ARTICLES` is set, and it isn't in CI yet. `GONN_TEST_DAEMON_RACE=1` builds the test daemons with the race detector, and stretches the tests' waits on a daemon sixfold, since a race-built daemon is much slower. With `-race` as well, the whole suite passes in about 14 minutes and reports no data races. Track articles/s and p99 reply latency.
+>
+> **Decision (2026-12-11): gonn stays on `modernc.org/sqlite`.** No cgo.
+- **(Decision 2026-12-11: no CI for now. The top-level `Makefile` holds the agreed checks: `make check` before a merge, `make test-race`, `make load`.)** There is no load benchmark in CI. `developer/2026-11-29-gonn/inn-relay/load.py` exists. Go benchmarks now exist for `spool.Store`, `metadata.Store.File` and `queue.Store.Enqueue`, serial and parallel. `TestTransitLoad` streams articles into a real daemon over TLS and reports articles/s. It runs only when `GONN_LOAD_ARTICLES` is set, and it isn't in CI yet. `GONN_TEST_DAEMON_RACE=1` builds the test daemons with the race detector, and stretches the tests' waits on a daemon sixfold, since a race-built daemon is much slower. With `-race` as well, the whole suite passes in about 14 minutes and reports no data races. Track articles/s and p99 reply latency.
 - **(Done, for `gonn stats`.)** `stats` now prints counters since start. They cover articles accepted (with bytes), refused, rejected and deferred; filing batches, items and writer busy time; syncs and sync time per cycbuff; and accepted, refused and deferred replies plus waiting depth per outbound peer. `TestRelayLoad` logs both daemons' counters. The same counters are served in the Prometheus text format: at `/metrics` on the management HTTPS listener with a bearer token from `metrics.token-file`, and on an optional unauthenticated plain-HTTP listener (`metrics.enabled`, `metrics.address`). Latency percentiles are not done.
 - **Observability**: export counters (accepted, refused, deferred, bytes, fsyncs, queue depth per peer, SQLite batch size and latency). Without them it is guesswork to tell whether the server is keeping up.
 
@@ -160,13 +162,102 @@ Notes:
 
 Each step keeps the existing crash-safety invariant: a token never resolves to bytes it did not write. The recovery tests in `recovery_test.go`, `recovery_trace_linux_test.go` and `internal/spool/spool_test.go` should be extended for the reservation-ahead cursor before step 2 lands.
 
-## Additional TODO, markup by operator:
+## Next work (operator decisions, 2026-12-11)
 
-(These need to become one epic each, then be run as a review, which then becomes part of a specialization workflow instance)
+This replaces the operator's "Additional TODO" notes. Each review below becomes its own epic under the specialization workflow. The epic folder starts with a review file: ranked findings with file and line references. The operator picks which findings to act on, and those become `user-stories.md`, then `tickets.md`, then worktrees as usual. The review is the planning input; it doesn't replace grilling and approval.
 
-- Run a refactoring review
-- Run a security review assuming a usenet news server on the internet with peers and readera
-- Run a UX/UI review: For all env vars, are there matching options and site.yaml entries?
-- Run a cmdline shape review: Does the "gonn <subcommand>" have a consistent and intuitive shape?
-- Have Claude suggest other reviews/improvements/gap analysis
+Decided:
 
+- **No cgo.** gonn stays on `modernc.org/sqlite`.
+- **No CI for now.** `make check` is the check to run before a merge.
+- **No `src/` tree, and unit tests stay next to their code.** That's the Go convention. Black-box tests that build and run the daemon go to `tests/`.
+
+### Order
+
+1. **Done: `Makefile` and `cmd/gonn`.** `package main` moved from the repository root to `cmd/gonn/`. The web app is embedded from a small `gonn/web` package, because `//go:embed` can't reach `..`. `make help` lists the targets. Docs now build `./cmd/gonn`.
+2. **Package split.** Turn `cmd/gonn` into a thin command over packages in `internal/`. This needs design first, see below.
+3. **Latency percentiles in the metrics.** For example: reply latency per transit command, filing batch time, sync time, and outbound round trip. Serve them as Prometheus histograms, and give `gonn stats` the p50/p99. Small; no review needed.
+4. **The P1 leftovers.** `GONN_SYNC_MODE=group`, which replies only once the article is durable, and syncing the metadata database on the spool's schedule.
+5. **Epic: security review.**
+6. **Epic: operator interface.** Configuration shape and command-line shape together.
+7. **Epic: protocol conformance.**
+8. **Epic: test review.**
+
+### 2. Package split
+
+The move to `cmd/gonn` was mechanical; the split is not. Two findings:
+
+- **`controlServer` is one object for the whole daemon.** It holds settings, counters, storage, admission, both NNTP services, reader accounts, outbound queues, the management endpoints, peer flow, group controls and expiry state. About 100 methods on it are spread over 24 files. Moving files into packages would only produce import cycles. Each package needs its own type, with the dependencies it actually uses passed in.
+- **The daemon tests are only partly black-box.** 35 of the 48 test files in `cmd/gonn` build and run the binary, but they also call about 50 internal names (`sitePath`, `readSite`, `siteConfig`, `replaceYAML`, `readNNTPArticle`, `storageManager`, `wrapSweeper`, `runDailyExpiry`, and so on). They can move to `tests/` only once those names live in importable packages, or once the tests stop needing them.
+
+The file prefixes suggest these packages:
+
+| Package | Files today | Notes |
+|---|---|---|
+| `internal/site` | `site.go`, `operator.go`, `runtime_settings.go`, `atomic.go`, `certificate.go` | Config loading and saving. The operator interface epic reshapes it next. |
+| `internal/storage` | `storage*.go`, `wrap_sweep.go`, `ring_horizon.go`, `expiry*.go` | Already the clearest unit. |
+| `internal/admission` | `article_*.go`, `control_message.go`, `reader_post.go` | Filing an article, whether it came from a feed or a reader. |
+| `internal/outbound` | `outbound_*.go`, `peer_flow.go` | Delivery to peers. |
+| `internal/nntp` | `nntp_*.go`, `transit.go`, `reader_accounts.go` | Listeners and sessions. |
+| `internal/management` | `management*.go`, `metrics*.go`, `subscription.go` | The HTTPS API, the app, and metrics. |
+| `cmd/gonn` | `main.go`, `control.go`, the `*_commands.go` files, `groups.go`, `peers.go`, `peer_users.go` | Commands, the control socket, and the wiring. |
+
+The table is a starting hypothesis. The first step is a dependency map of `controlServer`: for each of its fields, which methods read or write it. Then use `codebase-design` to decide where the boundaries go; some rows may merge. Do it as expand, migrate, contract, one package at a time, starting with `site` and `storage`. Keep `make check` green after each step. The daemon tests move to `tests/` as their internal calls become imports.
+
+This does need a short design step, so it's run as a small refactoring epic, not ad hoc. It goes first because every later epic changes these files.
+
+### 5. Epic: security review
+
+Threat model: an internet-facing Usenet server with transit peers and readers.
+
+- Transit and reader listeners: authentication brute force (`maxNNTPAuth`), session and pipeline limits, article size, slow or stalled clients, many connections from one address.
+- The management HTTPS API and the subscription app: peer logins, which peer can see and change what, and the content security policy.
+- The metrics listeners. The plain-HTTP one has no authentication: what does it reveal?
+- Article handling: header injection, `Path` and `Xref` handling, control messages, cancel, supersedes and owner withdrawal (who can remove whose article), crosspost limits.
+- Reader posting identity and its privacy. Reader passwords are Argon2id hashes: check their parameters.
+- Files: site directory modes, operator-supplied paths in commands (`peer outbound set ../outside` is already tested), the control socket's permissions.
+- TLS: versions, ciphers, certificate reload, outbound verification (`tls-mode`, `tls-ca`).
+- Dependencies: `govulncheck` over the vendor tree.
+
+### 6. Epic: operator interface (configuration and command line)
+
+Goal: one orthogonal shape. Every runtime setting has a `site.yaml` key, a `GONN_*` environment variable and a command-line flag. The flag overrides the variable, and the variable overrides `site.yaml`. Variables that only tests use (`GONN_LOAD_*`, `GONN_TEST_DAEMON_RACE`, `GONN_RECOVERY_PROBE_*`) stay out.
+
+**Finding: the override rule isn't implemented, because the sets don't overlap.** The ten runtime variables (`GONN_THREADS`, `GONN_INGEST_WORKERS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS`, `GONN_WRITE_BATCH`, `GONN_SYNC_INTERVAL`, `GONN_SYNC_BYTES`, `GONN_SPOOL_RESERVE`, `GONN_OUTBOUND_WINDOW`, `GONN_STORAGE_METRICS_INTERVAL`) exist only as variables. `site.yaml` keys such as `max-bytes` and `expire-at` have no variable. `serve` has no flags apart from `--site`. So nothing can override anything today. The epic adds the missing forms, implements the rule once, logs where each effective value came from, and says which settings `reload` applies and which need a restart.
+
+**Files.** The target is `site.yaml`, plus the peer files and `readers.yaml`. Today the site directory also has `groups.yaml`, `storage.yaml`, `storage-proposed.yaml`, and four files per peer (`identity`, `allowed`, `requested`, `effective`). Questions for grilling:
+
+- `storage.yaml` has a staged workflow: changes go to `storage-proposed.yaml` until `storage sync` applies them. If storage moves into `site.yaml`, the staging either covers all of `site.yaml` or only its `storage` section. **Proposal:** move it, with staging limited to the `storage` section. If that turns out awkward, keep `storage.yaml` and say why.
+- `groups.yaml` is data the daemon writes (carried groups, pending control messages), not settings. **Proposal:** keep it separate, like the peer and reader files.
+- One `peers.yaml`, or a directory per peer? The per-peer files are split by owner: the operator writes `allowed`, the peer writes `requested`, and gonn computes `effective`. **Proposal:** keep the directory.
+- `operator config set` rewrites `site.yaml` and loses comments. Decide whether that is acceptable once more settings live there.
+
+**Command line.** The tree is mostly noun-verb (`peer outbound set`, `storage buffer add`), with some uneven spots to review:
+
+- `stats` and `reload` sit at the top level, but `expire` is under `operator`.
+- `group` and `controlmsg` are under `operator`, but `peer`, `storage` and `user` are top-level.
+- `gonn user` manages reader accounts, while `peer user` manages a peer's management logins. Would `reader` be a clearer name?
+- The commands say `buffer`; the docs say cycbuff.
+- Output: is there a machine-readable form? Do exit codes mean the same thing everywhere? Do destructive commands (`peer purge`, `storage buffer drain` and `remove`, `user remove`) ask for confirmation?
+- Help text, and whether `docs/reference/cli.md` matches the code.
+
+A renamed command keeps its old name as a deprecated alias for one release.
+
+### 7. Epic: protocol conformance
+
+Check gonn against RFC 3977 (NNTP), RFC 4644 (streaming), RFC 4643 (AUTHINFO), RFC 5536 (article format) and RFC 5537 (netnews architecture), and against INN as the reference peer. The test INN at `developer/2026-11-29-gonn/inn-relay` is available. Use it for both directions of transit, and compare reader command output with INN's for the same spool. Findings are either deviations to fix or documented differences.
+
+### 8. Epic: test review
+
+This goes last, because the package split reshapes the tests. Questions:
+
+- Is the split into fast (`internal/`, `make test-internal`), daemon (`tests/`), race and load tests right?
+- Can the full race run come down from about 15 minutes?
+- Which daemon tests could become package tests?
+- Do fixed waits cause flakiness?
+- Coverage gaps, especially recovery and failure paths: disk full, a corrupt database, a failed sync.
+
+### Further reviews to consider later
+
+- Failure and operations: disk full, a corrupt SQLite file, backup and restore, and upgrades across schema and cursor versions. The handbook now has chapters on these; the review would check that the code does what they say.
+- Privacy and retention: what logs, reader accounts and posting identities keep, and for how long.
