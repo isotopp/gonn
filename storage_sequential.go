@@ -17,11 +17,13 @@ var (
 )
 
 // metabufRotation writes each metabuf sequentially: every article goes to
-// the metabuf's current member until that member's write position reaches
-// the end of its turn, the next physical wrap of its file. The next active
-// member in list order then becomes current. The current member and its
-// turn end are kept in the metadata database and written before the first
-// article goes to a new current member.
+// the metabuf's current member. A member's turn starts at its write
+// position and ends one data capacity later. When the next record would
+// pass the turn end, the next active member in list order becomes current
+// first. A turn therefore never overwrites its own records: each member
+// overwrites only its previous contents, oldest first. The current member
+// and its turn end are kept in the metadata database and written before the
+// first article goes to a new current member.
 //
 // Each metabuf has its own turn lock, held from choosing the member until
 // the article's spool append is done, so concurrent filings never write
@@ -66,7 +68,7 @@ func (r *metabufRotation) store(ctx context.Context, storage activeStorage, meta
 	turn := r.turn(metabuf)
 	turn.mu.Lock()
 	defer turn.mu.Unlock()
-	buffer, err := r.current(ctx, turn, storage, metabuf)
+	buffer, err := r.current(ctx, turn, storage, metabuf, len(raw))
 	if err != nil {
 		return spool.Token{}, nil, err
 	}
@@ -82,10 +84,12 @@ func (r *metabufRotation) store(ctx context.Context, storage activeStorage, meta
 	return token, release, nil
 }
 
-// current returns the member the next article goes to, after switching to
-// the next member if the current one has reached the end of its turn or has
-// left the rotation. It requires turn.mu.
-func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storage activeStorage, metabuf string) (*storageBuffer, error) {
+// current returns the member an article of length bytes goes to, after
+// switching to the next member if the article's record would pass the end of
+// the current turn, or the current member has left the rotation. An article
+// too large for the current member never switches; the spool refuses it. It
+// requires turn.mu.
+func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storage activeStorage, metabuf string, length int) (*storageBuffer, error) {
 	members := storage.activeMembers(metabuf)
 	if len(members) == 0 {
 		return nil, errMetabufUnavailable
@@ -95,7 +99,9 @@ func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storag
 			return nil, err
 		}
 	}
-	if buffer := storage.buffers[turn.member]; !slices.Contains(members, turn.member) || buffer.End() >= turn.end {
+	buffer := storage.buffers[turn.member]
+	if !slices.Contains(members, turn.member) ||
+		buffer.Fits(length) && buffer.End()+spool.RecordSize(length) > turn.end {
 		next := storage.memberAfter(metabuf, members, turn.member)
 		if err := r.switchTo(ctx, turn, metabuf, next, storage.buffers[next]); err != nil {
 			return nil, err
@@ -106,8 +112,8 @@ func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storag
 
 // load adopts the recorded turn when it names an active member and a turn
 // end that fits that member's file. Otherwise, the metabuf starts over with
-// its first active member. A member that is already past its recorded turn
-// end hands off when current next checks it.
+// its first active member. A member that a crash moved past its recorded
+// turn end hands off when current next checks it.
 func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage activeStorage, metabuf string, members []string) error {
 	recorded, found, err := r.history.MetabufTurn(ctx, metabuf)
 	if err != nil {
@@ -124,10 +130,11 @@ func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage a
 	return r.switchTo(ctx, turn, metabuf, members[0], storage.buffers[members[0]])
 }
 
-// switchTo makes member current until its next physical wrap. The switch is
-// recorded before any article is written to the new member.
+// switchTo makes member current for one capacity from its write position.
+// The switch is recorded before any article is written to the new member.
 func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metabuf, member string, buffer *storageBuffer) error {
-	end := nextWrap(buffer)
+	_, capacity := buffer.Fill()
+	end := buffer.End() + capacity
 	if err := r.history.SetMetabufTurn(ctx, metabuf, metadata.MetabufTurn{Member: member, End: end}); err != nil {
 		return err
 	}
@@ -138,18 +145,12 @@ func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metab
 	return nil
 }
 
-// nextWrap is the first position after the buffer's write position at which
-// its file wraps.
-func nextWrap(buffer *storageBuffer) int64 {
-	_, capacity := buffer.Fill()
-	return (buffer.End()/capacity + 1) * capacity
-}
-
-// validTurnEnd reports whether end is a wrap point of buffer no later than
-// its next one. A later end belongs to an earlier file of the same name.
+// validTurnEnd reports whether end can end a turn of buffer: a turn starts
+// at a write position at or below the current one and lasts one capacity.
+// A later end belongs to an earlier file of the same name.
 func validTurnEnd(buffer *storageBuffer, end int64) bool {
 	_, capacity := buffer.Fill()
-	return end > 0 && end%capacity == 0 && end <= nextWrap(buffer)
+	return capacity <= end && end <= buffer.End()+capacity
 }
 
 // activeMembers lists, in list order, the members of a metabuf that are

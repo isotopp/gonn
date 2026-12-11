@@ -151,6 +151,9 @@ func TestEndIsTheNextRecordPosition(t *testing.T) {
 		t.Fatalf("new buffer end = %d", end)
 	}
 	storeArticle(t, buffer, bytes.Repeat([]byte("a"), 100))
+	if size := spool.RecordSize(100); size != 128 {
+		t.Fatalf("record size of a 100-byte article = %d; want 128", size)
+	}
 	if end := buffer.End(); end != 128 {
 		t.Fatalf("end after a 100-byte article = %d; want 128", end)
 	}

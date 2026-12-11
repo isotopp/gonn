@@ -337,6 +337,12 @@ func (b *Buffer) publishCursor(reserved, durable int64) error {
 	return nil
 }
 
+// RecordSize is the number of positions a record for an article of length
+// bytes occupies.
+func RecordSize(length int) int64 {
+	return int64(length) + recordHeaderSize
+}
+
 // Fits reports whether one article of length bytes can fit in this cycbuff.
 func (b *Buffer) Fits(length int) bool {
 	return length > 0 && int64(length) <= b.capacity-recordHeaderSize
