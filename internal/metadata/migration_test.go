@@ -55,7 +55,7 @@ INSERT INTO articles (
 	if err != nil || article.Body == nil || !article.Body.Unavailable || article.Body.Token != token {
 		t.Fatalf("drain altered migrated article reference: %+v, %v", article, err)
 	}
-	if found, err := store.HasBufferReferences(ctx, id); !found || err != nil {
-		t.Fatalf("migrated buffer reference was lost: %v, %v", found, err)
+	if count, err := store.CountBufferReferences(ctx, id); count != 1 || err != nil {
+		t.Fatalf("migrated buffer reference was lost: %d, %v", count, err)
 	}
 }

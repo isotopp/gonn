@@ -47,12 +47,18 @@ func (s *controlServer) expire(ctx context.Context, now time.Time) (expiryResult
 
 	var result expiryResult
 	var errs []error
-	for _, settings := range active.config.Buffers {
-		buffer := active.buffers[settings.Name]
-		cleared, err := s.expireBuffer(ctx, buffer, settings.Retired, cutoff)
-		result.Bodies += cleared
-		if err != nil {
-			errs = append(errs, fmt.Errorf("expire cycbuff %s: %w", settings.Name, err))
+	// Active members go first, so the retired ones drain at the ring
+	// horizons this run has just raised.
+	for _, retired := range []bool{false, true} {
+		for _, settings := range active.config.Buffers {
+			if settings.Retired != retired {
+				continue
+			}
+			cleared, err := s.expireMember(ctx, active, settings, cutoff)
+			result.Bodies += cleared
+			if err != nil {
+				errs = append(errs, fmt.Errorf("expire cycbuff %s: %w", settings.Name, err))
+			}
 		}
 	}
 	for {
@@ -93,10 +99,51 @@ func (s *controlServer) expire(ctx context.Context, now time.Time) (expiryResult
 			errs = append(errs, fmt.Errorf("expire outbound queue for %s: %w", peer.Name, err))
 		}
 	}
+	// Lock order: expiryMu, then s.mu, as the wrap sweep takes them.
+	s.mu.Lock()
+	s.removeMarkedBuffers(ctx)
+	s.mu.Unlock()
 	return result, errors.Join(errs...)
 }
 
-func (s *controlServer) expireBuffer(ctx context.Context, buffer *storageBuffer, retired bool, cutoff time.Time) (int64, error) {
+// expireMember clears the expired references of one member. Every member
+// raises its metabuf's ring horizon with the references it has overwritten:
+// a retired member receives no writes, so it overwrote them while it was
+// active. A retired member also drains: its references filed before the
+// horizon go, and so do those past the posting cutoff, and these clears
+// move no horizon. A stored horizon keeps applying when the metabuf has no
+// active member left. It only records overwrites that really happened, and
+// from then on the posting cutoff is the only bound that still moves.
+func (s *controlServer) expireMember(ctx context.Context, active activeStorage, settings storageBufferSettings, cutoff time.Time) (int64, error) {
+	buffer := active.buffers[settings.Name]
+	metabuf := active.metabufOf(settings.Name)
+	if !settings.Retired {
+		return s.expireBuffer(ctx, buffer, metabuf, retention{}, cutoff)
+	}
+	var horizon int64
+	if metabuf != "" {
+		var err error
+		if horizon, err = s.admission.history.MetabufHorizon(ctx, metabuf); err != nil {
+			return 0, err
+		}
+	}
+	return s.expireBuffer(ctx, buffer, metabuf, retention{retired: true, horizon: horizon}, cutoff)
+}
+
+// retention says which references of a member expire before the spool
+// drops them. Only a retired member has any: those past the posting cutoff
+// and those filed before its metabuf's ring horizon.
+type retention struct {
+	retired bool
+	horizon int64
+}
+
+// expires reports whether a reference expires by retention.
+func (r retention) expires(ref metadata.BufferReference, cutoff time.Time) bool {
+	return r.retired && (!ref.PostedAt.After(cutoff) || ref.HistoryID < r.horizon)
+}
+
+func (s *controlServer) expireBuffer(ctx context.Context, buffer *storageBuffer, metabuf string, limits retention, cutoff time.Time) (int64, error) {
 	history := s.admission.history
 	last, err := history.LastBufferReference(ctx, buffer.ID())
 	if err != nil {
@@ -109,7 +156,7 @@ func (s *controlServer) expireBuffer(ctx context.Context, buffer *storageBuffer,
 			return total, err
 		}
 		previous = refs[len(refs)-1].HistoryID
-		removed, err := expireBufferPage(ctx, history, buffer, retired, cutoff, refs)
+		removed, err := expireBufferPage(ctx, history, buffer, metabuf, limits, cutoff, refs)
 		total += removed
 		if err != nil {
 			return total, err
@@ -118,36 +165,45 @@ func (s *controlServer) expireBuffer(ctx context.Context, buffer *storageBuffer,
 	return total, nil
 }
 
-func expireBufferPage(ctx context.Context, history *metadata.Store, buffer *storageBuffer, retired bool, cutoff time.Time, refs []metadata.BufferReference) (int64, error) {
-	expired, err := unavailableReferences(buffer, retired, cutoff, refs)
+// expireBufferPage clears the references of one page that are withdrawn,
+// expired by retention, or overwritten. Only the overwritten ones raise the
+// ring horizon of metabuf.
+func expireBufferPage(ctx context.Context, history *metadata.Store, buffer *storageBuffer, metabuf string, limits retention, cutoff time.Time, refs []metadata.BufferReference) (int64, error) {
+	expired, overwritten, err := unavailableReferences(buffer, limits, cutoff, refs)
 	if err != nil {
 		return 0, err
 	}
-	return history.ClearBodyReferences(ctx, expired)
+	cleared, err := history.ClearBodyReferences(ctx, expired)
+	if err != nil {
+		return cleared, err
+	}
+	more, err := clearOverwritten(ctx, history, metabuf, overwritten)
+	return cleared + more, err
 }
 
 // unavailableReferences checks one page against the spool. A record only
 // ever goes from available to overwritten, so a concurrent filing cannot
 // make the answer wrong: the shared lock only keeps the buffer from being
 // retired and closed while it is read, and filings continue meanwhile.
-func unavailableReferences(buffer *storageBuffer, retired bool, cutoff time.Time, refs []metadata.BufferReference) ([]metadata.BufferReference, error) {
+// overwritten holds the references whose records the spool no longer has;
+// expired holds those cleared for a withdrawal or by retention.
+func unavailableReferences(buffer *storageBuffer, limits retention, cutoff time.Time, refs []metadata.BufferReference) (expired, overwritten []metadata.BufferReference, err error) {
 	buffer.writers.RLock()
 	defer buffer.writers.RUnlock()
-	var expired []metadata.BufferReference
 	for _, ref := range refs {
-		if ref.Unavailable || retired && !ref.PostedAt.After(cutoff) {
+		if ref.Unavailable || limits.expires(ref, cutoff) {
 			expired = append(expired, ref)
 			continue
 		}
 		available, err := buffer.Available(ref.Token)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !available {
-			expired = append(expired, ref)
+			overwritten = append(overwritten, ref)
 		}
 	}
-	return expired, nil
+	return expired, overwritten, nil
 }
 
 func (s *controlServer) expirePeerQueue(ctx context.Context, peer peers.Peer, now time.Time, available func(string) (bool, error)) (int64, error) {

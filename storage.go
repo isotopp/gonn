@@ -18,6 +18,10 @@ type activeStorage struct {
 	config  storageConfiguration
 	rules   []groups.StorageRule
 	buffers map[string]*storageBuffer
+	// generation counts the syncs that published this snapshot's
+	// membership. A filing whose snapshot is older than the turn of its
+	// metabuf retries with a newer one.
+	generation uint64
 }
 
 // storageBuffer fences each spool append and its metadata filing against
@@ -53,18 +57,15 @@ func openStorage(site, dir string, options spool.Options) (*storageManager, erro
 	if err != nil {
 		return nil, err
 	}
-	definitions, err := bufferDefinitions(cfg.Buffers)
+	layout, err := compileStorage(cfg)
 	if err != nil {
 		return nil, err
 	}
-	rules, err := compileStorageRules(cfg.Rules, definitions)
-	if err != nil {
-		return nil, err
-	}
+	definitions := layout.buffers
 	if err := manager.recoverBufferRemovals(definitions); err != nil {
 		return nil, err
 	}
-	manager.active = activeStorage{config: cfg, rules: rules, buffers: make(map[string]*storageBuffer, len(definitions))}
+	manager.active = activeStorage{config: cfg, rules: layout.rules, buffers: make(map[string]*storageBuffer, len(definitions))}
 	for _, entry := range cfg.Buffers {
 		definition := definitions[entry.Name]
 		buffer, err := openStorageBuffer(manager.bufferPath(entry.Name), definition.size, options)
@@ -93,7 +94,7 @@ func (m *storageManager) readActive() (storageConfiguration, error) {
 		}
 		cfg.Buffers = []storageBufferSettings{{Name: "default", Size: formatBufferCapacity(info.Size())}}
 	}
-	return cfg, nil
+	return withImplicitMetabufs(cfg), nil
 }
 
 func (m *storageManager) reload() (activeStorage, error) {
@@ -104,36 +105,37 @@ func (m *storageManager) reload() (activeStorage, error) {
 	if m.syncing && !equalStorageConfigurations(cfg, m.active.config) {
 		return activeStorage{}, errors.New("active storage rules changed while a sync is in progress")
 	}
-	definitions, err := bufferDefinitions(cfg.Buffers)
+	layout, err := compileStorage(cfg)
 	if err != nil {
 		return activeStorage{}, err
 	}
-	if len(definitions) != len(m.active.buffers) {
+	if len(layout.buffers) != len(m.active.buffers) {
 		return activeStorage{}, errors.New("buffer changes require storage commands")
 	}
 	for name, buffer := range m.active.buffers {
-		if definitions[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
+		if layout.buffers[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
 			return activeStorage{}, errors.New("buffer changes require storage commands")
 		}
 	}
-	rules, err := compileStorageRules(cfg.Rules, definitions)
-	if err != nil {
-		return activeStorage{}, err
+	if !equalMetabufs(cfg.Metabufs, m.active.config.Metabufs) {
+		return activeStorage{}, errors.New("metabuf changes require storage sync")
 	}
-	return activeStorage{config: cfg, rules: rules, buffers: m.active.buffers}, nil
+	return activeStorage{config: cfg, rules: layout.rules, buffers: m.active.buffers, generation: m.active.generation}, nil
 }
 
 func (m *storageManager) draft() (storageConfiguration, error) {
 	cfg, err := readStorageConfiguration(sitePath(m.site, storageDraftFilename))
 	if errors.Is(err, fs.ErrNotExist) {
-		active := m.active.config
-		return storageConfiguration{Buffers: append([]storageBufferSettings(nil), active.Buffers...), Rules: append([]storageRuleSettings(nil), active.Rules...)}, nil
+		return cloneStorageConfiguration(m.active.config), nil
 	}
-	return cfg, err
+	if err != nil {
+		return cfg, err
+	}
+	return withImplicitMetabufs(cfg), nil
 }
 
 func (m *storageManager) saveDraft(cfg storageConfiguration) error {
-	return replaceYAML(sitePath(m.site, storageDraftFilename), cfg)
+	return replaceYAML(sitePath(m.site, storageDraftFilename), withImplicitMetabufs(cfg))
 }
 
 func (m *storageManager) bufferPath(name string) string {
@@ -171,16 +173,13 @@ type preparedStorage struct {
 }
 
 func (m *storageManager) prepare(cfg storageConfiguration, current activeStorage) (*preparedStorage, error) {
-	definitions, err := bufferDefinitions(cfg.Buffers)
+	layout, err := compileStorage(cfg)
 	if err != nil {
 		return nil, err
 	}
-	rules, err := compileStorageRules(cfg.Rules, definitions)
-	if err != nil {
-		return nil, err
-	}
+	definitions := layout.buffers
 
-	p := &preparedStorage{next: activeStorage{config: cfg, rules: rules, buffers: maps.Clone(current.buffers)}}
+	p := &preparedStorage{next: activeStorage{config: cfg, rules: layout.rules, buffers: maps.Clone(current.buffers), generation: current.generation + 1}}
 	for name, buffer := range current.buffers {
 		if definitions[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
 			return nil, fmt.Errorf("storage sync cannot remove, resize, or change the retirement of cycbuff %q", name)
