@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"context"
@@ -45,7 +45,7 @@ func (s *nntpSession) readerPost(args string) error {
 		trace.ReverseNames, _ = net.DefaultResolver.LookupAddr(lookupCtx, trace.ClientIP.String())
 		cancelLookup()
 	}
-	incoming, committed, err := s.service.control.commitReaderPost(ctx, s.readerIdentity, raw, trace)
+	incoming, committed, err := s.service.commitReaderPost(ctx, s.readerIdentity, raw, trace)
 	if committed.Result != counters.TransferAccepted {
 		if committed.Result == counters.TransferDeferred {
 			slog.Warn("local post deferred", "error", err)
@@ -57,30 +57,17 @@ func (s *nntpSession) readerPost(args string) error {
 	return s.reply(240, "Article received "+incoming.Parsed.MessageID)
 }
 
-// changesReaderPostPolicy identifies control operations that can change the
-// account, catalogue, or site settings a post was authorized under.
-func changesReaderPostPolicy(action string) bool {
-	switch action {
-	case "reload", "config.set", "group.add", "group.moderate", "group.remove",
-		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
-		"user.enable", "user.disable", "user.remove":
-		return true
-	default:
-		return false
-	}
-}
-
-// Keep the post policy stable through filing. Storage uses its own write gate
-// and other requests can take the control mutex while the article is written.
-func (s *controlServer) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, error) {
-	s.postPolicy.RLock()
-	defer s.postPolicy.RUnlock()
-	s.mu.Lock()
-	policy, allowed := s.readerAccessLocked(identity)
+// Keep the post policy stable through filing: HoldPosts waits for it. Storage
+// uses its own write gate, and other requests can take the control mutex
+// while the article is written.
+func (s *Service) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, error) {
+	s.access.posts.RLock()
+	defer s.access.posts.RUnlock()
+	settings := s.access.current()
+	policy, allowed := settings.readerAccess(identity)
 	active := s.admission.State()
-	pathIdentity := s.cfg.PathIdentity
-	trace.ComplaintsTo = s.cfg.MailComplaintsTo
-	s.mu.Unlock()
+	pathIdentity := settings.PathIdentity
+	trace.ComplaintsTo = settings.ComplaintsTo
 
 	if !allowed {
 		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, errors.New("reader credentials are no longer valid")

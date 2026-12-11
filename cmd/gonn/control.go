@@ -21,6 +21,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/metadata"
+	"gonn/internal/nntp"
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
@@ -56,9 +57,10 @@ type controlServer struct {
 	history    *metadata.Store
 	storage    *storage.Manager
 	admission  *admission.Service
-	transit    *nntpService
-	reader     *nntpService
-	readers    readerAccounts
+	transit    *nntp.Service
+	reader     *nntp.Service
+	readers    nntp.ReaderAccounts
+	access     *nntp.Access
 	outbound   *outbound.Service
 	management *managementEndpoint
 	// metricsListener serves metrics over plain HTTP when enabled.
@@ -67,7 +69,6 @@ type controlServer struct {
 	managementWork  managementRequests
 	certificate     atomic.Pointer[tls.Certificate]
 	mu              sync.Mutex
-	postPolicy      sync.RWMutex
 
 	flow          *peerflow.Flow
 	expiryChanged chan struct{}
@@ -104,7 +105,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	if err != nil {
 		return err
 	}
-	readers, err := readReaderAccounts(siteDir)
+	readers, err := nntp.ReadReaderAccounts(siteDir)
 	if err != nil {
 		return err
 	}
@@ -160,20 +161,21 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls,
 	})
 	server.certificate.Store(&certificate)
-	server.transit = newNNTPService(ctx, server, transitRole)
-	defer server.transit.close()
-	transit, err := server.transit.prepare(cfg.Transit)
+	server.access = nntp.NewAccess(server.sessionSettings())
+	server.transit = server.newNNTPService(ctx, nntp.TransitRole)
+	defer server.transit.Close()
+	transit, err := server.transit.Prepare(cfg.Transit)
 	if err != nil {
 		return err
 	}
-	defer transit.discard()
-	server.reader = newNNTPService(ctx, server, readerRole)
-	defer server.reader.close()
-	reader, err := server.reader.prepare(cfg.Reader)
+	defer transit.Discard()
+	server.reader = server.newNNTPService(ctx, nntp.ReaderRole)
+	defer server.reader.Close()
+	reader, err := server.reader.Prepare(cfg.Reader)
 	if err != nil {
 		return err
 	}
-	defer reader.discard()
+	defer reader.Discard()
 	management, err := server.prepareManagement(cfg.Management)
 	if err != nil {
 		return err
@@ -183,8 +185,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		management.discard()
 		return fmt.Errorf("bind metrics listener: %w", err)
 	}
-	transit.commit()
-	reader.commit()
+	transit.Commit()
+	reader.Commit()
 	management.commit()
 	metricsListener.commit()
 	defer server.closeManagement()
@@ -324,10 +326,26 @@ func longStorageAction(action string) bool {
 	}
 }
 
+// changesReaderPostPolicy identifies control operations that can change the
+// account, catalogue, or site settings a post was authorized under. They
+// are also all the operations that change the NNTP sessions' settings
+// other than the peer registry, which publishPeerRegistry publishes.
+func changesReaderPostPolicy(action string) bool {
+	switch action {
+	case "reload", "config.set", "group.add", "group.moderate", "group.remove",
+		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
+		"user.enable", "user.disable", "user.remove":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *controlServer) handle(ctx context.Context, req controlRequest) (string, error) {
-	if changesReaderPostPolicy(req.Action) {
-		s.postPolicy.Lock()
-		defer s.postPolicy.Unlock()
+	policyChange := changesReaderPostPolicy(req.Action)
+	if policyChange {
+		release := s.access.HoldPosts()
+		defer release()
 	}
 	if req.Action == "storage.sync" {
 		return s.syncStorage(ctx)
@@ -342,8 +360,8 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		// Counting queues reads SQLite, so it runs without the server lock.
 		s.mu.Lock()
 		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
-			s.transit.address(implicitTLSTransport), s.transit.address(startTLSTransport),
-			s.reader.address(implicitTLSTransport), s.reader.address(startTLSTransport), s.managementAddress(), s.metricsAddress())
+			s.transit.Address(nntp.ImplicitTLS), s.transit.Address(nntp.StartTLS),
+			s.reader.Address(nntp.ImplicitTLS), s.reader.Address(nntp.StartTLS), s.managementAddress(), s.metricsAddress())
 		s.mu.Unlock()
 		return addresses + s.countersText(ctx) + s.storage.StatsText(ctx), nil
 	}
@@ -359,6 +377,11 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if policyChange {
+		// Runs before the mutex and the post lock are released, so the
+		// sessions see the change as one step, and posts see it whole.
+		defer s.publishSessionSettings()
+	}
 	switch req.Action {
 	case "reload":
 		cfg, err := site.Read(s.site)
@@ -373,7 +396,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 			return "", err
 		}
 		defer groupsReload.Discard()
-		readers, err := loadReaderAccounts(s.site, s.readers)
+		readers, err := nntp.LoadReaderAccounts(s.site, s.readers)
 		if err != nil {
 			return "", err
 		}
@@ -401,9 +424,14 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		storageReload.Commit()
 		return "reloaded site configuration\n", nil
 	case "user.list":
-		return s.listReaderAccounts(), nil
+		return s.readers.List(), nil
 	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
-		return s.changeReaderAccount(req.Action, req.Args)
+		next, err := s.readers.Change(s.site, req.Action, req.Args)
+		if err != nil {
+			return "", err
+		}
+		s.readers = next
+		return "", nil
 	case "config.show":
 		return s.showConfig()
 	case "config.set":
@@ -492,16 +520,16 @@ func (s *controlServer) applySiteConfig(cfg site.Config, publish func() error) e
 	if err != nil {
 		return err
 	}
-	transit, err := s.transit.prepare(cfg.Transit)
+	transit, err := s.transit.Prepare(cfg.Transit)
 	if err != nil {
 		return err
 	}
-	defer transit.discard()
-	reader, err := s.reader.prepare(cfg.Reader)
+	defer transit.Discard()
+	reader, err := s.reader.Prepare(cfg.Reader)
 	if err != nil {
 		return err
 	}
-	defer reader.discard()
+	defer reader.Discard()
 	management, err := s.prepareManagement(cfg.Management)
 	if err != nil {
 		return err
@@ -526,11 +554,34 @@ func (s *controlServer) applySiteConfig(cfg site.Config, publish func() error) e
 		default:
 		}
 	}
-	transit.commit()
-	reader.commit()
+	transit.Commit()
+	reader.Commit()
 	management.commit()
 	metricsListener.commit()
 	return nil
+}
+
+func (s *controlServer) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Service {
+	return nntp.New(ctx, nntp.Options{
+		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
+		Flow: s.flow, History: s.history, Storage: s.storage,
+		SessionLimit: s.runtime.SessionLimit(), IngestLimit: s.runtime.IngestLimit(),
+	})
+}
+
+// sessionSettings requires controlServer.mu.
+func (s *controlServer) sessionSettings() nntp.Settings {
+	return nntp.Settings{
+		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
+		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
+	}
+}
+
+// publishSessionSettings requires controlServer.mu. It hands the NNTP
+// sessions the registry, reader accounts, catalogue and configuration they
+// check.
+func (s *controlServer) publishSessionSettings() {
+	s.access.Publish(s.sessionSettings())
 }
 
 func (s *controlServer) currentCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {

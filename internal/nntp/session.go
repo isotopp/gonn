@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"bufio"
@@ -25,7 +25,7 @@ const (
 
 type nntpSession struct {
 	ctx            context.Context
-	service        *nntpService
+	service        *Service
 	conn           net.Conn
 	reader         *bufio.Reader
 	encrypted      bool
@@ -41,7 +41,7 @@ type nntpSession struct {
 	loginBy        time.Time
 }
 
-func (s *nntpService) serveSession(ctx context.Context, conn net.Conn, implicit bool) {
+func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -66,12 +66,12 @@ func (s *nntpService) serveSession(ctx context.Context, conn net.Conn, implicit 
 	}
 	session.run()
 	if session.inbound != nil {
-		s.control.flow.DetachInbound(session.inbound)
+		s.flow.DetachInbound(session.inbound)
 	}
 }
 
-func (s *nntpService) readBufferSize() int {
-	if s.role == transitRole {
+func (s *Service) readBufferSize() int {
+	if s.role == TransitRole {
 		return transitBufferSize
 	}
 	return nntpwire.BufferSize
@@ -165,7 +165,7 @@ func (s *nntpSession) command(command, args string) (bool, error) {
 	if command == "AUTHINFO" {
 		return s.authInfo(args)
 	}
-	if s.service.role == readerRole {
+	if s.service.role == ReaderRole {
 		return s.readerCommand(command, args)
 	}
 	return s.transitCommand(command, args)
@@ -200,18 +200,18 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 		default:
 			return true, s.reply(400, "Authentication temporarily unavailable")
 		}
-		if s.service.role == readerRole {
-			identity, ok := s.service.control.authenticateReader(login, argument)
+		if s.service.role == ReaderRole {
+			identity, ok := s.service.access.authenticateReader(login, argument)
 			if !ok {
 				return s.rejectLogin()
 			}
 			s.readerIdentity = identity
 		} else {
-			identity, ok := s.service.control.authenticateInbound(login, argument)
+			identity, ok := s.service.access.authenticateInbound(login, argument)
 			if !ok {
 				return s.rejectLogin()
 			}
-			s.inbound = s.service.control.flow.AttachInbound(identity.Peer, s.interrupt)
+			s.inbound = s.service.flow.AttachInbound(identity.Peer, s.interrupt)
 			if s.inbound == nil {
 				return true, s.reply(400, "Inbound feed temporarily unavailable")
 			}
@@ -238,12 +238,12 @@ func (s *nntpSession) capabilities() error {
 		extra = "STARTTLS\r\n"
 	} else if !s.authenticated() {
 		extra = "AUTHINFO USER\r\n"
-	} else if s.service.role == transitRole {
+	} else if s.service.role == TransitRole {
 		extra = "IHAVE\r\nSTREAMING\r\n"
 	}
-	if s.encrypted && s.service.role == readerRole {
+	if s.encrypted && s.service.role == ReaderRole {
 		extra += "READER\r\nOVER\r\nLIST ACTIVE NEWSGROUPS OVERVIEW.FMT\r\n"
-		if _, ok := s.service.control.readerAccess(s.readerIdentity); ok {
+		if _, ok := s.service.access.readerAccess(s.readerIdentity); ok {
 			extra += "POST\r\n"
 		}
 	}
@@ -273,10 +273,10 @@ func (s *nntpSession) transitCommand(command, args string) (bool, error) {
 	}
 	switch command {
 	case "IHAVE":
-		if !s.service.control.flow.BeginInbound(s.inbound, true) {
+		if !s.service.flow.BeginInbound(s.inbound, true) {
 			return true, s.reply(400, "Inbound feed temporarily unavailable")
 		}
-		defer s.service.control.flow.FinishInbound(s.inbound)
+		defer s.service.flow.FinishInbound(s.inbound)
 		return false, s.ihave(args)
 	case "TAKETHIS":
 		return s.pipelineTake(args)

@@ -79,13 +79,6 @@ func readPeer(path string) (peers.Peer, error) {
 	return peer, nil
 }
 
-func (s *controlServer) authenticateInbound(username, secret string) (peers.FeedIdentity, bool) {
-	s.mu.Lock()
-	active := s.peers
-	s.mu.Unlock()
-	return active.AuthenticateInbound(username, secret)
-}
-
 func (s *controlServer) listPeers() string {
 	var output strings.Builder
 	for _, peer := range s.peers.Entries() {

@@ -1,4 +1,4 @@
-package main
+package nntp
 
 import (
 	"bufio"
@@ -19,19 +19,6 @@ import (
 
 const readerBrowseTimeout = 30 * time.Second
 
-type readerView struct {
-	policy       groups.Policy
-	catalogue    groups.Catalogue
-	pathIdentity string
-}
-
-func (s *controlServer) readerView(identity readerIdentity) (readerView, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	policy, ok := s.readerAccessLocked(identity)
-	return readerView{policy: policy, catalogue: s.admission.Groups(), pathIdentity: s.cfg.PathIdentity}, ok
-}
-
 func (v readerView) visible(group string) bool {
 	_, carried := v.catalogue.Lookup(group)
 	return carried && v.policy.Match(group)
@@ -40,7 +27,7 @@ func (v readerView) visible(group string) bool {
 func (s *nntpSession) readerCommand(command, args string) (bool, error) {
 	if command == "MODE" {
 		if strings.EqualFold(strings.Trim(args, " \t"), "READER") {
-			if _, ok := s.service.control.readerAccess(s.readerIdentity); ok {
+			if _, ok := s.service.access.readerAccess(s.readerIdentity); ok {
 				return false, s.reply(200, "Reader mode, posting permitted")
 			}
 			return false, s.reply(201, "Reader mode, posting prohibited")
@@ -53,7 +40,7 @@ func (s *nntpSession) readerCommand(command, args string) (bool, error) {
 	default:
 		return command == "TAKETHIS", s.reply(500, "Command unavailable")
 	}
-	view, ok := s.service.control.readerView(s.readerIdentity)
+	view, ok := s.service.access.readerView(s.readerIdentity)
 	if !ok {
 		return s.authenticated(), s.reply(480, "Authentication required")
 	}
@@ -138,7 +125,7 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, li
 	if !view.visible(name) {
 		return s.reply(411, "No such newsgroup")
 	}
-	stats, err := s.service.control.history.GroupSummary(ctx, name)
+	stats, err := s.service.history.GroupSummary(ctx, name)
 	if err != nil {
 		return s.reply(403, "Group temporarily unavailable")
 	}
@@ -198,7 +185,7 @@ func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, arg
 		if !wildmat.match(group.Name) || !view.policy.Match(group.Name) {
 			continue
 		}
-		stats, err := s.service.control.history.GroupWatermarks(ctx, group.Name)
+		stats, err := s.service.history.GroupWatermarks(ctx, group.Name)
 		if err != nil {
 			return err
 		}
@@ -250,7 +237,7 @@ func (patterns readerWildmat) match(name string) bool {
 func (s *nntpSession) walkReaderNumbers(ctx context.Context, numbers readerRange, visit func(metadata.GroupArticle) error) error {
 	const batch = 128
 	for numbers.first <= numbers.last {
-		page, err := s.service.control.history.GroupArticles(ctx, s.readerGroup, numbers.first, numbers.last, batch)
+		page, err := s.service.history.GroupArticles(ctx, s.readerGroup, numbers.first, numbers.last, batch)
 		if err != nil {
 			return err
 		}

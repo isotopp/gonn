@@ -1,0 +1,38 @@
+// Package nntp serves NNTP. A Service is either the transit service, where
+// peers log in and offer articles with IHAVE or streaming (CHECK and
+// TAKETHIS), or the reader service, where local readers log in, browse and
+// read the carried groups, and post. Each Service owns its listeners, which
+// a reload changes in two steps: Prepare binds the new endpoints, and the
+// Change is then committed or discarded. The package also reads and changes
+// the reader accounts file.
+//
+// # Settings
+//
+// Sessions check logins, reader access and reader posts against the peer
+// registry, the reader accounts, whether the reader service is enabled, the
+// carried catalogue, the path identity and the complaints address. The
+// daemon owns them and hands them over with Access.Publish after every
+// change, in one step; the Access, shared by both services, keeps the last
+// copy and reads it under its own lock, so the sessions never take the
+// daemon's mutex. Articles are offered and filed through admission, which
+// keeps its own article settings and catalogue.
+//
+// # Locks
+//
+// The post lock of the Access is held for reading while a reader post is
+// checked and filed, and for writing by HoldPosts, which the daemon calls
+// before a change to what a post is authorized under. So a post sees the
+// reader's policy, the catalogue and the settings of one moment, as it did
+// under the daemon's mutex before the package split. The Access lock guards
+// the published Settings, and nothing else is taken while it is held.
+//
+// Lock order: the post lock, the daemon's mutex (when a caller holds it:
+// Publish, and the listener calls Prepare, Commit, Discard and Address,
+// which must not run concurrently and which the daemon serializes with it),
+// admission's and storage's locks, then the Access lock. A reader post
+// holds the post lock while it reads the Access and calls admission and
+// storage, but holds the Access lock only to copy the Settings. Nothing in
+// this package takes the daemon's mutex, and the peer flow, admission and
+// storage are called with no lock of this package held other than the post
+// lock.
+package nntp
