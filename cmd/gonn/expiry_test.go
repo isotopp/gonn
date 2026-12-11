@@ -15,6 +15,7 @@ import (
 	"gonn/internal/spool"
 
 	"gonn/internal/site"
+	"gonn/internal/storage"
 )
 
 func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
@@ -163,14 +164,13 @@ func TestExpiryKeepsAbsentHistoryAtExactCutoff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	buffer := &storageBuffer{Buffer: rawBuffer, retired: true}
 	s := &controlServer{
 		cfg:       site.Config{Articles: settings},
 		admission: &articleAdmission{history: db},
-		storage: &storageManager{active: activeStorage{
-			config:  storageConfiguration{Buffers: []storageBufferSettings{{Name: "test", Retired: true}}},
-			buffers: map[string]*storageBuffer{"test": buffer},
-		}},
+		storage: storage.Fixed(
+			storage.Configuration{Buffers: []storage.BufferSettings{{Name: "test", Retired: true}}},
+			map[string]*spool.Buffer{"test": rawBuffer},
+		),
 	}
 	if result, err := s.expire(ctx, now); err != nil || result.Bodies != 2 || result.History != 1 {
 		t.Fatalf("expiry at cutoff: %+v, %v", result, err)

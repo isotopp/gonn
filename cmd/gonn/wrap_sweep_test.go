@@ -39,10 +39,10 @@ func TestWrapSweepClearsOnlyOverwrittenReferences(t *testing.T) {
 	stop()
 
 	server := retryTestServer(t, site, nil)
-	buffer := server.storage.active.buffers["default"]
+	buffer := server.storage.Active().Buffers["default"]
 	history := server.admission.history
-	sweeper := &wrapSweeper{server: server, cursors: make(map[[16]byte]wrapCursor)}
-	cleared, err := sweeper.pass(t.Context())
+	sweeper := server.storage.NewWrapSweeper()
+	cleared, err := server.sweepWrapped(t.Context(), sweeper)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestWrapSweepClearsOnlyOverwrittenReferences(t *testing.T) {
 	if remaining == 0 || int64(remaining)+cleared != int64(len(ids)) {
 		t.Fatalf("sweep cleared %d and kept %d of %d references", cleared, remaining, len(ids))
 	}
-	if again, err := sweeper.pass(t.Context()); err != nil || again != 0 {
+	if again, err := server.sweepWrapped(t.Context(), sweeper); err != nil || again != 0 {
 		t.Fatalf("second pass without new writes cleared %d: %v", again, err)
 	}
 }
