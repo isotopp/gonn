@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
@@ -222,7 +223,7 @@ type outboundAttempt struct {
 	now          func() time.Time
 	window       time.Duration
 	pathIdentity string
-	counters     *deliveryCounters
+	counters     *counters.Delivery
 	retry        map[string]queue.Entry
 	settled      []queue.Entry
 }
@@ -248,7 +249,7 @@ func (s *controlServer) deliverPeerBatch(link *outboundLink, peer peers.Peer, pa
 	}
 	attempt := outboundAttempt{
 		server: s, link: link, store: store, now: now, window: window, pathIdentity: pathIdentity,
-		counters: s.outboundStats.forPeer(peer.Name),
+		counters: s.outboundStats.ForPeer(peer.Name),
 		retry:    make(map[string]queue.Entry),
 	}
 	defer func() {
@@ -330,13 +331,13 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 			}
 			return wire, nil
 		})
-		if result == deliveryAborted {
+		if result == counters.DeliveryAborted {
 			connection.close()
 		}
 		if err == nil {
-			a.counters.record(result)
+			a.counters.Record(result)
 		}
-		if err == nil && result != deliveryDeferred {
+		if err == nil && result != counters.DeliveryDeferred {
 			a.settle(entry)
 		}
 		s.finishOutbound(a.link, entry.Sequence)
@@ -468,9 +469,9 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 			delete(checks, reply.id)
 			switch reply.code {
 			case 431:
-				a.counters.record(deliveryDeferred)
+				a.counters.Record(counters.DeliveryDeferred)
 			case 438:
-				a.counters.record(deliveryRefused)
+				a.counters.Record(counters.DeliveryRefused)
 				a.settle(o.entry)
 			case 238:
 				// Recheck retention after the downstream's reply before
@@ -499,9 +500,9 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 			}
 			delete(transfers, reply.id)
 			if reply.code == 239 {
-				a.counters.record(deliveryAccepted)
+				a.counters.Record(counters.DeliveryAccepted)
 			} else {
-				a.counters.record(deliveryRefused)
+				a.counters.Record(counters.DeliveryRefused)
 			}
 			a.settle(entry)
 			a.server.finishOutbound(a.link, entry.Sequence)

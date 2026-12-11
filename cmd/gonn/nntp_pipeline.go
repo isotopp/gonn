@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"gonn/internal/article"
+	"gonn/internal/counters"
 )
 
 const (
@@ -126,9 +127,9 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 	}
 	disposition, _ := s.service.admission.offer(s.service.ctx, id, false)
 	switch disposition {
-	case transferRefused:
+	case counters.TransferRefused:
 		s.queueReply(nntpReply{code: 438, text: id})
-	case transferDeferred:
+	case counters.TransferDeferred:
 		s.queueReply(nntpReply{code: 431, text: id})
 	default:
 		s.queueReply(nntpReply{code: 238, text: id})
@@ -186,9 +187,9 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 			<-earlier
 		}
 		workers <- struct{}{}
-		reply := takeReply(id, func() (transferDisposition, bool, error) {
+		reply := takeReply(id, func() (counters.TransferDisposition, bool, error) {
 			disposition, release, pending := admission.offerTransfer(ctx, id, true)
-			if disposition != transferWanted {
+			if disposition != counters.TransferWanted {
 				return disposition, pending, nil
 			}
 			defer release()
@@ -202,14 +203,14 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	return false, nil
 }
 
-func takeReply(id string, transfer func() (transferDisposition, bool, error)) nntpReply {
+func takeReply(id string, transfer func() (counters.TransferDisposition, bool, error)) nntpReply {
 	disposition, pending, err := transfer()
 	switch disposition {
-	case transferAccepted:
+	case counters.TransferAccepted:
 		return nntpReply{code: 239, text: id}
-	case transferRefused, transferRejected:
+	case counters.TransferRefused, counters.TransferRejected:
 		return nntpReply{code: 439, text: id}
-	case transferDeferred:
+	case counters.TransferDeferred:
 		if pending {
 			// Another feed is transferring this article now. Refusing this
 			// copy keeps the session open. If that transfer fails, its
