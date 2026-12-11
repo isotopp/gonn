@@ -170,7 +170,7 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 	return remove
 }
 
-func (s *controlServer) syncStorage(ctx context.Context) (string, error) {
+func (s *daemon) syncStorage(ctx context.Context) (string, error) {
 	if err := s.storage.Sync(ctx); err != nil {
 		return "", err
 	}

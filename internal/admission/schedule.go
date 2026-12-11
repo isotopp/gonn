@@ -1,25 +1,12 @@
-package main
+package admission
 
 import (
 	"context"
 	"log/slog"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"gonn/internal/sitefile"
 )
-
-func expiryCommand(site *string) *cobra.Command {
-	return &cobra.Command{
-		Use:   "expire",
-		Short: "Clear expired articles, history, and delivery work",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "operator.expire"})
-		},
-	}
-}
 
 // nextExpiryRun chooses a future local wall-clock occurrence. A date without
 // the requested minute, such as an hour skipped for daylight saving, is skipped.
@@ -69,7 +56,11 @@ func runDailyExpiry(ctx context.Context, changed <-chan struct{}, clock expiryCl
 	return nil
 }
 
-func (s *controlServer) watchExpiry(ctx context.Context) func() {
+// WatchExpiry runs Expire every day at the local time the published
+// article settings name (ExpireAt). When PublishArticles changes that
+// time, the next run is scheduled again. The returned function stops the
+// scheduler and waits for it.
+func (a *Service) WatchExpiry(ctx context.Context) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -82,17 +73,17 @@ func (s *controlServer) watchExpiry(ctx context.Context) func() {
 			},
 		}
 		schedule := func() string {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			return s.cfg.Articles.ExpireAt
+			a.settingsMu.Lock()
+			defer a.settingsMu.Unlock()
+			return a.articles.ExpireAt
 		}
 		run := func(now time.Time) {
-			result, err := s.admission.Expire(ctx, now)
+			result, err := a.Expire(ctx, now)
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("scheduled expiry incomplete", "error", err, "progress", result.String())
 			}
 		}
-		if err := runDailyExpiry(ctx, s.expiryChanged, clock, schedule, run); err != nil {
+		if err := runDailyExpiry(ctx, a.expiryChanged, clock, schedule, run); err != nil {
 			slog.Warn("schedule article expiry", "error", err)
 		}
 	}()

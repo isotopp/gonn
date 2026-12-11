@@ -1,14 +1,9 @@
 package main
 
 import (
-	"errors"
-	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
-
-	"gonn/internal/groups"
 )
 
 func groupCommand(site *string) *cobra.Command {
@@ -54,60 +49,6 @@ func groupCommand(site *string) *cobra.Command {
 		},
 	)
 	return group
-}
-
-func (s *controlServer) listGroups() string {
-	var output strings.Builder
-	for _, group := range s.admission.Groups().Entries() {
-		state := "unmoderated"
-		if group.Moderated {
-			state = "moderated"
-		}
-		fmt.Fprintf(&output, "%s\t%s\n", group.Name, state)
-	}
-	return output.String()
-}
-
-func (s *controlServer) setGroup(args []string, create bool) (string, error) {
-	if len(args) != 2 {
-		return "", errors.New("expected a group name and a moderation state")
-	}
-	name := args[0]
-	catalogue := s.admission.Groups()
-	_, found := catalogue.Lookup(name)
-	if create && found {
-		return "", fmt.Errorf("group %q is already carried", name)
-	}
-	if !create && !found {
-		return "", fmt.Errorf("group %q is not carried", name)
-	}
-	moderated, err := strconv.ParseBool(args[1])
-	if err != nil {
-		return "", fmt.Errorf("moderation state must be a boolean: %w", err)
-	}
-	next, err := catalogue.WithGroup(groups.Group{Name: name, Moderated: moderated})
-	if err != nil {
-		return "", err
-	}
-	if err := s.admission.SaveGroups(next); err != nil {
-		return "", err
-	}
-	return name + "\n", nil
-}
-
-func (s *controlServer) removeGroup(args []string) (string, error) {
-	if len(args) != 1 {
-		return "", errors.New("expected a group name")
-	}
-	name := args[0]
-	catalogue := s.admission.Groups()
-	if _, found := catalogue.Lookup(name); !found {
-		return "", fmt.Errorf("group %q is not carried", name)
-	}
-	if err := s.admission.SaveGroups(catalogue.WithoutGroup(name)); err != nil {
-		return "", err
-	}
-	return name + "\n", nil
 }
 
 func groupControlCommand(site *string) *cobra.Command {

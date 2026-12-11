@@ -1,13 +1,8 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
-
-	"gonn/internal/site"
-	"gonn/internal/sitefile"
 )
 
 func operatorCommand(site *string) *cobra.Command {
@@ -38,23 +33,18 @@ func operatorCommand(site *string) *cobra.Command {
 	return operator
 }
 
-func (s *controlServer) showConfig() (string, error) {
-	data, err := yaml.Marshal(s.cfg)
-	return string(data), err
+func expiryCommand(site *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "expire",
+		Short: "Clear expired articles, history, and delivery work",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "operator.expire"})
+		},
+	}
 }
 
-func (s *controlServer) setConfig(args []string) (string, error) {
-	if len(args) != 2 {
-		return "", fmt.Errorf("config.set requires a setting and value")
-	}
-	cfg := s.cfg
-	if err := cfg.Set(args[0], args[1]); err != nil {
-		return "", err
-	}
-	if err := s.applySiteConfig(cfg, func() error {
-		return sitefile.ReplaceYAML(sitefile.Path(s.site, site.File), cfg)
-	}); err != nil {
-		return "", err
-	}
-	return "updated " + args[0] + "\n", nil
+func (s *daemon) showConfig() (string, error) {
+	data, err := yaml.Marshal(s.cfg)
+	return string(data), err
 }

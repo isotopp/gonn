@@ -63,6 +63,9 @@ type Service struct {
 	// settingsMu guards the published article settings.
 	settingsMu sync.Mutex
 	articles   site.ArticleSettings
+	// expiryChanged wakes the expiry scheduler when PublishArticles
+	// changes the time of the daily run.
+	expiryChanged chan struct{}
 
 	now func() time.Time
 }
@@ -74,16 +77,24 @@ func New(options Options) *Service {
 		site: options.Site, history: options.History, storage: options.Storage, delivery: options.Delivery,
 		pending:  make(map[string]struct{}),
 		articles: options.Articles, groups: options.Groups, controls: options.Controls,
-		now: time.Now,
+		expiryChanged: make(chan struct{}, 1),
+		now:           time.Now,
 	}
 }
 
-// PublishArticles replaces the article settings admission files under.
-// The daemon calls it whenever its configuration changes.
+// PublishArticles replaces the article settings admission files under
+// and expires by. The daemon calls it whenever its configuration changes.
 func (a *Service) PublishArticles(settings site.ArticleSettings) {
 	a.settingsMu.Lock()
-	defer a.settingsMu.Unlock()
+	expiryChanged := a.articles.ExpireAt != settings.ExpireAt
 	a.articles = settings
+	a.settingsMu.Unlock()
+	if expiryChanged {
+		select {
+		case a.expiryChanged <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // Counters returns the inbound transfer counters.
@@ -142,8 +153,9 @@ type State struct {
 }
 
 // State returns the published settings and catalogue, and the active
-// storage. A caller holding the daemon's mutex reads them together with
-// the daemon's own settings.
+// storage. A reader post reads them under the NNTP post lock, together
+// with the session settings, so a change the daemon makes while it holds
+// the post lock is seen whole.
 func (a *Service) State() State {
 	a.groupsMu.Lock()
 	a.settingsMu.Lock()

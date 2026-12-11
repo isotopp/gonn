@@ -109,7 +109,7 @@ func storeSubscription(root string, registry peers.Registry, peer peers.Peer, su
 		return peers.Registry{}, err
 	}
 	dir := filepath.Join(root, peer.Name)
-	if err := EnsureSubscriptionFiles(dir); err != nil {
+	if err := ensureSubscriptionFiles(dir); err != nil {
 		return peers.Registry{}, err
 	}
 	filename, patterns := PeerRequestedFile, subscription.Requested
@@ -128,11 +128,11 @@ func storeSubscription(root string, registry peers.Registry, peer peers.Peer, su
 	return next, nil
 }
 
-// ReadSubscription reads the subscription of the peer whose directory is
+// readSubscription reads the subscription of the peer whose directory is
 // dir. Without recompute it is the committed effective file, shown with the
 // source patterns where they are still valid; with recompute, the effective
 // subscription is compiled again from the source files.
-func ReadSubscription(dir string, recompute bool) (peers.Subscription, error) {
+func readSubscription(dir string, recompute bool) (peers.Subscription, error) {
 	if !recompute {
 		return readCommittedSubscription(dir)
 	}
@@ -231,9 +231,9 @@ func defaultPeerSubscriptionFiles() []subscriptionFile {
 	}
 }
 
-// EnsureSubscriptionFiles creates the subscription files missing from the
+// ensureSubscriptionFiles creates the subscription files missing from the
 // peer directory dir, empty.
-func EnsureSubscriptionFiles(dir string) error {
+func ensureSubscriptionFiles(dir string) error {
 	for _, file := range defaultPeerSubscriptionFiles() {
 		path := filepath.Join(dir, file.name)
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
