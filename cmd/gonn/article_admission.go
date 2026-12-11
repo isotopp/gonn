@@ -12,6 +12,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
@@ -30,7 +31,7 @@ type articleAdmission struct {
 
 func openArticleAdmission(ctx context.Context, server *controlServer) (*articleAdmission, error) {
 	dir := sitefile.Path(server.site, server.cfg.Paths.Storage)
-	history, err := metadata.OpenWithOptions(ctx, filepath.Join(dir, metadataFilename), server.runtime.metadataOptions())
+	history, err := metadata.OpenWithOptions(ctx, filepath.Join(dir, metadataFilename), server.runtime.MetadataOptions())
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve
 }
 
 type intakeState struct {
-	settings articleSettings
+	settings site.ArticleSettings
 	groups   groups.Catalogue
 	storage  activeStorage
 }
@@ -120,7 +121,7 @@ func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, r
 	}
 	active := a.state()
 	arrived := a.now()
-	if err := active.settings.validateArticle(len(raw), parsed.PostedAt, arrived); err != nil {
+	if err := validateArticle(active.settings, len(raw), parsed.PostedAt, arrived); err != nil {
 		return counters.TransferRejected, err
 	}
 
@@ -144,7 +145,7 @@ func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, r
 	return committed.result, err
 }
 
-func (cfg articleSettings) validateArticle(size int, posted, arrived time.Time) error {
+func validateArticle(cfg site.ArticleSettings, size int, posted, arrived time.Time) error {
 	if size > cfg.MaxBytes {
 		return nntpwire.ErrArticleTooLarge
 	}

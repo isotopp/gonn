@@ -12,6 +12,8 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/spool"
+
+	"gonn/internal/site"
 )
 
 func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testing.T) {
@@ -65,7 +67,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := defaultSite()
+	cfg := site.Default()
 	cfg.Reader.Enabled = true
 	const username = "overview-reader"
 	const verifier = "authenticated-fixture"

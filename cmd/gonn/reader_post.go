@@ -122,7 +122,7 @@ func (a *articleAdmission) commitReaderPost(ctx context.Context, identity reader
 		return admittedArticle{}, reject, err
 	}
 	parsed := post.Parsed
-	if err := active.settings.validateArticle(len(post.Raw), parsed.PostedAt, arrived); err != nil {
+	if err := validateArticle(active.settings, len(post.Raw), parsed.PostedAt, arrived); err != nil {
 		return admittedArticle{}, reject, err
 	}
 	if len(parsed.Newsgroups) > active.settings.CrosspostLimit {

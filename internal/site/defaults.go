@@ -1,0 +1,22 @@
+package site
+
+import "time"
+
+// The built-in defaults of configuration that packages above site use. They
+// live here, below those packages, so the configuration can name them; the
+// packages receive the effective values.
+const (
+	// DefaultControlPath is the control socket of a new site.
+	DefaultControlPath = "run/control.sock"
+	// DefaultExpiryTime is the local time of the daily article expiry.
+	DefaultExpiryTime = "03:14"
+	// DefaultMaxSessions is the default GONN_MAX_SESSIONS: NNTP sessions
+	// served at once by each service.
+	DefaultMaxSessions = 128
+	// DefaultOutboundWindow is the default GONN_OUTBOUND_WINDOW: at most
+	// this many articles per round trip to each downstream.
+	DefaultOutboundWindow = 256
+	// DefaultStorageMetricsInterval is how often the background refresher
+	// recounts the references to each cycbuff for gonn stats.
+	DefaultStorageMetricsInterval = time.Minute
+)

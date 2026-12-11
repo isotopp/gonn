@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
@@ -54,7 +55,7 @@ func (s *controlServer) serveMetrics(w http.ResponseWriter, r *http.Request) {
 
 // prepareMetricsListener opens the plain-HTTP metrics listener when it is
 // enabled, reusing the running one if its address is unchanged.
-func (s *controlServer) prepareMetricsListener(cfg metricsSettings) (*managementChange, error) {
+func (s *controlServer) prepareMetricsListener(cfg site.MetricsSettings) (*managementChange, error) {
 	change := &managementChange{slot: &s.metricsListener}
 	if !cfg.Enabled {
 		return change, nil

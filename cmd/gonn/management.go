@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"gonn/internal/peers"
+
+	"gonn/internal/site"
 )
 
 const (
@@ -39,7 +41,7 @@ type managementChange struct {
 	opened bool
 }
 
-func (s *controlServer) prepareManagement(cfg listener) (*managementChange, error) {
+func (s *controlServer) prepareManagement(cfg site.Listener) (*managementChange, error) {
 	change := &managementChange{slot: &s.management}
 	if !cfg.Enabled {
 		return change, nil

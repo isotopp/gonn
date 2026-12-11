@@ -16,6 +16,7 @@ import (
 	"gonn/internal/nntpwire"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
@@ -117,13 +118,13 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	waitRetryQueue(t, server, "slow", now(), 0, 0)
 }
 
-func retryTestServer(t *testing.T, site string, entries []peers.Peer) *controlServer {
+func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *controlServer {
 	t.Helper()
-	cfg, err := readSite(site)
+	cfg, err := site.Read(siteDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage, err := openStorage(site, sitefile.Path(site, cfg.Paths.Storage), spool.Options{})
+	storage, err := openStorage(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), spool.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,13 +133,13 @@ func retryTestServer(t *testing.T, site string, entries []peers.Peer) *controlSe
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &controlServer{site: site, cfg: cfg, storage: storage, peers: registry}
+	server := &controlServer{site: siteDir, cfg: cfg, storage: storage, peers: registry}
 	server.admission, err = openArticleAdmission(t.Context(), server)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = server.admission.close() })
-	server.queues = newOutboundQueues(sitefile.Path(site, cfg.Paths.Peers), queue.Options{})
+	server.queues = newOutboundQueues(sitefile.Path(siteDir, cfg.Paths.Peers), queue.Options{})
 	t.Cleanup(func() { _ = server.queues.close() })
 	return server
 }

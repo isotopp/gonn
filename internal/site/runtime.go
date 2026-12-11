@@ -1,4 +1,4 @@
-package main
+package site
 
 import (
 	"fmt"
@@ -25,14 +25,15 @@ const (
 	syncBytesEnv       = "GONN_SYNC_BYTES"
 	spoolReserveEnv    = "GONN_SPOOL_RESERVE"
 	outboundWindowEnv  = "GONN_OUTBOUND_WINDOW"
-	// storageMetricsIntervalEnv sets how often the storage section of
+	// StorageMetricsIntervalEnv sets how often the storage section of
 	// gonn stats recounts each cycbuff's references.
-	storageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
+	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
 )
 
-// runtimeSettings are the effective values. A zero field selects the
-// built-in default, so tests can construct a server without them.
-type runtimeSettings struct {
+// Runtime holds the effective runtime settings, from the environment. A
+// zero field selects the built-in default, so tests can construct a server
+// without them.
+type Runtime struct {
 	// Threads is the GOMAXPROCS value. Zero keeps Go's default, which
 	// follows the CPU count and any container CPU limit.
 	Threads int
@@ -49,18 +50,18 @@ type runtimeSettings struct {
 	OutboundWindow int
 	Spool          spool.Options
 	// StorageMetricsInterval is how often each cycbuff's references are
-	// recounted for gonn stats. Zero selects storageMetricsInterval.
+	// recounted for gonn stats. Zero selects DefaultStorageMetricsInterval.
 	StorageMetricsInterval time.Duration
 }
 
-// runtimeSettingsFromEnv returns the effective settings, with defaults for
+// RuntimeFromEnv returns the effective settings, with defaults for
 // unset variables. Counts must be positive integers, an interval is a Go
 // duration such as 500ms, and a size uses KiB, MiB, or GiB.
-func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings, error) {
-	settings := runtimeSettings{
-		MaxSessions:    maxNNTPSessions,
+func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
+	settings := Runtime{
+		MaxSessions:    DefaultMaxSessions,
 		WriteBatch:     sqlbatch.DefaultSize,
-		OutboundWindow: outboundStreamWindow,
+		OutboundWindow: DefaultOutboundWindow,
 		Spool: spool.Options{
 			SyncInterval: spool.DefaultSyncInterval,
 			SyncBytes:    spool.DefaultSyncBytes,
@@ -84,21 +85,21 @@ func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings
 		}
 		n, err := strconv.Atoi(value)
 		if err != nil || n <= 0 {
-			return runtimeSettings{}, fmt.Errorf("%s must be a positive integer, not %q", count.name, value)
+			return Runtime{}, fmt.Errorf("%s must be a positive integer, not %q", count.name, value)
 		}
 		*count.target = n
 	}
 	if value, set := lookup(syncIntervalEnv); set {
 		interval, err := time.ParseDuration(value)
 		if err != nil || interval <= 0 {
-			return runtimeSettings{}, fmt.Errorf("%s must be a positive duration such as 1s, not %q", syncIntervalEnv, value)
+			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 1s, not %q", syncIntervalEnv, value)
 		}
 		settings.Spool.SyncInterval = interval
 	}
-	if value, set := lookup(storageMetricsIntervalEnv); set {
+	if value, set := lookup(StorageMetricsIntervalEnv); set {
 		interval, err := time.ParseDuration(value)
 		if err != nil || interval <= 0 {
-			return runtimeSettings{}, fmt.Errorf("%s must be a positive duration such as 1m, not %q", storageMetricsIntervalEnv, value)
+			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 1m, not %q", StorageMetricsIntervalEnv, value)
 		}
 		settings.StorageMetricsInterval = interval
 	}
@@ -112,16 +113,17 @@ func runtimeSettingsFromEnv(lookup func(string) (string, bool)) (runtimeSettings
 		}
 		bytes, err := sitefile.ParseCapacity(value)
 		if err != nil {
-			return runtimeSettings{}, fmt.Errorf("%s: %w", size.name, err)
+			return Runtime{}, fmt.Errorf("%s: %w", size.name, err)
 		}
 		*size.target = bytes
 	}
 	return settings, nil
 }
 
-// apply sets GOMAXPROCS when configured, and fills in the defaults that
-// depend on it. It returns the settings to use.
-func (s runtimeSettings) apply() runtimeSettings {
+// Apply sets GOMAXPROCS when configured, and fills in the defaults that
+// depend on it. It returns the settings to use. It changes the whole
+// process, so the daemon calls it once, at start.
+func (s Runtime) Apply() Runtime {
 	if s.Threads > 0 {
 		runtime.GOMAXPROCS(s.Threads)
 	}
@@ -129,42 +131,50 @@ func (s runtimeSettings) apply() runtimeSettings {
 	if s.MetadataReaders == 0 {
 		s.MetadataReaders = s.Threads
 	}
-	s.IngestWorkers = s.ingestWorkers()
+	s.IngestWorkers = s.IngestLimit()
 	return s
 }
 
-func (s runtimeSettings) ingestWorkers() int {
+// IngestLimit is the number of articles filed at once across all transit
+// sessions.
+func (s Runtime) IngestLimit() int {
 	if s.IngestWorkers > 0 {
 		return s.IngestWorkers
 	}
 	return 8 * max(s.Threads, runtime.GOMAXPROCS(0))
 }
 
-func (s runtimeSettings) outboundWindow() int {
+// StreamWindow is the number of CHECKs outstanding on each streaming
+// downstream connection.
+func (s Runtime) StreamWindow() int {
 	if s.OutboundWindow > 0 {
 		return s.OutboundWindow
 	}
-	return outboundStreamWindow
+	return DefaultOutboundWindow
 }
 
-func (s runtimeSettings) metadataOptions() metadata.Options {
+// MetadataOptions are the options for opening the metadata store.
+func (s Runtime) MetadataOptions() metadata.Options {
 	return metadata.Options{Readers: s.MetadataReaders, BatchSize: s.WriteBatch}
 }
 
-func (s runtimeSettings) queueOptions() queue.Options {
+// QueueOptions are the options for opening the peer queues.
+func (s Runtime) QueueOptions() queue.Options {
 	return queue.Options{BatchSize: s.WriteBatch}
 }
 
-func (s runtimeSettings) maxSessions() int {
+// SessionLimit is the number of NNTP sessions each service serves at once.
+func (s Runtime) SessionLimit() int {
 	if s.MaxSessions <= 0 {
-		return maxNNTPSessions
+		return DefaultMaxSessions
 	}
 	return s.MaxSessions
 }
 
-func (s runtimeSettings) storageMetricsInterval() time.Duration {
+// StorageMetricsPeriod is how often each cycbuff's references are recounted.
+func (s Runtime) StorageMetricsPeriod() time.Duration {
 	if s.StorageMetricsInterval > 0 {
 		return s.StorageMetricsInterval
 	}
-	return storageMetricsInterval
+	return DefaultStorageMetricsInterval
 }
