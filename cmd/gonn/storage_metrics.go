@@ -12,10 +12,6 @@ import (
 	"gonn/internal/metadata"
 )
 
-// storageMetricsInterval is how often the background refresher recounts
-// the references to each cycbuff for gonn stats.
-const storageMetricsInterval = time.Minute
-
 // oldestArticlePage and oldestArticlePages bound the search for the oldest
 // article whose record is still in the spool. The wrap sweep clears
 // overwritten references within seconds, so the search normally stops at

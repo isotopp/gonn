@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
@@ -210,16 +211,16 @@ func initControlTestSite(t *testing.T, binary, site string) {
 	configureEphemeralTransit(t, site)
 }
 
-func configureEphemeralTransit(t *testing.T, site string) {
+func configureEphemeralTransit(t *testing.T, siteDir string) {
 	t.Helper()
-	cfg, err := readSite(site)
+	cfg, err := site.Read(siteDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.Transit.Implicit = "127.0.0.1:0"
 	cfg.Transit.StartTLS = "127.0.0.1:0"
 	cfg.Reader.StartTLS = "127.0.0.1:0"
-	if err := sitefile.ReplaceYAML(sitefile.Path(site, siteFile), cfg); err != nil {
+	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
 		t.Fatal(err)
 	}
 }

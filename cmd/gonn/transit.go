@@ -9,11 +9,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"gonn/internal/site"
 )
 
 const (
-	maxNNTPSessions = 128
-	maxNNTPAuth     = 4
+	maxNNTPAuth = 4
 )
 
 type nntpRole string
@@ -73,9 +74,9 @@ func newNNTPService(ctx context.Context, server *controlServer, role nntpRole) *
 		},
 		admission: server.admission,
 		control:   server,
-		sessions:  make(chan struct{}, server.runtime.maxSessions()),
+		sessions:  make(chan struct{}, server.runtime.SessionLimit()),
 		auth:      make(chan struct{}, maxNNTPAuth),
-		ingest:    make(chan struct{}, server.runtime.ingestWorkers()),
+		ingest:    make(chan struct{}, server.runtime.IngestLimit()),
 	}
 }
 
@@ -87,7 +88,7 @@ type nntpChange struct {
 
 // prepare binds new endpoints without changing any active listener. Port zero
 // is keyed by transport because each such binding receives its own port.
-func (s *nntpService) prepare(settings nntpSettings) (*nntpChange, error) {
+func (s *nntpService) prepare(settings site.NNTPSettings) (*nntpChange, error) {
 	change := &nntpChange{service: s, next: make(map[nntpListenerKey]activeNNTPListener)}
 	if !settings.Enabled {
 		return change, nil

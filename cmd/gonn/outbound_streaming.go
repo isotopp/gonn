@@ -9,12 +9,11 @@ import (
 	"time"
 
 	"gonn/internal/nntpwire"
+
+	"gonn/internal/site"
 )
 
 const (
-	// outboundStreamWindow is the default GONN_OUTBOUND_WINDOW: at most
-	// this many articles per round trip to each downstream.
-	outboundStreamWindow      = 256
 	maxCapabilityResponseSize = 64 << 10
 )
 
@@ -93,7 +92,7 @@ func (c *outboundClient) startStreamReader() error {
 	if err := c.conn.SetReadDeadline(time.Time{}); err != nil {
 		return err
 	}
-	c.replies = make(chan streamReply, outboundStreamWindow)
+	c.replies = make(chan streamReply, site.DefaultOutboundWindow)
 	c.readerDone = make(chan struct{})
 	go func() {
 		defer close(c.readerDone)

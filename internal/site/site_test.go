@@ -1,0 +1,187 @@
+package site
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestInitCreatesSiteThatReads(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "site")
+	if err := Init(dir, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{File, "tls/cert.pem", "tls/key.pem", "storage/" + defaultCycbuffName, "peers"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("Init did not create %s: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".init.lock")); !os.IsNotExist(err) {
+		t.Errorf("Init left its lock behind: %v", err)
+	}
+	cfg, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := Default(); !reflect.DeepEqual(cfg, want) {
+		t.Fatalf("Read after Init = %+v; want %+v", cfg, want)
+	}
+	if _, err := cfg.LoadCertificate(dir); err != nil {
+		t.Fatalf("LoadCertificate of the generated certificate: %v", err)
+	}
+	if err := Init(dir, "", ""); err == nil || !strings.Contains(err.Error(), "already initialized") {
+		t.Fatalf("second Init = %v; want already initialized", err)
+	}
+}
+
+func TestInitUsesGivenCertificate(t *testing.T) {
+	files := TLSSettings{Certificate: "cert.pem", Key: "key.pem"}
+	certs := t.TempDir()
+	if err := GenerateCertificate(certs, files); err != nil {
+		t.Fatal(err)
+	}
+	cert, key := filepath.Join(certs, files.Certificate), filepath.Join(certs, files.Key)
+
+	dir := filepath.Join(t.TempDir(), "site")
+	if err := Init(dir, cert, ""); err == nil {
+		t.Fatal("Init accepted a certificate without a key")
+	}
+	if err := Init(dir, cert, key); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TLS.Certificate != cert || cfg.TLS.Key != key {
+		t.Fatalf("TLS = %+v; want the given files", cfg.TLS)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tls")); !os.IsNotExist(err) {
+		t.Errorf("Init created a tls directory for a given certificate: %v", err)
+	}
+}
+
+func TestLoadCertificateRefusesMissingFiles(t *testing.T) {
+	cfg := Default()
+	if _, err := cfg.LoadCertificate(t.TempDir()); err == nil {
+		t.Fatal("LoadCertificate accepted missing files")
+	}
+}
+
+// minimalSite holds the settings that have no default when site.yaml omits
+// them.
+const minimalSite = `tls: {certificate: c.pem, key: k.pem}
+paths: {storage: s, peers: p, control-socket: run/c.sock}
+`
+
+func writeSite(t *testing.T, content string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, File), []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestReadKeepsDefaultsAndRefusesUnknownKeys(t *testing.T) {
+	cfg, err := Read(writeSite(t, minimalSite))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PathIdentity != "gonn" || cfg.Articles != DefaultArticleSettings() {
+		t.Fatalf("omitted settings = %q, %+v; want the defaults", cfg.PathIdentity, cfg.Articles)
+	}
+	if _, err := Read(writeSite(t, minimalSite+"withdrawal: {window: 1h}\n")); err != nil {
+		t.Fatalf("Read refused the retired withdrawal section: %v", err)
+	}
+	for name, content := range map[string]string{
+		"unknown key":     minimalSite + "colour: blue\n",
+		"second document": minimalSite + "---\npath-identity: other\n",
+		"invalid value":   minimalSite + "articles: {max-bytes: 0}\n",
+		"wrong type":      minimalSite + "articles: {history-window: soon}\n",
+	} {
+		if _, err := Read(writeSite(t, content)); err == nil || !strings.Contains(err.Error(), File) {
+			t.Errorf("%s: Read = %v; want an error naming %s", name, err, File)
+		}
+	}
+	if _, err := Read(t.TempDir()); !os.IsNotExist(err) {
+		t.Errorf("Read of a missing site = %v; want not exist", err)
+	}
+}
+
+func TestValidateRefusesInvalidSettings(t *testing.T) {
+	if err := Default().Validate(); err != nil {
+		t.Fatalf("the default configuration is invalid: %v", err)
+	}
+	for _, tc := range []struct {
+		change func(*Config)
+		want   string
+	}{
+		{func(c *Config) { c.PathIdentity = "" }, "path-identity"},
+		{func(c *Config) { c.MailComplaintsTo = "not a mailbox" }, "mail-complaints-to"},
+		{func(c *Config) { c.MailComplaintsTo = "Ünïcode <news@example.org>" }, "mail-complaints-to"},
+		{func(c *Config) { c.Articles.MaxBytes = 0 }, "articles.max-bytes"},
+		{func(c *Config) { c.Articles.HistoryWindow = -time.Hour }, "articles.history-window"},
+		{func(c *Config) { c.Articles.OwnerWithdrawalWindow = 0 }, "articles.owner-withdrawal-window"},
+		{func(c *Config) { c.Articles.CrosspostLimit = 0 }, "articles.crosspost-limit"},
+		{func(c *Config) { c.Articles.ExpireAt = "3pm" }, "articles.expire-at"},
+		{func(c *Config) { c.TLS.Key = "" }, "tls.key"},
+		{func(c *Config) { c.Paths.Control = "" }, "paths.control-socket"},
+		{func(c *Config) { c.Reader = NNTPSettings{Enabled: true} }, "reader needs"},
+		{func(c *Config) { c.Management = Listener{Enabled: true} }, "management.address"},
+		{func(c *Config) { c.Metrics = MetricsSettings{Enabled: true} }, "metrics.address"},
+		{func(c *Config) { c.Transit.StartTLS = "localhost" }, "transit.starttls"},
+		{func(c *Config) { c.Reader.Implicit = "127.0.0.1:nntps" }, "reader.implicit-tls must use a numeric TCP port"},
+	} {
+		cfg := Default()
+		tc.change(&cfg)
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Validate = %v; want an error about %s", err, tc.want)
+		}
+	}
+}
+
+func TestSetChangesOneSetting(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		check       func(Config) bool
+	}{
+		{"path-identity", "news.example.org", func(c Config) bool { return c.PathIdentity == "news.example.org" }},
+		{"mail-complaints-to", "abuse@example.org", func(c Config) bool { return c.MailComplaintsTo == "abuse@example.org" }},
+		{"transit.enabled", "false", func(c Config) bool { return !c.Transit.Enabled }},
+		{"transit.implicit-tls", "127.0.0.1:2563", func(c Config) bool { return c.Transit.Implicit == "127.0.0.1:2563" }},
+		{"reader.starttls", "", func(c Config) bool { return c.Reader.StartTLS == "" }},
+		{"management.enabled", "true", func(c Config) bool { return c.Management.Enabled }},
+		{"management.address", "127.0.0.1:9443", func(c Config) bool { return c.Management.Address == "127.0.0.1:9443" }},
+		{"metrics.token-file", "metrics.token", func(c Config) bool { return c.Metrics.TokenFile == "metrics.token" }},
+		{"tls.key", "other.pem", func(c Config) bool { return c.TLS.Key == "other.pem" }},
+		{"articles.max-bytes", "1024", func(c Config) bool { return c.Articles.MaxBytes == 1024 }},
+		{"articles.crosspost-limit", "3", func(c Config) bool { return c.Articles.CrosspostLimit == 3 }},
+		{"articles.history-window", "48h", func(c Config) bool { return c.Articles.HistoryWindow == 48*time.Hour }},
+		{"articles.owner-withdrawal-window", "1h", func(c Config) bool { return c.Articles.OwnerWithdrawalWindow == time.Hour }},
+		{"articles.expire-at", "04:00", func(c Config) bool { return c.Articles.ExpireAt == "04:00" }},
+	} {
+		cfg := Default()
+		if err := cfg.Set(tc.name, tc.value); err != nil || !tc.check(cfg) {
+			t.Errorf("Set(%q, %q) = %v, giving %+v", tc.name, tc.value, err, cfg)
+		}
+	}
+	for _, bad := range [][2]string{
+		{"transit.enabled", "maybe"},
+		{"articles.max-bytes", "1KiB"},
+		{"articles.history-window", "90"},
+		{"paths.storage", "elsewhere"},
+		{"articles.unknown", "1"},
+		{"transit", "on"},
+	} {
+		cfg := Default()
+		if err := cfg.Set(bad[0], bad[1]); err == nil {
+			t.Errorf("Set(%q, %q) accepted", bad[0], bad[1])
+		} else if !reflect.DeepEqual(cfg, Default()) {
+			t.Errorf("refused Set(%q, %q) changed the configuration", bad[0], bad[1])
+		}
+	}
+}

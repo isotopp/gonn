@@ -18,13 +18,15 @@ import (
 
 	"gonn/internal/metadata"
 	"gonn/internal/spool"
+
+	"gonn/internal/site"
 )
 
 func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 	binary := buildControlTestBinary(t)
-	site := shortControlTestDir(t)
-	initControlTestSite(t, binary, site)
-	legacyConfig, err := os.OpenFile(filepath.Join(site, siteFile), os.O_APPEND|os.O_WRONLY, 0)
+	siteDir := shortControlTestDir(t)
+	initControlTestSite(t, binary, siteDir)
+	legacyConfig, err := os.OpenFile(filepath.Join(siteDir, site.File), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,14 +35,14 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture := newDownstreamFixture(t, false, nil)
-	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
 	defer stop()
-	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
-	setDownstream(t, binary, site, "127.0.0.1:1", "--tls-ca", fixture.ca)
-	subscribeDownstream(t, binary, site)
+	configureIHAVEPeer(t, binary, siteDir)
+	controlTestCommand(t, binary, siteDir, true, "operator", "group", "add", "local.carried")
+	setDownstream(t, binary, siteDir, "127.0.0.1:1", "--tls-ca", fixture.ca)
+	subscribeDownstream(t, binary, siteDir)
 
-	in, reader := dialIHAVEPeer(t, binary, site)
+	in, reader := dialIHAVEPeer(t, binary, siteDir)
 	defer in.Close()
 	article := func(id, groups, extra string) {
 		t.Helper()
@@ -51,8 +53,8 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 	article(early, "local.carried", "Control: cancel "+late+"\r\n")
 	in.Close()
 	stop()
-	defer startControlTestDaemon(t, binary, site)()
-	in, reader = dialIHAVEPeer(t, binary, site)
+	defer startControlTestDaemon(t, binary, siteDir)()
+	in, reader = dialIHAVEPeer(t, binary, siteDir)
 	defer in.Close()
 	article(late, "local.carried", "")
 
@@ -71,7 +73,7 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 
 	article("<cancel-no-key@example.net>", "local.carried", "Control: cancel "+locked+"\r\n")
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", "metadata.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,7 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 		}
 		sendNNTPCommand(t, in, reader, "IHAVE "+id, 435)
 	}
-	setDownstream(t, binary, site, fixture.address)
+	setDownstream(t, binary, siteDir, fixture.address)
 	want := []string{early, late, "<cancel-unlocked@example.net>", "<cancel-no-key@example.net>",
 		"<cancel-incorrect-key@example.net>", "<cancel-locked@example.net>"}
 	var got []string
@@ -102,7 +104,7 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("downstream articles = %v; want %v", got, want)
 	}
-	waitDownstreamQueueEmpty(t, site)
+	waitDownstreamQueueEmpty(t, siteDir)
 }
 
 func TestCancelBeforeDownstreamBodyRequestCompletes(t *testing.T) {

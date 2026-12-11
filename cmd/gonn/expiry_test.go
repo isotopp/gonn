@@ -13,6 +13,8 @@ import (
 	"gonn/internal/metadata"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
+
+	"gonn/internal/site"
 )
 
 func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
@@ -143,7 +145,7 @@ func TestExpiryKeepsAbsentHistoryAtExactCutoff(t *testing.T) {
 	}
 	defer db.Close()
 	now := time.Date(2026, time.November, 29, 11, 14, 0, 123, time.UTC)
-	settings := defaultArticleSettings()
+	settings := site.DefaultArticleSettings()
 	cutoff := now.Add(-settings.HistoryWindow)
 	for id, posted := range map[string]time.Time{
 		"<exact@example.net>": cutoff,
@@ -163,7 +165,7 @@ func TestExpiryKeepsAbsentHistoryAtExactCutoff(t *testing.T) {
 	}
 	buffer := &storageBuffer{Buffer: rawBuffer, retired: true}
 	s := &controlServer{
-		cfg:       siteConfig{Articles: settings},
+		cfg:       site.Config{Articles: settings},
 		admission: &articleAdmission{history: db},
 		storage: &storageManager{active: activeStorage{
 			config:  storageConfiguration{Buffers: []storageBufferSettings{{Name: "test", Retired: true}}},
@@ -199,7 +201,7 @@ func TestScheduledExpiryUsesLocalTimeAndReschedules(t *testing.T) {
 	var now atomic.Pointer[time.Time]
 	now.Store(&first)
 	var schedule atomic.Value
-	schedule.Store(defaultExpiryTime)
+	schedule.Store(site.DefaultExpiryTime)
 	clock := expiryClock{
 		now: func() time.Time { return *now.Load() },
 		timer: func(delay time.Duration) (<-chan time.Time, func()) {
