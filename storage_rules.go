@@ -30,6 +30,10 @@ type storageBufferSettings struct {
 	Name    string `yaml:"name"`
 	Size    string `yaml:"size"`
 	Retired bool   `yaml:"retired,omitempty"`
+	// AutoRemove marks a retired cycbuff for removal once it is ready:
+	// gonn removes it after the wrap sweep, expiry run, or drain that
+	// clears its last reference.
+	AutoRemove bool `yaml:"auto-remove,omitempty"`
 }
 
 // storageMetabufSettings names an ordered group of member cycbuffs. Rules
@@ -214,6 +218,9 @@ func bufferDefinitions(settings []storageBufferSettings) (map[string]bufferDefin
 		capacity, err := parseBufferCapacity(entry.Size)
 		if err != nil {
 			return nil, fmt.Errorf("cycbuff %q: %w", entry.Name, err)
+		}
+		if entry.AutoRemove && !entry.Retired {
+			return nil, fmt.Errorf("cycbuff %q is marked for automatic removal but not retired", entry.Name)
 		}
 		definitions[entry.Name] = bufferDefinition{size: capacity, retired: entry.Retired}
 	}
