@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/peers"
 )
 
@@ -22,15 +23,6 @@ const (
 	outboundConnectTimeout = 5 * time.Second
 	outboundLoginTimeout   = 10 * time.Second
 	outboundOfferTimeout   = 30 * time.Second
-)
-
-type deliveryResult uint8
-
-const (
-	deliveryDeferred deliveryResult = iota
-	deliveryAccepted
-	deliveryRefused
-	deliveryAborted
 )
 
 type outboundClient struct {
@@ -162,51 +154,51 @@ func (c *outboundClient) authenticate(agreement peers.Outbound) error {
 	return nil
 }
 
-func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (deliveryResult, error) {
+func (c *outboundClient) offerIHAVE(id string, prepare func() ([]byte, error)) (counters.DeliveryResult, error) {
 	if err := c.conn.SetDeadline(time.Now().Add(outboundOfferTimeout)); err != nil {
-		return deliveryDeferred, err
+		return counters.DeliveryDeferred, err
 	}
 	if err := c.command("IHAVE " + id); err != nil {
-		return deliveryDeferred, err
+		return counters.DeliveryDeferred, err
 	}
 	code, _, err := c.response()
 	if err != nil {
-		return deliveryDeferred, err
+		return counters.DeliveryDeferred, err
 	}
 	switch code {
 	case 435:
-		return deliveryRefused, nil
+		return counters.DeliveryRefused, nil
 	case 436:
-		return deliveryDeferred, nil
+		return counters.DeliveryDeferred, nil
 	case 335:
 		article, err := prepare()
 		if err != nil {
-			return deliveryDeferred, err
+			return counters.DeliveryDeferred, err
 		}
 		if article == nil {
 			// The downstream is waiting for a data block. Close the session
 			// rather than leave framing out of sync or transmit an expired body.
-			return deliveryAborted, nil
+			return counters.DeliveryAborted, nil
 		}
 		if err := c.article(article); err != nil {
-			return deliveryDeferred, err
+			return counters.DeliveryDeferred, err
 		}
 	default:
-		return deliveryDeferred, fmt.Errorf("unexpected downstream IHAVE response (status %d)", code)
+		return counters.DeliveryDeferred, fmt.Errorf("unexpected downstream IHAVE response (status %d)", code)
 	}
 	code, _, err = c.response()
 	if err != nil {
-		return deliveryDeferred, err
+		return counters.DeliveryDeferred, err
 	}
 	switch code {
 	case 235:
-		return deliveryAccepted, nil
+		return counters.DeliveryAccepted, nil
 	case 437:
-		return deliveryRefused, nil
+		return counters.DeliveryRefused, nil
 	case 436:
-		return deliveryDeferred, nil
+		return counters.DeliveryDeferred, nil
 	default:
-		return deliveryDeferred, fmt.Errorf("unexpected downstream transfer response (status %d)", code)
+		return counters.DeliveryDeferred, fmt.Errorf("unexpected downstream transfer response (status %d)", code)
 	}
 }
 
