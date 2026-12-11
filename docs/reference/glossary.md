@@ -84,15 +84,23 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 ## Storage and expiry
 
-**Cycbuff.** A fixed-size circular file holding article bodies. When full, new articles overwrite the oldest.
+**Cycbuff.** A fixed-size circular file holding article bodies. Each cycbuff is a member of one metabuf.
 
-**Storage rule.** A group pattern that sends whole articles to one cycbuff or to trash. The first matching rule wins, and the last rule must match everything.
+**Metabuf.** An ordered group of cycbuffs, its members, written in turn as one ring: each new article goes to the current member, and the oldest articles are overwritten first. Storage rules name metabufs.
+
+**Current member.** The member of a metabuf that the next article goes to. Recorded in the metadata database.
+
+**Ring horizon.** For each metabuf, the newest article, in filing order, that its members have overwritten. Articles in retired members filed before it become unavailable.
+
+**Storage rule.** A group pattern that sends whole articles to one metabuf or to trash. The first matching rule wins, and the last rule must match everything.
 
 **Trash.** A storage destination that records an article in history but discards its body.
 
-**Retired cycbuff.** A cycbuff closed to new writes whose articles stay readable until they expire or are drained.
+**Retired cycbuff.** A cycbuff closed to new writes and out of its metabuf's rotation. Its articles stay readable until the ring horizon passes them, they reach their posting cutoff, or it is drained.
 
-**Drain.** Expiring every article in a retired cycbuff at once.
+**Drain.** Expiring every article in a cycbuff at once and clearing their references.
+
+**Ready for removal.** A retired cycbuff that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such cycbuffs.
 
 **Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, and post ownership.
 

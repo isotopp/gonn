@@ -44,20 +44,24 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 
 ## `gonn storage`
 
-Changes to buffers and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`. Retiring, draining, and removing act at once. See [chapter 6](../handbook/06-storage.md).
+Changes to cycbuffs, metabufs, and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`. Retiring, draining, and removing cycbuffs act at once. See [chapter 6](../handbook/06-storage.md).
 
 | Command | Does |
 |---|---|
-| `storage buffer add <name> --size <size>` | Stage a new buffer. Size in `KiB`, `MiB`, or `GiB`. |
-| `storage buffer list` | List buffers: name, capacity, write state, retained articles. |
-| `storage buffer list <name>` | List a buffer's retained articles: Message-ID, posting date, posting cutoff. |
-| `storage buffer retire <name>` | Close a buffer to new writes. Fails while an active rule points at it. |
-| `storage buffer drain <name>` | Make every article in the buffer unavailable at once and print how many. Works on active buffers too, without confirmation. |
-| `storage buffer remove <name>` | Delete a retired buffer once expiry has cleared its references. |
-| `storage rule set <name> --groups <patterns> --to <buffer\|trash> [--before <rule>]` | Stage a new or changed rule. New rules go before the final catch-all unless `--before` is given. |
+| `storage metabuf add <name>` | Stage an empty metabuf. |
+| `storage metabuf remove <name>` | Stage the removal of a metabuf that has no members and that no rule names. |
+| `storage buffer add <name> --size <size> [--metabuf <m>]` | Stage a new cycbuff as a member of metabuf `<m>`, which must exist in the staged configuration. Without `--metabuf`, it joins the metabuf of its own name, staged too if needed. Size in `KiB`, `MiB`, or `GiB`. |
+| `storage buffer list` | List cycbuffs grouped by metabuf: metabuf, member, capacity, write state, retained articles. |
+| `storage buffer list <name>` | List a cycbuff's retained articles: Message-ID, posting date, posting cutoff. |
+| `storage buffer retire <name>` | Close a cycbuff to new writes and take it out of its metabuf's rotation. Refused for the last active member of a metabuf a rule names. |
+| `storage buffer drain <name>` | Make every article in the cycbuff unavailable at once, clear their references, and print how many. Works on active cycbuffs too, without confirmation. |
+| `storage buffer remove <name>` | Delete a retired cycbuff that no article refers to. |
+| `storage buffer remove --automatic <name>` | As above if ready; otherwise mark it to be deleted as soon as it is. |
+| `storage buffer cleanup` | Delete every ready retired cycbuff, and report those kept. |
+| `storage rule set <name> --groups <patterns> --to <metabuf\|trash> [--before <rule>]` | Stage a new or changed rule. New rules go before the final catch-all unless `--before` is given. |
 | `storage rule remove <name>` | Stage the removal of a rule. |
 | `storage rule list` | Show active rules and staged changes. |
-| `storage sync` | Create staged buffers, then activate the staged configuration. |
+| `storage sync` | Create staged cycbuffs, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
 
 ## `gonn peer`
 

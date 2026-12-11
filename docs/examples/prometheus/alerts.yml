@@ -49,7 +49,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} is deferring incoming articles"
-          description: "Storage errors, a missing storage rule, or a retired destination buffer."
+          description: "Storage errors or a missing storage rule."
 
       - alert: GonnWriterSaturated
         expr: rate(gonn_filing_busy_seconds_total[10m]) > 0.8

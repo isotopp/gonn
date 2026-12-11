@@ -34,7 +34,7 @@ The token file is relative to the site directory unless absolute. It is read on 
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438` | Already known; counted when the offer is declined |
 | `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, too large, malformed, or Message-ID mismatch |
-| `deferred` | `436`, `431`, some `439` | Not taken now; the sender should retry. Storage errors, no matching storage rule, a retired destination, or the same article in transfer from another peer. |
+| `deferred` | `436`, `431`, some `439` | Not taken now; the sender should retry. Storage errors, no matching storage rule, or the same article in transfer from another peer. |
 
 **Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`**, although the series' help text says "offered or posted". They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`.
 
@@ -48,7 +48,7 @@ The token file is relative to the site directory unless absolute. It is read on 
 
 Series for a peer appear while it has an outbound agreement, and disappear when the agreement is removed. Its reply counters keep their values if the agreement is added again before a restart. `gonn_outbound_waiting` is omitted for a peer whose queue cannot be read; `gonn stats` shows `unknown` with the error.
 
-Buffer series appear only for active buffers (not retired ones).
+Spool series appear for every configured cycbuff, retired ones included, until it is removed. Retired cycbuffs receive no writes, so their counters stay still.
 
 ## `gonn stats`
 
@@ -75,6 +75,13 @@ outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com waiting: 0
+storage metabuf default members: default
+storage metabuf default articles: 2
+storage metabuf default oldest arrived: 2026-12-11T11:26:42Z
+...
+storage default state: active
+storage default capacity bytes: 1073741824
+...
 ```
 
 | Line | Series |
@@ -89,6 +96,7 @@ outbound downstream.example.com waiting: 0
 | `spool <buffer> syncs`, `sync time` | `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
+| `storage ...` | none; see [Storage in `gonn stats`](../handbook/06-storage.md#storage-in-gonn-stats) |
 
 Durations are rounded to the millisecond, uptime to the second.
 

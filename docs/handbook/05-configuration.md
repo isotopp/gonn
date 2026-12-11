@@ -7,7 +7,7 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | File (in the site directory) | Holds | Changed with |
 |---|---|---|
 | `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths | `gonn operator config set` |
-| `storage.yaml` | Article buffers and storage rules | `gonn storage ...` (chapter 6) |
+| `storage.yaml` | Cycbuffs, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups, and control messages waiting for review | `gonn operator group ...`, `gonn operator controlmsg ...` (chapter 7) |
 | `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn user ...` (chapter 10) |
@@ -75,7 +75,7 @@ Things to know about hand edits:
 
 - **Unknown keys are errors.** A misspelled key is reported, not ignored.
 - **gonn rewrites the files.** The next `config set`, `storage`, `group`, `user`, or `peer` command saves the file again from the daemon's settings. Comments and formatting in your edit are lost. Keep notes elsewhere.
-- **Storage buffers cannot be added, resized, or retired by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects any change to the buffer list with `buffer changes require storage commands`. Use the commands in chapter 6.
+- **Cycbuffs and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the cycbuffs with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
 - **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten.
 
 Write a hand-edited file through a temporary file and a rename, keeping it private to the daemon user, so the daemon never reads half a file:

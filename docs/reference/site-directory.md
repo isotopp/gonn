@@ -7,13 +7,13 @@ Everything a gonn site needs is in one directory, given to every command with `-
 ├── site.yaml                        0600  site settings
 ├── groups.yaml                      0600  carried groups and pending control messages
 ├── readers.yaml                     0600  reader accounts (verifiers)
-├── storage.yaml                     0600  buffers and rules, once storage has changed
+├── storage.yaml                     0600  cycbuffs, metabufs, and rules, once storage has changed
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
 │   ├── cert.pem                     0644  certificate chain
 │   └── key.pem                      0600  private key
 ├── storage/                         0700  paths.storage
-│   ├── default.cycbuff              0600  article buffer, one per buffer
+│   ├── default.cycbuff              0600  article storage, one file per cycbuff
 │   ├── metadata.sqlite              0600  history, numbering, overview, ownership
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   └── metadata.sqlite-shm          0600  SQLite shared memory

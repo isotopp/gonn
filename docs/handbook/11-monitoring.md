@@ -102,7 +102,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnRestarted` | More than two restarts in an hour | Crash loop; check the journal |
 | `GonnFeedStopped` | No accepted article for an hour | Upstream down, its login or TLS failing, inbound paused, catalogue empty |
 | `GonnMostlyRejected` | Rejections over half of acceptances for two hours | Upstream sends uncarried groups (chapter 9) |
-| `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error, no matching rule, retired buffer still targeted |
+| `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error or no matching rule |
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
 | `GonnSlowSync` | Over 0.5 s per flush | Slow or failing disk |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
