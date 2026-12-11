@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/nntpwire"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
@@ -167,7 +168,7 @@ func retryFixtureSession(conn net.Conn, reader *bufio.Reader, streams bool, ids 
 			if err := expectStreamingFixtureCommand(reader, "TAKETHIS "+id); err != nil {
 				return err
 			}
-			if _, err := readNNTPArticle(reader, 128<<10); err != nil {
+			if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
 				return err
 			}
 			code := 239
@@ -200,7 +201,7 @@ func retryFixtureSession(conn net.Conn, reader *bufio.Reader, streams bool, ids 
 		if _, err := io.WriteString(conn, "335 Send article\r\n"); err != nil {
 			return err
 		}
-		if _, err := readNNTPArticle(reader, 128<<10); err != nil {
+		if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
 			return err
 		}
 		code := 235

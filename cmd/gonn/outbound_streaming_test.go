@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"gonn/internal/nntpwire"
 )
 
 func TestOutboundStreamingCorrelatesPipelineResponses(t *testing.T) {
@@ -120,7 +122,7 @@ func legacyStreamingTestSession(conn net.Conn, reader *bufio.Reader, id string) 
 	if err := expectStreamingFixtureCommand(reader, "TAKETHIS "+id); err != nil {
 		return err
 	}
-	if _, err := readNNTPArticle(reader, 128<<10); err != nil {
+	if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintf(conn, "439 %s\r\n", id)
@@ -146,12 +148,12 @@ func firstStreamingTestSession(conn net.Conn, reader *bufio.Reader, ids []string
 		if err != nil {
 			return err
 		}
-		command, id := splitNNTPToken(strings.TrimSuffix(line, "\r\n"))
+		command, id := nntpwire.SplitToken(strings.TrimSuffix(line, "\r\n"))
 		if command != "TAKETHIS" || !wanted[id] {
 			return fmt.Errorf("received %q, expected TAKETHIS for %s or %s", line, ids[0], ids[2])
 		}
 		delete(wanted, id)
-		body, err := readNNTPArticle(reader, 128<<10)
+		body, err := nntpwire.ReadArticle(reader, 128<<10)
 		if err != nil {
 			return err
 		}
@@ -216,12 +218,12 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 			if err != nil {
 				return
 			}
-			command, id := splitNNTPToken(strings.TrimSuffix(line, "\r\n"))
+			command, id := nntpwire.SplitToken(strings.TrimSuffix(line, "\r\n"))
 			switch command {
 			case "CHECK":
 				_, err = fmt.Fprintf(conn, "238 %s\r\n", id)
 			case "TAKETHIS":
-				if _, err = readNNTPArticle(reader, 128<<10); err == nil {
+				if _, err = nntpwire.ReadArticle(reader, 128<<10); err == nil {
 					_, err = fmt.Fprintf(conn, "239 %s\r\n", id)
 				}
 			default:

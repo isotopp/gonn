@@ -10,6 +10,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
+	"gonn/internal/nntpwire"
 	"gonn/internal/spool"
 )
 
@@ -153,7 +154,7 @@ func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, r
 
 func (cfg articleSettings) validateArticle(size int, posted, arrived time.Time) error {
 	if size > cfg.MaxBytes {
-		return errArticleTooLarge
+		return nntpwire.ErrArticleTooLarge
 	}
 	if posted.Before(arrived.Add(-cfg.HistoryWindow)) {
 		return errors.New("article is older than the posting cutoff")
