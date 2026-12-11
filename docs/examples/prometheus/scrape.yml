@@ -1,0 +1,45 @@
+# Prometheus scrape configuration for gonn.
+# Use one of the two jobs. See docs/handbook/11-monitoring.md.
+
+scrape_configs:
+  # The plain-HTTP metrics listener (metrics.address, metrics.enabled).
+  # It has no authentication: keep it on loopback or a private network.
+  - job_name: gonn
+    static_configs:
+      - targets: ['127.0.0.1:9564']
+        labels:
+          site: news.example.net
+
+  # The authenticated endpoint on the management HTTPS listener
+  # (management.address, management.enabled, metrics.token-file).
+  # Copy the token to a file readable by Prometheus.
+  - job_name: gonn-https
+    scheme: https
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/gonn-metrics.token
+    # Needed only if the site certificate is not from a public CA.
+    tls_config:
+      ca_file: /etc/prometheus/gonn-ca.pem
+      server_name: news.example.net
+    static_configs:
+      - targets: ['news.example.net:8443']
+        labels:
+          site: news.example.net
+
+  # External checks of the NNTP listeners, through the blackbox exporter.
+  # See blackbox.yml for the module.
+  - job_name: gonn-nntp
+    metrics_path: /probe
+    params:
+      module: [nntps_banner]
+    static_configs:
+      - targets:
+          - news.example.net:563
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115

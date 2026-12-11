@@ -1,0 +1,113 @@
+# 14. Performance tuning
+
+gonn's defaults suit most sites; a small site never needs this chapter. Read it when the metrics in chapter 11 show a bottleneck, or before putting a large feed on new hardware.
+
+## Where time goes
+
+An incoming article passes through three stages, each with its own limit:
+
+1. **Sessions and ingest workers.** Each transit session reads commands; streaming sessions read up to 64 ahead. Articles are parsed and checked by a shared pool of `GONN_INGEST_WORKERS`.
+2. **The filing writer.** One writer records every article in the metadata database. It groups concurrent filings into one transaction of up to `GONN_WRITE_BATCH`. This is usually the ceiling.
+3. **Spool flushes.** Bodies are written to the cycbuff at once, and flushed to disk every `GONN_SYNC_INTERVAL` or `GONN_SYNC_BYTES`, outside the filing path.
+
+Outgoing, each downstream has one connection, with up to `GONN_OUTBOUND_WINDOW` offers outstanding.
+
+## Reference figures
+
+Measured on an 18-core Apple laptop with an SSD, with 2 KiB articles over TLS on loopback (from `developer/improvement-plan.md` and a check while writing this chapter):
+
+| Workload | Rate |
+|---|---|
+| Ingest, one streaming connection | about 22,000 articles/s |
+| Ingest, four connections | about 26,000 articles/s |
+| Relay to another gonn, loopback | about 10,000 articles/s |
+| Relay to another gonn, 40 ms round trip, default window | about 3,300 articles/s |
+| Relay, 40 ms, window 1,024 | about 5,700 articles/s |
+
+A Linux VM with a virtual disk on the same laptop sustained a capped 150 articles/s of 8 KiB articles with three peers while restarting under load, with no loss (`developer/2026-11-29-gonn/inn-relay/README.md`). Real feeds carry larger articles; bytes per second, not articles, usually set the disk load.
+
+## Measuring your hardware
+
+The repository has an opt-in load test that starts a real daemon and streams articles into it over TLS. Run it on new hardware before putting it into service:
+
+```sh
+GONN_LOAD_ARTICLES=20000 go test -mod=vendor -count=1 -run 'TestTransitLoad$' -v .
+```
+
+```text
+load_test.go:36: 20000 of 20000 articles accepted over 1 connections in 883ms: 22661 articles/s, 45.7 MB/s
+```
+
+Options, as environment variables:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `GONN_LOAD_ARTICLES` | Number of articles; the test is skipped without it | |
+| `GONN_LOAD_CONNS` | Parallel connections | 1 |
+| `GONN_LOAD_BODY` | Body size in bytes | 2048 |
+| `GONN_LOAD_BUFFER` | Cycbuff size; small values make it wrap during the run | `1GiB` |
+| `GONN_LOAD_RTT` | For `TestRelayLoad`: added round trip in milliseconds | 0 |
+
+`TestRelayLoad` measures relaying to a second daemon. The daemon under test inherits the `GONN_*` runtime settings, so you can try values before using them. It needs the source tree and Go. The test site is always created under `/tmp`, so the result reflects the disk behind `/tmp`. Where `/tmp` is a tmpfs, it measures memory, not your disk; mount the disk you want to test on `/tmp` for the run, or treat the figure as an upper bound.
+
+## Tuning by symptom
+
+| Symptom (chapter 11) | Likely cause | What to change |
+|---|---|---|
+| `rate(gonn_filing_busy_seconds_total)` near 1 | The filing writer is saturated | Faster disk for `metadata.sqlite`. Raise `GONN_WRITE_BATCH` (more filings per transaction). |
+| Sync time per sync high (tens of ms or more) | Slow disk, or `F_FULLFSYNC` on macOS | Faster disk. Raise `GONN_SYNC_INTERVAL` to flush less often, at the cost of more loss in a crash. |
+| Peers see slow replies, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
+| Connections closed at once on connect | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
+| `gonn_outbound_waiting` grows for a distant peer whose link is not full | Window too small for the round trip | Raise `GONN_OUTBOUND_WINDOW`. |
+| Readers slow while the feed runs | Too few database readers | Raise `GONN_METADATA_READERS`. |
+| CPU saturated | More work than cores | Raise `GONN_THREADS` if it was set lower than the core count; otherwise more cores. |
+
+Change one setting at a time, restart, and compare the same metric over the same time of day.
+
+## The settings
+
+All are read at start; set them in the systemd unit or a drop-in, and restart. The [environment reference](../reference/environment.md) has the details.
+
+```ini
+# /etc/systemd/system/gonn.service.d/tuning.conf
+[Service]
+Environment=GONN_WRITE_BATCH=512
+Environment=GONN_OUTBOUND_WINDOW=1024
+```
+
+```sh
+systemctl daemon-reload
+systemctl restart gonn
+journalctl -u gonn -n 5 | grep 'runtime settings'
+```
+
+**`GONN_THREADS`** (default: CPU count, or the container's CPU limit). Sets how many OS threads run Go code, and the defaults for the ingest pool and database readers. Lower it to leave cores for other services on the host.
+
+**`GONN_INGEST_WORKERS`** (8 × threads). Articles parsed and filed at once across all transit sessions. More workers let more filings join each writer transaction. Rarely needs changing.
+
+**`GONN_WRITE_BATCH`** (256). Largest number of filings, or appends to one peer's queue, in one database transaction. Larger batches cost fewer transactions under load; a single filing still commits at once.
+
+**`GONN_METADATA_READERS`** (threads). Database connections for reader commands, offers, and delivery, beside the writer.
+
+**`GONN_MAX_SESSIONS`** (128). Sessions per service. Each costs a little memory and a goroutine.
+
+**`GONN_OUTBOUND_WINDOW`** (256). Offers outstanding per downstream. The maximum rate to a peer is about the window divided by the round-trip time; each outstanding article is held in memory. Raise it for distant peers.
+
+**`GONN_SYNC_INTERVAL`** (1s), **`GONN_SYNC_BYTES`** (64 MiB), **`GONN_SPOOL_RESERVE`** (64 MiB). Trade durability against disk work. See [Durability](06-storage.md#durability) before changing them.
+
+## Linux and macOS
+
+On Linux, gonn flushes with `fdatasync`. On macOS it uses `F_FULLFSYNC`, which forces data through the drive's cache and is much slower. Do not judge Linux performance from a Mac.
+
+On Linux, new buffers are allocated with `fallocate`, so creating a large buffer is quick on ext4 and XFS.
+
+## Storage layout
+
+- Put the site directory on the fastest disk you have. The metadata database matters more than the buffers for the filing rate.
+- Separate buffers by retention (chapter 6), not for speed: each buffer is flushed independently, but all share one disk.
+
+## See also
+
+- [Monitoring](11-monitoring.md)
+- [Environment variable reference](../reference/environment.md)
+- [Setting up storage](06-storage.md)

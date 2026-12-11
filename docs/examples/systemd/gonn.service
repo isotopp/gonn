@@ -1,0 +1,63 @@
+# systemd unit for one gonn site.
+#
+# Install as /etc/systemd/system/gonn.service, then:
+#   systemctl daemon-reload
+#   systemctl enable --now gonn
+#
+# The site directory must already exist and be initialized as the gonn user
+# (see docs/handbook/03-installing.md).
+
+[Unit]
+Description=gonn news server
+Documentation=file:///usr/local/share/doc/gonn/handbook/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gonn
+Group=gonn
+ExecStart=/usr/local/bin/gonn serve --site /var/lib/gonn
+ExecReload=/usr/local/bin/gonn reload --site /var/lib/gonn
+Restart=on-failure
+RestartSec=5s
+# A clean stop records the exact cycbuff write positions. Give it time.
+TimeoutStopSec=60s
+
+# Runtime settings. They are read once at start; restart to change them.
+# See docs/reference/environment.md.
+#Environment=GONN_THREADS=8
+#Environment=GONN_SYNC_INTERVAL=1s
+
+# Allow binding the standard NNTP ports 119 and 563 without root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Each peer, reader, and storage buffer holds file descriptors.
+LimitNOFILE=65536
+
+# Hardening. The daemon only needs to write its site directory.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gonn
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

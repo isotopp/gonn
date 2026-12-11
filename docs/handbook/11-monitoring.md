@@ -1,0 +1,190 @@
+# 11. Monitoring
+
+A news site fails quietly. A peer stops feeding you, a downstream stops accepting, a certificate expires, and nobody notices until readers complain. This chapter covers what gonn reports, how to collect it, and which alerts to set.
+
+## `gonn stats`
+
+`gonn stats` is the quickest check. It lists the listeners, then counters since the daemon started:
+
+```console
+$ gonn stats --site /var/lib/gonn
+gonn is running
+transit implicit TLS: [::]:563
+transit STARTTLS: [::]:119
+reader implicit TLS:
+reader STARTTLS:
+management HTTPS: [::]:8443
+metrics HTTP: 127.0.0.1:9564
+uptime: 26h3m12s
+articles accepted: 1180411
+articles accepted bytes: 4410983317
+articles refused: 2290118
+articles rejected: 1203
+articles deferred: 0
+filing batches: 204811
+filing batch items: 1180411
+filing busy: 31m2.114s
+spool main syncs: 93720
+spool main sync time: 6m14.903s
+outbound downstream.example.com accepted: 1102877
+outbound downstream.example.com refused: 51302
+outbound downstream.example.com deferred: 0
+outbound downstream.example.com waiting: 12
+```
+
+Read it from the top:
+
+- **Listeners.** An empty address means that service is off.
+- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero.
+- **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
+- **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms.
+- **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles.
+
+Reader posts are not included in the `articles` lines; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
+
+## Prometheus
+
+The same counters are available in Prometheus format, from two places. Use either or both.
+
+### The plain listener
+
+For a Prometheus on the same host or a private network:
+
+```sh
+gonn operator config set --site /var/lib/gonn metrics.address 127.0.0.1:9564
+gonn operator config set --site /var/lib/gonn metrics.enabled true
+```
+
+It serves `GET /metrics` over plain HTTP **without authentication**. Anyone who can reach it can read your peer names and traffic. Keep it on loopback, a private address, or behind a firewall.
+
+### The authenticated HTTPS endpoint
+
+For a Prometheus elsewhere, use `/metrics` on the management listener with a bearer token:
+
+```sh
+umask 077
+openssl rand -hex 32 > /var/lib/gonn/metrics.token
+gonn operator config set --site /var/lib/gonn metrics.token-file metrics.token
+gonn operator config set --site /var/lib/gonn management.enabled true
+```
+
+The file is read on every request; replace it to rotate the token, no reload needed. Give Prometheus a copy. Peer management logins cannot read metrics.
+
+### Scrape configuration
+
+[`examples/prometheus/scrape.yml`](../examples/prometheus/scrape.yml) has a job for each endpoint, and a blackbox probe of the NNTP listeners. Scrape every 15 to 60 seconds.
+
+The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` handle that.
+
+## What to watch
+
+| Signal | Query | Healthy |
+|---|---|---|
+| Incoming feed | `rate(gonn_articles_total{decision="accepted"}[5m])` | Steady, follows the daily pattern |
+| Duplicates offered | `rate(gonn_articles_total{decision="refused"}[5m])` | Any level; grows with the number of upstreams |
+| Unwanted transfers | `rate(gonn_articles_total{decision="rejected"}[1h])` | Small next to accepted |
+| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
+| Volume | `rate(gonn_accepted_bytes_total[1d]) * 86400` | Bytes per day, for buffer sizing (chapter 6) |
+| Writer load | `rate(gonn_filing_busy_seconds_total[5m])` | Well below 1 |
+| Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
+| Flush cost | `rate(gonn_spool_sync_seconds_total[5m]) / rate(gonn_spool_syncs_total[5m])` | Milliseconds on SSD |
+| Delivery per peer | `rate(gonn_outbound_replies_total{result="accepted"}[5m])` | Follows the incoming feed and the peer's subscription |
+| Backlog per peer | `gonn_outbound_waiting` | Small and not growing |
+| Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
+
+## Alerts
+
+[`examples/prometheus/alerts.yml`](../examples/prometheus/alerts.yml) has rules for:
+
+| Alert | Fires when | Usual causes |
+|---|---|---|
+| `GonnDown` | No successful scrape for 5 minutes | Daemon stopped, listener off, firewall |
+| `GonnRestarted` | More than two restarts in an hour | Crash loop; check the journal |
+| `GonnFeedStopped` | No accepted article for an hour | Upstream down, its login or TLS failing, inbound paused, catalogue empty |
+| `GonnMostlyRejected` | Rejections over half of acceptances for two hours | Upstream sends uncarried groups (chapter 9) |
+| `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error or no matching rule |
+| `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
+| `GonnSlowSync` | Over 0.5 s per flush | Slow or failing disk |
+| `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
+| `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused |
+| `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
+| `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
+| `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
+
+The thresholds are starting points. A small site with a quiet feed needs longer windows for `GonnFeedStopped`; a large one may want a lower backlog limit.
+
+[`alerts_test.yml`](../examples/prometheus/alerts_test.yml) tests every rule with synthetic series, including a healthy site that must fire nothing. After changing a rule or threshold, run both checks:
+
+```sh
+promtool check rules alerts.yml
+promtool test rules alerts_test.yml
+```
+
+`GonnOutboundStuck` matters most: **gonn does not log failed outbound connections**, so a wrong password or certificate shows up only here. See chapter 8.
+
+## External checks
+
+Check each public listener from outside, the way peers and readers see it. The [blackbox exporter](https://github.com/prometheus/blackbox_exporter) module in [`examples/prometheus/blackbox.yml`](../examples/prometheus/blackbox.yml) opens a TLS connection, verifies the certificate, and expects gonn's `201` greeting. Probe the transit and reader implicit-TLS ports. It also yields `probe_ssl_earliest_cert_expiry` for the certificate alert.
+
+By hand:
+
+```sh
+openssl s_client -connect news.example.net:563 -servername news.example.net -verify_return_error -quiet </dev/null
+openssl s_client -connect news.example.net:119 -starttls nntp -verify_return_error </dev/null
+```
+
+The first prints `201 gonn transit ready` (or `reader`) after the certificate check.
+
+## Logs
+
+gonn writes logs to standard error, one line each, with a timestamp and level. Under systemd they go to the journal:
+
+```sh
+journalctl -u gonn --since today
+```
+
+At startup gonn logs its runtime settings:
+
+```text
+2026/12/11 00:30:01 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864
+```
+
+Everything else is a warning about something that went wrong. Messages worth an alert or a look:
+
+| Message | Meaning |
+|---|---|
+| `TLS certificate refresh failed` | The certificate files could not be loaded; the old pair stays in use (chapter 4). |
+| `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn operator expire` (chapter 12). |
+| `article transfer deferred`, `streaming article transfer deferred` | An incoming article could not be filed; the sender will retry. |
+| `local post deferred` | A reader post could not be filed. |
+| `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. |
+| `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
+| `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
+| `metrics token unavailable` | The token file is missing or empty. |
+| `management listener stopped` | The HTTPS listener failed. |
+| `http: TLS handshake error from ...` | A client spoke plain HTTP or bad TLS to the management listener. Usually harmless. |
+
+**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log logins, rejected logins, outbound connection failures, or successful expiry runs. Monitor the counters instead.
+
+## Dashboards
+
+**(gap: gonn ships no Grafana dashboard.)** A useful layout, one row each:
+
+1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second.
+2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` per peer.
+3. **Storage**: writer busy ratio; sync time per sync per buffer; filing items per batch.
+4. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, certificate days left, probe results.
+
+## Checklist
+
+- [ ] Prometheus scrapes gonn, through the plain listener on a private address or the token endpoint
+- [ ] Alert rules loaded and routed to someone
+- [ ] Blackbox probes on each public NNTP port
+- [ ] Journal kept long enough to look back a week
+
+## See also
+
+- [Metrics reference](../reference/metrics.md)
+- [Maintenance jobs](12-maintenance.md)
+- [Performance tuning](14-performance.md)
+- [Troubleshooting](17-troubleshooting.md)

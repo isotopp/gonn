@@ -1,0 +1,109 @@
+# 2. Planning a site
+
+Some decisions are hard to change once a site exchanges articles. Make them before you install. This chapter is a checklist with the reasoning behind each item.
+
+## The site's role
+
+| Role | Transit | Readers | Typical peers |
+|---|---|---|---|
+| **Leaf** | Inbound from one or two upstreams; outbound only for local posts | Yes | Upstreams only |
+| **Hub** | Many peers in both directions | Maybe | Several, both directions |
+| **Transit only** | Both directions | No | Several |
+| **Reader only** | Inbound only | Yes | One upstream that also takes your posts |
+
+gonn handles all of these with the same binary; the role decides which listeners you open, how much storage you need, and how many peers you manage. A leaf is the simplest start. A site can grow into a hub later.
+
+## Names
+
+### Path identity
+
+Your **Path identity** is the name gonn adds to `Path` on every article it relays and the domain of the Message-IDs it generates. Choose a fully qualified domain name you control, such as `news.example.net`, and keep it for the life of the site:
+
+- peers name you after it, and gonn uses peer names to avoid loops (chapter 8);
+- other sites see it in every article's `Path`;
+- reader posts fail until it is fully qualified (chapter 10).
+
+### Host names and DNS
+
+| Name | Used for |
+|---|---|
+| The server's host name, usually the same as the Path identity | Peers' and readers' connections; must be in the TLS certificate |
+| Reverse DNS of the server's addresses | Some peers check it before accepting a feed |
+| Reverse DNS of your readers' addresses | Appears in `Injection-Info` and `Path` of their posts |
+
+Get a certificate for every name peers and readers will connect to (chapter 4).
+
+### Abuse contact
+
+Decide on an address for complaints, set it as `mail-complaints-to` (chapter 10), and make sure someone reads it. Peers expect it, and it appears in every local post.
+
+## Listeners and ports
+
+gonn's defaults are on loopback with non-standard ports, so a new site exposes nothing. Plan which listeners face the network:
+
+| Service | Standard ports | gonn defaults | Faces |
+|---|---|---|---|
+| Transit | 563 (TLS), 119 (STARTTLS) | `127.0.0.1:1564`, `127.0.0.1:1118` | Peers |
+| Reader | 563, 119 | `127.0.0.1:1563`, `127.0.0.1:1119` (off) | Readers |
+| Management HTTPS | any, e.g. 8443 | `127.0.0.1:8443` (off) | Peers who manage their subscriptions; Prometheus |
+| Metrics HTTP | any, e.g. 9564 | `127.0.0.1:9564` (off) | Prometheus only, never the internet |
+
+Transit and reader are separate services and cannot share an address and port. If both should use 563 and 119, give the host two addresses, for example `news.example.net` for readers and `feed.example.net` for transit. Otherwise put one of them on other ports; peers are used to non-standard feed ports.
+
+Both NNTP services require TLS. Offer implicit TLS (563) to everyone, and STARTTLS (119) for peers and newsreaders that need it.
+
+## Hardware
+
+### Disk
+
+Disk is the main cost. Plan for:
+
+- **Buffers.** Retention × daily volume, plus 20 % (chapter 6). Text-only feeds are modest; feeds with binaries are orders of magnitude larger. Ask your upstream what it sends per day. If you do not know your volume, start a site with a modest buffer, measure `gonn_accepted_bytes_total` for a week, then size properly.
+- **Metadata.** `metadata.sqlite` grows with the number of articles in history (90 days by default), and needs fast random I/O.
+- **Headroom** for one more buffer while you replace another (chapter 6).
+
+Use SSD or NVMe. gonn flushes each buffer about once a second and writes the metadata database constantly; spinning disks work for small feeds but limit the filing rate. All buffers live in one directory, `paths.storage`. **(gap: individual buffers cannot be placed on different filesystems.)** Use one large volume, or a RAID or LVM volume across disks.
+
+### CPU and memory
+
+gonn is light. On a recent 18-core laptop it filed over 22,000 small articles per second from one connection, and relayed about 10,000 per second to another gonn over loopback. A few cores and a few GB of RAM carry a full text feed. Memory grows with the number of sessions and the outbound window: each outbound peer can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
+
+### Operating system
+
+Linux or macOS. Linux is the production target. Use a filesystem that supports `fallocate` (ext4, XFS) so buffers are allocated up front.
+
+## Groups and peers
+
+- **Which hierarchies** will you carry? Build the catalogue from your upstream's `active` file (chapter 7).
+- **Local groups** (`local.*`, or your organisation's hierarchy): who may post, and should they leave the site? Keep them out of outbound subscriptions if not.
+- **Upstreams**: who will feed you, and can you get a full feed of the groups you want? Two upstreams give resilience.
+- **Downstreams**: who will you feed, and will they manage their own subscriptions (chapter 9)?
+- **Retention targets** per kind of group, which decide the buffer layout (chapter 6).
+
+## Policies
+
+Write these down before you open the reader service:
+
+- who can have an account, and how you hand out passwords;
+- acceptable use, and what you do about abuse (chapter 10);
+- what your readers' posts reveal (their IP address), and whether that is acceptable for your users;
+- how long you keep logs.
+
+## Checklist
+
+- [ ] Role chosen
+- [ ] Path identity chosen (fully qualified, permanent)
+- [ ] DNS and reverse DNS in place; certificate covers every name
+- [ ] Abuse address set up and read
+- [ ] Port plan: which listeners face which network
+- [ ] Disk sized from measured or estimated volume, on SSD
+- [ ] Hierarchies and local groups decided
+- [ ] Upstreams and downstreams contacted
+- [ ] Reader policies written
+
+## See also
+
+- [Concepts](01-concepts.md)
+- [Installing a server](03-installing.md)
+- [Setting up storage](06-storage.md)
+- [Adding peers](08-peers.md)

@@ -1,0 +1,384 @@
+# 6. Setting up storage
+
+gonn keeps article bodies in **cycbuffs**, grouped into **metabufs**, and everything it knows about articles in a **metadata database**. This chapter explains how they work, how to size storage for the retention you want, how to send different groups to different places, and how to grow, shrink, and retire storage on a running site.
+
+## How cycbuffs and metabufs work
+
+A **cycbuff** is a single file of fixed size, allocated in full when it is created. A **metabuf** is an ordered group of one or more cycbuffs, its **members**. Storage rules send articles to a metabuf, never to a cycbuff directly.
+
+A metabuf writes its members in turn. Every article goes to the **current member**, after the previous article. When the next article would not fit in the rest of the member's turn, which lasts one capacity of its file, the next member in the list becomes current, and the first follows the last. Each member overwrites only its own oldest articles, so the metabuf behaves as one ring with the combined capacity of its members: the oldest articles are always overwritten first.
+
+So a metabuf always holds the most recent articles that fit, and retention is a matter of size and volume:
+
+```text
+retention (days) = total size of the metabuf's active members / bytes stored per day
+```
+
+There is no age limit on active members. An article stays readable until the ring comes round and overwrites it.
+
+When a member wraps, gonn notices within about 10 seconds and removes the overwritten articles from group counts and listings. A few filed out of order can stay listed until daily expiry. Their history entries stay for the full history window, so the articles are still refused if offered again.
+
+The current member is recorded in the metadata database, so writing resumes in the same member after a restart.
+
+A new site has one metabuf, `default`, with one member, the cycbuff `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. A `storage.yaml` written by a gonn release from before metabufs loads as one metabuf per cycbuff, with the cycbuff's name, so its rules keep working unchanged.
+
+## The metadata database
+
+`storage/metadata.sqlite` holds:
+
+- **history**: every accepted Message-ID, kept for the history window (90 days by default);
+- **overview**: the per-group article summaries readers browse;
+- **article numbers** for each carried group;
+- **ownership records** for reader posts, which allow cancel and supersede;
+- each metabuf's current member and **ring horizon** (see [Retiring a member](#retiring-a-member)).
+
+Its size grows with the number of articles in the history window and with the overview kept for retained articles, not with article bodies. Watch the file's size during the first weeks and leave room for it to grow until the history window is full. The database lives in the same directory as the buffers. Put that directory on fast storage: SSD or NVMe makes a large difference to the database, much less to the buffers.
+
+## Sizing storage
+
+### Measure your volume
+
+The only reliable figure is your own feed. Run for a day or two, then read the accepted bytes counter:
+
+```sh
+gonn stats --site /var/lib/gonn | grep 'articles accepted'
+```
+
+Divide `articles accepted bytes` by the uptime to get bytes per day. With Prometheus, `increase(gonn_accepted_bytes_total[1d])` gives the same figure directly (chapter 11).
+
+If you plan several metabufs, run with one rule per class for a while and compare what each receives. `gonn stats` shows, for each metabuf and each member, the article count and the arrival time of the oldest and newest article:
+
+```sh
+gonn stats --site /var/lib/gonn | grep '^storage metabuf'
+```
+
+Once a metabuf has wrapped, the time between its `oldest arrived` and now is the retention it achieves. The [stats lines](#storage-in-gonn-stats) are explained below.
+
+### Work out the size
+
+```text
+metabuf size = bytes per day × retention days × 1.2
+```
+
+The extra 20% absorbs growth and busy days. For example, a text-only feed of 3 GiB a day, kept for 60 days:
+
+```text
+3 GiB × 60 × 1.2 = 216 GiB
+```
+
+Split that into members of a convenient size, for example four of 54 GiB or one of 216 GiB. A cycbuff cannot be resized, but a metabuf can: add a member to grow it, retire one to shrink it. Several smaller members make later changes cheaper, because each step adds or frees one member's worth of space.
+
+### Disk space
+
+Cycbuffs are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast and the disk cannot run out later. Leave room for:
+
+- the metadata database and its write-ahead log,
+- outbound queues under `peers/`,
+- the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)).
+
+All cycbuffs live in the storage directory (`paths.storage`, default `storage` in the site directory). To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. **(gap: gonn cannot place individual cycbuffs on different filesystems.)**
+
+## Storage rules
+
+A **storage rule** sends articles to a metabuf by group. Each rule has a name, a group pattern, and a destination. gonn checks the rules in order and uses the **first** rule whose pattern matches **any** of the article's groups. The whole article, with all its groups, goes to that one destination.
+
+The last rule must match everything, with the pattern `*`. A new site has a single rule:
+
+```text
+default	*	default
+```
+
+The destination `default` is the metabuf, not the cycbuff of the same name. Names of metabufs and cycbuffs are separate, so a metabuf may share its name with one of its members. A rule that names a cycbuff which is not also a metabuf is refused.
+
+Group patterns use the same syntax everywhere in gonn: exact names, `hierarchy.*`, `*`, and `!` to exclude. Chapter 7 explains them in full.
+
+Because the first match wins and any group can match, order matters for crossposts. An article posted to both `local.test` and `comp.lang.go` goes wherever the first matching rule says. Put the rules for the groups you care most about first.
+
+### Trash
+
+The destination `trash` accepts an article and records its Message-ID in history, but discards the body. The article is not stored, not shown to readers, and **not relayed** to downstream peers: gonn only queues articles it keeps. A reader post that would go to trash is rejected.
+
+Use trash for articles a peer sends you that you have no use for, when you would rather accept and forget them than have the peer offer them again. History makes sure the same article is refused next time.
+
+To refuse groups entirely, do not carry them (chapter 7). That saves the transfer as well. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
+
+### An example layout
+
+A site that keeps its own groups for a long time, relays binaries with short retention, and keeps everything else as long as space allows:
+
+| Rule | Groups | Metabuf | Members |
+|---|---|---|---|
+| `local` | `local.*` | `local` | `local` (10 GiB: years of a small hierarchy) |
+| `binaries` | `alt.binaries.*` | `bin` | `bin1`, `bin2` (sized for a day or two) |
+| `default` | `*` | `main` | `main1` … `main5`, 100 GiB each |
+
+Binaries need `articles.max-bytes` raised well above the 128 KiB default (chapter 5). An article larger than a member can hold is rejected.
+
+## Changing storage
+
+Changes to cycbuffs, metabufs, and rules are made in two steps. You **stage** changes, then **sync** them. Staged changes are kept in `storage-proposed.yaml` and survive a restart. Nothing changes for incoming articles until you sync.
+
+Retiring and removing cycbuffs, and draining them, are not staged: they act at once.
+
+### Look at the current layout
+
+```console
+$ gonn storage buffer list --site /var/lib/gonn
+Metabuf	Member	Capacity	Write state	Retained articles
+default	default	1 GiB	active	48211
+
+$ gonn storage rule list --site /var/lib/gonn
+active
+default	*	default
+```
+
+`buffer list` shows one line per member, grouped by metabuf in configuration order. `Retained articles` counts the articles still readable in each cycbuff. Listing large buffers takes a while, because gonn checks each article. The write state is `active` or `retired`; a retired member adds `auto-remove` once it is [marked for automatic removal](#removing-retired-members), and `ready for removal` once nothing refers to it. A metabuf without members still gets a line, with dashes in the other columns.
+
+### Add a cycbuff on its own
+
+```console
+$ gonn storage buffer add --site /var/lib/gonn local --size 10GiB
+local	10 GiB	member of metabuf local	awaiting sync
+```
+
+Without `--metabuf`, the cycbuff joins the metabuf of its own name, and that metabuf is staged too if it does not exist yet. So a rule can name `local` straight away. If a metabuf called `local` already exists, the new cycbuff becomes its next member instead.
+
+Names start with a letter or digit and may contain letters, digits, `.`, `_`, and `-`. Sizes take `KiB`, `MiB`, or `GiB`; `KB`, `MB`, and `GB` mean the same binary units. The cycbuff is created as `storage/local.cycbuff` when you sync.
+
+### Create a metabuf with several members
+
+Stage an empty metabuf, then add each cycbuff to it with `--metabuf`:
+
+```sh
+gonn storage metabuf add --site /var/lib/gonn main
+gonn storage buffer add --site /var/lib/gonn main1 --size 100GiB --metabuf main
+gonn storage buffer add --site /var/lib/gonn main2 --size 100GiB --metabuf main
+```
+
+Members are written in the order you add them. `--metabuf` must name a metabuf that exists in the staged configuration; otherwise the command fails with `unknown metabuf "main"; stage it with storage metabuf add`.
+
+### Add or change a rule
+
+```sh
+gonn storage rule set --site /var/lib/gonn local --groups 'local.*' --to local
+gonn storage rule set --site /var/lib/gonn binaries --groups 'alt.binaries.*' --to bin
+```
+
+A new rule goes just before the final catch-all, unless you place it with `--before <rule>`. Setting an existing rule changes its pattern or destination in place; with `--before`, it also moves. To change the catch-all's destination, set the rule named `default` again:
+
+```sh
+gonn storage rule set --site /var/lib/gonn default --groups '*' --to main
+```
+
+Remove a rule with:
+
+```sh
+gonn storage rule remove --site /var/lib/gonn binaries
+```
+
+### Review and apply
+
+`rule list` shows the active rules and, if they differ, the staged ones:
+
+```console
+$ gonn storage rule list --site /var/lib/gonn
+active
+default	*	default
+proposed (awaiting sync)
+local	local.*	local
+binaries	alt.binaries.*	bin
+default	*	main
+```
+
+Apply everything staged:
+
+```sh
+gonn storage sync --site /var/lib/gonn
+```
+
+Sync allocates any new cycbuffs first, which can take some time for large ones on filesystems without fast preallocation, then switches to the new configuration in one step. Articles keep arriving and are filed under the old rules until the switch. If sync fails, for example because the disk is full, nothing changes; the staged changes remain for you to fix and sync again. Sync refuses a rule that names an unknown metabuf or a cycbuff, a rule whose metabuf has no active member, and a cycbuff listed in two metabufs.
+
+Sync writes the result to `storage.yaml`. You can also edit the rules in `storage.yaml` by hand and run `gonn reload`. Cycbuffs and metabuf membership can only be changed with the commands: `reload` refuses changes to them with `buffer changes require storage commands` or `metabuf changes require storage sync`.
+
+## Growing a metabuf
+
+To give a metabuf more space, add a member to it and sync. The rules stay as they are:
+
+```sh
+gonn storage buffer add --site /var/lib/gonn main3 --size 100GiB --metabuf main
+gonn storage sync --site /var/lib/gonn
+```
+
+Sync puts the new member directly after the current member and makes it current at once, so the next article goes to it. Filing continues during the sync and nothing is deferred. No retained article is overwritten until the new member has been filled once, so retention grows from the moment of the sync. `storage.yaml` records the new member order.
+
+Several members added in one sync keep the order you staged them in, and the first becomes current.
+
+## Retiring a member
+
+To shrink a metabuf, or to replace a member, **retire** it:
+
+```sh
+gonn storage buffer retire --site /var/lib/gonn main1
+```
+
+Retirement takes effect at once; it is not staged. It closes the cycbuff to new writes and takes it out of the metabuf's rotation, without changing any rule. If it was the current member, the next active member becomes current immediately. Its articles stay where they are and stay readable; nothing is copied.
+
+A retired member empties by itself, in step with the rest of the ring. Each metabuf records its **ring horizon**: the newest article, in filing order, that its active members have overwritten. An article in a retired member becomes unavailable as soon as it was filed before the horizon, because the ring would have overwritten it by then had its cycbuff stayed in the rotation, or when its posting date passes the history window, whichever comes first. The wrap sweep applies the horizon every ten seconds. So a retired member is empty once the remaining members have gone round once.
+
+To see what is left in a retired member, and each article's posting cutoff:
+
+```sh
+gonn storage buffer list --site /var/lib/gonn main1
+```
+
+gonn refuses to retire the last active member of a metabuf that a rule still names:
+
+```text
+gonn: redirect active storage rule "default" before retiring cycbuff "main1", the last active member of metabuf "main"
+```
+
+To replace the last member, add the new one first, sync, then retire the old one.
+
+### Draining
+
+If you need a retired member's space now, expire everything in it at once. Its articles become unavailable to readers immediately, and their references are cleared, so the cycbuff can be removed straight afterwards:
+
+```console
+$ gonn storage buffer drain --site /var/lib/gonn main1
+expired 48211 article(s) in cycbuff main1
+```
+
+Drained articles stay in history, and are refused if offered again, until their posting cutoff.
+
+**`drain` does not check that the cycbuff is retired.** On an active member it makes every article in it unavailable at once, without asking. Check the name before you run it.
+
+## Removing retired members
+
+A retired cycbuff is **ready for removal** once no article refers to it: after it has emptied by itself, after a drain, or straight away if it never held articles. Three commands delete ready cycbuffs and their files:
+
+| Command | Effect |
+|---|---|
+| `gonn storage buffer remove <name>` | Delete one ready cycbuff. Refuses an active one (`retire cycbuff "main1" before removing it`) and one still in use (`cycbuff "main1" is not ready for removal: 120 article references remain`). |
+| `gonn storage buffer remove --automatic <name>` | Delete it now if ready; otherwise mark it `auto-remove` and delete it as soon as it becomes ready. |
+| `gonn storage buffer cleanup` | Delete every ready retired cycbuff, and report each one kept with its remaining references. |
+
+The usual way is to mark a member for automatic removal when you retire it:
+
+```console
+$ gonn storage buffer retire --site /var/lib/gonn main1
+retired cycbuff main1
+$ gonn storage buffer remove --site /var/lib/gonn --automatic main1
+cycbuff main1 will be removed when empty (48211 article references remain)
+```
+
+The mark is kept in `storage.yaml` and survives restarts. gonn checks after each wrap-sweep pass, each expiry run, and each drain, and logs the removal:
+
+```text
+INFO removed cycbuff marked for automatic removal cycbuff=main1
+```
+
+All removals are refused while a `storage sync` is in progress; automatic removal waits for the next check.
+
+## Moving groups to another metabuf
+
+To give groups a new home, for example a separate metabuf with longer retention:
+
+1. **Create the new metabuf and redirect the rules:**
+
+   ```sh
+   gonn storage buffer add --site /var/lib/gonn archive --size 500GiB
+   gonn storage rule set --site /var/lib/gonn archive --groups 'comp.*' --to archive
+   gonn storage sync --site /var/lib/gonn
+   ```
+
+   New articles go to `archive`. Articles already stored stay readable where they are.
+
+2. **If no active rule names the old metabuf any more**, after the sync in step 1, retire its members and mark them for automatic removal. With no active member left, the old metabuf's horizon stops moving, so its articles expire at their posting cutoff, at the latest after the history window. Drain them if you need the space sooner.
+
+3. **Remove the empty metabuf** once its members are gone:
+
+   ```sh
+   gonn storage metabuf remove --site /var/lib/gonn old
+   gonn storage sync --site /var/lib/gonn
+   ```
+
+   gonn refuses while it still has members (`metabuf "old" still has members old1; remove them first`) or a rule names it. A metabuf added again later under the same name starts afresh.
+
+### Replacing the initial 1 GiB buffer
+
+On a new site, grow the `default` metabuf and retire its first member. The `default` rule needs no change:
+
+```sh
+gonn storage buffer add --site /var/lib/gonn main1 --size 100GiB --metabuf default
+gonn storage buffer add --site /var/lib/gonn main2 --size 100GiB --metabuf default
+gonn storage sync --site /var/lib/gonn
+gonn storage buffer retire --site /var/lib/gonn default
+gonn storage buffer remove --site /var/lib/gonn --automatic default
+```
+
+## Storage in `gonn stats`
+
+`gonn stats` has a storage section, grouped by metabuf in configuration order. For each metabuf:
+
+| Line | Meaning |
+|---|---|
+| `storage metabuf <m> members` | Members in order |
+| `storage metabuf <m> articles` | Sum of the members' article counts |
+| `storage metabuf <m> oldest arrived`, `oldest posted`, `newest arrived`, `newest posted` | The oldest and newest article across its members |
+| `storage metabuf <m> current member` | The member the next article goes to; `none` without an active member |
+| `storage metabuf <m> horizon` | History ID of the newest article the ring has overwritten; `0` until it has overwritten one |
+| `storage metabuf <m> horizon arrived` | That article's arrival time while its history entry exists, else `none` |
+
+Then for each member:
+
+| Line | Meaning |
+|---|---|
+| `storage <c> state` | `active` or `retired` |
+| `storage <c> capacity bytes` | File size |
+| `storage <c> fill` | Share of the data area holding articles; stays at 100% once it has wrapped |
+| `storage <c> articles` | Article references to the cycbuff |
+| `storage <c> oldest arrived` … `newest posted` | As for the metabuf |
+| `storage <c> current` | `yes` for the metabuf's current member |
+| `storage <c> auto-remove` | Marked for automatic removal |
+| `storage <c> ready for removal` | Retired with no references left |
+
+Times are RFC 3339 UTC, or `none` without articles. The figures are approximate. Article counts are refreshed in the background, once a minute (`GONN_STORAGE_METRICS_INTERVAL`), and read `pending` until the first count after start; a metabuf's count reads `pending` while any member's does. Counts include withdrawn articles until daily expiry and overwritten ones until the wrap sweep clears them.
+
+## Durability
+
+gonn does not flush a buffer to disk after every article. A background flush makes stored articles durable every second, or after 64 MiB written to a buffer, whichever comes first. This is the same trade-off INN makes, and it is what lets gonn accept more than ten thousand articles a second.
+
+What a crash or power loss costs:
+
+- **Articles accepted since the last flush can be lost.** gonn has already told the sender it has them, so the sender will not resend. Their Message-IDs may also be missing from history, in which case a later offer of the same article is accepted again.
+- **A reserved stretch of each cycbuff is skipped.** gonn records each cycbuff's write position ahead of where it actually writes, by up to 64 MiB or a sixteenth of the buffer, whichever is smaller. After a crash, writing resumes at the recorded position, and the oldest articles in the skipped stretch become unavailable.
+
+A clean shutdown (`SIGTERM`, `systemctl stop`) records the exact positions and loses nothing.
+
+Three environment variables change these limits. Set them for `gonn serve` and restart:
+
+| Variable | Default | Effect of a smaller value | Effect of a larger value |
+|---|---|---|---|
+| `GONN_SYNC_INTERVAL` | `1s` | Less to lose in a crash, more flushes | Fewer flushes, more to lose |
+| `GONN_SYNC_BYTES` | `64MiB` | Flushes sooner on a busy buffer | Fewer, larger flushes |
+| `GONN_SPOOL_RESERVE` | `64MiB` | Less skipped after a crash, more position updates | Fewer position updates, more skipped |
+
+The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch the flush time in `gonn stats` (`spool <name> sync time`) after any change: if flushes take most of the interval, the disk cannot keep up.
+
+On Linux a flush is `fdatasync`. On macOS it is `F_FULLFSYNC`, which is much slower; macOS figures say little about Linux performance.
+
+## Checklist
+
+- [ ] Daily volume measured
+- [ ] Metabufs sized for the retention target, plus headroom, split into members of a convenient size
+- [ ] Storage directory on a filesystem with room for the cycbuffs, the database, and the next member
+- [ ] Rules ordered so the most important groups match first; final rule `*`
+- [ ] `storage sync` run and `storage rule list` shows no pending changes
+- [ ] The initial 1 GiB `default` cycbuff retired and marked for automatic removal once larger members have replaced it
+
+## See also
+
+- [Newsgroups and control messages](07-groups.md), for group patterns
+- [`storage.yaml` reference](../reference/storage-yaml.md)
+- [Environment variable reference](../reference/environment.md)
+- [Configuration](05-configuration.md)

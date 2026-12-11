@@ -1,0 +1,33 @@
+#!/bin/sh
+# Apache mod_md MDMessageCmd hook: copy a renewed certificate to gonn.
+#
+# Install as /usr/local/sbin/gonn-md-message, owned by root, mode 0755, and
+# set in Apache's server configuration:
+#   MDMessageCmd /usr/local/sbin/gonn-md-message
+# If an existing hook handles other events, add the gonn copy to that hook.
+#
+# Adjust the domain, MDStoreDir, and paths below. This assumes an RSA
+# certificate; for other key types use the actual filenames in the store.
+# See docs/handbook/04-tls.md.
+set -eu
+
+[ "${1:-}" = installed ] || exit 0
+[ "${2:-}" = news.example.net ] || exit 0
+
+source_dir=/etc/apache2/md/domains/news.example.net
+tls_dir=/etc/gonn/tls
+site_dir=/var/lib/gonn
+install -d -o root -g gonn -m 0750 "$tls_dir"
+tmp_dir=$(mktemp -d "$tls_dir/.rollover.XXXXXXXX")
+trap 'rm -f "$tmp_dir/cert.pem" "$tmp_dir/key.pem"; rmdir "$tmp_dir"' 0
+
+install -o root -g gonn -m 0640 "$source_dir/pubcert.pem" "$tmp_dir/cert.pem"
+install -o root -g gonn -m 0640 "$source_dir/privkey.pem" "$tmp_dir/key.pem"
+mv -f "$tmp_dir/cert.pem" "$tls_dir/cert.pem"
+mv -f "$tmp_dir/key.pem" "$tls_dir/key.pem"
+
+if [ -S "$site_dir/run/control.sock" ]; then
+    if ! /usr/sbin/runuser -u gonn -- /usr/local/bin/gonn reload --site "$site_dir"; then
+        printf '%s\n' 'gonn reload failed; its scheduled TLS check will retry' >&2
+    fi
+fi

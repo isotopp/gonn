@@ -1,0 +1,16 @@
+# Blackbox exporter module that opens a TLS connection to an implicit-TLS
+# NNTP port, checks the certificate, and expects a gonn greeting.
+# The probe exposes probe_ssl_earliest_cert_expiry for certificate alerts.
+
+modules:
+  nntps_banner:
+    prober: tcp
+    timeout: 10s
+    tcp:
+      tls: true
+      tls_config:
+        server_name: news.example.net
+      query_response:
+        - expect: '^20[01] '
+        - send: "QUIT\r"
+        - expect: '^205 '
