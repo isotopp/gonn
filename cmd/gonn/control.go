@@ -21,6 +21,7 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/peers"
+	"gonn/internal/sitefile"
 )
 
 const (
@@ -74,7 +75,7 @@ type controlServer struct {
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Writer, certificateChecks <-chan time.Time) error {
-	siteLock, err := lockControlFile(sitePath(site, ".serve.lock"))
+	siteLock, err := lockControlFile(sitefile.Path(site, ".serve.lock"))
 	if err != nil {
 		return err
 	}
@@ -100,7 +101,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
-	registry, err := readPeerRegistry(sitePath(site, cfg.Paths.Peers))
+	registry, err := readPeerRegistry(sitefile.Path(site, cfg.Paths.Peers))
 	if err != nil {
 		return err
 	}
@@ -108,12 +109,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 	if err != nil {
 		return err
 	}
-	storage, err := openStorage(site, sitePath(site, cfg.Paths.Storage), settings.Spool)
+	storage, err := openStorage(site, sitefile.Path(site, cfg.Paths.Storage), settings.Spool)
 	if err != nil {
 		return err
 	}
 	defer storage.close()
-	socketPath, err := filepath.Abs(sitePath(site, cfg.Paths.Control))
+	socketPath, err := filepath.Abs(sitefile.Path(site, cfg.Paths.Control))
 	if err != nil {
 		return err
 	}
@@ -137,8 +138,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	defer socket.Close()
-	addressFile := sitePath(site, controlAddressFile)
-	if err := replaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
+	addressFile := sitefile.Path(site, controlAddressFile)
+	if err := sitefile.ReplaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
 		return err
 	}
 	defer os.Remove(addressFile)
@@ -150,7 +151,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, site string, out io.Wri
 		return err
 	}
 	defer server.admission.close()
-	server.queues = newOutboundQueues(sitePath(site, cfg.Paths.Peers), settings.queueOptions())
+	server.queues = newOutboundQueues(sitefile.Path(site, cfg.Paths.Peers), settings.queueOptions())
 	defer server.queues.close()
 	server.certificate.Store(&certificate)
 	server.transit = newNNTPService(ctx, server, transitRole)
@@ -351,7 +352,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		if err != nil {
 			return "", err
 		}
-		peerRoot := sitePath(s.site, cfg.Paths.Peers)
+		peerRoot := sitefile.Path(s.site, cfg.Paths.Peers)
 		registry, err := loadPeerRegistry(peerRoot, true)
 		if err != nil {
 			return "", err
@@ -507,7 +508,7 @@ func (s *controlServer) currentCertificate(*tls.ClientHelloInfo) (*tls.Certifica
 }
 
 func callControl(ctx context.Context, site string, req controlRequest) (string, error) {
-	address, err := os.ReadFile(sitePath(site, controlAddressFile))
+	address, err := os.ReadFile(sitefile.Path(site, controlAddressFile))
 	if err != nil {
 		return "", fmt.Errorf("find the running site: %w", err)
 	}

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gonn/internal/sitefile"
 )
 
 func TestTransitTLSAuthentication(t *testing.T) {
@@ -175,8 +177,8 @@ func TestTransitListenerReload(t *testing.T) {
 	implicitPort, startTLSPort, occupied := reserve(), reserve(), reserve()
 	implicit, startTLS := implicitPort.Addr().String(), startTLSPort.Addr().String()
 	cfg.Transit.Implicit, cfg.Transit.StartTLS = implicit, startTLS
-	config := sitePath(site, siteFile)
-	if err := replaceYAML(config, cfg); err != nil {
+	config := sitefile.Path(site, siteFile)
+	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
 	if err := implicitPort.Close(); err != nil {
@@ -213,7 +215,7 @@ func TestTransitListenerReload(t *testing.T) {
 	}
 
 	cfg.Transit.Implicit, cfg.Transit.StartTLS = startTLS, occupied.Addr().String()
-	if err := replaceYAML(config, cfg); err != nil {
+	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, false, "reload")
@@ -221,7 +223,7 @@ func TestTransitListenerReload(t *testing.T) {
 	expectStartTLS(startTLS)
 
 	cfg.Transit.StartTLS = implicit
-	if err := replaceYAML(config, cfg); err != nil {
+	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true, "reload")

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gonn/internal/metadata"
+	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
 
@@ -67,7 +68,7 @@ func newRingFixtureOf(t *testing.T, list []ringMember, body string) *ringFixture
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := "buffers:\n  - {name: default, size: " + formatBufferCapacity(info.Size()) + "}\n"
+	config := "buffers:\n  - {name: default, size: " + sitefile.FormatCapacity(info.Size()) + "}\n"
 	var members string
 	for _, member := range list {
 		path := filepath.Join(dir, member.name+".cycbuff")
@@ -86,7 +87,7 @@ func newRingFixtureOf(t *testing.T, list []ringMember, body string) *ringFixture
 		if err := buffer.Close(); err != nil {
 			t.Fatal(err)
 		}
-		config += "  - {name: " + member.name + ", size: " + formatBufferCapacity(size) + "}\n"
+		config += "  - {name: " + member.name + ", size: " + sitefile.FormatCapacity(size) + "}\n"
 		if members != "" {
 			members += ", "
 		}

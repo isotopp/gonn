@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"gonn/internal/groups"
+	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
 
@@ -80,7 +81,7 @@ func openStorage(site, dir string, options spool.Options) (*storageManager, erro
 }
 
 func (m *storageManager) readActive() (storageConfiguration, error) {
-	cfg, err := readStorageConfiguration(sitePath(m.site, storageRulesFilename))
+	cfg, err := readStorageConfiguration(sitefile.Path(m.site, storageRulesFilename))
 	if errors.Is(err, fs.ErrNotExist) {
 		cfg, err = defaultStorageConfiguration(), nil
 	}
@@ -92,7 +93,7 @@ func (m *storageManager) readActive() (storageConfiguration, error) {
 		if err != nil {
 			return cfg, err
 		}
-		cfg.Buffers = []storageBufferSettings{{Name: "default", Size: formatBufferCapacity(info.Size())}}
+		cfg.Buffers = []storageBufferSettings{{Name: "default", Size: sitefile.FormatCapacity(info.Size())}}
 	}
 	return withImplicitMetabufs(cfg), nil
 }
@@ -124,7 +125,7 @@ func (m *storageManager) reload() (activeStorage, error) {
 }
 
 func (m *storageManager) draft() (storageConfiguration, error) {
-	cfg, err := readStorageConfiguration(sitePath(m.site, storageDraftFilename))
+	cfg, err := readStorageConfiguration(sitefile.Path(m.site, storageDraftFilename))
 	if errors.Is(err, fs.ErrNotExist) {
 		return cloneStorageConfiguration(m.active.config), nil
 	}
@@ -135,7 +136,7 @@ func (m *storageManager) draft() (storageConfiguration, error) {
 }
 
 func (m *storageManager) saveDraft(cfg storageConfiguration) error {
-	return replaceYAML(sitePath(m.site, storageDraftFilename), withImplicitMetabufs(cfg))
+	return sitefile.ReplaceYAML(sitefile.Path(m.site, storageDraftFilename), withImplicitMetabufs(cfg))
 }
 
 func (m *storageManager) bufferPath(name string) string {
@@ -157,7 +158,7 @@ func openStorageBuffer(path string, size int64, options spool.Options) (*spool.B
 	}
 	if buffer.Size() != size {
 		_ = buffer.Close()
-		return nil, fmt.Errorf("cycbuff %q has size %s, expected %s", path, formatBufferCapacity(buffer.Size()), formatBufferCapacity(size))
+		return nil, fmt.Errorf("cycbuff %q has size %s, expected %s", path, sitefile.FormatCapacity(buffer.Size()), sitefile.FormatCapacity(size))
 	}
 	return buffer, nil
 }

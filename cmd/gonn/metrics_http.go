@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"gonn/internal/sitefile"
 )
 
 const prometheusContentType = "text/plain; version=0.0.4; charset=utf-8"
@@ -29,7 +31,7 @@ func (s *controlServer) serveAuthenticatedMetrics(w http.ResponseWriter, r *http
 		http.Error(w, "HTTPS required", http.StatusBadRequest)
 		return
 	}
-	raw, err := os.ReadFile(sitePath(s.site, tokenFile))
+	raw, err := os.ReadFile(sitefile.Path(s.site, tokenFile))
 	token := strings.TrimSpace(string(raw))
 	if err != nil || token == "" {
 		slog.Warn("metrics token unavailable", "file", tokenFile, "error", err)
