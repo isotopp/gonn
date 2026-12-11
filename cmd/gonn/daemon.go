@@ -42,11 +42,12 @@ const metadataFilename = "metadata.sqlite"
 // callbacks (managementLocked) and the certificate refresh, and by stats
 // while it reads the listener addresses. Every listener call (Prepare,
 // Commit, Discard and Address of the NNTP and management services) runs
-// under it, since those must not run concurrently. The subsystems own and
-// lock the rest themselves, so the storage commands, the group and control
-// message commands, expiry, peer status and purge, and the counters run
-// without mu; a group change takes mu only to publish the session settings
-// afterwards.
+// under it once the daemon serves, since those must not run concurrently;
+// startup makes the same calls before any other goroutine runs, without it.
+// The subsystems own and lock the rest themselves, so the storage
+// commands, the group and control message commands, expiry, peer status
+// and purge, and the counters run without mu; a group change takes mu
+// only to publish the session settings afterwards.
 //
 // # Lock order
 //
