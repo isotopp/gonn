@@ -15,7 +15,6 @@ import (
 	"gonn/internal/spool"
 
 	"gonn/internal/site"
-	"gonn/internal/storage"
 )
 
 func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
@@ -126,62 +125,6 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	// The 3.6 KiB wrap fixture was overwritten by the later retired
 	// article, so expiry cleared every physical reference from default.
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "remove", "default")
-}
-
-func TestExpiryKeepsAbsentHistoryAtExactCutoff(t *testing.T) {
-	ctx := t.Context()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.cycbuff")
-	if err := spool.Create(path, 16<<10); err != nil {
-		t.Fatal(err)
-	}
-	rawBuffer, err := spool.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rawBuffer.Close()
-	db, err := metadata.Open(ctx, filepath.Join(dir, "metadata.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	now := time.Date(2026, time.November, 29, 11, 14, 0, 123, time.UTC)
-	settings := site.DefaultArticleSettings()
-	cutoff := now.Add(-settings.HistoryWindow)
-	for id, posted := range map[string]time.Time{
-		"<exact@example.net>": cutoff,
-		"<older@example.net>": cutoff.Add(-time.Nanosecond),
-	} {
-		token, err := rawBuffer.Store([]byte(id))
-		if err != nil {
-			t.Fatal(err)
-		}
-		entry := metadata.Article{
-			History: metadata.History{MessageID: id, PostedAt: posted, ArrivedAt: now},
-			Body:    &metadata.BodyMetadata{Token: token, Newsgroups: []string{"local.test"}, FiledGroups: []string{"local.test"}},
-		}
-		if err := db.File(ctx, entry, ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	s := &controlServer{
-		cfg:       site.Config{Articles: settings},
-		admission: &articleAdmission{history: db},
-		storage: storage.Fixed(
-			storage.Configuration{Buffers: []storage.BufferSettings{{Name: "test", Retired: true}}},
-			map[string]*spool.Buffer{"test": rawBuffer}, db,
-		),
-	}
-	if result, err := s.expire(ctx, now); err != nil || result.Bodies != 2 || result.History != 1 {
-		t.Fatalf("expiry at cutoff: %+v, %v", result, err)
-	}
-	atCutoff, err := db.Lookup(ctx, "<exact@example.net>")
-	if err != nil || atCutoff.Body != nil {
-		t.Fatalf("article at cutoff must retain history without its body: %+v, %v", atCutoff, err)
-	}
-	if _, err := db.Lookup(ctx, "<older@example.net>"); !errors.Is(err, metadata.ErrUnknown) {
-		t.Fatalf("history older than cutoff returned %v", err)
-	}
 }
 
 func TestScheduledExpiryUsesLocalTimeAndReschedules(t *testing.T) {

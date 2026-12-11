@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/outbound"
@@ -142,14 +143,16 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *contro
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &controlServer{site: siteDir, cfg: cfg, storage: storageManager, peers: registry, flow: peerflow.New(registry)}
-	server.admission = newArticleAdmission(server, history)
+	server := &controlServer{site: siteDir, cfg: cfg, history: history, storage: storageManager, peers: registry, flow: peerflow.New(registry)}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: queue.Options{},
 		StreamWindow: server.runtime.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
 		Settings: server.outboundSettings(),
 	})
 	t.Cleanup(func() { _ = server.outbound.Close() })
+	server.admission = admission.New(admission.Options{
+		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound, Articles: cfg.Articles,
+	})
 	return server
 }
 

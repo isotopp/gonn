@@ -40,7 +40,7 @@ func TestWrapSweepClearsOnlyOverwrittenReferences(t *testing.T) {
 
 	server := retryTestServer(t, site, nil)
 	buffer := server.storage.Active().Buffers["default"]
-	history := server.admission.history
+	history := server.history
 	sweeper := server.storage.NewWrapSweeper()
 	cleared, err := sweeper.Run(t.Context())
 	if err != nil {

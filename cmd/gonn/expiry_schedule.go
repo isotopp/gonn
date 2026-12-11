@@ -5,8 +5,21 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"gonn/internal/sitefile"
 )
+
+func expiryCommand(site *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "expire",
+		Short: "Clear expired articles, history, and delivery work",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "operator.expire"})
+		},
+	}
+}
 
 // nextExpiryRun chooses a future local wall-clock occurrence. A date without
 // the requested minute, such as an hour skipped for daylight saving, is skipped.
@@ -74,7 +87,7 @@ func (s *controlServer) watchExpiry(ctx context.Context) func() {
 			return s.cfg.Articles.ExpireAt
 		}
 		run := func(now time.Time) {
-			result, err := s.expire(ctx, now)
+			result, err := s.admission.Expire(ctx, now)
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("scheduled expiry incomplete", "error", err, "progress", result.String())
 			}

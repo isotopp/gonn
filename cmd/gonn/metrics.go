@@ -11,9 +11,9 @@ import (
 )
 
 func (s *controlServer) counters(ctx context.Context) counters.Snapshot {
-	snapshot := s.inbound.Snapshot()
+	snapshot := s.admission.Counters()
 	snapshot.Started = s.started
-	snapshot.Filings = s.admission.history.FilingStats()
+	snapshot.Filings = s.history.FilingStats()
 	active := s.storage.Active()
 	s.mu.Lock()
 	registry := s.peers

@@ -32,6 +32,7 @@ type layer struct {
 var layers = []layer{
 	{name: "tests", packages: []string{"tests"}},
 	{name: "cmd/gonn", packages: []string{"cmd/gonn"}},
+	{name: "admission", packages: []string{"internal/admission"}},
 	{name: "outbound", packages: []string{"internal/outbound"}},
 	{name: "storage", packages: []string{"internal/storage"}},
 	{name: "site", packages: []string{"internal/site"}},

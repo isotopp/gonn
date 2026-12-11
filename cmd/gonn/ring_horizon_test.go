@@ -89,7 +89,7 @@ func TestWrapSweepRaisesRingHorizon(t *testing.T) {
 	if _, err := sweeper.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	expectHorizon(t, server.admission.history, newest)
+	expectHorizon(t, server.history, newest)
 }
 
 // Clearing a withdrawn article or draining a member does not move the ring

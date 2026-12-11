@@ -92,7 +92,7 @@ func (s *controlServer) subscriptionReply(
 	s.mu.Lock()
 	peer, found := s.peers.Lookup(credential.Peer)
 	authorized := found && s.managementCredentialCurrentLocked(credential)
-	catalogue := s.groups
+	catalogue := s.admission.Groups()
 	s.mu.Unlock()
 	var empty subscriptionDocument
 	if !authorized {
@@ -148,15 +148,15 @@ func (s *controlServer) subscriptionReply(
 	// Usually the catalogue captured above is still current. If it changed,
 	// preserve the ETag contract and project the saved request onto the live
 	// catalogue. A change outside the current selection may keep the tag valid.
-	if !s.groups.Equal(catalogue) {
-		live, err := newSubscriptionDocument(livePeer.Subscription, s.groups)
+	if liveGroups := s.admission.Groups(); !liveGroups.Equal(catalogue) {
+		live, err := newSubscriptionDocument(livePeer.Subscription, liveGroups)
 		if err != nil {
 			return empty, http.StatusInternalServerError, err
 		}
 		if live.etag != current.etag {
 			return empty, http.StatusPreconditionFailed, errors.New("reload the subscription before saving")
 		}
-		document, err = newSubscriptionDocument(next, s.groups)
+		document, err = newSubscriptionDocument(next, liveGroups)
 		if err != nil {
 			return empty, http.StatusInternalServerError, err
 		}
