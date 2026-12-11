@@ -8,6 +8,7 @@ GO        ?= go
 GOFLAGS   ?= -mod=vendor
 BINARY    ?= gonn
 PKG       := ./cmd/gonn
+TESTS     := ./tests
 export CGO_ENABLED = 0
 
 # Load test settings; override on the command line, e.g. make load ARTICLES=50000.
@@ -40,10 +41,10 @@ test-race: ## Run all tests with the race detector, daemons race-built too (abou
 	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -timeout 60m ./...
 
 load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)
-	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(PKG)
+	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
 
 relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS)
-	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(PKG)
+	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
 
 vet: ## Run go vet
 	$(GO) vet $(GOFLAGS) ./...
