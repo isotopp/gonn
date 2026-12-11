@@ -1,4 +1,4 @@
-package main
+package storage
 
 import (
 	"context"
@@ -13,8 +13,8 @@ import (
 
 var (
 	errMetabufUnavailable = errors.New("article storage destination is unavailable")
-	errMemberRetired      = errors.New("article storage destination was retired")
-	errStaleStorage       = errors.New("article storage changed while the article was filed")
+	ErrMemberRetired      = errors.New("article storage destination was retired")
+	ErrStaleStorage       = errors.New("article storage changed while the article was filed")
 )
 
 // metabufRotation writes each metabuf sequentially: every article goes to
@@ -31,14 +31,15 @@ var (
 // filings never write past the end of a turn. Appends to one cycbuff are
 // serialized by its spool writer lock anyway.
 //
-// Lock order: control mutex (controlServer.mu), turn lock, buffer gate
-// (storageBuffer.writers), spool writer. Filings start at the turn lock and
-// never take the control mutex. Storage commands hold the control mutex
+// Lock order: the Manager's lock (Manager.mu), turn lock, buffer gate
+// (Buffer.writers), spool writer. Filings start at the turn lock and
+// never take the Manager's lock. Storage changes hold the Manager's lock
 // and take turn locks under it: placeAdded and forget during a sync, and
-// leave when retireBuffer ends a retired member's turn. retireBuffer
-// releases the buffer gate before it calls leave, since the gate comes
-// after the turn lock. metabufRotation.mu only guards the turns map and is
-// never held while taking another lock.
+// leave when Retire ends a retired member's turn. Retire releases the
+// buffer gate before it calls leave, since the gate comes after the turn
+// lock. metabufRotation.mu only guards the turns map and is never held
+// while taking another lock. The package documentation gives the whole
+// order, with the daemon's mutex above it.
 type metabufRotation struct {
 	history *metadata.Store
 	mu      sync.Mutex // guards turns
@@ -73,15 +74,29 @@ func (r *metabufRotation) turn(metabuf string) *metabufTurn {
 	return turn
 }
 
+// Store appends an article to the current member of metabuf, as the
+// rotation chooses it with the membership and retirement published in
+// snapshot. It returns the token and the release of the member's buffer
+// gate, which the caller holds until the article's metadata is filed. A
+// spool.ErrRecordDoesNotFit error means the article cannot be stored in
+// the current member. ErrStaleStorage means a sync has made a member
+// current that snapshot predates, and ErrMemberRetired that the chosen
+// member was retired after snapshot was taken; in both cases the caller
+// retries with the published snapshot (Active). Store takes the metabuf's
+// turn lock and never the Manager's lock.
+func (m *Manager) Store(ctx context.Context, snapshot Snapshot, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), error) {
+	return m.rotation.store(ctx, snapshot, metabuf, raw, protected)
+}
+
 // store appends an article to the current member of metabuf, with the
 // membership and retirement published in storage. It returns the token and
 // the release of the member's buffer gate, which the caller holds until the
 // article's metadata is filed. A spool.ErrRecordDoesNotFit error means the
-// article cannot be stored in the current member. errStaleStorage means a
-// sync has made a member current that storage predates, and errMemberRetired
+// article cannot be stored in the current member. ErrStaleStorage means a
+// sync has made a member current that storage predates, and ErrMemberRetired
 // that the chosen member was retired after storage was taken; in both cases
 // the caller retries with the published snapshot.
-func (r *metabufRotation) store(ctx context.Context, storage activeStorage, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), error) {
+func (r *metabufRotation) store(ctx context.Context, storage Snapshot, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), error) {
 	turn := r.turn(metabuf)
 	turn.mu.Lock()
 	defer turn.mu.Unlock()
@@ -91,7 +106,7 @@ func (r *metabufRotation) store(ctx context.Context, storage activeStorage, meta
 	}
 	release, writable := buffer.beginWrite()
 	if !writable {
-		return spool.Token{}, nil, errMemberRetired
+		return spool.Token{}, nil, ErrMemberRetired
 	}
 	token, err := buffer.StorePreserving(raw, protected)
 	if err != nil {
@@ -106,11 +121,11 @@ func (r *metabufRotation) store(ctx context.Context, storage activeStorage, meta
 // the current turn, or the current member has left the rotation. An article
 // too large for the current member never switches; the spool refuses it. It
 // requires turn.mu.
-func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storage activeStorage, metabuf string, length int) (*storageBuffer, error) {
+func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storage Snapshot, metabuf string, length int) (*Buffer, error) {
 	if storage.generation < turn.generation {
-		return nil, errStaleStorage
+		return nil, ErrStaleStorage
 	}
-	members := storage.activeMembers(metabuf)
+	members := storage.ActiveMembers(metabuf)
 	if len(members) == 0 {
 		return nil, errMetabufUnavailable
 	}
@@ -119,27 +134,27 @@ func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storag
 			return nil, err
 		}
 	}
-	buffer := storage.buffers[turn.member]
+	buffer := storage.Buffers[turn.member]
 	if !slices.Contains(members, turn.member) ||
 		buffer.Fits(length) && buffer.End()+spool.RecordSize(length) > turn.end {
 		next := storage.memberAfter(metabuf, members, turn.member)
-		if err := r.switchTo(ctx, turn, metabuf, next, storage.buffers[next]); err != nil {
+		if err := r.switchTo(ctx, turn, metabuf, next, storage.Buffers[next]); err != nil {
 			return nil, err
 		}
 	}
-	return storage.buffers[turn.member], nil
+	return storage.Buffers[turn.member], nil
 }
 
-// load adopts the recorded turn when recoveredMember finds it usable, and
-// otherwise starts a new turn in the member recoveredMember names. A member
+// load adopts the recorded turn when RecoveredMember finds it usable, and
+// otherwise starts a new turn in the member RecoveredMember names. A member
 // that a crash moved past its recorded turn end hands off when current next
 // checks it.
-func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage activeStorage, metabuf string, members []string) error {
+func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage Snapshot, metabuf string, members []string) error {
 	recorded, found, err := r.history.MetabufTurn(ctx, metabuf)
 	if err != nil {
 		return err
 	}
-	member, usable := storage.recoveredMember(metabuf, members, recorded, found)
+	member, usable := storage.RecoveredMember(metabuf, members, recorded, found)
 	if usable {
 		turn.member, turn.end, turn.loaded = recorded.Member, recorded.End, true
 		return nil
@@ -148,12 +163,12 @@ func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage a
 		slog.Warn("metabuf state is invalid; starting a new turn",
 			"metabuf", metabuf, "member", recorded.Member, "turn-end", recorded.End, "new-member", member)
 	}
-	return r.switchTo(ctx, turn, metabuf, member, storage.buffers[member])
+	return r.switchTo(ctx, turn, metabuf, member, storage.Buffers[member])
 }
 
 // switchTo makes member current for one capacity from its write position.
 // The switch is recorded before any article is written to the new member.
-func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metabuf, member string, buffer *storageBuffer) error {
+func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metabuf, member string, buffer *Buffer) error {
 	_, capacity := buffer.Fill()
 	end := buffer.End() + capacity
 	if err := r.history.SetMetabufTurn(ctx, metabuf, metadata.MetabufTurn{Member: member, End: end}); err != nil {
@@ -171,11 +186,11 @@ func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metab
 // current and the switch is recorded. A turn not loaded since start is
 // checked against the recorded one. Without an active member, the metabuf
 // keeps its turn, and filings find it unavailable.
-func (r *metabufRotation) leave(ctx context.Context, storage activeStorage, metabuf, member string) error {
+func (r *metabufRotation) leave(ctx context.Context, storage Snapshot, metabuf, member string) error {
 	turn := r.turn(metabuf)
 	turn.mu.Lock()
 	defer turn.mu.Unlock()
-	members := storage.activeMembers(metabuf)
+	members := storage.ActiveMembers(metabuf)
 	if len(members) == 0 {
 		return nil
 	}
@@ -191,7 +206,7 @@ func (r *metabufRotation) leave(ctx context.Context, storage activeStorage, meta
 		return nil
 	}
 	next := storage.memberAfter(metabuf, members, member)
-	return r.switchTo(ctx, turn, metabuf, next, storage.buffers[next])
+	return r.switchTo(ctx, turn, metabuf, next, storage.Buffers[next])
 }
 
 // forget drops everything recorded about a metabuf that a sync removes:
@@ -227,9 +242,9 @@ type pendingMember struct {
 // A metabuf without an active member keeps the staged order. The returned
 // activation holds each such metabuf's turn lock, so the current member
 // cannot change until the caller publishes next and calls activate, or
-// gives up and calls cancel. It needs the control mutex, which no filing
+// gives up and calls cancel. It needs the Manager's lock, which no filing
 // holds while it waits for a turn lock.
-func (r *metabufRotation) placeAdded(ctx context.Context, running activeStorage, next *activeStorage) (*memberActivation, error) {
+func (r *metabufRotation) placeAdded(ctx context.Context, running Snapshot, next *Snapshot) (*memberActivation, error) {
 	activation := &memberActivation{rotation: r}
 	type change struct {
 		index int
@@ -237,10 +252,10 @@ func (r *metabufRotation) placeAdded(ctx context.Context, running activeStorage,
 	}
 	changes := make(map[string]change)
 	var names []string
-	for index, metabuf := range next.config.Metabufs {
+	for index, metabuf := range next.Config.Metabufs {
 		var added []string
 		for _, member := range metabuf.Members {
-			if running.buffers[member] == nil {
+			if running.Buffers[member] == nil {
 				added = append(added, member)
 			}
 		}
@@ -254,7 +269,7 @@ func (r *metabufRotation) placeAdded(ctx context.Context, running activeStorage,
 		turn := r.turn(name)
 		turn.mu.Lock()
 		activation.pending = append(activation.pending, pendingMember{metabuf: name, member: changes[name].added[0], turn: turn})
-		active := running.activeMembers(name)
+		active := running.ActiveMembers(name)
 		if len(active) == 0 {
 			continue
 		}
@@ -268,7 +283,7 @@ func (r *metabufRotation) placeAdded(ctx context.Context, running activeStorage,
 		if !slices.Contains(active, current) {
 			current = running.memberAfter(name, active, current)
 		}
-		settings := &next.config.Metabufs[changes[name].index]
+		settings := &next.Config.Metabufs[changes[name].index]
 		members := slices.DeleteFunc(slices.Clone(settings.Members), func(member string) bool {
 			return slices.Contains(changes[name].added, member)
 		})
@@ -281,9 +296,9 @@ func (r *metabufRotation) placeAdded(ctx context.Context, running activeStorage,
 // published holds it, and releases the turn locks. The sync has already
 // taken effect, so a failure to record a switch is only logged; the added
 // member then gets its turn when the rotation reaches it.
-func (a *memberActivation) activate(ctx context.Context, published activeStorage) {
+func (a *memberActivation) activate(ctx context.Context, published Snapshot) {
 	for _, pending := range a.pending {
-		if err := a.rotation.switchTo(ctx, pending.turn, pending.metabuf, pending.member, published.buffers[pending.member]); err != nil {
+		if err := a.rotation.switchTo(ctx, pending.turn, pending.metabuf, pending.member, published.Buffers[pending.member]); err != nil {
 			slog.Warn("added metabuf member could not become current", "metabuf", pending.metabuf, "member", pending.member, "error", err)
 		} else {
 			pending.turn.generation = published.generation
@@ -303,31 +318,31 @@ func (a *memberActivation) cancel() {
 // validTurnEnd reports whether end can end a turn of buffer: a turn starts
 // at a write position at or below the current one and lasts one capacity.
 // A later end belongs to an earlier file of the same name.
-func validTurnEnd(buffer *storageBuffer, end int64) bool {
+func validTurnEnd(buffer *Buffer, end int64) bool {
 	_, capacity := buffer.Fill()
 	return capacity <= end && end <= buffer.End()+capacity
 }
 
-// activeMembers lists, in list order, the members of a metabuf that are
+// ActiveMembers lists, in list order, the members of a metabuf that are
 // active in this snapshot. It reads the retired flags from the snapshot's
 // configuration, so it needs no lock. It is empty when the metabuf is
 // unknown.
-func (s activeStorage) activeMembers(metabuf string) []string {
-	index := metabufIndex(s.config.Metabufs, metabuf)
+func (s Snapshot) ActiveMembers(metabuf string) []string {
+	index := MetabufIndex(s.Config.Metabufs, metabuf)
 	if index < 0 {
 		return nil
 	}
 	var members []string
-	for _, member := range s.config.Metabufs[index].Members {
-		settings := bufferIndex(s.config.Buffers, member)
-		if settings >= 0 && !s.config.Buffers[settings].Retired && s.buffers[member] != nil {
+	for _, member := range s.Config.Metabufs[index].Members {
+		settings := BufferIndex(s.Config.Buffers, member)
+		if settings >= 0 && !s.Config.Buffers[settings].Retired && s.Buffers[member] != nil {
 			members = append(members, member)
 		}
 	}
 	return members
 }
 
-// recoveredMember applies the recovery rule for a recorded turn to this
+// RecoveredMember applies the recovery rule for a recorded turn to this
 // snapshot's active members, which must not be empty. The record is usable
 // when it was found, names an active member, and has a turn end that fits
 // that member's file; the recorded member is then current. A record naming
@@ -335,22 +350,22 @@ func (s activeStorage) activeMembers(metabuf string) []string {
 // switch was recorded, hands off to the next active member, as the
 // retirement would have. Otherwise the metabuf starts over with its first
 // active member. It only reads, so stats can use it without the turn lock.
-func (s activeStorage) recoveredMember(metabuf string, active []string, recorded metadata.MetabufTurn, found bool) (member string, usable bool) {
+func (s Snapshot) RecoveredMember(metabuf string, active []string, recorded metadata.MetabufTurn, found bool) (member string, usable bool) {
 	switch {
 	case !found:
 		return active[0], false
 	case !slices.Contains(active, recorded.Member):
 		return s.memberAfter(metabuf, active, recorded.Member), false
-	case !validTurnEnd(s.buffers[recorded.Member], recorded.End):
+	case !validTurnEnd(s.Buffers[recorded.Member], recorded.End):
 		return active[0], false
 	}
 	return recorded.Member, true
 }
 
-// metabufOf names the metabuf that member belongs to in this snapshot, or
+// MetabufOf names the metabuf that member belongs to in this snapshot, or
 // returns "" when no metabuf lists it.
-func (s activeStorage) metabufOf(member string) string {
-	for _, metabuf := range s.config.Metabufs {
+func (s Snapshot) MetabufOf(member string) string {
+	for _, metabuf := range s.Config.Metabufs {
 		if slices.Contains(metabuf.Members, member) {
 			return metabuf.Name
 		}
@@ -362,8 +377,8 @@ func (s activeStorage) metabufOf(member string) string {
 // metabuf's list, wrapping around to the start. That is member itself when
 // it is the only active member. A member not in the list is followed by
 // the first active member.
-func (s activeStorage) memberAfter(metabuf string, active []string, member string) string {
-	list := s.config.Metabufs[metabufIndex(s.config.Metabufs, metabuf)].Members
+func (s Snapshot) memberAfter(metabuf string, active []string, member string) string {
+	list := s.Config.Metabufs[MetabufIndex(s.Config.Metabufs, metabuf)].Members
 	start := slices.Index(list, member)
 	for step := 1; step <= len(list); step++ {
 		if candidate := list[(start+step)%len(list)]; slices.Contains(active, candidate) {

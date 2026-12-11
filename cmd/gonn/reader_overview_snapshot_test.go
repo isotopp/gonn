@@ -14,6 +14,7 @@ import (
 	"gonn/internal/spool"
 
 	"gonn/internal/site"
+	"gonn/internal/storage"
 )
 
 func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testing.T) {
@@ -74,9 +75,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	server := &controlServer{
 		cfg: cfg, groups: catalogue,
 		readers: readerAccounts{username: {Verifier: verifier, policy: policy}},
-		storage: &storageManager{active: activeStorage{buffers: map[string]*storageBuffer{
-			"default": {Buffer: buffer},
-		}}},
+		storage: storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}),
 	}
 	server.admission = &articleAdmission{history: history}
 	serverConn, clientConn := net.Pipe()

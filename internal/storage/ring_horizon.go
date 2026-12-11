@@ -1,4 +1,4 @@
-package main
+package storage
 
 import (
 	"context"
@@ -6,14 +6,14 @@ import (
 	"gonn/internal/metadata"
 )
 
-// clearOverwritten clears references whose records a member of metabuf has
+// ClearOverwritten clears references whose records a member of metabuf has
 // overwritten, and raises the metabuf's ring horizon with them. A retired
 // member counts too: it receives no writes, so it overwrote them while it
 // was active. Withdrawn references are cleared without moving the horizon:
 // they were cleared for the withdrawal, whatever happened to their records
 // later. An empty metabuf, for a buffer outside every metabuf, moves no
 // horizon.
-func clearOverwritten(ctx context.Context, history *metadata.Store, metabuf string, refs []metadata.BufferReference) (int64, error) {
+func ClearOverwritten(ctx context.Context, history *metadata.Store, metabuf string, refs []metadata.BufferReference) (int64, error) {
 	if metabuf == "" {
 		return history.ClearBodyReferences(ctx, refs)
 	}

@@ -19,13 +19,13 @@ func (f *ringFixture) sweep() {
 	f.t.Helper()
 	f.stop()
 	server := retryTestServer(f.t, f.site, nil)
-	sweeper := &wrapSweeper{server: server, cursors: make(map[[16]byte]wrapCursor)}
-	if _, err := sweeper.pass(f.t.Context()); err != nil {
+	sweeper := server.storage.NewWrapSweeper()
+	if _, err := server.sweepWrapped(f.t.Context(), sweeper); err != nil {
 		f.t.Fatal(err)
 	}
 	_ = server.queues.close()
-	_ = server.admission.close()
-	_ = server.storage.close()
+	_ = server.admission.history.Close()
+	_ = server.storage.Close()
 	f.start()
 }
 
