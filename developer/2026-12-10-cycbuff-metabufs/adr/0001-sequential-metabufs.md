@@ -48,7 +48,7 @@ The row is not kept in `storage.yaml`, which is operator configuration with draf
 
 An article stays in the file it was filed in until it is overwritten, ages out, or is force-expired. Nothing copies or moves stored articles.
 
-Each metabuf records a **ring horizon**: the highest `history_id` among the articles its active members have overwritten. `history_id` follows filing order across all files. The wrap sweep and expiry advance the horizon whenever they clear a reference because the spool reports its record overwritten. Withdrawals and drains do not advance it. The horizon is kept in the `metabuf_state` row, so it survives restarts.
+Each metabuf records a **ring horizon**: the highest `history_id` among the articles its members have overwritten. `history_id` follows filing order across all files. The wrap sweep and expiry advance the horizon whenever they clear a reference because the spool reports its record overwritten, in an active or a retired member: a retired member receives no writes, so it overwrote the record while it was still active. Clears for withdrawals, drains, the posting cutoff, or the horizon itself do not advance it. (Amended in the final review: the first text counted only active members, so a member retired after overwriting a record and before the next sweep lost that overwrite from the horizon.) The horizon is kept in the `metabuf_state` row, so it survives restarts.
 
 In a sequential ring, articles are overwritten in filing order. An article in a retired member filed before the ring horizon would therefore already have been overwritten if its file were still in the rotation. A retired member empties in one of two ways:
 
