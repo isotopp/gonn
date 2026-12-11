@@ -42,7 +42,12 @@ func storageCommand(site *string) *cobra.Command {
 	_ = add.MarkFlagRequired("size")
 	buffer.AddCommand(add,
 		bufferLifecycleCommand(site, "list", "List cycbuffs grouped by metabuf, or the retained articles of one cycbuff", cobra.MaximumNArgs(1)),
-		bufferLifecycleCommand(site, "retire", "Close a cycbuff to new writes", cobra.ExactArgs(1)),
+		withLongHelp(bufferLifecycleCommand(site, "retire", "Close a cycbuff to new writes", cobra.ExactArgs(1)),
+			"Close a cycbuff to new writes and take it out of its metabuf's rotation,\n"+
+				"without changing the rules that name the metabuf. Its articles stay\n"+
+				"readable. When it is the current member, the next active member becomes\n"+
+				"current at once, and articles being filed go there. Retiring the last\n"+
+				"active member of a metabuf is refused while a rule names the metabuf."),
 		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff and clear their references", cobra.ExactArgs(1)),
 		bufferRemoveCommand(site),
 		&cobra.Command{
@@ -139,6 +144,11 @@ func bufferLifecycleCommand(site *string, action, description string, validate c
 			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer." + action, Args: args})
 		},
 	}
+}
+
+func withLongHelp(cmd *cobra.Command, long string) *cobra.Command {
+	cmd.Long = long
+	return cmd
 }
 
 func bufferRemoveCommand(site *string) *cobra.Command {

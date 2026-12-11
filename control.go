@@ -372,7 +372,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	case "storage.buffer.list":
 		return s.listBuffers(ctx, req.Args)
 	case "storage.buffer.retire":
-		return s.retireBuffer(req.Args)
+		return s.retireBuffer(ctx, req.Args)
 	case "storage.buffer.drain":
 		return s.drainBuffer(ctx, req.Args)
 	case "storage.buffer.remove":

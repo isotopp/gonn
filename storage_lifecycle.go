@@ -87,7 +87,10 @@ func (s *controlServer) visitRetained(ctx context.Context, buffer *storageBuffer
 	return count, err
 }
 
-func (s *controlServer) retireBuffer(args []string) (string, error) {
+// retireBuffer takes a cycbuff out of its metabuf's rotation. When it was
+// the current member, the next active member becomes current before the
+// command returns.
+func (s *controlServer) retireBuffer(ctx context.Context, args []string) (string, error) {
 	m := s.storage
 	buffer, err := m.findBuffer(args)
 	if err != nil {
@@ -100,19 +103,36 @@ func (s *controlServer) retireBuffer(args []string) (string, error) {
 	if err := m.active.config.checkRetirement(name); err != nil {
 		return "", err
 	}
+	if err := m.markRetired(name, buffer); err != nil {
+		return "", err
+	}
+	// The gate is released: filings take the turn lock before the gate.
+	for _, metabuf := range m.active.config.Metabufs {
+		if !slices.Contains(metabuf.Members, name) {
+			continue
+		}
+		if err := s.admission.rotation.leave(ctx, m.active, metabuf.Name, name); err != nil {
+			return "", fmt.Errorf("retired cycbuff %s, but could not switch metabuf %s to its next member: %w", name, metabuf.Name, err)
+		}
+	}
+	return fmt.Sprintf("retired cycbuff %s\n", name), nil
+}
 
+// markRetired publishes the retirement under the buffer's gate, so no filing
+// appends to the cycbuff once it returns.
+func (m *storageManager) markRetired(name string, buffer *storageBuffer) error {
 	buffer.writers.Lock()
 	defer buffer.writers.Unlock()
 	if buffer.retired {
-		return "", fmt.Errorf("cycbuff %q is already retired", name)
+		return fmt.Errorf("cycbuff %q is already retired", name)
 	}
 	cfg := markBufferRetired(m.active.config, name)
 	if err := m.publishBufferChange(cfg, markBufferRetired, name); err != nil {
-		return "", err
+		return err
 	}
 	buffer.retired = true
 	m.active.config = cfg
-	return fmt.Sprintf("retired cycbuff %s\n", name), nil
+	return nil
 }
 
 // drainBuffer expires every article in a cycbuff, then removes the cycbuffs

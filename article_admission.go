@@ -193,9 +193,11 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 			}
 		}
 		token, release, err := a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
-		for errors.Is(err, errStaleStorage) {
+		for errors.Is(err, errStaleStorage) || errors.Is(err, errMemberRetired) {
 			// A sync made a member current after this filing took its
-			// snapshot. File into the published configuration instead.
+			// snapshot, or the member it chose was retired before it could
+			// append. Either change is published by now, so file into the
+			// published configuration instead.
 			active.storage = a.state().storage
 			token, release, err = a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
 		}

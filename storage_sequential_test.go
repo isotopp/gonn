@@ -23,11 +23,13 @@ import (
 // large, none for medium. A turn holds as many whole articles as fit in one
 // capacity, so with clean writes each turn of a member stores records
 // articles, and a turn with spare bytes ends short of the physical wrap.
-var ringMembers = []struct {
+var ringMembers = []ringMember{{"small", 4, 2}, {"large", 6, 3}, {"medium", 3, 0}}
+
+type ringMember struct {
 	name    string
 	records int64
 	spare   int64
-}{{"small", 4, 2}, {"large", 6, 3}, {"medium", 3, 0}}
+}
 
 // ringFixture is a daemon whose catch-all rule names the metabuf "ring".
 // Every fixture article has the same length, so positions count records.
@@ -35,6 +37,7 @@ type ringFixture struct {
 	t            *testing.T
 	binary, site string
 	date         time.Time
+	body         string
 	recordSize   int64
 	members      map[[16]byte]string
 	process      *os.Process
@@ -48,8 +51,15 @@ const ringDataStart = 3 * 4096 // spool header and cursor pages
 
 func newRingFixture(t *testing.T) *ringFixture {
 	t.Helper()
+	return newRingFixtureOf(t, ringMembers, "ring fixture\r\n")
+}
+
+// newRingFixtureOf is a ring fixture whose metabuf "ring" has the given
+// members and whose articles have the given body.
+func newRingFixtureOf(t *testing.T, list []ringMember, body string) *ringFixture {
+	t.Helper()
 	f := &ringFixture{t: t, binary: buildControlTestBinary(t), site: shortControlTestDir(t),
-		date: time.Now().Truncate(time.Second), members: make(map[[16]byte]string)}
+		date: time.Now().Truncate(time.Second), body: body, members: make(map[[16]byte]string)}
 	initControlTestSite(t, f.binary, f.site)
 	f.recordSize = int64(len(f.article(0))) + 28
 	dir := filepath.Join(f.site, "storage")
@@ -59,7 +69,7 @@ func newRingFixture(t *testing.T) *ringFixture {
 	}
 	config := "buffers:\n  - {name: default, size: " + formatBufferCapacity(info.Size()) + "}\n"
 	var members string
-	for _, member := range ringMembers {
+	for _, member := range list {
 		path := filepath.Join(dir, member.name+".cycbuff")
 		size := ringDataStart + member.records*f.recordSize
 		if member.spare != 0 {
@@ -97,7 +107,7 @@ func newRingFixture(t *testing.T) *ringFixture {
 func ringID(i int) string { return fmt.Sprintf("<ring-%04d@example.net>", i) }
 
 func (f *ringFixture) article(i int) string {
-	return ihaveArticle(ringID(i), "local.carried", f.date, "", "ring fixture\r\n")
+	return ihaveArticle(ringID(i), "local.carried", f.date, "", f.body)
 }
 
 func (f *ringFixture) start() {
