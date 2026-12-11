@@ -206,5 +206,6 @@ Stories: US-10. Prerequisites: T-13.
 | T-02 | merged, verified | `dad9dad` |
 | T-03 | merged, verified | `2aa3a7f` |
 | T-04 | merged, verified | `8fe45f0` |
-| T-05 | in progress | |
-| T-06 to T-14 | planned | |
+| T-05 | merged, verified | `c0f95a9` |
+| T-06 | in progress | |
+| T-07 to T-14 | planned | |
