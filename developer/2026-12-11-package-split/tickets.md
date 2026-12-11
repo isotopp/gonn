@@ -203,6 +203,7 @@ Stories: US-10. Prerequisites: T-13.
 - T-08: `peerflow.Flow` keeps its own copy of the peer registry, so attach and publish stay one step; every registry change goes through `publishPeerRegistry`. Lock order: daemon mutex, then the Flow's lock. `peerStatus` no longer takes `s.mu`.
 - T-09: `outbound.Service` reads peers, transit and path identity from a `Settings` copy under its own lock; lock order daemon mutex, Service, Flow. During a reload the configuration reaches outbound just before the registry (both under `s.mu`); T-13 should publish both in reload's prepare/publish/commit. `readArticleToken` became `storage.Manager.ReadArticle`.
 - T-10: the daemon holds the metadata store (`controlServer.history`); admission owns the catalogue, pending control messages and `groups.yaml`, and reload holds the groups lock from read to publish (`PrepareGroupsReload`). Lock order: daemon mutex, groups lock, settings lock, storage lock. `outbound.ExpireQueues` reads outbound's own registry, so expiry no longer reads window and registry in one locked step (separate data). The reader post is split at the credential check; T-11 moves the session half to nntp.
+- T-11: one `nntp.Access` holds the published session settings (registry, reader accounts, reader service on, catalogue copy, path identity) and the post lock. Readers' browse, login, `MODE READER` and `CAPABILITIES` no longer wait on `s.mu` during a reload or command; they see the state from just before the change. Posts still wait through the post lock. Lock order: post lock, daemon mutex, admission/storage locks, Access lock (a leaf).
 
 ## Integration
 
@@ -221,4 +222,5 @@ Stories: US-10. Prerequisites: T-13.
 | T-08 | merged, verified | `ce5decb` |
 | T-09 | merged, verified | `0e9b27c` |
 | T-10 | merged, verified (load medians: CONNS=1 22837 +2.1%, CONNS=4 27559 +31.5%, relay 11158 +3.3%) | `e7bb876` |
-| T-11 to T-14 | planned (paused after T-10 for the usage limit, resuming 21:03) | |
+| T-11 | merged, verified (load medians: CONNS=1 22963 +2.7%, CONNS=4 27707 +32.2%, relay 11198 +3.7%) | `58e2a71` |
+| T-12 to T-14 | planned | |
