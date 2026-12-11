@@ -317,6 +317,43 @@ func TestWrapSweeperPassWithoutOverwritesClearsNothing(t *testing.T) {
 	}
 }
 
+func TestWrapSweepSkipsWhileExpiryRuns(t *testing.T) {
+	manager := newTestSite(t).open()
+	if _, err := manager.AddBuffer([]string{"extra", "64KiB", "default"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := manager.RetireBuffer(t.Context(), []string{"extra"}); err != nil || out != "retired cycbuff extra\n" {
+		t.Fatalf("RetireBuffer = %q, %v", out, err)
+	}
+	// Mark the empty cycbuff without removing it, as if its last
+	// reference had just been cleared.
+	manager.mu.Lock()
+	err := manager.markAutoRemove("extra")
+	manager.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sweeper := manager.NewWrapSweeper()
+	end := manager.BeginExpiry()
+	if cleared, err := sweeper.Run(t.Context()); err != nil || cleared != 0 {
+		t.Fatalf("Run during expiry = %d, %v", cleared, err)
+	}
+	if manager.Active().Buffers["extra"] == nil {
+		t.Fatal("a sweep during expiry removed a marked cycbuff")
+	}
+	end()
+	if _, err := sweeper.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if manager.Active().Buffers["extra"] != nil {
+		t.Fatal("a sweep after expiry kept a marked cycbuff that is ready for removal")
+	}
+}
+
 func TestFixedServesGivenBuffers(t *testing.T) {
 	dir := t.TempDir()
 	open := func(name string) *spool.Buffer {
