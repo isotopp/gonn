@@ -128,25 +128,35 @@ func (f *ringFixture) expectCleared(articles ...int) {
 	}
 }
 
-// Overwritten articles in a retired member do not move the ring horizon.
-// Article 17 in large is the newest the ring overwrites; with large
-// retired, the newest overwritten article in an active member is 16, in
-// small.
-func TestRetiredMemberOverwritesKeepRingHorizon(t *testing.T) {
-	f := newRingFixture(t)
-	f.file(0, 25)
-	newest := f.historyID(16)
-	f.file(26, 29)
-	// The daemon sweeps every ten seconds. A restart puts the next pass far
-	// enough away to retire large before it clears article 17.
-	f.stop()
-	f.start()
-	f.file(30, 30)
-	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "large")
-	if _, found := f.reference(17); !found {
-		t.Skip("the wrap sweep cleared article 17 before large was retired")
+// A retired member receives no writes, so whatever it has overwritten it
+// overwrote while it was active, and that raises the ring horizon like an
+// overwrite in an active member. Article 17 in large is the newest the
+// ring overwrites; the newest overwritten article in a member still active
+// is 16, in small. A member retired right after overwriting 17 raises the
+// horizon to 17 at the next expiry or wrap-sweep pass.
+func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
+	for name, clear := range map[string]func(*ringFixture){
+		"expiry": func(f *ringFixture) {
+			controlTestCommand(f.t, f.binary, f.site, true, "operator", "expire")
+		},
+		"wrap sweep": (*ringFixture).sweep,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRingFixture(t)
+			f.file(0, 29)
+			newest := f.historyID(17)
+			// The daemon sweeps every ten seconds. A restart puts the next
+			// pass far enough away to retire large before it clears 17.
+			f.stop()
+			f.start()
+			f.file(30, 30)
+			controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "large")
+			if _, found := f.reference(17); !found {
+				t.Skip("the wrap sweep cleared article 17 before large was retired")
+			}
+			clear(f)
+			f.expectCleared(17)
+			f.expectHorizon(newest)
+		})
 	}
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
-	f.expectCleared(17)
-	f.expectHorizon(newest)
 }

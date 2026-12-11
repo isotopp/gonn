@@ -106,13 +106,14 @@ func (s *controlServer) expire(ctx context.Context, now time.Time) (expiryResult
 	return result, errors.Join(errs...)
 }
 
-// expireMember clears the expired references of one member. An active
-// member raises its metabuf's ring horizon with the references it has
-// overwritten. A retired member moves no horizon. It drains instead: its
-// references filed before the horizon go, and so do those past the posting
-// cutoff. A stored horizon keeps applying when the metabuf has no active
-// member left. It only records overwrites that really happened, and from
-// then on the posting cutoff is the only bound that still moves.
+// expireMember clears the expired references of one member. Every member
+// raises its metabuf's ring horizon with the references it has overwritten:
+// a retired member receives no writes, so it overwrote them while it was
+// active. A retired member also drains: its references filed before the
+// horizon go, and so do those past the posting cutoff, and these clears
+// move no horizon. A stored horizon keeps applying when the metabuf has no
+// active member left. It only records overwrites that really happened, and
+// from then on the posting cutoff is the only bound that still moves.
 func (s *controlServer) expireMember(ctx context.Context, active activeStorage, settings storageBufferSettings, cutoff time.Time) (int64, error) {
 	buffer := active.buffers[settings.Name]
 	metabuf := active.metabufOf(settings.Name)
@@ -126,7 +127,7 @@ func (s *controlServer) expireMember(ctx context.Context, active activeStorage, 
 			return 0, err
 		}
 	}
-	return s.expireBuffer(ctx, buffer, "", retention{retired: true, horizon: horizon}, cutoff)
+	return s.expireBuffer(ctx, buffer, metabuf, retention{retired: true, horizon: horizon}, cutoff)
 }
 
 // retention says which references of a member expire before the spool
