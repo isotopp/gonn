@@ -31,7 +31,7 @@ A Linux VM with a virtual disk on the same laptop sustained a capped 150 article
 The repository has an opt-in load test that starts a real daemon and streams articles into it over TLS. Run it on new hardware before putting it into service:
 
 ```sh
-GONN_LOAD_ARTICLES=20000 go test -mod=vendor -count=1 -run 'TestTransitLoad$' -v ./cmd/gonn
+GONN_LOAD_ARTICLES=20000 go test -mod=vendor -count=1 -run 'TestTransitLoad$' -v ./tests
 ```
 
 `make load` runs the same test, and `make relay-load` runs `TestRelayLoad`. Both take `ARTICLES` and `CONNS`, for example `make load ARTICLES=50000 CONNS=4`.
