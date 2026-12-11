@@ -22,9 +22,11 @@ A metabuf is a named, ordered list of member cycbuffs in `storage.yaml`. Rules n
 
 Metabuf and cycbuff names are separate namespaces. A configuration without a `metabufs:` section loads with one single-member metabuf per cycbuff, named after it, so existing rules resolve unchanged.
 
-### Writes are sequential, and turns follow the physical wrap
+### Writes are sequential, one capacity per turn
 
-A metabuf writes every article to its current member. A member's turn ends when its write position reaches the next multiple of its capacity, which is the point where the file physically wraps. The next active member in list order then becomes current and continues from its own write position. Positions in gonn only increase, so the end of a turn is a single number: `turn_end = (⌊end / capacity⌋ + 1) × capacity`, taken when the member becomes current.
+A metabuf writes every article to its current member. When a member becomes current at write position `s`, its turn ends at `turn_end = s + capacity`. Positions in gonn only increase, so this is a single number. Before a record of size `n` is written, if `end + n > turn_end`, the next active member in list order becomes current first and the record goes there. A member therefore only ever overwrites its own previous content, oldest first, and never a record of its current turn.
+
+This replaces the first version of this decision, which ended a turn at the file's physical wrap, as INN does, and kept the record that crossed it in the current member. T-03 found that this crossing record can overwrite the first record of the same turn. That record is about one ring cycle newer than the oldest article in the metabuf, so the ring horizon below would jump forward by a whole cycle.
 
 The result is one ring with the combined capacity of the active members, overwritten oldest first. Only the current member overwrites anything.
 
@@ -32,13 +34,13 @@ The result is one ring with the combined capacity of the active members, overwri
 
 A `metabuf_state(metabuf, member, turn_end, horizon)` row records the current member, the end of its turn, and the ring horizon described below. The current member and turn end are written once per switch, before the first write to the new member.
 
-A missing, stale, or invalid current member is harmless. A member whose write position has passed `turn_end` hands off on its next write. With no usable row, the metabuf starts with the first active member and that member's next wrap point. In the worst case this changes which old articles are overwritten next. It never makes a token resolve to the wrong bytes, because the spool already guarantees that. A lost horizon starts again at zero, so retired members fall back to the posting cutoff until the ring overwrites something new.
+A missing, stale, or invalid current member is harmless. A member whose write position has passed `turn_end` hands off on its next write. With no usable row, the metabuf starts a fresh turn in the first active member, with `turn_end` one capacity past its write position. In the worst case this changes which old articles are overwritten next. It never makes a token resolve to the wrong bytes, because the spool already guarantees that. A lost horizon starts again at zero, so retired members fall back to the posting cutoff until the ring overwrites something new.
 
 The row is not kept in `storage.yaml`, which is operator configuration with draft, sync, and `reload` equality checks. It is not kept in the spool header either, which would mean changing the file format and scanning every member at startup to find the current one.
 
 ### Membership changes act at the write point
 
-- **Add:** a new member goes into the list directly after the current member and becomes current as soon as the sync activates it. New capacity is used at once, and no retained article is overwritten until the new member has been filled once. The previous current member's unwritten remainder waits for its next turn, which is then short, because the turn still ends at that member's physical wrap.
+- **Add:** a new member goes into the list directly after the current member and becomes current as soon as the sync activates it. New capacity is used at once, and no retained article is overwritten until the new member has been filled once. The previous current member's unwritten remainder waits for its next turn. That turn again covers one full capacity, so it overwrites the remainder first, then the part written before the add, still oldest first.
 - **Retire:** the member leaves the rotation. If it was current, the next active member becomes current at once. Retiring the last active member still requires redirecting the rules that name the metabuf.
 - A filing that loses a race with retirement retries in the new current member instead of deferring.
 

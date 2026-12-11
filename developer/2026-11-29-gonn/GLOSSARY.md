@@ -64,9 +64,9 @@ Gonn operates a Usenet site. Its model distinguishes article identity, local ava
 
 **Drain** — An operator action that force-expires every article in a selected cycbuff. Articles are never copied to another cycbuff.
 
-**Metabuf** — A named, ordered group of member cycbuffs that storage rules write to. It writes sequentially: one member at a time, moving on when that member's file wraps. [ADR](../2026-12-10-cycbuff-metabufs/adr/0001-sequential-metabufs.md)
+**Metabuf** — A named, ordered group of member cycbuffs that storage rules write to. It writes sequentially: one member at a time, moving on after one capacity of writes. [ADR](../2026-12-10-cycbuff-metabufs/adr/0001-sequential-metabufs.md)
 
-**Current member** — The metabuf member that receives new articles. Its turn ends when its write position reaches the physical wrap of its file.
+**Current member** — The metabuf member that receives new articles. Its turn covers one capacity of writes from where it became current. An article that would exceed that goes to the next member.
 
 **Ring horizon** — The newest article, in filing order, that a metabuf's active members have overwritten. A retired member's articles filed before it become unavailable, because the ring would already have overwritten them.
 

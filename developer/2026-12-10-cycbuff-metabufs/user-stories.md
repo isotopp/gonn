@@ -32,12 +32,12 @@ As a site operator, I can point storage rules at a metabuf that holds one or mor
 
 As a site operator, I get the combined capacity of all of a metabuf's active members, with the oldest articles overwritten first.
 
-- The metabuf writes every article to its **current member**. The current member's **turn** ends when its write position reaches the next physical wrap of its file, the point where INN would move on. The next active member in the list then becomes current and continues from its own write position. The first member follows the last.
-- The record that crosses the wrap point stays in the member that was current when it was written.
+- The metabuf writes every article to its **current member**. A member's **turn** covers one capacity of writes, counted from its write position when it became current. An article that would take the turn past that point goes to the next active member in the list, which becomes current and continues from its own write position. The first member follows the last.
+- A member therefore only ever overwrites its own previous content, oldest first, and never an article of its current turn. (Amended during T-03: the approved text ended a turn at the file's physical wrap and kept the crossing record in the current member. That record could overwrite the first article of the same turn, about one ring cycle newer than the oldest article, and would make the ring horizon jump.)
 - The current member survives a restart or a crash. If the recorded state is missing, stale, or names a member that is no longer active, the metabuf picks a safe current member and carries on. Retrievable articles are never lost.
 - Retrieval, wrap sweeping, expiry, and per-file statistics keep working per cycbuff.
 
-**Completion evidence.** Fill a metabuf of several small members of different sizes. Verify that each member is written in turn, that a member's turn ends at its physical wrap, and that the oldest articles across the metabuf become unavailable first. Restart cleanly and after a simulated crash in the middle of a turn and right after a switch. In each case, verify that writing resumes in the right member and that no retrievable article becomes unavailable apart from the documented reservation loss.
+**Completion evidence.** Fill a metabuf of several small members of different sizes. Verify that each member is written in turn, that a member's turn ends before it would exceed one capacity, including with member sizes that are not whole multiples of the article size, and that the oldest articles across the metabuf become unavailable first. Restart cleanly and after a simulated crash in the middle of a turn and right after a switch. In each case, verify that writing resumes in the right member and that no retrievable article becomes unavailable apart from the documented reservation loss.
 
 ## US-03 · Add a member to a running metabuf
 
