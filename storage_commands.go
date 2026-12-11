@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,18 +23,22 @@ func storageCommand(site *string) *cobra.Command {
 	var capacity, member string
 	add := &cobra.Command{
 		Use:   "add <name>",
-		Short: "Stage a new cycbuff as the last member of a metabuf",
-		Long: "Stage a new cycbuff as the last member of a metabuf.\n\n" +
+		Short: "Stage a new cycbuff as a member of a metabuf",
+		Long: "Stage a new cycbuff as a member of a metabuf.\n\n" +
 			"With --metabuf, the metabuf must exist in the proposed configuration.\n" +
 			"Without it, the cycbuff joins the metabuf of its own name, which is\n" +
-			"staged as well if it does not exist yet.",
+			"staged as well if it does not exist yet.\n\n" +
+			"On storage sync, a new member of a metabuf that is in use goes\n" +
+			"directly after the metabuf's current member and becomes current at\n" +
+			"once. Filing continues during the sync, and no retained article is\n" +
+			"overwritten until the new member has been filled once.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer.add", Args: []string{args[0], capacity, member}})
 		},
 	}
 	add.Flags().StringVar(&capacity, "size", "", "preallocated capacity in KiB, MiB, or GiB")
-	add.Flags().StringVar(&member, "metabuf", "", "metabuf to append the cycbuff to (default: the metabuf of the same name)")
+	add.Flags().StringVar(&member, "metabuf", "", "metabuf to add the cycbuff to (default: the metabuf of the same name)")
 	_ = add.MarkFlagRequired("size")
 	buffer.AddCommand(add,
 		bufferLifecycleCommand(site, "list", "List cycbuffs grouped by metabuf, or the retained articles of one cycbuff", cobra.MaximumNArgs(1)),
@@ -114,7 +119,11 @@ func storageCommand(site *string) *cobra.Command {
 	storage.AddCommand(buffer, metabuf, rule, &cobra.Command{
 		Use:   "sync",
 		Short: "Preallocate new buffers and activate the proposed configuration",
-		Args:  cobra.NoArgs,
+		Long: "Preallocate new buffers and activate the proposed configuration.\n\n" +
+			"A new member of a metabuf goes directly after the metabuf's current\n" +
+			"member and becomes current at once, so filing continues in the new\n" +
+			"capacity without deferring articles.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runControlCommand(cmd, *site, controlRequest{Action: "storage.sync"})
 		},
@@ -166,7 +175,8 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 	return remove
 }
 
-// addBuffer stages a cycbuff as the last member of a metabuf. Without a
+// addBuffer stages a cycbuff as the last member of a metabuf in the
+// proposal; sync moves it to the metabuf's write point. Without a
 // named metabuf, the cycbuff joins the metabuf of its own name, which is
 // staged too if it does not exist. That keeps the one-step workflow of a
 // buffer and a same-named destination, and re-adding a removed member puts
@@ -359,7 +369,7 @@ func (m *storageManager) listRules() (string, error) {
 	return out.String(), nil
 }
 
-func (s *controlServer) syncStorage() (string, error) {
+func (s *controlServer) syncStorage(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	manager := s.storage
 	cfg, err := manager.editDraft()
@@ -381,7 +391,7 @@ func (s *controlServer) syncStorage() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := s.publishStorage(prepared); err != nil {
+	if err := s.publishStorage(ctx, prepared); err != nil {
 		return "", errors.Join(err, prepared.discard())
 	}
 	for _, allocation := range prepared.additions {
@@ -390,7 +400,11 @@ func (s *controlServer) syncStorage() (string, error) {
 	return "synced storage configuration\n", nil
 }
 
-func (s *controlServer) publishStorage(prepared *preparedStorage) error {
+// publishStorage activates the prepared configuration. A member added to a
+// metabuf goes in directly after the metabuf's current member and becomes
+// current at once, so filing continues in the new capacity. The metabuf's
+// turn lock is held from choosing that place until the switch is recorded.
+func (s *controlServer) publishStorage(ctx context.Context, prepared *preparedStorage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	manager := s.storage
@@ -401,10 +415,16 @@ func (s *controlServer) publishStorage(prepared *preparedStorage) error {
 	if !equalStorageConfigurations(draft, prepared.next.config) {
 		return errors.New("storage proposal changed during sync")
 	}
-	if err := replaceYAML(sitePath(s.site, storageRulesFilename), draft); err != nil {
+	activation, err := s.admission.rotation.placeAdded(ctx, manager.active, &prepared.next)
+	if err != nil {
+		return err
+	}
+	if err := replaceYAML(sitePath(s.site, storageRulesFilename), prepared.next.config); err != nil {
+		activation.cancel()
 		return err
 	}
 	manager.active = prepared.next
+	activation.activate(ctx, prepared.next)
 	if err := os.Remove(sitePath(s.site, storageDraftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("remove published storage draft", "error", err)
 	}

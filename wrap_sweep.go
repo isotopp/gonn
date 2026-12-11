@@ -77,7 +77,7 @@ func (w *wrapSweeper) pass(ctx context.Context) (int64, error) {
 			continue
 		}
 		seen[buffer.ID()] = true
-		cleared, err := w.sweep(ctx, buffer)
+		cleared, err := w.sweep(ctx, buffer, active.metabufOf(settings.Name))
 		total += cleared
 		if err != nil {
 			return total, err
@@ -94,7 +94,9 @@ func (w *wrapSweeper) pass(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
-func (w *wrapSweeper) sweep(ctx context.Context, buffer *storageBuffer) (int64, error) {
+// sweep clears the references to records the active buffer has overwritten
+// and raises the ring horizon of its metabuf with them.
+func (w *wrapSweeper) sweep(ctx context.Context, buffer *storageBuffer, metabuf string) (int64, error) {
 	history := w.server.admission.history
 	cursor := w.cursors[buffer.ID()]
 	threshold := buffer.OverwrittenBefore()
@@ -118,7 +120,7 @@ func (w *wrapSweeper) sweep(ctx context.Context, buffer *storageBuffer) (int64, 
 				break
 			}
 		}
-		cleared, err := history.ClearBodyReferences(ctx, overwritten)
+		cleared, err := clearOverwritten(ctx, history, metabuf, overwritten)
 		total += cleared
 		if err != nil {
 			w.cursors[buffer.ID()] = cursor
