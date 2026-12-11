@@ -202,5 +202,9 @@ Stories: US-10. Prerequisites: T-13.
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 to T-04 | in progress (parallel) | |
-| T-05 to T-14 | planned | |
+| T-01 | merged, verified | `3103ac8` (merge of T-01, plus the nntpwire row) |
+| T-02 | merged, verified | `dad9dad` |
+| T-03 | merged, verified | `2aa3a7f` |
+| T-04 | merged, verified | `8fe45f0` |
+| T-05 | in progress | |
+| T-06 to T-14 | planned | |
