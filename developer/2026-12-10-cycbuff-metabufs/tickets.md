@@ -11,14 +11,14 @@ Derived from the approved [user stories](user-stories.md) and [ADR 0001](adr/000
 | T-01 | `metabuf/T-01` | merged, verified | `9fbe3e9` |
 | T-02 | `metabuf/T-02` | merged, verified | `69d54f2` |
 | T-03 | `metabuf/T-03` | merged, verified; turn rule amended | `adc9070` |
-| T-04 | `metabuf/T-04` | merged; race check running | `f5b6974` |
+| T-04 | `metabuf/T-04` | merged, verified | `f5b6974` |
 | T-05 | `metabuf/T-05` | merged, verified (race suite run on the merged content) | `a7cb2dd` |
 | T-06 | `metabuf/T-06` | merged, verified | `cc8c57a` |
 | T-07 | `metabuf/T-07` | merged, verified | `7193c3e` |
-| T-08 | `metabuf/T-08` | in progress | |
+| T-08 | `metabuf/T-08` | merged; final race check running | `d4f711b` |
 | T-09 | `metabuf/T-09` | merged, verified | `8fe91ce` |
 | T-10 | `metabuf/T-10` | merged, verified | `5d36b13` |
-| T-11 | `metabuf/T-11` | in progress | |
+| T-11 | `metabuf/T-11` | merged; final race check running | `5c7bcc5` |
 
 ```mermaid
 flowchart TB
@@ -134,7 +134,7 @@ Introduce metabufs as the destination of storage rules, with a single write targ
 **Stories:** US-05 · **Prerequisites:** T-05, T-07
 
 - On every pass, the wrap sweep also visits retired members and clears references filed before their metabuf's horizon.
-- Expiry clears a retired member's reference when it was filed before the horizon or has passed the posting cutoff, whichever comes first. The posting cutoff alone applies while the horizon is zero and when the metabuf has no active member.
+- Expiry clears a retired member's reference when it was filed before the horizon or has passed the posting cutoff, whichever comes first. The posting cutoff alone applies while the horizon is zero. A stored non-zero horizon keeps applying after the last active member is retired, because it only records overwrites that really happened (decided during T-08, following the ADR).
 - `gonn storage buffer list` shows, for each retired member, how many articles it still holds and whether it is ready for removal.
 
 **Evidence.** A test that fills a metabuf, retires a member, and keeps filing. The retired member's articles must become unavailable in filing order as the active members overwrite newer articles, and no retired article older than an overwritten one may stay retrievable after a sweep. A test that a retired last member expires at the posting cutoff.
