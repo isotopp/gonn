@@ -407,6 +407,9 @@ func (s *controlServer) syncStorage(ctx context.Context) (string, error) {
 // metabuf goes in directly after the metabuf's current member and becomes
 // current at once, so filing continues in the new capacity. The metabuf's
 // turn lock is held from choosing that place until the switch is recorded.
+// The recorded state of each metabuf the sync removes is dropped before the
+// configuration is published: such a metabuf has no members, so losing its
+// state to a failed publish costs nothing.
 func (s *controlServer) publishStorage(ctx context.Context, prepared *preparedStorage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -422,6 +425,10 @@ func (s *controlServer) publishStorage(ctx context.Context, prepared *preparedSt
 	if err != nil {
 		return err
 	}
+	if err := s.forgetRemovedMetabufs(ctx, manager.active, prepared.next); err != nil {
+		activation.cancel()
+		return err
+	}
 	if err := replaceYAML(sitePath(s.site, storageRulesFilename), prepared.next.config); err != nil {
 		activation.cancel()
 		return err
@@ -430,6 +437,19 @@ func (s *controlServer) publishStorage(ctx context.Context, prepared *preparedSt
 	activation.activate(ctx, prepared.next)
 	if err := os.Remove(sitePath(s.site, storageDraftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("remove published storage draft", "error", err)
+	}
+	return nil
+}
+
+// forgetRemovedMetabufs drops the recorded state of every metabuf that
+// running has and next does not.
+func (s *controlServer) forgetRemovedMetabufs(ctx context.Context, running, next activeStorage) error {
+	for _, metabuf := range running.config.Metabufs {
+		if metabufIndex(next.config.Metabufs, metabuf.Name) < 0 {
+			if err := s.admission.rotation.forget(ctx, metabuf.Name); err != nil {
+				return fmt.Errorf("forget removed metabuf %q: %w", metabuf.Name, err)
+			}
+		}
 	}
 	return nil
 }

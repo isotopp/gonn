@@ -96,7 +96,7 @@ rules:
   - {name: default, groups: '*', to: news}
 ```
 
-To group several buffers, stage an empty metabuf with `gonn storage metabuf add <name>`, then add each buffer with `--metabuf <name>`. The proposal lists members in the order they are added; sync places new members of a running metabuf at its write point, as described below. `--metabuf` must name a metabuf that exists in the staged configuration. `gonn storage metabuf remove <name>` stages the removal of a metabuf that has no members and that no rule names; remove its buffers and redirect its rules first. Like buffer and rule changes, these take effect on `gonn storage sync`, and they are refused while a sync is in progress.
+To group several buffers, stage an empty metabuf with `gonn storage metabuf add <name>`, then add each buffer with `--metabuf <name>`. The proposal lists members in the order they are added; sync places new members of a running metabuf at its write point, as described below. `--metabuf` must name a metabuf that exists in the staged configuration. `gonn storage metabuf remove <name>` stages the removal of a metabuf that has no members and that no rule names; remove its buffers and redirect its rules first. The sync that removes a metabuf also forgets its current member and ring horizon, so a metabuf added again under the same name starts afresh, with a horizon of zero. Like buffer and rule changes, these take effect on `gonn storage sync`, and they are refused while a sync is in progress.
 
 ```sh
 ./gonn storage metabuf add --site ./news news
