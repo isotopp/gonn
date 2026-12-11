@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/spool"
+	"gonn/internal/storage"
 )
 
 // A member added to a running metabuf goes into the rotation directly after
@@ -88,11 +89,11 @@ func TestAddedMemberBecomesCurrentAtTheWritePoint(t *testing.T) {
 
 	// The member list in storage.yaml puts the new member right after the
 	// member that was current when the sync activated it.
-	cfg, err := readStorageConfiguration(filepath.Join(f.site, "storage.yaml"))
+	cfg, err := storage.ReadConfiguration(filepath.Join(f.site, "storage.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	members := cfg.Metabufs[metabufIndex(cfg.Metabufs, "ring")].Members
+	members := cfg.Metabufs[storage.MetabufIndex(cfg.Metabufs, "ring")].Members
 	want := []string{"small", "large", "medium"}
 	want = slices.Insert(want, slices.Index(want, before.member)+1, "extra")
 	if !slices.Equal(members, want) {

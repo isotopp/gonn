@@ -4,17 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
-	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"gonn/internal/metadata"
 	"gonn/internal/sitefile"
+	"gonn/internal/storage"
 )
 
 func longStorageAction(action string) bool {
@@ -27,13 +24,21 @@ func longStorageAction(action string) bool {
 	}
 }
 
+// The buffer lifecycle commands below change storage step by step, so they
+// hold the storage lock from start to end, as they held the daemon's mutex
+// before storage was a package. They run under the daemon's mutex too, as
+// every control action that changes storage does; it comes first in the
+// lock order.
+
 func (s *controlServer) listBuffers(ctx context.Context, args []string) (string, error) {
 	if len(args) > 1 {
 		return "", errors.New("expected at most one cycbuff name")
 	}
+	s.storage.Lock()
+	defer s.storage.Unlock()
 	var out strings.Builder
 	if len(args) == 1 {
-		buffer, err := s.storage.findBuffer(args)
+		buffer, err := s.storage.FindBuffer(args)
 		if err != nil {
 			return "", err
 		}
@@ -46,19 +51,20 @@ func (s *controlServer) listBuffers(ctx context.Context, args []string) (string,
 	}
 	// Group the cycbuffs by metabuf: metabufs and their members in
 	// configuration order. A metabuf without members still gets a row.
-	cfg := s.storage.active.config
+	active := s.storage.ActiveLocked()
+	cfg := active.Config
 	fmt.Fprintln(&out, "Metabuf\tMember\tCapacity\tWrite state\tRetained articles")
 	for _, metabuf := range cfg.Metabufs {
 		if len(metabuf.Members) == 0 {
 			fmt.Fprintf(&out, "%s\t-\t-\t-\t-\n", metabuf.Name)
 		}
 		for _, name := range metabuf.Members {
-			buffer := s.storage.active.buffers[name]
+			buffer := active.Buffers[name]
 			count, err := s.visitRetained(ctx, buffer, nil)
 			if err != nil {
 				return "", err
 			}
-			state, err := s.listedWriteState(ctx, cfg.Buffers[bufferIndex(cfg.Buffers, name)], buffer)
+			state, err := s.listedWriteState(ctx, cfg.Buffers[storage.BufferIndex(cfg.Buffers, name)], buffer)
 			if err != nil {
 				return "", err
 			}
@@ -71,7 +77,7 @@ func (s *controlServer) listBuffers(ctx context.Context, args []string) (string,
 // listedWriteState is a member's write state in buffer list: active, or
 // retired with its automatic-removal mark and whether no article references
 // it any longer, so it is ready for removal.
-func (s *controlServer) listedWriteState(ctx context.Context, settings storageBufferSettings, buffer *storageBuffer) (string, error) {
+func (s *controlServer) listedWriteState(ctx context.Context, settings storage.BufferSettings, buffer *storage.Buffer) (string, error) {
 	if !settings.Retired {
 		return "active", nil
 	}
@@ -89,7 +95,7 @@ func (s *controlServer) listedWriteState(ctx context.Context, settings storageBu
 	return state, nil
 }
 
-func (s *controlServer) visitRetained(ctx context.Context, buffer *storageBuffer, visit func(metadata.BufferReference)) (int, error) {
+func (s *controlServer) visitRetained(ctx context.Context, buffer *storage.Buffer, visit func(metadata.BufferReference)) (int, error) {
 	count := 0
 	err := s.admission.history.VisitBufferReferences(ctx, buffer.ID(), func(ref metadata.BufferReference) error {
 		if ref.Unavailable {
@@ -112,50 +118,28 @@ func (s *controlServer) visitRetained(ctx context.Context, buffer *storageBuffer
 // command returns.
 func (s *controlServer) retireBuffer(ctx context.Context, args []string) (string, error) {
 	m := s.storage
-	buffer, err := m.findBuffer(args)
+	m.Lock()
+	defer m.Unlock()
+	buffer, err := m.FindBuffer(args)
 	if err != nil {
 		return "", err
 	}
-	if m.syncing {
+	if m.Syncing() {
 		return "", errors.New("storage sync is in progress")
 	}
 	name := args[0]
-	if err := m.active.config.checkRetirement(name); err != nil {
+	if err := m.Retire(ctx, name, buffer); err != nil {
 		return "", err
-	}
-	if err := m.markRetired(name, buffer); err != nil {
-		return "", err
-	}
-	// The gate is released: filings take the turn lock before the gate.
-	if metabuf := m.active.metabufOf(name); metabuf != "" {
-		if err := s.admission.rotation.leave(ctx, m.active, metabuf, name); err != nil {
-			return "", fmt.Errorf("retired cycbuff %s, but could not switch metabuf %s to its next member: %w", name, metabuf, err)
-		}
 	}
 	return fmt.Sprintf("retired cycbuff %s\n", name), nil
-}
-
-// markRetired publishes the retirement under the buffer's gate, so no filing
-// appends to the cycbuff once it returns.
-func (m *storageManager) markRetired(name string, buffer *storageBuffer) error {
-	buffer.writers.Lock()
-	defer buffer.writers.Unlock()
-	if buffer.retired {
-		return fmt.Errorf("cycbuff %q is already retired", name)
-	}
-	cfg := markBufferRetired(m.active.config, name)
-	if err := m.publishBufferChange(cfg, markBufferRetired, name); err != nil {
-		return err
-	}
-	buffer.retired = true
-	m.active.config = cfg
-	return nil
 }
 
 // drainBuffer expires every article in a cycbuff, then removes the cycbuffs
 // marked for automatic removal that have become ready.
 func (s *controlServer) drainBuffer(ctx context.Context, args []string) (string, error) {
-	buffer, err := s.storage.findBuffer(args)
+	s.storage.Lock()
+	defer s.storage.Unlock()
+	buffer, err := s.storage.FindBuffer(args)
 	if err != nil {
 		return "", err
 	}
@@ -170,9 +154,9 @@ func (s *controlServer) drainBuffer(ctx context.Context, args []string) (string,
 	return out, nil
 }
 
-func (s *controlServer) clearBuffer(ctx context.Context, name string, buffer *storageBuffer) (int, error) {
-	buffer.writers.Lock()
-	defer buffer.writers.Unlock()
+func (s *controlServer) clearBuffer(ctx context.Context, name string, buffer *storage.Buffer) (int, error) {
+	buffer.Lock()
+	defer buffer.Unlock()
 
 	count, err := s.visitRetained(ctx, buffer, nil)
 	if err != nil {
@@ -212,25 +196,27 @@ func clearBufferReferences(ctx context.Context, history *metadata.Store, bufferI
 
 func (s *controlServer) removeBuffer(ctx context.Context, args []string) (string, error) {
 	m := s.storage
-	buffer, err := m.findBuffer(args)
+	m.Lock()
+	defer m.Unlock()
+	buffer, err := m.FindBuffer(args)
 	if err != nil {
 		return "", err
 	}
-	if m.syncing {
+	if m.Syncing() {
 		return "", errors.New("storage sync is in progress")
 	}
 
-	buffer.writers.Lock()
-	defer buffer.writers.Unlock()
+	buffer.Lock()
+	defer buffer.Unlock()
 	name := args[0]
-	readiness, err := s.removalReadiness(ctx, buffer.retired, buffer)
+	readiness, err := s.removalReadiness(ctx, buffer.Retired(), buffer)
 	if err != nil {
 		return "", err
 	}
 	if err := readiness.refusal(name); err != nil {
 		return "", err
 	}
-	if err := s.deleteBuffer(name, buffer); err != nil {
+	if err := s.storage.DeleteBuffer(name, buffer); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("removed cycbuff %s\n", name), nil
@@ -242,18 +228,20 @@ func (s *controlServer) removeBuffer(ctx context.Context, args []string) (string
 // proposal alike.
 func (s *controlServer) autoRemoveBuffer(ctx context.Context, args []string) (string, error) {
 	m := s.storage
-	buffer, err := m.findBuffer(args)
+	m.Lock()
+	defer m.Unlock()
+	buffer, err := m.FindBuffer(args)
 	if err != nil {
 		return "", err
 	}
-	if m.syncing {
+	if m.Syncing() {
 		return "", errors.New("storage sync is in progress")
 	}
 
-	buffer.writers.Lock()
-	defer buffer.writers.Unlock()
+	buffer.Lock()
+	defer buffer.Unlock()
 	name := args[0]
-	readiness, err := s.removalReadiness(ctx, buffer.retired, buffer)
+	readiness, err := s.removalReadiness(ctx, buffer.Retired(), buffer)
 	if err != nil {
 		return "", err
 	}
@@ -261,16 +249,14 @@ func (s *controlServer) autoRemoveBuffer(ctx context.Context, args []string) (st
 	case !readiness.retired:
 		return "", readiness.refusal(name)
 	case readiness.ready():
-		if err := s.deleteBuffer(name, buffer); err != nil {
+		if err := s.storage.DeleteBuffer(name, buffer); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("removed cycbuff %s\n", name), nil
 	}
-	cfg := markBufferAutoRemove(m.active.config, name)
-	if err := m.publishBufferChange(cfg, markBufferAutoRemove, name); err != nil {
+	if err := m.MarkAutoRemove(name); err != nil {
 		return "", err
 	}
-	m.active.config = cfg
 	return fmt.Sprintf("cycbuff %s will be removed when empty (%s)\n", name, readiness), nil
 }
 
@@ -281,11 +267,13 @@ func (s *controlServer) cleanupBuffers(ctx context.Context, args []string) (stri
 		return "", errors.New("cleanup takes no arguments")
 	}
 	m := s.storage
-	if m.syncing {
+	m.Lock()
+	defer m.Unlock()
+	if m.Syncing() {
 		return "", errors.New("storage sync is in progress")
 	}
 	var out strings.Builder
-	for _, settings := range slices.Clone(m.active.config.Buffers) {
+	for _, settings := range slices.Clone(m.ActiveLocked().Config.Buffers) {
 		if !settings.Retired {
 			continue
 		}
@@ -308,15 +296,16 @@ func (s *controlServer) cleanupBuffers(ctx context.Context, args []string) (stri
 // removeMarkedBuffers removes each cycbuff marked for automatic removal that
 // has become ready, and logs each removal. The wrap sweep, expiry, and drain
 // call it after they clear references. The caller holds s.mu, as for every
-// control action that changes storage, and no buffer's writers lock. While
-// a storage sync runs it does nothing; the next check catches up.
+// control action that changes storage, then the storage lock, and no
+// buffer's writers lock. While a storage sync runs it does nothing; the
+// next check catches up.
 func (s *controlServer) removeMarkedBuffers(ctx context.Context) []string {
 	m := s.storage
-	if m.syncing {
+	if m.Syncing() {
 		return nil
 	}
 	var removed []string
-	for _, settings := range slices.Clone(m.active.config.Buffers) {
+	for _, settings := range slices.Clone(m.ActiveLocked().Config.Buffers) {
 		if !settings.AutoRemove {
 			continue
 		}
@@ -334,19 +323,19 @@ func (s *controlServer) removeMarkedBuffers(ctx context.Context) []string {
 }
 
 // removeIfReady removes the named cycbuff if it is ready for removal, or
-// returns why it is not. The caller holds s.mu.
+// returns why it is not. The caller holds s.mu and the storage lock.
 func (s *controlServer) removeIfReady(ctx context.Context, name string) (bool, removalReadiness, error) {
-	buffer := s.storage.active.buffers[name]
+	buffer := s.storage.ActiveLocked().Buffers[name]
 	if buffer == nil {
 		return false, removalReadiness{}, fmt.Errorf("unknown cycbuff %q", name)
 	}
-	buffer.writers.Lock()
-	defer buffer.writers.Unlock()
-	readiness, err := s.removalReadiness(ctx, buffer.retired, buffer)
+	buffer.Lock()
+	defer buffer.Unlock()
+	readiness, err := s.removalReadiness(ctx, buffer.Retired(), buffer)
 	if err != nil || !readiness.ready() {
 		return false, readiness, err
 	}
-	return true, readiness, s.deleteBuffer(name, buffer)
+	return true, readiness, s.storage.DeleteBuffer(name, buffer)
 }
 
 // removalReadiness says whether a cycbuff is ready for removal: retired,
@@ -389,182 +378,10 @@ func (r removalReadiness) refusal(name string) error {
 // query; an active cycbuff is never ready, so it needs none. To act on the
 // result, the caller holds the buffer's writers lock, so no filing adds a
 // reference meanwhile.
-func (s *controlServer) removalReadiness(ctx context.Context, retired bool, buffer *storageBuffer) (removalReadiness, error) {
+func (s *controlServer) removalReadiness(ctx context.Context, retired bool, buffer *storage.Buffer) (removalReadiness, error) {
 	if !retired {
 		return removalReadiness{}, nil
 	}
 	count, err := s.admission.history.CountBufferReferences(ctx, buffer.ID())
 	return removalReadiness{retired: true, references: count}, err
-}
-
-// deleteBuffer removes a cycbuff that is ready for removal through the
-// crash-safe path: rename the data file to its removal marker, publish the
-// configuration without the cycbuff, then delete the marker. Startup
-// recovery finishes or undoes a removal that stopped in between. The caller
-// holds s.mu and the buffer's writers lock.
-func (s *controlServer) deleteBuffer(name string, buffer *storageBuffer) error {
-	m := s.storage
-	path := m.bufferPath(name)
-	marker := bufferRemovalPath(path)
-	if info, err := existingRegularFile(marker); err != nil || info != nil {
-		if err == nil {
-			err = fmt.Errorf("cycbuff removal path %s already exists", marker)
-		}
-		return err
-	}
-	removePublishedBufferLink(path)
-	if err := os.Rename(path, marker); err != nil {
-		return err
-	}
-	if err := syncStorageDirectory(m.dir); err != nil {
-		return errors.Join(err, os.Rename(marker, path))
-	}
-
-	cfg := removeNamedBuffer(m.active.config, name)
-	if err := m.publishBufferChange(cfg, removeNamedBuffer, name); err != nil {
-		return errors.Join(err, os.Rename(marker, path))
-	}
-	next := maps.Clone(m.active.buffers)
-	delete(next, name)
-	m.active.buffers, m.active.config = next, cfg
-	// Keep the data file recoverable until the manifest change is durable.
-	if err := syncStorageDirectory(m.site); err != nil {
-		return errors.Join(fmt.Errorf("confirm cycbuff removal in the active manifest: %w", err), buffer.Close())
-	}
-	if err := errors.Join(buffer.Close(), os.Remove(marker)); err != nil {
-		return fmt.Errorf("removed cycbuff %q from configuration but could not finish deleting its file: %w", name, err)
-	}
-	return nil
-}
-
-func (m *storageManager) findBuffer(args []string) (*storageBuffer, error) {
-	if len(args) != 1 {
-		return nil, errors.New("expected a cycbuff name")
-	}
-	buffer := m.active.buffers[args[0]]
-	if buffer == nil {
-		return nil, fmt.Errorf("unknown cycbuff %q", args[0])
-	}
-	return buffer, nil
-}
-
-// checkRetirement refuses to retire the last active member of a metabuf
-// that an active rule names, because the rule would lose its destination.
-func (cfg storageConfiguration) checkRetirement(name string) error {
-	for _, metabuf := range cfg.Metabufs {
-		if !slices.Contains(metabuf.Members, name) {
-			continue
-		}
-		for _, member := range metabuf.Members {
-			index := bufferIndex(cfg.Buffers, member)
-			if member != name && index >= 0 && !cfg.Buffers[index].Retired {
-				return nil
-			}
-		}
-		for _, rule := range cfg.Rules {
-			if rule.Destination == metabuf.Name {
-				return fmt.Errorf("redirect active storage rule %q before retiring cycbuff %q, the last active member of metabuf %q", rule.Name, name, metabuf.Name)
-			}
-		}
-	}
-	return nil
-}
-
-func bufferIndex(settings []storageBufferSettings, name string) int {
-	return slices.IndexFunc(settings, func(buffer storageBufferSettings) bool { return buffer.Name == name })
-}
-
-func markBufferRetired(cfg storageConfiguration, name string) storageConfiguration {
-	return changeBufferSettings(cfg, name, func(settings *storageBufferSettings) { settings.Retired = true })
-}
-
-func markBufferAutoRemove(cfg storageConfiguration, name string) storageConfiguration {
-	return changeBufferSettings(cfg, name, func(settings *storageBufferSettings) { settings.AutoRemove = true })
-}
-
-// changeBufferSettings returns a copy of cfg in which change has been
-// applied to the named cycbuff's settings, if cfg has that cycbuff.
-func changeBufferSettings(cfg storageConfiguration, name string, change func(*storageBufferSettings)) storageConfiguration {
-	next := cloneStorageConfiguration(cfg)
-	if index := bufferIndex(next.Buffers, name); index >= 0 {
-		change(&next.Buffers[index])
-	}
-	return next
-}
-
-// removeNamedBuffer drops a cycbuff and its metabuf membership. The metabuf
-// stays, possibly without members.
-func removeNamedBuffer(cfg storageConfiguration, name string) storageConfiguration {
-	next := cloneStorageConfiguration(cfg)
-	if index := bufferIndex(next.Buffers, name); index >= 0 {
-		next.Buffers = slices.Delete(next.Buffers, index, index+1)
-	}
-	for i, metabuf := range next.Metabufs {
-		next.Metabufs[i].Members = slices.DeleteFunc(metabuf.Members, func(member string) bool { return member == name })
-	}
-	return next
-}
-
-func (m *storageManager) publishBufferChange(cfg storageConfiguration, change func(storageConfiguration, string) storageConfiguration, name string) error {
-	draftPath := sitefile.Path(m.site, storageDraftFilename)
-	draft, err := readStorageConfiguration(draftPath)
-	haveDraft := err == nil
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if haveDraft {
-		if err := m.saveDraft(change(withImplicitMetabufs(draft), name)); err != nil {
-			return err
-		}
-	}
-	if err := sitefile.ReplaceYAML(sitefile.Path(m.site, storageRulesFilename), cfg); err != nil {
-		if haveDraft {
-			return errors.Join(err, m.saveDraft(draft))
-		}
-		return err
-	}
-	return nil
-}
-
-const removalSuffix = ".cycbuff.removing"
-
-func bufferRemovalPath(path string) string {
-	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".removing")
-}
-
-// recoverBufferRemovals uses the active manifest as the commit record for a
-// removal that stopped between renaming the data file and deleting it.
-func (m *storageManager) recoverBufferRemovals(active map[string]bufferDefinition) error {
-	entries, err := os.ReadDir(m.dir)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		prefix, found := strings.CutSuffix(entry.Name(), removalSuffix)
-		if !found || !strings.HasPrefix(prefix, ".") || !entry.Type().IsRegular() {
-			continue
-		}
-		name := strings.TrimPrefix(prefix, ".")
-		if !validStorageName(name) {
-			continue
-		}
-		marker := filepath.Join(m.dir, entry.Name())
-		if _, kept := active[name]; !kept {
-			if err := os.Remove(marker); err != nil {
-				return err
-			}
-			continue
-		}
-		path := m.bufferPath(name)
-		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
-			if err != nil {
-				return err
-			}
-			return fmt.Errorf("cycbuff %q has both a published file and a removal marker", name)
-		}
-		if err := os.Rename(marker, path); err != nil {
-			return err
-		}
-	}
-	return nil
 }

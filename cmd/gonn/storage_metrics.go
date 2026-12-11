@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gonn/internal/metadata"
+	"gonn/internal/storage"
 )
 
 // oldestArticlePage and oldestArticlePages bound the search for the oldest
@@ -63,12 +64,10 @@ func (s *controlServer) watchStorageReferences(ctx context.Context, interval tim
 }
 
 func (s *controlServer) countStorageReferences(ctx context.Context) error {
-	s.mu.Lock()
-	active := s.storage.active
-	s.mu.Unlock()
-	counts := make(map[[16]byte]int64, len(active.buffers))
+	active := s.storage.Active()
+	counts := make(map[[16]byte]int64, len(active.Buffers))
 	var failed error
-	for _, buffer := range active.buffers {
+	for _, buffer := range active.Buffers {
 		count, err := s.admission.history.CountBufferReferences(ctx, buffer.ID())
 		if err != nil {
 			failed = err
@@ -101,13 +100,11 @@ func (s *controlServer) countStorageReferences(ctx context.Context) error {
 // spool. Nothing here takes a lock that filing needs: the current member
 // is read from the recorded turn, not from the rotation.
 func (s *controlServer) storageText(ctx context.Context) string {
-	s.mu.Lock()
-	active := s.storage.active
-	s.mu.Unlock()
+	active := s.storage.Active()
 
 	var out strings.Builder
 	listed := make(map[string]bool)
-	for _, metabuf := range active.config.Metabufs {
+	for _, metabuf := range active.Config.Metabufs {
 		var members []bufferMetrics
 		for _, member := range metabuf.Members {
 			listed[member] = true
@@ -123,7 +120,7 @@ func (s *controlServer) storageText(ctx context.Context) string {
 		}
 	}
 	var others []string
-	for _, entry := range active.config.Buffers {
+	for _, entry := range active.Config.Buffers {
 		if !listed[entry.Name] {
 			others = append(others, entry.Name)
 		}
@@ -140,8 +137,8 @@ func (s *controlServer) storageText(ctx context.Context) string {
 // bufferMetrics holds the figures of one cycbuff for gonn stats.
 type bufferMetrics struct {
 	name     string
-	settings storageBufferSettings
-	buffer   *storageBuffer
+	settings storage.BufferSettings
+	buffer   *storage.Buffer
 	count    int64
 	counted  bool
 	oldest   articleResult
@@ -158,13 +155,13 @@ type articleResult struct {
 	err     error
 }
 
-func (s *controlServer) bufferMetrics(ctx context.Context, active activeStorage, name string) (bufferMetrics, bool) {
-	index := bufferIndex(active.config.Buffers, name)
-	buffer := active.buffers[name]
+func (s *controlServer) bufferMetrics(ctx context.Context, active storage.Snapshot, name string) (bufferMetrics, bool) {
+	index := storage.BufferIndex(active.Config.Buffers, name)
+	buffer := active.Buffers[name]
 	if index < 0 || buffer == nil {
 		return bufferMetrics{}, false
 	}
-	m := bufferMetrics{name: name, settings: active.config.Buffers[index], buffer: buffer}
+	m := bufferMetrics{name: name, settings: active.Config.Buffers[index], buffer: buffer}
 	m.count, m.counted = s.storageCounts.get(buffer.ID())
 	m.oldest.article, m.oldest.found, m.oldest.err = s.oldestRetainedArticle(ctx, buffer)
 	m.newest.article, m.newest.found, m.newest.err = s.admission.history.NewestBufferArticle(ctx, buffer.ID())
@@ -194,7 +191,7 @@ func (m bufferMetrics) write(out *strings.Builder, current bool) {
 
 // writeMetabufMetrics sums the members' counts and picks the oldest and
 // newest article across them in filing order.
-func writeMetabufMetrics(out *strings.Builder, metabuf storageMetabufSettings, members []bufferMetrics, current string, currentErr error) {
+func writeMetabufMetrics(out *strings.Builder, metabuf storage.MetabufSettings, members []bufferMetrics, current string, currentErr error) {
 	prefix := "storage metabuf " + metabuf.Name
 	fmt.Fprintf(out, "%s members: %s\n", prefix, strings.Join(metabuf.Members, ", "))
 	var count int64
@@ -239,8 +236,8 @@ func pickArticle(kept, next articleResult, preferred func(a, b int64) bool) arti
 // Every switch is recorded before an article goes to the new member, so
 // the recorded turn, read by the rotation's recovery rule, names the
 // current member. It returns "" when the metabuf has no active member.
-func (s *controlServer) currentMember(ctx context.Context, active activeStorage, metabuf string) (string, error) {
-	members := active.activeMembers(metabuf)
+func (s *controlServer) currentMember(ctx context.Context, active storage.Snapshot, metabuf string) (string, error) {
+	members := active.ActiveMembers(metabuf)
 	if len(members) == 0 {
 		return "", nil
 	}
@@ -248,7 +245,7 @@ func (s *controlServer) currentMember(ctx context.Context, active activeStorage,
 	if err != nil {
 		return "", err
 	}
-	member, _ := active.recoveredMember(metabuf, members, turn, found)
+	member, _ := active.RecoveredMember(metabuf, members, turn, found)
 	return member, nil
 }
 
@@ -295,7 +292,7 @@ func yesNo(b bool) string {
 // order from the first, skipping references whose record the spool has
 // overwritten. It reports nothing found if no retained record turns up
 // within the search bound.
-func (s *controlServer) oldestRetainedArticle(ctx context.Context, buffer *storageBuffer) (metadata.BufferArticle, bool, error) {
+func (s *controlServer) oldestRetainedArticle(ctx context.Context, buffer *storage.Buffer) (metadata.BufferArticle, bool, error) {
 	var after int64
 	for range oldestArticlePages {
 		page, err := s.admission.history.BufferArticlesAfter(ctx, buffer.ID(), after, oldestArticlePage)
@@ -312,9 +309,9 @@ func (s *controlServer) oldestRetainedArticle(ctx context.Context, buffer *stora
 
 // firstRetained holds the buffer's gate shared, like expiry, only to keep
 // the buffer from being closed while it is read. Filings continue meanwhile.
-func firstRetained(buffer *storageBuffer, page []metadata.BufferArticle) (metadata.BufferArticle, bool, error) {
-	buffer.writers.RLock()
-	defer buffer.writers.RUnlock()
+func firstRetained(buffer *storage.Buffer, page []metadata.BufferArticle) (metadata.BufferArticle, bool, error) {
+	buffer.RLock()
+	defer buffer.RUnlock()
 	for _, article := range page {
 		available, err := buffer.Available(article.Token)
 		if err != nil || available {
