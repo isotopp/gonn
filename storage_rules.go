@@ -116,12 +116,12 @@ func readStorageConfiguration(filename string) (storageConfiguration, error) {
 	return cfg, nil
 }
 
-// storageLayout is a validated storage configuration: its cycbuffs, the
-// ordered members of each metabuf, and the compiled rules.
+// storageLayout is a validated storage configuration: its cycbuffs and the
+// compiled rules. The metabufs are validated too; the running storage reads
+// their members from the configuration.
 type storageLayout struct {
-	buffers  map[string]bufferDefinition
-	metabufs map[string][]string
-	rules    []groups.StorageRule
+	buffers map[string]bufferDefinition
+	rules   []groups.StorageRule
 }
 
 func compileStorage(cfg storageConfiguration) (storageLayout, error) {
@@ -137,7 +137,7 @@ func compileStorage(cfg storageConfiguration) (storageLayout, error) {
 	if err != nil {
 		return storageLayout{}, err
 	}
-	return storageLayout{buffers: buffers, metabufs: metabufs, rules: rules}, nil
+	return storageLayout{buffers: buffers, rules: rules}, nil
 }
 
 func metabufDefinitions(settings []storageMetabufSettings, buffers map[string]bufferDefinition) (map[string][]string, error) {

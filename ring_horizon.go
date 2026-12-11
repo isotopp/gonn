@@ -2,21 +2,9 @@ package main
 
 import (
 	"context"
-	"slices"
 
 	"gonn/internal/metadata"
 )
-
-// metabufOf names the metabuf that member belongs to in this snapshot, or
-// returns "" when no metabuf lists it.
-func (s activeStorage) metabufOf(member string) string {
-	for _, metabuf := range s.config.Metabufs {
-		if slices.Contains(metabuf.Members, member) {
-			return metabuf.Name
-		}
-	}
-	return ""
-}
 
 // clearOverwritten clears references whose records a member of metabuf has
 // overwritten, and raises the metabuf's ring horizon with them. A retired

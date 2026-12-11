@@ -347,6 +347,17 @@ func (s activeStorage) recoveredMember(metabuf string, active []string, recorded
 	return recorded.Member, true
 }
 
+// metabufOf names the metabuf that member belongs to in this snapshot, or
+// returns "" when no metabuf lists it.
+func (s activeStorage) metabufOf(member string) string {
+	for _, metabuf := range s.config.Metabufs {
+		if slices.Contains(metabuf.Members, member) {
+			return metabuf.Name
+		}
+	}
+	return ""
+}
+
 // memberAfter returns the first active member that follows member in the
 // metabuf's list, wrapping around to the start. That is member itself when
 // it is the only active member. A member not in the list is followed by

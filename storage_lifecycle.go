@@ -126,12 +126,9 @@ func (s *controlServer) retireBuffer(ctx context.Context, args []string) (string
 		return "", err
 	}
 	// The gate is released: filings take the turn lock before the gate.
-	for _, metabuf := range m.active.config.Metabufs {
-		if !slices.Contains(metabuf.Members, name) {
-			continue
-		}
-		if err := s.admission.rotation.leave(ctx, m.active, metabuf.Name, name); err != nil {
-			return "", fmt.Errorf("retired cycbuff %s, but could not switch metabuf %s to its next member: %w", name, metabuf.Name, err)
+	if metabuf := m.active.metabufOf(name); metabuf != "" {
+		if err := s.admission.rotation.leave(ctx, m.active, metabuf, name); err != nil {
+			return "", fmt.Errorf("retired cycbuff %s, but could not switch metabuf %s to its next member: %w", name, metabuf, err)
 		}
 	}
 	return fmt.Sprintf("retired cycbuff %s\n", name), nil
@@ -477,17 +474,19 @@ func bufferIndex(settings []storageBufferSettings, name string) int {
 }
 
 func markBufferRetired(cfg storageConfiguration, name string) storageConfiguration {
-	next := cloneStorageConfiguration(cfg)
-	if index := bufferIndex(next.Buffers, name); index >= 0 {
-		next.Buffers[index].Retired = true
-	}
-	return next
+	return changeBufferSettings(cfg, name, func(settings *storageBufferSettings) { settings.Retired = true })
 }
 
 func markBufferAutoRemove(cfg storageConfiguration, name string) storageConfiguration {
+	return changeBufferSettings(cfg, name, func(settings *storageBufferSettings) { settings.AutoRemove = true })
+}
+
+// changeBufferSettings returns a copy of cfg in which change has been
+// applied to the named cycbuff's settings, if cfg has that cycbuff.
+func changeBufferSettings(cfg storageConfiguration, name string, change func(*storageBufferSettings)) storageConfiguration {
 	next := cloneStorageConfiguration(cfg)
 	if index := bufferIndex(next.Buffers, name); index >= 0 {
-		next.Buffers[index].AutoRemove = true
+		change(&next.Buffers[index])
 	}
 	return next
 }
