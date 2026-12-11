@@ -17,14 +17,17 @@ import (
 	"gonn/internal/spool"
 )
 
-// ringMembers is the member list of the metabuf "ring" in list order. Each
-// member's data capacity holds exactly records articles of the fixture's
-// fixed size, so with clean writes every turn ends exactly at the member's
-// physical wrap.
+// ringMembers is the member list of the metabuf "ring" in list order. A
+// member's data capacity holds records fixture articles plus spare bytes,
+// a fraction of one article given by spare: half for small, a third for
+// large, none for medium. A turn holds as many whole articles as fit in one
+// capacity, so with clean writes each turn of a member stores records
+// articles, and a turn with spare bytes ends short of the physical wrap.
 var ringMembers = []struct {
 	name    string
 	records int64
-}{{"small", 4}, {"large", 6}, {"medium", 3}}
+	spare   int64
+}{{"small", 4, 2}, {"large", 6, 3}, {"medium", 3, 0}}
 
 // ringFixture is a daemon whose catch-all rule names the metabuf "ring".
 // Every fixture article has the same length, so positions count records.
@@ -59,6 +62,9 @@ func newRingFixture(t *testing.T) *ringFixture {
 	for _, member := range ringMembers {
 		path := filepath.Join(dir, member.name+".cycbuff")
 		size := ringDataStart + member.records*f.recordSize
+		if member.spare != 0 {
+			size += f.recordSize / member.spare
+		}
 		if err := spool.Create(path, size); err != nil {
 			t.Fatal(err)
 		}
@@ -255,32 +261,40 @@ func turnPlaces(member string, first, last int64) []ringPlace {
 	return places
 }
 
-// A metabuf writes each member in list order until its physical wrap, then
-// starts over with the first member, so the ring overwrites its oldest
-// articles first.
-func TestMetabufWritesMembersInTurnUntilEachWraps(t *testing.T) {
+// A metabuf writes each member in list order for one turn of at most one
+// capacity, then starts over with the first member. A turn ends before an
+// article that would not fit, not at the physical wrap: small's turns hold
+// four articles although half an article more fits before its wrap, so its
+// later turns wrap physically inside the file. No turn overwrites its own
+// articles, and the ring loses its articles strictly oldest first.
+func TestMetabufWritesMembersInTurnsOfOneCapacity(t *testing.T) {
 	f := newRingFixture(t)
-	// First round: small 0-3, large 4-9, medium 10-12. Each turn ends where
-	// the member's data area ends.
+	// First round: small 0-3, large 4-9, medium 10-12.
 	f.file(0, 12)
 	f.expectPlaces(0, slices.Concat(
 		turnPlaces("small", 0, 3), turnPlaces("large", 0, 5), turnPlaces("medium", 0, 2))...)
-	// Second round: small starts over at its next wrap, overwriting the
-	// first round's oldest articles, then large follows.
-	f.file(13, 17)
-	f.expectPlaces(13, slices.Concat(turnPlaces("small", 4, 7), turnPlaces("large", 6, 6))...)
+	// Each later turn starts where the member's previous turn ended and
+	// overwrites only that member's oldest articles.
+	f.file(13, 30)
+	f.expectPlaces(13, slices.Concat(
+		turnPlaces("small", 4, 7), turnPlaces("large", 6, 11), turnPlaces("medium", 3, 5),
+		turnPlaces("small", 8, 11), turnPlaces("large", 12, 12))...)
 
-	if lost, want := f.unavailable(17), []int{0, 1, 2, 3, 4}; !slices.Equal(lost, want) {
-		t.Fatalf("unavailable articles = %v; want the oldest %v", lost, want)
+	var oldest []int
+	for i := range 18 {
+		oldest = append(oldest, i)
+	}
+	if lost := f.unavailable(30); !slices.Equal(lost, oldest) {
+		t.Fatalf("unavailable articles = %v; want the oldest %v", lost, oldest)
 	}
 }
 
 // A metabuf resumes writing in the right member after a restart. A clean
 // shutdown keeps every article and every position. A crash loses only what
-// the spool reservation documents: in this fixture, the first small
-// member's reservation reaches past its wrap and overwrites its first
-// article. A missing or invalid recorded turn starts over with the first
-// member at its next wrap.
+// the spool reservation documents: a member whose reservation reaches past
+// its capacity overwrites its oldest articles, and a member pushed past its
+// turn end hands off. A missing or invalid recorded turn starts over with
+// the first member, for one capacity from its write position.
 func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 	for _, scenario := range []struct {
 		name      string
@@ -293,11 +307,16 @@ func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 		{name: "clean shutdown in the middle of a turn", filed: 5,
 			interrupt: (*ringFixture).stop, next: "large", place: &ringPlace{"large", 2}},
 		{name: "crash in the middle of a turn", filed: 5,
-			interrupt: (*ringFixture).crash, next: "large", lost: []int{0}},
+			interrupt: (*ringFixture).crash, next: "large"},
 		{name: "crash at the end of a turn before the switch", filed: 3,
-			interrupt: (*ringFixture).crash, next: "large", place: &ringPlace{"large", 0}, lost: []int{0}},
+			interrupt: (*ringFixture).crash, next: "large", place: &ringPlace{"large", 0}},
 		{name: "crash right after a switch", filed: 4,
-			interrupt: (*ringFixture).crash, next: "large", lost: []int{0}},
+			interrupt: (*ringFixture).crash, next: "large"},
+		// After a full round, the reservations of large and medium reach
+		// past their capacities and overwrite their first articles. The
+		// next turn, small's, overwrites small's first article.
+		{name: "crash at the end of a round", filed: 12,
+			interrupt: (*ringFixture).crash, next: "small", lost: []int{0, 4, 10}},
 		{name: "deleted metabuf state", filed: 5,
 			interrupt: func(f *ringFixture) {
 				f.stop()
@@ -320,7 +339,7 @@ func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 				})
 			},
 			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
-		{name: "state with a turn end beyond the member's next wrap", filed: 5,
+		{name: "state with a turn end past one capacity ahead", filed: 5,
 			interrupt: func(f *ringFixture) {
 				f.stop()
 				f.changeState(func(db *metadata.Store) error {
