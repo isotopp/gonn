@@ -56,7 +56,7 @@ func (s *Store) DeleteMetabufState(ctx context.Context, metabuf string) error {
 }
 
 // MetabufHorizon returns a metabuf's ring horizon: the highest history ID
-// among the articles its active members have overwritten. It is zero until
+// among the articles its members have overwritten. It is zero until
 // the ring has overwritten something, and when nothing is recorded about
 // the metabuf.
 func (s *Store) MetabufHorizon(ctx context.Context, metabuf string) (int64, error) {
@@ -70,7 +70,7 @@ func (s *Store) MetabufHorizon(ctx context.Context, metabuf string) (int64, erro
 }
 
 // ClearOverwrittenReferences clears references, as ClearBodyReferences
-// does, to articles that an active member of metabuf has overwritten. In
+// does, to articles that a member of metabuf has overwritten. In
 // the same transaction it raises the metabuf's ring horizon to the newest
 // of them. The horizon never falls. Without a recorded turn the raise is
 // dropped, as a lost horizon starts again at zero. Creating a row here

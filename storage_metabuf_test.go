@@ -309,3 +309,37 @@ func TestBufferAddChoosesItsMetabuf(t *testing.T) {
 		t.Fatalf("buffer list after sync:\n%s\nwant:\n%s", out, after)
 	}
 }
+
+// A metabuf removed by a sync takes its recorded turn and ring horizon with
+// it. Added again under the same name, it starts with a fresh turn in its
+// new member and a horizon of zero, so the old horizon cannot drain the new
+// members' articles.
+func TestRemovedMetabufStartsAfreshWhenAddedAgain(t *testing.T) {
+	f := newRingFixture(t)
+	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
+	f.file(0, 30)
+	control("operator", "expire")
+	if out := control("stats"); strings.Contains(out, "storage metabuf ring horizon: 0\n") {
+		t.Fatalf("ring has no horizon before its removal:\n%s", out)
+	}
+
+	control("storage", "rule", "set", "default", "--groups", "*", "--to", "default")
+	control("storage", "sync")
+	for _, member := range []string{"small", "large", "medium"} {
+		control("storage", "buffer", "retire", member)
+		control("storage", "buffer", "drain", member)
+		control("storage", "buffer", "remove", member)
+	}
+	control("storage", "metabuf", "remove", "ring")
+	control("storage", "sync")
+
+	control("storage", "metabuf", "add", "ring")
+	control("storage", "buffer", "add", "fresh", "--size", "64KiB", "--metabuf", "ring")
+	control("storage", "sync")
+	out := control("stats")
+	for _, want := range []string{"storage metabuf ring horizon: 0\n", "storage metabuf ring current member: fresh\n"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("stats after re-adding ring lack %q:\n%s", want, out)
+		}
+	}
+}

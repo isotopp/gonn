@@ -26,18 +26,28 @@ var (
 // and its turn end are kept in the metadata database and written before the
 // first article goes to a new current member.
 //
-// Each metabuf has its own turn lock, held from choosing the member until
-// the article's spool append is done, so concurrent filings never write
-// past the end of a turn. Appends to one cycbuff are serialized by its spool
-// writer lock anyway. Lock order: turn lock, buffer gate, spool writer.
+// Each metabuf has its own turn lock, metabufTurn.mu, held from choosing
+// the member until the article's spool append is done, so concurrent
+// filings never write past the end of a turn. Appends to one cycbuff are
+// serialized by its spool writer lock anyway.
+//
+// Lock order: control mutex (controlServer.mu), turn lock, buffer gate
+// (storageBuffer.writers), spool writer. Filings start at the turn lock and
+// never take the control mutex. Storage commands hold the control mutex
+// and take turn locks under it: placeAdded and forget during a sync, and
+// leave when retireBuffer ends a retired member's turn. retireBuffer
+// releases the buffer gate before it calls leave, since the gate comes
+// after the turn lock. metabufRotation.mu only guards the turns map and is
+// never held while taking another lock.
 type metabufRotation struct {
 	history *metadata.Store
-	mu      sync.Mutex
+	mu      sync.Mutex // guards turns
 	turns   map[string]*metabufTurn
 }
 
 // metabufTurn is the in-memory turn of one metabuf. Its fields are read and
-// written only under mu. Until loaded, the recorded turn has not been read.
+// written only under its own mu, the metabuf's turn lock, not under
+// metabufRotation.mu. Until loaded, the recorded turn has not been read.
 // A member added by a sync is current only in snapshots of that sync's
 // generation or later.
 type metabufTurn struct {
@@ -120,24 +130,25 @@ func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storag
 	return storage.buffers[turn.member], nil
 }
 
-// load adopts the recorded turn when it names an active member and a turn
-// end that fits that member's file. Otherwise, the metabuf starts over with
-// its first active member. A member that a crash moved past its recorded
-// turn end hands off when current next checks it.
+// load adopts the recorded turn when recoveredMember finds it usable, and
+// otherwise starts a new turn in the member recoveredMember names. A member
+// that a crash moved past its recorded turn end hands off when current next
+// checks it.
 func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage activeStorage, metabuf string, members []string) error {
 	recorded, found, err := r.history.MetabufTurn(ctx, metabuf)
 	if err != nil {
 		return err
 	}
-	if found && slices.Contains(members, recorded.Member) && validTurnEnd(storage.buffers[recorded.Member], recorded.End) {
+	member, usable := storage.recoveredMember(metabuf, members, recorded, found)
+	if usable {
 		turn.member, turn.end, turn.loaded = recorded.Member, recorded.End, true
 		return nil
 	}
 	if found {
-		slog.Warn("metabuf state is invalid; starting with the first active member",
-			"metabuf", metabuf, "member", recorded.Member, "turn-end", recorded.End)
+		slog.Warn("metabuf state is invalid; starting a new turn",
+			"metabuf", metabuf, "member", recorded.Member, "turn-end", recorded.End, "new-member", member)
 	}
-	return r.switchTo(ctx, turn, metabuf, members[0], storage.buffers[members[0]])
+	return r.switchTo(ctx, turn, metabuf, member, storage.buffers[member])
 }
 
 // switchTo makes member current for one capacity from its write position.
@@ -181,6 +192,22 @@ func (r *metabufRotation) leave(ctx context.Context, storage activeStorage, meta
 	}
 	next := storage.memberAfter(metabuf, members, member)
 	return r.switchTo(ctx, turn, metabuf, next, storage.buffers[next])
+}
+
+// forget drops everything recorded about a metabuf that a sync removes:
+// its turn and its ring horizon. A metabuf added again under the same name
+// then starts like a new one, with a fresh turn and a horizon of zero, so an
+// old horizon cannot drain the new members. A removed metabuf has no
+// members, so nothing files to it while this runs.
+func (r *metabufRotation) forget(ctx context.Context, metabuf string) error {
+	turn := r.turn(metabuf)
+	turn.mu.Lock()
+	defer turn.mu.Unlock()
+	if err := r.history.DeleteMetabufState(ctx, metabuf); err != nil {
+		return err
+	}
+	turn.loaded, turn.member, turn.end = false, "", 0
+	return nil
 }
 
 // memberActivation holds the turn locks of the metabufs that a sync adds
@@ -298,6 +325,37 @@ func (s activeStorage) activeMembers(metabuf string) []string {
 		}
 	}
 	return members
+}
+
+// recoveredMember applies the recovery rule for a recorded turn to this
+// snapshot's active members, which must not be empty. The record is usable
+// when it was found, names an active member, and has a turn end that fits
+// that member's file; the recorded member is then current. A record naming
+// a member that has left the rotation, such as one retired before its
+// switch was recorded, hands off to the next active member, as the
+// retirement would have. Otherwise the metabuf starts over with its first
+// active member. It only reads, so stats can use it without the turn lock.
+func (s activeStorage) recoveredMember(metabuf string, active []string, recorded metadata.MetabufTurn, found bool) (member string, usable bool) {
+	switch {
+	case !found:
+		return active[0], false
+	case !slices.Contains(active, recorded.Member):
+		return s.memberAfter(metabuf, active, recorded.Member), false
+	case !validTurnEnd(s.buffers[recorded.Member], recorded.End):
+		return active[0], false
+	}
+	return recorded.Member, true
+}
+
+// metabufOf names the metabuf that member belongs to in this snapshot, or
+// returns "" when no metabuf lists it.
+func (s activeStorage) metabufOf(member string) string {
+	for _, metabuf := range s.config.Metabufs {
+		if slices.Contains(metabuf.Members, member) {
+			return metabuf.Name
+		}
+	}
+	return ""
 }
 
 // memberAfter returns the first active member that follows member in the

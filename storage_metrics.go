@@ -150,11 +150,10 @@ type bufferMetrics struct {
 	counted  bool
 	oldest   articleResult
 	newest   articleResult
-	// referenced tells a retired cycbuff that is ready for removal from
-	// one that still has references. It is not looked up for an active
-	// cycbuff, which is never ready.
-	referenced    bool
-	referencedErr error
+	// readiness tells a retired cycbuff that is ready for removal from
+	// one that still has references. An active cycbuff is never ready.
+	readiness    removalReadiness
+	readinessErr error
 }
 
 type articleResult struct {
@@ -173,9 +172,7 @@ func (s *controlServer) bufferMetrics(ctx context.Context, active activeStorage,
 	m.count, m.counted = s.storageCounts.get(buffer.ID())
 	m.oldest.article, m.oldest.found, m.oldest.err = s.oldestRetainedArticle(ctx, buffer)
 	m.newest.article, m.newest.found, m.newest.err = s.admission.history.NewestBufferArticle(ctx, buffer.ID())
-	if m.settings.Retired {
-		m.referenced, m.referencedErr = s.admission.history.HasBufferReferences(ctx, buffer.ID())
-	}
+	m.readiness, m.readinessErr = s.removalReadiness(ctx, m.settings.Retired, buffer)
 	return m, true
 }
 
@@ -191,9 +188,9 @@ func (m bufferMetrics) write(out *strings.Builder, current bool) {
 	writeCount(out, prefix, m.count, m.counted)
 	writeBufferArticle(out, prefix+" oldest", m.oldest)
 	writeBufferArticle(out, prefix+" newest", m.newest)
-	ready := yesNo(m.settings.Retired && !m.referenced)
-	if m.referencedErr != nil {
-		ready = fmt.Sprintf("unknown (%v)", m.referencedErr)
+	ready := yesNo(m.readiness.ready())
+	if m.readinessErr != nil {
+		ready = fmt.Sprintf("unknown (%v)", m.readinessErr)
 	}
 	fmt.Fprintf(out, "%s current: %s\n%s auto-remove: %s\n%s ready for removal: %s\n",
 		prefix, yesNo(current), prefix, yesNo(m.settings.AutoRemove), prefix, ready)
@@ -242,29 +239,21 @@ func pickArticle(kept, next articleResult, preferred func(a, b int64) bool) arti
 }
 
 // currentMember names the member the metabuf's next article goes to, from
-// the recorded turn and this snapshot, without the rotation's turn lock. It
-// follows the rotation's rules: a recorded member that is no longer active
-// is followed by the next active member, and a metabuf without a valid
-// record starts with its first active member. It returns "" when the
-// metabuf has no active member.
+// the recorded turn and this snapshot, without the rotation's turn lock.
+// Every switch is recorded before an article goes to the new member, so
+// the recorded turn, read by the rotation's recovery rule, names the
+// current member. It returns "" when the metabuf has no active member.
 func (s *controlServer) currentMember(ctx context.Context, active activeStorage, metabuf string) (string, error) {
 	members := active.activeMembers(metabuf)
 	if len(members) == 0 {
 		return "", nil
 	}
 	turn, found, err := s.admission.history.MetabufTurn(ctx, metabuf)
-	switch {
-	case err != nil:
+	if err != nil {
 		return "", err
-	case !found:
-		return members[0], nil
-	case slices.Contains(members, turn.Member):
-		if !validTurnEnd(active.buffers[turn.Member], turn.End) {
-			return members[0], nil
-		}
-		return turn.Member, nil
 	}
-	return active.memberAfter(metabuf, members, turn.Member), nil
+	member, _ := active.recoveredMember(metabuf, members, turn, found)
+	return member, nil
 }
 
 // writeHorizon reports the metabuf's ring horizon as a history ID, 0 while
