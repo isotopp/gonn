@@ -26,7 +26,7 @@ func TestInitCreatesSiteThatReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := Default(); !reflect.DeepEqual(cfg, want) {
+	if want := defaultConfig(); !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("Read after Init = %+v; want %+v", cfg, want)
 	}
 	if _, err := cfg.LoadCertificate(dir); err != nil {
@@ -65,7 +65,7 @@ func TestInitUsesGivenCertificate(t *testing.T) {
 }
 
 func TestLoadCertificateRefusesMissingFiles(t *testing.T) {
-	cfg := Default()
+	cfg := defaultConfig()
 	if _, err := cfg.LoadCertificate(t.TempDir()); err == nil {
 		t.Fatal("LoadCertificate accepted missing files")
 	}
@@ -113,7 +113,7 @@ func TestReadKeepsDefaultsAndRefusesUnknownKeys(t *testing.T) {
 }
 
 func TestValidateRefusesInvalidSettings(t *testing.T) {
-	if err := Default().Validate(); err != nil {
+	if err := defaultConfig().Validate(); err != nil {
 		t.Fatalf("the default configuration is invalid: %v", err)
 	}
 	for _, tc := range []struct {
@@ -136,7 +136,7 @@ func TestValidateRefusesInvalidSettings(t *testing.T) {
 		{func(c *Config) { c.Transit.StartTLS = "localhost" }, "transit.starttls"},
 		{func(c *Config) { c.Reader.Implicit = "127.0.0.1:nntps" }, "reader.implicit-tls must use a numeric TCP port"},
 	} {
-		cfg := Default()
+		cfg := defaultConfig()
 		tc.change(&cfg)
 		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("Validate = %v; want an error about %s", err, tc.want)
@@ -164,7 +164,7 @@ func TestSetChangesOneSetting(t *testing.T) {
 		{"articles.owner-withdrawal-window", "1h", func(c Config) bool { return c.Articles.OwnerWithdrawalWindow == time.Hour }},
 		{"articles.expire-at", "04:00", func(c Config) bool { return c.Articles.ExpireAt == "04:00" }},
 	} {
-		cfg := Default()
+		cfg := defaultConfig()
 		if err := cfg.Set(tc.name, tc.value); err != nil || !tc.check(cfg) {
 			t.Errorf("Set(%q, %q) = %v, giving %+v", tc.name, tc.value, err, cfg)
 		}
@@ -177,10 +177,10 @@ func TestSetChangesOneSetting(t *testing.T) {
 		{"articles.unknown", "1"},
 		{"transit", "on"},
 	} {
-		cfg := Default()
+		cfg := defaultConfig()
 		if err := cfg.Set(bad[0], bad[1]); err == nil {
 			t.Errorf("Set(%q, %q) accepted", bad[0], bad[1])
-		} else if !reflect.DeepEqual(cfg, Default()) {
+		} else if !reflect.DeepEqual(cfg, defaultConfig()) {
 			t.Errorf("refused Set(%q, %q) changed the configuration", bad[0], bad[1])
 		}
 	}

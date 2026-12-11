@@ -22,7 +22,7 @@ func ReplaceYAML(path string, value any) error {
 // ReplaceFile publishes data as the complete contents of path, through a
 // temporary file in the same directory.
 func ReplaceFile(path string, data []byte) error {
-	file, err := StageFile(path, data)
+	file, err := stageFile(path, data)
 	if err != nil {
 		return err
 	}
@@ -43,11 +43,11 @@ func StageYAML(path string, value any) (StagedFile, error) {
 	if err != nil {
 		return StagedFile{}, err
 	}
-	return StageFile(path, data)
+	return stageFile(path, data)
 }
 
-// StageFile stages data for path.
-func StageFile(path string, data []byte) (_ StagedFile, err error) {
+// stageFile stages data for path.
+func stageFile(path string, data []byte) (_ StagedFile, err error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return StagedFile{}, err

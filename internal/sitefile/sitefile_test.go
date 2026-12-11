@@ -98,7 +98,7 @@ func TestStagedFileChangesNothingUntilPublished(t *testing.T) {
 	assertContent(t, path, "old\n")
 	assertOnlyEntries(t, dir, "effective.yaml")
 
-	staged, err = StageFile(path, []byte("new\n"))
+	staged, err = stageFile(path, []byte("new\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
