@@ -242,29 +242,21 @@ func pickArticle(kept, next articleResult, preferred func(a, b int64) bool) arti
 }
 
 // currentMember names the member the metabuf's next article goes to, from
-// the recorded turn and this snapshot, without the rotation's turn lock. It
-// follows the rotation's rules: a recorded member that is no longer active
-// is followed by the next active member, and a metabuf without a valid
-// record starts with its first active member. It returns "" when the
-// metabuf has no active member.
+// the recorded turn and this snapshot, without the rotation's turn lock.
+// Every switch is recorded before an article goes to the new member, so
+// the recorded turn, read by the rotation's recovery rule, names the
+// current member. It returns "" when the metabuf has no active member.
 func (s *controlServer) currentMember(ctx context.Context, active activeStorage, metabuf string) (string, error) {
 	members := active.activeMembers(metabuf)
 	if len(members) == 0 {
 		return "", nil
 	}
 	turn, found, err := s.admission.history.MetabufTurn(ctx, metabuf)
-	switch {
-	case err != nil:
+	if err != nil {
 		return "", err
-	case !found:
-		return members[0], nil
-	case slices.Contains(members, turn.Member):
-		if !validTurnEnd(active.buffers[turn.Member], turn.End) {
-			return members[0], nil
-		}
-		return turn.Member, nil
 	}
-	return active.memberAfter(metabuf, members, turn.Member), nil
+	member, _ := active.recoveredMember(metabuf, members, turn, found)
+	return member, nil
 }
 
 // writeHorizon reports the metabuf's ring horizon as a history ID, 0 while

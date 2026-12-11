@@ -130,24 +130,25 @@ func (r *metabufRotation) current(ctx context.Context, turn *metabufTurn, storag
 	return storage.buffers[turn.member], nil
 }
 
-// load adopts the recorded turn when it names an active member and a turn
-// end that fits that member's file. Otherwise, the metabuf starts over with
-// its first active member. A member that a crash moved past its recorded
-// turn end hands off when current next checks it.
+// load adopts the recorded turn when recoveredMember finds it usable, and
+// otherwise starts a new turn in the member recoveredMember names. A member
+// that a crash moved past its recorded turn end hands off when current next
+// checks it.
 func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage activeStorage, metabuf string, members []string) error {
 	recorded, found, err := r.history.MetabufTurn(ctx, metabuf)
 	if err != nil {
 		return err
 	}
-	if found && slices.Contains(members, recorded.Member) && validTurnEnd(storage.buffers[recorded.Member], recorded.End) {
+	member, usable := storage.recoveredMember(metabuf, members, recorded, found)
+	if usable {
 		turn.member, turn.end, turn.loaded = recorded.Member, recorded.End, true
 		return nil
 	}
 	if found {
-		slog.Warn("metabuf state is invalid; starting with the first active member",
-			"metabuf", metabuf, "member", recorded.Member, "turn-end", recorded.End)
+		slog.Warn("metabuf state is invalid; starting a new turn",
+			"metabuf", metabuf, "member", recorded.Member, "turn-end", recorded.End, "new-member", member)
 	}
-	return r.switchTo(ctx, turn, metabuf, members[0], storage.buffers[members[0]])
+	return r.switchTo(ctx, turn, metabuf, member, storage.buffers[member])
 }
 
 // switchTo makes member current for one capacity from its write position.
@@ -324,6 +325,26 @@ func (s activeStorage) activeMembers(metabuf string) []string {
 		}
 	}
 	return members
+}
+
+// recoveredMember applies the recovery rule for a recorded turn to this
+// snapshot's active members, which must not be empty. The record is usable
+// when it was found, names an active member, and has a turn end that fits
+// that member's file; the recorded member is then current. A record naming
+// a member that has left the rotation, such as one retired before its
+// switch was recorded, hands off to the next active member, as the
+// retirement would have. Otherwise the metabuf starts over with its first
+// active member. It only reads, so stats can use it without the turn lock.
+func (s activeStorage) recoveredMember(metabuf string, active []string, recorded metadata.MetabufTurn, found bool) (member string, usable bool) {
+	switch {
+	case !found:
+		return active[0], false
+	case !slices.Contains(active, recorded.Member):
+		return s.memberAfter(metabuf, active, recorded.Member), false
+	case !validTurnEnd(s.buffers[recorded.Member], recorded.End):
+		return active[0], false
+	}
+	return recorded.Member, true
 }
 
 // memberAfter returns the first active member that follows member in the
