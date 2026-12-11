@@ -229,3 +229,6 @@ Stories: US-10. Prerequisites: T-13.
 | T-12 | merged, verified | `83bafcd` |
 | T-13 | merged, verified | `fde1f71` |
 | T-14 | merged, verified (load medians: CONNS=1 22742 +1.7%, CONNS=4 27726 +32.3%, relay 11297 +4.6%; make test-internal 1.6 s vs make test 61.4 s) | `2c0342a` |
+| Final review | done, fixes merged and verified ([code-review.md](code-review.md)) | `af8bac0` |
+
+The epic is complete. There is no `demo.md`, because the epic changes no operator-visible behaviour (ADR 0001 point 5). The two accepted timing changes, readers not waiting on reload (T-11) and the earlier metadata open at startup (T-06), are recorded above.
