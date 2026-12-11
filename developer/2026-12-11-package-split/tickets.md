@@ -201,6 +201,7 @@ Stories: US-10. Prerequisites: T-13.
 - After T-06, the lifecycle commands still run under the daemon mutex as well as the storage lock. T-07 or T-13 narrows that.
 - T-07: storage owns the expiry exclusion (`Manager.BeginExpiry`); the wrap sweep loop moved into storage. Automatic removal now runs under the storage lock only, not the daemon mutex. `handle` still holds `s.mu` for storage actions; T-13 narrows it.
 - T-08: `peerflow.Flow` keeps its own copy of the peer registry, so attach and publish stay one step; every registry change goes through `publishPeerRegistry`. Lock order: daemon mutex, then the Flow's lock. `peerStatus` no longer takes `s.mu`.
+- T-09: `outbound.Service` reads peers, transit and path identity from a `Settings` copy under its own lock; lock order daemon mutex, Service, Flow. During a reload the configuration reaches outbound just before the registry (both under `s.mu`); T-13 should publish both in reload's prepare/publish/commit. `readArticleToken` became `storage.Manager.ReadArticle`.
 
 ## Integration
 
@@ -217,4 +218,5 @@ Stories: US-10. Prerequisites: T-13.
 | T-06 | merged, verified | `a5ad173` |
 | T-07 | merged, verified | `9fecd71` |
 | T-08 | merged, verified | `ce5decb` |
-| T-09 to T-14 | planned | |
+| T-09 | merged, verified | `0e9b27c` |
+| T-10 to T-14 | planned | |
