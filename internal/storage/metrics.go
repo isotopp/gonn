@@ -1,4 +1,4 @@
-package main
+package storage
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"gonn/internal/metadata"
-	"gonn/internal/storage"
 )
 
 // oldestArticlePage and oldestArticlePages bound the search for the oldest
@@ -22,24 +21,25 @@ const (
 	oldestArticlePages = 16
 )
 
-// storageReferenceCounts caches each cycbuff's reference count by buffer
+// referenceCounts caches each cycbuff's reference count by buffer
 // incarnation. A buffer that has not been counted yet has no entry.
-type storageReferenceCounts struct {
+type referenceCounts struct {
 	mu     sync.Mutex
 	counts map[[16]byte]int64
 }
 
-func (c *storageReferenceCounts) get(id [16]byte) (int64, bool) {
+func (c *referenceCounts) get(id [16]byte) (int64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	count, ok := c.counts[id]
 	return count, ok
 }
 
-// watchStorageReferences counts each buffer's references at start and then
-// once per interval. Each count is its own short read, so no WAL snapshot
+// WatchReferences counts each buffer's references for StatsText at start
+// and then once per interval, until ctx ends or the returned function is
+// called; that function waits for the counting to stop. Each count is its own short read, so no WAL snapshot
 // spans the whole pass, and filing is never blocked.
-func (s *controlServer) watchStorageReferences(ctx context.Context, interval time.Duration) func() {
+func (m *Manager) WatchReferences(ctx context.Context, interval time.Duration) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -47,7 +47,7 @@ func (s *controlServer) watchStorageReferences(ctx context.Context, interval tim
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
-			if err := s.countStorageReferences(ctx); err != nil && ctx.Err() == nil {
+			if err := m.countReferences(ctx); err != nil && ctx.Err() == nil {
 				slog.Warn("count cycbuff references", "error", err)
 			}
 			select {
@@ -63,19 +63,19 @@ func (s *controlServer) watchStorageReferences(ctx context.Context, interval tim
 	}
 }
 
-func (s *controlServer) countStorageReferences(ctx context.Context) error {
-	active := s.storage.Active()
+func (m *Manager) countReferences(ctx context.Context) error {
+	active := m.Active()
 	counts := make(map[[16]byte]int64, len(active.Buffers))
 	var failed error
 	for _, buffer := range active.Buffers {
-		count, err := s.admission.history.CountBufferReferences(ctx, buffer.ID())
+		count, err := m.history.CountBufferReferences(ctx, buffer.ID())
 		if err != nil {
 			failed = err
 			continue
 		}
 		counts[buffer.ID()] = count
 	}
-	cache := &s.storageCounts
+	cache := &m.counts
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if failed != nil {
@@ -90,7 +90,7 @@ func (s *controlServer) countStorageReferences(ctx context.Context) error {
 	return failed
 }
 
-// storageText reports the storage section of gonn stats as stable
+// StatsText reports the storage section of gonn stats as stable
 // "name: value" lines. Each metabuf, in configuration order, has a block of
 // "storage metabuf <name> ..." lines followed by a block of
 // "storage <cycbuff> ..." lines for each member in member order. Cycbuffs
@@ -99,8 +99,8 @@ func (s *controlServer) countStorageReferences(ctx context.Context) error {
 // the oldest article is the oldest reference whose record is still in the
 // spool. Nothing here takes a lock that filing needs: the current member
 // is read from the recorded turn, not from the rotation.
-func (s *controlServer) storageText(ctx context.Context) string {
-	active := s.storage.Active()
+func (m *Manager) StatsText(ctx context.Context) string {
+	active := m.Active()
 
 	var out strings.Builder
 	listed := make(map[string]bool)
@@ -108,13 +108,13 @@ func (s *controlServer) storageText(ctx context.Context) string {
 		var members []bufferMetrics
 		for _, member := range metabuf.Members {
 			listed[member] = true
-			if metrics, ok := s.bufferMetrics(ctx, active, member); ok {
+			if metrics, ok := m.bufferMetrics(ctx, active, member); ok {
 				members = append(members, metrics)
 			}
 		}
-		current, err := s.currentMember(ctx, active, metabuf.Name)
+		current, err := m.currentMember(ctx, active, metabuf.Name)
 		writeMetabufMetrics(&out, metabuf, members, current, err)
-		s.writeHorizon(ctx, &out, metabuf.Name)
+		m.writeHorizon(ctx, &out, metabuf.Name)
 		for _, member := range members {
 			member.write(&out, err == nil && member.name == current)
 		}
@@ -127,7 +127,7 @@ func (s *controlServer) storageText(ctx context.Context) string {
 	}
 	slices.Sort(others)
 	for _, name := range others {
-		if metrics, ok := s.bufferMetrics(ctx, active, name); ok {
+		if metrics, ok := m.bufferMetrics(ctx, active, name); ok {
 			metrics.write(&out, false)
 		}
 	}
@@ -137,8 +137,8 @@ func (s *controlServer) storageText(ctx context.Context) string {
 // bufferMetrics holds the figures of one cycbuff for gonn stats.
 type bufferMetrics struct {
 	name     string
-	settings storage.BufferSettings
-	buffer   *storage.Buffer
+	settings BufferSettings
+	buffer   *Buffer
 	count    int64
 	counted  bool
 	oldest   articleResult
@@ -155,18 +155,18 @@ type articleResult struct {
 	err     error
 }
 
-func (s *controlServer) bufferMetrics(ctx context.Context, active storage.Snapshot, name string) (bufferMetrics, bool) {
-	index := storage.BufferIndex(active.Config.Buffers, name)
+func (m *Manager) bufferMetrics(ctx context.Context, active Snapshot, name string) (bufferMetrics, bool) {
+	index := bufferIndex(active.Config.Buffers, name)
 	buffer := active.Buffers[name]
 	if index < 0 || buffer == nil {
 		return bufferMetrics{}, false
 	}
-	m := bufferMetrics{name: name, settings: active.Config.Buffers[index], buffer: buffer}
-	m.count, m.counted = s.storageCounts.get(buffer.ID())
-	m.oldest.article, m.oldest.found, m.oldest.err = s.oldestRetainedArticle(ctx, buffer)
-	m.newest.article, m.newest.found, m.newest.err = s.admission.history.NewestBufferArticle(ctx, buffer.ID())
-	m.readiness, m.readinessErr = s.removalReadiness(ctx, m.settings.Retired, buffer)
-	return m, true
+	metrics := bufferMetrics{name: name, settings: active.Config.Buffers[index], buffer: buffer}
+	metrics.count, metrics.counted = m.counts.get(buffer.ID())
+	metrics.oldest.article, metrics.oldest.found, metrics.oldest.err = m.oldestRetainedArticle(ctx, buffer)
+	metrics.newest.article, metrics.newest.found, metrics.newest.err = m.history.NewestBufferArticle(ctx, buffer.ID())
+	metrics.readiness, metrics.readinessErr = m.removalReadiness(ctx, metrics.settings.Retired, buffer)
+	return metrics, true
 }
 
 func (m bufferMetrics) write(out *strings.Builder, current bool) {
@@ -191,7 +191,7 @@ func (m bufferMetrics) write(out *strings.Builder, current bool) {
 
 // writeMetabufMetrics sums the members' counts and picks the oldest and
 // newest article across them in filing order.
-func writeMetabufMetrics(out *strings.Builder, metabuf storage.MetabufSettings, members []bufferMetrics, current string, currentErr error) {
+func writeMetabufMetrics(out *strings.Builder, metabuf MetabufSettings, members []bufferMetrics, current string, currentErr error) {
 	prefix := "storage metabuf " + metabuf.Name
 	fmt.Fprintf(out, "%s members: %s\n", prefix, strings.Join(metabuf.Members, ", "))
 	var count int64
@@ -236,25 +236,25 @@ func pickArticle(kept, next articleResult, preferred func(a, b int64) bool) arti
 // Every switch is recorded before an article goes to the new member, so
 // the recorded turn, read by the rotation's recovery rule, names the
 // current member. It returns "" when the metabuf has no active member.
-func (s *controlServer) currentMember(ctx context.Context, active storage.Snapshot, metabuf string) (string, error) {
-	members := active.ActiveMembers(metabuf)
+func (m *Manager) currentMember(ctx context.Context, active Snapshot, metabuf string) (string, error) {
+	members := active.activeMembers(metabuf)
 	if len(members) == 0 {
 		return "", nil
 	}
-	turn, found, err := s.admission.history.MetabufTurn(ctx, metabuf)
+	turn, found, err := m.history.MetabufTurn(ctx, metabuf)
 	if err != nil {
 		return "", err
 	}
-	member, _ := active.RecoveredMember(metabuf, members, turn, found)
+	member, _ := active.recoveredMember(metabuf, members, turn, found)
 	return member, nil
 }
 
 // writeHorizon reports the metabuf's ring horizon as a history ID, 0 while
 // nothing has been overwritten, and the arrival time of that article while
 // its history row exists.
-func (s *controlServer) writeHorizon(ctx context.Context, out *strings.Builder, metabuf string) {
+func (m *Manager) writeHorizon(ctx context.Context, out *strings.Builder, metabuf string) {
 	prefix := "storage metabuf " + metabuf
-	horizon, err := s.admission.history.MetabufHorizon(ctx, metabuf)
+	horizon, err := m.history.MetabufHorizon(ctx, metabuf)
 	if err != nil {
 		unknown := fmt.Sprintf("unknown (%v)", err)
 		fmt.Fprintf(out, "%s horizon: %s\n%s horizon arrived: %s\n", prefix, unknown, prefix, unknown)
@@ -262,7 +262,7 @@ func (s *controlServer) writeHorizon(ctx context.Context, out *strings.Builder, 
 	}
 	arrived := "none"
 	if horizon != 0 {
-		at, found, err := s.admission.history.HistoryArrival(ctx, horizon)
+		at, found, err := m.history.HistoryArrival(ctx, horizon)
 		switch {
 		case err != nil:
 			arrived = fmt.Sprintf("unknown (%v)", err)
@@ -292,10 +292,10 @@ func yesNo(b bool) string {
 // order from the first, skipping references whose record the spool has
 // overwritten. It reports nothing found if no retained record turns up
 // within the search bound.
-func (s *controlServer) oldestRetainedArticle(ctx context.Context, buffer *storage.Buffer) (metadata.BufferArticle, bool, error) {
+func (m *Manager) oldestRetainedArticle(ctx context.Context, buffer *Buffer) (metadata.BufferArticle, bool, error) {
 	var after int64
 	for range oldestArticlePages {
-		page, err := s.admission.history.BufferArticlesAfter(ctx, buffer.ID(), after, oldestArticlePage)
+		page, err := m.history.BufferArticlesAfter(ctx, buffer.ID(), after, oldestArticlePage)
 		if err != nil || len(page) == 0 {
 			return metadata.BufferArticle{}, false, err
 		}
@@ -309,9 +309,9 @@ func (s *controlServer) oldestRetainedArticle(ctx context.Context, buffer *stora
 
 // firstRetained holds the buffer's gate shared, like expiry, only to keep
 // the buffer from being closed while it is read. Filings continue meanwhile.
-func firstRetained(buffer *storage.Buffer, page []metadata.BufferArticle) (metadata.BufferArticle, bool, error) {
-	buffer.RLock()
-	defer buffer.RUnlock()
+func firstRetained(buffer *Buffer, page []metadata.BufferArticle) (metadata.BufferArticle, bool, error) {
+	buffer.writers.RLock()
+	defer buffer.writers.RUnlock()
 	for _, article := range page {
 		available, err := buffer.Available(article.Token)
 		if err != nil || available {

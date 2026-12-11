@@ -86,7 +86,7 @@ func TestWrapSweepRaisesRingHorizon(t *testing.T) {
 
 	server := retryTestServer(t, f.site, nil)
 	sweeper := server.storage.NewWrapSweeper()
-	if _, err := server.sweepWrapped(t.Context(), sweeper); err != nil {
+	if _, err := sweeper.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	expectHorizon(t, server.admission.history, newest)

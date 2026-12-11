@@ -14,12 +14,12 @@ import (
 	"gonn/internal/sitefile"
 )
 
-// Retire takes the cycbuff name, which is buffer, out of its metabuf's
+// retire takes the cycbuff name, which is buffer, out of its metabuf's
 // rotation. It refuses to retire the last active member of a metabuf that
 // an active rule names. When the buffer was the current member, the next
-// active member becomes current before Retire returns. The caller holds
+// active member becomes current before retire returns. The caller holds
 // the lock and has checked that no sync is in progress.
-func (m *Manager) Retire(ctx context.Context, name string, buffer *Buffer) error {
+func (m *Manager) retire(ctx context.Context, name string, buffer *Buffer) error {
 	if err := m.active.Config.checkRetirement(name); err != nil {
 		return err
 	}
@@ -27,7 +27,7 @@ func (m *Manager) Retire(ctx context.Context, name string, buffer *Buffer) error
 		return err
 	}
 	// The gate is released: filings take the turn lock before the gate.
-	if metabuf := m.active.MetabufOf(name); metabuf != "" {
+	if metabuf := m.active.metabufOf(name); metabuf != "" {
 		if err := m.rotation.leave(ctx, m.active, metabuf, name); err != nil {
 			return fmt.Errorf("retired cycbuff %s, but could not switch metabuf %s to its next member: %w", name, metabuf, err)
 		}
@@ -35,10 +35,10 @@ func (m *Manager) Retire(ctx context.Context, name string, buffer *Buffer) error
 	return nil
 }
 
-// MarkAutoRemove marks a retired cycbuff for automatic removal, in the
+// markAutoRemove marks a retired cycbuff for automatic removal, in the
 // active configuration and in a pending proposal alike. The caller holds
 // the lock.
-func (m *Manager) MarkAutoRemove(name string) error {
+func (m *Manager) markAutoRemove(name string) error {
 	cfg := markBufferAutoRemove(m.active.Config, name)
 	if err := m.publishBufferChange(cfg, markBufferAutoRemove, name); err != nil {
 		return err
@@ -64,13 +64,13 @@ func (m *Manager) markRetired(name string, buffer *Buffer) error {
 	return nil
 }
 
-// DeleteBuffer removes a cycbuff that is ready for removal through the
+// deleteBuffer removes a cycbuff that is ready for removal through the
 // crash-safe path: rename the data file to its removal marker, publish the
 // configuration without the cycbuff, then delete the marker. Startup
 // recovery finishes or undoes a removal that stopped in between. The caller
-// holds the lock and the buffer's gate (Buffer.Lock), and has checked that
+// holds the lock and the buffer's gate exclusively, and has checked that
 // no article references the buffer.
-func (m *Manager) DeleteBuffer(name string, buffer *Buffer) error {
+func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	path := m.bufferPath(name)
 	marker := bufferRemovalPath(path)
 	if info, err := existingRegularFile(marker); err != nil || info != nil {
@@ -104,9 +104,9 @@ func (m *Manager) DeleteBuffer(name string, buffer *Buffer) error {
 	return nil
 }
 
-// FindBuffer returns the active cycbuff named by the only argument. The
+// findBuffer returns the active cycbuff named by the only argument. The
 // caller holds the lock.
-func (m *Manager) FindBuffer(args []string) (*Buffer, error) {
+func (m *Manager) findBuffer(args []string) (*Buffer, error) {
 	if len(args) != 1 {
 		return nil, errors.New("expected a cycbuff name")
 	}
@@ -125,7 +125,7 @@ func (cfg Configuration) checkRetirement(name string) error {
 			continue
 		}
 		for _, member := range metabuf.Members {
-			index := BufferIndex(cfg.Buffers, member)
+			index := bufferIndex(cfg.Buffers, member)
 			if member != name && index >= 0 && !cfg.Buffers[index].Retired {
 				return nil
 			}
@@ -139,8 +139,8 @@ func (cfg Configuration) checkRetirement(name string) error {
 	return nil
 }
 
-// BufferIndex returns the index of the cycbuff name in settings, or -1.
-func BufferIndex(settings []BufferSettings, name string) int {
+// bufferIndex returns the index of the cycbuff name in settings, or -1.
+func bufferIndex(settings []BufferSettings, name string) int {
 	return slices.IndexFunc(settings, func(buffer BufferSettings) bool { return buffer.Name == name })
 }
 
@@ -156,7 +156,7 @@ func markBufferAutoRemove(cfg Configuration, name string) Configuration {
 // applied to the named cycbuff's settings, if cfg has that cycbuff.
 func changeBufferSettings(cfg Configuration, name string, change func(*BufferSettings)) Configuration {
 	next := cloneConfiguration(cfg)
-	if index := BufferIndex(next.Buffers, name); index >= 0 {
+	if index := bufferIndex(next.Buffers, name); index >= 0 {
 		change(&next.Buffers[index])
 	}
 	return next
@@ -166,7 +166,7 @@ func changeBufferSettings(cfg Configuration, name string, change func(*BufferSet
 // stays, possibly without members.
 func removeNamedBuffer(cfg Configuration, name string) Configuration {
 	next := cloneConfiguration(cfg)
-	if index := BufferIndex(next.Buffers, name); index >= 0 {
+	if index := bufferIndex(next.Buffers, name); index >= 0 {
 		next.Buffers = slices.Delete(next.Buffers, index, index+1)
 	}
 	for i, metabuf := range next.Metabufs {

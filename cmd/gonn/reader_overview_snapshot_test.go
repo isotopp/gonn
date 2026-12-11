@@ -75,7 +75,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	server := &controlServer{
 		cfg: cfg, groups: catalogue,
 		readers: readerAccounts{username: {Verifier: verifier, policy: policy}},
-		storage: storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}),
+		storage: storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}, history),
 	}
 	server.admission = &articleAdmission{history: history}
 	serverConn, clientConn := net.Pipe()

@@ -40,24 +40,6 @@ type Buffer struct {
 	retired bool // Written under writers and the Manager's lock.
 }
 
-// Lock takes the buffer's gate exclusively: no filing appends to the
-// buffer until Unlock.
-func (b *Buffer) Lock() { b.writers.Lock() }
-
-// Unlock releases the gate taken by Lock.
-func (b *Buffer) Unlock() { b.writers.Unlock() }
-
-// RLock takes the buffer's gate shared, which keeps the buffer from being
-// retired or closed while it is read. Filings continue meanwhile.
-func (b *Buffer) RLock() { b.writers.RLock() }
-
-// RUnlock releases the gate taken by RLock.
-func (b *Buffer) RUnlock() { b.writers.RUnlock() }
-
-// Retired reports whether the buffer is closed to new writes. The caller
-// holds the gate or the Manager's lock.
-func (b *Buffer) Retired() bool { return b.retired }
-
 func (b *Buffer) beginWrite() (func(), bool) {
 	b.writers.RLock()
 	if b.retired {
@@ -77,6 +59,10 @@ type Manager struct {
 	mu        sync.Mutex
 	active    Snapshot // Published under mu.
 	syncing   bool     // Under mu.
+	// expiry is held while daily expiry runs (BeginExpiry) and during a
+	// wrap sweep pass, which skips its turn when expiry holds it.
+	expiry sync.Mutex
+	counts referenceCounts
 }
 
 // Open opens the storage of the site in siteDir: it reads storage.yaml,
@@ -112,26 +98,18 @@ func Open(siteDir, dir string, options spool.Options, history *metadata.Store) (
 }
 
 // Fixed returns a manager that serves already opened buffers under cfg,
-// without a site directory or a metadata store. A buffer is retired when
-// cfg says so. It cannot sync or change buffers; daemon tests use it to
-// run commands over spools they built by hand.
-func Fixed(cfg Configuration, buffers map[string]*spool.Buffer) *Manager {
+// with history as its metadata store but without a site directory. A
+// buffer is retired when cfg says so. It cannot sync or change buffers;
+// daemon tests use it to run commands and expiry over spools they built
+// by hand.
+func Fixed(cfg Configuration, buffers map[string]*spool.Buffer, history *metadata.Store) *Manager {
 	active := Snapshot{Config: cfg, Buffers: make(map[string]*Buffer, len(buffers))}
 	for name, buffer := range buffers {
-		index := BufferIndex(cfg.Buffers, name)
+		index := bufferIndex(cfg.Buffers, name)
 		active.Buffers[name] = &Buffer{Buffer: buffer, retired: index >= 0 && cfg.Buffers[index].Retired}
 	}
-	return &Manager{active: active}
+	return &Manager{history: history, active: active}
 }
-
-// Lock takes the Manager's lock, for callers outside the package that
-// change storage step by step: the buffer lifecycle commands in cmd/gonn,
-// until they move into this package. Methods documented as needing the
-// lock must be called between Lock and Unlock.
-func (m *Manager) Lock() { m.mu.Lock() }
-
-// Unlock releases the Manager's lock.
-func (m *Manager) Unlock() { m.mu.Unlock() }
 
 // Active returns the published snapshot. It takes the Manager's lock
 // briefly.
@@ -140,13 +118,6 @@ func (m *Manager) Active() Snapshot {
 	defer m.mu.Unlock()
 	return m.active
 }
-
-// ActiveLocked returns the published snapshot. The caller holds the lock.
-func (m *Manager) ActiveLocked() Snapshot { return m.active }
-
-// Syncing reports whether a storage sync is in progress. The caller holds
-// the lock.
-func (m *Manager) Syncing() bool { return m.syncing }
 
 func (m *Manager) readActive() (Configuration, error) {
 	cfg, err := ReadConfiguration(sitefile.Path(m.site, rulesFilename))
