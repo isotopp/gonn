@@ -15,10 +15,10 @@ Derived from the approved [user stories](user-stories.md) and [ADR 0001](adr/000
 | T-05 | `metabuf/T-05` | merged, verified (race suite run on the merged content) | `a7cb2dd` |
 | T-06 | `metabuf/T-06` | merged, verified | `cc8c57a` |
 | T-07 | `metabuf/T-07` | merged, verified | `7193c3e` |
-| T-08 | `metabuf/T-08` | merged; final race check running | `d4f711b` |
+| T-08 | `metabuf/T-08` | merged, verified | `d4f711b` |
 | T-09 | `metabuf/T-09` | merged, verified | `8fe91ce` |
 | T-10 | `metabuf/T-10` | merged, verified | `5d36b13` |
-| T-11 | `metabuf/T-11` | merged; final race check running | `5c7bcc5` |
+| T-11 | `metabuf/T-11` | merged, verified | `5c7bcc5` |
 
 ```mermaid
 flowchart TB
