@@ -145,6 +145,34 @@ func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metab
 	return nil
 }
 
+// leave ends the turn of a member that has just left the rotation of
+// metabuf: when it is current, the next active member in storage becomes
+// current and the switch is recorded. A turn not loaded since start is
+// checked against the recorded one. Without an active member, the metabuf
+// keeps its turn, and filings find it unavailable.
+func (r *metabufRotation) leave(ctx context.Context, storage activeStorage, metabuf, member string) error {
+	turn := r.turn(metabuf)
+	turn.mu.Lock()
+	defer turn.mu.Unlock()
+	members := storage.activeMembers(metabuf)
+	if len(members) == 0 {
+		return nil
+	}
+	current := turn.member
+	if !turn.loaded {
+		recorded, found, err := r.history.MetabufTurn(ctx, metabuf)
+		if err != nil || !found {
+			return err
+		}
+		current = recorded.Member
+	}
+	if current != member {
+		return nil
+	}
+	next := storage.memberAfter(metabuf, members, member)
+	return r.switchTo(ctx, turn, metabuf, next, storage.buffers[next])
+}
+
 // validTurnEnd reports whether end can end a turn of buffer: a turn starts
 // at a write position at or below the current one and lasts one capacity.
 // A later end belongs to an earlier file of the same name.
