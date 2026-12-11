@@ -12,6 +12,7 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/peers"
+	"gonn/internal/sitefile"
 )
 
 const (
@@ -90,7 +91,7 @@ func (s *controlServer) updateSubscription(args []string, setAllowed bool) (stri
 	if !found {
 		return "", fmt.Errorf("unknown peer %q", args[0])
 	}
-	dir := filepath.Join(sitePath(s.site, s.cfg.Paths.Peers), peer.Name)
+	dir := filepath.Join(sitefile.Path(s.site, s.cfg.Paths.Peers), peer.Name)
 	var allowed, requested string
 	var err error
 	if setAllowed {
@@ -122,7 +123,7 @@ func (s *controlServer) storeSubscriptionLocked(peer peers.Peer, subscription pe
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(sitePath(s.site, s.cfg.Paths.Peers), peer.Name)
+	dir := filepath.Join(sitefile.Path(s.site, s.cfg.Paths.Peers), peer.Name)
 	if err := ensurePeerSubscriptionFiles(dir); err != nil {
 		return err
 	}
@@ -133,7 +134,7 @@ func (s *controlServer) storeSubscriptionLocked(peer peers.Peer, subscription pe
 
 	// Publish the source first. If publication is interrupted in the middle,
 	// the previous complete effective file still controls routing.
-	if err := replaceYAML(filepath.Join(dir, filename), subscriptionPatterns{Groups: patterns}); err != nil {
+	if err := sitefile.ReplaceYAML(filepath.Join(dir, filename), subscriptionPatterns{Groups: patterns}); err != nil {
 		return err
 	}
 	if err := writeEffectiveSubscription(dir, subscription.Effective); err != nil {
@@ -246,7 +247,7 @@ func ensurePeerSubscriptionFiles(dir string) error {
 	for _, file := range defaultPeerSubscriptionFiles() {
 		path := filepath.Join(dir, file.name)
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-			if err := replaceYAML(path, file.value); err != nil {
+			if err := sitefile.ReplaceYAML(path, file.value); err != nil {
 				return err
 			}
 		} else if err != nil {
@@ -257,10 +258,10 @@ func ensurePeerSubscriptionFiles(dir string) error {
 }
 
 func publishReloadedSubscriptions(root string, registry peers.Registry) error {
-	var staged []stagedFile
+	var staged []sitefile.StagedFile
 	defer func() {
 		for _, file := range staged {
-			file.discard()
+			file.Discard()
 		}
 	}()
 	for _, peer := range registry.Entries() {
@@ -278,7 +279,7 @@ func publishReloadedSubscriptions(root string, registry peers.Registry) error {
 			} else if err == nil {
 				continue
 			}
-			pending, err := stageYAML(path, file.value)
+			pending, err := sitefile.StageYAML(path, file.value)
 			if err != nil {
 				return err
 			}
@@ -288,7 +289,7 @@ func publishReloadedSubscriptions(root string, registry peers.Registry) error {
 	// Each rename commits one complete file. Pre-staging leaves all existing
 	// snapshots intact if any destination fails validation or staging.
 	for _, file := range staged {
-		if err := file.publish(); err != nil {
+		if err := file.Publish(); err != nil {
 			return err
 		}
 	}
@@ -301,5 +302,5 @@ func effectiveFile(policy peers.EffectiveSubscription) effectiveSubscriptionFile
 }
 
 func writeEffectiveSubscription(dir string, policy peers.EffectiveSubscription) error {
-	return replaceYAML(filepath.Join(dir, peerEffectiveFile), effectiveFile(policy))
+	return sitefile.ReplaceYAML(filepath.Join(dir, peerEffectiveFile), effectiveFile(policy))
 }

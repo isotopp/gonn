@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"gonn/internal/sitefile"
 )
 
 func TestCertificateRotation(t *testing.T) {
@@ -18,7 +20,7 @@ func TestCertificateRotation(t *testing.T) {
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
 
-	firstCert := readTLSFixture(t, sitePath(site, "tls/cert.pem"))
+	firstCert := readTLSFixture(t, sitefile.Path(site, "tls/cert.pem"))
 	secondCert, secondKey := newCertificateFixture(t)
 	thirdCert, thirdKey := newCertificateFixture(t)
 	roots := x509.NewCertPool()
@@ -63,24 +65,24 @@ func TestCertificateRotation(t *testing.T) {
 	}
 
 	expect(first)
-	if err := replaceFile(sitePath(site, "tls/cert.pem"), secondCert); err != nil {
+	if err := sitefile.ReplaceFile(sitefile.Path(site, "tls/cert.pem"), secondCert); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, false, "reload")
 	expect(first)
-	if err := replaceFile(sitePath(site, "tls/key.pem"), secondKey); err != nil {
+	if err := sitefile.ReplaceFile(sitefile.Path(site, "tls/key.pem"), secondKey); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true, "reload")
 	expect(second)
 
-	if err := replaceFile(sitePath(site, "tls/cert.pem"), thirdCert); err != nil {
+	if err := sitefile.ReplaceFile(sitefile.Path(site, "tls/cert.pem"), thirdCert); err != nil {
 		t.Fatal(err)
 	}
 	tick()
 	tick() // The single refresher processed the first invalid replacement.
 	expect(second)
-	if err := replaceFile(sitePath(site, "tls/key.pem"), thirdKey); err != nil {
+	if err := sitefile.ReplaceFile(sitefile.Path(site, "tls/key.pem"), thirdKey); err != nil {
 		t.Fatal(err)
 	}
 	tick()

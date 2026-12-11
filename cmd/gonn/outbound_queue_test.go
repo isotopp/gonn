@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/queue"
+	"gonn/internal/sitefile"
 )
 
 func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
@@ -118,7 +119,7 @@ func TestConfiguredOutboundQueueWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	peer.Outbound.QueueWindow = time.Hour
-	if err := replaceYAML(identityFile, peer); err != nil {
+	if err := sitefile.ReplaceYAML(identityFile, peer); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true, "reload")
