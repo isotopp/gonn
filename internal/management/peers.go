@@ -1,0 +1,271 @@
+package management
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"gonn/internal/password"
+	"gonn/internal/peers"
+	"gonn/internal/sitefile"
+)
+
+// peerIdentityFile holds a peer's agreements and logins, in its peer
+// directory.
+const peerIdentityFile = "identity.yaml"
+
+// LoadPeerRegistry reads the peer directories under root: each peer's
+// identity file and subscription files. With recomputeSubscriptions, the
+// effective subscriptions are computed again from the allowed and
+// requested patterns, as a reload does.
+func LoadPeerRegistry(root string, recomputeSubscriptions bool) (peers.Registry, error) {
+	dirs, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return peers.Registry{}, nil
+	}
+	if err != nil {
+		return peers.Registry{}, err
+	}
+	var entries []peers.Peer
+	for _, dir := range dirs {
+		if !dir.IsDir() || !peers.ValidName(dir.Name()) {
+			continue
+		}
+		peerDir := filepath.Join(root, dir.Name())
+		peer, err := ReadPeer(filepath.Join(peerDir, peerIdentityFile))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return peers.Registry{}, err
+		}
+		peer.Name = dir.Name()
+		peer.Subscription, err = readSubscription(peerDir, recomputeSubscriptions)
+		if err != nil {
+			return peers.Registry{}, err
+		}
+		entries = append(entries, peer)
+	}
+	return peers.NewRegistry(entries)
+}
+
+// ReadPeer reads a peer identity file, which must be private.
+func ReadPeer(path string) (peers.Peer, error) {
+	var peer peers.Peer
+	info, err := os.Lstat(path)
+	if err != nil {
+		return peer, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return peer, fmt.Errorf("%s must be a private regular file", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return peer, err
+	}
+	defer f.Close()
+	decoder := yaml.NewDecoder(f)
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&peer); err != nil {
+		// YAML errors may contain scalar contents, including passwords.
+		return peer, fmt.Errorf("%s contains invalid peer identity YAML", path)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return peer, fmt.Errorf("%s must contain one peer identity document", path)
+	}
+	return peer, nil
+}
+
+// ListPeers lists the peers and their configured feed directions, one per
+// line.
+func ListPeers(registry peers.Registry) string {
+	var output strings.Builder
+	for _, peer := range registry.Entries() {
+		directions := "inactive"
+		switch {
+		case peer.Inbound != nil && peer.Outbound != nil:
+			directions = "inbound,outbound"
+		case peer.Inbound != nil:
+			directions = "inbound"
+		case peer.Outbound != nil:
+			directions = "outbound"
+		}
+		fmt.Fprintf(&output, "%s\t%s\n", peer.Name, directions)
+	}
+	return output.String()
+}
+
+// InboundPeer returns the peer args name with the inbound agreement args
+// give: a username and a password, which is stored as a verifier. The
+// caller saves it with SavePeer.
+func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
+	if len(args) != 3 {
+		return peers.Peer{}, errors.New("expected a peer, username, and password")
+	}
+	peer, _ := registry.Lookup(args[0])
+	peer.Name = args[0]
+	verifier, err := password.Hash(args[2])
+	if err != nil {
+		return peers.Peer{}, err
+	}
+	peer.Inbound = &peers.Inbound{Username: args[1], Verifier: verifier}
+	return peer, nil
+}
+
+// OutboundPeer returns the peer args name with the outbound agreement args
+// give: an address, a username, a password, and optional TLS settings as
+// name and value pairs. The caller saves it with SavePeer.
+func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
+	if len(args) < 4 || (len(args)-4)%2 != 0 {
+		return peers.Peer{}, errors.New("expected a peer, address, username, password, and optional TLS settings")
+	}
+	peer, _ := registry.Lookup(args[0])
+	peer.Name = args[0]
+	if peer.Outbound == nil {
+		peer.Outbound = &peers.Outbound{}
+	}
+	peer.Outbound.Address, peer.Outbound.Username, peer.Outbound.Password = args[1], args[2], args[3]
+	for i := 4; i < len(args); i += 2 {
+		switch args[i] {
+		case "tls-mode":
+			peer.Outbound.TLSMode = args[i+1]
+		case "tls-ca":
+			peer.Outbound.TLSCA = args[i+1]
+		case "tls-name":
+			peer.Outbound.TLSName = args[i+1]
+		default:
+			return peers.Peer{}, errors.New("unknown outbound TLS setting")
+		}
+	}
+	return peer, nil
+}
+
+// PeerWithoutDirection returns the peer args name without its inbound or
+// outbound agreement. The caller saves it with SavePeer.
+func PeerWithoutDirection(registry peers.Registry, args []string, inbound bool) (peers.Peer, error) {
+	if len(args) != 1 {
+		return peers.Peer{}, errors.New("expected a peer name")
+	}
+	peer, found := registry.Lookup(args[0])
+	if !found {
+		return peers.Peer{}, fmt.Errorf("unknown peer %q", args[0])
+	}
+	if inbound {
+		peer.Inbound = nil
+	} else {
+		peer.Outbound = nil
+	}
+	return peer, nil
+}
+
+// SavePeer writes peer's identity file, creating its private peer
+// directory and subscription files when they are missing, and returns the
+// registry with peer in it. The caller publishes the registry.
+func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Registry, error) {
+	next, err := registry.WithPeer(peer)
+	if err != nil {
+		return peers.Registry{}, err
+	}
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return peers.Registry{}, err
+	}
+	dir := filepath.Join(root, peer.Name)
+	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return peers.Registry{}, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return peers.Registry{}, err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return peers.Registry{}, fmt.Errorf("peer directory %s must be private", dir)
+	}
+	if err := ensureSubscriptionFiles(dir); err != nil {
+		return peers.Registry{}, err
+	}
+	if err := sitefile.ReplaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
+		return peers.Registry{}, err
+	}
+	return next, nil
+}
+
+// PeerWithUser returns the peer args name with a dedicated subscription
+// login: added (create), or with its password replaced. The caller saves
+// it with SavePeer.
+func PeerWithUser(registry peers.Registry, args []string, create bool) (peers.Peer, error) {
+	if len(args) != 3 {
+		return peers.Peer{}, errors.New("expected a peer, username, and password")
+	}
+	peer, exists := registry.Lookup(args[0])
+	if !exists {
+		return peers.Peer{}, fmt.Errorf("unknown peer %q", args[0])
+	}
+	username := args[1]
+	index := peerUserIndex(peer, username)
+	if create && index >= 0 {
+		return peers.Peer{}, fmt.Errorf("peer user %q already exists", username)
+	}
+	if !create && index < 0 {
+		return peers.Peer{}, fmt.Errorf("unknown peer user %q", username)
+	}
+	verifier, err := password.Hash(args[2])
+	if err != nil {
+		return peers.Peer{}, err
+	}
+	user := peers.ManagementUser{Username: username, Verifier: verifier}
+	if create {
+		peer.ManagementUsers = append(peer.ManagementUsers, user)
+	} else {
+		peer.ManagementUsers[index] = user
+	}
+	return peer, nil
+}
+
+// PeerWithoutUser returns the peer args name without the subscription
+// login args name. The caller saves it with SavePeer.
+func PeerWithoutUser(registry peers.Registry, args []string) (peers.Peer, error) {
+	if len(args) != 2 {
+		return peers.Peer{}, errors.New("expected a peer and username")
+	}
+	peer, exists := registry.Lookup(args[0])
+	if !exists {
+		return peers.Peer{}, fmt.Errorf("unknown peer %q", args[0])
+	}
+	index := peerUserIndex(peer, args[1])
+	if index < 0 {
+		return peers.Peer{}, fmt.Errorf("unknown peer user %q", args[1])
+	}
+	peer.ManagementUsers = slices.Delete(peer.ManagementUsers, index, index+1)
+	return peer, nil
+}
+
+// ListPeerUsers lists the subscription logins of the peer args name, one
+// per line, sorted.
+func ListPeerUsers(registry peers.Registry, args []string) (string, error) {
+	if len(args) != 1 {
+		return "", errors.New("expected a peer name")
+	}
+	peer, exists := registry.Lookup(args[0])
+	if !exists {
+		return "", fmt.Errorf("unknown peer %q", args[0])
+	}
+	var names []string
+	for _, user := range peer.ManagementUsers {
+		names = append(names, user.Username+"\n")
+	}
+	slices.Sort(names)
+	return strings.Join(names, ""), nil
+}
+
+func peerUserIndex(peer peers.Peer, username string) int {
+	return slices.IndexFunc(peer.ManagementUsers, func(user peers.ManagementUser) bool {
+		return user.Username == username
+	})
+}

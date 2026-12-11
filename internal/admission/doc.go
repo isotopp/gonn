@@ -4,17 +4,21 @@
 // stores it and records it in history (applying a cancel or supersedes it
 // carries), queues it for delivery, and keeps newgroup and rmgroup control
 // messages for the operator's review. It files reader posts once the
-// reader session has checked the reader. It also runs the daily expiry.
+// reader session has checked the reader. It also runs the daily expiry,
+// on demand (Expire) and on the schedule of the article settings
+// (WatchExpiry).
 //
 // # Settings and groups
 //
 // Admission reads the article settings, which the daemon owns and hands
-// over with PublishArticles whenever its configuration changes. The
-// Service owns the carried catalogue and the pending control messages,
-// with the group file they are saved in: accepting a control message adds
-// to the pending list without the daemon, and the daemon changes the
-// catalogue through SaveGroups, ReviewControl and a groups reload. So
-// admission never takes the daemon's mutex.
+// over with PublishArticles whenever its configuration changes; a change
+// of the expiry time reschedules the daily run. The Service owns the
+// carried catalogue and the pending control messages, with the group file
+// they are saved in: accepting a control message adds to the pending list
+// without the daemon, and the daemon changes the catalogue through
+// SetGroup, RemoveGroup, ReviewControl and a groups reload. Each checks
+// and saves under the groups lock in one step. So admission never takes
+// the daemon's mutex.
 //
 // # Locks
 //
@@ -24,13 +28,15 @@
 // message accepted during a reload is not lost, as the daemon's mutex
 // ensured before the package split. The settings lock guards the article
 // settings. State reads the catalogue and the settings under both, as one
-// snapshot. The reservation lock guards the Message-IDs being transferred,
-// and is never held with another lock.
+// snapshot. No other lock is taken while the settings lock is held. The
+// reservation lock guards the Message-IDs being transferred, and is never
+// held with another lock.
 //
-// Lock order: the daemon's mutex (when a caller holds it: the publish and
-// reload calls, the group and control message commands, and a reader post
-// reading State with the reader's policy), the groups lock, the settings
-// lock, then storage's lock (a reload prepares the groups before storage).
+// Lock order: the daemon's mutex (when a caller holds it: PublishArticles
+// and the groups reload), the groups lock, then storage's lock (a reload
+// prepares the groups before storage, and publishes the article settings
+// while it holds both). The settings lock comes after all of these.
 // Storage and the metadata store are otherwise called with no lock of the
-// Service held. Nothing in this package takes the daemon's mutex.
+// Service held. The group and control message commands run without the
+// daemon's mutex. Nothing in this package takes the daemon's mutex.
 package admission

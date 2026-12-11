@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gonn/internal/management"
 )
 
 func TestConfigureFeedDirections(t *testing.T) {
@@ -77,7 +79,7 @@ func TestRotatePeerCredentials(t *testing.T) {
 		t.Fatalf("identity YAML mode = %o, want 0600", mode)
 	}
 
-	registry, err := readPeerRegistry(peerRoot)
+	registry, err := management.LoadPeerRegistry(peerRoot, false)
 	if err != nil {
 		t.Fatal(err)
 	}

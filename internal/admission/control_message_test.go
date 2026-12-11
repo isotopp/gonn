@@ -19,7 +19,7 @@ func TestGroupsReloadKeepsControlMessageAcceptedMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := New(Options{Site: dir})
-	if err := a.SaveGroups(catalogue); err != nil {
+	if _, err := a.SetGroup([]string{"local.admin", "false"}, true); err != nil {
 		t.Fatal(err)
 	}
 

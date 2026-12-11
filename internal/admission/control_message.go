@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -161,12 +162,68 @@ func (r *GroupsReload) Discard() {
 	r.service.groupsMu.Unlock()
 }
 
-// SaveGroups saves next as the carried catalogue, keeping the pending
-// control messages, and publishes it.
-func (a *Service) SaveGroups(next groups.Catalogue) error {
+// ListGroups lists the carried groups and their moderation state, one per
+// line.
+func (a *Service) ListGroups() string {
+	var output strings.Builder
+	for _, group := range a.Groups().Entries() {
+		state := "unmoderated"
+		if group.Moderated {
+			state = "moderated"
+		}
+		fmt.Fprintf(&output, "%s\t%s\n", group.Name, state)
+	}
+	return output.String()
+}
+
+// SetGroup carries the group args name with the moderation state args
+// give, as the group add (create) and group moderate commands. It checks
+// the catalogue and saves the change in one step under the groups lock.
+func (a *Service) SetGroup(args []string, create bool) (string, error) {
+	if len(args) != 2 {
+		return "", errors.New("expected a group name and a moderation state")
+	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
-	return a.saveGroupReview(next, a.controls)
+	name := args[0]
+	catalogue := a.groups
+	_, found := catalogue.Lookup(name)
+	if create && found {
+		return "", fmt.Errorf("group %q is already carried", name)
+	}
+	if !create && !found {
+		return "", fmt.Errorf("group %q is not carried", name)
+	}
+	moderated, err := strconv.ParseBool(args[1])
+	if err != nil {
+		return "", fmt.Errorf("moderation state must be a boolean: %w", err)
+	}
+	next, err := catalogue.WithGroup(groups.Group{Name: name, Moderated: moderated})
+	if err != nil {
+		return "", err
+	}
+	if err := a.saveGroupReview(next, a.controls); err != nil {
+		return "", err
+	}
+	return name + "\n", nil
+}
+
+// RemoveGroup stops carrying the group args name. It checks the catalogue
+// and saves the change in one step under the groups lock.
+func (a *Service) RemoveGroup(args []string) (string, error) {
+	if len(args) != 1 {
+		return "", errors.New("expected a group name")
+	}
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	name := args[0]
+	if _, found := a.groups.Lookup(name); !found {
+		return "", fmt.Errorf("group %q is not carried", name)
+	}
+	if err := a.saveGroupReview(a.groups.WithoutGroup(name), a.controls); err != nil {
+		return "", err
+	}
+	return name + "\n", nil
 }
 
 // rememberGroupControl runs only after ordinary admission has succeeded. A
