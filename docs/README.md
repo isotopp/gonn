@@ -310,8 +310,8 @@ Handouts are written for someone who does not run gonn. Each starts with a short
 Reference pages are exhaustive and terse. Where possible they are generated or checked against the code so they cannot drift:
 
 - `cli.md`: generate from the cobra command tree (`github.com/spf13/cobra/doc` or a small `gonn` subcommand hidden from help). Until then, write by hand from `main.go`, `control.go`, `operator.go`, `peer_commands.go`, `peer_users.go`, `subscription.go`, `storage_commands.go`, `reader_commands.go`, `groups.go`, `control_message.go`, `expiry.go`.
-- `site-yaml.md`: from `site.go` and the setter switch in `operator.go`. For each key: type, default, whether `operator config set` can change it, and whether it needs a restart.
-- `environment.md`: from `runtime_settings.go`.
+- `site-yaml.md`: from `internal/site/site.go` and the setter switch in `internal/site/settings.go`. For each key: type, default, whether `operator config set` can change it, and whether it needs a restart.
+- `environment.md`: from `internal/site/runtime.go`.
 - `metrics.md`: from `metrics.go`; a test could assert that every exported series is documented.
 - `management-api.md`: from `management.go` and `management_subscription.go`; the existing README section is the starting text.
 - `glossary.md`: the operator-facing subset of `developer/2026-11-29-gonn/GLOSSARY.md`.

@@ -1,0 +1,371 @@
+// Package site holds the site configuration: the site.yaml file, its defaults
+// and validation, creating a new site, loading the site certificate, and the
+// runtime settings taken from the environment at daemon start.
+package site
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/mail"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/sitefile"
+	"gonn/internal/spool"
+
+	"go.yaml.in/yaml/v3"
+)
+
+const (
+	// File is the name of the site configuration in the site directory.
+	File                = "site.yaml"
+	defaultCycbuffName  = "default.cycbuff"
+	defaultCycbuffBytes = 1 << 30
+)
+
+// Config is the site configuration as site.yaml holds it.
+type Config struct {
+	PathIdentity     string          `yaml:"path-identity"`
+	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
+	Transit          NNTPSettings    `yaml:"transit"`
+	Reader           NNTPSettings    `yaml:"reader"`
+	Management       Listener        `yaml:"management"`
+	Metrics          MetricsSettings `yaml:"metrics"`
+	Articles         ArticleSettings `yaml:"articles"`
+	TLS              TLSSettings     `yaml:"tls"`
+	Paths            DataPaths       `yaml:"paths"`
+}
+
+// NNTPSettings are the listeners of the transit or reader NNTP service.
+type NNTPSettings struct {
+	Enabled  bool   `yaml:"enabled"`
+	Implicit string `yaml:"implicit-tls"`
+	StartTLS string `yaml:"starttls"`
+}
+
+// ArticleSettings limit and expire the articles the site accepts.
+type ArticleSettings struct {
+	MaxBytes              int           `yaml:"max-bytes"`
+	HistoryWindow         time.Duration `yaml:"history-window"`
+	ExpireAt              string        `yaml:"expire-at"`
+	CrosspostLimit        int           `yaml:"crosspost-limit"`
+	OwnerWithdrawalWindow time.Duration `yaml:"owner-withdrawal-window"`
+}
+
+// DefaultArticleSettings returns the article settings a site has when
+// site.yaml sets none.
+func DefaultArticleSettings() ArticleSettings {
+	return ArticleSettings{
+		MaxBytes: 128 << 10, HistoryWindow: 90 * 24 * time.Hour, ExpireAt: DefaultExpiryTime,
+		CrosspostLimit: 5, OwnerWithdrawalWindow: 30 * 24 * time.Hour,
+	}
+}
+
+// Listener is an optional listening address, such as the management
+// endpoint.
+type Listener struct {
+	Enabled bool   `yaml:"enabled"`
+	Address string `yaml:"address"`
+}
+
+// MetricsSettings expose counters in the Prometheus text format. TokenFile
+// enables GET /metrics on the management HTTPS listener for requests that
+// present its token as a bearer token. Enabled starts a separate listener
+// that serves the same metrics over plain HTTP without authentication.
+type MetricsSettings struct {
+	TokenFile string `yaml:"token-file,omitempty"`
+	Enabled   bool   `yaml:"enabled"`
+	Address   string `yaml:"address"`
+}
+
+// TLSSettings name the site certificate and key files, relative to the site.
+type TLSSettings struct {
+	Certificate string `yaml:"certificate"`
+	Key         string `yaml:"key"`
+}
+
+// DataPaths name the site's data directories and control socket, relative
+// to the site. Changing them requires a restart.
+type DataPaths struct {
+	Storage string `yaml:"storage"`
+	Peers   string `yaml:"peers"`
+	Control string `yaml:"control-socket"`
+}
+
+// defaultConfig returns the configuration Init writes for a new site.
+func defaultConfig() Config {
+	return Config{
+		PathIdentity: "gonn",
+		Transit:      NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
+		Reader:       NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
+		Management:   Listener{Address: "127.0.0.1:8443"},
+		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
+		Articles:     DefaultArticleSettings(),
+		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:        DataPaths{Storage: "storage", Peers: "peers", Control: DefaultControlPath},
+	}
+}
+
+// Init creates a site in the directory site: the TLS certificate, unless
+// cert and key name existing files, the storage directory with a default
+// cycbuff, the peers directory, and site.yaml last. It fails if the site
+// already exists, and removes what it created when it fails.
+func Init(site, cert, key string) (err error) {
+	if (cert == "") != (key == "") {
+		return errors.New("--tls-cert and --tls-key must be provided together")
+	}
+	cfg := defaultConfig()
+	if cert != "" {
+		if cfg.TLS.Certificate, err = filepath.Abs(cert); err != nil {
+			return err
+		}
+		if cfg.TLS.Key, err = filepath.Abs(key); err != nil {
+			return err
+		}
+		if _, err = cfg.LoadCertificate(site); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(site, 0700); err != nil {
+		return err
+	}
+
+	lock := sitefile.Path(site, ".init.lock")
+	if err := os.Mkdir(lock, 0700); err != nil {
+		return fmt.Errorf("reserve site for initialization: %w", err)
+	}
+	defer os.Remove(lock)
+
+	filename := sitefile.Path(site, File)
+	if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("site already initialized at %s", filename)
+	}
+
+	var created []string
+	defer func() {
+		if err != nil {
+			for i := len(created) - 1; i >= 0; i-- {
+				_ = os.RemoveAll(created[i])
+			}
+		}
+	}()
+	makeDir := func(name string) error {
+		dir := sitefile.Path(site, name)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
+		created = append(created, dir)
+		return nil
+	}
+	if cert == "" {
+		if err := makeDir(filepath.Dir(cfg.TLS.Certificate)); err != nil {
+			return err
+		}
+		if err := GenerateCertificate(site, cfg.TLS); err != nil {
+			return err
+		}
+	}
+	if err := makeDir(cfg.Paths.Storage); err != nil {
+		return err
+	}
+	if err := spool.Create(filepath.Join(sitefile.Path(site, cfg.Paths.Storage), defaultCycbuffName), defaultCycbuffBytes); err != nil {
+		return err
+	}
+	if err := makeDir(cfg.Paths.Peers); err != nil {
+		return err
+	}
+
+	// Publish the configuration last so serve sees only a complete site.
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	draft := filepath.Join(lock, File)
+	if err := os.WriteFile(draft, data, 0600); err != nil {
+		return err
+	}
+	defer os.Remove(draft)
+	return os.Rename(draft, filename)
+}
+
+// Read loads and validates site.yaml from the site directory. Unknown keys
+// are refused, and settings it omits keep their defaults.
+func Read(site string) (Config, error) {
+	cfg := Config{
+		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
+	}
+	filename := sitefile.Path(site, File)
+	f, err := os.Open(filename)
+	if err != nil {
+		return cfg, err
+	}
+	defer f.Close()
+	dec := yaml.NewDecoder(f)
+	dec.KnownFields(true)
+	// Read existing site files with the retired withdrawal section. It is
+	// omitted when the active configuration is saved.
+	onDisk := struct {
+		*Config          `yaml:",inline"`
+		LegacyWithdrawal yaml.Node `yaml:"withdrawal"`
+	}{Config: &cfg}
+	if err := dec.Decode(&onDisk); err != nil {
+		return cfg, fmt.Errorf("%s: %w", filename, err)
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("expected one YAML document")
+		}
+		return cfg, fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return cfg, fmt.Errorf("%s: %w", filename, err)
+	}
+	return cfg, nil
+}
+
+// Validate reports the first setting that is missing or invalid.
+func (cfg Config) Validate() error {
+	if !article.ValidPathIdentity(cfg.PathIdentity) {
+		return errors.New("invalid site path-identity")
+	}
+	if cfg.MailComplaintsTo != "" {
+		if _, err := mail.ParseAddress(cfg.MailComplaintsTo); err != nil ||
+			strings.IndexFunc(cfg.MailComplaintsTo, func(r rune) bool { return r < ' ' || r > '~' }) >= 0 {
+			return errors.New("mail-complaints-to must be a valid mailbox")
+		}
+	}
+	if cfg.Articles.MaxBytes <= 0 || cfg.Articles.HistoryWindow <= 0 {
+		return errors.New("articles.max-bytes and articles.history-window must be positive")
+	}
+	if cfg.Articles.OwnerWithdrawalWindow <= 0 {
+		return errors.New("articles.owner-withdrawal-window must be positive")
+	}
+	if cfg.Articles.CrosspostLimit <= 0 {
+		return errors.New("articles.crosspost-limit must be positive")
+	}
+	if _, err := sitefile.ParseExpiryTime(cfg.Articles.ExpireAt); err != nil {
+		return err
+	}
+	fields := []struct{ name, value string }{
+		{"tls.certificate", cfg.TLS.Certificate},
+		{"tls.key", cfg.TLS.Key},
+		{"paths.storage", cfg.Paths.Storage},
+		{"paths.peers", cfg.Paths.Peers},
+		{"paths.control-socket", cfg.Paths.Control},
+	}
+	for _, field := range fields {
+		if field.value == "" {
+			return fmt.Errorf("%s is required", field.name)
+		}
+	}
+	for _, service := range []struct {
+		name string
+		NNTPSettings
+	}{{"transit", cfg.Transit}, {"reader", cfg.Reader}} {
+		if service.Enabled && service.Implicit == "" && service.StartTLS == "" {
+			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
+		}
+	}
+	if cfg.Management.Enabled && cfg.Management.Address == "" {
+		return errors.New("management.address is required when management is enabled")
+	}
+	if cfg.Metrics.Enabled && cfg.Metrics.Address == "" {
+		return errors.New("metrics.address is required when metrics is enabled")
+	}
+	addresses := []struct{ name, value string }{
+		{"transit.implicit-tls", cfg.Transit.Implicit},
+		{"transit.starttls", cfg.Transit.StartTLS},
+		{"reader.implicit-tls", cfg.Reader.Implicit},
+		{"reader.starttls", cfg.Reader.StartTLS},
+		{"management.address", cfg.Management.Address},
+		{"metrics.address", cfg.Metrics.Address},
+	}
+	for _, address := range addresses {
+		if address.value == "" {
+			continue
+		}
+		_, port, err := net.SplitHostPort(address.value)
+		if err != nil {
+			return fmt.Errorf("%s: %w", address.name, err)
+		}
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return fmt.Errorf("%s must use a numeric TCP port: %w", address.name, err)
+		}
+	}
+	return nil
+}
+
+// LoadCertificate loads the configured certificate and key, and refuses a
+// certificate outside its validity period or with an unparsable chain.
+func (cfg Config) LoadCertificate(site string) (tls.Certificate, error) {
+	cert, err := tls.LoadX509KeyPair(sitefile.Path(site, cfg.TLS.Certificate), sitefile.Path(site, cfg.TLS.Key))
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("load site TLS certificate: %w", err)
+	}
+	leaf := cert.Leaf
+	if leaf == nil {
+		leaf, err = x509.ParseCertificate(cert.Certificate[0])
+		if err != nil {
+			return tls.Certificate{}, fmt.Errorf("parse site TLS certificate: %w", err)
+		}
+	}
+	now := time.Now()
+	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
+		return tls.Certificate{}, errors.New("site TLS certificate is outside its validity period")
+	}
+	for _, der := range cert.Certificate[1:] {
+		if _, err := x509.ParseCertificate(der); err != nil {
+			return tls.Certificate{}, fmt.Errorf("parse site TLS certificate chain: %w", err)
+		}
+	}
+	cert.Leaf = leaf
+	return cert, nil
+}
+
+// GenerateCertificate writes a self-signed certificate for localhost, valid
+// for a year, and its key to the files named in files.
+func GenerateCertificate(site string, files TLSSettings) error {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	cert := &x509.Certificate{
+		Subject:     pkix.Name{CommonName: "localhost"},
+		NotBefore:   now.Add(-time.Minute),
+		NotAfter:    now.AddDate(1, 0, 0),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:    []string{"localhost"},
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		return err
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(sitefile.Path(site, files.Key), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
+		return err
+	}
+	return os.WriteFile(sitefile.Path(site, files.Certificate), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0644)
+}

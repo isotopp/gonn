@@ -1,0 +1,245 @@
+package nntp
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"gonn/internal/admission"
+	"gonn/internal/metadata"
+	"gonn/internal/peerflow"
+	"gonn/internal/site"
+	"gonn/internal/storage"
+)
+
+const (
+	maxNNTPAuth = 4
+)
+
+// Role is the kind of NNTP service: transit for peers, reader for local
+// readers.
+type Role string
+
+const (
+	TransitRole Role = "transit"
+	ReaderRole  Role = "reader"
+)
+
+// Transport is how a listener starts TLS.
+type Transport uint8
+
+const (
+	StartTLS Transport = iota
+	ImplicitTLS
+)
+
+type nntpListenerKey struct {
+	address   string
+	ephemeral Transport
+}
+
+type nntpListener struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	listener net.Listener
+	implicit atomic.Bool
+}
+
+type activeNNTPListener struct {
+	transport Transport
+	endpoint  *nntpListener
+}
+
+// Service is the transit or the reader NNTP service: its listeners and
+// their sessions. Use New to create one.
+type Service struct {
+	role      Role
+	ctx       context.Context
+	cancel    context.CancelFunc
+	tls       *tls.Config
+	admission *admission.Service
+	access    *Access
+	flow      *peerflow.Flow
+	history   *metadata.Store
+	storage   *storage.Manager
+	bindings  map[nntpListenerKey]activeNNTPListener
+	sessions  chan struct{}
+	auth      chan struct{}
+	ingest    chan struct{} // Limits concurrent article filings.
+	workers   sync.WaitGroup
+}
+
+// Options are what a Service needs from the daemon.
+type Options struct {
+	Role Role
+	// Certificate returns the site's current TLS certificate.
+	Certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	// Access is shared by the transit and the reader service.
+	Access    *Access
+	Admission *admission.Service
+	Flow      *peerflow.Flow
+	History   *metadata.Store
+	Storage   *storage.Manager
+	// SessionLimit bounds the open sessions, IngestLimit the concurrent
+	// article filings.
+	SessionLimit int
+	IngestLimit  int
+}
+
+// New returns a service with no listeners. Prepare and commit a Change to
+// open them; Close ends the service and its sessions.
+func New(ctx context.Context, options Options) *Service {
+	ctx, cancel := context.WithCancel(ctx)
+	return &Service{
+		role:   options.Role,
+		ctx:    ctx,
+		cancel: cancel,
+		tls: &tls.Config{
+			MinVersion:     tls.VersionTLS12,
+			GetCertificate: options.Certificate,
+		},
+		admission: options.Admission,
+		access:    options.Access,
+		flow:      options.Flow,
+		history:   options.History,
+		storage:   options.Storage,
+		sessions:  make(chan struct{}, options.SessionLimit),
+		auth:      make(chan struct{}, maxNNTPAuth),
+		ingest:    make(chan struct{}, options.IngestLimit),
+	}
+}
+
+// Change is a prepared listener change. Commit it or Discard it.
+type Change struct {
+	service *Service
+	next    map[nntpListenerKey]activeNNTPListener
+	opened  []*nntpListener
+}
+
+// Prepare binds new endpoints without changing any active listener. Port zero
+// is keyed by transport because each such binding receives its own port.
+// Prepare, a Change's Commit and Discard, and Address must not run
+// concurrently; the daemon runs them under its mutex, and Close after them.
+func (s *Service) Prepare(settings site.NNTPSettings) (*Change, error) {
+	change := &Change{service: s, next: make(map[nntpListenerKey]activeNNTPListener)}
+	if !settings.Enabled {
+		return change, nil
+	}
+	for _, requested := range []struct {
+		transport Transport
+		address   string
+	}{{ImplicitTLS, settings.Implicit}, {StartTLS, settings.StartTLS}} {
+		if requested.address == "" {
+			continue
+		}
+		key := nntpListenerKey{address: requested.address}
+		if _, port, _ := net.SplitHostPort(key.address); port == "0" {
+			key.ephemeral = requested.transport
+		}
+		if _, exists := change.next[key]; exists {
+			change.Discard()
+			return nil, fmt.Errorf("both %s transports specify %s", s.role, requested.address)
+		}
+		endpoint := s.bindings[key].endpoint
+		if endpoint == nil {
+			listener, err := (&net.ListenConfig{}).Listen(s.ctx, "tcp", requested.address)
+			if err != nil {
+				change.Discard()
+				return nil, fmt.Errorf("bind %s listener: %w", s.role, err)
+			}
+			ctx, cancel := context.WithCancel(s.ctx)
+			endpoint = &nntpListener{listener: listener, ctx: ctx, cancel: cancel}
+			change.opened = append(change.opened, endpoint)
+		}
+		change.next[key] = activeNNTPListener{transport: requested.transport, endpoint: endpoint}
+	}
+	return change, nil
+}
+
+func (endpoint *nntpListener) close() {
+	endpoint.cancel()
+	_ = endpoint.listener.Close()
+}
+
+// Discard closes the endpoints the change opened.
+func (c *Change) Discard() {
+	for _, endpoint := range c.opened {
+		endpoint.close()
+	}
+}
+
+// Commit closes the endpoints the change does not keep and serves the new
+// ones.
+func (c *Change) Commit() {
+	for key, active := range c.service.bindings {
+		if _, retained := c.next[key]; !retained {
+			active.endpoint.close()
+		}
+	}
+	for _, active := range c.next {
+		active.endpoint.implicit.Store(active.transport == ImplicitTLS)
+	}
+	c.service.bindings = c.next
+	for _, endpoint := range c.opened {
+		c.service.workers.Go(func() {
+			c.service.accept(endpoint)
+		})
+	}
+	c.opened = nil
+}
+
+// Address returns the address of the active listener with the transport,
+// or the empty string.
+func (s *Service) Address(transport Transport) string {
+	for _, active := range s.bindings {
+		if active.transport == transport {
+			return active.endpoint.listener.Addr().String()
+		}
+	}
+	return ""
+}
+
+// Close stops the listeners and waits for the sessions to end.
+func (s *Service) Close() {
+	s.cancel()
+	for _, active := range s.bindings {
+		active.endpoint.close()
+	}
+	s.workers.Wait()
+}
+
+func (s *Service) accept(endpoint *nntpListener) {
+	for {
+		conn, err := endpoint.listener.Accept()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) || s.ctx.Err() != nil {
+				return
+			}
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			continue
+		}
+		implicit := endpoint.implicit.Load()
+		ctx := s.ctx
+		if s.role == ReaderRole {
+			ctx = endpoint.ctx
+		}
+		select {
+		case s.sessions <- struct{}{}:
+			s.workers.Go(func() {
+				defer func() { <-s.sessions }()
+				s.serveSession(ctx, conn, implicit)
+			})
+		default:
+			_ = conn.Close()
+		}
+	}
+}

@@ -1,0 +1,331 @@
+package admission
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/counters"
+	"gonn/internal/groups"
+	"gonn/internal/metadata"
+	"gonn/internal/nntpwire"
+	"gonn/internal/site"
+	"gonn/internal/spool"
+	"gonn/internal/storage"
+)
+
+// Delivery is what admission needs from outbound delivery:
+// *outbound.Service implements it.
+type Delivery interface {
+	// Enqueue queues an accepted, retained article for the peers that
+	// want it.
+	Enqueue(ctx context.Context, source string, parsed article.Parsed, at time.Time)
+	// ExpireQueues prunes every peer's queue, for the daily expiry run.
+	ExpireQueues(ctx context.Context, now time.Time) (int64, error)
+}
+
+// Options are what New needs to build a Service.
+type Options struct {
+	// Site is the site directory; the group file is relative to it.
+	Site     string
+	History  *metadata.Store
+	Storage  *storage.Manager
+	Delivery Delivery
+	// Articles, Groups and Controls are the first published settings, the
+	// carried catalogue and the pending group control messages, as read
+	// from the site.
+	Articles site.ArticleSettings
+	Groups   groups.Catalogue
+	Controls []ControlMessage
+}
+
+// Service files articles: it checks offers against history, stores
+// accepted articles and records them, queues them for delivery, remembers
+// group control messages for review, and runs the daily expiry.
+type Service struct {
+	site     string
+	history  *metadata.Store
+	storage  *storage.Manager
+	delivery Delivery
+	inbound  counters.Inbound
+
+	mu      sync.Mutex
+	pending map[string]struct{}
+
+	// groupsMu guards the catalogue and the pending control messages, and
+	// is held while the group file is written and through a groups reload.
+	groupsMu sync.Mutex
+	groups   groups.Catalogue
+	controls []ControlMessage
+
+	// settingsMu guards the published article settings.
+	settingsMu sync.Mutex
+	articles   site.ArticleSettings
+	// expiryChanged wakes the expiry scheduler when PublishArticles
+	// changes the time of the daily run.
+	expiryChanged chan struct{}
+
+	now func() time.Time
+}
+
+// New builds a Service that files articles into the metadata store and
+// storage the daemon has opened. The daemon closes them.
+func New(options Options) *Service {
+	return &Service{
+		site: options.Site, history: options.History, storage: options.Storage, delivery: options.Delivery,
+		pending:  make(map[string]struct{}),
+		articles: options.Articles, groups: options.Groups, controls: options.Controls,
+		expiryChanged: make(chan struct{}, 1),
+		now:           time.Now,
+	}
+}
+
+// PublishArticles replaces the article settings admission files under
+// and expires by. The daemon calls it whenever its configuration changes.
+func (a *Service) PublishArticles(settings site.ArticleSettings) {
+	a.settingsMu.Lock()
+	expiryChanged := a.articles.ExpireAt != settings.ExpireAt
+	a.articles = settings
+	a.settingsMu.Unlock()
+	if expiryChanged {
+		select {
+		case a.expiryChanged <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Counters returns the inbound transfer counters.
+func (a *Service) Counters() counters.Snapshot {
+	return a.inbound.Snapshot()
+}
+
+// Offer checks history and prevents simultaneous transfers from filing the
+// same ID. The caller owns the reservation until it has finished the transfer.
+func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func()) {
+	disposition, release, _ := a.OfferTransfer(ctx, id, reserve)
+	return disposition, release
+}
+
+// OfferTransfer is Offer that also reports whether a deferral is due to
+// another transfer of the same ID being in progress, rather than an error.
+func (a *Service) OfferTransfer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func(), bool) {
+	a.mu.Lock()
+	_, pending := a.pending[id]
+	if reserve && !pending {
+		a.pending[id] = struct{}{}
+	}
+	a.mu.Unlock()
+	if pending {
+		return counters.TransferDeferred, nil, true
+	}
+
+	var release func()
+	if reserve {
+		release = func() {
+			a.mu.Lock()
+			delete(a.pending, id)
+			a.mu.Unlock()
+		}
+	}
+	known, err := a.history.KnownForOffer(ctx, id, a.now())
+	if err != nil || known {
+		if release != nil {
+			release()
+		}
+		if err != nil {
+			return counters.TransferDeferred, nil, false
+		}
+		a.inbound.Record(counters.TransferRefused, 0)
+		return counters.TransferRefused, nil, false
+	}
+	return counters.TransferWanted, release, false
+}
+
+// State is what an article is filed under: the article settings, the
+// carried catalogue and the active storage.
+type State struct {
+	Articles site.ArticleSettings
+	Groups   groups.Catalogue
+	Storage  storage.Snapshot
+}
+
+// State returns the published settings and catalogue, and the active
+// storage. A reader post reads them under the NNTP post lock, together
+// with the session settings, so a change the daemon makes while it holds
+// the post lock is seen whole.
+func (a *Service) State() State {
+	a.groupsMu.Lock()
+	a.settingsMu.Lock()
+	state := State{Articles: a.articles, Groups: a.groups}
+	a.settingsMu.Unlock()
+	a.groupsMu.Unlock()
+	state.Storage = a.storage.Active()
+	return state
+}
+
+// File files an article a peer transferred, and counts the outcome.
+func (a *Service) File(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
+	disposition, err := a.fileArticle(ctx, source, id, raw)
+	a.inbound.Record(disposition, len(raw))
+	return disposition, err
+}
+
+func (a *Service) fileArticle(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
+	parsed, err := article.Parse(raw)
+	if err != nil {
+		return counters.TransferRejected, err
+	}
+	if parsed.MessageID != id {
+		return counters.TransferRejected, errors.New("article Message-ID differs from offer")
+	}
+	active := a.State()
+	arrived := a.now()
+	if err := validateArticle(active.Articles, len(raw), parsed.PostedAt, arrived); err != nil {
+		return counters.TransferRejected, err
+	}
+
+	var filed []string
+	for _, group := range parsed.Newsgroups {
+		if _, carried := active.Groups.Lookup(group); carried {
+			filed = append(filed, group)
+		}
+	}
+	if len(filed) == 0 {
+		return counters.TransferRejected, errors.New("article has no carried newsgroup")
+	}
+	destination, found := groups.SelectStorageDestination(active.Storage.Rules, parsed.Newsgroups)
+	if !found {
+		return counters.TransferDeferred, errors.New("article storage has no matching rule")
+	}
+
+	incoming := Article{Source: source, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination}
+	committed, err := a.Commit(ctx, active, incoming)
+	a.Finish(ctx, incoming, committed)
+	return committed.Result, err
+}
+
+func validateArticle(cfg site.ArticleSettings, size int, posted, arrived time.Time) error {
+	if size > cfg.MaxBytes {
+		return nntpwire.ErrArticleTooLarge
+	}
+	if posted.Before(arrived.Add(-cfg.HistoryWindow)) {
+		return errors.New("article is older than the posting cutoff")
+	}
+	return nil
+}
+
+// Article is an article admission files: the transfer's source peer, the
+// article, when it arrived, the carried groups it is filed in, and its
+// storage destination. A reader post also carries its ownership and the
+// withdrawal it requests.
+type Article struct {
+	Source      string
+	Parsed      article.Parsed
+	Raw         []byte
+	Arrived     time.Time
+	Filed       []string
+	Destination string
+	ownership   *metadata.PostOwnership
+	withdrawal  *readerWithdrawal
+}
+
+// Committed is the outcome of Commit: the disposition, and whether the
+// article's body was retained.
+type Committed struct {
+	Result   counters.TransferDisposition
+	retained bool
+}
+
+// Commit writes the spool body and metadata. The buffer gate is released
+// before Finish queues the article for delivery and remembers a group
+// control message.
+func (a *Service) Commit(ctx context.Context, active State, incoming Article) (Committed, error) {
+	parsed := incoming.Parsed
+	id := parsed.MessageID
+	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: incoming.Arrived, PostedAt: parsed.PostedAt}}
+	if incoming.Destination != "trash" {
+		var protected spool.Token
+		if incoming.withdrawal != nil && parsed.Headers.Get("Supersedes") != "" {
+			var err error
+			protected, err = a.history.Token(ctx, incoming.withdrawal.target)
+			if err != nil && !errors.Is(err, spool.ErrUnavailable) {
+				return Committed{Result: counters.TransferDeferred}, err
+			}
+		}
+		token, release, err := a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
+		for errors.Is(err, storage.ErrStaleStorage) || errors.Is(err, storage.ErrMemberRetired) {
+			// A sync made a member current after this filing took its
+			// snapshot, or the member it chose was retired before it could
+			// append. Either change is published by now, so file into the
+			// published configuration instead.
+			active.Storage = a.State().Storage
+			token, release, err = a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
+		}
+		if errors.Is(err, spool.ErrRecordDoesNotFit) {
+			return Committed{Result: counters.TransferRejected}, err
+		}
+		if err != nil {
+			return Committed{Result: counters.TransferDeferred}, err
+		}
+		defer release()
+		headers := parsed.Headers
+		entry.Body = &metadata.BodyMetadata{
+			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.Filed,
+			Headers: metadata.Headers{
+				From:       headers.Get("From"),
+				Date:       headers.Get("Date"),
+				Subject:    headers.Get("Subject"),
+				Newsgroups: headers.Get("Newsgroups"),
+			},
+		}
+	}
+
+	result, err := filingResult(a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
+		if request := incoming.withdrawal; request != nil {
+			// A target ID can be reused once its ownership expires. Recheck
+			// the key under the write lock before publishing the withdrawal.
+			key, owned, err := filing.OwnedPostKey(request.target, incoming.ownership.AccountID, a.now())
+			if err != nil {
+				return err
+			}
+			if !owned || key != request.key {
+				return errReaderWithdrawalNotOwned
+			}
+		}
+		if incoming.ownership != nil {
+			if err := filing.RecordOwner(entry.History, *incoming.ownership); err != nil {
+				return err
+			}
+		}
+		return applyWithdrawal(filing, active.Storage, parsed)
+	}))
+	return Committed{Result: result, retained: entry.Body != nil}, err
+}
+
+// Finish queues an accepted, retained article for delivery and remembers
+// it when it is a group control message.
+func (a *Service) Finish(ctx context.Context, incoming Article, committed Committed) {
+	if committed.Result != counters.TransferAccepted {
+		return
+	}
+	if committed.retained {
+		// A withdrawal can commit at any time after this article, before or
+		// after it is queued. Delivery rechecks availability before each
+		// offer and each body, so a withdrawn article is dropped there.
+		a.delivery.Enqueue(ctx, incoming.Source, incoming.Parsed, incoming.Arrived)
+	}
+	a.rememberGroupControl(incoming.Parsed)
+}
+
+func filingResult(err error) (counters.TransferDisposition, error) {
+	if errors.Is(err, metadata.ErrKnown) || errors.Is(err, errReaderWithdrawalNotOwned) {
+		return counters.TransferRejected, err
+	}
+	if err != nil {
+		return counters.TransferDeferred, err
+	}
+	return counters.TransferAccepted, nil
+}

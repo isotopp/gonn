@@ -195,11 +195,40 @@ Stories: US-10. Prerequisites: T-13.
 
 **Evidence.** Report the lists of moved and staying tests. `make check`, `make test-race`, `make load` and `make relay-load` meet the shared criteria. Report the time of `make test-internal` against `make test`.
 
+## Notes from implementation
+
+- T-06 changes the order of startup steps: the metadata store now opens before the cycbuffs. If storage then fails to open, an empty `metadata.sqlite` can be left behind. That only affects a failed startup, and the file is harmless: the next start opens it. The final review found the store opens earlier still: before the control socket, its lock and `.control-address`. On a broken site the first error reported can therefore differ (for example a SQLite error for a missing data directory), and a long metadata migration runs before `.control-address` exists. Accepted as recorded: it only affects startups that fail or migrate, and the operator-facing commands and outputs are unchanged. Shutdown now closes the metadata store after storage instead of before; harmless.
+- After T-06, the lifecycle commands still run under the daemon mutex as well as the storage lock. T-07 or T-13 narrows that.
+- T-07: storage owns the expiry exclusion (`Manager.BeginExpiry`); the wrap sweep loop moved into storage. Automatic removal now runs under the storage lock only, not the daemon mutex. `handle` still holds `s.mu` for storage actions; T-13 narrows it.
+- T-08: `peerflow.Flow` keeps its own copy of the peer registry, so attach and publish stay one step; every registry change goes through `publishPeerRegistry`. Lock order: daemon mutex, then the Flow's lock. `peerStatus` no longer takes `s.mu`.
+- T-09: `outbound.Service` reads peers, transit and path identity from a `Settings` copy under its own lock; lock order daemon mutex, Service, Flow. During a reload the configuration reaches outbound just before the registry (both under `s.mu`); T-13 should publish both in reload's prepare/publish/commit. `readArticleToken` became `storage.Manager.ReadArticle`.
+- T-10: the daemon holds the metadata store (`controlServer.history`); admission owns the catalogue, pending control messages and `groups.yaml`, and reload holds the groups lock from read to publish (`PrepareGroupsReload`). Lock order: daemon mutex, groups lock, settings lock, storage lock. `outbound.ExpireQueues` reads outbound's own registry, so expiry no longer reads window and registry in one locked step (separate data). The reader post is split at the credential check; T-11 moves the session half to nntp.
+- T-11: one `nntp.Access` holds the published session settings (registry, reader accounts, reader service on, catalogue copy, path identity) and the post lock. Readers' browse, login, `MODE READER` and `CAPABILITIES` no longer wait on `s.mu` during a reload or command; they see the state from just before the change. Posts still wait through the post lock. Lock order: post lock, daemon mutex, admission/storage locks, Access lock (a leaf).
+- T-12: management reaches daemon state only through a callback (`Options.Locked`) that runs under `s.mu`, so each former locked section keeps its content and blocking; a subscription PUT still checks, writes and publishes in one step. Lock order: daemon mutex, then admission's groups lock.
+- T-13: `controlServer` is now `daemon`; its doc comment holds the whole lock order. Reload and config set run prepare, write, commit; outbound gets configuration and registry in one `Publish` (closes T-09's gap). Storage, group and control-message commands no longer take the daemon mutex. One documented exception: reload reads the catalogue (groups lock) while holding storage's lock; no section holding the groups lock takes storage's lock, so it cannot deadlock (checked by the orchestrator). `managementLocked` and the listener slots stay under the mutex, on purpose.
+- T-14: 42 of 43 daemon test files moved to `tests/`; only `TestCertificateRotation` stays in `cmd/gonn` (it injects certificate-check ticks in process). The test binary is now built once per test process, which cut `make check` from about 105 s to 62 s. `outbound_retry_test.go` moved too, with a small `retryTestDaemon` wired as the daemon wires the packages.
+
 ## Integration
 
 - Integration branch: `epic/package-split`.
-- Starting commit: recorded here when implementation begins.
+- Starting commit: `299df02` (main, 2026-12-11).
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 to T-14 | planned | |
+| T-01 | merged, verified | `3103ac8` (merge of T-01, plus the nntpwire row) |
+| T-02 | merged, verified | `dad9dad` |
+| T-03 | merged, verified | `2aa3a7f` |
+| T-04 | merged, verified | `8fe45f0` |
+| T-05 | merged, verified | `c0f95a9` |
+| T-06 | merged, verified | `a5ad173` |
+| T-07 | merged, verified | `9fecd71` |
+| T-08 | merged, verified | `ce5decb` |
+| T-09 | merged, verified | `0e9b27c` |
+| T-10 | merged, verified (load medians: CONNS=1 22837 +2.1%, CONNS=4 27559 +31.5%, relay 11158 +3.3%) | `e7bb876` |
+| T-11 | merged, verified (load medians: CONNS=1 22963 +2.7%, CONNS=4 27707 +32.2%, relay 11198 +3.7%) | `58e2a71` |
+| T-12 | merged, verified | `83bafcd` |
+| T-13 | merged, verified | `fde1f71` |
+| T-14 | merged, verified (load medians: CONNS=1 22742 +1.7%, CONNS=4 27726 +32.3%, relay 11297 +4.6%; make test-internal 1.6 s vs make test 61.4 s) | `2c0342a` |
+| Final review | done, fixes merged and verified ([code-review.md](code-review.md)) | `af8bac0` |
+
+The epic is complete. There is no `demo.md`, because the epic changes no operator-visible behaviour (ADR 0001 point 5). The two accepted timing changes, readers not waiting on reload (T-11) and the earlier metadata open at startup (T-06), are recorded above.

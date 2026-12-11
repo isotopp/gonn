@@ -19,7 +19,7 @@ All daemon and command code lives in `package main` (`cmd/gonn`). One `controlSe
    - `peerflow`
    - the leaf packages: `sitefile`, `nntpwire`, `counters`, and the existing `article`, `groups`, `metadata`, `password`, `peers`, `queue`, `spool`, `sqlbatch` and `withdrawal`.
 
-   A test in the repository checks that the actual imports follow these layers.
+   `tests/` (the daemon tests) sits above `cmd/gonn` and may import any package. `web` (the embedded subscription app) is a leaf. A test in the repository checks that the actual imports follow these layers.
 2. **`cmd/gonn` is the composition root.** It holds the cobra commands, the control socket and its handlers, and the daemon type that builds the subsystems and runs reload. Domain logic does not stay there.
 3. **Each package owns its state and its locks.** The daemon-wide mutex shrinks to guarding what the daemon itself owns: the active configuration and the order of reload steps. A package that needs configuration receives values, or reads a snapshot, and does not take the daemon's lock. Existing lock orders inside storage are kept.
 4. **Reload stays prepare, publish, commit.** Each package that reacts to configuration offers a prepare step returning a change it can commit or discard. The daemon prepares them all, writes the file, then commits them all, as `applySiteConfig` does today.

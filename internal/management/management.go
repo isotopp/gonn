@@ -1,0 +1,273 @@
+package management
+
+import (
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"gonn/internal/admission"
+	"gonn/internal/metadata"
+	"gonn/internal/outbound"
+	"gonn/internal/peers"
+	"gonn/internal/site"
+	"gonn/internal/storage"
+)
+
+const (
+	managementSubscriptionRoute = "/api/v1/peers/{peer}/subscription"
+	maxManagementAuth           = 4
+	managementBasicChallenge    = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
+)
+
+// Options are what New needs: the site directory, the TLS certificate
+// callback, the daemon's state through Locked, and the subsystems whose
+// counters the stats and metrics report.
+type Options struct {
+	Site        string
+	Certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	// Locked calls its function while holding the daemon's mutex, with the
+	// daemon's state of that moment. The function must not call Locked.
+	Locked    func(func(Daemon))
+	Started   time.Time
+	Admission *admission.Service
+	History   *metadata.Store
+	Storage   *storage.Manager
+	Outbound  *outbound.Service
+}
+
+// Daemon is the daemon state the management handlers read and change. It
+// is valid only inside the function passed to Options.Locked.
+type Daemon struct {
+	Registry          peers.Registry
+	ManagementEnabled bool
+	MetricsTokenFile  string
+	// PeerRoot is the directory of the peer directories.
+	PeerRoot string
+	// PublishRegistry replaces the daemon's peer registry.
+	PublishRegistry func(peers.Registry)
+}
+
+// Service serves the HTTPS management API, the subscription app, and the
+// metrics endpoints, and renders the stats and metrics text.
+type Service struct {
+	site        string
+	certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	locked      func(func(Daemon))
+	started     time.Time
+	admission   *admission.Service
+	history     *metadata.Store
+	storage     *storage.Manager
+	outbound    *outbound.Service
+
+	management *managementEndpoint
+	// metricsListener serves metrics over plain HTTP when enabled.
+	metricsListener *managementEndpoint
+	managementAuth  chan struct{}
+	managementWork  managementRequests
+}
+
+// New returns a Service with no listener open.
+func New(options Options) *Service {
+	return &Service{
+		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
+		admission: options.Admission, history: options.History, storage: options.Storage, outbound: options.Outbound,
+		managementAuth: make(chan struct{}, maxManagementAuth),
+	}
+}
+
+type managementRequests struct {
+	mu     sync.Mutex
+	closed bool
+	active sync.WaitGroup
+}
+
+type managementEndpoint struct {
+	bind     string
+	listener net.Listener
+	server   *http.Server
+	plain    bool // Serve plain HTTP, for the metrics listener.
+}
+
+// Change replaces a listener when committed. PrepareHTTPS, PrepareMetrics,
+// Commit, Discard and the address methods must not run concurrently; the
+// daemon serializes them under its mutex.
+type Change struct {
+	slot   **managementEndpoint
+	next   *managementEndpoint
+	opened bool
+}
+
+// PrepareHTTPS opens the HTTPS management listener when it is enabled,
+// reusing the running one if its address is unchanged.
+func (s *Service) PrepareHTTPS(cfg site.Listener) (*Change, error) {
+	change := &Change{slot: &s.management}
+	if !cfg.Enabled {
+		return change, nil
+	}
+	if active := s.management; active != nil && active.bind == cfg.Address {
+		change.next = active
+		return change, nil
+	}
+
+	socket, err := net.Listen("tcp", cfg.Address)
+	if err != nil {
+		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc(managementSubscriptionRoute, s.servePeerSubscription)
+	mux.HandleFunc("GET /metrics", s.serveAuthenticatedMetrics)
+	registerSubscriptionApp(mux)
+	change.next = &managementEndpoint{
+		bind:     cfg.Address,
+		listener: socket,
+		server: &http.Server{
+			Handler:           s.trackManagementRequests(mux),
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       15 * time.Second,
+			WriteTimeout:      15 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    16 << 10,
+			TLSConfig: &tls.Config{
+				MinVersion:     tls.VersionTLS12,
+				GetCertificate: s.certificate,
+			},
+		},
+	}
+	change.opened = true
+	return change, nil
+}
+
+// Discard closes a listener the change opened.
+func (c *Change) Discard() {
+	if c.opened {
+		_ = c.next.listener.Close()
+	}
+}
+
+// Commit replaces the running listener, closing the previous one, and
+// starts serving on a newly opened one.
+func (c *Change) Commit() {
+	previous := *c.slot
+	*c.slot = c.next
+	if previous != c.next && previous != nil {
+		previous.close()
+	}
+	if c.opened {
+		next := c.next
+		go func() {
+			var err error
+			if next.plain {
+				err = next.server.Serve(next.listener)
+			} else {
+				err = next.server.ServeTLS(next.listener, "", "")
+			}
+			if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+				slog.Warn("management listener stopped", "address", next.bind, "error", err)
+			}
+		}()
+		c.opened = false
+	}
+}
+
+func (m *managementEndpoint) close() {
+	_ = m.listener.Close()
+	_ = m.server.Close()
+}
+
+func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		work := &s.managementWork
+		work.mu.Lock()
+		if work.closed {
+			work.mu.Unlock()
+			http.Error(w, "Management service stopping", http.StatusServiceUnavailable)
+			return
+		}
+		work.active.Add(1)
+		work.mu.Unlock()
+		defer work.active.Done()
+		handler.ServeHTTP(w, r)
+	})
+}
+
+// Close closes both listeners. A listener may be retired under the
+// configuration lock. At process exit, wait for all requests, including
+// requests from previously retired listeners, before releasing the exclusive
+// site lock.
+func (s *Service) Close() {
+	work := &s.managementWork
+	work.mu.Lock()
+	work.closed = true
+	work.mu.Unlock()
+	if s.management != nil {
+		s.management.close()
+	}
+	if s.metricsListener != nil {
+		s.metricsListener.close()
+	}
+	work.active.Wait()
+}
+
+// Address is the address of the HTTPS management listener, or empty.
+func (s *Service) Address() string {
+	if s.management == nil {
+		return ""
+	}
+	return s.management.listener.Addr().String()
+}
+
+func rejectManagementCredential(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", managementBasicChallenge)
+	http.Error(w, "Authentication required", http.StatusUnauthorized)
+}
+
+// authenticateManagement verifies outside the daemon lock. The caller checks
+// that the exact verifier and scope still belong to the user while holding the
+// lock at the point it reads or changes the peer's subscription.
+func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request, peer string) (peers.ManagementCredential, bool) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.TLS == nil {
+		http.Error(w, "HTTPS required", http.StatusBadRequest)
+		return peers.ManagementCredential{}, false
+	}
+	username, secret, ok := r.BasicAuth()
+	if !ok {
+		rejectManagementCredential(w)
+		return peers.ManagementCredential{}, false
+	}
+	var credential peers.ManagementCredential
+	var exists bool
+	s.locked(func(d Daemon) { credential, exists = d.Registry.ManagementCredential(username) })
+	if !exists {
+		rejectManagementCredential(w)
+		return peers.ManagementCredential{}, false
+	}
+
+	select {
+	case s.managementAuth <- struct{}{}:
+		defer func() { <-s.managementAuth }()
+	default:
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "Authentication temporarily unavailable", http.StatusServiceUnavailable)
+		return peers.ManagementCredential{}, false
+	}
+	if !credential.Verify(secret) {
+		rejectManagementCredential(w)
+		return peers.ManagementCredential{}, false
+	}
+	if credential.Peer != peer {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return peers.ManagementCredential{}, false
+	}
+	return credential, true
+}
+
+func (d Daemon) managementCredentialCurrent(credential peers.ManagementCredential) bool {
+	current, found := d.Registry.ManagementCredential(credential.Username)
+	return d.ManagementEnabled && found && current == credential
+}

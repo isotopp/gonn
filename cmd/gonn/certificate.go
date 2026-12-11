@@ -15,7 +15,7 @@ func serveSite(ctx context.Context, site string, out io.Writer) error {
 	return serveSiteWithCertificateChecks(ctx, site, out, ticker.C)
 }
 
-func (s *controlServer) watchCertificate(ctx context.Context, ticks <-chan time.Time) func() {
+func (s *daemon) watchCertificate(ctx context.Context, ticks <-chan time.Time) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -40,10 +40,10 @@ func (s *controlServer) watchCertificate(ctx context.Context, ticks <-chan time.
 	}
 }
 
-func (s *controlServer) refreshCertificate() error {
+func (s *daemon) refreshCertificate() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	certificate, err := s.cfg.loadCertificate(s.site)
+	certificate, err := s.cfg.LoadCertificate(s.site)
 	if err != nil {
 		return err
 	}

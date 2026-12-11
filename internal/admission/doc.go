@@ -1,0 +1,48 @@
+// Package admission files articles. It checks a peer's offer against
+// history and reserves the Message-ID while the transfer runs, checks the
+// article against the site's article settings and the carried catalogue,
+// stores it and records it in history (applying a cancel or supersedes it
+// carries), queues it for delivery, and keeps newgroup and rmgroup control
+// messages for the operator's review. It files reader posts once the
+// reader session has checked the reader. It also runs the daily expiry,
+// on demand (Expire) and on the schedule of the article settings
+// (WatchExpiry).
+//
+// # Settings and groups
+//
+// Admission reads the article settings, which the daemon owns and hands
+// over with PublishArticles whenever its configuration changes; a change
+// of the expiry time reschedules the daily run. The Service owns the
+// carried catalogue and the pending control messages, with the group file
+// they are saved in: accepting a control message adds to the pending list
+// without the daemon, and the daemon changes the catalogue through
+// SetGroup, RemoveGroup, ReviewControl and a groups reload. Each checks
+// and saves under the groups lock in one step. So admission never takes
+// the daemon's mutex.
+//
+// # Locks
+//
+// The groups lock guards the catalogue and the pending control messages.
+// It is held while the group file is written, and from
+// PrepareGroupsReload to the reload's Commit or Discard, so that a control
+// message accepted during a reload is not lost, as the daemon's mutex
+// ensured before the package split. The settings lock guards the article
+// settings. State reads the catalogue and the settings under both, as one
+// snapshot. No other lock is taken while the settings lock is held. The
+// reservation lock guards the Message-IDs being transferred, and is never
+// held with another lock.
+//
+// Lock order: the daemon's mutex (when a caller holds it: PublishArticles
+// and the groups reload), the groups lock, then storage's lock (a reload
+// prepares the groups before storage, and publishes the article settings
+// while it holds both). The settings lock comes after all of these.
+// Storage and the metadata store are otherwise called with no lock of the
+// Service held. The group and control message commands run without the
+// daemon's mutex. Nothing in this package takes the daemon's mutex.
+//
+// One exception, during a reload only: after the groups commit, the
+// daemon reads the catalogue (Groups) to publish the session settings
+// while it still holds storage's lock. No section that holds the groups
+// lock calls into storage, and reloads run one at a time under the
+// daemon's mutex, so this cannot deadlock.
+package admission

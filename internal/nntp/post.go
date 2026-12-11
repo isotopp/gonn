@@ -1,0 +1,78 @@
+package nntp
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"strings"
+	"time"
+
+	"gonn/internal/admission"
+	"gonn/internal/article"
+	"gonn/internal/counters"
+	"gonn/internal/nntpwire"
+)
+
+func (s *nntpSession) readerPost(args string) error {
+	if strings.Trim(args, " \t") != "" {
+		return s.reply(501, "POST takes no arguments")
+	}
+	deadline := time.Now().Add(nntpIdleTime)
+	if err := s.conn.SetDeadline(deadline); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithDeadline(s.ctx, deadline)
+	defer cancel()
+	maxBytes := s.service.admission.State().Articles.MaxBytes
+	if err := s.reply(340, "Send article"); err != nil {
+		return err
+	}
+	raw, err := nntpwire.ReadArticle(s.reader, maxBytes)
+	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
+		return s.reply(441, "Posting failed: "+err.Error())
+	}
+	if err != nil {
+		return err
+	}
+
+	// Resolve the connection peer before taking the post policy lock. A slow
+	// reverse lookup falls back to the address without blocking config changes.
+	var trace article.PostingTrace
+	if remote, ok := s.conn.RemoteAddr().(*net.TCPAddr); ok {
+		trace.ClientIP = remote.AddrPort().Addr().Unmap().WithZone("")
+		lookupCtx, cancelLookup := context.WithTimeout(ctx, time.Second)
+		trace.ReverseNames, _ = net.DefaultResolver.LookupAddr(lookupCtx, trace.ClientIP.String())
+		cancelLookup()
+	}
+	incoming, committed, err := s.service.commitReaderPost(ctx, s.readerIdentity, raw, trace)
+	if committed.Result != counters.TransferAccepted {
+		if committed.Result == counters.TransferDeferred {
+			slog.Warn("local post deferred", "error", err)
+			return s.reply(441, "Posting temporarily unavailable")
+		}
+		return s.reply(441, "Posting failed: "+err.Error())
+	}
+	s.service.admission.Finish(ctx, incoming, committed)
+	return s.reply(240, "Article received "+incoming.Parsed.MessageID)
+}
+
+// Keep the post policy stable through filing: HoldPosts waits for it. Storage
+// uses its own write gate, and other requests can take the control mutex
+// while the article is written.
+func (s *Service) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, error) {
+	s.access.posts.RLock()
+	defer s.access.posts.RUnlock()
+	settings := s.access.current()
+	policy, allowed := settings.readerAccess(identity)
+	active := s.admission.State()
+	pathIdentity := settings.PathIdentity
+	trace.ComplaintsTo = settings.ComplaintsTo
+
+	if !allowed {
+		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, errors.New("reader credentials are no longer valid")
+	}
+	return s.admission.FilePost(ctx, admission.Post{
+		Raw: raw, AccountID: identity.accountID, Policy: policy, PathIdentity: pathIdentity, Trace: trace, State: active,
+	})
+}
