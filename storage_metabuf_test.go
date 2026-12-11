@@ -221,7 +221,7 @@ func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
 	control("storage", "buffer", "retire", "default")
 
 	const after = "Metabuf\tMember\tCapacity\tWrite state\tRetained articles\n" +
-		"default\tdefault\t1 GiB\tretired\t0\n" +
+		"default\tdefault\t1 GiB\tretired, ready for removal\t0\n" +
 		"zeta\tzb\t64 KiB\tactive\t1\n" +
 		"zeta\tza\t64 KiB\tactive\t0\n" +
 		"alpha\talpha\t64 KiB\tactive\t0\n" +
