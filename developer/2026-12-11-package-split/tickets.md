@@ -199,6 +199,7 @@ Stories: US-10. Prerequisites: T-13.
 
 - T-06 changes the order of startup steps: the metadata store now opens before the cycbuffs. If storage then fails to open, an empty `metadata.sqlite` can be left behind. That only affects a failed startup, and the file is harmless: the next start opens it. The final review should confirm this is acceptable.
 - After T-06, the lifecycle commands still run under the daemon mutex as well as the storage lock. T-07 or T-13 narrows that.
+- T-07: storage owns the expiry exclusion (`Manager.BeginExpiry`); the wrap sweep loop moved into storage. Automatic removal now runs under the storage lock only, not the daemon mutex. `handle` still holds `s.mu` for storage actions; T-13 narrows it.
 
 ## Integration
 
@@ -213,4 +214,5 @@ Stories: US-10. Prerequisites: T-13.
 | T-04 | merged, verified | `8fe45f0` |
 | T-05 | merged, verified | `c0f95a9` |
 | T-06 | merged, verified | `a5ad173` |
-| T-07 to T-14 | planned (paused for the usage limit, resuming 17:00) | |
+| T-07 | merged, verified | `9fecd71` |
+| T-08 to T-14 | planned | |
