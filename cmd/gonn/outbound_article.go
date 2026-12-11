@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"gonn/internal/article"
 	"gonn/internal/spool"
 )
 
@@ -52,13 +53,13 @@ func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
 		if len(line) == 0 {
 			return nil, errors.New("unexpected empty article header")
 		}
-		kind, offset := encodedHeader(line)
-		if kind != headerContinuation {
+		kind, offset := article.EncodedHeader(line)
+		if kind != article.HeaderContinuation {
 			if offset == 0 {
 				return nil, errors.New("retained article contains a malformed header")
 			}
-			skip = kind == headerXref
-			if kind == headerPath {
+			skip = kind == article.HeaderXref
+			if kind == article.HeaderPath {
 				if pathWritten {
 					return nil, errors.New("retained article has duplicate Path headers")
 				}

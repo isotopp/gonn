@@ -19,6 +19,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/peers"
 	"gonn/internal/sitefile"
@@ -44,8 +45,8 @@ type controlResponse struct {
 type controlServer struct {
 	runtime       runtimeSettings
 	started       time.Time
-	inbound       inboundCounters
-	outboundStats outboundCounters
+	inbound       counters.Inbound
+	outboundStats counters.Outbound
 	outboundWake  outboundWakeups
 	socket        *net.UnixListener
 	site          string

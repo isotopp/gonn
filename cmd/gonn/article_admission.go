@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
@@ -16,16 +17,6 @@ import (
 )
 
 const metadataFilename = "metadata.sqlite"
-
-type transferDisposition uint8
-
-const (
-	transferWanted transferDisposition = iota
-	transferRefused
-	transferDeferred
-	transferRejected
-	transferAccepted
-)
 
 type articleAdmission struct {
 	server   *controlServer
@@ -55,14 +46,14 @@ func (a *articleAdmission) close() error {
 
 // offer checks history and prevents simultaneous transfers from filing the
 // same ID. The caller owns the reservation until it has finished the transfer.
-func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (transferDisposition, func()) {
+func (a *articleAdmission) offer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func()) {
 	disposition, release, _ := a.offerTransfer(ctx, id, reserve)
 	return disposition, release
 }
 
 // offerTransfer is offer that also reports whether a deferral is due to
 // another transfer of the same ID being in progress, rather than an error.
-func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve bool) (transferDisposition, func(), bool) {
+func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func(), bool) {
 	a.mu.Lock()
 	_, pending := a.pending[id]
 	if reserve && !pending {
@@ -70,7 +61,7 @@ func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve
 	}
 	a.mu.Unlock()
 	if pending {
-		return transferDeferred, nil, true
+		return counters.TransferDeferred, nil, true
 	}
 
 	var release func()
@@ -87,12 +78,12 @@ func (a *articleAdmission) offerTransfer(ctx context.Context, id string, reserve
 			release()
 		}
 		if err != nil {
-			return transferDeferred, nil, false
+			return counters.TransferDeferred, nil, false
 		}
-		a.server.inbound.record(transferRefused, 0)
-		return transferRefused, nil, false
+		a.server.inbound.Record(counters.TransferRefused, 0)
+		return counters.TransferRefused, nil, false
 	}
-	return transferWanted, release, false
+	return counters.TransferWanted, release, false
 }
 
 type intakeState struct {
@@ -113,24 +104,24 @@ func (a *articleAdmission) stateLocked() intakeState {
 	}
 }
 
-func (a *articleAdmission) file(ctx context.Context, source, id string, raw []byte) (transferDisposition, error) {
+func (a *articleAdmission) file(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
 	disposition, err := a.fileArticle(ctx, source, id, raw)
-	a.server.inbound.record(disposition, len(raw))
+	a.server.inbound.Record(disposition, len(raw))
 	return disposition, err
 }
 
-func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, raw []byte) (transferDisposition, error) {
+func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
 	parsed, err := article.Parse(raw)
 	if err != nil {
-		return transferRejected, err
+		return counters.TransferRejected, err
 	}
 	if parsed.MessageID != id {
-		return transferRejected, errors.New("article Message-ID differs from offer")
+		return counters.TransferRejected, errors.New("article Message-ID differs from offer")
 	}
 	active := a.state()
 	arrived := a.now()
 	if err := active.settings.validateArticle(len(raw), parsed.PostedAt, arrived); err != nil {
-		return transferRejected, err
+		return counters.TransferRejected, err
 	}
 
 	var filed []string
@@ -140,11 +131,11 @@ func (a *articleAdmission) fileArticle(ctx context.Context, source, id string, r
 		}
 	}
 	if len(filed) == 0 {
-		return transferRejected, errors.New("article has no carried newsgroup")
+		return counters.TransferRejected, errors.New("article has no carried newsgroup")
 	}
 	destination, found := groups.SelectStorageDestination(active.storage.rules, parsed.Newsgroups)
 	if !found {
-		return transferDeferred, errors.New("article storage has no matching rule")
+		return counters.TransferDeferred, errors.New("article storage has no matching rule")
 	}
 
 	incoming := admittedArticle{source: source, parsed: parsed, raw: raw, arrived: arrived, filed: filed, destination: destination}
@@ -175,7 +166,7 @@ type admittedArticle struct {
 }
 
 type articleCommit struct {
-	result   transferDisposition
+	result   counters.TransferDisposition
 	retained bool
 }
 
@@ -191,7 +182,7 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 			var err error
 			protected, err = a.history.Token(ctx, incoming.withdrawal.target)
 			if err != nil && !errors.Is(err, spool.ErrUnavailable) {
-				return articleCommit{result: transferDeferred}, err
+				return articleCommit{result: counters.TransferDeferred}, err
 			}
 		}
 		token, release, err := a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
@@ -204,10 +195,10 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 			token, release, err = a.rotation.store(ctx, active.storage, incoming.destination, incoming.raw, protected)
 		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
-			return articleCommit{result: transferRejected}, err
+			return articleCommit{result: counters.TransferRejected}, err
 		}
 		if err != nil {
-			return articleCommit{result: transferDeferred}, err
+			return articleCommit{result: counters.TransferDeferred}, err
 		}
 		defer release()
 		headers := parsed.Headers
@@ -245,7 +236,7 @@ func (a *articleAdmission) commitArticle(ctx context.Context, active intakeState
 }
 
 func (a *articleAdmission) finishArticle(ctx context.Context, incoming admittedArticle, committed articleCommit) {
-	if committed.result != transferAccepted {
+	if committed.result != counters.TransferAccepted {
 		return
 	}
 	if committed.retained {
@@ -257,12 +248,12 @@ func (a *articleAdmission) finishArticle(ctx context.Context, incoming admittedA
 	a.server.rememberGroupControl(incoming.parsed)
 }
 
-func filingResult(err error) (transferDisposition, error) {
+func filingResult(err error) (counters.TransferDisposition, error) {
 	if errors.Is(err, metadata.ErrKnown) || errors.Is(err, errReaderWithdrawalNotOwned) {
-		return transferRejected, err
+		return counters.TransferRejected, err
 	}
 	if err != nil {
-		return transferDeferred, err
+		return counters.TransferDeferred, err
 	}
-	return transferAccepted, nil
+	return counters.TransferAccepted, nil
 }
