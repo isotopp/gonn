@@ -39,7 +39,18 @@ func storageCommand(site *string) *cobra.Command {
 		bufferLifecycleCommand(site, "list", "List cycbuffs grouped by metabuf, or the retained articles of one cycbuff", cobra.MaximumNArgs(1)),
 		bufferLifecycleCommand(site, "retire", "Close a cycbuff to new writes", cobra.ExactArgs(1)),
 		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff and clear their references", cobra.ExactArgs(1)),
-		bufferLifecycleCommand(site, "remove", "Remove an empty retired cycbuff", cobra.ExactArgs(1)),
+		bufferRemoveCommand(site),
+		&cobra.Command{
+			Use:   "cleanup",
+			Short: "Remove every retired cycbuff that is ready for removal",
+			Long: "Remove every retired cycbuff that is ready for removal, that is, one\n" +
+				"that no article references any more. Each removal is reported, and so\n" +
+				"is each retired cycbuff left in place, with the reason.",
+			Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer.cleanup"})
+			},
+		},
 	)
 
 	metabuf.AddCommand(
@@ -119,6 +130,30 @@ func bufferLifecycleCommand(site *string, action, description string, validate c
 			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer." + action, Args: args})
 		},
 	}
+}
+
+func bufferRemoveCommand(site *string) *cobra.Command {
+	var automatic bool
+	remove := &cobra.Command{
+		Use:   "remove <name>",
+		Short: "Remove an empty retired cycbuff",
+		Long: "Remove a retired cycbuff that is ready for removal, that is, one that no\n" +
+			"article references any more. The removal takes effect at once.\n\n" +
+			"With --automatic, a retired cycbuff that is not ready yet is marked for\n" +
+			"automatic removal instead. The mark is kept in storage.yaml, and gonn\n" +
+			"removes the cycbuff after the wrap sweep, expiry run, or drain that\n" +
+			"clears its last article reference.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			action := "storage.buffer.remove"
+			if automatic {
+				action = "storage.buffer.autoremove"
+			}
+			return runControlCommand(cmd, *site, controlRequest{Action: action, Args: args})
+		},
+	}
+	remove.Flags().BoolVar(&automatic, "automatic", false, "if the cycbuff still holds articles, remove it once it is empty")
+	return remove
 }
 
 // addBuffer stages a cycbuff as the last member of a metabuf. Without a
