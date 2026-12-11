@@ -200,6 +200,7 @@ Stories: US-10. Prerequisites: T-13.
 - T-06 changes the order of startup steps: the metadata store now opens before the cycbuffs. If storage then fails to open, an empty `metadata.sqlite` can be left behind. That only affects a failed startup, and the file is harmless: the next start opens it. The final review should confirm this is acceptable.
 - After T-06, the lifecycle commands still run under the daemon mutex as well as the storage lock. T-07 or T-13 narrows that.
 - T-07: storage owns the expiry exclusion (`Manager.BeginExpiry`); the wrap sweep loop moved into storage. Automatic removal now runs under the storage lock only, not the daemon mutex. `handle` still holds `s.mu` for storage actions; T-13 narrows it.
+- T-08: `peerflow.Flow` keeps its own copy of the peer registry, so attach and publish stay one step; every registry change goes through `publishPeerRegistry`. Lock order: daemon mutex, then the Flow's lock. `peerStatus` no longer takes `s.mu`.
 
 ## Integration
 
@@ -215,4 +216,5 @@ Stories: US-10. Prerequisites: T-13.
 | T-05 | merged, verified | `c0f95a9` |
 | T-06 | merged, verified | `a5ad173` |
 | T-07 | merged, verified | `9fecd71` |
-| T-08 to T-14 | planned | |
+| T-08 | merged, verified | `ce5decb` |
+| T-09 to T-14 | planned | |
