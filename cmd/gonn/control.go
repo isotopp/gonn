@@ -19,8 +19,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/counters"
-	"gonn/internal/groups"
+	"gonn/internal/admission"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
@@ -50,14 +49,13 @@ type controlResponse struct {
 type controlServer struct {
 	runtime    site.Runtime
 	started    time.Time
-	inbound    counters.Inbound
 	socket     *net.UnixListener
 	site       string
 	cfg        site.Config
-	groups     groups.Catalogue
 	peers      peers.Registry
+	history    *metadata.Store
 	storage    *storage.Manager
-	admission  *articleAdmission
+	admission  *admission.Service
 	transit    *nntpService
 	reader     *nntpService
 	readers    readerAccounts
@@ -72,7 +70,6 @@ type controlServer struct {
 	postPolicy      sync.RWMutex
 
 	flow          *peerflow.Flow
-	groupControls []groupControlMessage
 	expiryChanged chan struct{}
 }
 
@@ -99,7 +96,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	if err != nil {
 		return err
 	}
-	catalogue, groupControls, err := readGroupCatalogue(siteDir)
+	catalogue, groupControls, err := admission.ReadGroups(siteDir)
 	if err != nil {
 		return err
 	}
@@ -151,15 +148,17 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	defer os.Remove(addressFile)
 
-	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, groups: catalogue, peers: registry, flow: peerflow.New(registry), readers: readers, storage: storageManager, runtime: settings, started: time.Now()}
-	server.groupControls = groupControls
-	server.admission = newArticleAdmission(server, history)
+	server := &controlServer{socket: socket, site: siteDir, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
 		Settings: server.outboundSettings(),
 	})
 	defer server.outbound.Close()
+	server.admission = admission.New(admission.Options{
+		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
+		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls,
+	})
 	server.certificate.Store(&certificate)
 	server.transit = newNNTPService(ctx, server, transitRole)
 	defer server.transit.close()
@@ -352,7 +351,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		if len(req.Args) != 0 {
 			return "", errors.New("expire takes no arguments")
 		}
-		result, err := s.expire(ctx, time.Now())
+		result, err := s.admission.Expire(ctx, time.Now())
 		if err != nil {
 			return "", fmt.Errorf("expiry incomplete (%s): %w", strings.TrimSpace(result.String()), err)
 		}
@@ -366,10 +365,14 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 		if err != nil {
 			return "", err
 		}
-		catalogue, groupControls, err := readGroupCatalogue(s.site)
+		// The prepared groups reload holds the groups lock until it is
+		// committed or discarded, so a control message accepted meanwhile
+		// is not lost, as the daemon's mutex kept it out before.
+		groupsReload, err := s.admission.PrepareGroupsReload()
 		if err != nil {
 			return "", err
 		}
+		defer groupsReload.Discard()
 		readers, err := loadReaderAccounts(s.site, s.readers)
 		if err != nil {
 			return "", err
@@ -393,8 +396,7 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 			return "", err
 		}
 		s.readers = readers
-		s.groups = catalogue
-		s.groupControls = groupControls
+		groupsReload.Commit()
 		s.publishPeerRegistry(registry)
 		storageReload.Commit()
 		return "reloaded site configuration\n", nil
@@ -439,11 +441,11 @@ func (s *controlServer) handle(ctx context.Context, req controlRequest) (string,
 	case "group.remove":
 		return s.removeGroup(req.Args)
 	case "controlmsg.list":
-		return s.listGroupControlMessages(), nil
+		return s.admission.ListControls(), nil
 	case "controlmsg.approve":
-		return s.reviewGroupControlMessage(req.Args, true)
+		return s.admission.ReviewControl(req.Args, true)
 	case "controlmsg.ignore":
-		return s.reviewGroupControlMessage(req.Args, false)
+		return s.admission.ReviewControl(req.Args, false)
 	case "peer.list":
 		return s.listPeers(), nil
 	case "peer.pause":
@@ -516,6 +518,7 @@ func (s *controlServer) applySiteConfig(cfg site.Config, publish func() error) e
 	s.certificate.Store(&certificate)
 	expiryChanged := s.cfg.Articles.ExpireAt != cfg.Articles.ExpireAt
 	s.cfg = cfg
+	s.admission.PublishArticles(cfg.Articles)
 	s.publishOutboundSettings()
 	if expiryChanged {
 		select {
