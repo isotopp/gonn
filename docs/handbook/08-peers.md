@@ -1,0 +1,357 @@
+# 8. Adding peers
+
+A **peer** is another news site you exchange articles with. Each peer relationship has two directions, and gonn configures them separately:
+
+- **Inbound**: the peer connects to you and offers articles. You give it a login.
+- **Outbound**: you connect to the peer and offer articles. It gives you a login.
+
+A peer that only feeds you is inbound-only (an upstream). A peer you only feed is outbound-only (a downstream). Most peerings go both ways and need both. This chapter covers setting up each direction, testing, day-to-day control, and removing a peer. Chapter 9 covers which groups flow in each direction.
+
+## Before you start
+
+Agree on the following with the other site's administrator. [The peering request handout](../handouts/peers/peering-request.md) is a form you can send them.
+
+| Item | Why it matters |
+|---|---|
+| Both sites' Path identities | gonn names each peer after its Path identity and uses that to avoid sending articles back where they came from. |
+| Directions | Inbound, outbound, or both. |
+| Addresses and ports | Where each side connects, and whether it uses implicit TLS or STARTTLS. |
+| Certificates | Whether each side's certificate is from a public CA or needs a CA file. |
+| Logins | One per direction. Each side creates the login for connections it accepts. |
+| Groups | Which hierarchies each side wants to receive. |
+| Volume | So the receiving side can size its storage (chapter 6). |
+| Contacts | Who to call when the feed stops. |
+
+Make sure your own site is ready first:
+
+- `path-identity` is set to your fully qualified Netnews name (chapter 5). The placeholder `gonn` must not reach other sites.
+- The transit listener is reachable from the peer, if it will connect to you (chapter 3).
+- Your certificate is valid for the name the peer will connect to (chapter 4).
+- The groups you want to exchange are in your catalogue (chapter 7).
+
+## Naming peers
+
+**Name each peer after its Path identity, exactly as it appears in `Path`, in lowercase.** For a peer whose articles carry `Path: upstream.example.org!...`, the peer is `upstream.example.org`.
+
+gonn uses the name for loop avoidance. When an article arrives, gonn queues it for every outbound peer whose subscription matches, except the peer it came from and any peer whose name appears in the article's `Path`. If the name does not match the Path identity, gonn sends articles back to the site that already has them. The peer refuses them as duplicates, but the traffic is wasted.
+
+Peer names are 1 to 128 characters: lowercase letters, digits, dots, dashes, and underscores, starting with a letter or digit.
+
+## Inbound: the peer feeds you
+
+### 1. Create the login
+
+Choose a username for the peer and create the inbound agreement. gonn prompts for the password without echoing it:
+
+```sh
+gonn peer inbound set --site /var/lib/gonn upstream.example.org upstream-feed
+```
+
+For a script, read the password from a file or from standard input:
+
+```sh
+pwgen -s 32 1 > upstream.pw
+gonn peer inbound set --site /var/lib/gonn upstream.example.org upstream-feed --password-file upstream.pw
+```
+
+gonn stores only an Argon2id verifier of the password. Usernames must be unique across all peers.
+
+Inbound usernames and passwords are separate from reader accounts. A peer login works only on the transit service, and a reader login only on the reader service.
+
+### 2. Tell the peer how to connect
+
+Send the peer:
+
+- your host name and the transit port, with its TLS mode: implicit TLS (usually port 563) or STARTTLS (usually port 119);
+- the username and password, through a channel other than the email that carries the rest;
+- your CA certificate, if your certificate is not from a public CA.
+
+gonn's transit service requires TLS in both modes. A peer that sends commands before STARTTLS gets `483 Encryption required`. After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds. Three failed logins close the connection.
+
+Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). The transit service offers no reading commands; a peer that tries `GROUP` or `MODE READER` gets `500 Command unavailable`. An idle session is closed after three minutes.
+
+### 3. The peer configures its side
+
+**Another gonn site** adds you as an outbound peer:
+
+```sh
+gonn peer outbound set --site /var/lib/gonn news.example.net news.example.net:563 upstream-feed
+gonn peer subscription limit --site /var/lib/gonn news.example.net 'comp.*,sci.*'
+gonn peer subscription request --site /var/lib/gonn news.example.net 'comp.*,sci.*'
+```
+
+**INN** feeds through `innfeed`, which does not speak TLS. Put a TLS client such as stunnel between them, listening on loopback on the INN host and connecting to your implicit-TLS port:
+
+```ini
+; stunnel.conf on the INN host
+[gonn-feed]
+client = yes
+accept = 127.0.0.1:10563
+connect = news.example.net:563
+verifyChain = yes
+CAfile = /etc/ssl/certs/ca-certificates.crt
+checkHost = news.example.net
+```
+
+Then point `innfeed` at the tunnel and give it the login:
+
+```text
+# innfeed.conf
+peer news.example.net {
+    ip-name: 127.0.0.1
+    port-number: 10563
+    username: upstream-feed
+    password: <password>
+}
+```
+
+```text
+# newsfeeds
+news.example.net/news.example.net:comp.*,sci.*:Tm:innfeed!
+```
+
+This setup was tested with INN 2.7.3 and stunnel 5.74. INN uses streaming against gonn.
+
+### 4. Watch the first articles arrive
+
+```sh
+gonn stats --site /var/lib/gonn | grep '^articles'
+```
+
+`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, the article is too old or too large, or it is malformed. See chapter 17 if most articles are rejected.
+
+## Outbound: you feed the peer
+
+### 1. Get what you need from the peer
+
+- Its host name, port, and TLS mode (implicit TLS or STARTTLS).
+- A username and password it has created for you.
+- Its CA certificate, if its certificate is not from a public CA.
+- The groups it wants.
+
+gonn always uses TLS for outbound feeds and verifies the peer's certificate before it sends the password. There is no plain-text mode.
+
+### 2. Create the agreement
+
+For a peer with a public certificate and implicit TLS:
+
+```sh
+gonn peer outbound set --site /var/lib/gonn downstream.example.com downstream.example.com:563 news-example-net
+```
+
+The options:
+
+| Option | Meaning |
+|---|---|
+| `--tls-mode implicit` | Start TLS on connect. The default. |
+| `--tls-mode starttls` | Connect in plain text, then send `STARTTLS` before anything else. |
+| `--tls-ca <file>` | PEM file of CA certificates to trust for this peer instead of the system's. A relative path is relative to the site directory. |
+| `--tls-name <name>` | The name to verify in the peer's certificate. Defaults to the host in the address. Use it when you connect by IP address or through a tunnel. |
+| `--password-file <file>` | Read the password from a file, or `-` for standard input. |
+
+For example, a peer with a private CA reached by address:
+
+```sh
+install -m 0600 -o gonn -g gonn downstream-ca.pem /var/lib/gonn/peers/downstream-ca.pem
+gonn peer outbound set --site /var/lib/gonn downstream.example.com 192.0.2.10:563 news-example-net \
+    --tls-ca peers/downstream-ca.pem --tls-name news.downstream.example.com
+```
+
+`set` replaces the address, username, and password. Options you leave out keep their previous values; pass an empty value, such as `--tls-name ''`, to clear one.
+
+The outbound password is stored in plain text in the peer's `identity.yaml`, because gonn must send it. The file and its directory are readable only by the daemon user.
+
+### 3. Choose the groups
+
+**A new outbound agreement sends nothing.** Its subscription starts empty, and an empty pattern selects no groups. Set both the limit (what you allow) and the request (what the peer wants):
+
+```sh
+gonn peer subscription limit --site /var/lib/gonn downstream.example.com 'comp.*,sci.*,!comp.binaries.*'
+gonn peer subscription request --site /var/lib/gonn downstream.example.com 'comp.*,sci.*'
+```
+
+gonn sends a peer the articles that match both. Chapter 9 explains limits and requests, and how a peer can manage its own request.
+
+### 4. What gonn does
+
+- Every article accepted after the subscription is set is queued for the peer if it matches, and is not already in its `Path`.
+- gonn connects as soon as there is work, logs in, and offers articles. It uses streaming if the peer advertises it and `IHAVE` otherwise. A streaming connection keeps up to `GONN_OUTBOUND_WINDOW` (default 256) offers outstanding.
+- Outgoing articles get your Path identity prepended to `Path`, and lose your local `Xref`. Nothing else changes.
+- The connection stays open while there is work and closes after 30 seconds idle.
+- If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default, newest first.
+
+**gonn does not log failed outbound connections.** A wrong password, a TLS name mismatch, or an unreachable peer shows up only as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
+
+```console
+$ gonn peer status --site /var/lib/gonn downstream.example.com
+downstream.example.com
+inbound: disabled
+outbound: active (downstream.example.com:563 as news-example-net)
+outbound queue: 0 waiting
+outbound in flight: 0
+```
+
+Then compare the per-peer counters in `gonn stats`:
+
+```console
+$ gonn stats --site /var/lib/gonn | grep downstream
+outbound downstream.example.com accepted: 1812
+outbound downstream.example.com refused: 97
+outbound downstream.example.com deferred: 0
+outbound downstream.example.com waiting: 0
+```
+
+`accepted` counts articles the peer took, `refused` those it already had or did not want, and `deferred` those it asked you to send later.
+
+To find the cause of a stuck feed, test the connection by hand from the gonn host with the same name and CA:
+
+```sh
+openssl s_client -connect downstream.example.com:563 -servername downstream.example.com -verify_return_error </dev/null
+openssl s_client -connect downstream.example.com:119 -starttls nntp -verify_return_error </dev/null
+```
+
+### Feeding INN
+
+`innd` does not accept TLS on its feed port. Put a TLS server such as stunnel in front of it on the INN host, and have INN accept the login:
+
+```ini
+; stunnel.conf on the INN host
+[gonn-in]
+accept = 563
+connect = 127.0.0.1:119
+cert = /etc/ssl/news.downstream.example.com.pem
+```
+
+```text
+# incoming.conf on the INN host
+peer news.example.net {
+    hostname: "127.0.0.1"
+    password: "<password>"
+    patterns: "comp.*,sci.*"
+}
+```
+
+Because stunnel connects from loopback, INN sees every tunnelled peer as `127.0.0.1`. If more than one peer uses the tunnel, give each its own stunnel service and source address.
+
+## Setting up both directions
+
+Each side creates the login for the connections it accepts. A safe order, with neither side losing articles:
+
+1. Both sides set `path-identity` and add the groups to their catalogues.
+2. Each side creates the **inbound** agreement for the other and sends over the login.
+3. Each side creates the **outbound** agreement with the login it received, and sets the outbound subscription.
+4. Each side checks `gonn peer status` and the `outbound` counters in `gonn stats`.
+5. Post a test article in a test group on each side and read it on the other.
+
+Articles accepted before step 3 are not queued for the new peer, so they are not sent. The peer gets them from its other feeds, or not at all; gonn does not backfill.
+
+A quick end-to-end test, with `local.test` carried on both sides and in both subscriptions:
+
+1. Post an article to `local.test` on your site (chapter 10, or any newsreader).
+2. On your site, `gonn peer status` shows it waiting briefly, then `accepted` goes up by one.
+3. On the peer, the article is in `local.test`, with `Path` starting with your Path identity.
+4. Your site does not get it back: the peer's outbound counters for you do not change.
+
+## Controlling a running feed
+
+### Listing peers
+
+```console
+$ gonn peer list --site /var/lib/gonn
+downstream.example.com	outbound
+upstream.example.org	inbound,outbound
+```
+
+A peer with neither direction is listed as `inactive`.
+
+### Pausing and resuming
+
+Pause one direction, or both:
+
+```sh
+gonn peer pause --site /var/lib/gonn upstream.example.org inbound
+gonn peer pause --site /var/lib/gonn downstream.example.com outbound
+gonn peer pause --site /var/lib/gonn upstream.example.org
+gonn peer resume --site /var/lib/gonn upstream.example.org
+```
+
+- **Inbound pause**: open sessions finish the transfers in progress and close. New logins get `400 Inbound feed temporarily unavailable`. Peers treat this as temporary and retry later.
+- **Outbound pause**: gonn stops sending after transfers in progress finish. New articles are still queued, so nothing is lost while the pause lasts less than the queue window.
+
+The pause state is saved in `identity.yaml` and survives a restart.
+
+### Discarding queued articles
+
+```console
+$ gonn peer purge --site /var/lib/gonn downstream.example.com
+Purged 2 waiting deliveries
+```
+
+`purge` deletes every article waiting for the peer. Transfers in progress finish. Use it after a long outage when the peer will catch up from elsewhere, or after narrowing a subscription (chapter 9). Pause the peer first if you want nothing sent while you decide.
+
+### The queue window
+
+Each outbound peer keeps queued articles for seven days by default. Older ones are dropped by expiry. To change it, add `queue-window` to the `outbound` section of the peer's `identity.yaml` and reload:
+
+```yaml
+outbound:
+    address: downstream.example.com:563
+    username: news-example-net
+    password: ...
+    queue-window: 48h
+```
+
+```sh
+gonn reload --site /var/lib/gonn
+```
+
+Use a Go duration, in hours for anything longer than a day. A short window suits a peer with other feeds; a long one suits a leaf that depends on you.
+
+### Rotating credentials
+
+Run `set` again with the new password. For inbound, the old password stops working at once; open sessions continue. Agree a time with the peer.
+
+```sh
+gonn peer inbound set --site /var/lib/gonn upstream.example.org upstream-feed
+gonn peer outbound set --site /var/lib/gonn downstream.example.com downstream.example.com:563 news-example-net
+```
+
+## Removing a peer
+
+Remove one direction:
+
+```sh
+gonn peer outbound remove --site /var/lib/gonn downstream.example.com
+gonn peer inbound remove --site /var/lib/gonn upstream.example.org
+```
+
+Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that.
+
+A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the directory. To remove it completely, delete its directory and reload:
+
+```sh
+gonn peer purge --site /var/lib/gonn downstream.example.com
+gonn peer outbound remove --site /var/lib/gonn downstream.example.com
+gonn peer inbound remove --site /var/lib/gonn downstream.example.com
+rm -r /var/lib/gonn/peers/downstream.example.com
+gonn reload --site /var/lib/gonn
+```
+
+[The depeering handout](../handouts/peers/depeering.md) describes the order of steps for both sites.
+
+## Checklist
+
+- [ ] `path-identity` set; peer named after its Path identity
+- [ ] Inbound: login created and sent separately from the connection details
+- [ ] Outbound: agreement created with the right TLS mode, name, and CA
+- [ ] Outbound subscription limit and request set; `peer subscription show` lists the groups you expect
+- [ ] `gonn peer status` shows nothing stuck waiting
+- [ ] Test article crossed in each direction
+- [ ] Peer's contacts recorded
+
+## See also
+
+- [Subscriptions and unsubscriptions](09-subscriptions.md)
+- [Peering request handout](../handouts/peers/peering-request.md) and [depeering handout](../handouts/peers/depeering.md)
+- [Peer files reference](../reference/peer-files.md)
+- [Monitoring](11-monitoring.md), for alerting on stuck queues

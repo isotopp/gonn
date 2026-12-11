@@ -1,0 +1,192 @@
+# Unit tests for alerts.yml. Run: promtool test rules alerts_test.yml
+# Each test feeds synthetic series and checks which alerts fire, and that
+# healthy series do not.
+
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  # Daemon down, then restarting in a loop.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="gonn",instance="h"}'
+        values: '1 1 0x10'
+      - series: 'gonn_start_time_seconds{job="gonn",instance="h"}'
+        values: '100 200 300 400 400x60'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: GonnDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: h}
+            exp_annotations:
+              summary: "gonn on h is not answering metrics scrapes"
+      - eval_time: 10m
+        alertname: GonnRestarted
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h}
+            exp_annotations:
+              summary: "gonn on h restarted more than twice in an hour"
+
+  # Incoming feed: one site stops, one mostly rejects, one defers.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_articles_total{job="gonn",instance="stopped",decision="accepted"}'
+        values: '0+60x30 1800x150'
+      - series: 'gonn_articles_total{job="gonn",instance="junk",decision="accepted"}'
+        values: '0+60x180'
+      - series: 'gonn_articles_total{job="gonn",instance="junk",decision="rejected"}'
+        values: '0+60x180'
+      - series: 'gonn_articles_total{job="gonn",instance="defer",decision="accepted"}'
+        values: '0+60x180'
+      - series: 'gonn_articles_total{job="gonn",instance="defer",decision="rejected"}'
+        values: '0x180'
+      - series: 'gonn_articles_total{job="gonn",instance="defer",decision="deferred"}'
+        values: '0+120x180'
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: GonnFeedStopped
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: stopped}
+            exp_annotations:
+              description: "Check the inbound peers. A site with a quiet feed needs a longer window."
+              summary: "gonn on stopped has accepted no articles for an hour"
+      - eval_time: 179m
+        alertname: GonnMostlyRejected
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: junk}
+            exp_annotations:
+              description: "Upstreams send groups that are not carried, or old or large articles."
+              summary: "gonn on junk rejects many transferred articles"
+      - eval_time: 60m
+        alertname: GonnDeferring
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: defer}
+            exp_annotations:
+              description: "Storage errors or a missing storage rule."
+              summary: "gonn on defer is deferring incoming articles"
+
+  # Storage: a saturated writer and slow syncs on one buffer.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_filing_busy_seconds_total{job="gonn",instance="h"}'
+        values: '0+54x60'
+      - series: 'gonn_spool_syncs_total{job="gonn",instance="h",buffer="slow"}'
+        values: '0+60x60'
+      - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="h",buffer="slow"}'
+        values: '0+48x60'
+      - series: 'gonn_spool_syncs_total{job="gonn",instance="h",buffer="fast"}'
+        values: '0+60x60'
+      - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="h",buffer="fast"}'
+        values: '0+0.3x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: GonnWriterSaturated
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h}
+            exp_annotations:
+              summary: "gonn filing writer on h is busy 90% of the time"
+      - eval_time: 50m
+        alertname: GonnSlowSync
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h, buffer: slow}
+            exp_annotations:
+              summary: "cycbuff slow on h takes over 0.5 s per sync"
+
+  # Outbound: a stuck peer, a peer with a backlog that still delivers,
+  # a peer that refuses everything, and a healthy peer.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_outbound_waiting{job="gonn",instance="h",peer="stuck"}'
+        values: '50x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="stuck",result="accepted"}'
+        values: '10x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="stuck",result="refused"}'
+        values: '3x180'
+      - series: 'gonn_outbound_waiting{job="gonn",instance="h",peer="behind"}'
+        values: '20000x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="behind",result="accepted"}'
+        values: '0+100x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="behind",result="refused"}'
+        values: '0x180'
+      - series: 'gonn_outbound_waiting{job="gonn",instance="h",peer="refuser"}'
+        values: '0x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="refuser",result="accepted"}'
+        values: '0x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="refuser",result="refused"}'
+        values: '0+5x180'
+      - series: 'gonn_outbound_waiting{job="gonn",instance="h",peer="healthy"}'
+        values: '5x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="healthy",result="accepted"}'
+        values: '0+50x180'
+      - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="healthy",result="refused"}'
+        values: '0+5x180'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: GonnOutboundStuck
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h, peer: stuck}
+            exp_annotations:
+              summary: "nothing delivered to peer stuck for 30 minutes while articles wait"
+      - eval_time: 90m
+        alertname: GonnOutboundBacklog
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h, peer: behind}
+            exp_annotations:
+              description: "The peer may be down, paused, refusing the login, or failing TLS verification. Run gonn peer status."
+              summary: "20000 articles waiting for peer behind"
+      - eval_time: 179m
+        alertname: GonnPeerRefusesEverything
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h, peer: refuser}
+            exp_annotations:
+              description: "It already gets everything elsewhere, or its subscription and ours disagree."
+              summary: "peer refuser refuses every article"
+
+  # Blackbox probes: a failing listener and an expiring certificate.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="gonn-nntp",instance="news.example.net:563"}'
+        values: '0x20'
+      - series: 'probe_ssl_earliest_cert_expiry{job="gonn-nntp",instance="news.example.net:563"}'
+        values: '864000x120'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GonnListenerDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn-nntp, instance: "news.example.net:563"}
+            exp_annotations:
+              summary: "NNTP listener news.example.net:563 does not answer"
+      - eval_time: 90m
+        alertname: GonnCertificateExpiring
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn-nntp, instance: "news.example.net:563"}
+            exp_annotations:
+              summary: "TLS certificate on news.example.net:563 expires in 9d 22h 30m 0s"
+
+  # A healthy site fires nothing.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="gonn",instance="ok"}'
+        values: '1x180'
+      - series: 'gonn_start_time_seconds{job="gonn",instance="ok"}'
+        values: '100x180'
+      - series: 'gonn_articles_total{job="gonn",instance="ok",decision="accepted"}'
+        values: '0+60x180'
+      - series: 'gonn_articles_total{job="gonn",instance="ok",decision="rejected"}'
+        values: '0+1x180'
+      - series: 'gonn_articles_total{job="gonn",instance="ok",decision="deferred"}'
+        values: '0x180'
+      - series: 'gonn_filing_busy_seconds_total{job="gonn",instance="ok"}'
+        values: '0+3x180'
+      - series: 'gonn_spool_syncs_total{job="gonn",instance="ok",buffer="main"}'
+        values: '0+60x180'
+      - series: 'gonn_spool_sync_seconds_total{job="gonn",instance="ok",buffer="main"}'
+        values: '0+0.3x180'
+    alert_rule_test:
+      - {eval_time: 179m, alertname: GonnDown}
+      - {eval_time: 179m, alertname: GonnRestarted}
+      - {eval_time: 179m, alertname: GonnFeedStopped}
+      - {eval_time: 179m, alertname: GonnMostlyRejected}
+      - {eval_time: 179m, alertname: GonnDeferring}
+      - {eval_time: 179m, alertname: GonnWriterSaturated}
+      - {eval_time: 179m, alertname: GonnSlowSync}

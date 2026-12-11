@@ -1,0 +1,12 @@
+# Runs gonn-report.service every morning, after the default 03:14 expiry.
+# Enable with: systemctl enable --now gonn-report.timer
+
+[Unit]
+Description=Daily gonn report
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,161 @@
+# 12. Maintenance jobs
+
+A gonn site needs little routine work: storage is circular, expiry runs by itself, and certificates reload by themselves. What remains is checking that those things happen, reviewing what needs a human decision, and planning ahead. This chapter gives a schedule and explains each job.
+
+## Schedule
+
+| When | Job | How |
+|---|---|---|
+| Daily, automatic | Expiry | Runs at `articles.expire-at`, default 03:14 local time |
+| Every 12 hours, automatic | Certificate check | gonn re-reads the certificate files |
+| Daily | Look at the alerts or the daily report | Chapter 11; the report timer below |
+| Weekly | Review control messages | `gonn operator controlmsg list` |
+| Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
+| Monthly | Check retention per metabuf; plan growth; clean up retired cycbuffs | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
+| Monthly | Review reader accounts and peer logins | `gonn user list`, `gonn peer user list` |
+| After each certificate renewal | Confirm the new certificate is served | `openssl s_client` |
+| Quarterly | Rotate peer, management, and metrics credentials | Chapters 8, 9, 11 |
+| Quarterly | Test a restore | Chapter 13 |
+| On each release | Upgrade | Chapter 16 |
+
+## Expiry
+
+Expiry clears what is no longer needed from the metadata database:
+
+- **Body references** for articles that have been overwritten in an active cycbuff, or, in a retired cycbuff, that were filed before its metabuf's ring horizon or are older than the history window. It also deletes retired cycbuffs marked for automatic removal once they are empty.
+- **History entries** for articles whose bodies are gone and whose posting date is older than `articles.history-window` (default 90 days). Until then, gonn remembers the Message-ID and refuses the article if offered again.
+- **Queued deliveries** older than each peer's queue window, or whose article is gone.
+- **Ownership records** older than `articles.owner-withdrawal-window`.
+
+Expiry does not remove articles from active cycbuffs; they stay readable until the ring overwrites them (chapter 6). Readers stop seeing overwritten articles within seconds of the wrap, without waiting for expiry. The wrap sweep that does this every ten seconds also empties retired cycbuffs as the ring horizon moves, so they rarely wait for the daily run.
+
+### When it runs
+
+gonn runs expiry every day at `articles.expire-at`, in the server's local time zone. Move it away from your busiest hour and from backups:
+
+```sh
+gonn operator config set --site /var/lib/gonn articles.expire-at 04:30
+```
+
+The value is `HH:MM` with two digits each. On a day when that time does not exist because of a daylight-saving change, the run is skipped.
+
+If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day. A successful run logs nothing. **(gap: there is no way to confirm that a scheduled run happened.)**
+
+### Running it by hand
+
+```console
+$ gonn operator expire --site /var/lib/gonn
+cleared 3 body references, 0 history entries, 0 queued deliveries, and 0 ownership records
+```
+
+Run it:
+
+- after a scheduled run failed;
+- after shortening `history-window` or a queue window, to apply it now.
+
+Only one expiry runs at a time; a second waits for the first. Expiry reads every body reference, so it takes longer as the site grows. Time a manual run to know how long the nightly one takes.
+
+## Certificates
+
+gonn checks its certificate files every 12 hours and on `gonn reload`. After a renewal, confirm the new certificate is in use (chapter 4):
+
+```sh
+openssl s_client -connect news.example.net:563 -servername news.example.net </dev/null 2>/dev/null |
+    openssl x509 -noout -enddate
+```
+
+A replacement that cannot be loaded logs `TLS certificate refresh failed`, and the old certificate stays in use until it expires. The `GonnCertificateExpiring` alert (chapter 11) catches a renewal that never arrives.
+
+## Control messages
+
+`newgroup` and `rmgroup` messages that would change your catalogue wait for you:
+
+```sh
+gonn operator controlmsg list --site /var/lib/gonn
+```
+
+Review the list weekly. Approve or ignore each entry (chapter 7). An empty list prints nothing. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before approving it.
+
+## Peers
+
+Weekly, for each peer:
+
+```sh
+gonn peer list --site /var/lib/gonn
+gonn peer status --site /var/lib/gonn downstream.example.com
+```
+
+Look for:
+
+- a `waiting` count that does not go down: the peer is not taking articles (chapter 8);
+- a peer still `paused` that should not be;
+- `inactive` peers that should be removed;
+- a downstream whose `refused` count far exceeds `accepted`: it gets the same articles elsewhere, and you could narrow its subscription.
+
+## Storage
+
+Monthly, check each metabuf:
+
+```sh
+gonn stats --site /var/lib/gonn | grep -E '^storage metabuf .* (oldest arrived|horizon arrived|current member):'
+gonn storage buffer list --site /var/lib/gonn
+```
+
+Once a metabuf has wrapped, its `oldest arrived` time is roughly the start of the retention it achieves today. If that is shorter than your target, the feed has grown: add a member to the metabuf (chapter 6, [Growing a metabuf](06-storage.md#growing-a-metabuf)). `buffer list` walks every cycbuff, so it takes a while on a large site.
+
+Retired cycbuffs should empty and go. Those marked `auto-remove` are deleted by themselves; for the rest, `gonn storage buffer cleanup` deletes every one that is ready and names those still in use.
+
+Also watch:
+
+- free space on the storage filesystem, for `metadata.sqlite` and the next member you add;
+- the size of `metadata.sqlite`, which grows with the number of articles in history.
+
+## Accounts and logins
+
+Monthly:
+
+```sh
+gonn user list --site /var/lib/gonn
+gonn peer list --site /var/lib/gonn
+gonn peer user list --site /var/lib/gonn downstream.example.com
+```
+
+Disable reader accounts nobody uses, and remove management logins for people who have left. Quarterly, rotate:
+
+- inbound peer passwords, agreed with each peer (`gonn peer inbound set`);
+- management logins (`gonn peer user rotate`);
+- the metrics token (replace the file; chapter 11).
+
+## The daily report
+
+[`examples/systemd/gonn-report.service`](../examples/systemd/gonn-report.service) and [`gonn-report.timer`](../examples/systemd/gonn-report.timer) write a summary to the journal every morning: `gonn stats`, every peer's status, pending control messages, and the buffers. Install and enable them:
+
+```sh
+install -m 0644 gonn-report.service gonn-report.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now gonn-report.timer
+journalctl -u gonn-report --since today
+```
+
+The service runs as the daemon user, so it can reach the control socket. Use the same pattern for other jobs, or a cron entry for the `gonn` user:
+
+```text
+# crontab -u gonn -e
+0 7 * * 1  /usr/local/bin/gonn operator controlmsg list --site /var/lib/gonn
+```
+
+Cron mails the output to the `gonn` user if mail is set up; an empty list sends nothing.
+
+## Outside gonn
+
+- **Logs.** Under systemd, the journal rotates them. Keep at least a week.
+- **Disk.** Alert on free space for the site directory's filesystem (node exporter's `node_filesystem_avail_bytes`).
+- **Operating system updates.** Restarting gonn is safe; a clean stop loses nothing (chapter 13). Schedule reboots outside the expiry time.
+- **Clock.** Run NTP. Expiry, posting-age checks, and TLS all depend on the clock.
+
+## See also
+
+- [Monitoring](11-monitoring.md)
+- [Setting up storage](06-storage.md)
+- [Backup and recovery](13-backup-and-recovery.md)
+- [Upgrading](16-upgrading.md)

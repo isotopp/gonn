@@ -1,0 +1,118 @@
+# Prometheus alerting rules for gonn. See docs/handbook/11-monitoring.md.
+# Thresholds are starting points; adjust them to your feed.
+# The rules assume the scrape job "gonn" from scrape.yml.
+# alerts_test.yml tests them: promtool test rules alerts_test.yml
+
+groups:
+  - name: gonn
+    rules:
+      - alert: GonnDown
+        expr: up{job="gonn"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "gonn on {{ $labels.instance }} is not answering metrics scrapes"
+
+      - alert: GonnRestarted
+        expr: changes(gonn_start_time_seconds[1h]) > 2
+        labels:
+          severity: ticket
+        annotations:
+          summary: "gonn on {{ $labels.instance }} restarted more than twice in an hour"
+
+      - alert: GonnFeedStopped
+        expr: sum without (decision) (rate(gonn_articles_total{decision="accepted"}[30m])) == 0
+        for: 30m
+        labels:
+          severity: page
+        annotations:
+          summary: "gonn on {{ $labels.instance }} has accepted no articles for an hour"
+          description: "Check the inbound peers. A site with a quiet feed needs a longer window."
+
+      - alert: GonnMostlyRejected
+        expr: |
+          sum without (decision) (rate(gonn_articles_total{decision="rejected"}[1h]))
+            > 0.5 * sum without (decision) (rate(gonn_articles_total{decision="accepted"}[1h]))
+          and sum without (decision) (rate(gonn_articles_total{decision="rejected"}[1h])) > 0.1
+        for: 2h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "gonn on {{ $labels.instance }} rejects many transferred articles"
+          description: "Upstreams send groups that are not carried, or old or large articles."
+
+      - alert: GonnDeferring
+        expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "gonn on {{ $labels.instance }} is deferring incoming articles"
+          description: "Storage errors or a missing storage rule."
+
+      - alert: GonnWriterSaturated
+        expr: rate(gonn_filing_busy_seconds_total[10m]) > 0.8
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "gonn filing writer on {{ $labels.instance }} is busy {{ $value | humanizePercentage }} of the time"
+
+      - alert: GonnSlowSync
+        expr: |
+          rate(gonn_spool_sync_seconds_total[10m])
+            / rate(gonn_spool_syncs_total[10m]) > 0.5
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "cycbuff {{ $labels.buffer }} on {{ $labels.instance }} takes over 0.5 s per sync"
+
+      - alert: GonnOutboundBacklog
+        expr: gonn_outbound_waiting > 10000
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value }} articles waiting for peer {{ $labels.peer }}"
+          description: "The peer may be down, paused, refusing the login, or failing TLS verification. Run gonn peer status."
+
+      - alert: GonnOutboundStuck
+        expr: |
+          gonn_outbound_waiting > 0
+          unless on (job, instance, peer)
+            rate(gonn_outbound_replies_total{result=~"accepted|refused"}[30m]) > 0
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "nothing delivered to peer {{ $labels.peer }} for 30 minutes while articles wait"
+
+      - alert: GonnPeerRefusesEverything
+        expr: |
+          sum without (result) (rate(gonn_outbound_replies_total{result="refused"}[1h])) > 0
+          unless on (job, instance, peer)
+            rate(gonn_outbound_replies_total{result="accepted"}[1h]) > 0
+        for: 2h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "peer {{ $labels.peer }} refuses every article"
+          description: "It already gets everything elsewhere, or its subscription and ours disagree."
+
+      - alert: GonnCertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "TLS certificate on {{ $labels.instance }} expires in {{ $value | humanizeDuration }}"
+
+      - alert: GonnListenerDown
+        expr: probe_success{job="gonn-nntp"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "NNTP listener {{ $labels.instance }} does not answer"

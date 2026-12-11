@@ -1,0 +1,78 @@
+# Site directory reference
+
+Everything a gonn site needs is in one directory, given to every command with `--site`. Paths below are relative to it. The locations under `paths` in `site.yaml` can be moved; the defaults are shown.
+
+```text
+/var/lib/gonn/                       0700  daemon user
+├── site.yaml                        0600  site settings
+├── groups.yaml                      0600  carried groups and pending control messages
+├── readers.yaml                     0600  reader accounts (verifiers)
+├── storage.yaml                     0600  cycbuffs, metabufs, and rules, once storage has changed
+├── storage-proposed.yaml            0600  staged storage changes
+├── tls/                             0700
+│   ├── cert.pem                     0644  certificate chain
+│   └── key.pem                      0600  private key
+├── storage/                         0700  paths.storage
+│   ├── default.cycbuff              0600  article storage, one file per cycbuff
+│   ├── metadata.sqlite              0600  history, numbering, overview, ownership
+│   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
+│   └── metadata.sqlite-shm          0600  SQLite shared memory
+├── peers/                           0700  paths.peers
+│   └── <peer>/                      0700  one per peer
+│       ├── identity.yaml            0600
+│       ├── allowed.yaml             0600
+│       ├── requested.yaml           0600
+│       ├── effective.yaml           0600
+│       └── outbound.sqlite          0600  queue, created on first use
+├── run/                             0700  directory of paths.control-socket
+│   ├── control.sock                 0600  control socket
+│   └── control.sock.lock            0600
+├── .control-address                 0600  where the control socket is
+└── .serve.lock                      0600  held while gonn serve runs
+```
+
+## Files
+
+| File | Created by | Written by | Edit by hand? |
+|---|---|---|---|
+| `site.yaml` | `init` | `operator config set` | Yes, then `reload`. Comments are lost on the next save. See [`site.yaml` reference](site-yaml.md). |
+| `groups.yaml` | First `operator group` change | `operator group`, `operator controlmsg`, accepted control messages | Yes, then `reload`. |
+| `readers.yaml` | First `user add` | `user` commands | Possible, but use the commands; verifiers must be Argon2id. |
+| `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
+| `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
+| `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
+| `storage/*.cycbuff` | `init` (`default`), `storage sync` | The daemon | Never. |
+| `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). |
+| `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
+| `run/control.sock` | `serve` | | No. |
+| `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
+
+gonn writes every YAML file by writing a temporary `.<name>.tmp-*` file in the same directory and renaming it, so readers never see half a file. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
+
+## Ownership and modes
+
+Everything belongs to the daemon user. gonn creates directories `0700` and files `0600`, and refuses to use some of them otherwise:
+
+| Path | Requirement |
+|---|---|
+| Directory of the control socket | Owned by the daemon user, mode without group or other bits, or `serve` refuses to start |
+| `peers/<peer>/` | Private, or peer commands refuse to write |
+| `peers/<peer>/identity.yaml` | Private regular file, or it is not loaded |
+| `readers.yaml` | Private regular file, or it is not loaded |
+
+The certificate from `init` is world-readable (`0644`); it is public anyway. If you point `tls.certificate` and `tls.key` outside the site directory, the daemon user only needs to read them.
+
+## Size
+
+| Item | Size |
+|---|---|
+| Each cycbuff | Its configured capacity, allocated up front |
+| `metadata.sqlite` | Grows with the articles in history and their groups; watch it |
+| `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
+| Everything else | Kilobytes |
+
+## See also
+
+- [Backup and recovery](../handbook/13-backup-and-recovery.md)
+- [Security](../handbook/15-security.md)
+- [Peer files reference](peer-files.md)

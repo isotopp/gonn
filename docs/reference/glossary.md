@@ -1,0 +1,113 @@
+# Glossary
+
+Terms used in the operators handbook and in gonn's commands and messages. The developer glossary in `developer/2026-11-29-gonn/GLOSSARY.md` is the source; this page keeps the terms an operator needs.
+
+## Site and participants
+
+**Site.** One gonn installation, with its own carried groups, history, and Path identity.
+
+**Site directory.** The directory that holds all of a site's configuration and data. Every command takes it as `--site`.
+
+**Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
+
+**Operator.** A person who administers the site, its peers, and its reader accounts through the control socket.
+
+**Control socket.** The Unix socket, `run/control.sock` by default, through which administrative commands reach the running daemon.
+
+**Peer.** Another news site with an inbound feed agreement, an outbound feed agreement, or both. An *upstream* sends articles to this site; a *downstream* receives them from it.
+
+**Peer login.** The primary username and password for a peer's inbound feed. It authenticates the peer's transit sessions and can manage that peer's subscription.
+
+**Peer-management account.** A dedicated login tied to one peer that can only view and change that peer's subscription, through the API or web app.
+
+**Reader account.** A login for the reader service, with group patterns that decide which groups it can see and post to.
+
+## Services
+
+**Transit.** The server-to-server service: receiving articles from upstream peers and sending them to downstream peers over NNTP.
+
+**Reader service (NNRP).** The service newsreaders use to list groups, browse overview, fetch articles, and post.
+
+**Management listener.** The HTTPS service for the subscription API, the bundled web app, and authenticated `/metrics`.
+
+**Implicit TLS.** A listener that starts TLS as soon as the connection opens, conventionally port 563 for NNTP.
+
+**STARTTLS.** A listener that starts in plain text and requires the client to upgrade with the `STARTTLS` command before anything else, conventionally port 119.
+
+## Articles
+
+**Article.** One Netnews message, with headers and a body, identified by its Message-ID.
+
+**Message-ID.** The globally unique, case-sensitive identifier of an article.
+
+**Newsgroup.** A named forum. A **carried group** is one in this site's catalogue.
+
+**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are refused.
+
+**Moderated group.** A group whose posts must be approved by a moderator. gonn refuses reader posts to moderated groups.
+
+**Crosspost.** An article addressed to more than one group.
+
+**Article number.** An increasing number for an article within one group on this site. Expiry and wraparound leave gaps.
+
+**Overview.** The per-group summary of articles (subject, author, date, and so on) that newsreaders use to list a group.
+
+**Path identity.** This site's name in the `Path` header, set by `path-identity`. Sites use `Path` to avoid sending an article back where it came from.
+
+**Xref.** The header that records an article's local group numbers. It is site-specific and not passed on.
+
+**Injection.** Accepting a reader's post as a new article. The injecting site adds `Injection-Info` and, if needed, a Message-ID.
+
+**Control article.** An article that asks sites to act, such as `newgroup`, `rmgroup`, or `cancel`.
+
+**Cancel and supersede.** Requests to withdraw an article, or to withdraw it and replace it with a new one.
+
+**Cancel-Lock.** A header that proves the right to cancel or supersede an article. gonn adds one to every local post.
+
+## Feeds and subscriptions
+
+**Feed agreement.** The configuration for one direction of exchange with one peer: inbound or outbound.
+
+**Offer.** A proposal to send an article, by Message-ID, with `IHAVE` or `CHECK`. The receiver accepts, refuses, or defers it.
+
+**Streaming.** The `CHECK`/`TAKETHIS` mode of transit, in which many offers are in flight at once. gonn uses it when the other side supports it and falls back to `IHAVE`.
+
+**Requested subscription.** The group patterns a downstream peer asks to receive.
+
+**Admin subscription limits.** The group patterns the operator allows a downstream peer to receive.
+
+**Effective subscription.** What a downstream peer actually receives: groups matching both its request and its limits.
+
+**Outbound queue.** The list of Message-IDs waiting to be sent to one downstream peer, kept for that peer's queue window (seven days by default).
+
+**Group pattern.** A comma-separated list of exact names (`comp.lang.go`), hierarchies (`comp.*`), and the catch-all `*`. A leading `!` excludes. The most specific match wins; on a tie, exclusion wins.
+
+## Storage and expiry
+
+**Cycbuff.** A fixed-size circular file holding article bodies. Each cycbuff is a member of one metabuf.
+
+**Metabuf.** An ordered group of cycbuffs, its members, written in turn as one ring: each new article goes to the current member, and the oldest articles are overwritten first. Storage rules name metabufs.
+
+**Current member.** The member of a metabuf that the next article goes to. Recorded in the metadata database.
+
+**Ring horizon.** For each metabuf, the newest article, in filing order, that its members have overwritten. Articles in retired members filed before it become unavailable.
+
+**Storage rule.** A group pattern that sends whole articles to one metabuf or to trash. The first matching rule wins, and the last rule must match everything.
+
+**Trash.** A storage destination that records an article in history but discards its body.
+
+**Retired cycbuff.** A cycbuff closed to new writes and out of its metabuf's rotation. Its articles stay readable until the ring horizon passes them, they reach their posting cutoff, or it is drained.
+
+**Drain.** Expiring every article in a cycbuff at once and clearing their references.
+
+**Ready for removal.** A retired cycbuff that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such cycbuffs.
+
+**Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, and post ownership.
+
+**History.** The record of Message-IDs the site has accepted, used to refuse duplicates. An entry can outlive the article's body.
+
+**History window.** How long history remembers a Message-ID, 90 days by default. It is also the oldest posting date the site accepts.
+
+**Expiry.** Removing stale references: history past its window, overview for overwritten articles, and old queue work. gonn runs it daily.
+
+**Flush.** Writing buffered article data to disk. gonn flushes each cycbuff every second or every 64 MiB, whichever comes first.

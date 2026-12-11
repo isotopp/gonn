@@ -1,0 +1,20 @@
+# Writes a daily summary of a gonn site to the journal:
+# counters, peer queues, pending control messages, and buffers.
+# Read it with: journalctl -u gonn-report
+# See docs/handbook/12-maintenance.md.
+
+[Unit]
+Description=gonn daily report
+After=gonn.service
+Requisite=gonn.service
+
+[Service]
+Type=oneshot
+User=gonn
+Group=gonn
+Environment=SITE=/var/lib/gonn
+ExecStart=/usr/local/bin/gonn stats --site ${SITE}
+# systemd expands $NAME itself; $$ passes a literal $ to the shell.
+ExecStart=/bin/sh -c 'for p in $$(/usr/local/bin/gonn peer list --site "$$SITE" | cut -f1); do /usr/local/bin/gonn peer status --site "$$SITE" "$$p"; done'
+ExecStart=/bin/sh -c 'echo "pending control messages:"; /usr/local/bin/gonn operator controlmsg list --site "$$SITE"'
+ExecStart=/usr/local/bin/gonn storage buffer list --site ${SITE}
