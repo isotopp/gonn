@@ -23,9 +23,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 
 ## Order
 
-1. **Durability.** Define first what must survive each success reply (an accepted article, a local post, pending delivery), since the spool, the metadata database and the peer queues sync independently. Then:
-   - `GONN_SYNC_MODE=group`: reply `239` only after the next group commit covers the article. Waiters park on a channel that the flusher closes, so many sessions share one sync.
-   - Sync the metadata database on the spool's schedule (it runs WAL with `synchronous=NORMAL`).
+1. **Epic: durability** (`developer/2026-12-13-durability/`). Write the cycbuffs, the metadata database and the queues out together in one sync round a second, sync reader posts before `240`, recover from what a power loss leaves, and handle full and failing disks. No group-commit mode (ADR 0001 there). User stories written 2026-12-13.
 2. **Epic: security review** (`developer/2026-12-13-security-review/`). Review written 2026-12-13; awaiting the operator's pick of findings.
 3. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13; awaiting the operator's pick of findings.
 4. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.

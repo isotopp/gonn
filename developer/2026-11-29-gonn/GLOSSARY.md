@@ -72,6 +72,10 @@ Gonn operates a Usenet site. Its model distinguishes article identity, local ava
 
 **Ready for removal** — The state of a retired cycbuff that no article references any longer. Its file can be deleted by hand, automatically, or by cleanup.
 
+**Sync round** — One pass of the site-wide flusher that syncs every written cycbuff, then the metadata database, then every changed peer queue. A power loss leaves the stores agreeing up to the last finished round. [ADR](../2026-12-13-durability/adr/0001-consistency-not-durability.md)
+
+**Admission state** — Whether the site takes new articles and posts: running, paused for low space or a full disk, or failed after a store could no longer be trusted. Readers are served in every state.
+
 **Trash** — A storage outcome that accepts an article and remembers its Message-ID while discarding the body.
 
 **Storage rule** — A group-pattern rule that selects one metabuf or trash for the entire article. The first matching rule wins.
