@@ -19,13 +19,17 @@ The token file is relative to the site directory unless absolute. It is read on 
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred` |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
+| `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
 | `gonn_filing_batches_total` | counter | | Database transactions run by the filing writer |
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
+| `gonn_filing_batch_duration_seconds` | histogram | | Time of each of those transactions |
 | `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each active cycbuff |
 | `gonn_spool_sync_seconds_total` | counter | `buffer` | Time spent in those syncs |
+| `gonn_spool_sync_duration_seconds` | histogram | `buffer` | Time of each of those syncs |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress |
+| `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
 
 ### Decisions
 
@@ -48,6 +52,24 @@ The token file is relative to the site directory unless absolute. It is read on 
 
 Series for a peer appear while it has an outbound agreement, and disappear when the agreement is removed. Its reply counters keep their values if the agreement is added again before a restart. `gonn_outbound_waiting` is omitted for a peer whose queue cannot be read; `gonn stats` shows `unknown` with the error.
 
+### Latency histograms
+
+Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets are the same for all of them, a 1-2-5 series from 10 µs to 50 s (`le="1e-05"`, `"2e-05"`, `"5e-05"`, `"0.0001"` … `"50"`, `"+Inf"`). What each one times:
+
+| Series | From | To |
+|---|---|---|
+| `gonn_transit_reply_duration_seconds{command="ihave"}` | The end of the article | The `235`, `436` or `437` reply. The `335`, `435` and `436` replies to the offer itself are not timed. |
+| `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
+| `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
+| `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
+| `gonn_spool_sync_duration_seconds` | | One data sync of a cycbuff |
+| `gonn_outbound_round_trip_seconds{command="ihave"}` | Sending `IHAVE` | The final reply: the whole offer, the article included |
+| `…{command="check"}`, `…{command="takethis"}` | Writing the command | Reading its reply |
+
+Inbound replies are timed when they are handed to the connection, so the time to send them over the network is not included. Replies that close the session (`400`) and syntax errors (`501`) are not timed.
+
+The p50 and p99 that `gonn stats` shows are estimates from these buckets, made the way Prometheus's `histogram_quantile` makes them: by linear interpolation within the bucket that holds the quantile. They can be off by up to the width of that bucket; one slow sync of 30 ms among few samples can show as a p99 near 50 ms. A quantile above 50 s is shown as 50s.
+
 Spool series appear for every configured cycbuff, retired ones included, until it is removed. Retired cycbuffs receive no writes, so their counters stay still.
 
 ## `gonn stats`
@@ -66,15 +88,31 @@ articles accepted bytes: 578
 articles refused: 1
 articles rejected: 2
 articles deferred: 0
+transit ihave reply p50: 412µs
+transit ihave reply p99: 1.96ms
+transit check reply p50: none
+transit check reply p99: none
+transit takethis reply p50: none
+transit takethis reply p99: none
 filing batches: 11
 filing batch items: 11
 filing busy: 3ms
+filing batch p50: 175µs
+filing batch p99: 495µs
 spool default syncs: 8
 spool default sync time: 42ms
+spool default sync p50: 4.38ms
+spool default sync p99: 9.9ms
 outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com waiting: 0
+outbound downstream.example.com ihave round trip p50: none
+outbound downstream.example.com ihave round trip p99: none
+outbound downstream.example.com check round trip p50: 750µs
+outbound downstream.example.com check round trip p99: 1.98ms
+outbound downstream.example.com takethis round trip p50: 1.5ms
+outbound downstream.example.com takethis round trip p99: 4.95ms
 storage metabuf default members: default
 storage metabuf default articles: 2
 storage metabuf default oldest arrived: 2026-12-11T11:26:42Z
@@ -90,15 +128,19 @@ storage default capacity bytes: 1073741824
 | `uptime` | now − `gonn_start_time_seconds` |
 | `articles accepted`, `refused`, `rejected`, `deferred` | `gonn_articles_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
+| `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
 | `filing batches` | `gonn_filing_batches_total` |
 | `filing batch items` | `gonn_filing_items_total` |
 | `filing busy` | `gonn_filing_busy_seconds_total` |
+| `filing batch p50`, `p99` | `gonn_filing_batch_duration_seconds` |
 | `spool <buffer> syncs`, `sync time` | `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total` |
+| `spool <buffer> sync p50`, `p99` | `gonn_spool_sync_duration_seconds` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
+| `outbound <peer> <command> round trip p50`, `p99` | `gonn_outbound_round_trip_seconds` |
 | `storage ...` | none; see [Storage in `gonn stats`](../handbook/06-storage.md#storage-in-gonn-stats) |
 
-Durations are rounded to the millisecond, uptime to the second.
+Totals of time are rounded to the millisecond, uptime to the second. The p50 and p99 lines are rounded to three significant digits and written as Go durations (`412µs`, `1.96ms`, `2.5s`); `none` means nothing was timed yet. A peer that streams has `none` for `ihave`, and one that does not has `none` for `check` and `takethis`.
 
 ## See also
 

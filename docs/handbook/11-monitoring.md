@@ -21,15 +21,31 @@ articles accepted bytes: 4410983317
 articles refused: 2290118
 articles rejected: 1203
 articles deferred: 0
+transit ihave reply p50: 1.62ms
+transit ihave reply p99: 9.1ms
+transit check reply p50: 61.2µs
+transit check reply p99: 1.9ms
+transit takethis reply p50: 1.21ms
+transit takethis reply p99: 8.7ms
 filing batches: 204811
 filing batch items: 1180411
 filing busy: 31m2.114s
+filing batch p50: 1.37ms
+filing batch p99: 19.2ms
 spool main syncs: 93720
 spool main sync time: 6m14.903s
+spool main sync p50: 3.4ms
+spool main sync p99: 9.8ms
 outbound downstream.example.com accepted: 1102877
 outbound downstream.example.com refused: 51302
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com waiting: 12
+outbound downstream.example.com ihave round trip p50: none
+outbound downstream.example.com ihave round trip p99: none
+outbound downstream.example.com check round trip p50: 24.1ms
+outbound downstream.example.com check round trip p99: 48.7ms
+outbound downstream.example.com takethis round trip p50: 26ms
+outbound downstream.example.com takethis round trip p99: 91ms
 ```
 
 Read it from the top:
@@ -37,8 +53,9 @@ Read it from the top:
 - **Listeners.** An empty address means that service is off.
 - **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
-- **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms.
-- **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles.
+- **Latency.** The `p50` and `p99` lines are the median and the slowest percent since start, estimated from histogram buckets. `transit ... reply` is how long upstream peers wait for an answer once they have sent an article (or a `CHECK`); it grows when the writer or the disk falls behind. A `takethis` p99 far above its p50 points at slow syncs or a busy writer: compare `filing batch` and `spool ... sync`.
+- **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
+- **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`.
 
 Reader posts are not included in the `articles` lines; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
 
@@ -88,8 +105,12 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Writer load | `rate(gonn_filing_busy_seconds_total[5m])` | Well below 1 |
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
 | Flush cost | `rate(gonn_spool_sync_seconds_total[5m]) / rate(gonn_spool_syncs_total[5m])` | Milliseconds on SSD |
+| Slow flushes | `histogram_quantile(0.99, rate(gonn_spool_sync_duration_seconds_bucket[5m]))` | Tens of milliseconds at most on SSD |
+| Reply time to upstreams | `histogram_quantile(0.99, sum by (command, le) (rate(gonn_transit_reply_duration_seconds_bucket[5m])))` | Milliseconds; steady under load |
+| Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
 | Delivery per peer | `rate(gonn_outbound_replies_total{result="accepted"}[5m])` | Follows the incoming feed and the peer's subscription |
 | Backlog per peer | `gonn_outbound_waiting` | Small and not growing |
+| Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
 ## Alerts
@@ -170,9 +191,9 @@ Everything else is a warning about something that went wrong. Messages worth an 
 
 **(gap: gonn ships no Grafana dashboard.)** A useful layout, one row each:
 
-1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second.
-2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` per peer.
-3. **Storage**: writer busy ratio; sync time per sync per buffer; filing items per batch.
+1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second; p50 and p99 reply time per transit command.
+2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` per peer; p50 round trip per peer.
+3. **Storage**: writer busy ratio; p50 and p99 sync time per buffer; p99 filing batch time; filing items per batch.
 4. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, certificate days left, probe results.
 
 ## Checklist
