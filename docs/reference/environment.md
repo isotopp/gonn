@@ -3,7 +3,7 @@
 These variables tune concurrency and disk flushing. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824
 ```
 
 Administrative commands ignore them.
@@ -44,3 +44,20 @@ A database sync in a round also copies the database's write-ahead log into the d
 Apart from the rounds, each cycbuff syncs itself whenever it writes a new cursor reservation, before it writes beneath it.
 
 An OS crash or a power loss can lose what was written since the last round, in each store, apart from reader posts already answered with `240`. After an unclean stop, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. See [Setting up storage](../handbook/06-storage.md#durability).
+
+## Free space
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GONN_MIN_FREE` | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
+
+After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
+
+Entering and leaving the pause are each logged once, naming each filesystem by the directory of a store on it, with its free space:
+
+```text
+WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 812 MiB free, below 1 GiB" from=running
+INFO admission state changed state=running reason="enough free space: /srv/news/storage has 1.4 GiB free, minimum 1 GiB" from=low_space
+```
+
+The cycbuffs are not checked: they are preallocated, so they do not grow. Disk quotas are not seen either; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.

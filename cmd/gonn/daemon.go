@@ -86,7 +86,9 @@ const metadataFilename = "metadata.sqlite"
 // lock of its own that others wait for. It reads its groups through
 // storage.Manager.Active and outbound.Service.OpenQueues, which take the
 // Manager lock and the queue locks briefly, and then syncs each store
-// under that store's own sync lock.
+// under that store's own sync lock. After each round the free-space check
+// (free_space.go) reads OpenQueues again and may change the admission
+// state, under that state's lock.
 type daemon struct {
 	runtime     site.Runtime
 	started     time.Time
@@ -125,7 +127,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
-		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod())
+		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
+		"min-free", settings.MinFree)
 	cfg, err := site.Read(siteDir)
 	if err != nil {
 		return err
@@ -203,7 +206,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	// The final round runs once the services and workers that write have
 	// stopped, and before the stores close: the deferred calls run in
 	// reverse order.
-	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state)
+	var checkFreeSpace func()
+	if settings.MinFree > 0 {
+		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadataFilename),
+			sitefile.Path(siteDir, cfg.Paths.Peers), server.outbound, state).run
+	}
+	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state, checkFreeSpace)
 	defer round.stop()
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,

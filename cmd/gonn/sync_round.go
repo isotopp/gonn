@@ -45,8 +45,9 @@ func (r *siteRound) kick() {
 
 // start starts rounds every interval over the site's stores. A failed
 // sync is permanent: the admission state records it, and a failed queue
-// also stops queuing for its peer.
-func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, history *metadata.Store, queues *outbound.Service, state *admissionstate.Tracker) *syncround.Runner {
+// also stops queuing for its peer. afterRound, when not nil, runs after
+// every round: the free-space check.
+func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, history *metadata.Store, queues *outbound.Service, state *admissionstate.Tracker, afterRound func()) *syncround.Runner {
 	if interval <= 0 {
 		interval = spool.DefaultSyncInterval
 	}
@@ -77,6 +78,7 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 				failed(name, err)
 			}
 		},
+		AfterRound: afterRound,
 	})
 	r.runner.Store(runner)
 	return runner
