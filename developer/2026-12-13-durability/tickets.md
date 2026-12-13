@@ -14,6 +14,7 @@ flowchart TB
   T08["T-08 Admission state and failing disks"]
   T09["T-09 Free-space pause"]
   T10["T-10 Docs and measurements"]
+  T08B["T-08B Failed cycbuff writes"]
   T01 --> T03
   T02 --> T03
   T03 --> T04
@@ -23,6 +24,8 @@ flowchart TB
   T04 --> T08
   T05 --> T08
   T08 --> T09
+  T08 --> T08B
+  T08B --> T10
   T03 --> T10
   T05 --> T10
   T06 --> T10
@@ -44,6 +47,7 @@ flowchart TB
 | T-03 | merged, verified (`make test-race` pass; load −1.5 %, relay-load −5.8 % after moving checkpoints into the round; see reports/T-03.md) | `33193e9` |
 | T-04 | merged, verified (fault file `<site>/gonnfaults`; see reports/T-04.md) | `fe8259b` |
 | T-05 | merged, verified (`make test-race` pass; load +0.4 %, relay-load −4.9 %; see reports/T-05.md) | `398ccf8` |
+| T-08 | merged, verified (`make test-race` pass; cycbuff write failures split out as T-08B; see reports/T-08.md) | `2eda74a` |
 
 ## Shared definition of done
 
@@ -61,6 +65,7 @@ These are not dependencies, but the tickets edit the same code, so they merge on
 
 - `internal/management/metrics.go` and `metrics_test.go`: T-03, T-05, T-08, T-09.
 - `internal/nntp/post.go` and the admission post path: T-05, T-08, T-09.
+- `internal/faults` and `docs/reference/metrics.md`: T-08B and T-09 both touch them; they may run in parallel, merging one after the other.
 - `cmd/gonn` daemon wiring: T-03, T-04, T-08, T-09.
 - `tests/layering_test.go`: T-02 adds the new package; T-08 adds one if it introduces one.
 
@@ -200,6 +205,20 @@ If a row's behaviour differs from the table, fix gonn to match. If gonn cannot s
 
 **Evidence.** Package tests for the classification. Daemon tests with the T-04 hooks, one per row above: the stated writes stop or continue, readers keep working, the log has one line per change, the `admission:` line and the gauge are right, and a restart with the fault cleared returns to `running`. `make test-race`.
 
+## T-08B · Failed cycbuff writes
+
+**Stories** US-06. **Prerequisites** T-08. Added 2026-12-13 after T-08: US-06 asks that a cycbuff write failing with `EIO` or `EROFS` mark the buffer failed, but T-08's criterion only kept today's reaction, so a failed write still only deferred that one filing.
+
+**Outcome.** A cycbuff write that fails with a permanent error marks the buffer failed, exactly as a failed sync does.
+
+**Acceptance criteria.**
+- A write to a cycbuff that fails with an error `admissionstate.Classify` calls permanent marks that buffer failed. Later filings to it are deferred, it shows as a failed store in the `admission:` line and in `gonn_store_failed`, and the admission state is unchanged. Only a restart clears it.
+- A temporary write error (`ENOSPC`, `EDQUOT`) defers that filing and does not mark the buffer failed.
+- `internal/faults` gains a cycbuff write fault (`write cycbuff:<name> <errno>`), compiled only with `gonnfaults`.
+- `docs/reference/metrics.md` says what a failed cycbuff write does.
+
+**Evidence.** A spool package test through a write seam, and a daemon test with the new fault: after an `EIO` write the buffer is failed and later filings are deferred while readers still retrieve earlier articles; after an `ENOSPC` write the next filing succeeds once the fault is lifted. A restart with the fault lifted returns the buffer to service. `make check`.
+
 ## T-09 · Free-space pause
 
 **Stories** US-05, US-07. **Prerequisites** T-08.
@@ -216,7 +235,7 @@ If a row's behaviour differs from the table, fix gonn to match. If gonn cannot s
 
 ## T-10 · Docs and measurements
 
-**Stories** US-08. **Prerequisites** T-03, T-05, T-06, T-07, T-09.
+**Stories** US-08. **Prerequisites** T-03, T-05, T-06, T-07, T-08B, T-09.
 
 **Outcome.** The handbook states the consistency model, the recovery table, the admission states and the measured cost. `demo.md` walks an operator through the behaviour. This is documentation and measurement: no tests.
 
