@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -230,12 +231,19 @@ func startControlTestDaemon(t *testing.T, binary, site string) func() {
 
 func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-chan error) {
 	t.Helper()
+	return startLoggedControlTestProcess(t, binary, site, os.Stderr)
+}
+
+// startLoggedControlTestProcess starts the daemon with its log written to
+// stderr.
+func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer) (*os.Process, <-chan error) {
+	t.Helper()
 	cmd := exec.Command(binary, "--site", site, "serve")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
