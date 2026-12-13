@@ -29,6 +29,10 @@ type Options struct {
 	// the peer's queue database lives.
 	QueueRoot    string
 	QueueOptions queue.Options
+	// PeerQueueOptions, if set, returns the options a peer's queue opens
+	// with, given QueueOptions. The daemon sets the fault hooks of a
+	// gonnfaults build through it.
+	PeerQueueOptions func(peer string, options queue.Options) queue.Options
 	// StreamWindow is the number of CHECKs outstanding on each streaming
 	// connection.
 	StreamWindow int
@@ -58,7 +62,7 @@ type Service struct {
 // databases open on first use; Close closes them.
 func New(o Options) *Service {
 	return &Service{
-		site: o.Site, streamWindow: o.StreamWindow, queues: newQueues(o.QueueRoot, o.QueueOptions),
+		site: o.Site, streamWindow: o.StreamWindow, queues: newQueues(o.QueueRoot, o.QueueOptions, o.PeerQueueOptions),
 		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings,
 	}
 }

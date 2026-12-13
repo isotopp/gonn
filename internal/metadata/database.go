@@ -4,12 +4,13 @@ package metadata
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 
 	"gonn/internal/sqlbatch"
 	"gonn/internal/walsync"
@@ -83,6 +84,9 @@ type Options struct {
 	// FileSync, if set, replaces the system call with which Sync flushes a
 	// file, so tests can count and fail syncs.
 	FileSync func(*os.File) error
+	// Connector, if set, wraps the connector the database opens through,
+	// so tests can fail writes.
+	Connector func(driver.Connector) driver.Connector
 	// CheckpointPages is the size of the log, in pages, at which a commit
 	// checkpoints because Sync has not. Zero selects DefaultCheckpointPages.
 	CheckpointPages int
@@ -130,7 +134,7 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	}
 	walsync.AddPragmas(params, options.CheckpointPages)
 	uri.RawQuery = params.Encode()
-	db, err := sql.Open("sqlite", uri.String())
+	db, err := openDB(uri.String(), options.Connector)
 	if err != nil {
 		return nil, err
 	}
@@ -256,4 +260,16 @@ func (s *Store) Close() error {
 	s.statements.close()
 	_ = s.syncer.Close()
 	return s.db.Close()
+}
+
+// openDB opens the database at uri, through wrap's connector if wrap is set.
+func openDB(uri string, wrap func(driver.Connector) driver.Connector) (*sql.DB, error) {
+	if wrap == nil {
+		return sql.Open("sqlite", uri)
+	}
+	connector, err := sqlite.NewConnector(uri)
+	if err != nil {
+		return nil, err
+	}
+	return sql.OpenDB(wrap(connector)), nil
 }

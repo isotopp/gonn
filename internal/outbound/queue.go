@@ -23,6 +23,7 @@ const QueueFile = "outbound.sqlite"
 type queues struct {
 	root    string
 	options queue.Options
+	perPeer func(peer string, options queue.Options) queue.Options
 	mu      sync.Mutex
 	slots   map[string]*queueSlot
 }
@@ -32,8 +33,8 @@ type queueSlot struct {
 	store *queue.Store
 }
 
-func newQueues(root string, options queue.Options) *queues {
-	return &queues{root: root, options: options, slots: make(map[string]*queueSlot)}
+func newQueues(root string, options queue.Options, perPeer func(string, queue.Options) queue.Options) *queues {
+	return &queues{root: root, options: options, perPeer: perPeer, slots: make(map[string]*queueSlot)}
 }
 
 // forPeer lazily opens an independent queue database. Failed opens can be
@@ -71,7 +72,11 @@ func (q *queues) openPeer(ctx context.Context, peer string, create bool) (*queue
 			return nil, err
 		}
 	}
-	store, err := queue.OpenWithOptions(ctx, filename, q.options)
+	options := q.options
+	if q.perPeer != nil {
+		options = q.perPeer(peer, options)
+	}
+	store, err := queue.OpenWithOptions(ctx, filename, options)
 	if err != nil {
 		return nil, err
 	}
