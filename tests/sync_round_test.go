@@ -139,6 +139,13 @@ func (s *syncRoundSite) waitRounds(n int) syncCounts {
 // 235, until count articles are filed or for at least duration, whichever
 // the caller sets; a zero limit is no limit. It returns the Message-IDs.
 func (s *syncRoundSite) feed(prefix string, count int, duration, pause time.Duration, body string) []string {
+	ids, _ := s.timedFeed(prefix, count, duration, pause, body)
+	return ids
+}
+
+// timedFeed is feed, and also returns how long the articles took, from the
+// first offer to the last reply, without the connection setup.
+func (s *syncRoundSite) timedFeed(prefix string, count int, duration, pause time.Duration, body string) ([]string, time.Duration) {
 	s.t.Helper()
 	conn, reader := dialIHAVEPeer(s.t, s.binary, s.site)
 	defer conn.Close()
@@ -150,7 +157,7 @@ func (s *syncRoundSite) feed(prefix string, count int, duration, pause time.Dura
 		ids = append(ids, id)
 		time.Sleep(pause)
 	}
-	return ids
+	return ids, time.Since(started)
 }
 
 func (s *syncRoundSite) newsreader() (net.Conn, *bufio.Reader) {
@@ -166,30 +173,34 @@ func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 	t.Setenv("GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
 	s.feed("warm-up", 1, 0, 0, "opens the queue\r\n")
-	before := s.waitRounds(2)
+	s.waitRounds(2)
 
-	started := time.Now()
-	ids := s.feed("steady", 0, 2*time.Second, 2*time.Millisecond, "steady feed\r\n")
-	elapsed := time.Since(started)
+	// The counts are read before and after the feed. Reading them and
+	// connecting take time, more so in a race-built daemon, so the rounds
+	// are bounded by the window between the readings, and the syncs by
+	// the time the articles were written.
+	outerStart := time.Now()
+	before := s.counts()
+	ids, writing := s.timedFeed("steady", 0, 2*time.Second, 2*time.Millisecond, "steady feed\r\n")
 	got := s.counts().minus(before)
-	t.Logf("%d articles in %s: %+v", len(ids), elapsed.Round(time.Millisecond), got)
+	outer := time.Since(outerStart)
+	t.Logf("%d articles written in %s, counts read %s apart: %+v", len(ids), writing.Round(time.Millisecond), outer.Round(time.Millisecond), got)
 
-	ticks := int(elapsed / interval)
-	if got.rounds < ticks/2 || got.rounds > ticks+2 {
-		t.Errorf("%d rounds in %s; want about one per %s (%d)", got.rounds, elapsed, interval, ticks)
+	if most, least := int(outer/interval)+2, int(writing/interval)/2; got.rounds < least || got.rounds > most {
+		t.Errorf("%d rounds while articles were written for %s and in %s overall; want about one per %s", got.rounds, writing, outer, interval)
 	}
 	if got.rounds*5 > len(ids) {
 		t.Errorf("%d rounds for %d articles; want far fewer rounds than articles", got.rounds, len(ids))
 	}
-	// Every round of the feed synced every store, and no store was synced
-	// outside a round. The round syncs them in group order: cycbuffs,
-	// then metadata, then queues. A round that starts between an
-	// article's cycbuff write and its commits finds only part of the
-	// stores changed, so the counts may fall short by a round at the
-	// edges of the feed.
+	// Each round while articles were written synced every store, and no
+	// store was synced outside a round. The round syncs them in group
+	// order: cycbuffs, then metadata, then queues. A round that starts
+	// between an article's cycbuff write and its commits finds only part
+	// of the stores changed, so the counts may fall short by a round at
+	// each edge of the feed.
 	for name, syncs := range map[string]int{"cycbuff": got.cycbuff, "metadata": got.metadata, "queue": got.queue} {
-		if syncs > got.rounds || syncs < got.rounds-2 {
-			t.Errorf("%s synced %d times in %d rounds; want once per round", name, syncs, got.rounds)
+		if syncs > got.rounds || syncs < int(writing/interval)-2 {
+			t.Errorf("%s synced %d times in %d rounds, %s of them writing; want once per round with writes", name, syncs, got.rounds, writing)
 		}
 	}
 }
