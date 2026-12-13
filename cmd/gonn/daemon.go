@@ -63,7 +63,8 @@ const metadataFilename = "metadata.sqlite"
 //  4. admission's groups lock, held by a reload from PrepareGroupsReload
 //     to its commit;
 //  5. storage's Manager lock, held by a reload from PrepareReload to its
-//     commit, then its turn locks, gates and the spool writer;
+//     commit, then its turn locks, gates, and a cycbuff's sync lock and
+//     then its writer lock (spool.Buffer.Close takes both);
 //  6. outbound's Service lock, then the peer flow's lock;
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
@@ -77,6 +78,12 @@ const metadataFilename = "metadata.sqlite"
 // one at a time under the daemon's mutex, so this cannot deadlock.
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
+//
+// The sync round (sync_round.go) runs in its own goroutine and takes no
+// lock of its own that others wait for. It reads its groups through
+// storage.Manager.Active and outbound.Service.OpenQueues, which take the
+// Manager lock and the queue locks briefly, and then syncs each store
+// under that store's own sync lock.
 type daemon struct {
 	runtime     site.Runtime
 	started     time.Time
