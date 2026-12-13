@@ -14,13 +14,13 @@ Outgoing, each downstream has one connection, with up to `GONN_OUTBOUND_WINDOW` 
 
 ## Reference figures
 
-Measured on an 18-core Apple laptop with an SSD, with 2 KiB articles over TLS on loopback (from `developer/improvement-plan.md` and a check while writing this chapter):
+Measured on an 18-core Apple laptop with an SSD, with 2 KiB articles over TLS on loopback (loopback figures from `developer/2026-12-13-latency-percentiles/baseline.md`; the 40 ms figures are older):
 
 | Workload | Rate |
 |---|---|
-| Ingest, one streaming connection | about 22,000 articles/s |
-| Ingest, four connections | about 26,000 articles/s |
-| Relay to another gonn, loopback | about 10,000 articles/s |
+| Ingest, one streaming connection | about 23,000 articles/s |
+| Ingest, four connections | about 27,000 articles/s |
+| Relay to another gonn, loopback | about 11,000 articles/s |
 | Relay to another gonn, 40 ms round trip, default window | about 3,300 articles/s |
 | Relay, 40 ms, window 1,024 | about 5,700 articles/s |
 
@@ -57,8 +57,10 @@ Options, as environment variables:
 | Symptom (chapter 11) | Likely cause | What to change |
 |---|---|---|
 | `rate(gonn_filing_busy_seconds_total)` near 1 | The filing writer is saturated | Faster disk for `metadata.sqlite`. Raise `GONN_WRITE_BATCH` (more filings per transaction). |
-| Sync time per sync high (tens of ms or more) | Slow disk, or `F_FULLFSYNC` on macOS | Faster disk. Raise `GONN_SYNC_INTERVAL` to flush less often, at the cost of more loss in a crash. |
-| Peers see slow replies, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
+| Sync time per sync high (tens of ms or more), or `spool <buffer> sync p99` high | Slow disk, or `F_FULLFSYNC` on macOS | Faster disk. Raise `GONN_SYNC_INTERVAL` to flush less often, at the cost of more loss in a crash. |
+| `transit takethis reply p99` high, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
+| `transit takethis reply p99` high and `filing batch p99` high | The filing writer's transactions are slow | Faster disk for `metadata.sqlite`. |
+| `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream; gonn cannot fix it. |
 | Connections closed at once on connect | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
 | `gonn_outbound_waiting` grows for a distant peer whose link is not full | Window too small for the round trip | Raise `GONN_OUTBOUND_WINDOW`. |
 | Readers slow while the feed runs | Too few database readers | Raise `GONN_METADATA_READERS`. |

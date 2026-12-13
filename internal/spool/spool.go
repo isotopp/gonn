@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"gonn/internal/latency"
 )
 
 const (
@@ -130,13 +132,14 @@ type Buffer struct {
 
 	// Serialize appends and cursor updates. A reader checks the published
 	// end before reading the record and never takes the writer lock.
-	writer    sync.Mutex
-	slot      int64
-	cursor    cursor
-	end       atomic.Int64
-	unsynced  atomic.Int64
-	syncs     atomic.Int64
-	syncNanos atomic.Int64
+	writer        sync.Mutex
+	slot          int64
+	cursor        cursor
+	end           atomic.Int64
+	unsynced      atomic.Int64
+	syncs         atomic.Int64
+	syncNanos     atomic.Int64
+	syncDurations latency.Histogram
 
 	// Serialize data syncs. A sync never holds the writer lock.
 	syncer    sync.Mutex
@@ -569,8 +572,10 @@ func (b *Buffer) Sync() error {
 	b.unsynced.Store(0)
 	started := time.Now()
 	err := datasync(b.file)
+	took := time.Since(started)
 	b.syncs.Add(1)
-	b.syncNanos.Add(int64(time.Since(started)))
+	b.syncNanos.Add(int64(took))
+	b.syncDurations.Observe(took)
 	if err != nil {
 		b.fail(err)
 		return err
@@ -579,14 +584,15 @@ func (b *Buffer) Sync() error {
 }
 
 // SyncStats reports how often the buffer's data has been synced to disk since
-// it was opened, and the total time those syncs took.
+// it was opened, the total time those syncs took, and the time of each.
 type SyncStats struct {
-	Syncs int64
-	Time  time.Duration
+	Syncs     int64
+	Time      time.Duration
+	Durations latency.Snapshot
 }
 
 func (b *Buffer) SyncStats() SyncStats {
-	return SyncStats{Syncs: b.syncs.Load(), Time: time.Duration(b.syncNanos.Load())}
+	return SyncStats{Syncs: b.syncs.Load(), Time: time.Duration(b.syncNanos.Load()), Durations: b.syncDurations.Snapshot()}
 }
 
 func (b *Buffer) flush(interval time.Duration) {

@@ -102,6 +102,12 @@ func (a *Service) Counters() counters.Snapshot {
 	return a.inbound.Snapshot()
 }
 
+// RecordReply times a transit reply from the end of its command, article
+// included, to the reply being written.
+func (a *Service) RecordReply(command counters.Command, since time.Time) {
+	a.inbound.Reply(command, time.Since(since))
+}
+
 // Offer checks history and prevents simultaneous transfers from filing the
 // same ID. The caller owns the reservation until it has finished the transfer.
 func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func()) {

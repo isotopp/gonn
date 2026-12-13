@@ -43,6 +43,7 @@ var layers = []layer{
 		"internal/article",
 		"internal/counters",
 		"internal/groups",
+		"internal/latency",
 		"internal/metadata",
 		"internal/nntpwire",
 		"internal/password",

@@ -333,6 +333,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 			return nil
 		}
 		a.retry[entry.MessageID] = entry
+		sent := time.Now()
 		result, err := connection.client.offerIHAVE(entry.MessageID, func() ([]byte, error) {
 			// The body is already in memory: recheck only what can change.
 			if offer, err := a.stillOffered(ctx, entry); err != nil || !offer {
@@ -345,6 +346,9 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		}
 		if err == nil {
 			a.counters.Record(result)
+			if result != counters.DeliveryAborted {
+				a.counters.RoundTrip(counters.CommandIHAVE, time.Since(sent))
+			}
 		}
 		if err == nil && result != counters.DeliveryDeferred {
 			a.settle(entry)
@@ -460,9 +464,14 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 	type offer struct {
 		entry queue.Entry
 		body  []byte
+		sent  time.Time
+	}
+	type transfer struct {
+		entry queue.Entry
+		sent  time.Time
 	}
 	checks := make(map[string]offer)
-	transfers := make(map[string]queue.Entry)
+	transfers := make(map[string]transfer)
 	next, offering := 0, true
 	window := a.server.streamWindow
 	timer := time.NewTimer(outboundOfferTimeout)
@@ -476,6 +485,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				return fmt.Errorf("uncorrelated downstream CHECK response (status %d)", reply.code)
 			}
 			delete(checks, reply.id)
+			a.counters.RoundTrip(counters.CommandCHECK, reply.at.Sub(o.sent))
 			switch reply.code {
 			case 431:
 				a.counters.Record(counters.DeliveryDeferred)
@@ -500,14 +510,16 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				if err := client.writeTakeThis(reply.id, wire); err != nil {
 					return err
 				}
-				transfers[reply.id] = o.entry
+				transfers[reply.id] = transfer{entry: o.entry, sent: time.Now()}
 			}
 		case 239, 439:
-			entry, found := transfers[reply.id]
+			t, found := transfers[reply.id]
 			if !found {
 				return fmt.Errorf("uncorrelated downstream TAKETHIS response (status %d)", reply.code)
 			}
 			delete(transfers, reply.id)
+			entry := t.entry
+			a.counters.RoundTrip(counters.CommandTAKETHIS, reply.at.Sub(t.sent))
 			if reply.code == 239 {
 				a.counters.Record(counters.DeliveryAccepted)
 			} else {
@@ -546,7 +558,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				break
 			}
 			a.retry[entry.MessageID] = entry
-			checks[entry.MessageID] = offer{entry: entry, body: raw}
+			checks[entry.MessageID] = offer{entry: entry, body: raw, sent: time.Now()}
 			if _, err := client.writer.WriteString("CHECK " + entry.MessageID + "\r\n"); err != nil {
 				return err
 			}

@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/latency"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
 )
@@ -33,13 +34,40 @@ const (
 	DeliveryAborted
 )
 
+// Command is a transit command whose reply time is measured, inbound or
+// outbound.
+type Command uint8
+
+const (
+	CommandIHAVE Command = iota
+	CommandCHECK
+	CommandTAKETHIS
+	commands
+)
+
+// Commands lists the measured commands in the order they are reported.
+var Commands = [commands]Command{CommandIHAVE, CommandCHECK, CommandTAKETHIS}
+
+// String is the command's label: ihave, check or takethis.
+func (c Command) String() string {
+	return [commands]string{"ihave", "check", "takethis"}[c]
+}
+
 // Inbound counts articles by the decision made for them since the daemon
-// started, whether they came from a feed or a reader post.
+// started, whether they came from a feed or a reader post, and times the
+// replies to transit commands.
 type Inbound struct {
 	accepted, rejected, deferred atomic.Int64
 	acceptedBytes                atomic.Int64
 	// refused counts offers declined because the article is already known.
 	refused atomic.Int64
+	replies [commands]latency.Histogram
+}
+
+// Reply records the time from the end of a transit command, its article
+// included, to its reply being written.
+func (c *Inbound) Reply(command Command, took time.Duration) {
+	c.replies[command].Observe(took)
 }
 
 // Record counts one decision. size is the article size, counted for
@@ -61,15 +89,27 @@ func (c *Inbound) Record(disposition TransferDisposition, size int) {
 // Snapshot reads the inbound counters. The caller fills in the start time,
 // the filing statistics, the spools and the peers.
 func (c *Inbound) Snapshot() Snapshot {
-	return Snapshot{
+	s := Snapshot{
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(),
 	}
+	for _, command := range Commands {
+		s.Replies[command] = c.replies[command].Snapshot()
+	}
+	return s
 }
 
-// Delivery counts one downstream's replies since the daemon started.
+// Delivery counts one downstream's replies since the daemon started, and
+// times its round trips.
 type Delivery struct {
 	accepted, refused, deferred atomic.Int64
+	roundTrips                  [commands]latency.Histogram
+}
+
+// RoundTrip records the time from sending a command to the downstream's
+// reply to it. For IHAVE that is the whole offer, the article included.
+func (c *Delivery) RoundTrip(command Command, took time.Duration) {
+	c.roundTrips[command].Observe(took)
 }
 
 // Record counts one reply. Aborted offers are not counted.
@@ -87,7 +127,11 @@ func (c *Delivery) Record(result DeliveryResult) {
 // Peer reads the counters as the named peer's snapshot. The caller fills in
 // the waiting deliveries.
 func (c *Delivery) Peer(name string) Peer {
-	return Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load()}
+	p := Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load()}
+	for _, command := range Commands {
+		p.RoundTrips[command] = c.roundTrips[command].Snapshot()
+	}
+	return p
 }
 
 // Outbound holds the delivery counters of every downstream.
@@ -116,9 +160,11 @@ type Snapshot struct {
 	Started                               time.Time
 	Accepted, Refused, Rejected, Deferred int64
 	AcceptedBytes                         int64
-	Filings                               sqlbatch.Stats
-	Spools                                []Spool
-	Peers                                 []Peer
+	// Replies holds the inbound reply times, indexed by Command.
+	Replies [commands]latency.Snapshot
+	Filings sqlbatch.Stats
+	Spools  []Spool
+	Peers   []Peer
 }
 
 // Spool is one cycbuff's sync statistics.
@@ -133,4 +179,6 @@ type Peer struct {
 	Accepted, Refused, Deferred int64
 	Waiting                     int64
 	WaitingErr                  error
+	// RoundTrips holds the round-trip times, indexed by Command.
+	RoundTrips [commands]latency.Snapshot
 }

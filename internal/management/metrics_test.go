@@ -1,0 +1,95 @@
+package management
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/counters"
+	"gonn/internal/latency"
+	"gonn/internal/spool"
+	"gonn/internal/sqlbatch"
+)
+
+func observed(durations ...time.Duration) latency.Snapshot {
+	var h latency.Histogram
+	for _, d := range durations {
+		h.Observe(d)
+	}
+	return h.Snapshot()
+}
+
+func latencyFixture() counters.Snapshot {
+	c := counters.Snapshot{Started: time.Now().Add(-time.Minute)}
+	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
+	c.Filings = sqlbatch.Stats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
+	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
+	peer := counters.Peer{Name: "down.example"}
+	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
+	c.Peers = []counters.Peer{peer}
+	return c
+}
+
+func TestCountersTextReportsPercentiles(t *testing.T) {
+	text := countersText(latencyFixture())
+	for _, want := range []string{
+		"transit ihave reply p50: none\n",
+		"transit ihave reply p99: none\n",
+		"transit takethis reply p50: 175µs\n",
+		"transit takethis reply p99: 49.1ms\n",
+		"filing batch p50: 1.5ms\n",
+		"filing batch p99: 1.99ms\n",
+		"spool default sync p50: 3.5ms\n",
+		"outbound down.example check round trip p50: 750µs\n",
+		"outbound down.example takethis round trip p99: none\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
+		}
+	}
+}
+
+func TestPrometheusTextHasHistograms(t *testing.T) {
+	text := prometheusText(latencyFixture())
+	for _, want := range []string{
+		"# TYPE gonn_transit_reply_duration_seconds histogram\n",
+		`gonn_transit_reply_duration_seconds_bucket{command="takethis",le="0.0001"} 0` + "\n",
+		`gonn_transit_reply_duration_seconds_bucket{command="takethis",le="0.0002"} 2` + "\n",
+		`gonn_transit_reply_duration_seconds_bucket{command="takethis",le="+Inf"} 3` + "\n",
+		`gonn_transit_reply_duration_seconds_sum{command="takethis"} 0.0303` + "\n",
+		`gonn_transit_reply_duration_seconds_count{command="takethis"} 3` + "\n",
+		`gonn_transit_reply_duration_seconds_count{command="ihave"} 0` + "\n",
+		"# TYPE gonn_filing_batch_duration_seconds histogram\n",
+		`gonn_filing_batch_duration_seconds_bucket{le="0.002"} 2` + "\n",
+		"gonn_filing_batch_duration_seconds_count 2\n",
+		`gonn_spool_sync_duration_seconds_bucket{buffer="default",le="0.005"} 1` + "\n",
+		`gonn_outbound_round_trip_seconds_bucket{peer="down.example",command="check",le="0.001"} 1` + "\n",
+		`gonn_outbound_round_trip_seconds_count{peer="down.example",command="takethis"} 0` + "\n",
+		// The existing series stay.
+		"gonn_spool_sync_seconds_total{buffer=\"default\"} 0.004\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("metrics lack %q", strings.TrimSpace(want))
+		}
+	}
+	if t.Failed() {
+		t.Log(text)
+	}
+}
+
+func TestSignificantDuration(t *testing.T) {
+	for _, c := range []struct {
+		in   time.Duration
+		want string
+	}{
+		{1234 * time.Nanosecond, "1.23µs"},
+		{150 * time.Microsecond, "150µs"},
+		{1234567 * time.Nanosecond, "1.23ms"},
+		{123456789 * time.Nanosecond, "123ms"},
+		{2345678901 * time.Nanosecond, "2.35s"},
+	} {
+		if got := significant(c.in).String(); got != c.want {
+			t.Errorf("significant(%s) = %s, want %s", c.in, got, c.want)
+		}
+	}
+}

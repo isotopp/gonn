@@ -54,6 +54,15 @@ func TestStreamingCheckPipeline(t *testing.T) {
 	expectStreamingResponse(t, secondReader, 238, pending)
 	expectStreamingResponse(t, secondReader, 239, pending)
 	sendNNTPCommand(t, first, firstReader, "IHAVE "+pending, 435)
+
+	// Every reply to a transferred article or a CHECK is timed; the IHAVE
+	// offer replies (335, 435) are not.
+	metrics := controlTestCommand(t, binary, site, true, "stats")
+	for _, line := range []string{"transit ihave reply", "transit check reply", "transit takethis reply"} {
+		if !strings.Contains(metrics, "\n"+line+" p50: ") || strings.Contains(metrics, "\n"+line+" p50: none") {
+			t.Errorf("stats lack a measured %q:\n%s", line, metrics)
+		}
+	}
 }
 
 func TestStreamingTakeThisPipeline(t *testing.T) {

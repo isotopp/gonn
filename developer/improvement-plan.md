@@ -1,6 +1,6 @@
 # gonn improvement plan
 
-This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, and the package split is in `developer/2026-12-11-package-split/`.
+This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/2026-12-11-package-split/`, and the latency percentiles and the load baseline after the split are in `developer/2026-12-13-latency-percentiles/`.
 
 ## What gonn is
 
@@ -23,18 +23,17 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 
 ## Order
 
-1. **Latency percentiles in the metrics.** For example: reply latency per transit command, filing batch time, sync time, and outbound round trip. Serve them as Prometheus histograms, and give `gonn stats` the p50/p99. Take a new load baseline at the same time: the last one predates the package split, and four connections now run about 30% faster than it. Small; no review needed.
-2. **Durability.** Define first what must survive each success reply (an accepted article, a local post, pending delivery), since the spool, the metadata database and the peer queues sync independently. Then:
+1. **Durability.** Define first what must survive each success reply (an accepted article, a local post, pending delivery), since the spool, the metadata database and the peer queues sync independently. Then:
    - `GONN_SYNC_MODE=group`: reply `239` only after the next group commit covers the article. Waiters park on a channel that the flusher closes, so many sessions share one sync.
    - Sync the metadata database on the spool's schedule (it runs WAL with `synchronous=NORMAL`).
-3. **Epic: security review** (`developer/2026-12-13-security-review/`). Review written 2026-12-13; awaiting the operator's pick of findings.
-4. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13; awaiting the operator's pick of findings.
-5. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
-6. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
+2. **Epic: security review** (`developer/2026-12-13-security-review/`). Review written 2026-12-13; awaiting the operator's pick of findings.
+3. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13; awaiting the operator's pick of findings.
+4. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
+5. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
 
 ## Small open items
 
-- From the package split's code review: one shared expiry batch size instead of three copies; a shared control-protocol package for `cmd/gonn` and `tests/` instead of copies in `tests/cmd_copies_test.go`; package tests for `internal/peerflow`.
+- From the package split's code review: a shared control-protocol package for `cmd/gonn` and `tests/` instead of copies in `tests/cmd_copies_test.go`, and package tests for `internal/peerflow`. Both are findings of the test review and are done there (decided 2026-12-13).
 - More than one outbound connection per peer. A deep `GONN_OUTBOUND_WINDOW` gives most of the benefit; a downstream that handles each connection on one thread would still gain.
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
 

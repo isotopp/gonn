@@ -82,6 +82,7 @@ type streamReply struct {
 	code int
 	id   string
 	err  error
+	at   time.Time // When the reply was read, for its round trip.
 }
 
 // startStreamReader reads replies for the rest of the connection's life. It
@@ -98,7 +99,7 @@ func (c *outboundClient) startStreamReader() error {
 		defer close(c.readerDone)
 		for {
 			code, text, err := c.response()
-			reply := streamReply{code: code, err: err}
+			reply := streamReply{code: code, err: err, at: time.Now()}
 			if err == nil {
 				reply.id, _ = nntpwire.SplitToken(strings.TrimLeft(text, " \t"))
 			}

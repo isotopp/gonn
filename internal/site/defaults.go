@@ -10,6 +10,11 @@ const (
 	DefaultControlPath = "run/control.sock"
 	// DefaultExpiryTime is the local time of the daily article expiry.
 	DefaultExpiryTime = "03:14"
+	// ExpiryBatch is how many records expiry and drain change per
+	// transaction: history entries and ownership records, cycbuff
+	// references, and queued deliveries alike. Small batches keep the
+	// writer free for arriving articles.
+	ExpiryBatch = 128
 	// DefaultMaxSessions is the default GONN_MAX_SESSIONS: NNTP sessions
 	// served at once by each service.
 	DefaultMaxSessions = 128
