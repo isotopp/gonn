@@ -67,7 +67,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a cycbuff |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
-| `gonn_database_sync_duration_seconds` | | One sync of a database's write-ahead log |
+| `gonn_database_sync_duration_seconds` | | One sync of a database's write-ahead log. The checkpoint that follows it in the round is not included. |
 | `gonn_outbound_round_trip_seconds{command="ihave"}` | Sending `IHAVE` | The final reply: the whole offer, the article included |
 | `…{command="check"}`, `…{command="takethis"}` | Writing the command | Reading its reply |
 
