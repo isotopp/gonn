@@ -33,7 +33,7 @@ flowchart TB
 ## Integration
 
 - Integration branch: `epic/durability`.
-- Starting commit: recorded here when the branch is cut from `main` after this plan is approved.
+- Starting commit: `4243636` (main, 2026-12-13).
 
 | Ticket | Status | Merge commit |
 |---|---|---|
