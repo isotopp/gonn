@@ -152,13 +152,13 @@ func TestFaultFailsAStoreSync(t *testing.T) {
 	}
 }
 
-// writeErrors are the errors a write fault can inject, with the text the
-// injected error carries.
+// writeErrors are the temporary errors a write fault can inject, with the
+// text the injected error carries. The store recovers from them once the
+// fault is lifted. EIO and EROFS fail a store until a restart
+// (admission_state_test.go shows them).
 var writeErrors = []struct{ name, text string }{
 	{"ENOSPC", "database or disk is full (13)"},
 	{"EDQUOT", "disk I/O error (778)"},
-	{"EIO", "disk I/O error (778)"},
-	{"EROFS", "disk I/O error (778)"},
 }
 
 func TestFaultFailsMetadataWrites(t *testing.T) {

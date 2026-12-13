@@ -5,9 +5,11 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
 	"gonn/internal/queue"
@@ -41,8 +43,10 @@ func (r *siteRound) kick() {
 	}
 }
 
-// start starts rounds every interval over the site's stores.
-func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, history *metadata.Store, queues *outbound.Service) *syncround.Runner {
+// start starts rounds every interval over the site's stores. A failed
+// sync is permanent: the admission state records it, and a failed queue
+// also stops queuing for its peer.
+func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, history *metadata.Store, queues *outbound.Service, state *admissionstate.Tracker) *syncround.Runner {
 	if interval <= 0 {
 		interval = spool.DefaultSyncInterval
 	}
@@ -50,17 +54,27 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 	// appends, and a database keeps returning its error. Log each store's
 	// first failure only, so a failed store does not log every round.
 	logged := map[string]bool{} // Only the round's goroutine uses it.
+	failed := func(name string, err error) {
+		if peer, ok := strings.CutPrefix(name, "queue:"); ok {
+			queues.FailQueue(peer, err) // Reports it to the state.
+			return
+		}
+		state.StoreFailed(name, err)
+	}
 	runner := syncround.Start(syncround.Config{
 		Interval: interval,
 		Groups: []syncround.Group{
 			func() []syncround.Store { return cycbuffStores(buffers.Active().Buffers) },
-			func() []syncround.Store { return []syncround.Store{databaseStore{name: "metadata", store: history}} },
+			func() []syncround.Store {
+				return []syncround.Store{databaseStore{name: admissionstate.MetadataStore, store: history}}
+			},
 			func() []syncround.Store { return queueStores(queues.OpenQueues()) },
 		},
 		OnFailure: func(name string, err error) {
 			if !logged[name] {
 				logged[name] = true
 				slog.Error("sync failed", "store", name, "error", err)
+				failed(name, err)
 			}
 		},
 	})

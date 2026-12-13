@@ -17,6 +17,8 @@ The token file is relative to the site directory unless absolute. It is read on 
 | Series | Type | Labels | Meaning |
 |---|---|---|---|
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
+| `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
+| `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred` |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
@@ -85,6 +87,31 @@ One sync round writes the stores out together: every changed cycbuff, then `meta
 
 The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the peer is removed.
 
+### Admission state
+
+The admission state says whether gonn takes new articles. Filing, posting and expiry consult it.
+
+| `state` | Set by | Offers (`IHAVE`, `CHECK`, `TAKETHIS`) | Reader posts | Expiry | Ends |
+|---|---|---|---|---|---|
+| `running` | start | taken | taken | runs | |
+| `disk_full` | a metadata commit that failed for lack of space | taken; each article tries its commit, and is deferred (`436`, or `400` for `TAKETHIS`) if it fails | taken; `441 Posting temporarily unavailable` if the commit fails | runs | the next commit that succeeds |
+| `low_space` | reserved for a free-space pause; nothing sets it yet | deferred: `436`, `431` | `441 Posting temporarily unavailable` | runs | |
+| `failed` | a permanent failure of `metadata.sqlite` | deferred: `436`, `431` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn operator expire` reports the skip | a restart |
+
+Readers, the delivery of queued articles, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
+
+**Temporary and permanent failures.** A failed write counts by its errno where it has one: `ENOSPC` and `EDQUOT` are temporary, and `EIO` and `EROFS` permanent. A failed write to a database carries only SQLite's result code: `SQLITE_FULL` is temporary, and the `SQLITE_IOERR` and `SQLITE_READONLY` codes are permanent. A failed sync is always permanent, because the kernel may have dropped what it could not write. SQLite reports a write that fails with `EDQUOT` the same way as one that fails with `EIO`, so **an exhausted quota under `metadata.sqlite` or a peer queue counts as permanent**: admission stops until a restart instead of pausing.
+
+What each store does on a failure:
+
+| Store | Temporary failure | Permanent failure |
+|---|---|---|
+| `metadata.sqlite` | The article is deferred; the state becomes `disk_full` | The state becomes `failed` |
+| a cycbuff | The filing is deferred | A failed write defers the filing. A failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. The state is unchanged. |
+| a peer queue | The article stays accepted but is not queued for the peer. One warning, `append outbound queue after article acceptance`, is logged until an append succeeds again, which logs `outbound queue appends resumed`. | Queuing for the peer stops until a restart, logged once as `outbound queue failed, queuing stopped until a restart`. The state is unchanged. |
+
+A failed sync is also logged once per store as `sync failed store=<store>`. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
+
 ## `gonn stats`
 
 ```text
@@ -96,6 +123,7 @@ reader STARTTLS:
 management HTTPS:
 metrics HTTP:
 uptime: 7m11s
+admission: running
 articles accepted: 2
 articles accepted bytes: 578
 articles refused: 1
@@ -150,6 +178,7 @@ storage default capacity bytes: 1073741824
 |---|---|
 | listener lines | Bound addresses; empty when off |
 | `uptime` | now − `gonn_start_time_seconds` |
+| `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: metadata database failed; failed: metadata (database sync failed: …)`. |
 | `articles accepted`, `refused`, `rejected`, `deferred` | `gonn_articles_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
