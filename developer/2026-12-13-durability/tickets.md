@@ -41,6 +41,7 @@ flowchart TB
 | T-02 | merged, verified (package race tests only; full `make test-race` runs on T-03) | `d39dd82` |
 | T-06 | merged, verified | `c6389ba` |
 | T-07 | merged, verified (no gonn change needed; one finding outside the table, see reports/T-07.md) | `a073420` |
+| T-03 | merged, verified (`make test-race` pass; load −1.5 %, relay-load −5.8 % after moving checkpoints into the round; see reports/T-03.md) | `33193e9` |
 
 ## Shared definition of done
 
