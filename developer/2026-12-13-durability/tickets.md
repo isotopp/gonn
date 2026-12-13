@@ -37,6 +37,10 @@ flowchart TB
 
 | Ticket | Status | Merge commit |
 |---|---|---|
+| T-01 | merged, verified (WAL file sync; see reports/T-01.md) | `1856f75` |
+| T-02 | merged, verified (package race tests only; full `make test-race` runs on T-03) | `d39dd82` |
+| T-06 | merged, verified | `c6389ba` |
+| T-07 | merged, verified (no gonn change needed; one finding outside the table, see reports/T-07.md) | `a073420` |
 
 ## Shared definition of done
 
