@@ -83,7 +83,16 @@ type Options struct {
 	// FileSync, if set, replaces the system call with which Sync flushes a
 	// file, so tests can count and fail syncs.
 	FileSync func(*os.File) error
+	// CheckpointPages is the size of the log, in pages, at which a commit
+	// checkpoints because Sync has not. Zero selects DefaultCheckpointPages.
+	CheckpointPages int
 }
+
+// DefaultCheckpointPages is Options.CheckpointPages when zero: 16 times
+// SQLite's own default of 1,000 pages, about 64 MiB. A relay at full load
+// writes about 1,100 pages a second, so only a sync round that stalls for
+// many seconds lets a commit checkpoint.
+const DefaultCheckpointPages = 16000
 
 // Open opens or initializes the SQLite metadata file at path with default
 // Options.
@@ -116,7 +125,10 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	// Savepoint and statement journals stay in memory instead of a temporary
 	// file, which otherwise costs a write system call for every page changed.
 	params.Add("_pragma", "temp_store(MEMORY)")
-	walsync.AddPragmas(params)
+	if options.CheckpointPages <= 0 {
+		options.CheckpointPages = DefaultCheckpointPages
+	}
+	walsync.AddPragmas(params, options.CheckpointPages)
 	uri.RawQuery = params.Encode()
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
@@ -223,6 +235,13 @@ func (s *Store) Sync(ctx context.Context) error {
 // Sync.
 func (s *Store) Changed() bool {
 	return s.syncer.Changed()
+}
+
+// CheckpointPending reports whether the last Sync could not copy the whole
+// log into the database, because a reader held it back. The next Sync
+// tries again, even if nothing was committed meanwhile.
+func (s *Store) CheckpointPending() bool {
+	return s.syncer.CheckpointPending()
 }
 
 // SyncStats reports the database syncs since Open.

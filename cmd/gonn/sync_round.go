@@ -115,6 +115,7 @@ func (s cycbuffStore) Sync(_ context.Context) error { return s.buffer.Sync() }
 // database is what the metadata store and a peer queue share for the round.
 type database interface {
 	Changed() bool
+	CheckpointPending() bool
 	Sync(context.Context) error
 }
 
@@ -123,12 +124,14 @@ var (
 	_ database = (*queue.Store)(nil)
 )
 
-// databaseStore is the metadata database or a peer queue in the round.
+// databaseStore is the metadata database or a peer queue in the round. Its
+// Sync also checkpoints, so commits never do. A checkpoint that a reader
+// held back counts as a change, so the next round tries it again.
 type databaseStore struct {
 	name  string
 	store database
 }
 
 func (s databaseStore) Name() string                   { return s.name }
-func (s databaseStore) Changed() bool                  { return s.store.Changed() }
+func (s databaseStore) Changed() bool                  { return s.store.Changed() || s.store.CheckpointPending() }
 func (s databaseStore) Sync(ctx context.Context) error { return s.store.Sync(ctx) }
