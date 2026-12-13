@@ -25,6 +25,9 @@ func spoolWithFaults(hooks *faults.Set, storageDir string, options spool.Options
 	if sync := hooks.CycbuffSync(storageDir); sync != nil {
 		options.FileSync = sync
 	}
+	if write := hooks.CycbuffWrite(storageDir); write != nil {
+		options.FileWrite = write
+	}
 	return options
 }
 

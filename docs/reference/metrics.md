@@ -107,10 +107,10 @@ What each store does on a failure:
 | Store | Temporary failure | Permanent failure |
 |---|---|---|
 | `metadata.sqlite` | The article is deferred; the state becomes `disk_full` | The state becomes `failed` |
-| a cycbuff | The filing is deferred | A failed write defers the filing. A failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. The state is unchanged. |
+| a cycbuff | The filing is deferred; the next filing tries again | A failed write or a failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. Readers still retrieve its articles. The state is unchanged. |
 | a peer queue | The article stays accepted but is not queued for the peer. One warning, `append outbound queue after article acceptance`, is logged until an append succeeds again, which logs `outbound queue appends resumed`. | Queuing for the peer stops until a restart, logged once as `outbound queue failed, queuing stopped until a restart`. The state is unchanged. |
 
-A failed sync is also logged once per store as `sync failed store=<store>`. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
+A failed sync is also logged once per store as `sync failed store=<store>`. A cycbuff whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="cycbuff write failed: …"`, so it reaches `gonn_store_failed` within one round. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
 ## `gonn stats`
 
