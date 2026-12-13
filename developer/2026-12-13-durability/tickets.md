@@ -49,6 +49,7 @@ flowchart TB
 | T-05 | merged, verified (`make test-race` pass; load +0.4 %, relay-load −4.9 %; see reports/T-05.md) | `398ccf8` |
 | T-08 | merged, verified (`make test-race` pass; cycbuff write failures split out as T-08B; see reports/T-08.md) | `2eda74a` |
 | T-09 | merged, verified (see reports/T-09.md) | `72f8be8` |
+| T-08B | merged, verified (see reports/T-08B.md) | `5adc698` |
 
 ## Shared definition of done
 
