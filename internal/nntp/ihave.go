@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/counters"
@@ -23,7 +24,11 @@ func (s *nntpSession) ihave(args string) error {
 		return s.reply(436, "Article transfer deferred")
 	}
 
-	disposition, err := s.receiveIHAVE(id, release)
+	disposition, read, err := s.receiveIHAVE(id, release)
+	if disposition != counters.TransferWanted {
+		// Count the reply before the client can see it.
+		s.service.admission.RecordReply(counters.CommandIHAVE, read)
+	}
 	switch disposition {
 	case counters.TransferAccepted:
 		return s.reply(235, "Article transferred")
@@ -45,22 +50,22 @@ func (s *nntpSession) discardArticle() error {
 	return err
 }
 
-func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.TransferDisposition, error) {
+// receiveIHAVE also returns when the article had been read, from which its
+// reply is timed.
+func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.TransferDisposition, time.Time, error) {
 	defer release()
 	if err := s.reply(335, "Send article"); err != nil {
-		return counters.TransferWanted, err
+		return counters.TransferWanted, time.Time{}, err
 	}
-	return s.receiveArticle(id)
-}
-
-func (s *nntpSession) receiveArticle(id string) (counters.TransferDisposition, error) {
 	admission := s.service.admission
 	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
+	read := time.Now()
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
-		return counters.TransferRejected, err
+		return counters.TransferRejected, read, err
 	}
 	if err != nil {
-		return counters.TransferWanted, err
+		return counters.TransferWanted, read, err
 	}
-	return admission.File(s.service.ctx, s.identity.Peer, id, raw)
+	disposition, err := admission.File(s.service.ctx, s.identity.Peer, id, raw)
+	return disposition, read, err
 }

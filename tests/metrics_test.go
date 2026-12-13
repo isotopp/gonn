@@ -28,6 +28,14 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 		controlTestCommand(t, binary, site, true, "operator", "config", "set", setting[0], setting[1])
 	}
 	status := controlTestCommand(t, binary, site, true, "stats")
+	for _, line := range []string{"transit ihave reply p50: ", "transit ihave reply p99: "} {
+		if !strings.Contains(status, line) || strings.Contains(status, line+"none") {
+			t.Errorf("stats lack a measured %q:\n%s", strings.TrimSpace(line), status)
+		}
+	}
+	if !strings.Contains(status, "transit check reply p50: none\n") {
+		t.Errorf("stats report CHECK replies that were never sent:\n%s", status)
+	}
 	management := transitTestAddress(t, status, "management HTTPS")
 	plain := transitTestAddress(t, status, "metrics HTTP")
 
@@ -78,6 +86,11 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 			"gonn_articles_total{decision=\"accepted\"} 1\n",
 			"gonn_filing_items_total 1\n",
 			"gonn_spool_syncs_total{buffer=\"default\"} ",
+			"# TYPE gonn_transit_reply_duration_seconds histogram\n",
+			"gonn_transit_reply_duration_seconds_count{command=\"ihave\"} 1\n",
+			"gonn_transit_reply_duration_seconds_bucket{command=\"ihave\",le=\"+Inf\"} 1\n",
+			"# TYPE gonn_filing_batch_duration_seconds histogram\n",
+			"gonn_filing_batch_duration_seconds_count 1\n",
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("metrics lack %q:\n%s", strings.TrimSpace(want), body)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/counters"
@@ -23,10 +24,13 @@ const (
 
 // nntpReply is one response line. A closing reply ends the session after it
 // is written, as a streaming deferral must.
+// A reply with a start time is timed as its command's reply.
 type nntpReply struct {
-	code  int
-	text  string
-	close bool
+	code    int
+	text    string
+	close   bool
+	command counters.Command
+	since   time.Time
 }
 
 // replyPipeline lets a streaming session read and file further articles while
@@ -53,7 +57,7 @@ func (s *nntpSession) pipeline() *replyPipeline {
 		done:      make(chan struct{}),
 		transfers: make(map[string]chan struct{}),
 	}
-	conn := s.conn
+	conn, admission := s.conn, s.service.admission
 	go func() {
 		defer close(pipe.done)
 		out := bufio.NewWriterSize(conn, 16<<10)
@@ -80,6 +84,10 @@ func (s *nntpSession) pipeline() *replyPipeline {
 			if _, err := fmt.Fprintf(out, "%03d %s\r\n", reply.code, reply.text); err != nil {
 				fail()
 				continue
+			}
+			// Count the reply before the client can see it.
+			if !reply.since.IsZero() {
+				admission.RecordReply(reply.command, reply.since)
 			}
 			if reply.close || len(pipe.replies) == 0 {
 				if out.Flush() != nil {
@@ -117,6 +125,7 @@ func (s *nntpSession) queueReply(reply nntpReply) {
 
 // pipelineCheck answers CHECK in order with any pending TAKETHIS replies.
 func (s *nntpSession) pipelineCheck(args string) (bool, error) {
+	start := time.Now()
 	id := strings.Trim(args, " \t")
 	if !article.ValidMessageID(id) {
 		s.queueReply(nntpReply{code: 501, text: "Expected a Message-ID"})
@@ -127,14 +136,14 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 		return true, nil
 	}
 	disposition, _ := s.service.admission.Offer(s.service.ctx, id, false)
+	reply := nntpReply{code: 238, text: id, command: counters.CommandCHECK, since: start}
 	switch disposition {
 	case counters.TransferRefused:
-		s.queueReply(nntpReply{code: 438, text: id})
+		reply.code = 438
 	case counters.TransferDeferred:
-		s.queueReply(nntpReply{code: 431, text: id})
-	default:
-		s.queueReply(nntpReply{code: 238, text: id})
+		reply.code = 431
 	}
+	s.queueReply(reply)
 	return false, nil
 }
 
@@ -165,6 +174,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		flow.FinishInbound(s.inbound)
 		return true, err
 	}
+	read := time.Now()
 
 	pipe := s.pipeline()
 	future := make(chan nntpReply, 1)
@@ -199,6 +209,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		})
 		<-workers
 		flow.FinishInbound(link)
+		reply.command, reply.since = counters.CommandTAKETHIS, read
 		future <- reply
 	}()
 	return false, nil

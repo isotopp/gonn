@@ -266,9 +266,20 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 		"\narticles accepted: 3\n", "\narticles refused: 1\n", "\narticles rejected: 0\n",
 		"\noutbound down accepted: 3\n", "\noutbound down refused: 0\n", "\noutbound down waiting: 0\n",
 		"\nfiling batch items: 3\n",
+		"\noutbound down ihave round trip p50: none\n",
 	} {
 		if !strings.Contains(stats, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), stats)
+		}
+	}
+	// The streaming downstream's round trips and the inbound IHAVE replies
+	// are timed.
+	for _, line := range []string{
+		"\noutbound down check round trip p50: ", "\noutbound down takethis round trip p99: ",
+		"\ntransit ihave reply p50: ",
+	} {
+		if !strings.Contains(stats, line) || strings.Contains(stats, line+"none") {
+			t.Errorf("stats lack a measured %q:\n%s", strings.TrimSpace(line), stats)
 		}
 	}
 }
