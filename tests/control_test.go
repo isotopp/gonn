@@ -41,8 +41,10 @@ var testBinary struct {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if testBinary.dir != "" {
-		_ = os.RemoveAll(testBinary.dir)
+	for _, dir := range []string{testBinary.dir, faultsBinary.dir} {
+		if dir != "" {
+			_ = os.RemoveAll(dir)
+		}
 	}
 	os.Exit(code)
 }
