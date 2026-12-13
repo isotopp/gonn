@@ -27,6 +27,9 @@ The token file is relative to the site directory unless absolute. It is read on 
 | `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each active cycbuff |
 | `gonn_spool_sync_seconds_total` | counter | `buffer` | Time spent in those syncs |
 | `gonn_spool_sync_duration_seconds` | histogram | `buffer` | Time of each of those syncs |
+| `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
+| `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
+| `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
@@ -63,6 +66,8 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a cycbuff |
+| `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
+| `gonn_database_sync_duration_seconds` | | One sync of a database's write-ahead log |
 | `gonn_outbound_round_trip_seconds{command="ihave"}` | Sending `IHAVE` | The final reply: the whole offer, the article included |
 | `…{command="check"}`, `…{command="takethis"}` | Writing the command | Reading its reply |
 
@@ -71,6 +76,12 @@ Inbound replies are timed when they are handed to the connection, so the time to
 The p50 and p99 that `gonn stats` shows are estimates from these buckets, made the way Prometheus's `histogram_quantile` makes them: by linear interpolation within the bucket that holds the quantile. They can be off by up to the width of that bucket; one slow sync of 30 ms among few samples can show as a p99 near 50 ms. A quantile above 50 s is shown as 50s.
 
 Spool series appear for every configured cycbuff, retired ones included, until it is removed. Retired cycbuffs receive no writes, so their counters stay still.
+
+### Sync rounds
+
+One sync round writes the stores out together: every changed cycbuff, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL` and early when a cycbuff passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)). A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still. The cycbuffs' syncs in a round are the spool syncs above; a cycbuff also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
+
+The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the peer is removed.
 
 ## `gonn stats`
 
@@ -103,6 +114,15 @@ spool default syncs: 8
 spool default sync time: 42ms
 spool default sync p50: 4.38ms
 spool default sync p99: 9.9ms
+sync rounds: 431
+sync round p50: 17.5µs
+sync round p99: 9.9ms
+database metadata syncs: 8
+database metadata sync p50: 3.5ms
+database metadata sync p99: 9.75ms
+database queue downstream.example.com syncs: 6
+database queue downstream.example.com sync p50: 3.25ms
+database queue downstream.example.com sync p99: 4.95ms
 outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
@@ -135,6 +155,10 @@ storage default capacity bytes: 1073741824
 | `filing batch p50`, `p99` | `gonn_filing_batch_duration_seconds` |
 | `spool <buffer> syncs`, `sync time` | `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total` |
 | `spool <buffer> sync p50`, `p99` | `gonn_spool_sync_duration_seconds` |
+| `sync rounds` | `gonn_sync_rounds_total` |
+| `sync round p50`, `p99` | `gonn_sync_round_duration_seconds` |
+| `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
+| `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
 | `outbound <peer> <command> round trip p50`, `p99` | `gonn_outbound_round_trip_seconds` |
