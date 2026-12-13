@@ -15,6 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"gonn/internal/sqlbatch"
+	"gonn/internal/walsync"
 )
 
 const (
@@ -40,17 +41,24 @@ type Entry struct {
 	QueuedAt  time.Time
 }
 
-// Store owns one peer's queue. A single connection permits frequent WAL
-// checkpoints without long-running read transactions retaining the old WAL.
+// Store owns one peer's queue. A single connection for reads and writes
+// permits frequent WAL checkpoints without long-running read transactions
+// retaining the old WAL. A second connection, which holds no transaction
+// between calls, watches for commits to sync.
 type Store struct {
 	db      *sql.DB
 	appends *sqlbatch.Batcher[appendRequest]
+	syncer  *walsync.Syncer
 }
 
-// Options size the append batches. A zero BatchSize selects
-// sqlbatch.DefaultSize.
+// Options size the append batches and replace the file sync for tests.
 type Options struct {
+	// BatchSize limits how many concurrent appends share one transaction.
+	// Zero selects sqlbatch.DefaultSize.
 	BatchSize int
+	// FileSync, if set, replaces the system call with which Sync flushes a
+	// file, so tests can count and fail syncs.
+	FileSync func(*os.File) error
 }
 
 // Open creates or recovers one queue. SQLite applies only committed WAL frames
@@ -82,17 +90,27 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	params.Add("_pragma", "temp_store(MEMORY)")
 	params.Add("_pragma", "wal_autocheckpoint(64)")
 	params.Add("_pragma", "journal_size_limit(524288)")
+	walsync.AddPragmas(params)
 	uri.RawQuery = params.Encode()
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	if err := openSchema(ctx, db); err != nil {
+	// The Syncer takes one connection for good, the store uses the other.
+	db.SetMaxOpenConns(2)
+	db.SetMaxIdleConns(2)
+	// Watch before the schema is written, so the first Sync covers it.
+	syncer, err := walsync.Open(ctx, db, path, options.FileSync)
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open outbound queue %q: %w", path, err)
 	}
-	store := &Store{db: db}
+	if err := openSchema(ctx, db); err != nil {
+		_ = syncer.Close()
+		_ = db.Close()
+		return nil, fmt.Errorf("open outbound queue %q: %w", path, err)
+	}
+	store := &Store{db: db, syncer: syncer}
 	store.appends = sqlbatch.New(options.BatchSize, store.appendBatch)
 	return store, nil
 }
@@ -135,9 +153,30 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
-// Close finishes the append batch in progress and closes the database.
+// Sync makes every transaction committed before the call durable. Commits
+// do not wait for it. It syncs no file when nothing was committed since the
+// last successful Sync, and after a failed sync it returns that failure
+// again.
+func (s *Store) Sync(ctx context.Context) error {
+	return s.syncer.Sync(ctx)
+}
+
+// Changed reports whether anything was committed since the last successful
+// Sync.
+func (s *Store) Changed() bool {
+	return s.syncer.Changed()
+}
+
+// SyncStats reports the database syncs since Open.
+func (s *Store) SyncStats() walsync.Stats {
+	return s.syncer.Stats()
+}
+
+// Close finishes the append batch in progress and closes the database. It
+// does not sync.
 func (s *Store) Close() error {
 	s.appends.Close()
+	_ = s.syncer.Close()
 	return s.db.Close()
 }
 

@@ -12,6 +12,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"gonn/internal/sqlbatch"
+	"gonn/internal/walsync"
 )
 
 const schemaVersion = 9
@@ -68,6 +69,7 @@ type Store struct {
 	db         *sql.DB
 	filings    *sqlbatch.Batcher[*recordRequest]
 	statements statementCache
+	syncer     *walsync.Syncer
 }
 
 // Options size the connection pool and the filing batches.
@@ -78,6 +80,9 @@ type Options struct {
 	// BatchSize limits how many concurrent filings share one transaction.
 	// Zero selects sqlbatch.DefaultSize.
 	BatchSize int
+	// FileSync, if set, replaces the system call with which Sync flushes a
+	// file, so tests can count and fail syncs.
+	FileSync func(*os.File) error
 }
 
 // Open opens or initializes the SQLite metadata file at path with default
@@ -111,18 +116,27 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	// Savepoint and statement journals stay in memory instead of a temporary
 	// file, which otherwise costs a write system call for every page changed.
 	params.Add("_pragma", "temp_store(MEMORY)")
+	walsync.AddPragmas(params)
 	uri.RawQuery = params.Encode()
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(options.Readers + 1)
-	db.SetMaxIdleConns(options.Readers + 1)
-	if err := openSchema(ctx, db); err != nil {
+	// The readers, the writer, and the Syncer's own connection.
+	db.SetMaxOpenConns(options.Readers + 2)
+	db.SetMaxIdleConns(options.Readers + 2)
+	// Watch before the schema is written, so the first Sync covers it.
+	syncer, err := walsync.Open(ctx, db, path, options.FileSync)
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open metadata database %q: %w", path, err)
 	}
-	store := &Store{db: db, statements: statementCache{db: db}}
+	if err := openSchema(ctx, db); err != nil {
+		_ = syncer.Close()
+		_ = db.Close()
+		return nil, fmt.Errorf("open metadata database %q: %w", path, err)
+	}
+	store := &Store{db: db, statements: statementCache{db: db}, syncer: syncer}
 	store.filings = sqlbatch.New(options.BatchSize, store.recordBatch)
 	return store, nil
 }
@@ -192,14 +206,35 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
-// Close finishes the filing batch in progress and closes the database.
 // FilingStats reports the batched filing writer's work since Open.
 func (s *Store) FilingStats() sqlbatch.Stats {
 	return s.filings.Stats()
 }
 
+// Sync makes every transaction committed before the call durable. Commits
+// do not wait for it. It syncs no file when nothing was committed since the
+// last successful Sync, and after a failed sync it returns that failure
+// again.
+func (s *Store) Sync(ctx context.Context) error {
+	return s.syncer.Sync(ctx)
+}
+
+// Changed reports whether anything was committed since the last successful
+// Sync.
+func (s *Store) Changed() bool {
+	return s.syncer.Changed()
+}
+
+// SyncStats reports the database syncs since Open.
+func (s *Store) SyncStats() walsync.Stats {
+	return s.syncer.Stats()
+}
+
+// Close finishes the filing batch in progress and closes the database. It
+// does not sync.
 func (s *Store) Close() error {
 	s.filings.Close()
 	s.statements.close()
+	_ = s.syncer.Close()
 	return s.db.Close()
 }

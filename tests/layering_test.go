@@ -52,6 +52,7 @@ var layers = []layer{
 		"internal/queue",
 		"internal/spool",
 		"internal/sqlbatch",
+		"internal/walsync",
 		"internal/withdrawal",
 		"web",
 	}},
