@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -46,6 +47,8 @@ type ringFixture struct {
 	running      bool
 	conn         net.Conn
 	reader       *bufio.Reader
+	// log, if set, receives the daemon's log in addition to stderr.
+	log io.Writer
 }
 
 const ringDataStart = 3 * 4096 // spool header and cursor pages
@@ -113,7 +116,11 @@ func (f *ringFixture) article(i int) string {
 
 func (f *ringFixture) start() {
 	f.t.Helper()
-	f.process, f.stopped = startControlTestProcess(f.t, f.binary, f.site)
+	stderr := io.Writer(os.Stderr)
+	if f.log != nil {
+		stderr = io.MultiWriter(os.Stderr, f.log)
+	}
+	f.process, f.stopped = startLoggedControlTestProcess(f.t, f.binary, f.site, stderr)
 	f.running = true
 }
 
