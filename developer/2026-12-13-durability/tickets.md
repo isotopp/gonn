@@ -228,4 +228,5 @@ If a row's behaviour differs from the table, fix gonn to match. If gonn cannot s
 
 - **T-06 and T-07 run against today's code.** Neither depends on the round. Their tests then guard T-03 and later tickets from regressing.
 - **T-01's technique decides how cheap a database sync is.** If no technique covers commits while readers hold snapshots, short of `synchronous=FULL`, T-01 stops and reports, because the ADR's cost assumption would no longer hold.
+- **Checkpoints move into the round (decided 2026-12-13 during T-03).** With `checkpoint_fullfsync` on macOS, SQLite's automatic checkpoint made the committing writer wait for a full drive flush, against T-01's criterion that commits never wait for a sync; `make load` lost 13 % and `relay-load` 27 %. T-03 therefore turns the automatic checkpoint off and checkpoints in each store's `Sync`, keeping the WAL bounded. ADR 0001 decision 5 is unchanged in substance and notes this.
 - **Unused per-buffer flusher.** T-03 keeps it only for buffers opened without a round. If nothing but tests opens buffers that way, a later cleanup can remove it; this epic does not.
