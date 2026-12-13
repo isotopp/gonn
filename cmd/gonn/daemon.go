@@ -24,6 +24,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/storage"
+	"gonn/internal/syncround"
 )
 
 const metadataFilename = "metadata.sqlite"
@@ -97,6 +98,7 @@ type daemon struct {
 	outbound   *outbound.Service
 	management *management.Service
 	flow       *peerflow.Flow
+	rounds     *syncround.Runner
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -139,7 +141,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	defer history.Close()
-	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), settings.Spool, history)
+	var round siteRound
+	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), round.spoolOptions(settings.Spool), history)
 	if err != nil {
 		return err
 	}
@@ -181,6 +184,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		Settings: server.outboundSettings(),
 	})
 	defer server.outbound.Close()
+	// The final round runs once the services and workers that write have
+	// stopped, and before the stores close: the deferred calls run in
+	// reverse order.
+	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound)
+	defer round.stop()
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls,
@@ -194,6 +202,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
+		SyncRounds: server.rounds,
 	})
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
