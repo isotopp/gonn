@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/peers"
@@ -63,6 +64,7 @@ func countersText(c counters.Snapshot) string {
 		}
 	}
 	fmt.Fprintf(&out, "uptime: %s\n", time.Since(c.Started).Round(time.Second))
+	fmt.Fprintf(&out, "admission: %s\n", admissionText(c.Admission))
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
 		c.Accepted, c.AcceptedBytes, c.Refused, c.Rejected, c.Deferred)
 	for _, command := range counters.Commands {
@@ -99,6 +101,28 @@ func countersText(c counters.Snapshot) string {
 		}
 	}
 	return out.String()
+}
+
+// admissionText is the admission line: the state, the reason, and each
+// failed store with its first error.
+func admissionText(a admissionstate.Snapshot) string {
+	line := a.State.String()
+	if a.Reason != "" {
+		line += "; reason: " + oneLine(a.Reason)
+	}
+	if len(a.Failed) > 0 {
+		stores := make([]string, 0, len(a.Failed))
+		for _, failed := range a.Failed {
+			stores = append(stores, failed.Store+" ("+oneLine(failed.Err.Error())+")")
+		}
+		line += "; failed: " + strings.Join(stores, ", ")
+	}
+	return line
+}
+
+// oneLine keeps an error on its stats line.
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }
 
 // significant rounds a duration to three significant digits.
@@ -139,6 +163,18 @@ func prometheusText(c counters.Snapshot) string {
 	}
 	metric("gonn_start_time_seconds", "gauge", "Start time of the daemon since the Unix epoch.")
 	fmt.Fprintf(&out, "gonn_start_time_seconds %d\n", c.Started.Unix())
+	metric("gonn_admission_state", "gauge", "Admission state: the series of the current state is 1, the others 0.")
+	for _, state := range admissionstate.States {
+		value := 0
+		if state == c.Admission.State {
+			value = 1
+		}
+		fmt.Fprintf(&out, "gonn_admission_state{state=%q} %d\n", state.String(), value)
+	}
+	metric("gonn_store_failed", "gauge", "Stores that failed permanently since the start, each at 1. Only a restart clears them.")
+	for _, failed := range c.Admission.Failed {
+		fmt.Fprintf(&out, "gonn_store_failed{store=%s} 1\n", promLabel(failed.Store))
+	}
 	metric("gonn_articles_total", "counter", "Articles offered or posted, by the decision made for them.")
 	for _, d := range []struct {
 		name  string

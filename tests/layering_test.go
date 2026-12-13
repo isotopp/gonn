@@ -40,6 +40,7 @@ var layers = []layer{
 	{name: "site", packages: []string{"internal/site"}},
 	{name: "peerflow", packages: []string{"internal/peerflow"}},
 	{name: "leaf", peers: true, packages: []string{
+		"internal/admissionstate",
 		"internal/article",
 		"internal/counters",
 		"internal/faults",

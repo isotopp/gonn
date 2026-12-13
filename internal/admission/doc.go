@@ -8,6 +8,15 @@
 // on demand (Expire) and on the schedule of the article settings
 // (WatchExpiry).
 //
+// # Admission state
+//
+// The Service consults the site's admission state (admissionstate.Tracker)
+// with one atomic load per offer: while it stops admission, every offer
+// and post is deferred. Each filing commit reports its outcome to it, so
+// that a full disk sets disk_full and the next commit that succeeds ends
+// it, and a failing metadata database sets failed. After that, expiry
+// skips its writes to the metadata database.
+//
 // # Settings and groups
 //
 // Admission reads the article settings, which the daemon owns and hands

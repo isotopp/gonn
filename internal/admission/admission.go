@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
@@ -39,6 +40,10 @@ type Options struct {
 	Articles site.ArticleSettings
 	Groups   groups.Catalogue
 	Controls []ControlMessage
+	// State is the site's admission state, which offers, posts and
+	// expiry consult and filing commits update. New makes one when it is
+	// nil.
+	State *admissionstate.Tracker
 }
 
 // Service files articles: it checks offers against history, stores
@@ -50,6 +55,7 @@ type Service struct {
 	storage  *storage.Manager
 	delivery Delivery
 	inbound  counters.Inbound
+	state    *admissionstate.Tracker
 
 	mu      sync.Mutex
 	pending map[string]struct{}
@@ -73,8 +79,12 @@ type Service struct {
 // New builds a Service that files articles into the metadata store and
 // storage the daemon has opened. The daemon closes them.
 func New(options Options) *Service {
+	state := options.State
+	if state == nil {
+		state = admissionstate.New(nil)
+	}
 	return &Service{
-		site: options.Site, history: options.History, storage: options.Storage, delivery: options.Delivery,
+		site: options.Site, history: options.History, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending:  make(map[string]struct{}),
 		articles: options.Articles, groups: options.Groups, controls: options.Controls,
 		expiryChanged: make(chan struct{}, 1),
@@ -97,9 +107,11 @@ func (a *Service) PublishArticles(settings site.ArticleSettings) {
 	}
 }
 
-// Counters returns the inbound transfer counters.
+// Counters returns the inbound transfer counters and the admission state.
 func (a *Service) Counters() counters.Snapshot {
-	return a.inbound.Snapshot()
+	snapshot := a.inbound.Snapshot()
+	snapshot.Admission = a.state.Snapshot()
+	return snapshot
 }
 
 // RecordReply times a transit reply from the end of its command, article
@@ -123,7 +135,11 @@ func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.
 
 // OfferTransfer is Offer that also reports whether a deferral is due to
 // another transfer of the same ID being in progress, rather than an error.
+// While the admission state stops admission, every offer is deferred.
 func (a *Service) OfferTransfer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func(), bool) {
+	if !a.state.Admits() {
+		return counters.TransferDeferred, nil, false
+	}
 	a.mu.Lock()
 	_, pending := a.pending[id]
 	if reserve && !pending {
@@ -295,7 +311,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 		}
 	}
 
-	result, err := filingResult(a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
+	recorded := a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
 		if request := incoming.withdrawal; request != nil {
 			// A target ID can be reused once its ownership expires. Recheck
 			// the key under the write lock before publishing the withdrawal.
@@ -313,7 +329,11 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 			}
 		}
 		return applyWithdrawal(filing, active.Storage, parsed)
-	}))
+	})
+	// A full disk or a failing one changes the admission state, and the
+	// next commit that succeeds after a full disk ends it.
+	a.state.MetadataWrite(recorded)
+	result, err := filingResult(recorded)
 	return Committed{Result: result, retained: entry.Body != nil}, err
 }
 

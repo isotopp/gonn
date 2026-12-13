@@ -83,6 +83,9 @@ func (a *Service) FilePost(ctx context.Context, request Post) (Article, Committe
 	if destination == "trash" {
 		return Article{}, reject, errors.New("post has no retaining storage destination")
 	}
+	if !a.state.Admits() {
+		return Article{}, deferPost, fmt.Errorf("admission is %s", a.state.State())
+	}
 	disposition, release := a.Offer(ctx, parsed.MessageID, true)
 	switch disposition {
 	case counters.TransferRefused:

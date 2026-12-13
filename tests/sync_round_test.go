@@ -28,6 +28,8 @@ type syncRoundSite struct {
 	process *os.Process
 	stopped <-chan error
 	log     *daemonLog
+	// downstream is the paused downstream "down".
+	downstream downstreamFixture
 }
 
 // newSyncRoundSite builds a site with an inbound peer, a paused downstream
@@ -44,6 +46,7 @@ func newSyncRoundSiteWith(t *testing.T, binary string) *syncRoundSite {
 	s := &syncRoundSite{t: t, binary: binary, site: shortControlTestDir(t)}
 	initControlTestSite(t, s.binary, s.site)
 	fixture := newDownstreamFixture(t, false, nil)
+	s.downstream = fixture
 	s.start()
 	t.Cleanup(s.stop)
 	configureIHAVEPeer(t, s.binary, s.site)

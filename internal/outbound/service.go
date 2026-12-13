@@ -33,6 +33,9 @@ type Options struct {
 	// with, given QueueOptions. The daemon sets the fault hooks of a
 	// gonnfaults build through it.
 	PeerQueueOptions func(peer string, options queue.Options) queue.Options
+	// OnQueueFailure, if set, is told once of each peer whose queue failed
+	// permanently, after queuing for it stopped.
+	OnQueueFailure func(peer string, err error)
 	// StreamWindow is the number of CHECKs outstanding on each streaming
 	// connection.
 	StreamWindow int
@@ -53,6 +56,8 @@ type Service struct {
 	flow         *peerflow.Flow
 	history      *metadata.Store
 	storage      *storage.Manager
+	// onQueueFailure is Options.OnQueueFailure.
+	onQueueFailure func(peer string, err error)
 
 	mu       sync.Mutex
 	settings Settings
@@ -63,7 +68,7 @@ type Service struct {
 func New(o Options) *Service {
 	return &Service{
 		site: o.Site, streamWindow: o.StreamWindow, queues: newQueues(o.QueueRoot, o.QueueOptions, o.PeerQueueOptions),
-		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings,
+		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings, onQueueFailure: o.OnQueueFailure,
 	}
 }
 

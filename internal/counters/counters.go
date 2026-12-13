@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/latency"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
@@ -184,6 +185,8 @@ type Snapshot struct {
 	// Databases holds the syncs of the metadata database, then of each
 	// open peer queue by peer.
 	Databases []Database
+	// Admission is the admission state, with the stores that failed.
+	Admission admissionstate.Snapshot
 }
 
 // Database is one SQLite database's sync statistics: Database is

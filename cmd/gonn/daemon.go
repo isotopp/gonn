@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/admissionstate"
 	"gonn/internal/faults"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
@@ -69,8 +70,9 @@ const metadataFilename = "metadata.sqlite"
 //  6. outbound's Service lock, then the peer flow's lock;
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
-//     (the map of open queues, then one slot) and management's request
-//     tracker.
+//     (the map of open queues, then one slot), management's request
+//     tracker, and the admission state's lock (admissionstate.Tracker),
+//     which is taken last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the session settings it publishes read the catalogue
@@ -187,21 +189,25 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	defer os.Remove(addressFile)
 
+	// The admission state: filing, posting and expiry consult it, and the
+	// sync round and the queues report permanent failures to it.
+	state := admissionstate.New(nil)
 	server := &daemon{socket: socket, site: siteDir, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
 		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
+		OnQueueFailure: func(peer string, err error) { state.StoreFailed("queue:"+peer, err) },
 	})
 	defer server.outbound.Close()
 	// The final round runs once the services and workers that write have
 	// stopped, and before the stores close: the deferred calls run in
 	// reverse order.
-	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound)
+	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state)
 	defer round.stop()
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
-		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls,
+		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls, State: state,
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
