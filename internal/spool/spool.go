@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/latency"
 )
 
@@ -91,13 +92,23 @@ type Token struct {
 // the buffer durable before an append may overwrite older records.
 //
 // FileSync, when set, replaces the platform's data sync for every sync of
-// the file. It is a test seam.
+// the file. FileWrite, when set, replaces os.File.WriteAt for the writes of
+// article records; the cursor writes keep WriteAt. Both are test seams.
+//
+// An article write that fails with an error admissionstate.Classify calls
+// permanent (EIO, EROFS) marks the buffer failed, as a failed sync does:
+// it refuses further appends until it is opened again. The buffer then
+// reports itself changed and calls Kick, or its own flusher, so that the
+// next sync both syncs the records written before and returns the failure,
+// which is how the owner learns of it. Any other write error defers only
+// that article.
 type Options struct {
 	Reserve      int64
 	SyncInterval time.Duration
 	SyncBytes    int64
 	Kick         func()
 	FileSync     func(*os.File) error
+	FileWrite    func(file *os.File, p []byte, offset int64) (int, error)
 }
 
 func (o Options) withDefaults() Options {
@@ -159,7 +170,12 @@ type Buffer struct {
 	closed    bool
 	syncBytes int64
 	fileSync  func(*os.File) error
-	failure   atomic.Pointer[error]
+	fileWrite func(*os.File, []byte, int64) (int, error)
+	// failure is the first sync or permanent write failure; it refuses
+	// appends. syncFailed is set once a sync failed, after which Sync no
+	// longer syncs.
+	failure    atomic.Pointer[error]
+	syncFailed atomic.Bool
 	// onFull is called once SyncBytes are unsynced: Options.Kick, or a
 	// kick of the buffer's own flusher.
 	onFull    func()
@@ -260,6 +276,7 @@ func OpenWithOptions(path string, options Options) (*Buffer, error) {
 		cursor:    current,
 		syncBytes: options.SyncBytes,
 		fileSync:  options.FileSync,
+		fileWrite: options.FileWrite,
 		kick:      make(chan struct{}, 1),
 		stop:      make(chan struct{}),
 		stopped:   make(chan struct{}),
@@ -500,18 +517,42 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 	binary.LittleEndian.PutUint32(record[24:28], crc32.ChecksumIEEE(record[recordHeaderSize:]))
 	offset := position % b.capacity
 	first := min(size, b.capacity-offset)
-	if _, err := b.file.WriteAt(record[:first], dataStart+offset); err != nil {
-		return Token{}, fmt.Errorf("write cycbuff article: %w", err)
+	if err := b.writeAt(record[:first], dataStart+offset); err != nil {
+		return Token{}, b.writeFailed(fmt.Errorf("write cycbuff article: %w", err))
 	}
 	if first < size {
-		if _, err := b.file.WriteAt(record[first:], dataStart); err != nil {
-			return Token{}, fmt.Errorf("write wrapped cycbuff article: %w", err)
+		if err := b.writeAt(record[first:], dataStart); err != nil {
+			return Token{}, b.writeFailed(fmt.Errorf("write wrapped cycbuff article: %w", err))
 		}
 	}
 	if pending := b.unsynced.Add(size); b.syncBytes > 0 && pending >= b.syncBytes {
 		b.onFull()
 	}
 	return Token{BufferID: b.id, Position: position, Length: length}, nil
+}
+
+func (b *Buffer) writeAt(p []byte, offset int64) error {
+	if b.fileWrite != nil {
+		_, err := b.fileWrite(b.file, p, offset)
+		return err
+	}
+	_, err := b.file.WriteAt(p, offset)
+	return err
+}
+
+// writeFailed requires the writer lock. It marks the buffer failed if err
+// is permanent, and has the owner sync the buffer soon, so that the sync
+// reports the failure. It returns err.
+func (b *Buffer) writeFailed(err error) error {
+	if admissionstate.Classify(err) != admissionstate.Permanent {
+		return err
+	}
+	wrapped := fmt.Errorf("cycbuff write failed: %w", err)
+	if b.failure.CompareAndSwap(nil, &wrapped) {
+		b.unsynced.Add(1)
+		b.onFull()
+	}
+	return err
 }
 
 // Read returns the unframed article identified by token. A writer may overwrite
@@ -592,13 +633,15 @@ func (b *Buffer) Changed() bool {
 
 // Sync makes every article stored before the call durable. It does not block
 // concurrent appends. After a failed sync the buffer refuses further appends,
-// because the kernel may already have dropped the unwritten pages. After
+// because the kernel may already have dropped the unwritten pages, and Sync
+// only returns that failure. After a permanent write failure Sync still
+// syncs the records written before, then returns the write failure. After
 // Close, which synced the buffer, it does nothing.
 func (b *Buffer) Sync() error {
 	b.syncer.Lock()
 	defer b.syncer.Unlock()
-	if err := b.failed(); err != nil {
-		return err
+	if b.syncFailed.Load() {
+		return b.failed()
 	}
 	if b.closed {
 		return nil
@@ -614,7 +657,7 @@ func (b *Buffer) Sync() error {
 		b.fail(err)
 		return err
 	}
-	return nil
+	return b.failed()
 }
 
 // SyncStats reports how often the buffer's data has been synced to disk since
@@ -661,6 +704,7 @@ func (b *Buffer) flush(interval time.Duration) {
 func (b *Buffer) fail(err error) {
 	wrapped := fmt.Errorf("cycbuff sync failed: %w", err)
 	b.failure.CompareAndSwap(nil, &wrapped)
+	b.syncFailed.Store(true)
 }
 
 func (b *Buffer) failed() error {
