@@ -11,15 +11,16 @@ The list is ordered by the earliest relevant stage, then by dependency or likely
 5. **Automatic approval of authenticated group controls.** Revisit when an applicable signing and authorization standard is available. Manual review remains the current workflow.
 6. **Age-based expiry for active cycbuffs.** Decide whether to honor the parsed `Expires` timestamp and whether active buffers should have age limits alongside wraparound. The posting-age rule for retired buffers is part of the initial transit stage.
 7. **External identity providers.** Revisit when a deployment needs federation. Preserve the separate permissions for peer management, transit, and NNRP.
+8. **Replicated article storage.** Revisit only if one site needs its storage replicated across machines. NATS JetStream was examined and not adopted; the [ADR](../2026-12-13-nats-jetstream-storage/adr/0001-no-jetstream-article-storage.md) records why, and the conditions for trying it as an optional backend.
 
 ## After the initial reader release
 
-8. **Exact lookup of long indexed headers.** Add a full-value digest if exact subject or author lookups justify it. First establish the requested search behavior, including whether comparisons are byte-exact or operate on decoded values.
+9. **Exact lookup of long indexed headers.** Add a full-value digest if exact subject or author lookups justify it. First establish the requested search behavior, including whether comparisons are byte-exact or operate on decoded values.
 
 ## After the initial posting release
 
-9. **Submission to moderated groups.** Define the workflow for submitting an article addressed to a single moderated group, including moderator handoff, approval, and failure reporting. The current decision is to reject crossposts that include a moderated destination.
+10. **Submission to moderated groups.** Define the workflow for submitting an article addressed to a single moderated group, including moderator handoff, approval, and failure reporting. The current decision is to reject crossposts that include a moderated destination.
 
 ## Epic closeout
 
-10. **Retire the INN reference material.** When the gonn epic carries the behavior and terminology still needed, remove the old `developer/2026-11-27-inn-behavior/` epic and `developer/GLOSSARY.md`. Confirm that no remaining planning artifact depends on either before removal.
+11. **Retire the INN reference material.** When the gonn epic carries the behavior and terminology still needed, remove the old `developer/2026-11-27-inn-behavior/` epic and `developer/GLOSSARY.md`. Confirm that no remaining planning artifact depends on either before removal.
