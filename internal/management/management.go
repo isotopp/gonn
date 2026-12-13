@@ -16,6 +16,7 @@ import (
 	"gonn/internal/peers"
 	"gonn/internal/site"
 	"gonn/internal/storage"
+	"gonn/internal/syncround"
 )
 
 const (
@@ -38,6 +39,9 @@ type Options struct {
 	History   *metadata.Store
 	Storage   *storage.Manager
 	Outbound  *outbound.Service
+	// SyncRounds, when set, is the daemon's sync round, whose counts
+	// gonn stats and the metrics report.
+	SyncRounds *syncround.Runner
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -63,6 +67,7 @@ type Service struct {
 	history     *metadata.Store
 	storage     *storage.Manager
 	outbound    *outbound.Service
+	syncRounds  *syncround.Runner
 
 	management *managementEndpoint
 	// metricsListener serves metrics over plain HTTP when enabled.
@@ -76,6 +81,7 @@ func New(options Options) *Service {
 	return &Service{
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, storage: options.Storage, outbound: options.Outbound,
+		syncRounds:     options.SyncRounds,
 		managementAuth: make(chan struct{}, maxManagementAuth),
 	}
 }
