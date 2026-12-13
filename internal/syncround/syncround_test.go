@@ -472,3 +472,29 @@ func TestSyncNowWaitingDuringCloseSharesTheFinalRound(t *testing.T) {
 		t.Fatalf("SyncNow waiting during Close: %v, want nil", err)
 	}
 }
+
+func TestAfterRoundRunsAfterEveryRoundEvenWithNothingToSync(t *testing.T) {
+	j := &journal{}
+	s := newStore("buffer", j)
+	r := syncround.Start(syncround.Config{
+		Interval: never,
+		Groups:   []syncround.Group{fixed(s)},
+		// The daemon's free-space check: it must run in idle rounds too.
+		AfterRound: func() { j.add("after") },
+	})
+
+	r.Kick()
+	eventually(t, "the kicked round and its AfterRound", func() bool { return len(j.list()) == 2 })
+	// Nothing changed since: the round syncs nothing, AfterRound still runs.
+	if err := r.SyncNow(context.Background()); err != nil {
+		t.Fatalf("SyncNow: %v", err)
+	}
+	eventually(t, "AfterRound of the idle round", func() bool { return len(j.list()) == 3 })
+	if err := r.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	want := []string{"buffer", "after", "after", "after"}
+	if got := j.list(); !slices.Equal(got, want) {
+		t.Fatalf("journal %v, want %v: AfterRound after each round's syncs, the final round's included", got, want)
+	}
+}

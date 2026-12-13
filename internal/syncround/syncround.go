@@ -45,6 +45,12 @@ type Config struct {
 	// OnFailure, when set, is called from the round with the name and
 	// error of each store whose Sync fails. It must not call the Runner.
 	OnFailure func(name string, err error)
+	// AfterRound, when set, is called from the round's goroutine after
+	// every round, also one that synced nothing, and before the next
+	// round starts. It runs once the round has been counted and its
+	// SyncNow callers released, so it neither delays them nor counts in
+	// the round's duration. It must not call the Runner.
+	AfterRound func()
 }
 
 // ErrClosed is returned by SyncNow once Close has run the final round.
@@ -248,6 +254,9 @@ func (r *Runner) run(last bool) error {
 	if waiters != nil {
 		waiters.err = err
 		close(waiters.done)
+	}
+	if r.cfg.AfterRound != nil {
+		r.cfg.AfterRound()
 	}
 	return err
 }
