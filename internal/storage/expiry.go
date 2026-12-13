@@ -8,11 +8,8 @@ import (
 	"time"
 
 	"gonn/internal/metadata"
+	"gonn/internal/site"
 )
-
-// expiryBatch references are cleared per transaction by daily expiry and
-// by drain.
-const expiryBatch = 128
 
 // BeginExpiry marks daily expiry as running: it waits for a wrap sweep pass
 // in progress to end, and no pass starts until the returned function is
@@ -94,7 +91,7 @@ func (m *Manager) expireBuffer(ctx context.Context, name string, buffer *Buffer,
 	}
 	var previous, total int64
 	for previous < last {
-		refs, err := history.BufferReferencesAfter(ctx, buffer.ID(), previous, last, expiryBatch)
+		refs, err := history.BufferReferencesAfter(ctx, buffer.ID(), previous, last, site.ExpiryBatch)
 		if err != nil || len(refs) == 0 {
 			return total, err
 		}

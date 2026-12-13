@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gonn/internal/metadata"
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
 
@@ -172,7 +173,7 @@ func clearBufferReferences(ctx context.Context, history *metadata.Store, bufferI
 	}
 	var previous int64
 	for previous < last {
-		refs, err := history.BufferReferencesAfter(ctx, bufferID, previous, last, expiryBatch)
+		refs, err := history.BufferReferencesAfter(ctx, bufferID, previous, last, site.ExpiryBatch)
 		if err != nil || len(refs) == 0 {
 			return err
 		}

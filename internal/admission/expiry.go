@@ -5,12 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"time"
-)
 
-// expiryBatch history entries and ownership records are pruned per
-// transaction. Storage clears references, and outbound prunes queued
-// deliveries, in batches of the same size.
-const expiryBatch = 128
+	"gonn/internal/site"
+)
 
 // ExpiryResult counts what an expiry run removed.
 type ExpiryResult struct {
@@ -42,25 +39,25 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 		errs = append(errs, err)
 	}
 	for {
-		removed, err := a.history.PruneAbsentHistory(ctx, cutoff, expiryBatch)
+		removed, err := a.history.PruneAbsentHistory(ctx, cutoff, site.ExpiryBatch)
 		result.History += removed
 		if err != nil {
 			errs = append(errs, fmt.Errorf("prune article history: %w", err))
 			break
 		}
-		if removed < expiryBatch {
+		if removed < site.ExpiryBatch {
 			break
 		}
 	}
 
 	for {
-		removed, err := a.history.PruneOwnedPosts(ctx, now, expiryBatch)
+		removed, err := a.history.PruneOwnedPosts(ctx, now, site.ExpiryBatch)
 		result.Ownership += removed
 		if err != nil {
 			errs = append(errs, fmt.Errorf("prune post ownership: %w", err))
 			break
 		}
-		if removed < expiryBatch {
+		if removed < site.ExpiryBatch {
 			break
 		}
 	}

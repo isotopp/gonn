@@ -9,11 +9,9 @@ import (
 	"gonn/internal/peers"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
-)
 
-// expiryBatch queued deliveries are pruned per transaction, as the daily
-// expiry prunes history and storage references.
-const expiryBatch = 128
+	"gonn/internal/site"
+)
 
 // ExpireQueues prunes the queue of every peer in the published registry:
 // entries older than the peer's queue window at now, and entries whose
@@ -61,9 +59,9 @@ func (s *Service) expirePeerQueue(ctx context.Context, peer peers.Peer, now time
 func expireQueueAge(ctx context.Context, store *queue.Store, cutoff time.Time) (int64, error) {
 	var total int64
 	for {
-		removed, err := store.Expire(ctx, cutoff, expiryBatch)
+		removed, err := store.Expire(ctx, cutoff, site.ExpiryBatch)
 		total += removed
-		if err != nil || removed < expiryBatch {
+		if err != nil || removed < site.ExpiryBatch {
 			return total, err
 		}
 	}
