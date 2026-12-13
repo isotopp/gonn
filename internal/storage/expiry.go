@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"gonn/internal/metadata"
@@ -23,12 +24,12 @@ func (m *Manager) BeginExpiry() (end func()) {
 }
 
 // ExpireMembers clears the expired references of every cycbuff: those of
-// withdrawn articles and overwritten records, and for a retired member
-// also those posted at or before cutoff or filed before its metabuf's ring
-// horizon. Active members go first, so the retired ones drain at the ring
-// horizons this run has just raised. It returns the number of references
-// cleared and an error for each cycbuff that failed. The caller holds
-// BeginExpiry.
+// withdrawn articles and of overwritten or damaged records, and for a
+// retired member also those posted at or before cutoff or filed before its
+// metabuf's ring horizon. Active members go first, so the retired ones
+// drain at the ring horizons this run has just raised. It returns the
+// number of references cleared and an error for each cycbuff that failed.
+// The caller holds BeginExpiry.
 func (m *Manager) ExpireMembers(ctx context.Context, cutoff time.Time) (int64, error) {
 	active := m.Active()
 	var cleared int64
@@ -60,7 +61,7 @@ func (m *Manager) expireMember(ctx context.Context, active Snapshot, settings Bu
 	buffer := active.Buffers[settings.Name]
 	metabuf := active.metabufOf(settings.Name)
 	if !settings.Retired {
-		return m.expireBuffer(ctx, buffer, metabuf, retention{}, cutoff)
+		return m.expireBuffer(ctx, settings.Name, buffer, metabuf, retention{}, cutoff)
 	}
 	var horizon int64
 	if metabuf != "" {
@@ -69,7 +70,7 @@ func (m *Manager) expireMember(ctx context.Context, active Snapshot, settings Bu
 			return 0, err
 		}
 	}
-	return m.expireBuffer(ctx, buffer, metabuf, retention{retired: true, horizon: horizon}, cutoff)
+	return m.expireBuffer(ctx, settings.Name, buffer, metabuf, retention{retired: true, horizon: horizon}, cutoff)
 }
 
 // retention says which references of a member expire before the spool
@@ -85,7 +86,7 @@ func (r retention) expires(ref metadata.BufferReference, cutoff time.Time) bool 
 	return r.retired && (!ref.PostedAt.After(cutoff) || ref.HistoryID < r.horizon)
 }
 
-func (m *Manager) expireBuffer(ctx context.Context, buffer *Buffer, metabuf string, limits retention, cutoff time.Time) (int64, error) {
+func (m *Manager) expireBuffer(ctx context.Context, name string, buffer *Buffer, metabuf string, limits retention, cutoff time.Time) (int64, error) {
 	history := m.history
 	last, err := history.LastBufferReference(ctx, buffer.ID())
 	if err != nil {
@@ -98,7 +99,7 @@ func (m *Manager) expireBuffer(ctx context.Context, buffer *Buffer, metabuf stri
 			return total, err
 		}
 		previous = refs[len(refs)-1].HistoryID
-		removed, err := expireBufferPage(ctx, history, buffer, metabuf, limits, cutoff, refs)
+		removed, err := expireBufferPage(ctx, history, name, buffer, metabuf, limits, cutoff, refs)
 		total += removed
 		if err != nil {
 			return total, err
@@ -108,30 +109,37 @@ func (m *Manager) expireBuffer(ctx context.Context, buffer *Buffer, metabuf stri
 }
 
 // expireBufferPage clears the references of one page that are withdrawn,
-// expired by retention, or overwritten. Only the overwritten ones raise the
-// ring horizon of metabuf.
-func expireBufferPage(ctx context.Context, history *metadata.Store, buffer *Buffer, metabuf string, limits retention, cutoff time.Time, refs []metadata.BufferReference) (int64, error) {
-	expired, overwritten, err := unavailableReferences(buffer, limits, cutoff, refs)
+// expired by retention, overwritten or damaged. Only the overwritten ones
+// raise the ring horizon of metabuf.
+func expireBufferPage(ctx context.Context, history *metadata.Store, name string, buffer *Buffer, metabuf string, limits retention, cutoff time.Time, refs []metadata.BufferReference) (int64, error) {
+	expired, overwritten, damaged, err := unavailableReferences(buffer, limits, cutoff, refs)
 	if err != nil {
 		return 0, err
 	}
-	cleared, err := history.ClearBodyReferences(ctx, expired)
+	cleared, err := history.ClearBodyReferences(ctx, append(expired, damaged...))
 	if err != nil {
 		return cleared, err
+	}
+	if len(damaged) > 0 {
+		slog.Warn("cleared references to damaged cycbuff records", "cycbuff", name,
+			"references", len(damaged), "first-message-id", damaged[0].MessageID)
 	}
 	more, err := clearOverwritten(ctx, history, metabuf, overwritten)
 	return cleared + more, err
 }
 
 // unavailableReferences checks one page against the spool. A record only
-// ever goes from available to overwritten, so a concurrent filing cannot
-// make the answer wrong: the shared lock only keeps the buffer from being
-// retired and closed while it is read, and filings continue meanwhile.
-// overwritten holds the references whose records the spool no longer has;
+// ever goes from available to overwritten or damaged, so a concurrent
+// filing cannot make the answer wrong: the shared lock only keeps the
+// buffer from being retired and closed while it is read, and filings
+// continue meanwhile. overwritten holds the references below the buffer's
+// overwrite boundary, which the ring has written over; damaged holds those
+// above it whose records failed their checks, as a crash can leave them.
 // expired holds those cleared for a withdrawal or by retention.
-func unavailableReferences(buffer *Buffer, limits retention, cutoff time.Time, refs []metadata.BufferReference) (expired, overwritten []metadata.BufferReference, err error) {
+func unavailableReferences(buffer *Buffer, limits retention, cutoff time.Time, refs []metadata.BufferReference) (expired, overwritten, damaged []metadata.BufferReference, err error) {
 	buffer.writers.RLock()
 	defer buffer.writers.RUnlock()
+	boundary := buffer.OverwrittenBefore()
 	for _, ref := range refs {
 		if ref.Unavailable || limits.expires(ref, cutoff) {
 			expired = append(expired, ref)
@@ -139,11 +147,15 @@ func unavailableReferences(buffer *Buffer, limits retention, cutoff time.Time, r
 		}
 		available, err := buffer.Available(ref.Token)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		if !available {
+		switch {
+		case available:
+		case ref.Token.Position < boundary:
 			overwritten = append(overwritten, ref)
+		default:
+			damaged = append(damaged, ref)
 		}
 	}
-	return expired, overwritten, nil
+	return expired, overwritten, damaged, nil
 }
