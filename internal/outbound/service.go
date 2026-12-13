@@ -108,6 +108,19 @@ func (s *Service) ExistingQueue(ctx context.Context, peer string) (*queue.Store,
 	return s.queues.existingForPeer(ctx, peer)
 }
 
+// OpenQueue is one peer's open queue database.
+type OpenQueue struct {
+	Peer  string
+	Store *queue.Store
+}
+
+// OpenQueues returns the queue databases opened so far, sorted by peer. A
+// queue stays open until Close, also after its peer is removed. The
+// daemon's sync round reads them at the start of each round.
+func (s *Service) OpenQueues() []OpenQueue {
+	return s.queues.open()
+}
+
 // PeerCounters returns the named downstream's reply counts and its waiting
 // deliveries.
 func (s *Service) PeerCounters(ctx context.Context, name string) counters.Peer {

@@ -3,9 +3,16 @@
 // The databases run in WAL mode with synchronous=NORMAL, so a commit is a
 // write to the "-wal" file that does not wait for the disk. A Syncer flushes
 // that file with the same system call as the cycbuffs use, which makes every
-// commit before the call durable. It does not checkpoint: a checkpoint syncs
+// commit before the call durable. A checkpoint alone would not do: it syncs
 // the log only when it can copy frames into the database, and a reader that
 // holds an old snapshot can stop it from copying any.
+//
+// After the log sync, Sync runs a PASSIVE checkpoint on its own connection,
+// so the commits themselves never checkpoint. The databases set
+// wal_autocheckpoint far above what a sync interval writes (AddPragmas), so
+// a commit checkpoints only when Sync has not kept up, which bounds the
+// log. On macOS a checkpoint flushes with F_FULLFSYNC (checkpoint_fullfsync),
+// and on the commit path that would stall every filing behind it.
 //
 // A Syncer watches PRAGMA data_version on a connection of its own, which never
 // writes, to learn whether another connection has committed since the last
@@ -29,10 +36,13 @@ import (
 	"gonn/internal/latency"
 )
 
-// AddPragmas adds the platform's sync settings to the _pragma parameters of a
-// database URI. On macOS SQLite's own syncs then use F_FULLFSYNC, as the
-// cycbuffs and a Syncer do. Elsewhere it adds nothing.
-func AddPragmas(params url.Values) {
+// AddPragmas adds the sync settings to the _pragma parameters of a database
+// URI. A commit checkpoints only once the log holds checkpointPages pages,
+// which should be far more than one sync interval writes: Sync checkpoints
+// before that. On macOS SQLite's own syncs use F_FULLFSYNC, as the cycbuffs
+// and a Syncer do.
+func AddPragmas(params url.Values, checkpointPages int) {
+	params.Add("_pragma", fmt.Sprintf("wal_autocheckpoint(%d)", checkpointPages))
 	if runtime.GOOS == "darwin" {
 		params.Add("_pragma", "fullfsync(ON)")
 		params.Add("_pragma", "checkpoint_fullfsync(ON)")
@@ -54,6 +64,9 @@ type Syncer struct {
 	// also needs its directory entry synced.
 	log     os.FileInfo
 	failure error
+	// pending is set while the last checkpoint could not copy the whole
+	// log, because a reader's snapshot held it back.
+	pending atomic.Bool
 
 	fullFsync, checkpointFullFsync bool
 
@@ -114,10 +127,20 @@ func (s *Syncer) Changed() bool {
 	return err != nil || version != s.synced
 }
 
-// Sync makes every transaction committed before the call durable. It syncs
-// no file if nothing was committed since the last successful Sync. A failed
-// sync is returned by every later call, because the kernel may already have
-// dropped the pages it could not write.
+// CheckpointPending reports whether the last checkpoint left part of the log
+// uncopied, because a reader's snapshot held it back. The next Sync tries
+// again, even without new commits.
+func (s *Syncer) CheckpointPending() bool {
+	return s.pending.Load()
+}
+
+// Sync makes every transaction committed before the call durable, then
+// checkpoints. It syncs no file if nothing was committed since the last
+// successful Sync, and checkpoints only then or while a checkpoint is
+// pending. A failed sync is returned by every later call, because the
+// kernel may already have dropped the pages it could not write. A failed
+// checkpoint is returned once and tried again by the next Sync: the log it
+// could not copy is already durable.
 func (s *Syncer) Sync(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -129,6 +152,9 @@ func (s *Syncer) Sync(ctx context.Context) error {
 		return fmt.Errorf("read database version: %w", err)
 	}
 	if version == s.synced {
+		if s.pending.Load() {
+			return s.checkpoint(ctx)
+		}
 		return nil
 	}
 	started := time.Now()
@@ -142,6 +168,20 @@ func (s *Syncer) Sync(ctx context.Context) error {
 		return s.failure
 	}
 	s.synced = version
+	return s.checkpoint(ctx)
+}
+
+// checkpoint copies the log into the database as far as no reader's
+// snapshot holds it back. PASSIVE waits for no lock, so commits go on
+// meanwhile. The checkpoint syncs the log before it copies, so it never
+// writes a commit to the database that the log does not hold durably.
+func (s *Syncer) checkpoint(ctx context.Context) error {
+	var busy, log, copied int64
+	if err := s.conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &log, &copied); err != nil {
+		s.pending.Store(true)
+		return fmt.Errorf("checkpoint database: %w", err)
+	}
+	s.pending.Store(busy != 0 || copied < log)
 	return nil
 }
 

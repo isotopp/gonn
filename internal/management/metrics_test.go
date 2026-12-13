@@ -9,6 +9,7 @@ import (
 	"gonn/internal/latency"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
+	"gonn/internal/walsync"
 )
 
 func observed(durations ...time.Duration) latency.Snapshot {
@@ -27,6 +28,12 @@ func latencyFixture() counters.Snapshot {
 	peer := counters.Peer{Name: "down.example"}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer}
+	c.SyncRounds = 3
+	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
+	c.Databases = []counters.Database{
+		{Database: "metadata", Syncs: walsync.Stats{Syncs: 2, Time: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}},
+		{Database: "queue", Peer: "down.example", Syncs: walsync.Stats{Syncs: 1, Time: 600 * time.Microsecond, Durations: observed(600 * time.Microsecond)}},
+	}
 	return c
 }
 
@@ -42,6 +49,14 @@ func TestCountersTextReportsPercentiles(t *testing.T) {
 		"spool default sync p50: 3.5ms\n",
 		"outbound down.example check round trip p50: 750µs\n",
 		"outbound down.example takethis round trip p99: none\n",
+		"sync rounds: 3\n",
+		"sync round p50: 1.75ms\n",
+		"sync round p99: 49.1ms\n",
+		"database metadata syncs: 2\n",
+		"database metadata sync p50: 1.5ms\n",
+		"database metadata sync p99: 1.99ms\n",
+		"database queue down.example syncs: 1\n",
+		"database queue down.example sync p50: 750µs\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -65,6 +80,16 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_spool_sync_duration_seconds_bucket{buffer="default",le="0.005"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_bucket{peer="down.example",command="check",le="0.001"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_count{peer="down.example",command="takethis"} 0` + "\n",
+		"# TYPE gonn_sync_rounds_total counter\n",
+		"gonn_sync_rounds_total 3\n",
+		"# TYPE gonn_sync_round_duration_seconds histogram\n",
+		`gonn_sync_round_duration_seconds_bucket{le="0.005"} 2` + "\n",
+		"gonn_sync_round_duration_seconds_count 3\n",
+		"# TYPE gonn_database_sync_duration_seconds histogram\n",
+		`gonn_database_sync_duration_seconds_bucket{database="metadata",le="0.002"} 2` + "\n",
+		`gonn_database_sync_duration_seconds_count{database="metadata"} 2` + "\n",
+		`gonn_database_sync_duration_seconds_bucket{database="queue",peer="down.example",le="0.001"} 1` + "\n",
+		`gonn_database_sync_duration_seconds_sum{database="queue",peer="down.example"} 0.0006` + "\n",
 		// The existing series stay.
 		"gonn_spool_sync_seconds_total{buffer=\"default\"} 0.004\n",
 	} {

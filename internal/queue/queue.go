@@ -59,7 +59,17 @@ type Options struct {
 	// FileSync, if set, replaces the system call with which Sync flushes a
 	// file, so tests can count and fail syncs.
 	FileSync func(*os.File) error
+	// CheckpointPages is the size of the log, in pages, at which a commit
+	// checkpoints because Sync has not. Zero selects DefaultCheckpointPages.
+	CheckpointPages int
 }
+
+// DefaultCheckpointPages is Options.CheckpointPages when zero: 16 times the
+// 64 pages a queue used to checkpoint at, about 4 MiB. A downstream fed at
+// full load takes about 85 pages a second, so only a sync round that stalls
+// for many seconds lets an append checkpoint. journal_size_limit still
+// trims the log after each checkpoint.
+const DefaultCheckpointPages = 1024
 
 // Open creates or recovers one queue. SQLite applies only committed WAL frames
 // and leaves the indexed backlog in the database rather than scanning it.
@@ -88,9 +98,11 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	// Savepoint and statement journals stay in memory instead of a temporary
 	// file, which otherwise costs a write system call for every page changed.
 	params.Add("_pragma", "temp_store(MEMORY)")
-	params.Add("_pragma", "wal_autocheckpoint(64)")
 	params.Add("_pragma", "journal_size_limit(524288)")
-	walsync.AddPragmas(params)
+	if options.CheckpointPages <= 0 {
+		options.CheckpointPages = DefaultCheckpointPages
+	}
+	walsync.AddPragmas(params, options.CheckpointPages)
 	uri.RawQuery = params.Encode()
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
@@ -165,6 +177,13 @@ func (s *Store) Sync(ctx context.Context) error {
 // Sync.
 func (s *Store) Changed() bool {
 	return s.syncer.Changed()
+}
+
+// CheckpointPending reports whether the last Sync could not copy the whole
+// log into the database, because a reader held it back. The next Sync
+// tries again, even if nothing was committed meanwhile.
+func (s *Store) CheckpointPending() bool {
+	return s.syncer.CheckpointPending()
 }
 
 // SyncStats reports the database syncs since Open.

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,21 @@ func (q *queues) openPeer(ctx context.Context, peer string, create bool) (*queue
 	}
 	slot.store = store
 	return store, nil
+}
+
+func (q *queues) open() []OpenQueue {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var open []OpenQueue
+	for peer, slot := range q.slots {
+		slot.mu.Lock()
+		if slot.store != nil {
+			open = append(open, OpenQueue{Peer: peer, Store: slot.store})
+		}
+		slot.mu.Unlock()
+	}
+	slices.SortFunc(open, func(a, b OpenQueue) int { return strings.Compare(a.Peer, b.Peer) })
+	return open
 }
 
 func (q *queues) close() error {

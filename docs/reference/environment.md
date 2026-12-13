@@ -27,14 +27,20 @@ All are positive integers.
 |---|---|---|
 | `GONN_STORAGE_METRICS_INTERVAL` | `1m` | How often the article count of each cycbuff in `gonn stats` is refreshed. A Go duration. |
 
-## Flushing article storage
+## Syncing the stores
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GONN_SYNC_INTERVAL` | `1s` | Longest time between flushes of each cycbuff. A Go duration such as `500ms`. |
-| `GONN_SYNC_BYTES` | `64MiB` | Bytes written to one buffer that trigger an early flush. |
+| `GONN_SYNC_INTERVAL` | `1s` | Time between sync rounds. A Go duration such as `500ms`. |
+| `GONN_SYNC_BYTES` | `64MiB` | Bytes written to one cycbuff since its last sync that start a round early. |
 | `GONN_SPOOL_RESERVE` | `64MiB` | Positions reserved ahead of the write position by each cursor update. Capped at a sixteenth of each buffer. |
 
 Sizes take a number and a unit: `KiB`, `MiB`, or `GiB` (`K`, `KB`, `M`, `MB`, `G`, and `GB` mean the same binary units).
 
-A crash can lose articles accepted since the last flush. After a crash, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. A clean shutdown loses nothing. See [Setting up storage](../handbook/06-storage.md#durability).
+The daemon writes its stores out together in one sync round. Each round syncs, in this order, every cycbuff written to since the last round (active and retired ones), then `metadata.sqlite`, then every peer queue (`outbound.sqlite`) with commits since the last round. A store without writes is skipped, so an idle site syncs no file. A round runs every `GONN_SYNC_INTERVAL`, and early when one cycbuff has taken `GONN_SYNC_BYTES` since its last sync; an early round syncs every store, not only that cycbuff. Replies to peers do not wait for a round. A clean shutdown ends with a final round. `gonn stats` counts the rounds and times them and each database sync; see the [metrics reference](metrics.md).
+
+A database sync in a round also copies the database's write-ahead log into the database file (a checkpoint), so commits never wait for one. If rounds stall, a commit checkpoints itself once the log of `metadata.sqlite` reaches about 64 MiB, or a peer queue's about 4 MiB.
+
+Apart from the rounds, each cycbuff syncs itself whenever it writes a new cursor reservation, before it writes beneath it.
+
+An OS crash or a power loss can lose what was written since the last round, in each store. After an unclean stop, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. See [Setting up storage](../handbook/06-storage.md#durability).

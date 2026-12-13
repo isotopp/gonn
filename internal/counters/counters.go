@@ -11,6 +11,7 @@ import (
 	"gonn/internal/latency"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
+	"gonn/internal/walsync"
 )
 
 // TransferDisposition is the decision made for an offered or posted article.
@@ -165,6 +166,21 @@ type Snapshot struct {
 	Filings sqlbatch.Stats
 	Spools  []Spool
 	Peers   []Peer
+	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
+	// times each whole round.
+	SyncRounds         int64
+	SyncRoundDurations latency.Snapshot
+	// Databases holds the syncs of the metadata database, then of each
+	// open peer queue by peer.
+	Databases []Database
+}
+
+// Database is one SQLite database's sync statistics: Database is
+// "metadata" or "queue", and Peer names a queue's peer.
+type Database struct {
+	Database string
+	Peer     string
+	Syncs    walsync.Stats
 }
 
 // Spool is one cycbuff's sync statistics.
