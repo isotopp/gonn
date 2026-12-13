@@ -352,6 +352,7 @@ What a crash or power loss costs:
 
 - **Articles accepted since the last flush can be lost.** gonn has already told the sender it has them, so the sender will not resend. Their Message-IDs may also be missing from history, in which case a later offer of the same article is accepted again.
 - **A reserved stretch of each cycbuff is skipped.** gonn records each cycbuff's write position ahead of where it actually writes, by up to 64 MiB or a sixteenth of the buffer, whichever is smaller. After a crash, writing resumes at the recorded position, and the oldest articles in the skipped stretch become unavailable.
+- **Articles written since the last flush are checked before gonn serves them.** Until the ring overwrites them, gonn verifies each one's checksum, across any number of later restarts. Daily expiry clears the references to those that fail, and logs `cleared references to damaged cycbuff records`. A damaged article never counts as overwritten, so it does not shorten how long other members of its metabuf keep their articles.
 
 A clean shutdown (`SIGTERM`, `systemctl stop`) records the exact positions and loses nothing.
 

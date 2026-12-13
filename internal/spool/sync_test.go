@@ -170,6 +170,127 @@ func TestCrashVerifiesUnsyncedPayloads(t *testing.T) {
 	}
 }
 
+// tornSnapshot stores three records, copies the file as a crash leaves it,
+// and damages the payload of the middle record in the copy. It returns the
+// copy and the three tokens.
+func tornSnapshot(t *testing.T, size int64, payload int) (string, [3]Token) {
+	t.Helper()
+	path := createBuffer(t, size)
+	buffer := openWith(t, path, Options{Reserve: 4 << 10, SyncInterval: -1, SyncBytes: -1})
+	var tokens [3]Token
+	for i := range tokens {
+		tokens[i] = store(t, buffer, bytes.Repeat([]byte{byte('a' + i)}, payload))
+	}
+	copied := snapshot(t, path)
+	file, err := os.OpenFile(copied, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt(make([]byte, 8), dataStart+tokens[1].Position+recordHeaderSize+4); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return copied, tokens
+}
+
+func expectAvailable(t *testing.T, buffer *Buffer, token Token, want bool) {
+	t.Helper()
+	if available, err := buffer.Available(token); available != want || err != nil {
+		t.Fatalf("Available(record at %d) = %v, %v; want %v", token.Position, available, err, want)
+	}
+}
+
+// newestCursorMagic returns the magic of the cursor copy a reopen would use.
+func newestCursorMagic(t *testing.T, path string) string {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	slot, _, found := recoverCursor(file)
+	if !found {
+		t.Fatal("no valid cursor")
+	}
+	var magic [8]byte
+	if _, err := file.ReadAt(magic[:], (1+slot)*pageSize); err != nil {
+		t.Fatal(err)
+	}
+	return string(magic[:])
+}
+
+// cursorMagics returns the magic of both cursor copies.
+func cursorMagics(t *testing.T, path string) [2]string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return [2]string{string(data[pageSize : pageSize+8]), string(data[2*pageSize : 2*pageSize+8])}
+}
+
+// A crash can leave a torn record that no sync repairs. A clean close
+// after the crash must not make it look whole again: the records written
+// before the crash stay checked across any number of restarts, while the
+// buffer keeps accepting and serving new records. Both cursor copies carry
+// the range, so a release that cannot read it refuses the buffer instead of
+// resuming at an older copy's position.
+func TestCleanCloseKeepsTornRecordsUnavailable(t *testing.T) {
+	path, tokens := tornSnapshot(t, 1<<20, 40)
+	var written Token
+	for restart := range 3 {
+		buffer, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectAvailable(t, buffer, tokens[0], true)
+		expectAvailable(t, buffer, tokens[1], false)
+		expectAvailable(t, buffer, tokens[2], true)
+		if restart == 0 {
+			written = store(t, buffer, []byte("filed after the crash"))
+		}
+		expectAvailable(t, buffer, written, true)
+		if got, err := buffer.Read(written); err != nil || string(got) != "filed after the crash" {
+			t.Fatalf("Read(record filed after the crash) = %q, %v", got, err)
+		}
+		if err := buffer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		for slot, magic := range cursorMagics(t, path) {
+			if magic != rangeCursorMagic {
+				t.Fatalf("cursor %d magic after restart %d = %q; want %q", slot, restart, magic, rangeCursorMagic)
+			}
+		}
+	}
+}
+
+// Once the ring has overwritten every record a crash left unchecked, the
+// cursor goes back to the version without a range, which older releases
+// can open.
+func TestUncheckedRangeEndsOnceOverwritten(t *testing.T) {
+	path, tokens := tornSnapshot(t, dataStart+16<<10, 1000)
+	buffer, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectAvailable(t, buffer, tokens[1], false)
+	for buffer.OverwrittenBefore() < buffer.checkTo {
+		store(t, buffer, bytes.Repeat([]byte("w"), 1000))
+	}
+	if err := buffer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if magic := newestCursorMagic(t, path); magic != cursorMagic {
+		t.Fatalf("cursor magic = %q; want %q", magic, cursorMagic)
+	}
+	reopened := openWith(t, path, Options{})
+	if reopened.checkFrom != reopened.checkTo {
+		t.Fatalf("unchecked range = [%d, %d); want empty", reopened.checkFrom, reopened.checkTo)
+	}
+}
+
 func TestCleanCloseKeepsTheExactEnd(t *testing.T) {
 	path := createBuffer(t, 1<<20)
 	buffer, err := OpenWithOptions(path, Options{Reserve: 64 << 10})
@@ -230,8 +351,10 @@ func TestLegacyCursorsStillOpen(t *testing.T) {
 			t.Fatalf("Read legacy token %d: %v", token.Position, err)
 		}
 	}
+	// The two legacy ends differ, so the records between them are checked:
+	// the first update writes that range into both copies.
 	next := store(t, reopened, []byte("after upgrade"))
-	if next.Position != end || reopened.cursor.generation != 1 {
+	if next.Position != end || reopened.cursor.generation != 2 {
 		t.Fatalf("append after upgrade at %d with cursor generation %d", next.Position, reopened.cursor.generation)
 	}
 }
