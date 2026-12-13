@@ -1,10 +1,13 @@
 package management
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/spool"
@@ -123,6 +126,64 @@ func TestSignificantDuration(t *testing.T) {
 	} {
 		if got := significant(c.in).String(); got != c.want {
 			t.Errorf("significant(%s) = %s, want %s", c.in, got, c.want)
+		}
+	}
+}
+
+func admissionFixture() counters.Snapshot {
+	c := latencyFixture()
+	c.Admission = admissionstate.Snapshot{
+		State:  admissionstate.Failed,
+		Reason: "metadata database failed",
+		Failed: []admissionstate.FailedStore{
+			{Store: "cycbuff:default", Err: errors.New("cycbuff sync failed: input/output error")},
+			{Store: "metadata", Err: errors.New("database sync failed: sync metadata.sqlite-wal:\ninput/output error")},
+		},
+	}
+	return c
+}
+
+func TestCountersTextReportsTheAdmissionState(t *testing.T) {
+	if text := countersText(latencyFixture()); !strings.Contains(text, "\nadmission: running\n") {
+		t.Errorf("stats lack the running admission line:\n%s", text)
+	}
+	text := countersText(admissionFixture())
+	want := "\nadmission: failed; reason: metadata database failed; failed: cycbuff:default (cycbuff sync failed: input/output error), " +
+		"metadata (database sync failed: sync metadata.sqlite-wal: input/output error)\n"
+	if !strings.Contains(text, want) {
+		t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
+	}
+}
+
+func TestPrometheusTextHasTheAdmissionGauge(t *testing.T) {
+	for _, c := range []struct {
+		snapshot counters.Snapshot
+		at       string
+		failed   []string
+	}{
+		{latencyFixture(), "running", nil},
+		{admissionFixture(), "failed", []string{"cycbuff:default", "metadata"}},
+	} {
+		text := prometheusText(c.snapshot)
+		if !strings.Contains(text, "# TYPE gonn_admission_state gauge\n") || !strings.Contains(text, "# TYPE gonn_store_failed gauge\n") {
+			t.Errorf("metrics lack the type lines:\n%s", text)
+		}
+		for _, state := range admissionstate.States {
+			value := 0
+			if state.String() == c.at {
+				value = 1
+			}
+			if want := fmt.Sprintf("gonn_admission_state{state=%q} %d\n", state, value); !strings.Contains(text, want) {
+				t.Errorf("metrics lack %q", strings.TrimSpace(want))
+			}
+		}
+		if n := strings.Count(text, "gonn_store_failed{"); n != len(c.failed) {
+			t.Errorf("%d gonn_store_failed series, want %d", n, len(c.failed))
+		}
+		for _, store := range c.failed {
+			if want := fmt.Sprintf("gonn_store_failed{store=%q} 1\n", store); !strings.Contains(text, want) {
+				t.Errorf("metrics lack %q", strings.TrimSpace(want))
+			}
 		}
 	}
 }
