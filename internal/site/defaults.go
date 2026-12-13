@@ -21,6 +21,9 @@ const (
 	// DefaultOutboundWindow is the default GONN_OUTBOUND_WINDOW: at most
 	// this many articles per round trip to each downstream.
 	DefaultOutboundWindow = 256
+	// DefaultMinFree is the default GONN_MIN_FREE: admission pauses while a
+	// filesystem holding metadata.sqlite or a peer queue has less free.
+	DefaultMinFree = 1 << 30
 	// DefaultStorageMetricsInterval is how often the background refresher
 	// recounts the references to each cycbuff for gonn stats.
 	DefaultStorageMetricsInterval = time.Minute

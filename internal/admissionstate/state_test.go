@@ -144,7 +144,7 @@ func TestAPermanentMetadataFailureFailsUntilRestart(t *testing.T) {
 	tracker.MetadataWrite(syscall.EROFS)
 	tracker.StoreFailed("metadata", errors.New("later failure"))
 	tracker.SetLowSpace("storage has 5 MiB free")
-	tracker.ClearLowSpace()
+	tracker.ClearLowSpace("space again")
 	expectState(t, tracker, admissionstate.Failed)
 
 	snapshot := tracker.Snapshot()
@@ -216,12 +216,16 @@ func TestLowSpace(t *testing.T) {
 	tracker.MetadataWrite(syscall.ENOSPC)
 	expectState(t, tracker, admissionstate.LowSpace)
 
-	tracker.ClearLowSpace()
-	tracker.ClearLowSpace()
+	tracker.ClearLowSpace("storage has 2 GiB free")
+	tracker.ClearLowSpace("storage has 3 GiB free")
 	expectState(t, tracker, admissionstate.Running)
+	if got := tracker.Snapshot().Reason; got != "" {
+		t.Fatalf("reason %q while running", got)
+	}
 	lines := log.lines()
-	if len(lines) != 3 || !strings.Contains(lines[1], "state=low_space") || !strings.Contains(lines[2], "state=running") {
-		t.Fatalf("want disk_full, low_space and running once each, got:\n%s", strings.Join(lines, "\n"))
+	if len(lines) != 3 || !strings.Contains(lines[1], "state=low_space") || !strings.Contains(lines[1], "storage has 5 MiB free") ||
+		!strings.Contains(lines[2], "state=running") || !strings.Contains(lines[2], "storage has 2 GiB free") {
+		t.Fatalf("want disk_full, low_space and running once each, the last two with their reasons, got:\n%s", strings.Join(lines, "\n"))
 	}
 }
 

@@ -147,7 +147,7 @@ func (t *Tracker) StoreFailed(store string, err error) {
 
 // SetLowSpace pauses admission for lack of free space, giving the reason,
 // unless the state is Failed. A later call while paused only updates the
-// reason. The sync round calls it (T-09).
+// reason. The daemon's free-space check calls it after each sync round.
 func (t *Tracker) SetLowSpace(reason string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -163,9 +163,10 @@ func (t *Tracker) SetLowSpace(reason string) {
 	}
 }
 
-// ClearLowSpace ends a pause for lack of free space; in any other state
-// it does nothing.
-func (t *Tracker) ClearLowSpace() {
+// ClearLowSpace ends a pause for lack of free space, logging the reason
+// it ended; in any other state it does nothing. The reason is not kept:
+// a running site has none.
+func (t *Tracker) ClearLowSpace(reason string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.State() != LowSpace {
@@ -173,7 +174,7 @@ func (t *Tracker) ClearLowSpace() {
 	}
 	t.state.Store(int32(Running))
 	t.reason = ""
-	t.logger.Info("admission state changed", "state", Running, "from", LowSpace)
+	t.logger.Info("admission state changed", "state", Running, "reason", reason, "from", LowSpace)
 }
 
 // change moves the state from one value to another, if it still has the

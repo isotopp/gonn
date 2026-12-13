@@ -95,7 +95,7 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 |---|---|---|---|---|---|
 | `running` | start | taken | taken | runs | |
 | `disk_full` | a metadata commit that failed for lack of space | taken; each article tries its commit, and is deferred (`436`, or `400` for `TAKETHIS`) if it fails | taken; `441 Posting temporarily unavailable` if the commit fails | runs | the next commit that succeeds |
-| `low_space` | reserved for a free-space pause; nothing sets it yet | deferred: `436`, `431` | `441 Posting temporarily unavailable` | runs | |
+| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431` | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
 | `failed` | a permanent failure of `metadata.sqlite` | deferred: `436`, `431` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn operator expire` reports the skip | a restart |
 
 Readers, the delivery of queued articles, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
