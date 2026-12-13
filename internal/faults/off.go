@@ -1,0 +1,28 @@
+//go:build !gonnfaults
+
+package faults
+
+import (
+	"database/sql/driver"
+	"os"
+)
+
+// Set is the fault hooks of a site. Without the gonnfaults tag it has none.
+type Set struct{}
+
+// Open returns the hooks of the site in siteDir. Without the gonnfaults tag
+// it ignores the fault file.
+func Open(string) *Set { return nil }
+
+// FileSync returns nil: the store keeps its own file sync.
+func (*Set) FileSync(string) func(*os.File) error { return nil }
+
+// CycbuffSync returns nil: the cycbuffs keep their own file sync.
+func (*Set) CycbuffSync(string) func(*os.File) error { return nil }
+
+// Connector returns nil: the store opens its database directly.
+func (*Set) Connector(string) func(driver.Connector) driver.Connector { return nil }
+
+// FreeSpace returns the bytes an unprivileged user may still write on the
+// filesystem holding path, which belongs to store.
+func (*Set) FreeSpace(_, path string) (uint64, error) { return available(path) }
