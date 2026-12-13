@@ -17,7 +17,8 @@
 //
 //	sync <store> hold          the store's file syncs wait until the line goes
 //	sync <store> fail [errno]  the store's file syncs fail, with EIO by default
-//	write <store> <errno>      commits to metadata or queue:<peer> fail
+//	write <store> <errno>      commits to metadata or queue:<peer>, or article
+//	                           writes to cycbuff:<name>, fail
 //	space <store> <bytes>      FreeSpace for the store reports bytes
 //
 // The errno is one of ENOSPC, EDQUOT, EIO and EROFS.

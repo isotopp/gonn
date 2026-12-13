@@ -132,9 +132,6 @@ func (f *faults) add(fields []string) error {
 			return fmt.Errorf("sync %s: want hold, or fail with an optional errno", store)
 		}
 	case "write":
-		if store != "metadata" && !strings.HasPrefix(store, "queue:") {
-			return fmt.Errorf("write %s: only metadata and queues take write faults", store)
-		}
 		if len(args) != 1 || errnos[args[0]] == 0 {
 			return fmt.Errorf("write %s: want one of ENOSPC, EDQUOT, EIO and EROFS", store)
 		}
@@ -181,25 +178,45 @@ func (s *Set) FileSync(store string) func(*os.File) error {
 func (s *Set) CycbuffSync(dir string) func(*os.File) error {
 	return func(file *os.File) error {
 		return s.sync(file, func(f *faults) (syncFault, bool) {
-			var info os.FileInfo
-			for store, fault := range f.syncs {
-				name, ok := strings.CutPrefix(store, "cycbuff:")
-				if !ok {
-					continue
-				}
-				if info == nil {
-					var err error
-					if info, err = file.Stat(); err != nil {
-						return syncFault{}, false
-					}
-				}
-				if other, err := os.Stat(filepath.Join(dir, name+".cycbuff")); err == nil && os.SameFile(info, other) {
-					return fault, true
-				}
-			}
-			return syncFault{}, false
+			return cycbuffFault(f.syncs, dir, file)
 		})
 	}
+}
+
+// CycbuffWrite returns the article write for the cycbuffs in dir, the
+// storage directory: os.File.WriteAt, unless a write fault on
+// "cycbuff:<name>" is set for the file that is dir/<name>.cycbuff. Then the
+// write writes nothing and fails as WriteAt would, with the fault's errno.
+func (s *Set) CycbuffWrite(dir string) func(*os.File, []byte, int64) (int, error) {
+	return func(file *os.File, p []byte, offset int64) (int, error) {
+		if errno, ok := cycbuffFault(s.current().writes, dir, file); ok {
+			return 0, &os.PathError{Op: "write", Path: file.Name(), Err: errno}
+		}
+		return file.WriteAt(p, offset)
+	}
+}
+
+// cycbuffFault returns the fault in byStore of the cycbuff that file is:
+// the fault of "cycbuff:<name>" where dir/<name>.cycbuff is the same file.
+func cycbuffFault[F any](byStore map[string]F, dir string, file *os.File) (F, bool) {
+	var info os.FileInfo
+	for store, fault := range byStore {
+		name, ok := strings.CutPrefix(store, "cycbuff:")
+		if !ok {
+			continue
+		}
+		if info == nil {
+			var err error
+			if info, err = file.Stat(); err != nil {
+				break
+			}
+		}
+		if other, err := os.Stat(filepath.Join(dir, name+".cycbuff")); err == nil && os.SameFile(info, other) {
+			return fault, true
+		}
+	}
+	var none F
+	return none, false
 }
 
 // sync waits while find reports a hold, fails as os.File.Sync would if it

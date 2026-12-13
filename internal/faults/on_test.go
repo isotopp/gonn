@@ -100,6 +100,40 @@ func TestCycbuffSyncFaultFindsTheBufferByFile(t *testing.T) {
 	}
 }
 
+func TestCycbuffWriteFaultFindsTheBufferByFile(t *testing.T) {
+	dir := t.TempDir()
+	set := faults.Open(dir)
+	write := set.CycbuffWrite(dir)
+	a := tempFile(t, filepath.Join(dir, "a.cycbuff"))
+	b := tempFile(t, filepath.Join(dir, "b.cycbuff"))
+	if err := os.Link(filepath.Join(dir, "a.cycbuff"), filepath.Join(dir, "a.staged")); err != nil {
+		t.Fatal(err)
+	}
+	staged := tempFile(t, filepath.Join(dir, "a.staged"))
+	for _, errno := range []string{"ENOSPC", "EDQUOT", "EIO", "EROFS"} {
+		writeFaults(t, dir, "write cycbuff:a "+errno)
+		want := map[string]syscall.Errno{"ENOSPC": syscall.ENOSPC, "EDQUOT": syscall.EDQUOT, "EIO": syscall.EIO, "EROFS": syscall.EROFS}[errno]
+		for _, file := range []*os.File{a, staged} {
+			n, err := write(file, []byte("record"), 0)
+			var pathErr *os.PathError
+			if n != 0 || !errors.Is(err, want) || !errors.As(err, &pathErr) || pathErr.Op != "write" {
+				t.Errorf("write to %s with %s = %d, %v; want a failed write with %v", file.Name(), errno, n, err, want)
+			}
+		}
+		if n, err := write(b, []byte("record"), 0); n != 6 || err != nil {
+			t.Errorf("write to another buffer = %d, %v; want it written", n, err)
+		}
+	}
+	writeFaults(t, dir)
+	if n, err := write(a, []byte("lifted"), 0); n != 6 || err != nil {
+		t.Fatalf("write after the fault was lifted = %d, %v", n, err)
+	}
+	got := make([]byte, 6)
+	if _, err := a.ReadAt(got, 0); err != nil || string(got) != "lifted" {
+		t.Fatalf("read back %q, %v; want the write to have reached the file", got, err)
+	}
+}
+
 // openDatabase opens a SQLite database in dir through the store's write
 // fault hook, as the metadata and queue stores do.
 func openDatabase(t *testing.T, set *faults.Set, dir, store string) *sql.DB {
@@ -241,7 +275,7 @@ func TestInvalidLinesAreIgnored(t *testing.T) {
 		"# a comment",
 		"",
 		"sync metadata explode",
-		"write cycbuff:default ENOSPC",
+		"write cycbuff:default",
 		"write metadata ENOMEM",
 		"space metadata lots",
 		"stall metadata",

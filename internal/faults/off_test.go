@@ -15,6 +15,7 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 		"sync metadata fail",
 		"sync cycbuff:default hold",
 		"write metadata ENOSPC",
+		"write cycbuff:default EIO",
 		"space metadata 1",
 	)
 	set := faults.Open(dir)
@@ -23,6 +24,9 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 	}
 	if set.CycbuffSync(dir) != nil {
 		t.Error("CycbuffSync returned a hook")
+	}
+	if set.CycbuffWrite(dir) != nil {
+		t.Error("CycbuffWrite returned a hook")
 	}
 	if set.Connector("metadata") != nil {
 		t.Error("Connector returned a hook")

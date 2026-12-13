@@ -20,6 +20,9 @@ func (*Set) FileSync(string) func(*os.File) error { return nil }
 // CycbuffSync returns nil: the cycbuffs keep their own file sync.
 func (*Set) CycbuffSync(string) func(*os.File) error { return nil }
 
+// CycbuffWrite returns nil: the cycbuffs keep their own article writes.
+func (*Set) CycbuffWrite(string) func(*os.File, []byte, int64) (int, error) { return nil }
+
 // Connector returns nil: the store opens its database directly.
 func (*Set) Connector(string) func(driver.Connector) driver.Connector { return nil }
 
