@@ -56,19 +56,26 @@ func (c Command) String() string {
 
 // Inbound counts articles by the decision made for them since the daemon
 // started, whether they came from a feed or a reader post, and times the
-// replies to transit commands.
+// replies to transit commands and to reader posts.
 type Inbound struct {
 	accepted, rejected, deferred atomic.Int64
 	acceptedBytes                atomic.Int64
 	// refused counts offers declined because the article is already known.
 	refused atomic.Int64
 	replies [commands]latency.Histogram
+	posts   latency.Histogram
 }
 
 // Reply records the time from the end of a transit command, its article
 // included, to its reply being written.
 func (c *Inbound) Reply(command Command, took time.Duration) {
 	c.replies[command].Observe(took)
+}
+
+// Post records the time from the end of a reader post's article to its
+// reply being written.
+func (c *Inbound) Post(took time.Duration) {
+	c.posts.Observe(took)
 }
 
 // Record counts one decision. size is the article size, counted for
@@ -93,6 +100,7 @@ func (c *Inbound) Snapshot() Snapshot {
 	s := Snapshot{
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(),
+		ReaderPosts: c.posts.Snapshot(),
 	}
 	for _, command := range Commands {
 		s.Replies[command] = c.replies[command].Snapshot()
@@ -163,9 +171,12 @@ type Snapshot struct {
 	AcceptedBytes                         int64
 	// Replies holds the inbound reply times, indexed by Command.
 	Replies [commands]latency.Snapshot
-	Filings sqlbatch.Stats
-	Spools  []Spool
-	Peers   []Peer
+	// ReaderPosts times the replies to reader posts, from the end of the
+	// article, the sync round a 240 waits for included.
+	ReaderPosts latency.Snapshot
+	Filings     sqlbatch.Stats
+	Spools      []Spool
+	Peers       []Peer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round.
 	SyncRounds         int64

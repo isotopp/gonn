@@ -20,6 +20,7 @@ The token file is relative to the site directory unless absolute. It is read on 
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred` |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
+| `gonn_reader_post_duration_seconds` | histogram | | Time to answer reader posts, the sync round included; see [Latency histograms](#latency-histograms) |
 | `gonn_filing_batches_total` | counter | | Database transactions run by the filing writer |
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
@@ -64,6 +65,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `gonn_transit_reply_duration_seconds{command="ihave"}` | The end of the article | The `235`, `436` or `437` reply. The `335`, `435` and `436` replies to the offer itself are not timed. |
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
+| `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed. |
 | `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a cycbuff |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
@@ -79,7 +81,7 @@ Spool series appear for every configured cycbuff, retired ones included, until i
 
 ### Sync rounds
 
-One sync round writes the stores out together: every changed cycbuff, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL` and early when a cycbuff passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)). A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still. The cycbuffs' syncs in a round are the spool syncs above; a cycbuff also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
+One sync round writes the stores out together: every changed cycbuff, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a cycbuff passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still. The cycbuffs' syncs in a round are the spool syncs above; a cycbuff also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
 
 The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the peer is removed.
 
@@ -105,6 +107,8 @@ transit check reply p50: none
 transit check reply p99: none
 transit takethis reply p50: none
 transit takethis reply p99: none
+reader post p50: 9.5ms
+reader post p99: 19.8ms
 filing batches: 11
 filing batch items: 11
 filing busy: 3ms
@@ -149,6 +153,7 @@ storage default capacity bytes: 1073741824
 | `articles accepted`, `refused`, `rejected`, `deferred` | `gonn_articles_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
+| `reader post p50`, `p99` | `gonn_reader_post_duration_seconds` |
 | `filing batches` | `gonn_filing_batches_total` |
 | `filing batch items` | `gonn_filing_items_total` |
 | `filing busy` | `gonn_filing_busy_seconds_total` |

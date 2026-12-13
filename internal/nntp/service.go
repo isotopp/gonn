@@ -71,6 +71,7 @@ type Service struct {
 	sessions  chan struct{}
 	auth      chan struct{}
 	ingest    chan struct{} // Limits concurrent article filings.
+	syncNow   func(context.Context) error
 	workers   sync.WaitGroup
 }
 
@@ -89,6 +90,10 @@ type Options struct {
 	// article filings.
 	SessionLimit int
 	IngestLimit  int
+	// SyncNow, when set, waits for a sync round that starts after the
+	// call. A reader post is answered with 240 only once it returns nil,
+	// so the post is on disk when the reader sees the 240.
+	SyncNow func(context.Context) error
 }
 
 // New returns a service with no listeners. Prepare and commit a Change to
@@ -111,6 +116,7 @@ func New(ctx context.Context, options Options) *Service {
 		sessions:  make(chan struct{}, options.SessionLimit),
 		auth:      make(chan struct{}, maxNNTPAuth),
 		ingest:    make(chan struct{}, options.IngestLimit),
+		syncNow:   options.SyncNow,
 	}
 }
 

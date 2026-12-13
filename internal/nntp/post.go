@@ -29,8 +29,15 @@ func (s *nntpSession) readerPost(args string) error {
 		return err
 	}
 	raw, err := nntpwire.ReadArticle(s.reader, maxBytes)
+	read := time.Now()
+	// answer times the reply from the end of the article. It is counted
+	// before the client can see it.
+	answer := func(code int, text string) error {
+		s.service.admission.RecordPost(read)
+		return s.reply(code, text)
+	}
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
-		return s.reply(441, "Posting failed: "+err.Error())
+		return answer(441, "Posting failed: "+err.Error())
 	}
 	if err != nil {
 		return err
@@ -49,12 +56,23 @@ func (s *nntpSession) readerPost(args string) error {
 	if committed.Result != counters.TransferAccepted {
 		if committed.Result == counters.TransferDeferred {
 			slog.Warn("local post deferred", "error", err)
-			return s.reply(441, "Posting temporarily unavailable")
+			return answer(441, "Posting temporarily unavailable")
 		}
-		return s.reply(441, "Posting failed: "+err.Error())
+		return answer(441, "Posting failed: "+err.Error())
 	}
 	s.service.admission.Finish(ctx, incoming, committed)
-	return s.reply(240, "Article received "+incoming.Parsed.MessageID)
+	// The post is committed and its deliveries are queued. A local post
+	// exists nowhere else, so it is confirmed only once a sync round has
+	// written it out (ADR 0001 of the durability epic). If the round
+	// fails, the post stays filed and may become durable in a later round,
+	// but the reader is not told it was received.
+	if s.service.syncNow != nil {
+		if err := s.service.syncNow(ctx); err != nil {
+			slog.Warn("local post not synced", "message-id", incoming.Parsed.MessageID, "error", err)
+			return answer(441, "Posting temporarily unavailable")
+		}
+	}
+	return answer(240, "Article received "+incoming.Parsed.MessageID)
 }
 
 // Keep the post policy stable through filing: HoldPosts waits for it. Storage

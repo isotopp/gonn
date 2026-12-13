@@ -68,6 +68,7 @@ func countersText(c counters.Snapshot) string {
 	for _, command := range counters.Commands {
 		percentiles("transit "+command.String()+" reply", c.Replies[command])
 	}
+	percentiles("reader post", c.ReaderPosts)
 	fmt.Fprintf(&out, "filing batches: %d\nfiling batch items: %d\nfiling busy: %s\n",
 		c.Filings.Batches, c.Filings.Items, c.Filings.Busy.Round(time.Millisecond))
 	percentiles("filing batch", c.Filings.Durations)
@@ -151,6 +152,8 @@ func prometheusText(c counters.Snapshot) string {
 	for _, command := range counters.Commands {
 		histogram("gonn_transit_reply_duration_seconds", fmt.Sprintf("command=%q", command.String()), c.Replies[command])
 	}
+	metric("gonn_reader_post_duration_seconds", "histogram", "Time from the end of a reader post's article to its reply, including the sync round a 240 waits for.")
+	histogram("gonn_reader_post_duration_seconds", "", c.ReaderPosts)
 	metric("gonn_filing_batches_total", "counter", "Transactions run by the batched filing writer.")
 	fmt.Fprintf(&out, "gonn_filing_batches_total %d\n", c.Filings.Batches)
 	metric("gonn_filing_items_total", "counter", "Filings committed through the batched writer.")

@@ -28,6 +28,7 @@ func latencyFixture() counters.Snapshot {
 	peer := counters.Peer{Name: "down.example"}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer}
+	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
 	c.SyncRounds = 3
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
 	c.Databases = []counters.Database{
@@ -44,6 +45,8 @@ func TestCountersTextReportsPercentiles(t *testing.T) {
 		"transit ihave reply p99: none\n",
 		"transit takethis reply p50: 175µs\n",
 		"transit takethis reply p99: 49.1ms\n",
+		"reader post p50: 4.25ms\n",
+		"reader post p99: 491ms\n",
 		"filing batch p50: 1.5ms\n",
 		"filing batch p99: 1.99ms\n",
 		"spool default sync p50: 3.5ms\n",
@@ -74,6 +77,11 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_transit_reply_duration_seconds_sum{command="takethis"} 0.0303` + "\n",
 		`gonn_transit_reply_duration_seconds_count{command="takethis"} 3` + "\n",
 		`gonn_transit_reply_duration_seconds_count{command="ihave"} 0` + "\n",
+		"# TYPE gonn_reader_post_duration_seconds histogram\n",
+		`gonn_reader_post_duration_seconds_bucket{le="0.005"} 2` + "\n",
+		`gonn_reader_post_duration_seconds_bucket{le="+Inf"} 3` + "\n",
+		"gonn_reader_post_duration_seconds_sum 0.306\n",
+		"gonn_reader_post_duration_seconds_count 3\n",
 		"# TYPE gonn_filing_batch_duration_seconds histogram\n",
 		`gonn_filing_batch_duration_seconds_bucket{le="0.002"} 2` + "\n",
 		"gonn_filing_batch_duration_seconds_count 2\n",
