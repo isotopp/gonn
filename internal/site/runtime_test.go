@@ -1,6 +1,7 @@
 package site
 
 import (
+	"reflect"
 	"runtime"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		MaxSessions: 128, WriteBatch: 256, OutboundWindow: 256,
 		Spool: spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
 	}
-	if got, err := RuntimeFromEnv(lookupFrom(nil)); err != nil || got != defaults {
+	if got, err := RuntimeFromEnv(lookupFrom(nil)); err != nil || !reflect.DeepEqual(got, defaults) {
 		t.Fatalf("defaults = %+v, %v; want %+v", got, err, defaults)
 	}
 	got, err := RuntimeFromEnv(lookupFrom(map[string]string{
@@ -33,7 +34,7 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		Spool:                  spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
 		StorageMetricsInterval: 30 * time.Second,
 	}
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)
 	}
 	for _, bad := range []map[string]string{

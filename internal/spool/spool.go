@@ -82,10 +82,22 @@ type Token struct {
 // Appended articles become durable at the next background sync, which runs
 // every SyncInterval or once SyncBytes have been written since the last sync,
 // whichever comes first. A negative value disables that trigger.
+//
+// When Kick is set, the buffer starts no background sync: its owner syncs
+// it, as the daemon's sync round does, and SyncInterval is unused. Once
+// SyncBytes have been written since the last sync, each append calls Kick
+// instead of syncing, so the owner can start a sync early. Kick must not
+// block. The buffer's own sync of its cursor reservation stays: it makes
+// the buffer durable before an append may overwrite older records.
+//
+// FileSync, when set, replaces the platform's data sync for every sync of
+// the file. It is a test seam.
 type Options struct {
 	Reserve      int64
 	SyncInterval time.Duration
 	SyncBytes    int64
+	Kick         func()
+	FileSync     func(*os.File) error
 }
 
 func (o Options) withDefaults() Options {
@@ -141,10 +153,16 @@ type Buffer struct {
 	syncNanos     atomic.Int64
 	syncDurations latency.Histogram
 
-	// Serialize data syncs. A sync never holds the writer lock.
+	// Serialize data syncs. A sync never holds the writer lock. Close
+	// holds it too, and closed (under syncer) makes a later Sync a no-op.
 	syncer    sync.Mutex
+	closed    bool
 	syncBytes int64
+	fileSync  func(*os.File) error
 	failure   atomic.Pointer[error]
+	// onFull is called once SyncBytes are unsynced: Options.Kick, or a
+	// kick of the buffer's own flusher.
+	onFull    func()
 	kick      chan struct{}
 	stop      chan struct{}
 	stopped   chan struct{}
@@ -192,7 +210,7 @@ func Open(path string) (*Buffer, error) {
 }
 
 // OpenWithOptions finds the latest complete cursor without scanning retained
-// articles, and starts the background sync.
+// articles, and starts the background sync unless options.Kick is set.
 func OpenWithOptions(path string, options Options) (*Buffer, error) {
 	options = options.withDefaults()
 	file, err := os.OpenFile(path, os.O_RDWR, 0)
@@ -241,12 +259,22 @@ func OpenWithOptions(path string, options Options) (*Buffer, error) {
 		slot:      slot,
 		cursor:    current,
 		syncBytes: options.SyncBytes,
+		fileSync:  options.FileSync,
 		kick:      make(chan struct{}, 1),
 		stop:      make(chan struct{}),
 		stopped:   make(chan struct{}),
 	}
+	if buffer.fileSync == nil {
+		buffer.fileSync = datasync
+	}
 	buffer.end.Store(current.reserved)
-	go buffer.flush(options.SyncInterval)
+	if options.Kick != nil {
+		buffer.onFull = options.Kick
+		close(buffer.stopped)
+	} else {
+		buffer.onFull = buffer.kickFlusher
+		go buffer.flush(options.SyncInterval)
+	}
 	ok = true
 	return buffer, nil
 }
@@ -397,7 +425,7 @@ func (b *Buffer) publishCursor(reserved, durable int64) error {
 		if err := writeCursor(b.file, slot, next); err != nil {
 			return err
 		}
-		if err := datasync(b.file); err != nil {
+		if err := b.fileSync(b.file); err != nil {
 			b.fail(err)
 			return err
 		}
@@ -481,10 +509,7 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 		}
 	}
 	if pending := b.unsynced.Add(size); b.syncBytes > 0 && pending >= b.syncBytes {
-		select {
-		case b.kick <- struct{}{}:
-		default:
-		}
+		b.onFull()
 	}
 	return Token{BufferID: b.id, Position: position, Length: length}, nil
 }
@@ -560,18 +585,27 @@ func (b *Buffer) readAt(dst []byte, position int64) error {
 	return err
 }
 
+// Changed reports whether articles were stored since the last sync.
+func (b *Buffer) Changed() bool {
+	return b.unsynced.Load() != 0
+}
+
 // Sync makes every article stored before the call durable. It does not block
 // concurrent appends. After a failed sync the buffer refuses further appends,
-// because the kernel may already have dropped the unwritten pages.
+// because the kernel may already have dropped the unwritten pages. After
+// Close, which synced the buffer, it does nothing.
 func (b *Buffer) Sync() error {
 	b.syncer.Lock()
 	defer b.syncer.Unlock()
 	if err := b.failed(); err != nil {
 		return err
 	}
+	if b.closed {
+		return nil
+	}
 	b.unsynced.Store(0)
 	started := time.Now()
-	err := datasync(b.file)
+	err := b.fileSync(b.file)
 	took := time.Since(started)
 	b.syncs.Add(1)
 	b.syncNanos.Add(int64(took))
@@ -593,6 +627,13 @@ type SyncStats struct {
 
 func (b *Buffer) SyncStats() SyncStats {
 	return SyncStats{Syncs: b.syncs.Load(), Time: time.Duration(b.syncNanos.Load()), Durations: b.syncDurations.Snapshot()}
+}
+
+func (b *Buffer) kickFlusher() {
+	select {
+	case b.kick <- struct{}{}:
+	default:
+	}
 }
 
 func (b *Buffer) flush(interval time.Duration) {
@@ -636,6 +677,8 @@ func (b *Buffer) Close() error {
 	b.closeOnce.Do(func() {
 		close(b.stop)
 		<-b.stopped
+		b.syncer.Lock()
+		defer b.syncer.Unlock()
 		b.writer.Lock()
 		defer b.writer.Unlock()
 		err = b.failed()
@@ -643,6 +686,7 @@ func (b *Buffer) Close() error {
 			end := b.end.Load()
 			err = b.publishCursor(end, end)
 		}
+		b.closed = true
 		err = errors.Join(err, b.file.Close())
 	})
 	return err
