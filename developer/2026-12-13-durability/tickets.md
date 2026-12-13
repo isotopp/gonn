@@ -42,6 +42,7 @@ flowchart TB
 | T-06 | merged, verified | `c6389ba` |
 | T-07 | merged, verified (no gonn change needed; one finding outside the table, see reports/T-07.md) | `a073420` |
 | T-03 | merged, verified (`make test-race` pass; load −1.5 %, relay-load −5.8 % after moving checkpoints into the round; see reports/T-03.md) | `33193e9` |
+| T-04 | merged, verified (fault file `<site>/gonnfaults`; see reports/T-04.md) | `fe8259b` |
 
 ## Shared definition of done
 
