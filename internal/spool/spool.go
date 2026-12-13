@@ -23,6 +23,7 @@ const (
 	dataStart        = 3 * pageSize
 	fileHeaderSize   = 36
 	cursorHeaderSize = 36
+	rangeCursorSize  = 52
 	recordHeaderSize = 28
 
 	// Version 1 cursors hold only the end position. Files written by older
@@ -33,6 +34,12 @@ const (
 	cursorMagic       = "GONNCUR2"
 	legacyCursorMagic = "GONNCUR1"
 	recordMagic       = "GONNREC1"
+
+	// Version 3 cursors add the range of records a crash left unchecked.
+	// gonn writes them only while that range is not yet overwritten, and
+	// version 2 otherwise, so a release that knows only version 2 can still
+	// open the buffer unless a crash's records are pending.
+	rangeCursorMagic = "GONNCUR3"
 )
 
 // Defaults for Options fields left at zero.
@@ -96,10 +103,15 @@ func (o Options) withDefaults() Options {
 // position any record can occupy, and the position at which writing resumes
 // after a crash. Every record that ends at or before Durable was on stable
 // storage when the cursor was written. Generation orders the two copies.
+// Records that start before checkTo and end at or after checkFrom were
+// written before a crash and may be torn, so their payload is checked
+// before they count as available; the range is empty when they are equal.
 type cursor struct {
 	generation int64
 	reserved   int64
 	durable    int64
+	checkFrom  int64
+	checkTo    int64
 }
 
 // Buffer is a cyclic file open for one writer and concurrent readers.
@@ -108,11 +120,13 @@ type Buffer struct {
 	id       [16]byte
 	capacity int64
 	reserve  int64
-	// Records written before this Open that end at or after recoveredDurable
-	// may be torn by a crash, so availability checks verify their payload.
-	// Records written since start at or after recoveredReserved.
-	recoveredDurable  int64
-	recoveredReserved int64
+	// Records that start before checkTo and end at or after checkFrom were
+	// written before a crash and may be torn, so availability checks verify
+	// their payload. The range covers the last crash and any earlier one
+	// whose records are not yet overwritten, and it survives a clean close.
+	// Records written since this Open start at or after checkTo.
+	checkFrom int64
+	checkTo   int64
 
 	// Serialize appends and cursor updates. A reader checks the published
 	// end before reading the record and never takes the writer lock.
@@ -215,22 +229,36 @@ func OpenWithOptions(path string, options Options) (*Buffer, error) {
 		return nil, fmt.Errorf("%w: invalid cursors", ErrInvalidFile)
 	}
 	capacity := size - dataStart
+	checkFrom, checkTo := uncheckedRange(current, capacity)
 	buffer := &Buffer{
 		file: file, id: [16]byte(header[8:24]), capacity: capacity,
-		reserve:           max(0, min(options.Reserve, capacity/16)),
-		recoveredDurable:  current.durable,
-		recoveredReserved: current.reserved,
-		slot:              slot,
-		cursor:            current,
-		syncBytes:         options.SyncBytes,
-		kick:              make(chan struct{}, 1),
-		stop:              make(chan struct{}),
-		stopped:           make(chan struct{}),
+		reserve:   max(0, min(options.Reserve, capacity/16)),
+		checkFrom: checkFrom,
+		checkTo:   checkTo,
+		slot:      slot,
+		cursor:    current,
+		syncBytes: options.SyncBytes,
+		kick:      make(chan struct{}, 1),
+		stop:      make(chan struct{}),
+		stopped:   make(chan struct{}),
 	}
 	buffer.end.Store(current.reserved)
 	go buffer.flush(options.SyncInterval)
 	ok = true
 	return buffer, nil
+}
+
+// uncheckedRange returns the records to check after opening at current:
+// those written after the last sync before a crash, joined with the range
+// an earlier crash left that the ring has not yet overwritten. Without a
+// crash the range is empty at the reserved position, which still checks
+// the record that ends there.
+func uncheckedRange(current cursor, capacity int64) (from, to int64) {
+	from, to = current.durable, current.reserved
+	if current.checkFrom < current.checkTo && current.checkTo > current.reserved-capacity {
+		from, to = min(from, current.checkFrom), max(to, current.checkTo)
+	}
+	return from, to
 }
 
 // recoverCursor selects the newest valid cursor copy. Two legacy copies
@@ -291,7 +319,7 @@ func (b *Buffer) Size() int64 {
 }
 
 func readCursor(file *os.File, slot int64) (cursor, bool) {
-	var raw [cursorHeaderSize]byte
+	var raw [rangeCursorSize]byte
 	if _, err := file.ReadAt(raw[:], (1+slot)*pageSize); err != nil {
 		return cursor{}, false
 	}
@@ -301,38 +329,77 @@ func readCursor(file *os.File, slot int64) (cursor, bool) {
 			binary.LittleEndian.Uint32(raw[16:legacyCursorSize]) == crc32.ChecksumIEEE(raw[:16])
 		return cursor{reserved: int64(end), durable: int64(end)}, ok
 	}
+	if string(raw[:8]) == rangeCursorMagic {
+		value, ok := decodeCursor(raw[:])
+		from := binary.LittleEndian.Uint64(raw[32:40])
+		to := binary.LittleEndian.Uint64(raw[40:48])
+		ok = ok && from <= to && to <= uint64(value.reserved) &&
+			binary.LittleEndian.Uint32(raw[48:rangeCursorSize]) == crc32.ChecksumIEEE(raw[:48])
+		value.checkFrom, value.checkTo = int64(from), int64(to)
+		return value, ok
+	}
+	value, ok := decodeCursor(raw[:])
+	return value, ok && string(raw[:8]) == cursorMagic &&
+		binary.LittleEndian.Uint32(raw[32:cursorHeaderSize]) == crc32.ChecksumIEEE(raw[:32])
+}
+
+// decodeCursor reads the fields versions 2 and 3 share; the caller checks
+// the magic and the checksum.
+func decodeCursor(raw []byte) (cursor, bool) {
 	generation := binary.LittleEndian.Uint64(raw[8:16])
 	reserved := binary.LittleEndian.Uint64(raw[16:24])
 	durable := binary.LittleEndian.Uint64(raw[24:32])
-	ok := string(raw[:8]) == cursorMagic && generation <= math.MaxInt64 && reserved <= math.MaxInt64 &&
-		durable <= reserved && binary.LittleEndian.Uint32(raw[32:]) == crc32.ChecksumIEEE(raw[:32])
+	ok := generation <= math.MaxInt64 && reserved <= math.MaxInt64 && durable <= reserved
 	return cursor{generation: int64(generation), reserved: int64(reserved), durable: int64(durable)}, ok
 }
 
+// writeCursor writes version 3 while value has records to check, and
+// version 2 otherwise.
 func writeCursor(file *os.File, slot int64, value cursor) error {
-	var raw [cursorHeaderSize]byte
+	var raw [rangeCursorSize]byte
 	copy(raw[:8], cursorMagic)
 	binary.LittleEndian.PutUint64(raw[8:16], uint64(value.generation))
 	binary.LittleEndian.PutUint64(raw[16:24], uint64(value.reserved))
 	binary.LittleEndian.PutUint64(raw[24:32], uint64(value.durable))
-	binary.LittleEndian.PutUint32(raw[32:], crc32.ChecksumIEEE(raw[:32]))
-	_, err := file.WriteAt(raw[:], (1+slot)*pageSize)
+	size := cursorHeaderSize
+	if value.checkFrom < value.checkTo {
+		copy(raw[:8], rangeCursorMagic)
+		binary.LittleEndian.PutUint64(raw[32:40], uint64(value.checkFrom))
+		binary.LittleEndian.PutUint64(raw[40:48], uint64(value.checkTo))
+		size = rangeCursorSize
+	}
+	binary.LittleEndian.PutUint32(raw[size-4:size], crc32.ChecksumIEEE(raw[:size-4]))
+	_, err := file.WriteAt(raw[:size], (1+slot)*pageSize)
 	return err
 }
 
 // publishCursor requires the writer lock. It writes the copy not holding the
 // current cursor and syncs, so a torn write leaves the previous copy intact.
+// When the cursor starts to carry an unchecked range it writes both copies,
+// one after the other: a release that knows only version 2 then refuses the
+// buffer instead of resuming at the older copy's reserved position, which
+// would reuse positions.
 func (b *Buffer) publishCursor(reserved, durable int64) error {
-	next := cursor{generation: b.cursor.generation + 1, reserved: reserved, durable: durable}
-	slot := 1 - b.slot
-	if err := writeCursor(b.file, slot, next); err != nil {
-		return err
+	next := cursor{reserved: reserved, durable: durable}
+	if b.checkFrom < b.checkTo && b.checkTo > b.OverwrittenBefore() {
+		next.checkFrom, next.checkTo = b.checkFrom, b.checkTo
 	}
-	if err := datasync(b.file); err != nil {
-		b.fail(err)
-		return err
+	copies := 1
+	if next.checkFrom < next.checkTo && b.cursor.checkFrom == b.cursor.checkTo {
+		copies = 2
 	}
-	b.slot, b.cursor = slot, next
+	for range copies {
+		next.generation = b.cursor.generation + 1
+		slot := 1 - b.slot
+		if err := writeCursor(b.file, slot, next); err != nil {
+			return err
+		}
+		if err := datasync(b.file); err != nil {
+			b.fail(err)
+			return err
+		}
+		b.slot, b.cursor = slot, next
+	}
 	b.unsynced.Store(0)
 	return nil
 }
@@ -434,8 +501,8 @@ func (b *Buffer) Read(token Token) ([]byte, error) {
 // known to be durable when the buffer was opened.
 func (b *Buffer) Available(token Token) (bool, error) {
 	checksum, err := b.recordChecksum(token)
-	if err == nil && token.Position < b.recoveredReserved &&
-		token.Position+recordHeaderSize+token.Length >= b.recoveredDurable {
+	if err == nil && token.Position < b.checkTo &&
+		token.Position+recordHeaderSize+token.Length >= b.checkFrom {
 		_, err = b.readPayload(token, checksum)
 	}
 	if errors.Is(err, ErrUnavailable) {

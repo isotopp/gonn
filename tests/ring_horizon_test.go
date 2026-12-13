@@ -3,6 +3,8 @@ package tests
 import (
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"gonn/internal/metadata"
@@ -158,5 +160,67 @@ func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
 			f.expectCleared(17)
 			f.expectHorizon(newest)
 		})
+	}
+}
+
+// A record a crash tore is damaged, not overwritten. Expiry clears its
+// reference but leaves the ring horizon alone, so a retired member keeps
+// its articles. The ring files articles 0 to 3 in small and 4 and 5 in
+// large; small is retired, and the daemon crashes before it syncs large.
+func TestTornRecordKeepsRingHorizon(t *testing.T) {
+	t.Setenv("GONN_SYNC_INTERVAL", "1h")
+	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	f := newRingFixture(t)
+	f.file(0, 5)
+	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "small")
+	torn := f.token(4)
+	f.crash()
+	f.damage("large", torn)
+
+	f.start()
+	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	f.expectCleared(4)
+	f.expectHorizon(0)
+	f.expectReferenced(0, 3)
+	f.expectReferenced(5, 5)
+
+	f.stop()
+	f.start()
+	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	f.expectHorizon(0)
+	f.expectReferenced(0, 3)
+	f.expectReferenced(5, 5)
+}
+
+// token returns the storage token of fixture article i.
+func (f *ringFixture) token(i int) spool.Token {
+	f.t.Helper()
+	db := f.openMetadata()
+	defer db.Close()
+	token, err := db.Token(f.t.Context(), ringID(i))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return token
+}
+
+// damage flips one byte of the payload of the record token names in the
+// member's file, as a torn write leaves it. The daemon must not be running.
+func (f *ringFixture) damage(member string, token spool.Token) {
+	f.t.Helper()
+	file, err := os.OpenFile(filepath.Join(f.site, "storage", member+".cycbuff"), os.O_RDWR, 0)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer file.Close()
+	const recordHeader = 28
+	var b [1]byte
+	at := ringDataStart + token.Position + recordHeader
+	if _, err := file.ReadAt(b[:], at); err != nil {
+		f.t.Fatal(err)
+	}
+	b[0] ^= 0xff
+	if _, err := file.WriteAt(b[:], at); err != nil {
+		f.t.Fatal(err)
 	}
 }
