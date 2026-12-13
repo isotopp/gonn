@@ -19,7 +19,8 @@ func lookupFrom(values map[string]string) func(string) (string, bool) {
 func TestRuntimeSettingsFromEnv(t *testing.T) {
 	defaults := Runtime{
 		MaxSessions: 128, WriteBatch: 256, OutboundWindow: 256,
-		Spool: spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
+		Spool:   spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
+		MinFree: 1 << 30,
 	}
 	if got, err := RuntimeFromEnv(lookupFrom(nil)); err != nil || !reflect.DeepEqual(got, defaults) {
 		t.Fatalf("defaults = %+v, %v; want %+v", got, err, defaults)
@@ -27,12 +28,13 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 	got, err := RuntimeFromEnv(lookupFrom(map[string]string{
 		threadsEnv: "6", ingestWorkersEnv: "40", maxSessionsEnv: "512", metadataReadersEnv: "3", writeBatchEnv: "64",
 		outboundWindowEnv: "1024", syncIntervalEnv: "250ms", syncBytesEnv: "16MiB", spoolReserveEnv: "1GiB",
-		StorageMetricsIntervalEnv: "30s",
+		StorageMetricsIntervalEnv: "30s", minFreeEnv: "512MiB",
 	}))
 	want := Runtime{
 		Threads: 6, IngestWorkers: 40, MaxSessions: 512, MetadataReaders: 3, WriteBatch: 64, OutboundWindow: 1024,
 		Spool:                  spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
 		StorageMetricsInterval: 30 * time.Second,
+		MinFree:                512 << 20,
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)
@@ -42,9 +44,21 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		{writeBatchEnv: "1.5"}, {outboundWindowEnv: "0"}, {syncIntervalEnv: "0s"}, {syncIntervalEnv: "-1s"}, {syncIntervalEnv: "soon"},
 		{syncBytesEnv: "0MiB"}, {syncBytesEnv: "64"}, {spoolReserveEnv: "lots"},
 		{StorageMetricsIntervalEnv: "0s"}, {StorageMetricsIntervalEnv: "often"},
+		{minFreeEnv: "lots"}, {minFreeEnv: "64"}, {minFreeEnv: "-1"}, {minFreeEnv: "0MiB"}, {minFreeEnv: ""},
 	} {
 		if _, err := RuntimeFromEnv(lookupFrom(bad)); err == nil {
 			t.Errorf("RuntimeFromEnv(%v) accepted an invalid value", bad)
+		}
+	}
+}
+
+func TestMinFreeTakesTheSizeSyntaxAndZeroTurnsTheCheckOff(t *testing.T) {
+	for value, want := range map[string]int64{
+		"1GB": 1 << 30, "1 GiB": 1 << 30, "2G": 2 << 30, "512MB": 512 << 20, "1.5GiB": 3 << 29, "0": 0,
+	} {
+		got, err := RuntimeFromEnv(lookupFrom(map[string]string{minFreeEnv: value}))
+		if err != nil || got.MinFree != want {
+			t.Errorf("%s=%q: MinFree %d, %v; want %d", minFreeEnv, value, got.MinFree, err, want)
 		}
 	}
 }

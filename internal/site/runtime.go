@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"gonn/internal/metadata"
@@ -25,6 +26,7 @@ const (
 	syncBytesEnv       = "GONN_SYNC_BYTES"
 	spoolReserveEnv    = "GONN_SPOOL_RESERVE"
 	outboundWindowEnv  = "GONN_OUTBOUND_WINDOW"
+	minFreeEnv         = "GONN_MIN_FREE"
 	// StorageMetricsIntervalEnv sets how often the storage section of
 	// gonn stats recounts each cycbuff's references.
 	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
@@ -52,16 +54,23 @@ type Runtime struct {
 	// StorageMetricsInterval is how often each cycbuff's references are
 	// recounted for gonn stats. Zero selects DefaultStorageMetricsInterval.
 	StorageMetricsInterval time.Duration
+	// MinFree is the free space, in bytes, below which a filesystem holding
+	// metadata.sqlite or a peer queue pauses admission. Zero turns the
+	// check off; RuntimeFromEnv sets DefaultMinFree unless GONN_MIN_FREE
+	// says otherwise.
+	MinFree int64
 }
 
 // RuntimeFromEnv returns the effective settings, with defaults for
 // unset variables. Counts must be positive integers, an interval is a Go
-// duration such as 500ms, and a size uses KiB, MiB, or GiB.
+// duration such as 500ms, and a size uses KiB, MiB, or GiB. GONN_MIN_FREE
+// is a size, or 0.
 func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 	settings := Runtime{
 		MaxSessions:    DefaultMaxSessions,
 		WriteBatch:     sqlbatch.DefaultSize,
 		OutboundWindow: DefaultOutboundWindow,
+		MinFree:        DefaultMinFree,
 		Spool: spool.Options{
 			SyncInterval: spool.DefaultSyncInterval,
 			SyncBytes:    spool.DefaultSyncBytes,
@@ -116,6 +125,17 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 			return Runtime{}, fmt.Errorf("%s: %w", size.name, err)
 		}
 		*size.target = bytes
+	}
+	if value, set := lookup(minFreeEnv); set {
+		if strings.TrimSpace(value) == "0" {
+			settings.MinFree = 0
+		} else {
+			bytes, err := sitefile.ParseCapacity(value)
+			if err != nil {
+				return Runtime{}, fmt.Errorf("%s: %w, or 0 to turn the free-space check off", minFreeEnv, err)
+			}
+			settings.MinFree = bytes
+		}
 	}
 	return settings, nil
 }
