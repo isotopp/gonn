@@ -108,6 +108,12 @@ func (a *Service) RecordReply(command counters.Command, since time.Time) {
 	a.inbound.Reply(command, time.Since(since))
 }
 
+// RecordPost times a reader post's reply from the end of its article to
+// the reply being written.
+func (a *Service) RecordPost(since time.Time) {
+	a.inbound.Post(time.Since(since))
+}
+
 // Offer checks history and prevents simultaneous transfers from filing the
 // same ID. The caller owns the reservation until it has finished the transfer.
 func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func()) {
