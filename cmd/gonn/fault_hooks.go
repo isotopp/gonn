@@ -1,0 +1,42 @@
+package main
+
+import (
+	"gonn/internal/faults"
+	"gonn/internal/metadata"
+	"gonn/internal/queue"
+	"gonn/internal/spool"
+)
+
+// The fault hooks of a gonnfaults build (internal/faults) reach the stores
+// through their test seams, under the store names of the sync round. In
+// any other build the hooks are nil and the options stay as they are.
+
+func metadataWithFaults(hooks *faults.Set, options metadata.Options) metadata.Options {
+	if sync := hooks.FileSync("metadata"); sync != nil {
+		options.FileSync = sync
+	}
+	if connector := hooks.Connector("metadata"); connector != nil {
+		options.Connector = connector
+	}
+	return options
+}
+
+func spoolWithFaults(hooks *faults.Set, storageDir string, options spool.Options) spool.Options {
+	if sync := hooks.CycbuffSync(storageDir); sync != nil {
+		options.FileSync = sync
+	}
+	return options
+}
+
+// queueWithFaults is outbound's PeerQueueOptions.
+func queueWithFaults(hooks *faults.Set) func(string, queue.Options) queue.Options {
+	return func(peer string, options queue.Options) queue.Options {
+		if sync := hooks.FileSync("queue:" + peer); sync != nil {
+			options.FileSync = sync
+		}
+		if connector := hooks.Connector("queue:" + peer); connector != nil {
+			options.Connector = connector
+		}
+		return options
+	}
+}

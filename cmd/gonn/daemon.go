@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/faults"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
 	"gonn/internal/nntp"
@@ -143,13 +144,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	if err != nil {
 		return err
 	}
-	history, err := openMetadata(ctx, siteDir, cfg, settings.MetadataOptions())
+	hooks := faults.Open(siteDir)
+	history, err := openMetadata(ctx, siteDir, cfg, metadataWithFaults(hooks, settings.MetadataOptions()))
 	if err != nil {
 		return err
 	}
 	defer history.Close()
 	var round siteRound
-	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), round.spoolOptions(settings.Spool), history)
+	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
+	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)
 	if err != nil {
 		return err
 	}
@@ -188,7 +191,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
-		Settings: server.outboundSettings(),
+		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
 	})
 	defer server.outbound.Close()
 	// The final round runs once the services and workers that write have

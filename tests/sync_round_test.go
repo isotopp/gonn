@@ -35,7 +35,13 @@ type syncRoundSite struct {
 // caller sets GONN_SYNC_INTERVAL and GONN_SYNC_BYTES first.
 func newSyncRoundSite(t *testing.T) *syncRoundSite {
 	t.Helper()
-	s := &syncRoundSite{t: t, binary: buildControlTestBinary(t), site: shortControlTestDir(t)}
+	return newSyncRoundSiteWith(t, buildControlTestBinary(t))
+}
+
+// newSyncRoundSiteWith is newSyncRoundSite with the given gonn binary.
+func newSyncRoundSiteWith(t *testing.T, binary string) *syncRoundSite {
+	t.Helper()
+	s := &syncRoundSite{t: t, binary: binary, site: shortControlTestDir(t)}
 	initControlTestSite(t, s.binary, s.site)
 	fixture := newDownstreamFixture(t, false, nil)
 	s.start()
