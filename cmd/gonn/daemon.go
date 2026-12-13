@@ -246,6 +246,7 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
 		Flow: s.flow, History: s.history, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), IngestLimit: s.runtime.IngestLimit(),
+		SyncNow: s.rounds.SyncNow,
 	})
 }
 
