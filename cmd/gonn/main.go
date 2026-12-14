@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,11 +13,9 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := command().ExecuteContext(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "gonn:", err)
-		os.Exit(1)
-	}
+	code := run(ctx, command(), os.Args[1:], os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 func command() *cobra.Command {
@@ -58,5 +55,6 @@ func command() *cobra.Command {
 	}
 	root.AddCommand(init, serve)
 	root.AddCommand(controlCommands(&siteDir)...)
+	markUsageErrors(root)
 	return root
 }

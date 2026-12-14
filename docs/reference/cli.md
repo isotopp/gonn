@@ -16,6 +16,19 @@ The site directory comes from `--site`, else the `GONN_SITE` environment variabl
 
 Commands other than `init` and `serve` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...` if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
 
+### Exit codes
+
+Every command exits with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. `gonn <command> --help`, and a command that only holds others run on its own (`gonn group`), print help and exit 0. |
+| 1 | The operation failed, or the daemon refused it: an unknown group, a setting that does not validate, a full disk. |
+| 2 | Usage error: an unknown command or flag, a bad flag value, a missing required flag, or the wrong number of arguments. Nothing ran. |
+| 3 | The daemon is not running or cannot be reached: no `.control-address`, no control socket, or a connection refused or timed out. Nothing ran. |
+
+The error goes to standard error after `gonn: `. A script can retry on 3, and treat 2 as a bug in itself.
+
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
 Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patterns). Quote them in the shell.
