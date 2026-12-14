@@ -59,6 +59,9 @@ const (
 	emptyGroup     = "local.empty"
 	moderatedGroup = "local.moderated"
 	readerGroups   = "local.*,!local.hidden"
+	// carriedDescription has 8-bit bytes, which LIST NEWSGROUPS passes
+	// on unchanged (RFC 3977 §7.6.6). The empty group has none.
+	carriedDescription = "Carried\t\xdcber, C# and UTF-8 \xc3\xa4"
 )
 
 // fixtures are made once for the test binary: hashing a password and making
@@ -184,7 +187,8 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	}
 	t.Cleanup(func() { _ = manager.Close() })
 	catalogue, err := groups.NewCatalogue([]groups.Group{
-		{Name: carriedGroup}, {Name: hiddenGroup}, {Name: emptyGroup}, {Name: moderatedGroup, Moderated: true},
+		{Name: carriedGroup, Description: carriedDescription}, {Name: hiddenGroup, Description: "Hidden"}, {Name: emptyGroup},
+		{Name: moderatedGroup, Moderated: true, Description: "Announcements"},
 	})
 	if err != nil {
 		t.Fatal(err)

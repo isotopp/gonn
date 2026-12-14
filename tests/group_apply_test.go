@@ -188,7 +188,7 @@ func TestGroupApplyRejectsWholeBatch(t *testing.T) {
 		"add comp..bad",              // 5 invalid name
 		"frob comp.carried",          // 6 unknown change
 		"moderate comp.other maybe",  // 7 not a moderation state
-		"add comp.x unmoderated",     // 8 bad add syntax
+		"add",                        // 8 bad add syntax
 		"remove",                     // 9 missing name
 		"# comment",                  // 10
 		"add comp.fine moderated",    // 11 same group twice

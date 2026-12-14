@@ -102,7 +102,13 @@ func TestReaderList(t *testing.T) {
 	expectLines(t, c.doBlock("LIST ACTIVE local.*,!local.e*", "215 List of newsgroups follows"), all[0], all[2])
 	expectLines(t, c.doBlock("LIST ACTIVE *,!local.*,local.carri?d", "215 List of newsgroups follows"), all[0])
 	expectLines(t, c.doBlock("LIST ACTIVE "+hiddenGroup, "215 List of newsgroups follows"))
-	expectLines(t, c.doBlock("LIST NEWSGROUPS local.*", "215 Group descriptions follow"))
+	// RFC 3977 §7.6.6: name, TAB, description, for the visible groups
+	// with one; " (Moderated)" for a moderated group (RFC 5537 §4.2).
+	newsgroups := []string{carriedGroup + "\t" + carriedDescription, moderatedGroup + "\tAnnouncements (Moderated)"}
+	expectLines(t, c.doBlock("LIST NEWSGROUPS", "215 Group descriptions follow"), newsgroups...)
+	expectLines(t, c.doBlock("list newsgroups local.*,!local.c*", "215 Group descriptions follow"), newsgroups[1])
+	expectLines(t, c.doBlock("LIST NEWSGROUPS "+hiddenGroup+","+emptyGroup, "215 Group descriptions follow"))
+	c.do("LIST NEWSGROUPS local.[a-z]*", 501)
 	expectLines(t, c.doBlock("LIST OVERVIEW.FMT", "215 Overview format follows"),
 		"Subject:", "From:", "Date:", "Message-ID:", "References:", ":bytes", ":lines")
 	for _, wildmat := range []string{"local.*,,local.carried", "!local.*", "local.[a-z]*", `local.\*`, "local.*,!", "a!b", "local.\xff"} {

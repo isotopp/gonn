@@ -211,13 +211,16 @@ type GroupList struct {
 	Groups []ListedGroup `json:"groups"`
 }
 
-// ListedGroup is a carried group and its moderation state.
+// ListedGroup is a carried group, its moderation state and its
+// description, left out of the JSON when it has none.
 type ListedGroup struct {
-	Name      string `json:"name"`
-	Moderated bool   `json:"moderated"`
+	Name        string `json:"name"`
+	Moderated   bool   `json:"moderated"`
+	Description string `json:"description,omitempty"`
 }
 
-// Text lists the groups and their moderation state, one per line.
+// Text lists the groups and their moderation state, one per line, with
+// the description as a third field when the group has one.
 func (l GroupList) Text() string {
 	var output strings.Builder
 	for _, group := range l.Groups {
@@ -225,7 +228,11 @@ func (l GroupList) Text() string {
 		if group.Moderated {
 			state = "moderated"
 		}
-		fmt.Fprintf(&output, "%s\t%s\n", group.Name, state)
+		fmt.Fprintf(&output, "%s\t%s", group.Name, state)
+		if group.Description != "" {
+			fmt.Fprintf(&output, "\t%s", group.Description)
+		}
+		output.WriteByte('\n')
 	}
 	return output.String()
 }
@@ -234,23 +241,30 @@ func (l GroupList) Text() string {
 func (a *Service) ListGroups() GroupList {
 	list := GroupList{Groups: []ListedGroup{}}
 	for _, group := range a.Groups().Entries() {
-		list.Groups = append(list.Groups, ListedGroup{Name: group.Name, Moderated: group.Moderated})
+		list.Groups = append(list.Groups, ListedGroup{
+			Name: group.Name, Moderated: group.Moderated, Description: group.Description,
+		})
 	}
 	return list
 }
 
 // SetGroup carries the group args name with the moderation state args
-// give, as the group add (create) and group moderate commands. It checks
-// the catalogue and saves the change in one step under the groups lock.
+// give, as the group add (create) and group moderate commands. A group
+// add may give a description as a third argument; group moderate keeps
+// the group's description. It checks the catalogue and saves the change
+// in one step under the groups lock.
 func (a *Service) SetGroup(args []string, create bool) (string, error) {
-	if len(args) != 2 {
+	if len(args) != 2 && (!create || len(args) != 3) {
+		if create {
+			return "", errors.New("expected a group name, a moderation state and an optional description")
+		}
 		return "", errors.New("expected a group name and a moderation state")
 	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	name := args[0]
 	catalogue := a.groups
-	_, found := catalogue.Lookup(name)
+	current, found := catalogue.Lookup(name)
 	if create && found {
 		return "", fmt.Errorf("group %q is already carried", name)
 	}
@@ -261,7 +275,11 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("moderation state must be a boolean: %w", err)
 	}
-	next, err := catalogue.WithGroup(groups.Group{Name: name, Moderated: moderated})
+	group := groups.Group{Name: name, Moderated: moderated, Description: current.Description}
+	if len(args) == 3 {
+		group.Description = args[2]
+	}
+	next, err := catalogue.WithGroup(group)
 	if err != nil {
 		return "", err
 	}
@@ -272,6 +290,31 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 		a.recordGroupChanges([]string{name}, nil, metadata.CreatorOperator)
 	}
 	return name + "\n", nil
+}
+
+// DescribeGroup sets the description of the carried group args name to
+// the text args give, as the group describe command; an empty text
+// clears it. It checks the catalogue and saves the change in one step
+// under the groups lock.
+func (a *Service) DescribeGroup(args []string) (string, error) {
+	if len(args) != 2 {
+		return "", errors.New("expected a group name and a description")
+	}
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	group, found := a.groups.Lookup(args[0])
+	if !found {
+		return "", fmt.Errorf("group %q is not carried", args[0])
+	}
+	group.Description = args[1]
+	next, err := a.groups.WithGroup(group)
+	if err != nil {
+		return "", err
+	}
+	if err := a.saveGroups(next); err != nil {
+		return "", err
+	}
+	return group.Name + "\n", nil
 }
 
 // RemoveGroup stops carrying the group args name. It checks the catalogue
@@ -439,7 +482,11 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		var added, removed []string
 		switch control.Kind {
 		case "newgroup":
-			next, err := catalogue.WithGroup(groups.Group{Name: control.Scope, Moderated: control.Moderated})
+			// A carried group keeps its description.
+			current, _ := catalogue.Lookup(control.Scope)
+			next, err := catalogue.WithGroup(groups.Group{
+				Name: control.Scope, Moderated: control.Moderated, Description: current.Description,
+			})
 			if err != nil {
 				return "", err
 			}

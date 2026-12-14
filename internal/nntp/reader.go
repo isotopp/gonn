@@ -163,17 +163,29 @@ func (s *nntpSession) listOverviewFormat(_ context.Context, _ readerView, args s
 	return err
 }
 
-// listNewsgroups answers LIST NEWSGROUPS. The carried catalogue has no
-// description field, so the list is empty.
-func (s *nntpSession) listNewsgroups(_ context.Context, _ readerView, args string) error {
-	if _, ok := parseReaderWildmat(args); !ok {
+// listNewsgroups answers LIST NEWSGROUPS (RFC 3977 §7.6.6): the name, a
+// TAB and the description of each visible group that has one, with
+// " (Moderated)" for a moderated group. Groups without a description are
+// left out, as the section allows.
+func (s *nntpSession) listNewsgroups(_ context.Context, view readerView, args string) error {
+	wildmat, ok := parseReaderWildmat(args)
+	if !ok {
 		return s.reply(501, "Invalid wildmat")
 	}
 	if err := s.reply(215, "Group descriptions follow"); err != nil {
 		return err
 	}
-	_, err := io.WriteString(s.conn, ".\r\n")
-	return err
+	output := bufio.NewWriter(s.conn)
+	for _, group := range view.catalogue.Entries() {
+		description := group.NewsgroupsDescription()
+		if description == "" || !wildmat.match(group.Name) || !view.policy.Match(group.Name) {
+			continue
+		}
+		if _, err := fmt.Fprintf(output, "%s\t%s\r\n", group.Name, description); err != nil {
+			return err
+		}
+	}
+	return finishReaderBlock(output)
 }
 
 func (s *nntpSession) listActive(ctx context.Context, view readerView, args string) error {

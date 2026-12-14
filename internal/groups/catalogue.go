@@ -6,10 +6,12 @@ import (
 	"slices"
 )
 
-// Group describes a carried newsgroup.
+// Group describes a carried newsgroup. Description is the text LIST
+// NEWSGROUPS shows, empty for none; it follows CheckDescription.
 type Group struct {
-	Name      string `yaml:"name"`
-	Moderated bool   `yaml:"moderated"`
+	Name        string `yaml:"name"`
+	Moderated   bool   `yaml:"moderated"`
+	Description string `yaml:"description,omitempty"`
 }
 
 // Catalogue is an immutable snapshot of the site's carried groups. Its zero
@@ -21,8 +23,8 @@ type Catalogue struct {
 func NewCatalogue(entries []Group) (Catalogue, error) {
 	catalogue := Catalogue{groups: make(map[string]Group, len(entries))}
 	for _, group := range entries {
-		if !ValidName(group.Name) {
-			return Catalogue{}, fmt.Errorf("invalid newsgroup name %q", group.Name)
+		if err := group.check(); err != nil {
+			return Catalogue{}, err
 		}
 		if _, exists := catalogue.groups[group.Name]; exists {
 			return Catalogue{}, fmt.Errorf("duplicate group %q", group.Name)
@@ -37,7 +39,8 @@ func (c Catalogue) Lookup(name string) (Group, bool) {
 	return group, found
 }
 
-// Equal reports whether two snapshots have the same carried groups and moderation state.
+// Equal reports whether two snapshots have the same carried groups,
+// moderation states and descriptions.
 func (c Catalogue) Equal(other Catalogue) bool {
 	return maps.Equal(c.groups, other.groups)
 }
@@ -51,8 +54,8 @@ func (c Catalogue) Entries() []Group {
 }
 
 func (c Catalogue) WithGroup(group Group) (Catalogue, error) {
-	if !ValidName(group.Name) {
-		return Catalogue{}, fmt.Errorf("invalid newsgroup name %q", group.Name)
+	if err := group.check(); err != nil {
+		return Catalogue{}, err
 	}
 	next := make(map[string]Group, len(c.groups)+1)
 	maps.Copy(next, c.groups)
