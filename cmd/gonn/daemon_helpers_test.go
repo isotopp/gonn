@@ -19,9 +19,22 @@ import (
 // (certificate_test.go). Keep them in step with tests/control_test.go and
 // tests/transit_test.go.
 
+// controlTestBase is where test sites go: $TMPDIR when the control socket
+// path under it stays short enough for a Unix socket (about 104 bytes),
+// otherwise /tmp. On Linux, /tmp is often tmpfs, where each site's
+// preallocated 1 GiB buffer takes memory; set TMPDIR to a directory on
+// disk there.
+func controlTestBase() string {
+	const socketPath = "/gonn-control-0123456789/run/control.sock"
+	if base := os.Getenv("TMPDIR"); base != "" && len(strings.TrimRight(base, "/"))+len(socketPath) <= 100 {
+		return base
+	}
+	return "/tmp"
+}
+
 func shortControlTestDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "gonn-control-")
+	dir, err := os.MkdirTemp(controlTestBase(), "gonn-control-")
 	if err != nil {
 		t.Fatal(err)
 	}
