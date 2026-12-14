@@ -42,8 +42,12 @@ type ManagementCredential struct {
 	verifier       string
 }
 
+// Verify checks a management login's secret against the credential. The
+// zero credential, which ManagementCredential returns for an unknown name,
+// is checked against password.CheckLogin's dummy verifier and never
+// verifies, so an unknown name costs a hash too.
 func (c ManagementCredential) Verify(secret string) bool {
-	return password.Verify(c.verifier, secret)
+	return password.CheckLogin(c.verifier, c.Username != "", secret)
 }
 
 type Outbound struct {
@@ -152,9 +156,15 @@ func (r Registry) WithPeer(peer Peer) (Registry, error) {
 	return NewRegistry(append(next, peer))
 }
 
+// AuthenticateInbound checks an inbound peer login. An unknown username
+// costs a hash too; see password.CheckLogin.
 func (r Registry) AuthenticateInbound(username, secret string) (FeedIdentity, bool) {
+	var verifier string
 	name, exists := r.inbound[username]
-	if !exists || !password.Verify(r.peers[name].Inbound.Verifier, secret) {
+	if exists {
+		verifier = r.peers[name].Inbound.Verifier
+	}
+	if !password.CheckLogin(verifier, exists, secret) {
 		return FeedIdentity{}, false
 	}
 	return FeedIdentity{Peer: name, Username: username}, true

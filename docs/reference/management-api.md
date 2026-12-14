@@ -30,7 +30,7 @@ HTTP Basic, with either:
 - the peer's inbound feed username and password, or
 - a dedicated management user created with `gonn peer user add <peer> <username>`.
 
-Usernames are unique across all peers. A login can access only the peer it belongs to. At most four password checks run at once. A further login waits up to 20 seconds for one to finish, and then gets `503` with `Retry-After: 1`.
+Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once. A further login waits up to 20 seconds for one to finish, and then gets `503` with `Retry-After: 1`.
 
 Every subscription response carries `Cache-Control: no-store`. A `401` carries `WWW-Authenticate: Basic realm="gonn peer subscriptions", charset="UTF-8"`.
 

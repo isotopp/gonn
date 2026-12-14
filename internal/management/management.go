@@ -259,14 +259,8 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 		rejectManagementCredential(w)
 		return peers.ManagementCredential{}, false
 	}
-	var credential peers.ManagementCredential
-	var exists bool
-	s.locked(func(d Daemon) { credential, exists = d.Registry.ManagementCredential(username) })
-	if !exists {
-		rejectManagementCredential(w)
-		return peers.ManagementCredential{}, false
-	}
-
+	// The slot comes before the lookup, so an unknown name waits and hashes
+	// as a known one does and its reply does not tell it apart.
 	free, ok := s.waitForHashSlot(w, r)
 	if !ok {
 		w.Header().Set("Retry-After", "1")
@@ -274,6 +268,8 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 		return peers.ManagementCredential{}, false
 	}
 	defer free()
+	var credential peers.ManagementCredential
+	s.locked(func(d Daemon) { credential, _ = d.Registry.ManagementCredential(username) })
 	if !credential.Verify(secret) {
 		rejectManagementCredential(w)
 		return peers.ManagementCredential{}, false
