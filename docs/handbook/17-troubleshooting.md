@@ -37,7 +37,7 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 | `invalid group pattern`, `has invalid group patterns` | A pattern in `readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file. Valid forms: chapter 7. |
 | `private key does not match public key`, `failed to find any PEM data` | The certificate or key file is wrong or half-written (chapter 4). |
 | `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP service. |
-| `must be a private regular file` | A peer's `identity.yaml` or `readers.yaml` is readable by group or others. `chmod 0600` it. |
+| `must be a private regular file` | A peer's `identity.yaml`, `readers.yaml`, the TLS key or the metrics token file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
 
 ## The incoming feed stops
 

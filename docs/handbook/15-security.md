@@ -37,10 +37,10 @@ gonn creates everything in the site directory private to the daemon user (direct
 | `peers/<peer>/identity.yaml` | Inbound verifier; **outbound password in plain text** | Refuses to load it unless it is a regular file closed to group and others |
 | `peers/<peer>/` | Peer files and queue | Refuses to write to it unless it is private |
 | `readers.yaml` | Reader verifiers | Refuses to load it unless private |
-| `tls.key` | TLS private key | |
-| Metrics token file | Bearer token | |
+| `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
+| Metrics token file | Bearer token | Refuses to start or reload unless it is a regular file closed to group and others; answers `503` if it becomes readable |
 
-Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, make it readable by the daemon user's group only (`root:gonn`, `0640`).
+Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
 Passwords for peers' inbound logins, management logins, and readers are stored as Argon2id verifiers. Outbound peer passwords must be usable, so they are stored as given. Treat backups as secret (chapter 13).
 

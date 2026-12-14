@@ -139,6 +139,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	if err != nil {
 		return err
 	}
+	if err := cfg.CheckTokenFile(siteDir); err != nil {
+		return err
+	}
 	catalogue, groupControls, err := admission.ReadGroups(siteDir)
 	if err != nil {
 		return err
@@ -236,6 +239,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	listeners.commit()
 	defer server.management.Close()
+	server.warnExposedMetrics()
 	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)

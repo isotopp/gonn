@@ -22,7 +22,8 @@ trap 'rm -f "$tmp_dir/cert.pem" "$tmp_dir/key.pem"; rmdir "$tmp_dir"' 0
 
 # fullchain.pem holds the certificate followed by its intermediates.
 install -o root -g gonn -m 0640 "$lineage/fullchain.pem" "$tmp_dir/cert.pem"
-install -o root -g gonn -m 0640 "$lineage/privkey.pem" "$tmp_dir/key.pem"
+# gonn refuses a key that group or others can read.
+install -o gonn -g gonn -m 0600 "$lineage/privkey.pem" "$tmp_dir/key.pem"
 mv -f "$tmp_dir/cert.pem" "$tls_dir/cert.pem"
 mv -f "$tmp_dir/key.pem" "$tls_dir/key.pem"
 

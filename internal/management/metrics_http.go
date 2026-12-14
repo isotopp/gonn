@@ -31,7 +31,13 @@ func (s *Service) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "HTTPS required", http.StatusBadRequest)
 		return
 	}
-	raw, err := os.ReadFile(sitefile.Path(s.site, tokenFile))
+	// The file can change between reloads, so its mode is checked here too.
+	path := sitefile.Path(s.site, tokenFile)
+	err := sitefile.CheckPrivate(path)
+	var raw []byte
+	if err == nil {
+		raw, err = os.ReadFile(path)
+	}
 	token := strings.TrimSpace(string(raw))
 	if err != nil || token == "" {
 		slog.Warn("metrics token unavailable", "file", tokenFile, "error", err)

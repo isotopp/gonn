@@ -104,6 +104,16 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 	}
 	get(secured, bearer("fixture-metrics-token"), http.StatusUnauthorized)
 	get(secured, bearer("rotated-token"), http.StatusOK)
+	// A token file made readable by others while the daemon runs is not
+	// used.
+	if err := os.Chmod(filepath.Join(site, "metrics.token"), 0640); err != nil {
+		t.Fatal(err)
+	}
+	get(secured, bearer("rotated-token"), http.StatusServiceUnavailable)
+	if err := os.Chmod(filepath.Join(site, "metrics.token"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	get(secured, bearer("rotated-token"), http.StatusOK)
 
 	// Without a token file the HTTPS endpoint does not exist, and disabling
 	// the plain listener closes it.
