@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	// The test names its command helper control.
+	controlsocket "gonn/internal/control"
 	"gonn/internal/metadata"
 )
 
@@ -66,7 +68,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	status, err := callControl(ctx, site, controlRequest{Action: "stats"})
+	status, err := controlsocket.Call(ctx, site, controlsocket.Request{Action: "stats"})
 	cancel()
 	if err != nil || !strings.Contains(status, "gonn is running") {
 		t.Fatalf("status while post is waiting on storage: %q, %v", status, err)
