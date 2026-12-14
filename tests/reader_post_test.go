@@ -28,36 +28,36 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	secondPeer := newDownstreamFixture(t, false, nil)
 	defer startControlTestDaemon(t, binary, site)()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "config", "set", "path-identity", "submit.example.net")
+	control("config", "set", "path-identity", "submit.example.net")
 	const complaints = "abuse@example.net"
-	control("operator", "config", "set", "mail-complaints-to", complaints)
-	controlTestCommand(t, binary, site, false, "operator", "config", "set", "mail-complaints-to", "bad address")
-	controlTestCommand(t, binary, site, false, "operator", "config", "set", "mail-complaints-to", "abuse@example.net\r\nPath: injected!")
-	if got := control("operator", "config", "show"); !strings.Contains(got, "mail-complaints-to: "+complaints) {
+	control("config", "set", "mail-complaints-to", complaints)
+	controlTestCommand(t, binary, site, false, "config", "set", "mail-complaints-to", "bad address")
+	controlTestCommand(t, binary, site, false, "config", "set", "mail-complaints-to", "abuse@example.net\r\nPath: injected!")
+	if got := control("config", "show"); !strings.Contains(got, "mail-complaints-to: "+complaints) {
 		t.Fatalf("active complaints setting missing: %q", got)
 	}
 	for _, name := range []string{"local.one", "local.two", "local.three", "local.four", "local.five", "local.six", "local.hidden"} {
-		control("operator", "group", "add", name)
+		control("group", "add", name)
 	}
-	control("operator", "group", "add", "local.moderated", "--moderated")
+	control("group", "add", "local.moderated", "--moderated")
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	const permission = "local.*,!local.hidden"
-	control("user", "add", "reader-fixture", "--groups", permission, "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", permission, "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	// POST's replies before and after the login are tested in
 	// internal/nntp; the moderated flag set here is listed as "n".
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 	checkBrowseLines(t, conn, read, "LIST ACTIVE local.moderated", "215", "local.moderated 0 1 n")
-	if show := control("operator", "config", "show"); !strings.Contains(show, "crosspost-limit: 5") {
+	if show := control("config", "show"); !strings.Contains(show, "crosspost-limit: 5") {
 		t.Fatalf("missing default crosspost limit in configuration: %q", show)
 	}
-	controlTestCommand(t, binary, site, false, "operator", "config", "set", "articles.crosspost-limit", "0")
+	controlTestCommand(t, binary, site, false, "config", "set", "articles.crosspost-limit", "0")
 
 	setDownstream(t, binary, site, firstPeer.address, "--tls-ca", firstPeer.ca)
 	subscribeDownstream(t, binary, site)
@@ -113,7 +113,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 
 	const overDefault = "<reader-over-default@example.net>"
 	submit(proto("local.one,local.two,local.three,local.four,local.five,local.six", "Message-ID: "+overDefault+"\r\n", body), 441)
-	control("operator", "config", "set", "articles.crosspost-limit", "2")
+	control("config", "set", "articles.crosspost-limit", "2")
 	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
@@ -188,16 +188,16 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	}
 	const inFlight = "<reader-policy-change@example.net>"
 	browseResponse(t, conn, read, "POST", "340")
-	control("user", "groups", "reader-fixture", "local.one")
+	control("reader", "groups", "reader-fixture", "local.one")
 	sendIHAVEBody(t, conn, read, proto("local.one,local.two", "Message-ID: "+inFlight+"\r\n", body), 441)
 	checkUnknown(inFlight)
-	control("user", "groups", "reader-fixture", permission)
+	control("reader", "groups", "reader-fixture", permission)
 	const revoked = "<reader-disabled-in-flight@example.net>"
 	browseResponse(t, conn, read, "POST", "340")
-	control("user", "disable", "reader-fixture")
+	control("reader", "disable", "reader-fixture")
 	sendIHAVEBody(t, conn, read, proto("local.one", "Message-ID: "+revoked+"\r\n", body), 441)
 	checkUnknown(revoked)
-	control("user", "enable", "reader-fixture")
+	control("reader", "enable", "reader-fixture")
 	control("storage", "rule", "set", "discard-local-four", "--groups", "local.four", "--to", "trash", "--before", "default")
 	control("storage", "sync")
 	const trashed = "<reader-unretained@example.net>"
@@ -311,15 +311,15 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 			t.Fatalf("retry %s: %q", id, reply)
 		}
 	}
-	control("operator", "config", "set", "path-identity", "gonn")
+	control("config", "set", "path-identity", "gonn")
 	for _, id := range []string{"", "<Requires-FQDN@127.0.0.2>"} {
 		if reply := postID(id); !strings.HasPrefix(reply, "441 ") || !strings.Contains(reply, "path-identity") {
 			t.Fatalf("POST %q without a qualified site name: %q", id, reply)
 		}
 	}
 
-	control("operator", "config", "set", "mail-complaints-to", "")
-	if got := control("operator", "config", "show"); strings.Contains(got, "mail-complaints-to:") {
+	control("config", "set", "mail-complaints-to", "")
+	if got := control("config", "show"); strings.Contains(got, "mail-complaints-to:") {
 		t.Fatalf("cleared complaints setting still active: %q", got)
 	}
 	checkAddress := func(ip, id string) {
@@ -341,7 +341,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 			t.Skipf("IPv6 loopback unavailable: %v", err)
 		}
 		listener.Close()
-		control("operator", "config", "set", "reader.implicit-tls", "[::1]:0")
+		control("config", "set", "reader.implicit-tls", "[::1]:0")
 		conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 		defer conn.Close()
 		readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)

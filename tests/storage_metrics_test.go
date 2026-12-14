@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"gonn/internal/spool"
-
-	"gonn/internal/site"
 )
 
 // statsLine returns the value of one "name: value" line of gonn stats.
@@ -39,7 +37,7 @@ func waitStatsLine(t *testing.T, binary, site, name, want string) string {
 
 func TestStatsDescribeEmptyAndRetiredCycbuffs(t *testing.T) {
 	t.Parallel()
-	setDaemonEnv(t, site.StorageMetricsIntervalEnv, "50ms")
+	setDaemonEnv(t, "GONN_STORAGE_METRICS_INTERVAL", "50ms")
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -73,7 +71,7 @@ func TestStatsDescribeEmptyAndRetiredCycbuffs(t *testing.T) {
 // until expiry.
 func TestStatsCountReferencesAndSkipOverwrittenOldest(t *testing.T) {
 	t.Parallel()
-	setDaemonEnv(t, site.StorageMetricsIntervalEnv, "50ms")
+	setDaemonEnv(t, "GONN_STORAGE_METRICS_INTERVAL", "50ms")
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -86,7 +84,7 @@ func TestStatsCountReferencesAndSkipOverwrittenOldest(t *testing.T) {
 	}
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()
 
@@ -136,7 +134,7 @@ func TestStatsCountReferencesAndSkipOverwrittenOldest(t *testing.T) {
 // retired and empty, so it is ready for removal.
 func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
 	t.Parallel()
-	setDaemonEnv(t, site.StorageMetricsIntervalEnv, "50ms")
+	setDaemonEnv(t, "GONN_STORAGE_METRICS_INTERVAL", "50ms")
 	f := newRingFixture(t)
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 	posted := func(i int) time.Time { return base.Add(time.Duration(i) * time.Minute) }
@@ -149,7 +147,7 @@ func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
 	file(0, 29)
 	horizon := f.historyID(17)
 	file(30, 30)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "medium")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "remove", "--automatic", "medium")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "default")

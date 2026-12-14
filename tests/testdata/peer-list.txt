@@ -1,0 +1,3 @@
+both	inbound,outbound
+down	outbound
+up	inbound

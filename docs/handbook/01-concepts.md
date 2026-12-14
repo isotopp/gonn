@@ -8,7 +8,7 @@ gonn is a Usenet news server in the tradition of INN. One executable does everyt
 
 A gonn installation is a **site**. A site has its own name in the Netnews `Path` header, its own list of carried newsgroups, its own article store, and its own peers and readers.
 
-All of a site's state lives in one directory, the **site directory**. You name it with `--site` on every command. One daemon process serves one site directory, and it runs as an ordinary unprivileged user, the **daemon user**.
+All of a site's state lives in one directory, the **site directory**. You name it with `--site` on every command, or once with the `GONN_SITE` environment variable; without either, it is the current directory. One daemon process serves one site directory, and it runs as an ordinary unprivileged user, the **daemon user**.
 
 ## The services
 
@@ -23,7 +23,7 @@ A running site offers up to four services. Each can be switched on or off, and e
 
 Every NNTP and HTTPS service uses the same TLS certificate. gonn never accepts a password over an unencrypted connection.
 
-There is a fifth way in: the **control socket**, a Unix socket inside the site directory. Every administrative command (`gonn stats`, `gonn peer ...`, `gonn user ...`) talks to the running daemon through it. Only the daemon user can use it.
+There is a fifth way in: the **control socket**, a Unix socket inside the site directory. Every administrative command (`gonn stats`, `gonn peer ...`, `gonn reader ...`) talks to the running daemon through it. Only the daemon user can use it.
 
 ## How an article moves through a site
 
@@ -33,7 +33,7 @@ flowchart LR
     R[Reader] -- POST --> A
     A -- refused or deferred --> X[Reply to sender]
     A -- accepted --> F[Filing]
-    F --> C[(Cycbuff:<br/>article body)]
+    F --> C[(Buffer:<br/>article body)]
     F --> M[(Metadata database:<br/>history, overview,<br/>article numbers)]
     F --> Q[(Outbound queue,<br/>one per downstream)]
     Q --> D[Delivery] --> P[Downstream peer]
@@ -43,10 +43,10 @@ flowchart LR
 
 1. **Offer.** An upstream peer offers an article by its Message-ID. gonn answers whether it wants it. It refuses an article it already knows, one for no carried group, one that is too old or too large, and one another peer is sending at that moment.
 2. **Admission.** gonn reads the article and checks its headers. A reader's post goes through the same checks, plus the reader's posting rules.
-3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **cycbuff** of that **metabuf** and records the Message-ID in **history**, the overview data, and an article number in each carried group the article names.
+3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf** and records the Message-ID in **history**, the overview data, and an article number in each carried group the article names.
 4. **Queueing.** For every downstream peer whose **effective subscription** matches at least one of the article's groups, gonn adds the Message-ID to that peer's **outbound queue**. This decision is made once, at arrival.
 5. **Delivery.** gonn keeps a connection open to each downstream peer that has work waiting and sends queued articles, newest first. It adds its own name to `Path` on the way out and never sends an article back to a site already in its `Path`.
-6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the cycbuffs.
+6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the buffers.
 
 ## Ideas you will meet again
 
@@ -72,9 +72,9 @@ There is no inbound subscription in gonn. What an upstream sends you is up to th
 
 ### Storage is circular
 
-Article bodies live in **cycbuffs**: files of fixed size, created at full size up front. Cycbuffs are grouped into **metabufs**, and a metabuf writes its cycbuffs in turn, each new article after the previous one. When the last is full, writing goes round to the first and overwrites the oldest articles. How long an article stays available depends on the metabuf's total size and how fast articles arrive, not on a configured age.
+Article bodies live in **buffers**: files of fixed size, created at full size up front. Buffers are grouped into **metabufs**, and a metabuf writes its buffers in turn, each new article after the previous one. When the last is full, writing goes round to the first and overwrites the oldest articles. How long an article stays available depends on the metabuf's total size and how fast articles arrive, not on a configured age.
 
-A site starts with one metabuf, `default`, holding one 1 GiB cycbuff, `default.cycbuff`. Chapter 6 explains how to size and grow metabufs, and how storage rules send different groups to different metabufs.
+A site starts with one metabuf, `default`, holding one 1 GiB buffer, `default.cycbuff`. Chapter 6 explains how to size and grow metabufs, and how storage rules send different groups to different metabufs.
 
 ### Known is not the same as available
 
@@ -88,7 +88,7 @@ Many decisions are made once, when an article arrives: which metabuf it goes to,
 
 ### Configuration lives on disk and in the daemon
 
-Site settings are in `site.yaml`, storage in `storage.yaml`, carried groups in `groups.yaml`, reader accounts in `readers.yaml`, and each peer in its own directory under `peers/`. The usual way to change them is through the running daemon with `gonn operator config set`, `gonn storage ...`, `gonn peer ...`, and `gonn user ...`. The daemon validates the change, applies it, and saves the file.
+Site settings are in `site.yaml`, storage in `storage.yaml`, carried groups in `groups.yaml`, reader accounts in `readers.yaml`, and each peer in its own directory under `peers/`. The usual way to change them is through the running daemon with `gonn config set`, `gonn storage ...`, `gonn peer ...`, and `gonn reader ...`. The daemon validates the change, applies it, and saves the file.
 
 You can also edit the files by hand and run `gonn reload`. If the new settings are invalid, the daemon keeps running with the old ones. Chapter 5 covers configuration.
 

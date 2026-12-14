@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"strings"
@@ -35,11 +34,29 @@ type Request struct {
 	Args   []string `json:"args,omitempty"`
 }
 
-// Response is the daemon's answer: the action's output, or its error.
+// Response is the daemon's answer: the action's output, or its error. An
+// action with structured output (the commands behind --output json) puts
+// its reply in Data, as JSON, and no Output; the others put text in
+// Output. A daemon from before Data existed sends only Output.
 type Response struct {
-	Output string `json:"output,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Output string          `json:"output,omitempty"`
+	Data   json.RawMessage `json:"data,omitempty"`
+	Error  string          `json:"error,omitempty"`
 }
+
+// UnreachableError reports that no running daemon answered for the site:
+// its control address could not be read (Step "find") or its socket not
+// connected to (Step "connect to").
+type UnreachableError struct {
+	Step string
+	Err  error
+}
+
+func (e *UnreachableError) Error() string {
+	return e.Step + " the running site: " + e.Err.Error()
+}
+
+func (e *UnreachableError) Unwrap() error { return e.Err }
 
 // LongAction reports whether a control action may outlast the
 // control deadline: storage allocation, retained-record scans, and expiry.
@@ -56,14 +73,22 @@ func LongAction(action string) bool {
 // Call sends req to the daemon running the site in the site directory and
 // returns its output, or the error it reported.
 func Call(ctx context.Context, site string, req Request) (string, error) {
+	resp, err := Exchange(ctx, site, req)
+	return resp.Output, err
+}
+
+// Exchange sends req to the daemon running the site in the site directory
+// and returns its whole reply, or the error it reported. A daemon that
+// cannot be reached gives an *UnreachableError.
+func Exchange(ctx context.Context, site string, req Request) (Response, error) {
 	address, err := os.ReadFile(sitefile.Path(site, AddressFile))
 	if err != nil {
-		return "", fmt.Errorf("find the running site: %w", err)
+		return Response{}, &UnreachableError{Step: "find", Err: err}
 	}
 	dialer := net.Dialer{Timeout: Timeout}
 	conn, err := dialer.DialContext(ctx, "unix", strings.TrimSuffix(string(address), "\n"))
 	if err != nil {
-		return "", fmt.Errorf("connect to the running site: %w", err)
+		return Response{}, &UnreachableError{Step: "connect to", Err: err}
 	}
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -72,14 +97,14 @@ func Call(ctx context.Context, site string, req Request) (string, error) {
 		_ = conn.SetDeadline(time.Now().Add(Timeout))
 	}
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
-		return "", err
+		return Response{}, err
 	}
 	var resp Response
 	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return "", err
+		return Response{}, err
 	}
 	if resp.Error != "" {
-		return "", errors.New(resp.Error)
+		return Response{}, errors.New(resp.Error)
 	}
-	return resp.Output, nil
+	return resp, nil
 }

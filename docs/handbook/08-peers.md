@@ -284,6 +284,7 @@ The pause state is saved in `identity.yaml` and survives a restart.
 
 ```console
 $ gonn peer purge --site /var/lib/gonn downstream.example.com
+Discard the 2 articles waiting for peer downstream.example.com (transfers in progress finish)? [y/N] y
 Purged 2 waiting deliveries
 ```
 
@@ -295,10 +296,10 @@ Each outbound peer keeps queued articles for seven days by default. Older ones a
 
 ```yaml
 outbound:
-    address: downstream.example.com:563
-    username: news-example-net
-    password: ...
-    queue-window: 48h
+  address: downstream.example.com:563
+  username: news-example-net
+  password: ...
+  queue-window: 48h
 ```
 
 ```sh
@@ -325,17 +326,28 @@ gonn peer outbound remove --site /var/lib/gonn downstream.example.com
 gonn peer inbound remove --site /var/lib/gonn upstream.example.org
 ```
 
-Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that.
+Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that. On a terminal, both ask first.
 
-A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the directory. To remove it completely, delete its directory and reload:
+A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the peer.
+
+Remove the whole peer with `peer remove`. It discards the articles waiting for the peer itself, so there is no need to purge first:
+
+```console
+$ gonn peer remove --site /var/lib/gonn downstream.example.com
+Remove peer downstream.example.com, discard its 12 waiting articles and 0 in transfer, and move peers/downstream.example.com/ to peers/.removed/? [y/N] y
+removed peer downstream.example.com: discarded 12 waiting articles and 0 in transfer; its directory is now /var/lib/gonn/peers/.removed/downstream.example.com-20261214T093000Z
+```
+
+The daemon first drops the peer from the registry, so nothing more is queued for it and its inbound and management logins are refused. Then it closes the peer's sessions and stops delivery to it at once, cutting off transfers in progress, deletes its queue, and moves its directory, with its identity and subscription files, to `peers/.removed/<peer>-<UTC time>/`. gonn never loads that directory. The discarded articles are gone. On a terminal, `peer remove` and `peer purge` ask first and give the numbers `peer status` shows; `--yes`, or input that is not a terminal, skips the question ([confirmations](../reference/cli.md#confirmations)). You can add a peer of the same name again at once; it starts with an empty queue and the default subscription.
+
+The backup keeps the agreements and subscription, not the queue. To bring a peer back as it was configured, move its directory back and reload:
 
 ```sh
-gonn peer purge --site /var/lib/gonn downstream.example.com
-gonn peer outbound remove --site /var/lib/gonn downstream.example.com
-gonn peer inbound remove --site /var/lib/gonn downstream.example.com
-rm -r /var/lib/gonn/peers/downstream.example.com
+mv /var/lib/gonn/peers/.removed/downstream.example.com-20261214T093000Z /var/lib/gonn/peers/downstream.example.com
 gonn reload --site /var/lib/gonn
 ```
+
+Delete old directories under `peers/.removed/` yourself once you are sure. Use `peer purge` instead when you want to empty a queue and keep the peer.
 
 [The depeering handout](../handouts/peers/depeering.md) describes the order of steps for both sites.
 

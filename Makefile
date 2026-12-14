@@ -9,6 +9,9 @@ GOFLAGS   ?= -mod=vendor
 BINARY    ?= gonn
 PKG       := ./cmd/gonn
 TESTS     := ./tests
+# gonn version prints VERSION; a build without it says devel.
+VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null)
+LDFLAGS   := -X main.version=$(VERSION)
 export CGO_ENABLED = 0
 
 # Load test settings; override on the command line, e.g. make load ARTICLES=50000.
@@ -23,7 +26,7 @@ help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 build: ## Build ./gonn
-	$(GO) build $(GOFLAGS) -o $(BINARY) $(PKG)
+	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BINARY) $(PKG)
 
 web: ## Rebuild the embedded web app in web/dist
 	cd web && npm ci && npm run build

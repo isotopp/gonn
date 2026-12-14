@@ -52,7 +52,7 @@ docs/
 │       └── cancel-and-supersede.md
 ├── reference/
 │   ├── cli.md                    every gonn command and flag
-│   ├── site-yaml.md              every site.yaml setting, with operator config keys
+│   ├── site-yaml.md              every site.yaml setting, with config keys
 │   ├── storage-yaml.md
 │   ├── peer-files.md             identity.yaml, allowed.yaml, requested.yaml, effective.yaml, outbound.sqlite
 │   ├── environment.md            GONN_* variables
@@ -84,7 +84,7 @@ The mental model an operator needs before touching anything. Short, with one dia
 
 - What gonn is: a single-binary transit and reader server in the INN tradition.
 - The three services: transit (peers), reader (NNRP), management (HTTPS API, web app, metrics). The control socket for local administration.
-- How an article flows: offer, admission, filing to a cycbuff, history and overview, queueing per outbound peer, delivery.
+- How an article flows: offer, admission, filing to a buffer, history and overview, queueing per outbound peer, delivery.
 - Feed agreements are per direction: inbound and outbound are configured separately.
 - Requested subscription, admin limits, effective subscription.
 - History versus body availability: why an article can be known but gone.
@@ -99,7 +99,7 @@ Decisions to make before installing, as a checklist.
 - Path identity: choose the fully qualified Netnews name once. It appears in `Path`, generated Message-IDs, and peer names.
 - Hostnames, DNS, reverse DNS (it appears in `Injection-Info`).
 - Which listeners face the network and which stay on loopback; port plan (563/119 conventions versus gonn's loopback defaults 1563/1119/1564/1118).
-- Hardware sizing: disk for cycbuffs, SSD versus spinning disk, RAM, CPU. Rough numbers from `developer/improvement-plan.md` measurements.
+- Hardware sizing: disk for buffers, SSD versus spinning disk, RAM, CPU. Rough numbers from `developer/improvement-plan.md` measurements.
 - Retention targets and how they translate into buffer sizes (see 06).
 - Group selection: which hierarchies to carry.
 - Who the first peers are and whether you can get a full feed.
@@ -116,8 +116,8 @@ From nothing to a running daemon under a service manager.
 - Running under systemd: a unit file in `examples/systemd/`, hardening options, environment variables, restart policy, logging to the journal. gonn has no daemon mode of its own, which is the right fit for systemd.
 - Running in a container: volume for the site directory, `GONN_THREADS` and CPU limits.
 - Running administrative commands as the daemon user (`runuser -u gonn -- gonn ...`), and the control socket's ownership rules.
-- First checks: `gonn stats`, `gonn operator config show`.
-- Opening listeners to the network: `operator config set transit.implicit-tls`, `transit.starttls`, firewall rules.
+- First checks: `gonn stats`, `gonn config show`.
+- Opening listeners to the network: `config set transit.implicit-tls`, `transit.starttls`, firewall rules.
 
 ### 04 TLS certificates
 
@@ -133,7 +133,7 @@ From nothing to a running daemon under a service manager.
 How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 
 - Three sources: `site.yaml` (site settings), `storage.yaml` (buffers and rules), per-peer files under the peers path. Plus `readers.yaml`.
-- Changing settings on a running site with `gonn operator config set` and `show`.
+- Changing settings on a running site with `gonn config set` and `show`.
 - Hand edits and `gonn reload`; a failed reload keeps the running settings.
 - What needs a restart: `paths`, and `GONN_*` environment variables.
 - Article policy settings: `articles.max-bytes`, `history-window`, `crosspost-limit`, `owner-withdrawal-window`, `expire-at`.
@@ -142,7 +142,7 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 
 ### 06 Setting up storage
 
-- How cycbuffs and metabufs work: fixed-size preallocated members written in turn as one ring, retention as a function of total size and feed volume.
+- How buffers and metabufs work: fixed-size preallocated members written in turn as one ring, retention as a function of total size and feed volume.
 - Sizing buffers: measure daily volume from `gonn_accepted_bytes_total`, multiply by the retention target, add headroom. A worked example.
 - Filesystem choice and placement; one disk or several; preallocation behaviour on Linux and macOS.
 - Storage rules: first match wins, the final rule must match everything, the whole crosspost goes to one place. Separating binaries, local groups, and the rest.
@@ -157,11 +157,11 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 
 ### 07 Newsgroups and control messages
 
-- The carried-group catalogue: `operator group add`, `list`, `moderate`, `remove`.
+- The carried-group catalogue: `group add`, `list`, `moderate`, `remove`.
 - Group pattern syntax (exact, `hier.*`, `*`, `!`), precedence and ties. Used by groups, storage rules, subscriptions, and reader accounts, so this chapter is the canonical explanation and others link here.
 - Bootstrapping a catalogue from an upstream's active list. **(gap: no import command; document a scripted approach.)**
-- Reviewing `newgroup` and `rmgroup`: `operator controlmsg list`, `approve`, `ignore`. How often to review (see 12).
-- Pending controls in `metadata.sqlite`, `GONN_MAX_PENDING_CONTROLS`, and the `checkgroups` script workflow (`controlmsg checkgroups`, `group apply`) with an example.
+- Reviewing `newgroup` and `rmgroup`: `group control list`, `approve`, `ignore`. How often to review (see 12).
+- Pending controls in `metadata.sqlite`, `GONN_MAX_PENDING_CONTROLS`, and the `checkgroups` script workflow (`group control checkgroups`, `group apply`) with an example.
 - Moderated groups and what gonn does with posts to them today.
 - Local hierarchies (`local.*`) and keeping them from leaking to peers.
 
@@ -201,9 +201,9 @@ The longest chapter. A peer relationship has two directions, and each needs work
 ### 10 Reader accounts
 
 - Enabling the reader service: `reader.enabled`, `reader.implicit-tls`, `reader.starttls`, exposing it to the network.
-- Adding users: `gonn user add <name> --groups ...`, password prompt or `--password-file`. Generating and delivering initial passwords.
-- Group access: `user groups`, pattern syntax (link to 07), empty policy means no groups.
-- `user list`, `user disable`, `user enable`, `user rotate`, `user remove`, and what removal does to post ownership.
+- Adding users: `gonn reader add <name> --groups ...`, password prompt or `--password-file`. Generating and delivering initial passwords.
+- Group access: `reader groups`, pattern syntax (link to 07), empty policy means no groups.
+- `reader list`, `reader disable`, `reader enable`, `reader rotate`, `reader remove`, and what removal does to post ownership.
 - Posting policy: carried, allowed, unmoderated destinations; `articles.crosspost-limit`.
 - Injection headers, `Injection-Info`, reverse DNS, `mail-complaints-to`.
 - Cancel and supersede by owners; the ownership window.
@@ -234,13 +234,13 @@ A schedule an operator can copy, and what each job does.
 |---|---|
 | Daily, automatic | Expiry at `articles.expire-at` (default 03:14 local). Check that it ran. |
 | Daily | Glance at `gonn stats` or the dashboard; check alert state. |
-| Weekly | Review `operator controlmsg list`; review peer queues and refusal rates. |
+| Weekly | Review `group control list`; review peer queues and refusal rates. |
 | Monthly | Check retention against targets per buffer (`storage buffer list`); plan growth. Review reader accounts and peer logins; disable unused ones. |
 | Per certificate renewal | Confirm the reload took the new certificate. |
 | Quarterly | Rotate peer and management credentials and the metrics token. Test a restore (13). |
 | On release | Upgrade (16). |
 
-- Running expiry by hand: `gonn operator expire`, and when to.
+- Running expiry by hand: `gonn storage expire`, and when to.
 - Moving the expiry time away from busy hours or backups.
 - Housekeeping outside gonn: log rotation (journald), disk space alerts, OS updates.
 - Running jobs from cron or systemd timers as the daemon user, with an example timer.
@@ -248,9 +248,9 @@ A schedule an operator can copy, and what each job does.
 ### 13 Backup and recovery
 
 - What must be backed up: `site.yaml`, `storage.yaml`, `readers.yaml`, the peers directory (credentials, subscriptions, queues), TLS material, `metadata.sqlite`.
-- What is usually not worth backing up: cycbuffs (large, refilled by the feed), with the trade-off spelled out.
+- What is usually not worth backing up: buffers (large, refilled by the feed), with the trade-off spelled out.
 - Taking a consistent SQLite copy while the daemon runs. **(gap: no built-in backup command; document the SQLite online backup with `sqlite3 .backup` or a brief stop.)**
-- Crash recovery: what gonn does on restart after a crash, what a process crash and a power loss can lose (sync round, reservation), the disagreements between the stores a power loss can leave and how each is handled, why cycbuffs and `metadata.sqlite` must be restored from the same moment, and how to verify the site afterwards.
+- Crash recovery: what gonn does on restart after a crash, what a process crash and a power loss can lose (sync round, reservation), the disagreements between the stores a power loss can leave and how each is handled, why buffers and `metadata.sqlite` must be restored from the same moment, and how to verify the site afterwards.
 - Disk loss: rebuilding a site from backup, re-creating buffers, catching up from peers.
 - Moving a site to a new host.
 
@@ -293,7 +293,7 @@ Symptom-first entries, each with how to confirm it and how to fix it.
 - Posts are rejected (moderated group, crosspost limit, not allowed).
 - The control socket refuses commands (wrong user, permissions).
 - High filing time, slow syncs or slow reader posts.
-- Admission paused or stopped (`low_space`, `disk_full`, `failed`), and a failed cycbuff or peer queue.
+- Admission paused or stopped (`low_space`, `disk_full`, `failed`), and a failed buffer or peer queue.
 
 ## Handouts
 
@@ -316,7 +316,7 @@ Handouts are written for someone who does not run gonn. Each starts with a short
 Reference pages are exhaustive and terse. Where possible they are generated or checked against the code so they cannot drift:
 
 - `cli.md`: generate from the cobra command tree (`github.com/spf13/cobra/doc` or a small `gonn` subcommand hidden from help). Until then, write by hand from `main.go`, `control.go`, `operator.go`, `peer_commands.go`, `peer_users.go`, `subscription.go`, `storage_commands.go`, `reader_commands.go`, `groups.go`, `control_message.go`, `expiry.go`.
-- `site-yaml.md`: from `internal/site/site.go` and the setter switch in `internal/site/settings.go`. For each key: type, default, whether `operator config set` can change it, and whether it needs a restart.
+- `site-yaml.md`: from `internal/site/site.go` and the setter switch in `internal/site/settings.go`. For each key: type, default, whether `config set` can change it, and whether it needs a restart.
 - `environment.md`: from `internal/site/runtime.go`.
 - `metrics.md`: from `metrics.go`; a test could assert that every exported series is documented.
 - `management-api.md`: from `management.go` and `management_subscription.go`; the existing README section is the starting text.
@@ -359,22 +359,21 @@ Order follows what a new operator needs first, then what a running site needs.
 Operators will ask about these. The handbook documents the workaround; each is a candidate for `developer/` follow-up.
 
 - No container image.
-- No `gonn version` command, so an operator cannot tell which build is running (`go version -m` works for builds from git; chapter 16).
 - No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
-- No way to place individual cycbuffs on different filesystems; all live in `paths.storage`.
+- No way to place individual buffers on different filesystems; all live in `paths.storage`.
 - No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.
 - No forwarding of reader posts to moderators of moderated groups.
 - No bulk reader provisioning (chapter 10 shows a shell loop).
 - The reader service lacks `NEXT`, `LAST`, `HDR`/`XHDR`, `NEWGROUPS`, `NEWNEWS`, and `DATE`, and has no group descriptions for `LIST NEWSGROUPS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - No built-in backup of the metadata database and configuration.
-- No way to recreate an empty cycbuff for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
+- No way to recreate an empty buffer for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
 - Metadata schema upgrades are one-way; going back needs the database copy taken before the upgrade.
 - No log level or format setting.
 - The opt-in load test always creates its site under `/tmp`, so it cannot measure another disk without remounting.
 - No log line when an outbound connection or login fails. A stuck outbound feed shows only as a growing waiting count (chapter 8).
 - No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
-- `storage buffer drain` accepts an active cycbuff and empties it without confirmation; chapter 6 warns about it.
+- `storage buffer drain` accepts an active buffer and empties it without confirmation; chapter 6 warns about it.
 - No single command to delete a peer; removing both directions leaves an `inactive` peer and its directory.
 - No Grafana dashboard (chapter 11 suggests a layout).
 - Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`, although the metric's help text says they are.

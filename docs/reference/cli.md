@@ -1,18 +1,153 @@
 # Command reference
 
-Every `gonn` command and flag, as of the current code. `gonn <command> --help` prints the same usage lines. This page was written from that output; regenerate it when commands change.
+Every `gonn` command and flag, as of the current code. `gonn <command> --help` prints the same usage lines. This page was written from that output; update it when commands change. `go test ./cmd/gonn` checks the first code span of each Command, Flag and Old path table row against the command tree.
 
 ## Global
 
 ```text
-gonn [command] [--site <dir>]
+gonn [command] [--site <dir>] [--output text|json]
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--site <dir>` | `.` | The site directory. Every command takes it. |
+| `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list` and `group list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
 
-Commands other than `init` and `serve` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site: ...` if the daemon is not running.
+The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
+
+Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...` if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
+
+### Exit codes
+
+Every command exits with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. `gonn <command> --help`, and a command that only holds others run on its own (`gonn group`), print help and exit 0. |
+| 1 | The operation failed, or the daemon refused it: an unknown group, a setting that does not validate, a full disk. |
+| 2 | Usage error: an unknown command or flag, a bad flag value, a missing required flag, or the wrong number of arguments. Nothing ran. |
+| 3 | The daemon is not running or cannot be reached: no `.control-address`, no control socket, or a connection refused or timed out. Nothing ran. |
+
+The error goes to standard error after `gonn: `. A script can retry on 3, and treat 2 as a bug in itself.
+
+### Confirmations
+
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `reader remove`, `group remove`, and `group apply` when its lines remove a group. The question says what goes, and ends in `[y/N]`:
+
+```console
+$ gonn peer remove downstream.example.com
+Remove peer downstream.example.com, discard its 12 waiting articles and 0 in transfer, and move peers/downstream.example.com/ to peers/.removed/? [y/N] n
+gonn: not confirmed; nothing changed
+```
+
+`peer purge` and `peer remove` ask the daemon for the count first, as `peer status` shows it; `storage buffer drain` asks for the buffer's retained articles, as `storage buffer list` shows them. `y` or `yes`, in any case, goes ahead; any other answer, an empty line or end of input changes nothing and exits 1.
+
+- `--yes` skips the question.
+- When standard input is not a terminal (a pipe, a file, `/dev/null`), the command goes ahead without asking, so scripts keep working.
+- `group apply` reads its lines from standard input. It asks only when they are typed on a terminal, and then on that terminal, `/dev/tty`, after the last line. Lines from a pipe, a file or a heredoc, as in the [checkgroups script](#the-checkgroups-script), never ask.
+
+### JSON output
+
+With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list` and `group list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+
+`gonn peer list --output json`:
+
+```json
+{
+  "peers": [
+    {
+      "name": "both",
+      "inbound": { "username": "both-in", "paused": true },
+      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false }
+    },
+    { "name": "idle", "inbound": null, "outbound": null }
+  ]
+}
+```
+
+`peers` is sorted by name; a direction without an agreement is `null`. No password or verifier appears.
+
+`gonn peer status <peer> --output json` is one peer's entry of that list, plus its outbound work:
+
+| Field | Meaning |
+|---|---|
+| `name`, `inbound`, `outbound` | As in `peer list`. |
+| `outbound_queue_waiting` | Articles waiting in the peer's queue. |
+| `outbound_in_flight` | Articles being transferred to the peer now. |
+
+`gonn stats --output json` holds the same values as the text form ([metrics reference](metrics.md#gonn-stats)), in this shape. A *latency* is `{"count": <observations>, "p50_seconds": <number or null>, "p99_seconds": <number or null>}`, with `null` while nothing was observed; *by command* is an object with one latency each for `ihave`, `check` and `takethis`.
+
+| Field | Meaning |
+|---|---|
+| `listeners` | `transit_implicit_tls`, `transit_starttls`, `reader_implicit_tls`, `reader_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
+| `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
+| `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
+| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
+| `transit_replies` | By command: the transit reply times. |
+| `reader_posts` | Latency of reader posts. |
+| `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
+| `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
+| `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
+| `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `metadata` or `queue`, `peer` names a queue's peer and is left out for `metadata`. |
+| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `waiting` (`null` with `waiting_error` when the queue cannot be read), and `round_trips`, by command. |
+| `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
+| `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
+
+`gonn storage buffer list --output json` has the same rows as the text table:
+
+```json
+{
+  "metabufs": [
+    { "name": "default", "members": ["default", "old"] },
+    { "name": "idle", "members": [] }
+  ],
+  "buffers": [
+    { "name": "default", "metabuf": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false, "ready_for_removal": false, "retained_articles": 120 },
+    { "name": "old", "metabuf": "default", "capacity_bytes": 1073741824, "state": "retired", "auto_remove": true, "ready_for_removal": false, "retained_articles": 3 }
+  ]
+}
+```
+
+`metabufs` is in configuration order with its members in order, an empty metabuf included. `buffers` holds each member once, in the same order. `capacity_bytes` is the buffer's size. `state` is `active` or `retired`; `auto_remove` and `ready_for_removal` are only `true` for a retired buffer, and make up the text's write state. `retained_articles` is the count of articles the buffer still holds.
+
+`gonn storage buffer list <name> --output json` lists the articles the buffer retains:
+
+```json
+{
+  "buffer": "default",
+  "articles": [
+    { "message_id": "<a1@example.net>", "posted": "2026-11-29T12:34:56Z", "posting_cutoff": "2027-02-27T12:34:56Z" }
+  ]
+}
+```
+
+`posting_cutoff` is the posting time plus `articles.history-window`.
+
+`gonn reader list --output json`:
+
+```json
+{
+  "readers": [
+    { "username": "alice", "enabled": true, "groups": "" },
+    { "username": "bob", "enabled": false, "groups": "local.*,!local.review" }
+  ]
+}
+```
+
+`readers` is sorted by username; `groups` is the account's group patterns as `readers.yaml` has them. No verifier, account ID or password appears.
+
+`gonn group list --output json`:
+
+```json
+{
+  "groups": [
+    { "name": "local.review", "moderated": true },
+    { "name": "local.test", "moderated": false }
+  ]
+}
+```
+
+`groups` is sorted by name.
 
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
@@ -23,26 +158,34 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | Command | Does |
 |---|---|
 | `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` directory. Refuses an existing site. |
-| `gonn serve` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. |
-| `gonn stats` | Listener addresses and counters ([metrics reference](metrics.md)). |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. |
+| `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. |
+| `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
+| `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A restart-only key that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings` log line name each such key. A key a serve flag or variable gives is not named, since that value stays in use. |
 
-## `gonn operator`
+## `gonn config`
 
 | Command | Does |
 |---|---|
-| `operator config show` | Print the active `site.yaml` settings. |
-| `operator config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)). An empty value turns off a listener address or clears `mail-complaints-to`. |
-| `operator expire` | Run expiry now and print what it cleared. |
-| `operator group add <name> [--moderated]` | Carry a group. |
-| `operator group list` | List carried groups: name, then `moderated` or `unmoderated`. |
-| `operator group moderate <name> <true\|false>` | Change a group's moderation state. |
-| `operator group remove <name>` | Stop carrying a group. |
-| `operator group apply` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). |
-| `operator controlmsg list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
-| `operator controlmsg approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. Refused for a `checkgroups`, with a message naming `operator controlmsg checkgroups`. |
-| `operator controlmsg ignore <message-id>` | Dismiss a proposal. |
-| `operator controlmsg checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
+| `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. |
+| `config show --sources` | List every setting, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
+| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
+
+## `gonn group`
+
+Carried groups and pending group control messages. See [chapter 7](../handbook/07-groups.md).
+
+| Command | Does |
+|---|---|
+| `group add <name> [--moderated]` | Carry a group. |
+| `group list [--output json]` | List carried groups: name, then `moderated` or `unmoderated`. |
+| `group moderate <name> <true\|false>` | Change a group's moderation state. |
+| `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
+| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
+| `group control list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
+| `group control approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. Refused for a `checkgroups`, with a message naming `group control checkgroups`. |
+| `group control ignore <message-id>` | Dismiss a proposal. |
+| `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
 
 ### Pending `checkgroups`
 
@@ -57,10 +200,10 @@ A `checkgroups` control message (RFC 5537 §5.2.4, `Control: checkgroups [scope�
 
 ### The checkgroups script
 
-`operator controlmsg checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:
+`group control checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:
 
 ```sh
-gonn --site /var/lib/gonn operator controlmsg checkgroups '<cg-de.comp-2026120101@example.org>' > de.comp.sh
+gonn --site /var/lib/gonn group control checkgroups '<cg-de.comp-2026120101@example.org>' > de.comp.sh
 sh de.comp.sh
 ```
 
@@ -83,40 +226,41 @@ GONN=${GONN:-'/usr/local/bin/gonn'}
 # Skipped lines: 1 (invalid group names, repeats, or groups outside the scope)
 # Changes: 1 to add, 1 to remove, 1 to re-moderate
 
-"$GONN" operator group apply --site "$SITE" <<'EOF'
+"$GONN" group apply --site "$SITE" <<'EOF'
 add de.comp.os.linux
 remove de.comp.os.os2
 moderate de.comp.lang.c true
 EOF
-"$GONN" operator controlmsg ignore --site "$SITE" '<cg-de.comp-2026120101@example.org>'
+"$GONN" group control ignore --site "$SITE" '<cg-de.comp-2026120101@example.org>'
 ```
 
 - `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
 - The header gives the scope, the serial (`none` without one), the article's `Date`, the sender (`Sender`, else `From`), the Message-ID, the number of skipped lines, and the counts to add, remove and re-moderate. When the site carries no group in a scope hierarchy, a `# WARNING: this site carries no group in <hierarchies>` line says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
-- The heredoc holds one [`operator group apply`](#gonn-operator) line per difference inside the scope: `add` for a listed group not carried, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), and `moderate` where the moderation differs. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules enter it.
+- The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), and `moderate` where the moderation differs. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules enter it.
 - Every value on a command line is single-quoted. With `set -eu`, a failing `group apply` (for example because the catalogue changed since the script was printed) stops the script before the entry is dismissed, and nothing is applied.
 - The last command dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.
 
 ## `gonn storage`
 
-Changes to cycbuffs, metabufs, and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`. Retiring, draining, and removing cycbuffs act at once. See [chapter 6](../handbook/06-storage.md).
+Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` and take effect with `storage sync`. Retiring, draining, and removing buffers act at once. See [chapter 6](../handbook/06-storage.md).
 
 | Command | Does |
 |---|---|
 | `storage metabuf add <name>` | Stage an empty metabuf. |
 | `storage metabuf remove <name>` | Stage the removal of a metabuf that has no members and that no rule names. |
-| `storage buffer add <name> --size <size> [--metabuf <m>]` | Stage a new cycbuff as a member of metabuf `<m>`, which must exist in the staged configuration. Without `--metabuf`, it joins the metabuf of its own name, staged too if needed. Size in `KiB`, `MiB`, or `GiB`. |
-| `storage buffer list` | List cycbuffs grouped by metabuf: metabuf, member, capacity, write state, retained articles. |
-| `storage buffer list <name>` | List a cycbuff's retained articles: Message-ID, posting date, posting cutoff. |
-| `storage buffer retire <name>` | Close a cycbuff to new writes and take it out of its metabuf's rotation. Refused for the last active member of a metabuf a rule names. |
-| `storage buffer drain <name>` | Make every article in the cycbuff unavailable at once, clear their references, and print how many. Works on active cycbuffs too, without confirmation. |
-| `storage buffer remove <name>` | Delete a retired cycbuff that no article refers to. |
+| `storage buffer add <name> --size <size> [--metabuf <m>]` | Stage a new buffer as a member of metabuf `<m>`, which must exist in the staged configuration. Without `--metabuf`, it joins the metabuf of its own name, staged too if needed. Size in `KiB`, `MiB`, or `GiB`. |
+| `storage buffer list [--output json]` | List buffers grouped by metabuf: metabuf, member, capacity, write state, retained articles. |
+| `storage buffer list <name> [--output json]` | List a buffer's retained articles: Message-ID, posting date, posting cutoff. |
+| `storage buffer retire <name>` | Close a buffer to new writes and take it out of its metabuf's rotation. Refused for the last active member of a metabuf a rule names. |
+| `storage buffer drain <name> [--yes]` | Make every article in the buffer unavailable at once, clear their references, and print how many. Works on active buffers too; on a terminal it asks first, naming the buffer's write state and retained articles. |
+| `storage buffer remove <name> [--yes]` | Delete a retired buffer that no article refers to. Asks first on a terminal. |
 | `storage buffer remove --automatic <name>` | As above if ready; otherwise mark it to be deleted as soon as it is. |
-| `storage buffer cleanup` | Delete every ready retired cycbuff, and report those kept. |
+| `storage buffer cleanup` | Delete every ready retired buffer, and report those kept. |
 | `storage rule set <name> --groups <patterns> --to <metabuf\|trash> [--before <rule>]` | Stage a new or changed rule. New rules go before the final catch-all unless `--before` is given. |
 | `storage rule remove <name>` | Stage the removal of a rule. |
 | `storage rule list` | Show active rules and staged changes. |
-| `storage sync` | Create staged cycbuffs, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
+| `storage expire` | Run expiry now and print what it cleared ([chapter 12](../handbook/12-maintenance.md)). |
+| `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
 
 ## `gonn peer`
 
@@ -124,15 +268,16 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 
 | Command | Does |
 |---|---|
-| `peer list` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. |
-| `peer status <peer>` | Each direction's state and login, queue size, transfers in progress. |
+| `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. |
+| `peer status <peer> [--output json]` | Each direction's state and login, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>]` | Create the inbound agreement, or replace its login. |
-| `peer inbound remove <peer>` | Remove the inbound agreement. |
+| `peer inbound remove <peer> [--yes]` | Remove the inbound agreement. Asks first on a terminal. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>]` | Create the outbound agreement, or change it. TLS options left out keep their values; an empty value clears one. `--tls-ca` is relative to the site directory unless absolute. |
-| `peer outbound remove <peer>` | Remove the outbound agreement. |
+| `peer outbound remove <peer> [--yes]` | Remove the outbound agreement. Asks first on a terminal. |
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
-| `peer purge <peer>` | Discard every article waiting for the peer. |
+| `peer purge <peer> [--yes]` | Discard every article waiting for the peer, and keep the peer. Asks first on a terminal, with the count. |
+| `peer remove <peer> [--yes]` | Remove the peer: drop it from the registry, end its sessions and transfers at once, discard its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Asks first on a terminal, with the counts `peer status` shows; prints how many waiting articles it discarded. The name can be used again, with an empty queue. |
 | `peer subscription limit <peer> <patterns>` | Set the groups you allow the peer. |
 | `peer subscription request <peer> <patterns>` | Set the groups the peer wants. |
 | `peer subscription show <peer>` | Show limit, request, and the effective patterns. |
@@ -143,23 +288,41 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 
 Peer names: 1 to 128 lowercase letters, digits, `.`, `-`, `_`, starting with a letter or digit. Usernames: 1 to 255 printable ASCII characters without spaces or `:`, unique across all peers' inbound and management logins.
 
-## `gonn user`
+## `gonn reader`
 
 Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands print nothing on success.
 
 | Command | Does |
 |---|---|
-| `user add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
-| `user list` | List accounts: name, `enabled` or `disabled`, patterns. |
-| `user groups <username> <patterns>` | Replace an account's patterns. |
-| `user rotate <username> [--password-file <file>]` | Replace the password. |
-| `user disable <username>` | Block logins and end open sessions. |
-| `user enable <username>` | Allow logins again. |
-| `user remove <username>` | Delete the account and its post ownership. |
+| `reader add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
+| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns. |
+| `reader groups <username> <patterns>` | Replace an account's patterns. |
+| `reader rotate <username> [--password-file <file>]` | Replace the password. |
+| `reader disable <username>` | Block logins and end open sessions. |
+| `reader enable <username>` | Allow logins again. |
+| `reader remove <username> [--yes]` | Delete the account and its post ownership. Asks first on a terminal. |
+
+## Deprecated paths
+
+These paths still work and do what their new path does, but print one line to standard error naming the new path. They are hidden from `--help` and go in the next release. Update scripts that use them.
+
+| Old path | New path |
+|---|---|
+| `operator group …` (including `apply`) | `group …` |
+| `operator controlmsg …` (including `checkgroups`) | `group control …` |
+| `operator expire` | `storage expire` |
+| `operator config …` | `config …` |
+| `user …` | `reader …` |
+
+The notice reads, for example:
+
+```text
+gonn: gonn operator group add is deprecated and goes in the next release; use gonn group add
+```
 
 ## Not provided
 
-There is no `version`, `help` for configuration keys, `peer remove`, `user import`, `operator cancel`, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
+There is no `help` for configuration keys, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
 
 ## See also
 

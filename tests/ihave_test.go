@@ -33,7 +33,7 @@ func TestIHAVEAdmission(t *testing.T) {
 	}
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()
 
@@ -96,7 +96,7 @@ func TestIHAVEStorageFailureCanRetry(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 
 	db, err := sql.Open("sqlite", filepath.Join(site, "storage", "metadata.sqlite"))
 	if err != nil {

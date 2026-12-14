@@ -55,7 +55,7 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 	})
 	t.Cleanup(abruptStop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "history-only", "--groups", "local.trash", "--to", "trash")
 	controlTestCommand(t, binary, site, true, "storage", "sync")
 	setDownstream(t, binary, site, "127.0.0.1:1", "--tls-ca", fixture.ca)

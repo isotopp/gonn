@@ -104,7 +104,7 @@ func newRingFixtureOf(t *testing.T, list []ringMember, body string) *ringFixture
 	f.start()
 	t.Cleanup(f.stop)
 	configureIHAVEPeer(t, f.binary, f.site)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, f.binary, f.site, true, "group", "add", "local.carried")
 	return f
 }
 

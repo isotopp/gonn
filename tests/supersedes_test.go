@@ -17,7 +17,7 @@ func TestSupersedesFilesIndependentlyOfLocalWithdrawal(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	control("storage", "rule", "set", "history-only", "--groups", "local.trash", "--to", "trash")
 	control("storage", "sync")
 	setDownstream(t, binary, site, "127.0.0.1:1", "--tls-ca", fixture.ca)
@@ -27,9 +27,9 @@ func TestSupersedesFilesIndependentlyOfLocalWithdrawal(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	nnrp, reader := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer nnrp.Close()
 	readerFixtureAuth(t, nnrp, reader, "reader-fixture", "fixture-reader", 281)

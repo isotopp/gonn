@@ -14,16 +14,19 @@ import (
 	"testing"
 )
 
-// groupApplyCommand runs gonn operator group apply with input on stdin.
+// groupApplyCommand runs gonn group apply with input on stdin.
 func groupApplyCommand(t *testing.T, binary, site, input string, wantSuccess bool) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, "operator", "group", "apply", "--site", site)
+	cmd := exec.CommandContext(ctx, binary, "group", "apply", "--site", site)
 	cmd.Stdin = strings.NewReader(input)
+	// No controlling terminal, so a batch that removes groups does not ask
+	// on the terminal go test runs from (US-08).
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil || (err == nil) != wantSuccess {
-		t.Fatalf("gonn operator group apply: %v\n%s", err, output)
+		t.Fatalf("gonn group apply: %v\n%s", err, output)
 	}
 	return string(output)
 }
@@ -102,17 +105,17 @@ func TestGroupApplyMatchesSingleCommands(t *testing.T) {
 	defer stopBatch()
 
 	for _, site := range []string{single, batch} {
-		controlTestCommand(t, binary, site, true, "operator", "group", "add", "comp.old")
-		controlTestCommand(t, binary, site, true, "operator", "group", "add", "comp.mod", "--moderated")
-		controlTestCommand(t, binary, site, true, "operator", "group", "add", "comp.keep")
-		controlTestCommand(t, binary, site, true, "operator", "group", "add", "comp.flip")
+		controlTestCommand(t, binary, site, true, "group", "add", "comp.old")
+		controlTestCommand(t, binary, site, true, "group", "add", "comp.mod", "--moderated")
+		controlTestCommand(t, binary, site, true, "group", "add", "comp.keep")
+		controlTestCommand(t, binary, site, true, "group", "add", "comp.flip")
 	}
 
-	controlTestCommand(t, binary, single, true, "operator", "group", "add", "comp.new")
-	controlTestCommand(t, binary, single, true, "operator", "group", "add", "comp.new.moderated", "--moderated")
-	controlTestCommand(t, binary, single, true, "operator", "group", "remove", "comp.old")
-	controlTestCommand(t, binary, single, true, "operator", "group", "moderate", "comp.mod", "false")
-	controlTestCommand(t, binary, single, true, "operator", "group", "moderate", "comp.flip", "true")
+	controlTestCommand(t, binary, single, true, "group", "add", "comp.new")
+	controlTestCommand(t, binary, single, true, "group", "add", "comp.new.moderated", "--moderated")
+	controlTestCommand(t, binary, single, true, "group", "remove", "comp.old")
+	controlTestCommand(t, binary, single, true, "group", "moderate", "comp.mod", "false")
+	controlTestCommand(t, binary, single, true, "group", "moderate", "comp.flip", "true")
 
 	before, beforeInode := readGroupsFile(t, batch)
 	watch := watchGroupsFile(batch)
@@ -131,8 +134,8 @@ func TestGroupApplyMatchesSingleCommands(t *testing.T) {
 		t.Fatalf("apply output = %q, want a summary of 5 changes", output)
 	}
 
-	want := controlTestCommand(t, binary, single, true, "operator", "group", "list")
-	if got := controlTestCommand(t, binary, batch, true, "operator", "group", "list"); got != want {
+	want := controlTestCommand(t, binary, single, true, "group", "list")
+	if got := controlTestCommand(t, binary, batch, true, "group", "list"); got != want {
 		t.Fatalf("catalogue after the batch = %q, after single commands = %q", got, want)
 	}
 	singleFile, _ := readGroupsFile(t, single)
@@ -172,9 +175,9 @@ func TestGroupApplyRejectsWholeBatch(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "comp.carried")
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "comp.other", "--moderated")
-	list := controlTestCommand(t, binary, site, true, "operator", "group", "list")
+	controlTestCommand(t, binary, site, true, "group", "add", "comp.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "comp.other", "--moderated")
+	list := controlTestCommand(t, binary, site, true, "group", "list")
 	before, beforeInode := readGroupsFile(t, site)
 
 	input := strings.Join([]string{
@@ -203,7 +206,7 @@ func TestGroupApplyRejectsWholeBatch(t *testing.T) {
 		}
 	}
 
-	if got := controlTestCommand(t, binary, site, true, "operator", "group", "list"); got != list {
+	if got := controlTestCommand(t, binary, site, true, "group", "list"); got != list {
 		t.Fatalf("rejected batch changed the catalogue: %q, want %q", got, list)
 	}
 	after, afterInode := readGroupsFile(t, site)
@@ -222,7 +225,7 @@ func TestGroupApplyLargeBatch(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.keep")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.keep")
 
 	var adds, removes strings.Builder
 	for i := range count {
@@ -239,7 +242,7 @@ func TestGroupApplyLargeBatch(t *testing.T) {
 	watch.finish()
 	after, afterInode := readGroupsFile(t, site)
 	assertOneGroupsWrite(t, watch, before, after, beforeInode, afterInode)
-	list := controlTestCommand(t, binary, site, true, "operator", "group", "list")
+	list := controlTestCommand(t, binary, site, true, "group", "list")
 	if lines := strings.Count(list, "\n"); lines != count+1 {
 		t.Fatalf("catalogue holds %d groups after the batch, want %d", lines, count+1)
 	}
@@ -248,7 +251,7 @@ func TestGroupApplyLargeBatch(t *testing.T) {
 	}
 
 	groupApplyCommand(t, binary, site, removes.String(), true)
-	if list := controlTestCommand(t, binary, site, true, "operator", "group", "list"); list != "local.keep\tunmoderated\n" {
+	if list := controlTestCommand(t, binary, site, true, "group", "list"); list != "local.keep\tunmoderated\n" {
 		t.Fatalf("catalogue after removing the batch = %q", list)
 	}
 }
@@ -262,7 +265,7 @@ func TestGroupApplyRefusesOversizedBatch(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.keep")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.keep")
 	before, beforeInode := readGroupsFile(t, site)
 	input := strings.Repeat("add big.hierarchy.oversized.group\n", (9<<20)/34)
 	if output := groupApplyCommand(t, binary, site, input, false); !strings.Contains(output, "control request limit") {

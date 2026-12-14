@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"gonn/internal/admission"
 	"gonn/internal/control"
 )
 
@@ -26,12 +28,11 @@ func groupCommand(site *string) *cobra.Command {
 		},
 	}
 	add.Flags().BoolVar(&moderated, "moderated", false, "mark the newsgroup as moderated")
-	group.AddCommand(
-		add,
-		&cobra.Command{
-			Use:   "apply",
-			Short: "Apply add, remove and moderate lines from stdin in one change",
-			Long: `Apply catalogue changes read from stdin, one per line:
+	var yes *bool
+	apply := &cobra.Command{
+		Use:   "apply",
+		Short: "Apply add, remove and moderate lines from stdin in one change",
+		Long: `Apply catalogue changes read from stdin, one per line:
 
   add <name> [moderated]
   remove <name>
@@ -39,24 +40,43 @@ func groupCommand(site *string) *cobra.Command {
 
 Blank lines and text from # to the end of a line are ignored. Every line is
 checked first; if any fails, nothing changes and each failing line is named.
-Otherwise groups.yaml is written once.`,
-			Args: cobra.NoArgs,
-			RunE: func(cmd *cobra.Command, _ []string) error {
-				req, err := groupApplyRequest(cmd.InOrStdin())
+Otherwise groups.yaml is written once.
+
+When the lines are typed on a terminal and remove a group, it asks first
+on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			req, err := groupApplyRequest(cmd.InOrStdin())
+			if err != nil {
+				return err
+			}
+			if removed := admission.GroupsRemovedBy(req.Args[0]); len(removed) > 0 && !*yes {
+				err := confirm(cmd, true, func() (string, error) {
+					noun := "groups"
+					if len(removed) == 1 {
+						noun = "group"
+					}
+					return fmt.Sprintf("Apply these changes and remove %d %s: %s", len(removed), noun, strings.Join(removed, ", ")), nil
+				})
 				if err != nil {
 					return err
 				}
-				return runControlCommand(cmd, *site, req)
-			},
+			}
+			return runControlCommand(cmd, *site, req)
 		},
-		&cobra.Command{
+	}
+	yes = yesFlag(apply)
+	group.AddCommand(
+		add,
+		apply,
+		withJSONOutput(&cobra.Command{
 			Use:   "list",
 			Short: "List carried groups and their moderation state",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "group.list"})
+				return runStructuredCommand[admission.GroupList](cmd, *site, control.Request{Action: "group.list"})
 			},
-		},
+		}),
 		&cobra.Command{
 			Use:   "moderate <name> <true|false>",
 			Short: "Change the moderation state of a carried group",
@@ -65,20 +85,20 @@ Otherwise groups.yaml is written once.`,
 				return runControlCommand(cmd, *site, control.Request{Action: "group.moderate", Args: args})
 			},
 		},
-		&cobra.Command{
+		asks(&cobra.Command{
 			Use:   "remove <name>",
 			Short: "Stop carrying a newsgroup",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, control.Request{Action: "group.remove", Args: args})
 			},
-		},
+		}, says("Stop carrying group %s")),
 	)
 	return group
 }
 
 func groupControlCommand(site *string) *cobra.Command {
-	command := &cobra.Command{Use: "controlmsg", Short: "Review pending group control messages"}
+	command := &cobra.Command{Use: "control", Short: "Review pending group control messages"}
 	var limit int
 	list := &cobra.Command{
 		Use:   "list",
@@ -114,7 +134,7 @@ func groupControlCommand(site *string) *cobra.Command {
 		Short: "Print the shell script that applies a pending checkgroups",
 		Long: `Print a POSIX shell script that brings the carried groups inside the scope
 of a pending checkgroups in line with it, and changes nothing. The script
-applies every change with one "operator group apply" command, fed by a
+applies every change with one "group apply" command, fed by a
 heredoc with one line per change, and then ignores the pending entry.
 Review and edit it, then run it with sh. GONN_SITE and GONN, when set,
 replace the site directory and the gonn binary the script uses.`,

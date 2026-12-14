@@ -45,7 +45,7 @@ func startAllTLSListeners(t *testing.T) (binary, site string, addresses map[stri
 		{"management.address", "127.0.0.1:0"},
 		{"management.enabled", "true"},
 	} {
-		controlTestCommand(t, binary, site, true, "operator", "config", "set", setting[0], setting[1])
+		controlTestCommand(t, binary, site, true, "config", "set", setting[0], setting[1])
 	}
 	controlTestCommand(t, binary, site, true, "reload")
 	status := controlTestCommand(t, binary, site, true, "stats")
@@ -281,7 +281,7 @@ func TestOutboundTLSVerification(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	// The daemon dials only for queued articles, so queue one while the peer
 	// points at a closed port.
 	setDownstream(t, binary, site, "127.0.0.1:1")

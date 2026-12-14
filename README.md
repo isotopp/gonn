@@ -27,10 +27,10 @@ From another terminal, as the same user, look at the running site and change it:
 
 ```sh
 ./gonn stats --site ./news
-./gonn operator config set --site ./news path-identity news.example.net
-./gonn operator group add --site ./news local.test
-./gonn operator config set --site ./news reader.enabled true
-./gonn user add --site ./news alice --groups 'local.*'
+./gonn config set --site ./news path-identity news.example.net
+./gonn group add --site ./news local.test
+./gonn config set --site ./news reader.enabled true
+./gonn reader add --site ./news alice --groups 'local.*'
 ```
 
 Then read and post in `local.test` with a newsreader on `localhost`, port 1563 (implicit TLS), as `alice`.

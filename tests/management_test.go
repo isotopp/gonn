@@ -32,8 +32,8 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "limit", "upstream", "*")
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "request", "upstream", "local.*")
 
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "management.address", "127.0.0.1:0")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "management.enabled", "true")
+	controlTestCommand(t, binary, site, true, "config", "set", "management.address", "127.0.0.1:0")
+	controlTestCommand(t, binary, site, true, "config", "set", "management.enabled", "true")
 	status := controlTestCommand(t, binary, site, true, "stats")
 	address := transitTestAddress(t, status, "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
@@ -107,7 +107,7 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer occupied.Close()
-	controlTestCommand(t, binary, site, false, "operator", "config", "set", "management.address", occupied.Addr().String())
+	controlTestCommand(t, binary, site, false, "config", "set", "management.address", occupied.Addr().String())
 	get("upstream", "feed-login", "fixture-secret", http.StatusOK)
 
 	cert, key := newCertificateFixture(t)

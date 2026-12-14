@@ -75,8 +75,8 @@ func addDisabledReader(t *testing.T, s *syncRoundSite) {
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s.control("user", "add", "disabled-fixture", "--password-file", secret)
-	s.control("user", "disable", "disabled-fixture")
+	s.control("reader", "add", "disabled-fixture", "--password-file", secret)
+	s.control("reader", "disable", "disabled-fixture")
 }
 
 func TestReaderLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {

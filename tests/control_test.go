@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -196,9 +197,9 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 	defer stop()
 
 	const updatedAddress = "127.0.0.1:0"
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", "")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", updatedAddress)
-	active := controlTestCommand(t, binary, site, true, "operator", "config", "show")
+	controlTestCommand(t, binary, site, true, "config", "set", "transit.implicit-tls", "")
+	controlTestCommand(t, binary, site, true, "config", "set", "transit.implicit-tls", updatedAddress)
+	active := controlTestCommand(t, binary, site, true, "config", "show")
 	if !strings.Contains(active, updatedAddress) {
 		t.Fatalf("active config didn't reflect the operator update: %q", active)
 	}
@@ -211,13 +212,106 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 		t.Fatalf("operator update did not persist the active settings: %s", data)
 	}
 
-	controlTestCommand(t, binary, site, false, "operator", "config", "set", "transit.implicit-tls", "invalid")
+	controlTestCommand(t, binary, site, false, "config", "set", "transit.implicit-tls", "invalid")
 	after, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(after) != active {
 		t.Fatalf("invalid operator update changed persisted settings: %s", after)
+	}
+}
+
+// config set changes one value in site.yaml and keeps the operator's
+// comments before, beside and after it, and everywhere else (US-04).
+func TestLocalControlConfigSetKeepsComments(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	config := filepath.Join(site, "site.yaml")
+	original, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commented := "# Operator notes for this site.\n\n" + string(original)
+	for _, edit := range [][2]string{
+		{"path-identity: gonn\n", "path-identity: gonn # the Path name\n"},
+		{"metrics:\n  enabled: false\n", "# Metrics for the dashboard.\nmetrics:\n  # Before the setting.\n  enabled: false # beside the setting\n  # After the setting.\n"},
+	} {
+		if !strings.Contains(commented, edit[0]) {
+			t.Fatalf("site.yaml lacks %q:\n%s", edit[0], commented)
+		}
+		commented = strings.Replace(commented, edit[0], edit[1], 1)
+	}
+	commented += "# The end of the file.\n"
+	if err := os.WriteFile(config, []byte(commented), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+
+	controlTestCommand(t, binary, site, true, "config", "set", "metrics.enabled", "true")
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(commented, "  enabled: false # beside the setting\n", "  enabled: true # beside the setting\n", 1)
+	if string(data) != want {
+		t.Fatalf("config set rewrote site.yaml as\n%s\nwant\n%s", data, want)
+	}
+}
+
+// The site.yaml that init writes shows the settings it leaves out as
+// commented-out defaults; config set of one of them keeps the others
+// (T-06 of the operator-interface epic).
+func TestConfigSetKeepsTheCommentedDefaultsOfInit(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	dir := shortControlTestDir(t)
+	controlTestCommand(t, binary, dir, true, "init")
+	config := filepath.Join(dir, site.File)
+	cfg, err := site.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Transit.Implicit, cfg.Transit.StartTLS, cfg.Reader.StartTLS = "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"
+	if err := sitefile.UpdateYAML(config, cfg); err != nil {
+		t.Fatal(err)
+	}
+	commentLines := func() []string {
+		t.Helper()
+		data, err := os.ReadFile(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var comments []string
+		for line := range strings.SplitSeq(string(data), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "#") {
+				comments = append(comments, line)
+			}
+		}
+		return comments
+	}
+	before := commentLines()
+	for _, want := range []string{`# mail-complaints-to: ""`, `  # token-file: ""`, "# login:", "#   window: 10m"} {
+		if !slices.Contains(before, want) {
+			t.Fatalf("init wrote no %q in site.yaml; comments:\n%s", want, strings.Join(before, "\n"))
+		}
+	}
+	stop := startControlTestDaemon(t, binary, dir)
+	defer stop()
+
+	controlTestCommand(t, binary, dir, true, "config", "set", "mail-complaints-to", "abuse@example.net")
+	if after := commentLines(); !slices.Equal(after, before) {
+		t.Errorf("config set changed the comments of site.yaml to\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
+	}
+	saved, err := site.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.MailComplaintsTo != "abuse@example.net" {
+		t.Errorf("config set saved mail-complaints-to %q; want abuse@example.net", saved.MailComplaintsTo)
 	}
 }
 
@@ -244,11 +338,11 @@ func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-
 	return startLoggedControlTestProcess(t, binary, site, os.Stderr)
 }
 
-// startLoggedControlTestProcess starts the daemon with its log written to
-// stderr.
-func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer) (*os.Process, <-chan error) {
+// startLoggedControlTestProcess starts the daemon, with serve flags, and
+// its log written to stderr.
+func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer, flags ...string) (*os.Process, <-chan error) {
 	t.Helper()
-	cmd := exec.Command(binary, "--site", site, "serve")
+	cmd := exec.Command(binary, append([]string{"--site", site, "serve"}, flags...)...)
 	cmd.Env = daemonEnviron(t)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

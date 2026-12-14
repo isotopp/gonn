@@ -46,7 +46,7 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	stopBootstrap := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stopBootstrap)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 
 	base := time.Now().UTC().Truncate(time.Second)
 	const recent = "<newest-eligible@example.net>"

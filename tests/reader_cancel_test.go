@@ -33,16 +33,16 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	defer func() { stop() }()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "config", "set", "path-identity", "submit.example.net")
-	control("operator", "group", "add", "local.carried")
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("config", "set", "path-identity", "submit.example.net")
+	control("group", "add", "local.carried")
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	password := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(password, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"owner", "other"} {
-		control("user", "add", name, "--groups", "local.carried", "--password-file", password)
+		control("reader", "add", name, "--groups", "local.carried", "--password-file", password)
 	}
 	connect := func(name, secret string) (net.Conn, *bufio.Reader) {
 		t.Helper()
@@ -83,7 +83,7 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	if err := os.WriteFile(password, []byte("fixture-rotated\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "rotate", "owner", "--password-file", password)
+	control("reader", "rotate", "owner", "--password-file", password)
 	stop()
 	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	owner, ownerRead = connect("owner", "fixture-rotated")
@@ -124,20 +124,20 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	const recreatedTarget = "<RecreatedTarget@example.net>"
 	post(other, otherRead, recreatedTarget, "", "target", 240)
 	receive(recreatedTarget)
-	control("user", "remove", "other")
-	control("user", "add", "other", "--groups", "local.carried", "--password-file", password)
+	control("reader", "remove", "other")
+	control("reader", "add", "other", "--groups", "local.carried", "--password-file", password)
 	other, otherRead = connect("other", "fixture-rotated")
 	post(other, otherRead, "<RecreatedCancel@example.net>", "Control: cancel "+recreatedTarget+"\r\n", "cancel", 441)
 	browseResponse(t, other, otherRead, "STAT "+recreatedTarget, "223")
 
-	control("operator", "config", "set", "articles.owner-withdrawal-window", "1ns")
+	control("config", "set", "articles.owner-withdrawal-window", "1ns")
 	const expiredOwnership = "<ExpiredOwnership@example.net>"
 	post(owner, ownerRead, expiredOwnership, "", "target", 240)
 	receive(expiredOwnership)
 	post(owner, ownerRead, "<ExpiredOwnerCancel@example.net>", "Control: cancel "+expiredOwnership+"\r\n", "cancel", 441)
 	browseResponse(t, owner, ownerRead, "STAT "+expiredOwnership, "223")
 
-	control("operator", "config", "set", "articles.owner-withdrawal-window", "720h")
+	control("config", "set", "articles.owner-withdrawal-window", "720h")
 	const expiredBody = "<ExpiredBody@example.net>"
 	post(owner, ownerRead, expiredBody, "", "target", 240)
 	expiredBodyLock := receive(expiredBody).Headers.Get("Cancel-Lock")
@@ -146,7 +146,7 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 		post(owner, ownerRead, id, "", strings.Repeat("x", 3500), 240)
 		receive(id)
 	}
-	control("operator", "expire")
+	control("storage", "expire")
 	browseResponse(t, owner, ownerRead, "STAT "+expiredBody, "430")
 	const expiredBodyCancel = "<ExpiredBodyCancel@example.net>"
 	post(owner, ownerRead, expiredBodyCancel, "Control: cancel "+expiredBody+"\r\n", "cancel", 240)
@@ -160,7 +160,7 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	superseded := receive(originalID)
 	fields := "Supersedes: " + originalID + "\r\n"
 	post(other, otherRead, submittedID, fields, "replacement", 441)
-	control("operator", "group", "add", "local.denied")
+	control("group", "add", "local.denied")
 	browseResponse(t, owner, ownerRead, "POST", "340")
 	sendIHAVEBody(t, owner, ownerRead, "From: reader@example.net\r\nSubject: Denied replacement\r\n"+
 		"Message-ID: "+submittedID+"\r\nNewsgroups: local.carried,local.denied\r\n"+fields+"\r\nreplacement\r\n", 441)

@@ -42,84 +42,6 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 	return snapshot
 }
 
-// CountersText reports the counters as stable "name: value" lines, for the
-// stats command.
-func (s *Service) CountersText(ctx context.Context) string {
-	return countersText(s.counters(ctx))
-}
-
-func countersText(c counters.Snapshot) string {
-	var out strings.Builder
-	percentiles := func(name string, d latency.Snapshot) {
-		for _, q := range []struct {
-			label string
-			value float64
-		}{{"p50", 0.5}, {"p99", 0.99}} {
-			v, ok := d.Quantile(q.value)
-			if !ok {
-				fmt.Fprintf(&out, "%s %s: none\n", name, q.label)
-				continue
-			}
-			fmt.Fprintf(&out, "%s %s: %s\n", name, q.label, significant(v))
-		}
-	}
-	fmt.Fprintf(&out, "uptime: %s\n", time.Since(c.Started).Round(time.Second))
-	fmt.Fprintf(&out, "admission: %s\n", admissionText(c.Admission))
-	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
-		c.Accepted, c.AcceptedBytes, c.Refused, c.Rejected, c.Deferred)
-	for _, command := range counters.Commands {
-		percentiles("transit "+command.String()+" reply", c.Replies[command])
-	}
-	percentiles("reader post", c.ReaderPosts)
-	fmt.Fprintf(&out, "filing batches: %d\nfiling batch items: %d\nfiling busy: %s\n",
-		c.Filings.Batches, c.Filings.Items, c.Filings.Busy.Round(time.Millisecond))
-	percentiles("filing batch", c.Filings.Durations)
-	for _, spool := range c.Spools {
-		fmt.Fprintf(&out, "spool %s syncs: %d\nspool %s sync time: %s\n", spool.Name, spool.Syncs.Syncs, spool.Name, spool.Syncs.Time.Round(time.Millisecond))
-		percentiles("spool "+spool.Name+" sync", spool.Syncs.Durations)
-	}
-	fmt.Fprintf(&out, "sync rounds: %d\nsync round waiting: %d\n", c.SyncRounds, c.SyncRoundWaiting)
-	percentiles("sync round", c.SyncRoundDurations)
-	for _, database := range c.Databases {
-		name := "database " + database.Database
-		if database.Peer != "" {
-			name += " " + database.Peer
-		}
-		fmt.Fprintf(&out, "%s syncs: %d\n", name, database.Syncs.Syncs)
-		percentiles(name+" sync", database.Syncs.Durations)
-	}
-	for _, peer := range c.Peers {
-		fmt.Fprintf(&out, "outbound %s accepted: %d\noutbound %s refused: %d\noutbound %s deferred: %d\n",
-			peer.Name, peer.Accepted, peer.Name, peer.Refused, peer.Name, peer.Deferred)
-		if peer.WaitingErr != nil {
-			fmt.Fprintf(&out, "outbound %s waiting: unknown (%v)\n", peer.Name, peer.WaitingErr)
-		} else {
-			fmt.Fprintf(&out, "outbound %s waiting: %d\n", peer.Name, peer.Waiting)
-		}
-		for _, command := range counters.Commands {
-			percentiles("outbound "+peer.Name+" "+command.String()+" round trip", peer.RoundTrips[command])
-		}
-	}
-	return out.String()
-}
-
-// admissionText is the admission line: the state, the reason, and each
-// failed store with its first error.
-func admissionText(a admissionstate.Snapshot) string {
-	line := a.State.String()
-	if a.Reason != "" {
-		line += "; reason: " + oneLine(a.Reason)
-	}
-	if len(a.Failed) > 0 {
-		stores := make([]string, 0, len(a.Failed))
-		for _, failed := range a.Failed {
-			stores = append(stores, failed.Store+" ("+oneLine(failed.Err.Error())+")")
-		}
-		line += "; failed: " + strings.Join(stores, ", ")
-	}
-	return line
-}
-
 // oneLine keeps an error on its stats line.
 func oneLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
@@ -198,19 +120,19 @@ func prometheusText(c counters.Snapshot) string {
 	fmt.Fprintf(&out, "gonn_filing_busy_seconds_total %g\n", c.Filings.Busy.Seconds())
 	metric("gonn_filing_batch_duration_seconds", "histogram", "Time the filing writer took for each batch.")
 	histogram("gonn_filing_batch_duration_seconds", "", c.Filings.Durations)
-	metric("gonn_spool_syncs_total", "counter", "Data syncs of each cycbuff.")
+	metric("gonn_spool_syncs_total", "counter", "Data syncs of each buffer.")
 	for _, spool := range c.Spools {
 		fmt.Fprintf(&out, "gonn_spool_syncs_total{buffer=%s} %d\n", promLabel(spool.Name), spool.Syncs.Syncs)
 	}
-	metric("gonn_spool_sync_seconds_total", "counter", "Time spent syncing each cycbuff.")
+	metric("gonn_spool_sync_seconds_total", "counter", "Time spent syncing each buffer.")
 	for _, spool := range c.Spools {
 		fmt.Fprintf(&out, "gonn_spool_sync_seconds_total{buffer=%s} %g\n", promLabel(spool.Name), spool.Syncs.Time.Seconds())
 	}
-	metric("gonn_spool_sync_duration_seconds", "histogram", "Time each data sync of a cycbuff took.")
+	metric("gonn_spool_sync_duration_seconds", "histogram", "Time each data sync of a buffer took.")
 	for _, spool := range c.Spools {
 		histogram("gonn_spool_sync_duration_seconds", "buffer="+promLabel(spool.Name), spool.Syncs.Durations)
 	}
-	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed cycbuffs, then the metadata database, then the changed peer queues.")
+	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed buffers, then the metadata database, then the changed peer queues.")
 	fmt.Fprintf(&out, "gonn_sync_rounds_total %d\n", c.SyncRounds)
 	metric("gonn_sync_round_waiting", "gauge", "Reader posts waiting for a sync round that has not started yet.")
 	fmt.Fprintf(&out, "gonn_sync_round_waiting %d\n", c.SyncRoundWaiting)

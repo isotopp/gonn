@@ -1,0 +1,2 @@
+Metabuf	Member	Capacity	Write state	Retained articles
+default	default	1 GiB	active	0

@@ -27,7 +27,7 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	const stored = "<stored-before-metabufs@example.net>"
 	sendStorageTestArticle(t, binary, site, stored)
 	stop()
@@ -38,9 +38,9 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
@@ -54,7 +54,7 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 		t.Fatalf("reload rewrote storage.yaml: %q, %v", raw, err)
 	}
 
-	const migrated = "metabufs:\n    - name: default\n      members:\n        - default\n"
+	const migrated = "metabufs:\n  - name: default\n    members:\n      - default\n"
 	control("storage", "rule", "set", "local", "--groups", "local.*", "--to", "default")
 	if raw, err := os.ReadFile(filepath.Join(site, "storage-proposed.yaml")); err != nil || !strings.Contains(string(raw), migrated) {
 		t.Fatalf("proposal lacks the migrated metabufs section: %q, %v", raw, err)
@@ -88,7 +88,7 @@ func TestArticleFiledThroughMetabufLandsInFirstActiveMember(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	writeStorageProposal(t, site, "buffers:\n"+
 		"  - {name: default, size: 1 GiB}\n  - {name: news, size: 64 KiB}\n  - {name: extra, size: 64 KiB}\n"+
 		"metabufs:\n  - {name: default, members: [default]}\n  - {name: news, members: [news, extra]}\n"+
@@ -132,7 +132,7 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	const buffers = "buffers:\n  - {name: default, size: 1 GiB}\n"
 	const catchAll = "  - {name: default, groups: '*', to: default}\n"
 	for _, invalid := range []struct{ name, config, want string }{
@@ -142,7 +142,7 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 		{"cycbuff as destination",
 			buffers + "metabufs:\n  - {name: news, members: [default]}\n" +
 				"rules:\n  - {name: default, groups: '*', to: default}\n",
-			`names cycbuff "default"`},
+			`names buffer "default"`},
 		{"metabuf without active member",
 			buffers + "metabufs:\n  - {name: default, members: [default]}\n  - {name: empty, members: []}\n" +
 				"rules:\n  - {name: empty, groups: local.*, to: empty}\n" + catchAll,
@@ -150,11 +150,11 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 		{"cycbuff in two metabufs",
 			buffers + "metabufs:\n  - {name: default, members: [default]}\n  - {name: news, members: [default]}\n" +
 				"rules:\n" + catchAll,
-			`cycbuff "default" belongs to metabufs "default" and "news"`},
+			`buffer "default" belongs to metabufs "default" and "news"`},
 		{"member that is not a cycbuff",
 			buffers + "metabufs:\n  - {name: default, members: [default, ghost]}\n" +
 				"rules:\n" + catchAll,
-			`metabuf "default" lists unknown cycbuff "ghost"`},
+			`metabuf "default" lists unknown buffer "ghost"`},
 	} {
 		writeStorageProposal(t, site, invalid.config)
 		if out := controlTestCommand(t, binary, site, false, "storage", "sync"); !strings.Contains(out, invalid.want) {
@@ -190,7 +190,7 @@ func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 
 	if out := control("storage", "metabuf", "add", "zeta"); !strings.Contains(out, "zeta\tawaiting sync") {
 		t.Fatalf("metabuf add output %q", out)
@@ -211,10 +211,10 @@ func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
 
 	control("storage", "sync")
 	const staged = "metabufs:\n" +
-		"    - name: default\n      members:\n        - default\n" +
-		"    - name: zeta\n      members:\n        - zb\n        - za\n" +
-		"    - name: alpha\n      members:\n        - alpha\n" +
-		"    - name: spare\n      members: []\n"
+		"  - name: default\n    members:\n      - default\n" +
+		"  - name: zeta\n    members:\n      - zb\n      - za\n" +
+		"  - name: alpha\n    members:\n      - alpha\n" +
+		"  - name: spare\n    members: []\n"
 	if raw, err := os.ReadFile(filepath.Join(site, "storage.yaml")); err != nil || !strings.Contains(string(raw), staged) {
 		t.Fatalf("storage.yaml lacks the staged metabufs:\n%s\n%v", raw, err)
 	}
@@ -325,7 +325,7 @@ func TestRemovedMetabufStartsAfreshWhenAddedAgain(t *testing.T) {
 	f := newRingFixture(t)
 	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
 	f.file(0, 30)
-	control("operator", "expire")
+	control("storage", "expire")
 	if out := control("stats"); strings.Contains(out, "storage metabuf ring horizon: 0\n") {
 		t.Fatalf("ring has no horizon before its removal:\n%s", out)
 	}

@@ -28,7 +28,7 @@ From a checkout of the source:
 CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
 ```
 
-`make build` runs the same command. `make help` lists the other targets, including the tests.
+`make build` runs the same command and also stamps the version from `git describe`, which `gonn version` prints; a plain `go build` prints `devel`. `make help` lists the other targets, including the tests.
 
 `CGO_ENABLED=0` produces a static executable with no C library dependency, which you can copy to any Linux machine of the same architecture. To build on a Mac for a Linux server, add the target:
 
@@ -55,7 +55,7 @@ install -d -o gonn -g gonn -m 0700 /var/lib/gonn
 
 The site directory must be private to the daemon user. gonn creates every file in it readable only by that user, and it refuses to start if the control socket's directory is accessible to anyone else.
 
-Put the site directory on the filesystem where you want article storage. All cycbuffs live in its `storage` directory (`paths.storage`), so that is where the space must be (chapter 6).
+Put the site directory on the filesystem where you want article storage. All buffers live in its `storage` directory (`paths.storage`), so that is where the space must be (chapter 6).
 
 ## Initialize the site
 
@@ -78,7 +78,7 @@ The daemon user must be able to read both files. Chapter 4 shows how to keep the
 
 | Path | Contents |
 |---|---|
-| `site.yaml` | Site settings, all at their defaults |
+| `site.yaml` | Site settings, all at their defaults; the settings it leaves out appear as commented-out lines with their defaults |
 | `tls/cert.pem`, `tls/key.pem` | Self-signed certificate and key, valid for one year (only without `--tls-cert`) |
 | `storage/default.cycbuff` | A 1 GiB article buffer, allocated in full |
 | `peers/` | Empty; one directory per peer will appear here |
@@ -119,7 +119,7 @@ What the unit does:
 - **Waits up to 60 seconds on stop.** A clean shutdown runs a final sync round and records the exact write position in each buffer. A crash or a kill of the process loses no acknowledged article, but gonn then skips a reserved stretch of each buffer, and the oldest articles in it become unavailable (chapter 6).
 - **Applies systemd's hardening options.** If you keep TLS files outside `/etc` or the site directory, check that `ProtectSystem` and `ProtectHome` still allow gonn to read them.
 
-Runtime settings such as `GONN_THREADS` are environment variables, read once at start. Set them with `Environment=` lines in the unit, or in a drop-in made with `systemctl edit gonn`, then restart.
+Runtime settings such as `concurrency.threads` are read once at start. Set them in `site.yaml`, or as variables such as `GONN_THREADS` with `Environment=` lines in the unit or in a drop-in made with `systemctl edit gonn`, then restart (chapter 5, [Runtime tuning](05-configuration.md#runtime-tuning)).
 
 Read the logs with:
 
@@ -129,7 +129,7 @@ journalctl -u gonn
 
 ### In a container
 
-The same applies in a container: run `gonn serve --site /var/lib/gonn` as the container's command, as a non-root user, with the site directory on a persistent volume. gonn respects the container's CPU limit when choosing how many threads to use. Run administrative commands with `docker exec` or `podman exec` as the same user, inside the container, because the control socket is only reachable there.
+The same applies in a container: run `gonn serve --site /var/lib/gonn` as the container's command, as a non-root user, with the site directory on a persistent volume. Setting `GONN_SITE=/var/lib/gonn` in the image spares `--site` on every command there. gonn respects the container's CPU limit when choosing how many threads to use. Run administrative commands with `docker exec` or `podman exec` as the same user, inside the container, because the control socket is only reachable there.
 
 ## Administer the running site
 
@@ -143,6 +143,13 @@ To save typing, define a shell alias for root:
 
 ```sh
 alias gonn='runuser -u gonn -- /usr/local/bin/gonn --site /var/lib/gonn'
+```
+
+Or set the site directory once in the environment; `--site` beats it:
+
+```sh
+export GONN_SITE=/var/lib/gonn
+alias gonn='runuser -u gonn -- /usr/local/bin/gonn'
 ```
 
 The rest of this handbook writes commands as `gonn ... --site /var/lib/gonn` and assumes you run them as the daemon user.
@@ -167,14 +174,14 @@ articles accepted: 0
 ...
 ```
 
-An empty address means that service is off. `gonn operator config show` prints the full active configuration.
+An empty address means that service is off. `gonn config show` prints the full active configuration.
 
 ## Set the site's name
 
 Set the Path identity to your site's fully qualified Netnews name before you exchange articles with anyone. It goes into the `Path` header of every article you pass on, and peers name your site after it:
 
 ```sh
-gonn operator config set --site /var/lib/gonn path-identity news.example.net
+gonn config set --site /var/lib/gonn path-identity news.example.net
 ```
 
 Choose it once. Peers record it, and changing it later confuses loop detection on other sites.
@@ -184,14 +191,14 @@ Choose it once. Peers record it, and changing it later confuses loop detection o
 The transit service listens on loopback until you change it. To accept peers from the network on the standard ports:
 
 ```sh
-gonn operator config set --site /var/lib/gonn transit.implicit-tls '[::]:563'
-gonn operator config set --site /var/lib/gonn transit.starttls '[::]:119'
+gonn config set --site /var/lib/gonn transit.implicit-tls '[::]:563'
+gonn config set --site /var/lib/gonn transit.starttls '[::]:119'
 ```
 
 The change takes effect at once; there is no need to restart. `[::]` listens on all IPv4 and IPv6 addresses on most systems. Use a specific address to listen on one interface only. Set an address to the empty string to turn that mode off:
 
 ```sh
-gonn operator config set --site /var/lib/gonn transit.starttls ''
+gonn config set --site /var/lib/gonn transit.starttls ''
 ```
 
 Peers must use the port that matches their TLS mode: implicit TLS on 563, STARTTLS on 119.

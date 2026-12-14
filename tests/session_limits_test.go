@@ -26,7 +26,7 @@ func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
 	}
 	// The reader's implicit TLS listener is on 127.0.0.1 and its STARTTLS
 	// listener on ::1, so one service has two source addresses.
-	s.control("operator", "config", "set", "reader.starttls", "[::1]:0")
+	s.control("config", "set", "reader.starttls", "[::1]:0")
 	s.control("reload")
 	implicit, startTLS := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")
 

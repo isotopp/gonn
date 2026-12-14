@@ -4,32 +4,44 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
+	"gonn/internal/nntp"
 )
 
-func readerUserCommand(site *string) *cobra.Command {
-	user := &cobra.Command{Use: "user", Short: "Manage reader accounts and group access"}
+func readerCommand(site *string) *cobra.Command {
+	user := &cobra.Command{Use: "reader", Short: "Manage reader accounts and group access"}
 	for _, operation := range []struct {
 		name  string
 		args  string
 		count int
 		short string
 	}{
-		{"list", "", 0, "List reader accounts and their group patterns"},
 		{"groups", " <username> <patterns>", 2, "Replace a reader's group patterns"},
 		{"enable", " <username>", 1, "Enable reader login"},
 		{"disable", " <username>", 1, "Disable reader login"},
 		{"remove", " <username>", 1, "Remove a reader account"},
 	} {
-		user.AddCommand(&cobra.Command{
+		command := &cobra.Command{
 			Use:   operation.name + operation.args,
 			Short: operation.short,
 			Args:  cobra.ExactArgs(operation.count),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, control.Request{Action: "user." + operation.name, Args: args})
 			},
-		})
+		}
+		if operation.name == "remove" {
+			asks(command, says("Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts)"))
+		}
+		user.AddCommand(command)
 	}
 	user.AddCommand(
+		withJSONOutput(&cobra.Command{
+			Use:   "list",
+			Short: "List reader accounts and their group patterns",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runStructuredCommand[nntp.ReaderList](cmd, *site, control.Request{Action: "user.list"})
+			},
+		}),
 		readerPasswordCommand(site, "add", "Provision a reader account"),
 		readerPasswordCommand(site, "rotate", "Replace a reader's password"),
 	)

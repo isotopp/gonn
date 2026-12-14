@@ -5,14 +5,16 @@ import (
 	"io"
 	"log/slog"
 	"time"
+
+	"gonn/internal/site"
 )
 
 const certificateCheckInterval = 12 * time.Hour
 
-func serveSite(ctx context.Context, site string, out io.Writer) error {
+func serveSite(ctx context.Context, siteDir string, flags site.Lookup, out io.Writer) error {
 	ticker := time.NewTicker(certificateCheckInterval)
 	defer ticker.Stop()
-	return serveSiteWithCertificateChecks(ctx, site, out, ticker.C)
+	return serveSiteWithCertificateChecks(ctx, siteDir, flags, out, ticker.C)
 }
 
 func (s *daemon) watchCertificate(ctx context.Context, ticks <-chan time.Time) func() {

@@ -41,10 +41,10 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	const initialLimit = "local.before,local.alpha,local.beta"
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "limit", "down", initialLimit)
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "request", "down", "local.before")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "management.address", "127.0.0.1:0")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "management.enabled", "true")
+	controlTestCommand(t, binary, site, true, "config", "set", "management.address", "127.0.0.1:0")
+	controlTestCommand(t, binary, site, true, "config", "set", "management.enabled", "true")
 	for _, name := range []string{"local.before", "local.alpha", "local.beta", "local.future"} {
-		controlTestCommand(t, binary, site, true, "operator", "group", "add", name)
+		controlTestCommand(t, binary, site, true, "group", "add", name)
 	}
 	status := controlTestCommand(t, binary, site, true, "stats")
 	endpoint := "https://" + transitTestAddress(t, status, "management HTTPS") + "/api/v1/peers/down/subscription"

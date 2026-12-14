@@ -67,7 +67,7 @@ groups:
         labels:
           severity: ticket
         annotations:
-          summary: "cycbuff {{ $labels.buffer }} on {{ $labels.instance }} takes over 0.5 s per sync"
+          summary: "buffer {{ $labels.buffer }} on {{ $labels.instance }} takes over 0.5 s per sync"
 
       - alert: GonnOutboundBacklog
         expr: gonn_outbound_waiting > 10000

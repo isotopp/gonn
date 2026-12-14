@@ -1,0 +1,55 @@
+uptime: 1h2m3s
+admission: failed; reason: metadata database failed; failed: cycbuff:default (buffer sync failed: input/output error), metadata (database sync failed: sync metadata.sqlite-wal: input/output error)
+articles accepted: 12
+articles accepted bytes: 34567
+articles refused: 3
+articles rejected: 2
+articles deferred: 1
+transit ihave reply p50: none
+transit ihave reply p99: none
+transit check reply p50: none
+transit check reply p99: none
+transit takethis reply p50: 175µs
+transit takethis reply p99: 49.1ms
+reader post p50: 4.25ms
+reader post p99: 491ms
+filing batches: 2
+filing batch items: 3
+filing busy: 3ms
+filing batch p50: 1.5ms
+filing batch p99: 1.99ms
+spool default syncs: 1
+spool default sync time: 4ms
+spool default sync p50: 3.5ms
+spool default sync p99: 4.97ms
+sync rounds: 3
+sync round waiting: 2
+sync round p50: 1.75ms
+sync round p99: 49.1ms
+database metadata syncs: 2
+database metadata sync p50: 1.5ms
+database metadata sync p99: 1.99ms
+database queue down.example syncs: 1
+database queue down.example sync p50: 750µs
+database queue down.example sync p99: 995µs
+outbound down.example accepted: 7
+outbound down.example refused: 1
+outbound down.example deferred: 2
+outbound down.example waiting: 5
+outbound down.example ihave round trip p50: none
+outbound down.example ihave round trip p99: none
+outbound down.example check round trip p50: 750µs
+outbound down.example check round trip p99: 995µs
+outbound down.example takethis round trip p50: none
+outbound down.example takethis round trip p99: none
+outbound stuck.example accepted: 0
+outbound stuck.example refused: 0
+outbound stuck.example deferred: 0
+outbound stuck.example waiting: unknown (open queue:
+locked)
+outbound stuck.example ihave round trip p50: 1.5s
+outbound stuck.example ihave round trip p99: 1.99s
+outbound stuck.example check round trip p50: none
+outbound stuck.example check round trip p99: none
+outbound stuck.example takethis round trip p50: none
+outbound stuck.example takethis round trip p99: none

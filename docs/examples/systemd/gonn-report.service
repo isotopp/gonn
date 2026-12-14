@@ -16,5 +16,5 @@ Environment=SITE=/var/lib/gonn
 ExecStart=/usr/local/bin/gonn stats --site ${SITE}
 # systemd expands $NAME itself; $$ passes a literal $ to the shell.
 ExecStart=/bin/sh -c 'for p in $$(/usr/local/bin/gonn peer list --site "$$SITE" | cut -f1); do /usr/local/bin/gonn peer status --site "$$SITE" "$$p"; done'
-ExecStart=/bin/sh -c 'echo "pending control messages:"; /usr/local/bin/gonn operator controlmsg list --site "$$SITE"'
+ExecStart=/bin/sh -c 'echo "pending control messages:"; /usr/local/bin/gonn group control list --site "$$SITE"'
 ExecStart=/usr/local/bin/gonn storage buffer list --site ${SITE}

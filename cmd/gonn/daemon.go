@@ -39,7 +39,7 @@ import (
 //
 // # The daemon's mutex
 //
-// mu guards what the daemon owns: cfg, peers and readers, and the order of
+// mu guards what the daemon owns: cfg, file, peers and readers, and the order of
 // the steps that change them. It is held by reload, config set, the peer,
 // peer user, subscription and reader account commands, the management
 // callbacks (managementLocked) and the certificate refresh, and by stats
@@ -97,8 +97,25 @@ type daemon struct {
 	site        string
 	certificate atomic.Pointer[tls.Certificate]
 
-	mu      sync.Mutex
-	cfg     site.Config
+	// flags and env are the serve flags and the variables, which beat
+	// site.yaml for each setting of the table.
+	flags, env site.Lookup
+
+	mu sync.Mutex
+	// file is the configuration as site.yaml holds it, which config set
+	// changes and saves. cfg is the effective configuration, file with
+	// the values of flags and env, which the daemon runs with and config
+	// show prints. Only file is ever saved, so a value from a flag or a
+	// variable never reaches site.yaml.
+	file site.Config
+	cfg  site.Config
+	// keys are the keys of the site.yaml file came from, which tell a key
+	// site.yaml sets to its default from one it omits.
+	keys site.Keys
+	// runtimeSources are the runtime settings in use with their sources.
+	// They are fixed at start, as the runtime settings are.
+	runtimeSources []site.Origin
+
 	peers   peers.Registry
 	readers nntp.ReaderAccounts
 
@@ -117,32 +134,30 @@ type daemon struct {
 	logins *loginguard.Counter
 }
 
-func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
+func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags site.Lookup, out io.Writer, certificateChecks <-chan time.Time) error {
 	siteLock, err := lockControlFile(sitefile.Path(siteDir, ".serve.lock"))
 	if err != nil {
 		return err
 	}
 	defer siteLock.Close()
-	settings, err := site.RuntimeFromEnv(os.LookupEnv)
+	file, keys, err := site.ReadKeys(siteDir)
+	if err != nil {
+		return err
+	}
+	env := site.Lookup(os.LookupEnv)
+	settings, err := site.RuntimeFrom(file, flags, env)
+	if err != nil {
+		return err
+	}
+	cfg, err := site.Effective(file, flags, env)
 	if err != nil {
 		return err
 	}
 	settings = settings.Apply()
 	checkgroupsLimits := settings.CheckgroupsLimits()
-	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
-		"max-login-sessions-per-address", settings.LoginSessionsPerAddress(),
-		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
-		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
-		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
-		"min-free", settings.MinFree, "login-window", settings.Login.Window, "login-delay-after", settings.Login.DelayAfter,
-		"login-max-delay", settings.Login.MaxDelay, "login-lockout-after", settings.Login.LockoutAfter,
-		"login-lockout", settings.Login.Lockout, "max-pending-controls", settings.PendingControlLimit(),
-		"checkgroups-max-bytes", checkgroupsLimits.Bytes, "checkgroups-max-lines", checkgroupsLimits.Lines,
-		"max-pending-checkgroups-bytes", settings.PendingCheckgroupsLimit())
-	cfg, err := site.Read(siteDir)
-	if err != nil {
-		return err
-	}
+	slog.Info("runtime settings", settings.LogArgs()...)
+	runtimeSources := site.RuntimeSources(settings, keys, flags, env)
+	logSources(site.SiteSources(cfg, keys, flags, env), runtimeSources)
 	certificate, err := cfg.LoadCertificate(siteDir)
 	if err != nil {
 		return err
@@ -214,7 +229,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,

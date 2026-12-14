@@ -35,7 +35,7 @@ func (c *referenceCounts) get(id [16]byte) (int64, bool) {
 	return count, ok
 }
 
-// WatchReferences counts each buffer's references for StatsText at start
+// WatchReferences counts each buffer's references for Stats at start
 // and then once per interval, until ctx ends or the returned function is
 // called; that function waits for the counting to stop. Each count is its own short read, so no WAL snapshot
 // spans the whole pass, and filing is never blocked.
@@ -48,7 +48,7 @@ func (m *Manager) WatchReferences(ctx context.Context, interval time.Duration) f
 		defer ticker.Stop()
 		for {
 			if err := m.countReferences(ctx); err != nil && ctx.Err() == nil {
-				slog.Warn("count cycbuff references", "error", err)
+				slog.Warn("count buffer references", "error", err)
 			}
 			select {
 			case <-ctx.Done():
@@ -90,19 +90,78 @@ func (m *Manager) countReferences(ctx context.Context) error {
 	return failed
 }
 
-// StatsText reports the storage section of gonn stats as stable
-// "name: value" lines. Each metabuf, in configuration order, has a block of
-// "storage metabuf <name> ..." lines followed by a block of
-// "storage <cycbuff> ..." lines for each member in member order. Cycbuffs
-// that no metabuf lists follow, sorted by name. The figures are
-// approximate: the article count is the cached number of references, and
-// the oldest article is the oldest reference whose record is still in the
-// spool. Nothing here takes a lock that filing needs: the current member
-// is read from the recorded turn, not from the rotation.
-func (m *Manager) StatsText(ctx context.Context) string {
+// Stats is the storage section of gonn stats. The daemon sends it as JSON
+// in the control reply; the client prints it as JSON or as the text of
+// Text. Sizes are in bytes, times are RFC 3339, and a value that could
+// not be read is null with the error in the field named after it with an
+// _error suffix. The figures are approximate: the article count is the
+// cached number of references, and the oldest article is the oldest
+// reference whose record is still in the spool.
+type Stats struct {
+	// Metabufs are in configuration order.
+	Metabufs []MetabufStats `json:"metabufs"`
+	// Buffers holds each buffer once: the members of each metabuf in
+	// member order, then the buffers no metabuf lists, sorted by name.
+	Buffers []BufferStats `json:"buffers"`
+}
+
+// ArticleTimes is when an article was posted and when it arrived here.
+type ArticleTimes struct {
+	Arrived time.Time `json:"arrived"`
+	Posted  time.Time `json:"posted"`
+}
+
+// MetabufStats sums the figures of a metabuf's members.
+type MetabufStats struct {
+	Name     string   `json:"name"`
+	Members  []string `json:"members"`
+	Articles *int64   `json:"articles"`
+	// Oldest and Newest are null when no member holds an article.
+	Oldest             *ArticleTimes `json:"oldest"`
+	OldestError        string        `json:"oldest_error,omitempty"`
+	Newest             *ArticleTimes `json:"newest"`
+	NewestError        string        `json:"newest_error,omitempty"`
+	CurrentMember      *string       `json:"current_member"`
+	CurrentMemberError string        `json:"current_member_error,omitempty"`
+	// Horizon is the history ID of the newest overwritten article, 0
+	// while nothing has been overwritten; HorizonArrived is its arrival,
+	// null while its history row is gone or there is none.
+	Horizon             *int64     `json:"horizon"`
+	HorizonError        string     `json:"horizon_error,omitempty"`
+	HorizonArrived      *time.Time `json:"horizon_arrived"`
+	HorizonArrivedError string     `json:"horizon_arrived_error,omitempty"`
+}
+
+// BufferStats is one buffer's figures.
+type BufferStats struct {
+	Name string `json:"name"`
+	// Metabuf is the metabuf the buffer is a member of, or empty.
+	Metabuf string `json:"metabuf"`
+	// State is active or retired.
+	State string `json:"state"`
+	// CapacityBytes is the file size; UsedBytes of the DataBytes of its
+	// data area hold records.
+	CapacityBytes        int64         `json:"capacity_bytes"`
+	UsedBytes            int64         `json:"used_bytes"`
+	DataBytes            int64         `json:"data_bytes"`
+	Articles             *int64        `json:"articles"`
+	Oldest               *ArticleTimes `json:"oldest"`
+	OldestError          string        `json:"oldest_error,omitempty"`
+	Newest               *ArticleTimes `json:"newest"`
+	NewestError          string        `json:"newest_error,omitempty"`
+	Current              bool          `json:"current"`
+	AutoRemove           bool          `json:"auto_remove"`
+	ReadyForRemoval      *bool         `json:"ready_for_removal"`
+	ReadyForRemovalError string        `json:"ready_for_removal_error,omitempty"`
+}
+
+// Stats reads the storage section of gonn stats. Nothing here takes a
+// lock that filing needs: the current member is read from the recorded
+// turn, not from the rotation.
+func (m *Manager) Stats(ctx context.Context) Stats {
 	active := m.Active()
 
-	var out strings.Builder
+	stats := Stats{Metabufs: []MetabufStats{}, Buffers: []BufferStats{}}
 	listed := make(map[string]bool)
 	for _, metabuf := range active.Config.Metabufs {
 		var members []bufferMetrics
@@ -113,10 +172,11 @@ func (m *Manager) StatsText(ctx context.Context) string {
 			}
 		}
 		current, err := m.currentMember(ctx, active, metabuf.Name)
-		writeMetabufMetrics(&out, metabuf, members, current, err)
-		m.writeHorizon(ctx, &out, metabuf.Name)
+		summary := metabufStats(metabuf, members, current, err)
+		m.horizon(ctx, &summary)
+		stats.Metabufs = append(stats.Metabufs, summary)
 		for _, member := range members {
-			member.write(&out, err == nil && member.name == current)
+			stats.Buffers = append(stats.Buffers, member.stats(metabuf.Name, err == nil && member.name == current))
 		}
 	}
 	var others []string
@@ -128,7 +188,31 @@ func (m *Manager) StatsText(ctx context.Context) string {
 	slices.Sort(others)
 	for _, name := range others {
 		if metrics, ok := m.bufferMetrics(ctx, active, name); ok {
-			metrics.write(&out, false)
+			stats.Buffers = append(stats.Buffers, metrics.stats("", false))
+		}
+	}
+	return stats
+}
+
+// Text reports the statistics as stable "name: value" lines. Each
+// metabuf has a block of "storage metabuf <name> ..." lines followed by a
+// block of "storage <buffer> ..." lines for each member in member order.
+// Cycbuffs that no metabuf lists follow.
+func (s Stats) Text() string {
+	var out strings.Builder
+	for _, metabuf := range s.Metabufs {
+		metabuf.write(&out)
+		for _, member := range metabuf.Members {
+			for _, buffer := range s.Buffers {
+				if buffer.Name == member && buffer.Metabuf == metabuf.Name {
+					buffer.write(&out)
+				}
+			}
+		}
+	}
+	for _, buffer := range s.Buffers {
+		if buffer.Metabuf == "" {
+			buffer.write(&out)
 		}
 	}
 	return out.String()
@@ -169,50 +253,98 @@ func (m *Manager) bufferMetrics(ctx context.Context, active Snapshot, name strin
 	return metrics, true
 }
 
-func (m bufferMetrics) write(out *strings.Builder, current bool) {
-	prefix := "storage " + m.name
+func (m bufferMetrics) stats(metabuf string, current bool) BufferStats {
 	state := "active"
 	if m.settings.Retired {
 		state = "retired"
 	}
 	used, capacity := m.buffer.Fill()
-	fmt.Fprintf(out, "%s state: %s\n%s capacity bytes: %d\n%s fill: %.1f%%\n",
-		prefix, state, prefix, m.buffer.Size(), prefix, 100*float64(used)/float64(capacity))
-	writeCount(out, prefix, m.count, m.counted)
-	writeBufferArticle(out, prefix+" oldest", m.oldest)
-	writeBufferArticle(out, prefix+" newest", m.newest)
-	ready := yesNo(m.readiness.ready())
-	if m.readinessErr != nil {
-		ready = fmt.Sprintf("unknown (%v)", m.readinessErr)
+	stats := BufferStats{
+		Name: m.name, Metabuf: metabuf, State: state,
+		CapacityBytes: m.buffer.Size(), UsedBytes: used, DataBytes: capacity,
+		Articles: count(m.count, m.counted),
+		Current:  current, AutoRemove: m.settings.AutoRemove,
 	}
-	fmt.Fprintf(out, "%s current: %s\n%s auto-remove: %s\n%s ready for removal: %s\n",
-		prefix, yesNo(current), prefix, yesNo(m.settings.AutoRemove), prefix, ready)
+	stats.Oldest, stats.OldestError = m.oldest.times()
+	stats.Newest, stats.NewestError = m.newest.times()
+	if m.readinessErr != nil {
+		stats.ReadyForRemovalError = m.readinessErr.Error()
+	} else {
+		ready := m.readiness.ready()
+		stats.ReadyForRemoval = &ready
+	}
+	return stats
 }
 
-// writeMetabufMetrics sums the members' counts and picks the oldest and
-// newest article across them in filing order.
-func writeMetabufMetrics(out *strings.Builder, metabuf MetabufSettings, members []bufferMetrics, current string, currentErr error) {
-	prefix := "storage metabuf " + metabuf.Name
-	fmt.Fprintf(out, "%s members: %s\n", prefix, strings.Join(metabuf.Members, ", "))
-	var count int64
+func (b BufferStats) write(out *strings.Builder) {
+	prefix := "storage " + b.Name
+	fmt.Fprintf(out, "%s state: %s\n%s capacity bytes: %d\n%s fill: %.1f%%\n",
+		prefix, b.State, prefix, b.CapacityBytes, prefix, 100*float64(b.UsedBytes)/float64(b.DataBytes))
+	writeCount(out, prefix, b.Articles)
+	writeArticleTimes(out, prefix+" oldest", b.Oldest, b.OldestError)
+	writeArticleTimes(out, prefix+" newest", b.Newest, b.NewestError)
+	ready := "no"
+	switch {
+	case b.ReadyForRemoval == nil:
+		ready = fmt.Sprintf("unknown (%s)", b.ReadyForRemovalError)
+	case *b.ReadyForRemoval:
+		ready = "yes"
+	}
+	fmt.Fprintf(out, "%s current: %s\n%s auto-remove: %s\n%s ready for removal: %s\n",
+		prefix, yesNo(b.Current), prefix, yesNo(b.AutoRemove), prefix, ready)
+}
+
+// metabufStats sums the members' counts and picks the oldest and newest
+// article across them in filing order.
+func metabufStats(metabuf MetabufSettings, members []bufferMetrics, current string, currentErr error) MetabufStats {
+	var total int64
 	counted := true
 	var oldest, newest articleResult
 	for _, member := range members {
-		count += member.count
+		total += member.count
 		counted = counted && member.counted
 		oldest = pickArticle(oldest, member.oldest, func(a, b int64) bool { return a < b })
 		newest = pickArticle(newest, member.newest, func(a, b int64) bool { return a > b })
 	}
-	writeCount(out, prefix, count, counted)
-	writeBufferArticle(out, prefix+" oldest", oldest)
-	writeBufferArticle(out, prefix+" newest", newest)
+	stats := MetabufStats{Name: metabuf.Name, Members: append([]string{}, metabuf.Members...), Articles: count(total, counted)}
+	stats.Oldest, stats.OldestError = oldest.times()
+	stats.Newest, stats.NewestError = newest.times()
 	switch {
 	case currentErr != nil:
-		current = fmt.Sprintf("unknown (%v)", currentErr)
-	case current == "":
-		current = "none"
+		stats.CurrentMemberError = currentErr.Error()
+	case current != "":
+		stats.CurrentMember = &current
+	}
+	return stats
+}
+
+func (s MetabufStats) write(out *strings.Builder) {
+	prefix := "storage metabuf " + s.Name
+	fmt.Fprintf(out, "%s members: %s\n", prefix, strings.Join(s.Members, ", "))
+	writeCount(out, prefix, s.Articles)
+	writeArticleTimes(out, prefix+" oldest", s.Oldest, s.OldestError)
+	writeArticleTimes(out, prefix+" newest", s.Newest, s.NewestError)
+	current := "none"
+	switch {
+	case s.CurrentMemberError != "":
+		current = fmt.Sprintf("unknown (%s)", s.CurrentMemberError)
+	case s.CurrentMember != nil:
+		current = *s.CurrentMember
 	}
 	fmt.Fprintf(out, "%s current member: %s\n", prefix, current)
+	if s.Horizon == nil {
+		unknown := fmt.Sprintf("unknown (%s)", s.HorizonError)
+		fmt.Fprintf(out, "%s horizon: %s\n%s horizon arrived: %s\n", prefix, unknown, prefix, unknown)
+		return
+	}
+	arrived := "none"
+	switch {
+	case s.HorizonArrivedError != "":
+		arrived = fmt.Sprintf("unknown (%s)", s.HorizonArrivedError)
+	case s.HorizonArrived != nil:
+		arrived = s.HorizonArrived.Format(time.RFC3339)
+	}
+	fmt.Fprintf(out, "%s horizon: %d\n%s horizon arrived: %s\n", prefix, *s.Horizon, prefix, arrived)
 }
 
 // pickArticle keeps the first error, and otherwise the found article whose
@@ -249,38 +381,43 @@ func (m *Manager) currentMember(ctx context.Context, active Snapshot, metabuf st
 	return member, nil
 }
 
-// writeHorizon reports the metabuf's ring horizon as a history ID, 0 while
-// nothing has been overwritten, and the arrival time of that article while
-// its history row exists.
-func (m *Manager) writeHorizon(ctx context.Context, out *strings.Builder, metabuf string) {
-	prefix := "storage metabuf " + metabuf
-	horizon, err := m.history.MetabufHorizon(ctx, metabuf)
+// horizon adds the metabuf's ring horizon as a history ID, 0 while
+// nothing has been overwritten, and the arrival time of that article
+// while its history row exists.
+func (m *Manager) horizon(ctx context.Context, stats *MetabufStats) {
+	horizon, err := m.history.MetabufHorizon(ctx, stats.Name)
 	if err != nil {
-		unknown := fmt.Sprintf("unknown (%v)", err)
-		fmt.Fprintf(out, "%s horizon: %s\n%s horizon arrived: %s\n", prefix, unknown, prefix, unknown)
+		stats.HorizonError = err.Error()
 		return
 	}
-	arrived := "none"
-	if horizon != 0 {
-		at, found, err := m.history.HistoryArrival(ctx, horizon)
-		switch {
-		case err != nil:
-			arrived = fmt.Sprintf("unknown (%v)", err)
-		case found:
-			arrived = at.Format(time.RFC3339)
-		}
+	stats.Horizon = &horizon
+	if horizon == 0 {
+		return
 	}
-	fmt.Fprintf(out, "%s horizon: %d\n%s horizon arrived: %s\n", prefix, horizon, prefix, arrived)
+	at, found, err := m.history.HistoryArrival(ctx, horizon)
+	switch {
+	case err != nil:
+		stats.HorizonArrivedError = err.Error()
+	case found:
+		stats.HorizonArrived = &at
+	}
 }
 
-func writeCount(out *strings.Builder, prefix string, count int64, counted bool) {
-	if counted {
-		fmt.Fprintf(out, "%s articles: %d\n", prefix, count)
+// count is the reference count, or nil while it is not counted yet.
+func count(n int64, counted bool) *int64 {
+	if !counted {
+		return nil
+	}
+	return &n
+}
+
+func writeCount(out *strings.Builder, prefix string, count *int64) {
+	if count != nil {
+		fmt.Fprintf(out, "%s articles: %d\n", prefix, *count)
 	} else {
 		fmt.Fprintf(out, "%s articles: pending\n", prefix)
 	}
 }
-
 func yesNo(b bool) string {
 	if b {
 		return "yes"
@@ -321,15 +458,26 @@ func firstRetained(buffer *Buffer, page []metadata.BufferArticle) (metadata.Buff
 	return metadata.BufferArticle{}, false, nil
 }
 
-func writeBufferArticle(out *strings.Builder, prefix string, result articleResult) {
+// times is the article's times, nil when none was found, or the error.
+func (r articleResult) times() (*ArticleTimes, string) {
+	switch {
+	case r.err != nil:
+		return nil, r.err.Error()
+	case r.found:
+		return &ArticleTimes{Arrived: r.article.ArrivedAt, Posted: r.article.PostedAt}, ""
+	}
+	return nil, ""
+}
+
+func writeArticleTimes(out *strings.Builder, prefix string, times *ArticleTimes, err string) {
 	arrived, posted := "none", "none"
 	switch {
-	case result.err != nil:
-		arrived = fmt.Sprintf("unknown (%v)", result.err)
+	case err != "":
+		arrived = fmt.Sprintf("unknown (%s)", err)
 		posted = arrived
-	case result.found:
-		arrived = result.article.ArrivedAt.Format(time.RFC3339)
-		posted = result.article.PostedAt.Format(time.RFC3339)
+	case times != nil:
+		arrived = times.Arrived.Format(time.RFC3339)
+		posted = times.Posted.Format(time.RFC3339)
 	}
 	fmt.Fprintf(out, "%s arrived: %s\n%s posted: %s\n", prefix, arrived, prefix, posted)
 }

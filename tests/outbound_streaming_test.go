@@ -76,7 +76,7 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
 	subscribeDownstream(t, binary, site)
 	upstream, reader := dialIHAVEPeer(t, binary, site)

@@ -21,8 +21,8 @@ func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	refuse := func(args ...string) string { return controlTestCommand(t, binary, site, false, args...) }
-	control("operator", "group", "add", "local.carried")
-	control("operator", "config", "set", "articles.history-window", "2400h")
+	control("group", "add", "local.carried")
+	control("config", "set", "articles.history-window", "2400h")
 
 	const aged = "<auto-remove-aged@example.net>"
 	conn, reader := dialIHAVEPeer(t, binary, site)
@@ -47,7 +47,7 @@ func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
 		t.Fatalf("automatic removal output %q", out)
 	}
 	for _, name := range []string{"storage.yaml", "storage-proposed.yaml"} {
-		if raw, err := os.ReadFile(filepath.Join(site, name)); err != nil || !strings.Contains(string(raw), "retired: true\n      auto-remove: true\n") {
+		if raw, err := os.ReadFile(filepath.Join(site, name)); err != nil || !strings.Contains(string(raw), "retired: true\n    auto-remove: true\n") {
 			t.Fatalf("%s lacks the auto-remove mark:\n%s\n%v", name, raw, err)
 		}
 	}
@@ -61,17 +61,17 @@ func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
 	stop = startControlTestDaemon(t, binary, site)
 	defer stop()
 	path := filepath.Join(site, "storage", "default.cycbuff")
-	control("operator", "expire")
+	control("storage", "expire")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("expiry removed a cycbuff whose articles are within the history window: %v", err)
 	}
-	control("operator", "config", "set", "articles.history-window", "2160h")
-	control("operator", "expire")
+	control("config", "set", "articles.history-window", "2160h")
+	control("storage", "expire")
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("emptied cycbuff marked for automatic removal still exists: %v", err)
 	}
 	if out := control("storage", "buffer", "list"); strings.Contains(out, "\tdefault\t") {
-		t.Fatalf("removed cycbuff still listed:\n%s", out)
+		t.Fatalf("removed buffer still listed:\n%s", out)
 	}
 	if raw, err := os.ReadFile(filepath.Join(site, "storage.yaml")); err != nil || strings.Contains(string(raw), "auto-remove") {
 		t.Fatalf("storage.yaml still lists the removed cycbuff:\n%s\n%v", raw, err)
@@ -88,7 +88,7 @@ func TestAutomaticRemovalOfReadyAndDrainedCycbuffs(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	sendStorageTestArticle(t, binary, site, "<auto-remove-drained@example.net>")
 
 	control("storage", "buffer", "add", "replacement", "--size", "64KiB")
@@ -96,7 +96,7 @@ func TestAutomaticRemovalOfReadyAndDrainedCycbuffs(t *testing.T) {
 	control("storage", "rule", "set", "default", "--groups", "*", "--to", "replacement")
 	control("storage", "sync")
 	control("storage", "buffer", "retire", "empty")
-	if out := control("storage", "buffer", "remove", "--automatic", "empty"); out != "removed cycbuff empty\n" {
+	if out := control("storage", "buffer", "remove", "--automatic", "empty"); out != "removed buffer empty\n" {
 		t.Fatalf("automatic removal of a ready cycbuff: %q", out)
 	}
 	if _, err := os.Stat(filepath.Join(site, "storage", "empty.cycbuff")); !errors.Is(err, os.ErrNotExist) {
@@ -105,7 +105,7 @@ func TestAutomaticRemovalOfReadyAndDrainedCycbuffs(t *testing.T) {
 
 	control("storage", "buffer", "retire", "default")
 	control("storage", "buffer", "remove", "--automatic", "default")
-	if out := control("storage", "buffer", "drain", "default"); out != "expired 1 article(s) in cycbuff default\nremoved cycbuff default\n" {
+	if out := control("storage", "buffer", "drain", "default"); out != "expired 1 article(s) in buffer default\nremoved buffer default\n" {
 		t.Fatalf("drain output %q", out)
 	}
 	if _, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff")); !errors.Is(err, os.ErrNotExist) {
@@ -123,8 +123,8 @@ func TestCleanupRemovesReadyCycbuffsAndReportsTheRest(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
-	if out := control("storage", "buffer", "cleanup"); out != "no retired cycbuffs\n" {
+	control("group", "add", "local.carried")
+	if out := control("storage", "buffer", "cleanup"); out != "no retired buffers\n" {
 		t.Fatalf("cleanup without retired cycbuffs: %q", out)
 	}
 	sendStorageTestArticle(t, binary, site, "<cleanup-kept-1@example.net>")
@@ -138,9 +138,9 @@ func TestCleanupRemovesReadyCycbuffsAndReportsTheRest(t *testing.T) {
 	for _, name := range []string{"default", "spare1", "spare2"} {
 		control("storage", "buffer", "retire", name)
 	}
-	const report = "kept cycbuff default: 2 article references remain\n" +
-		"removed cycbuff spare1\n" +
-		"removed cycbuff spare2\n"
+	const report = "kept buffer default: 2 article references remain\n" +
+		"removed buffer spare1\n" +
+		"removed buffer spare2\n"
 	if out := control("storage", "buffer", "cleanup"); out != report {
 		t.Fatalf("cleanup output:\n%s\nwant:\n%s", out, report)
 	}

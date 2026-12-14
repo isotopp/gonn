@@ -6,7 +6,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Site.** One gonn installation, with its own carried groups, history, and Path identity.
 
-**Site directory.** The directory that holds all of a site's configuration and data. Every command takes it as `--site`.
+**Site directory.** The directory that holds all of a site's configuration and data. Every command takes it as `--site`, else from `GONN_SITE`, else the current directory.
 
 **Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
 
@@ -64,7 +64,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
 
-**Checkgroups script.** The shell script that `gonn operator controlmsg checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
+**Checkgroups script.** The shell script that `gonn group control checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
 
 **Cancel and supersede.** Requests to withdraw an article, or to withdraw it and replace it with a new one.
 
@@ -90,9 +90,9 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 ## Storage and expiry
 
-**Cycbuff.** A fixed-size circular file holding article bodies. Each cycbuff is a member of one metabuf.
+**Buffer.** A fixed-size circular file holding article bodies, stored as the file `<name>.cycbuff` in the storage directory. Each buffer is a member of one metabuf. INN calls it a cycbuff; gonn keeps that word only for the file and its on-disk format.
 
-**Metabuf.** An ordered group of cycbuffs, its members, written in turn as one ring: each new article goes to the current member, and the oldest articles are overwritten first. Storage rules name metabufs.
+**Metabuf.** An ordered group of buffers, its members, written in turn as one ring: each new article goes to the current member, and the oldest articles are overwritten first. Storage rules name metabufs.
 
 **Current member.** The member of a metabuf that the next article goes to. Recorded in the metadata database.
 
@@ -102,11 +102,11 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Trash.** A storage destination that records an article in history but discards its body.
 
-**Retired cycbuff.** A cycbuff closed to new writes and out of its metabuf's rotation. Its articles stay readable until the ring horizon passes them, they reach their posting cutoff, or it is drained.
+**Retired buffer.** A buffer closed to new writes and out of its metabuf's rotation. Its articles stay readable until the ring horizon passes them, they reach their posting cutoff, or it is drained.
 
-**Drain.** Expiring every article in a cycbuff at once and clearing their references.
+**Drain.** Expiring every article in a buffer at once and clearing their references.
 
-**Ready for removal.** A retired cycbuff that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such cycbuffs.
+**Ready for removal.** A retired buffer that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such buffers.
 
 **Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, and post ownership.
 
@@ -118,6 +118,6 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Flush.** Writing buffered data to disk. gonn does it in sync rounds.
 
-**Sync round.** One pass that syncs every cycbuff written to since the last round, then the metadata database, then every changed peer queue. It runs every second, early after 64 MiB written to one cycbuff, and at once for a reader post, which is confirmed only after its round. A power loss leaves the stores agreeing up to the last finished round.
+**Sync round.** One pass that syncs every buffer written to since the last round, then the metadata database, then every changed peer queue. It runs every second, early after 64 MiB written to one buffer, and at once for a reader post, which is confirmed only after its round. A power loss leaves the stores agreeing up to the last finished round.
 
 **Admission state.** Whether the site takes new articles and posts: `running`, paused for low free space (`low_space`) or a full disk (`disk_full`), or `failed` after the metadata database could no longer be trusted. Readers are served in every state.

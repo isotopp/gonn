@@ -61,7 +61,7 @@ func TestFailedCycbuffWriteFailsTheBufferUntilRestart(t *testing.T) {
 			// The buffer asks for a round at once, and the round reports it.
 			waitLogLines(t, s.log, "ERROR sync failed store=cycbuff:default")
 			setFaults(t, s.site)
-			expectAdmission(t, s, "running", "failed: cycbuff:default (", "cycbuff write failed", c.text)
+			expectAdmission(t, s, "running", "failed: cycbuff:default (", "buffer write failed", c.text)
 			if gauge := s.storeFailedGauge(); len(gauge) != 1 || gauge["cycbuff:default"] != "1" {
 				t.Fatalf("gonn_store_failed %v; want cycbuff:default at 1 only", gauge)
 			}
@@ -106,7 +106,7 @@ func TestFailedReservationSyncIsReportedOnAQuietSite(t *testing.T) {
 	offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", strings.Repeat("x", 2048)+"\r\n"), 436)
 	waitLogLines(t, s.log, "ERROR sync failed store=cycbuff:default")
 	setFaults(t, s.site)
-	expectAdmission(t, s, "running", "failed: cycbuff:default (", "cycbuff sync failed", "input/output error")
+	expectAdmission(t, s, "running", "failed: cycbuff:default (", "buffer sync failed", "input/output error")
 	if gauge := s.storeFailedGauge(); len(gauge) != 1 || gauge["cycbuff:default"] != "1" {
 		t.Fatalf("gonn_store_failed %v; want cycbuff:default at 1 only", gauge)
 	}

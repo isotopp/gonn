@@ -1,51 +1,106 @@
 # `site.yaml` reference
 
-`site.yaml` in the site directory holds the site-wide settings. Every key below can be read with `gonn operator config show`. Keys marked **live** can be changed with
+`site.yaml` in the site directory holds the site-wide settings. Every key below can be read with `gonn config show`. Keys marked **live** can be changed with
 
 ```sh
-gonn operator config set --site /var/lib/gonn <key> <value>
+gonn config set --site /var/lib/gonn <key> <value>
 ```
 
-and take effect at once. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`.
+and take effect at once; `gonn config set --help` lists them. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`. The [runtime settings](#runtime-settings) are restart keys. `config set` refuses a key that is not a setting and a restart key.
 
-The file must contain exactly one YAML document. Unknown keys are errors. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
+Every key outside [`paths`](#paths) also has a variable and a `gonn serve` flag, named like the key: `articles.max-bytes` has `GONN_ARTICLES_MAX_BYTES` and `--articles.max-bytes`. The flag beats the variable, which beats `site.yaml`, also after a `reload`; `gonn config show` prints the effective values, and `config set` saves the key to the file without making it the value in use while a flag or variable sets it. The [environment variable reference](environment.md) lists the variables.
+
+The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order, writing two-space indentation; it refuses to save over a file that does not parse. A key it adds goes at the end of its section, after the commented-out defaults `init` wrote, which stay. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
 
 ## Example
 
-The file `gonn init` writes, with every default:
+The file `gonn init` writes. Every setting it does not set appears as a commented-out key with its default, after a line describing it, under its section; a section it leaves out, such as `login`, is commented out as a whole. To set one, remove the `# ` before its key, and before its section line if the section is commented out:
 
 ```yaml
 path-identity: gonn
+# Abuse address added to Injection-Info on local posts; empty for none.
+# mail-complaints-to: ""
 transit:
-    enabled: true
-    implicit-tls: 127.0.0.1:1564
-    starttls: 127.0.0.1:1118
+  enabled: true
+  implicit-tls: 127.0.0.1:1564
+  starttls: 127.0.0.1:1118
+  # Most CHECK commands awaiting a reply on each streaming downstream.
+  # outbound-window: 256
 reader:
-    enabled: false
-    implicit-tls: 127.0.0.1:1563
-    starttls: 127.0.0.1:1119
+  enabled: false
+  implicit-tls: 127.0.0.1:1563
+  starttls: 127.0.0.1:1119
 management:
-    enabled: false
-    address: 127.0.0.1:8443
+  enabled: false
+  address: 127.0.0.1:8443
 metrics:
-    enabled: false
-    address: 127.0.0.1:9564
+  # File holding the bearer token for /metrics on the management listener; empty for none.
+  # token-file: ""
+  enabled: false
+  address: 127.0.0.1:9564
+  # How often the article count of each buffer in gonn stats is refreshed.
+  # storage-interval: 1m
 articles:
-    max-bytes: 131072
-    history-window: 2160h0m0s
-    expire-at: "03:14"
-    crosspost-limit: 5
-    owner-withdrawal-window: 720h0m0s
+  max-bytes: 131072
+  history-window: 2160h0m0s
+  expire-at: "03:14"
+  crosspost-limit: 5
+  owner-withdrawal-window: 720h0m0s
 tls:
-    certificate: tls/cert.pem
-    key: tls/key.pem
+  certificate: tls/cert.pem
+  key: tls/key.pem
 paths:
-    storage: storage
-    peers: peers
-    control-socket: run/control.sock
+  storage: storage
+  peers: peers
+  control-socket: run/control.sock
+# concurrency:
+#   # OS threads running Go code (GOMAXPROCS); defaults to the CPU count or the container's CPU limit.
+#   threads:
+#   # Articles being filed at once across all transit sessions; defaults to 8 per thread.
+#   ingest-workers:
+#   # Concurrent NNTP sessions per service.
+#   max-sessions: 128
+#   # Metadata database connections for queries beside the writer; defaults to the thread count.
+#   metadata-readers:
+#   # Most article filings, or queue appends for one peer, that share one database transaction.
+#   write-batch: 256
+# sync:
+#   # Time between sync rounds.
+#   interval: 1s
+#   # Bytes written to one buffer since its last sync that start a round early.
+#   bytes: 64MiB
+#   # Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer.
+#   spool-reserve: 64MiB
+# disk:
+#   # Free space below which admission pauses; 0 turns the check off.
+#   min-free: 1GiB
+# controls:
+#   # Most newgroup, rmgroup and checkgroups control messages pending review.
+#   max-pending: 10000
+#   # Largest checkgroups body that is listed.
+#   checkgroups-max-bytes: 1MiB
+#   # Most lines in a checkgroups body that is listed.
+#   checkgroups-max-lines: 20000
+#   # Most bytes of group lists stored for all pending checkgroups together.
+#   max-pending-checkgroups-bytes: 64MiB
+# login:
+#   # Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in.
+#   max-sessions-per-address: 8
+#   # How long a login failure count lasts after its latest failure.
+#   window: 10m
+#   # Failures of an address or a name after which each further login attempt waits.
+#   delay-after: 5
+#   # Longest wait before a login attempt.
+#   max-delay: 30s
+#   # Failures of an address that lock it out; 0 turns the lockout off.
+#   lockout-after: 20
+#   # How long an address stays locked out.
+#   lockout: 15m
 ```
 
 ## Keys
+
+Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `management.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use. `go test ./internal/site` checks the Key, Default and Change columns of these tables against the settings table in the code.
 
 ### Site
 
@@ -62,7 +117,7 @@ paths:
 | `transit.implicit-tls` | address | `127.0.0.1:1564` | live | Implicit TLS listener. Empty: none. |
 | `transit.starttls` | address | `127.0.0.1:1118` | live | Mandatory STARTTLS listener. Empty: none. |
 
-When enabled, at least one address is required.
+When enabled, at least one address is required. `transit.outbound-window` is a [runtime setting](#runtime-settings).
 
 ### Reader service
 
@@ -89,12 +144,14 @@ When enabled, at least one address is required.
 | `metrics.address` | address | `127.0.0.1:9564` | live | Plain HTTP listener. Required when enabled. gonn logs a warning at start, on `reload` and on `config set` while the listener is bound to an address other than loopback. |
 | `metrics.token-file` | path | none | live | File holding the bearer token for `/metrics` on the management listener. Without it, that endpoint does not exist. The file is read on each request. It must be a regular file that group and others cannot read; see [below](#secret-files). |
 
+`metrics.storage-interval` is a [runtime setting](#runtime-settings).
+
 ### Articles
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
 | `articles.max-bytes` | integer, bytes | `131072` | live | Largest article accepted from peers or readers. |
-| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. Also the posting cutoff for retired cycbuffs. |
+| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. Also the posting cutoff for retired buffers. |
 | `articles.expire-at` | `HH:MM` | `03:14` | live | Daily expiry time, server-local. |
 | `articles.crosspost-limit` | integer | `5` | live | Most distinct groups in a reader post. |
 | `articles.owner-withdrawal-window` | duration | `720h` | live | How long a reader can cancel or supersede their own post. Applies to posts made after the change. |
@@ -109,6 +166,43 @@ All values must be positive.
 | `tls.key` | path | `tls/key.pem` | reload | PEM private key matching the certificate. It must be a regular file that group and others cannot read; see [below](#secret-files). |
 
 `config set` accepts these keys, but changing one alone fails because the pair no longer matches. Edit both in the file and reload. gonn re-reads the files on `reload` and every 12 hours.
+
+### Runtime settings
+
+These keys tune the daemon. `gonn init` writes them commented out, with their defaults, and a site without them uses the defaults. Like the other keys, each has a variable and a `gonn serve` flag named like the key (`--sync.interval`), but the variables keep their older names, such as `GONN_THREADS` for `concurrency.threads`. The [environment variable reference](environment.md) gives the variables and explains each setting.
+
+| Key | Type | Default | Change | Meaning |
+|---|---|---|---|---|
+| `concurrency.threads` | integer | CPU count | restart | OS threads running Go code (`GOMAXPROCS`). |
+| `concurrency.ingest-workers` | integer | 8 × threads | restart | Articles being filed at once, across all transit sessions. |
+| `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. |
+| `concurrency.metadata-readers` | integer | threads | restart | Metadata database connections for queries, beside the writer. |
+| `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one database transaction. |
+| `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming downstream. |
+| `sync.interval` | duration | `1s` | restart | Time between sync rounds. |
+| `sync.bytes` | size | `64MiB` | restart | Bytes written to one buffer since its last sync that start a round early. |
+| `sync.spool-reserve` | size | `64MiB` | restart | Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer. |
+| `disk.min-free` | size or `0` | `1GiB` | restart | Free space below which admission pauses. `0` turns the check off. |
+| `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
+| `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
+| `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |
+| `controls.checkgroups-max-lines` | integer | `20000` | restart | Most lines in a `checkgroups` body that is listed. |
+| `controls.max-pending-checkgroups-bytes` | size | `64MiB` | restart | Most bytes of group lists stored for all pending `checkgroups` together. |
+| `login.max-sessions-per-address` | integer | `8` | restart | Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in. |
+| `login.window` | duration | `10m` | restart | How long a login failure count lasts after its latest failure. |
+| `login.delay-after` | integer | `5` | restart | Failures of an address or a name after which each further login attempt waits. |
+| `login.max-delay` | duration | `30s` | restart | Longest wait before a login attempt. |
+| `login.lockout-after` | integer or `0` | `20` | restart | Failures of an address that lock it out. `0` turns the lockout off. |
+| `login.lockout` | duration | `15m` | restart | How long an address stays locked out. |
+
+Integers, sizes and durations must be positive, except where `0` is allowed. `config set` refuses these keys; edit the file and restart. A `reload` checks them and refuses an invalid value, but applies none: each keeps its running value, and `reload` names in its output and in one log line every one whose value `site.yaml` now changes, for example
+
+```text
+reloaded site configuration
+restart-only settings kept at their running value until the next start: sync.interval
+```
+
+and `WARN reload kept restart-only settings until the next start settings=sync.interval` in the log. A key a flag or variable gives is not named, since that value stays in use. `config show` and `config show --sources` give the running value until the restart.
 
 ### Secret files
 
@@ -125,7 +219,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `paths.storage` | path | `storage` | restart | Directory for cycbuffs and `metadata.sqlite`. |
+| `paths.storage` | path | `storage` | restart | Directory for buffers and `metadata.sqlite`. |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
@@ -135,8 +229,10 @@ All are required.
 
 | Type | Format |
 |---|---|
-| boolean | `true` or `false`. `config set` also accepts `1`, `0`, `t`, `f`. |
-| address | `host:port` with a numeric port. IPv6 hosts in brackets: `[::]:563`. |
+| boolean | `true` or `false`. `config set`, variables and flags also accept `1`, `0`, `t`, `f`. |
+| address | `host:port` with a numeric port. IPv6 hosts in brackets: `[::]:563`. Empty for none where the key allows it. |
+| integer | A whole number such as `256`. |
+| size | A number and a unit: `KiB`, `MiB` or `GiB`, such as `64MiB`. `K`, `KB`, `M`, `MB`, `G` and `GB` mean the same binary units. |
 | duration | Go duration with units `h`, `m`, `s`, `ms`. No days: 90 days is `2160h`. |
 | path | Relative to the site directory, or absolute. |
 | mailbox | An RFC 5322 address in printable ASCII, such as `abuse@example.net`. |

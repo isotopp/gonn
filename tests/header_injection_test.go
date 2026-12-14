@@ -80,15 +80,15 @@ func TestReaderPostHeaderBytesAndContinuationLines(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	defer startControlTestDaemon(t, binary, site)()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "config", "set", "path-identity", "submit.example.net")
-	control("operator", "group", "add", "local.carried")
+	control("config", "set", "path-identity", "submit.example.net")
+	control("group", "add", "local.carried")
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
@@ -124,7 +124,7 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()
 

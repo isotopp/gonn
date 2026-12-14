@@ -42,8 +42,8 @@ func latencyFixture() counters.Snapshot {
 	return c
 }
 
-func TestCountersTextReportsPercentiles(t *testing.T) {
-	text := countersText(latencyFixture())
+func TestCountersReportPercentiles(t *testing.T) {
+	text := textOf(latencyFixture())
 	for _, want := range []string{
 		"transit ihave reply p50: none\n",
 		"transit ihave reply p99: none\n",
@@ -140,19 +140,19 @@ func admissionFixture() counters.Snapshot {
 		State:  admissionstate.Failed,
 		Reason: "metadata database failed",
 		Failed: []admissionstate.FailedStore{
-			{Store: "cycbuff:default", Err: errors.New("cycbuff sync failed: input/output error")},
+			{Store: "cycbuff:default", Err: errors.New("buffer sync failed: input/output error")},
 			{Store: "metadata", Err: errors.New("database sync failed: sync metadata.sqlite-wal:\ninput/output error")},
 		},
 	}
 	return c
 }
 
-func TestCountersTextReportsTheAdmissionState(t *testing.T) {
-	if text := countersText(latencyFixture()); !strings.Contains(text, "\nadmission: running\n") {
+func TestCountersReportTheAdmissionState(t *testing.T) {
+	if text := textOf(latencyFixture()); !strings.Contains(text, "\nadmission: running\n") {
 		t.Errorf("stats lack the running admission line:\n%s", text)
 	}
-	text := countersText(admissionFixture())
-	want := "\nadmission: failed; reason: metadata database failed; failed: cycbuff:default (cycbuff sync failed: input/output error), " +
+	text := textOf(admissionFixture())
+	want := "\nadmission: failed; reason: metadata database failed; failed: cycbuff:default (buffer sync failed: input/output error), " +
 		"metadata (database sync failed: sync metadata.sqlite-wal: input/output error)\n"
 	if !strings.Contains(text, want) {
 		t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -190,4 +190,9 @@ func TestPrometheusTextHasTheAdmissionGauge(t *testing.T) {
 			}
 		}
 	}
+}
+
+// textOf is the text of gonn stats for the counters c.
+func textOf(c counters.Snapshot) string {
+	return countersOf(c, time.Now()).Text()
 }

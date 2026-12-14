@@ -26,9 +26,9 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "config", "set", "path-identity", "reader.example.net")
+	control("config", "set", "path-identity", "reader.example.net")
 	for _, group := range []string{"local.public", "local.private", "local.second"} {
-		control("operator", "group", "add", group)
+		control("group", "add", group)
 	}
 
 	upstream, feed := dialIHAVEPeer(t, binary, site)
@@ -54,16 +54,16 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	crosspostRaw := post(crosspost, "local.public,local.private,\r\n "+longNewsgroups.String()+"local.unfiled,local.second",
 		"Content-Transfer-Encoding: quoted-printable\r\n"+remoteXref+"X-Preserved: one\r\n\ttwo\r\n", body)
 	post(withdrawn, "local.public", "", "withdraw me\r\n")
-	control("operator", "group", "add", "local.unfiled")
+	control("group", "add", "local.unfiled")
 
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	const access = "local.*,!local.private"
-	control("user", "add", "reader-fixture", "--groups", access, "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", access, "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	status := func(command, want string) {
@@ -102,13 +102,13 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	status("STAT "+crosspost, "223 0 "+crosspost)
 	status("STAT", "223 2 "+crosspost)
 
-	control("user", "groups", "reader-fixture", "local.second")
+	control("reader", "groups", "reader-fixture", "local.second")
 	restrictedHead := append(strings.Split(head, "\r\n"), "Xref: reader.example.net local.second:1")
 	lines("HEAD "+crosspost, "221 0 "+crosspost, restrictedHead...)
 	status("STAT", "412")
 	status("GROUP local.second", "211 1 1 1 local.second")
 	lines("HEAD 1", "221 1 "+crosspost, restrictedHead...)
-	control("user", "groups", "reader-fixture", access)
+	control("reader", "groups", "reader-fixture", access)
 	status("GROUP local.public", "211 3 1 3 local.public")
 	status("STAT 3", "223 3 "+withdrawn)
 	post("<reader-cancel@example.net>", "local.public", "Control: cancel "+withdrawn+"\r\n", "cancellation\r\n")

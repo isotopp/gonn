@@ -7,9 +7,9 @@ The reader service lets people read and post with a newsreader. It is separate f
 The reader service is off on a new site. Its default listeners are on loopback: implicit TLS on port 1563 and STARTTLS on port 1119. To serve readers on the standard ports on all addresses:
 
 ```sh
-gonn operator config set --site /var/lib/gonn reader.implicit-tls '[::]:563'
-gonn operator config set --site /var/lib/gonn reader.starttls '[::]:119'
-gonn operator config set --site /var/lib/gonn reader.enabled true
+gonn config set --site /var/lib/gonn reader.implicit-tls '[::]:563'
+gonn config set --site /var/lib/gonn reader.starttls '[::]:119'
+gonn config set --site /var/lib/gonn reader.enabled true
 ```
 
 If transit already uses 563 and 119 on the same address, give the reader service other ports or another address; each address and port can belong to only one listener. A common split is transit on its own address, or transit on 563 and readers on another IP address of the same host.
@@ -28,7 +28,7 @@ Turning `reader.enabled` off rejects all reader logins and ends open sessions at
 ## Add accounts
 
 ```sh
-gonn user add --site /var/lib/gonn alice --groups 'comp.*,sci.*,local.*'
+gonn reader add --site /var/lib/gonn alice --groups 'comp.*,sci.*,local.*'
 ```
 
 gonn prompts for the password without echoing it. In scripts, use `--password-file <file>` or `--password-file -` for standard input. Passwords are 1 to 1024 bytes without line breaks; usernames are up to 255 printable ASCII characters without spaces or colons. gonn stores only an Argon2id verifier in `readers.yaml`.
@@ -44,23 +44,23 @@ Commands that change accounts print nothing on success.
 Change the patterns at any time; open sessions use the new patterns from their next command:
 
 ```sh
-gonn user groups --site /var/lib/gonn alice 'comp.*,sci.*,local.*,!local.staff'
+gonn reader groups --site /var/lib/gonn alice 'comp.*,sci.*,local.*,!local.staff'
 ```
 
 ### Listing and changing accounts
 
 ```console
-$ gonn user list --site /var/lib/gonn
+$ gonn reader list --site /var/lib/gonn
 alice	enabled	comp.*,sci.*,local.*,!local.staff
 bob	disabled	local.*
 ```
 
 | Command | Effect |
 |---|---|
-| `gonn user rotate <name>` | Set a new password. Open sessions end at their next command. Post ownership is kept. |
-| `gonn user disable <name>` | Block logins. Open sessions get `480` at their next command and close. |
-| `gonn user enable <name>` | Allow logins again. |
-| `gonn user remove <name>` | Delete the account. |
+| `gonn reader rotate <name>` | Set a new password. Open sessions end at their next command. Post ownership is kept. |
+| `gonn reader disable <name>` | Block logins. Open sessions get `480` at their next command and close. |
+| `gonn reader enable <name>` | Allow logins again. |
+| `gonn reader remove <name>` | Delete the account. On a terminal it asks first, and says the post ownership goes too; `--yes` skips that. |
 
 A disabled account and a wrong password both get `481 Authentication rejected`; three failures close the connection.
 
@@ -75,7 +75,7 @@ umask 077
 while read -r name patterns; do
     password=$(openssl rand -base64 18)
     printf '%s\n' "$password" |
-        gonn user add --site /var/lib/gonn "$name" --groups "$patterns" --password-file - &&
+        gonn reader add --site /var/lib/gonn "$name" --groups "$patterns" --password-file - &&
         printf '%s\t%s\n' "$name" "$password" >> new-accounts.txt
 done < users.txt
 ```
@@ -130,7 +130,7 @@ Otherwise the reader gets `441 Posting failed:` with the reason, such as `postin
 Set the abuse address readers' posts will name:
 
 ```sh
-gonn operator config set --site /var/lib/gonn mail-complaints-to abuse@example.net
+gonn config set --site /var/lib/gonn mail-complaints-to abuse@example.net
 ```
 
 Accepted posts are numbered in their groups, stored, and relayed to peers whose subscriptions match, like any other article.
@@ -142,15 +142,15 @@ A reader can withdraw or replace their own post by posting a cancel (`Control: c
 Change the window for new posts:
 
 ```sh
-gonn operator config set --site /var/lib/gonn articles.owner-withdrawal-window 720h
+gonn config set --site /var/lib/gonn articles.owner-withdrawal-window 720h
 ```
 
 ## Handling abuse
 
 **(gap: gonn has no operator command to cancel a post.)** What you can do today:
 
-1. Disable the account: `gonn user disable <name>`. This stops further posts at once.
-2. To remove posts the account made within the ownership window, act as the account: set a temporary password with `gonn user rotate <name>`, log in with a newsreader as that user, and post a cancel for each post. gonn accepts it because the account owns the posts. Then disable the account again.
+1. Disable the account: `gonn reader disable <name>`. This stops further posts at once.
+2. To remove posts the account made within the ownership window, act as the account: set a temporary password with `gonn reader rotate <name>`, log in with a newsreader as that user, and post a cancel for each post. gonn accepts it because the account owns the posts. Then disable the account again.
 3. Posts outside the window, or already relayed to sites that ignore cancels, cannot be withdrawn.
 
 Keep a record of what you did and why.

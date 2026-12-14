@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,11 +13,9 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := command().ExecuteContext(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "gonn:", err)
-		os.Exit(1)
-	}
+	code := run(ctx, command(), os.Args[1:], os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 func command() *cobra.Command {
@@ -30,7 +27,16 @@ func command() *cobra.Command {
 		SilenceUsage:  true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.PersistentFlags().StringVar(&siteDir, "site", ".", "site directory")
+	root.PersistentFlags().StringVar(&siteDir, "site", "", "site directory (default $GONN_SITE, else .)")
+	addOutputFlag(root)
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if err := checkOutput(cmd); err != nil {
+			return err
+		}
+		source := resolveSite(&siteDir, root.PersistentFlags().Changed("site"))
+		cmd.SetContext(withSiteSource(cmd.Context(), source))
+		return nil
+	}
 
 	init := &cobra.Command{
 		Use:   "init",
@@ -48,10 +54,12 @@ func command() *cobra.Command {
 		Short: "Run the site in the foreground",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return serveSite(cmd.Context(), siteDir, cmd.OutOrStdout())
+			return serveSite(cmd.Context(), siteDir, settingFlags(cmd), cmd.OutOrStdout())
 		},
 	}
-	root.AddCommand(init, serve)
+	addSettingFlags(serve)
+	root.AddCommand(init, serve, versionCommand())
 	root.AddCommand(controlCommands(&siteDir)...)
+	markUsageErrors(root)
 	return root
 }

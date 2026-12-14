@@ -4,7 +4,16 @@ gonn is one executable. Upgrading means replacing it and restarting the daemon. 
 
 ## Before you upgrade
 
-**Find out what is running.** **(gap: gonn has no `version` command.)** If the binary was built from a git checkout, the Go toolchain can read the commit it was built from:
+**Find out what is running.** `gonn version` prints the version, the commit, and the Go version it was built with. It needs no site or running daemon:
+
+```console
+$ gonn version
+gonn ad6166d
+commit ad6166d24f6ef5d49bbc6b48ea9a8557086ee5bd
+go1.27.5
+```
+
+`make build` sets the version from `git describe`; a binary built with plain `go build` says `devel`. A commit followed by `(modified)` means the build had uncommitted changes. The Go toolchain reads the same build information:
 
 ```console
 $ go version -m /usr/local/bin/gonn | grep vcs
@@ -73,6 +82,28 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### Commands under their nouns
+
+The site commands moved: `operator group` is now `group`, `operator controlmsg` is `group control`, `operator expire` is `storage expire`, `operator config` is `config`, and `user` is `reader`. The old paths still work for one release. Each prints one line to standard error, such as
+
+```text
+gonn: gonn operator group add is deprecated and goes in the next release; use gonn group add
+```
+
+and then does what the new path does. Update scripts, cron jobs and systemd units before the next release; the [command reference](../reference/cli.md#deprecated-paths) lists every old path. A `checkgroups` script printed by an older binary uses the old paths and still runs.
+
+### *Buffer* in log lines and messages
+
+Help, command output, errors and log lines now say *buffer* where they said *cycbuff*; the files are still `*.cycbuff`. Three log lines also changed their attribute key from `cycbuff=` to `buffer=`:
+
+```text
+INFO removed buffer marked for automatic removal buffer=<name>
+WARN remove buffer marked for automatic removal buffer=<name> error=…
+WARN cleared references to damaged buffer records buffer=<name>
+```
+
+Error text inside `error=` values changed the same way, for example `buffer write failed:` for `cycbuff write failed:`. A log filter or alert that matches `cycbuff` in these lines needs updating. The store label value `cycbuff:<name>` in `gonn_store_failed`, `sync failed store=…` and the `admission:` line is unchanged, so dashboards keep working.
+
 ### Secret file modes, login limits and pending controls (2026-12-14)
 
 **The TLS key and the metrics token file must be private.** From this release on, gonn refuses a `tls.key` or `metrics.token-file` that group or others can read, with `<path> must be a private regular file`: `gonn serve` does not start, `reload` and `config set` fail, and the 12-hour certificate check keeps the old certificate. Earlier versions of chapter 4 and of the hooks in `docs/examples/tls/` installed the key as `root:gonn`, mode `0640`. Before you restart on the new binary, find the two files:
@@ -117,7 +148,7 @@ Articles accepted while the new version ran are still in the buffers, but the re
 
 If the upgrade did not change the schema, the old binary starts on the same database, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use the database.
 
-A cycbuff can refuse the old binary too. After a crash, gonn records which of a cycbuff's articles it still has to check, until the ring overwrites them. While it does, releases from before 2026-12-13 refuse that cycbuff with `invalid cursors`. Run the new release until the ring has written past those articles, or go back without that cycbuff.
+A buffer can refuse the old binary too. After a crash, gonn records which of a buffer's articles it still has to check, until the ring overwrites them. While it does, releases from before 2026-12-13 refuse that buffer with `invalid cursors`. Run the new release until the ring has written past those articles, or go back without that buffer.
 
 ## See also
 

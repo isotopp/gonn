@@ -1,0 +1,51 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"runtime"
+	"runtime/debug"
+
+	"github.com/spf13/cobra"
+)
+
+// version is the release, which the Makefile sets from git describe:
+// go build -ldflags "-X main.version=...". A build without it is devel.
+var version string
+
+func versionCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Show the gonn version, commit and Go version",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			info, _ := debug.ReadBuildInfo()
+			return printVersion(cmd.OutOrStdout(), version, info)
+		},
+	}
+}
+
+// printVersion writes the release, the commit and the Go version, one per
+// line. The commit comes from the build info that go build records from
+// the repository; it is "unknown" when the build had none.
+func printVersion(w io.Writer, release string, info *debug.BuildInfo) error {
+	if release == "" {
+		release = "devel"
+	}
+	commit, modified := "unknown", false
+	if info != nil {
+		for _, setting := range info.Settings {
+			switch setting.Key {
+			case "vcs.revision":
+				commit = setting.Value
+			case "vcs.modified":
+				modified = setting.Value == "true"
+			}
+		}
+	}
+	if modified {
+		commit += " (modified)"
+	}
+	_, err := fmt.Fprintf(w, "gonn %s\ncommit %s\n%s\n", release, commit, runtime.Version())
+	return err
+}

@@ -6,12 +6,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
 
 // A checkgroups from a feed becomes one pending entry per scope (T-07 of
-// the security review). `controlmsg checkgroups` prints a script that,
+// the security review). `group control checkgroups` prints a script that,
 // run with sh, brings the catalogue in line with the message inside the
 // scope and dismisses the entry.
 
@@ -36,12 +37,13 @@ func (s *controlSite) carry(lines ...string) {
 
 func (s *controlSite) groups() string {
 	s.t.Helper()
-	return s.command("operator", "group", "list")
+	return s.command("group", "list")
 }
 
 // runScript runs a checkgroups script with sh in a fresh directory, with
-// GONN and GONN_SITE unset, and returns that directory.
-func (s *controlSite) runScript(script string) string {
+// GONN and GONN_SITE unset unless env sets them, and returns that
+// directory.
+func (s *controlSite) runScript(script string, env ...string) string {
 	s.t.Helper()
 	dir := s.t.TempDir()
 	path := filepath.Join(dir, "checkgroups.sh")
@@ -52,11 +54,15 @@ func (s *controlSite) runScript(script string) string {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = dir
+	// No controlling terminal, so the group apply of the script does not
+	// ask on the terminal go test runs from (US-08).
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "GONN=") && !strings.HasPrefix(entry, "GONN_SITE=") {
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}
+	cmd.Env = append(cmd.Env, env...)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		s.t.Fatalf("sh checkgroups.sh: %v\n%s\nscript:\n%s", err, output, script)
 	}
@@ -91,14 +97,14 @@ func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 	if got := s.pending(); got != want {
 		t.Fatalf("pending after a newer serial = %q, want %q", got, want)
 	}
-	script := s.command("operator", "controlmsg", "checkgroups", "<fresh@example.net>")
+	script := s.command("group", "control", "checkgroups", "<fresh@example.net>")
 	if !strings.Contains(script, "# WARNING: this site carries no group in fresh;") {
 		t.Errorf("script lacks the new-hierarchy warning:\n%s", script)
 	}
 
 	before, _ := s.groupFile()
-	refused := controlTestCommand(t, s.binary, s.site, false, "operator", "controlmsg", "approve", "<cg3@example.net>")
-	if !strings.Contains(refused, "gonn operator controlmsg checkgroups <cg3@example.net>") {
+	refused := controlTestCommand(t, s.binary, s.site, false, "group", "control", "approve", "<cg3@example.net>")
+	if !strings.Contains(refused, "gonn group control checkgroups <cg3@example.net>") {
 		t.Fatalf("approve did not name the checkgroups command: %q", refused)
 	}
 	if after, _ := s.groupFile(); after != before || !strings.Contains(s.pending(), "<cg3@example.net>") {
@@ -124,14 +130,14 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 
 	beforeGroups := s.groups()
 	beforeFile, _ := s.groupFile()
-	script := s.command("operator", "controlmsg", "checkgroups", "<cg@example.net>")
+	script := s.command("group", "control", "checkgroups", "<cg@example.net>")
 	for _, want := range []string{
 		"set -eu\nSITE=${GONN_SITE:-'",
 		"# Scope: local\n", "# Serial: 7\n", "# Sender: Hierarchy Admin <admin@example.net>\n",
 		"# Message-ID: <cg@example.net>\n", "# Skipped lines: 2 ",
 		"# Changes: 1 to add, 1 to remove, 1 to re-moderate\n",
-		"\"$GONN\" operator group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated\nremove local.old\nmoderate local.mod false\nEOF\n",
-		"\"$GONN\" operator controlmsg ignore --site \"$SITE\" '<cg@example.net>'\n",
+		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated\nremove local.old\nmoderate local.mod false\nEOF\n",
+		"\"$GONN\" group control ignore --site \"$SITE\" '<cg@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -161,7 +167,7 @@ func TestEditedCheckgroupsScriptAppliesItsLines(t *testing.T) {
 	s := startControlSite(t, nil)
 	s.carry("add local.old", "add local.mod moderated")
 	s.feedCheckgroups("<cg@example.net>", "checkgroups local", "admin@example.net", localCheckgroups)
-	script := s.command("operator", "controlmsg", "checkgroups", "<cg@example.net>")
+	script := s.command("group", "control", "checkgroups", "<cg@example.net>")
 	edited := strings.Replace(script, "remove local.old\n", "# kept: remove local.old\n", 1)
 	edited = strings.Replace(edited, "moderate local.mod false\n", "", 1)
 	if edited == script || strings.Contains(edited, "moderate local.mod") {
@@ -194,7 +200,7 @@ func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 	if got := s.pending(); !strings.Contains(got, id+"\tcheckgroups local\n") {
 		t.Fatalf("crafted checkgroups not listed: %q", got)
 	}
-	script := s.command("operator", "controlmsg", "checkgroups", id)
+	script := s.command("group", "control", "checkgroups", id)
 	if !strings.Contains(script, "# Skipped lines: 4 ") || !strings.Contains(script, "<<'EOF'\nadd local.d moderated\nEOF\n") {
 		t.Fatalf("crafted lines reached the change lines:\n%s", script)
 	}
@@ -245,4 +251,32 @@ func TestCheckgroupsLimitsAreSettable(t *testing.T) {
 		!strings.Contains(listed, "<bytes1024@example.net>\tcheckgroups local.fits") {
 		t.Fatalf("want the two checkgroups within the limits listed, got:\n%s", listed)
 	}
+}
+
+// With GONN_SITE set, the printed script works from another directory and
+// applies to that site rather than the one it names (US-05 of the operator
+// interface).
+func TestCheckgroupsScriptFollowsGONNSite(t *testing.T) {
+	t.Parallel()
+	s := startControlSite(t, nil)
+	s.carry("add local.old")
+	s.feedCheckgroups("<cg@example.net>", "checkgroups local", "admin@example.net", localCheckgroups)
+	script := s.command("group", "control", "checkgroups", "<cg@example.net>")
+	named := "SITE=${GONN_SITE:-" + shellQuote(s.site) + "}\n"
+	if !strings.Contains(script, named) {
+		t.Fatalf("script lacks %q:\n%s", named, script)
+	}
+	elsewhere := strings.Replace(script, named, "SITE=${GONN_SITE:-'/nonexistent'}\n", 1)
+	s.runScript(elsewhere, "GONN_SITE="+s.site)
+	want := "local.admin\tunmoderated\nlocal.mod\tunmoderated\nlocal.new\tmoderated\n"
+	if got := s.groups(); got != want {
+		t.Fatalf("catalogue after the script = %q, want %q", got, want)
+	}
+	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
+		t.Fatalf("entry still pending: %q", got)
+	}
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

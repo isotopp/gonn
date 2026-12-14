@@ -190,8 +190,8 @@ func TestLoginWaitingForAHashingSlotGets400AtItsDeadline(t *testing.T) {
 func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 	t.Parallel()
 	s := newLoginFaultSite(t)
-	s.control("operator", "config", "set", "management.address", "127.0.0.1:0")
-	s.control("operator", "config", "set", "management.enabled", "true")
+	s.control("config", "set", "management.address", "127.0.0.1:0")
+	s.control("config", "set", "management.enabled", "true")
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)

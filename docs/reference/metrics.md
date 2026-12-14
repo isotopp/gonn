@@ -20,7 +20,7 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer's queue depth (`gonn_outbound_waiting`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
-- the article and byte counts, the admission state and failed stores, and the cycbuff names.
+- the article and byte counts, the admission state and failed stores, and the buffer names.
 
 Keep it on loopback, or on a network only the scraper can reach. While it is bound to anything else, gonn logs once at start, once on each `reload` and once on each `config set`:
 
@@ -45,7 +45,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
 | `gonn_filing_batch_duration_seconds` | histogram | | Time of each of those transactions |
-| `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each active cycbuff |
+| `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each active buffer |
 | `gonn_spool_sync_seconds_total` | counter | `buffer` | Time spent in those syncs |
 | `gonn_spool_sync_duration_seconds` | histogram | `buffer` | Time of each of those syncs |
 | `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
@@ -88,7 +88,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed. |
 | `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
-| `gonn_spool_sync_duration_seconds` | | One data sync of a cycbuff |
+| `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
 | `gonn_database_sync_duration_seconds` | | One sync of a database's write-ahead log. The checkpoint that follows it in the round is not included. |
 | `gonn_outbound_round_trip_seconds{command="ihave"}` | Sending `IHAVE` | The final reply: the whole offer, the article included |
@@ -98,13 +98,13 @@ Inbound replies are timed when they are handed to the connection, so the time to
 
 The p50 and p99 that `gonn stats` shows are estimates from these buckets, made the way Prometheus's `histogram_quantile` makes them: by linear interpolation within the bucket that holds the quantile. They can be off by up to the width of that bucket; one slow sync of 30 ms among few samples can show as a p99 near 50 ms. A quantile above 50 s is shown as 50s.
 
-Spool series appear for every configured cycbuff, retired ones included, until it is removed. Retired cycbuffs receive no writes, so their counters stay still.
+Spool series appear for every configured buffer, retired ones included, until it is removed. Retired buffers receive no writes, so their counters stay still.
 
 ### Sync rounds
 
-One sync round writes the stores out together: every changed cycbuff, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a cycbuff passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
+One sync round writes the stores out together: every changed buffer, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a buffer passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
 
-`gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The cycbuffs' syncs in a round are the spool syncs above; a cycbuff also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
+`gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
 
 The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the peer is removed.
 
@@ -117,7 +117,7 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 | `running` | start | taken | taken | runs | |
 | `disk_full` | a metadata commit that failed for lack of space | taken; each article tries its commit, and is deferred (`436`, or `400` for `TAKETHIS`) if it fails | taken; `441 Posting temporarily unavailable` if the commit fails | runs | the next commit that succeeds |
 | `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431` | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
-| `failed` | a permanent failure of `metadata.sqlite` | deferred: `436`, `431` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn operator expire` reports the skip | a restart |
+| `failed` | a permanent failure of `metadata.sqlite` | deferred: `436`, `431` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
 
 Readers, the delivery of queued articles, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
 
@@ -128,12 +128,14 @@ What each store does on a failure:
 | Store | Temporary failure | Permanent failure |
 |---|---|---|
 | `metadata.sqlite` | The article is deferred; the state becomes `disk_full`. A write of an expiry run fails only that run. | The state becomes `failed`, also for a write of an expiry run |
-| a cycbuff | The filing is deferred; the next filing tries again | A failed write or a failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. Readers still retrieve its articles. The state is unchanged. |
+| a buffer | The filing is deferred; the next filing tries again | A failed write or a failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. Readers still retrieve its articles. The state is unchanged. |
 | a peer queue | The article stays accepted but is not queued for the peer. One warning, `append outbound queue after article acceptance`, is logged until an append succeeds again, which logs `outbound queue appends resumed`. | Queuing for the peer stops until a restart, logged once as `outbound queue failed, queuing stopped until a restart`. The state is unchanged. |
 
-A failed sync is also logged once per store as `sync failed store=<store>`. A cycbuff whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="cycbuff write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="cycbuff sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
+A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
 ## `gonn stats`
+
+`gonn stats --output json` prints the same values as one JSON document; its shape is in the [command reference](cli.md#json-output).
 
 ```text
 gonn is running

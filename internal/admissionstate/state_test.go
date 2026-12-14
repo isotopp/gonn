@@ -167,7 +167,7 @@ func TestAPermanentMetadataFailureFailsUntilRestart(t *testing.T) {
 // Expiry writes the metadata database outside filing, and its errors also
 // hold the cycbuffs' read errors, which carry no SQLite result code.
 func TestAPermanentExpiryWriteFails(t *testing.T) {
-	cycbuffRead := fmt.Errorf("expire cycbuff default: %w", &fs.PathError{Op: "read", Path: "default.cycbuff", Err: syscall.EIO})
+	cycbuffRead := fmt.Errorf("expire buffer default: %w", &fs.PathError{Op: "read", Path: "default.cycbuff", Err: syscall.EIO})
 	for _, c := range []struct {
 		name string
 		err  error
@@ -183,7 +183,7 @@ func TestAPermanentExpiryWriteFails(t *testing.T) {
 		{"SQLITE_IOERR_WRITE", fmt.Errorf("prune post ownership: %w", codeError{778}), codeError{778}},
 		{"injected EIO", injectedError{778, syscall.EIO}, injectedError{778, syscall.EIO}},
 		{"injected EROFS", injectedError{778, syscall.EROFS}, injectedError{778, syscall.EROFS}},
-		{"joined with a cycbuff read", errors.Join(cycbuffRead, fmt.Errorf("expire cycbuff other: %w", codeError{778})), codeError{778}},
+		{"joined with a cycbuff read", errors.Join(cycbuffRead, fmt.Errorf("expire buffer other: %w", codeError{778})), codeError{778}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tracker, log := newTracker(t)
@@ -219,7 +219,7 @@ func TestAFailedMetadataSyncFails(t *testing.T) {
 
 func TestOtherFailedStoresLeaveTheStateAlone(t *testing.T) {
 	tracker, log := newTracker(t)
-	first := errors.New("cycbuff sync failed: input/output error")
+	first := errors.New("buffer sync failed: input/output error")
 	tracker.StoreFailed("queue:down", errors.New("database sync failed"))
 	tracker.StoreFailed("cycbuff:default", first)
 	tracker.StoreFailed("cycbuff:default", errors.New("second"))

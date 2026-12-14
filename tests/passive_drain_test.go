@@ -158,7 +158,7 @@ func TestExpiryDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
 	f.stop()
 	f.start()
 	f.file(21, 23) // three overwrites 10 to 12.
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectHorizon(ids[12])
 	f.expectCleared(span(0, 12)...)
 	f.expectReferenced(13, 23)
@@ -173,7 +173,7 @@ func TestRetiredLastMemberExpiresAtThePostingCutoff(t *testing.T) {
 	t.Parallel()
 	f := newRingFixture(t)
 	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
-	control("operator", "config", "set", "articles.history-window", "2400h")
+	control("config", "set", "articles.history-window", "2400h")
 	f.date = time.Now().UTC().Add(-91 * 24 * time.Hour).Truncate(time.Second)
 	f.file(0, 5) // small holds 0 to 3, large 4 and 5.
 
@@ -182,15 +182,15 @@ func TestRetiredLastMemberExpiresAtThePostingCutoff(t *testing.T) {
 	for _, member := range []string{"small", "large", "medium"} {
 		control("storage", "buffer", "retire", member)
 	}
-	control("operator", "expire")
+	control("storage", "expire")
 	f.expectHorizon(0)
 	f.expectReferenced(0, 5)
 	f.expectListed("small", "retired\t4")
 	f.expectListed("large", "retired\t2")
 	f.expectListed("medium", "retired, ready for removal\t0")
 
-	control("operator", "config", "set", "articles.history-window", "2160h")
-	control("operator", "expire")
+	control("config", "set", "articles.history-window", "2160h")
+	control("storage", "expire")
 	f.expectGone(0, 5)
 	for _, member := range []string{"small", "large", "medium"} {
 		f.expectListed(member, "retired, ready for removal\t0")

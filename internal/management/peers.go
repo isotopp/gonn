@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -83,11 +84,59 @@ func ReadPeer(path string) (peers.Peer, error) {
 	return peer, nil
 }
 
-// ListPeers lists the peers and their configured feed directions, one per
-// line.
-func ListPeers(registry peers.Registry) string {
-	var output strings.Builder
+// PeerList is the reply of gonn peer list: the peers by name. Like the
+// other structured replies, the daemon sends it as JSON and the client
+// prints it as JSON or as Text.
+type PeerList struct {
+	Peers []PeerDirections `json:"peers"`
+}
+
+// PeerDirections is a peer's configured feed directions; a direction
+// without an agreement is null. It holds no password or verifier.
+type PeerDirections struct {
+	Name     string             `json:"name"`
+	Inbound  *InboundDirection  `json:"inbound"`
+	Outbound *OutboundDirection `json:"outbound"`
+}
+
+// InboundDirection is the agreement under which the peer feeds this site.
+type InboundDirection struct {
+	Username string `json:"username"`
+	Paused   bool   `json:"paused"`
+}
+
+// OutboundDirection is the agreement under which this site feeds the peer.
+type OutboundDirection struct {
+	Address  string `json:"address"`
+	Username string `json:"username"`
+	Paused   bool   `json:"paused"`
+}
+
+// ListPeers lists the peers and their configured feed directions.
+func ListPeers(registry peers.Registry) PeerList {
+	list := PeerList{Peers: []PeerDirections{}}
 	for _, peer := range registry.Entries() {
+		list.Peers = append(list.Peers, DirectionsOf(peer))
+	}
+	return list
+}
+
+// DirectionsOf is the peer's feed directions.
+func DirectionsOf(peer peers.Peer) PeerDirections {
+	directions := PeerDirections{Name: peer.Name}
+	if peer.Inbound != nil {
+		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused}
+	}
+	if peer.Outbound != nil {
+		directions.Outbound = &OutboundDirection{Address: peer.Outbound.Address, Username: peer.Outbound.Username, Paused: peer.OutboundPaused}
+	}
+	return directions
+}
+
+// Text lists the peers and their directions, one per line.
+func (l PeerList) Text() string {
+	var output strings.Builder
+	for _, peer := range l.Peers {
 		directions := "inactive"
 		switch {
 		case peer.Inbound != nil && peer.Outbound != nil:
@@ -100,6 +149,34 @@ func ListPeers(registry peers.Registry) string {
 		fmt.Fprintf(&output, "%s\t%s\n", peer.Name, directions)
 	}
 	return output.String()
+}
+
+// PeerStatus is the reply of gonn peer status: the peer's directions and
+// its outbound work.
+type PeerStatus struct {
+	PeerDirections
+	OutboundQueueWaiting int64 `json:"outbound_queue_waiting"`
+	OutboundInFlight     int64 `json:"outbound_in_flight"`
+}
+
+// Text describes the peer on five lines.
+func (s PeerStatus) Text() string {
+	inbound, outbound := "disabled", "disabled"
+	if s.Inbound != nil {
+		inbound = fmt.Sprintf("%s (%s)", directionState(s.Inbound.Paused), s.Inbound.Username)
+	}
+	if s.Outbound != nil {
+		outbound = fmt.Sprintf("%s (%s as %s)", directionState(s.Outbound.Paused), s.Outbound.Address, s.Outbound.Username)
+	}
+	return fmt.Sprintf("%s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
+		s.Name, inbound, outbound, s.OutboundQueueWaiting, s.OutboundInFlight)
+}
+
+func directionState(paused bool) string {
+	if paused {
+		return "paused"
+	}
+	return "active"
 }
 
 // InboundPeer returns the peer args name with the inbound agreement args
@@ -190,10 +267,50 @@ func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Regi
 	if err := ensureSubscriptionFiles(dir); err != nil {
 		return peers.Registry{}, err
 	}
-	if err := sitefile.ReplaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
+	if err := sitefile.UpdateYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
 		return peers.Registry{}, err
 	}
 	return next, nil
+}
+
+// RemovedPeersDir is the directory, under the peer root, that removed
+// peers' directories move to. Its name is not a valid peer name, so the
+// registry never loads it.
+const RemovedPeersDir = ".removed"
+
+// MovePeerAside moves the named peer's directory to
+// .removed/<name>-<UTC time>/ under root and returns the new path. The
+// directory is kept, not deleted, so a removal can be undone by moving it
+// back and reloading.
+func MovePeerAside(root, name string, now time.Time) (string, error) {
+	if !peers.ValidName(name) {
+		return "", fmt.Errorf("invalid peer name %q", name)
+	}
+	removed := filepath.Join(root, RemovedPeersDir)
+	if err := os.MkdirAll(removed, 0700); err != nil {
+		return "", err
+	}
+	target := filepath.Join(removed, name+"-"+now.UTC().Format("20060102T150405Z"))
+	if _, err := os.Lstat(target); err == nil {
+		return "", fmt.Errorf("%s already exists; try again in a second", target)
+	}
+	if err := os.Rename(filepath.Join(root, name), target); err != nil {
+		return "", err
+	}
+	for _, dir := range []string{removed, root} {
+		if err := syncDir(dir); err != nil {
+			return target, fmt.Errorf("sync directory %s: %w", dir, err)
+		}
+	}
+	return target, nil
+}
+
+func syncDir(dir string) error {
+	file, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Sync(), file.Close())
 }
 
 // PeerWithUser returns the peer args name with a dedicated subscription

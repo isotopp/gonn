@@ -19,7 +19,7 @@ func TestRetireDrainAndRemoveCycbuffs(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	const original = "<retained-before-replacement@example.net>"
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	posted := time.Now().UTC().Truncate(time.Second)
@@ -95,8 +95,8 @@ func TestDrainedCycbuffIsReadyForRemovalAndKeepsHistoryWindow(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "articles.history-window", "2400h")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2400h")
 
 	const recent = "<drained-recent@example.net>"
 	const aged = "<drained-aged@example.net>"
@@ -122,8 +122,8 @@ func TestDrainedCycbuffIsReadyForRemovalAndKeepsHistoryWindow(t *testing.T) {
 	// Drained articles stay known as duplicates until their posting cutoff.
 	sendNNTPCommand(t, conn, reader, "IHAVE "+recent, 435)
 	sendNNTPCommand(t, conn, reader, "IHAVE "+aged, 435)
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "articles.history-window", "2160h")
-	controlTestCommand(t, binary, site, true, "operator", "expire")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2160h")
+	controlTestCommand(t, binary, site, true, "storage", "expire")
 	sendNNTPCommand(t, conn, reader, "IHAVE "+recent, 435)
 	offerArticle(t, conn, reader, aged, ihaveArticle(aged, "local.carried", old, "", "aged\r\n"), 437)
 }

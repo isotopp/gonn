@@ -24,7 +24,7 @@ func TestReaderPostStorageFailureRevealsNoDetail(t *testing.T) {
 			if reply != "441 Posting temporarily unavailable\r\n" {
 				t.Errorf("reply %q; want the fixed 441 text", reply)
 			}
-			for _, detail := range []string{s.site, "/", "cycbuff", "metadata", "sqlite", "SQLite", "space", "disk"} {
+			for _, detail := range []string{s.site, "/", "cycbuff", "buffer", "metadata", "sqlite", "SQLite", "space", "disk"} {
 				if strings.Contains(reply, detail) {
 					t.Errorf("reply %q reveals %q", reply, detail)
 				}

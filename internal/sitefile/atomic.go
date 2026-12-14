@@ -1,6 +1,7 @@
 package sitefile
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -40,11 +41,27 @@ type StagedFile struct {
 
 // StageYAML stages value, marshalled as YAML, for path.
 func StageYAML(path string, value any) (StagedFile, error) {
-	data, err := yaml.Marshal(value)
+	data, err := MarshalYAML(value)
 	if err != nil {
 		return StagedFile{}, err
 	}
 	return stageFile(path, data)
+}
+
+// MarshalYAML encodes value as every YAML file gonn writes is laid out:
+// two spaces per level, with list dashes indented one level under their
+// key.
+func MarshalYAML(value any) ([]byte, error) {
+	var out bytes.Buffer
+	encoder := yaml.NewEncoder(&out)
+	encoder.SetIndent(2)
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+	if err := encoder.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 // stageFile stages data for path.

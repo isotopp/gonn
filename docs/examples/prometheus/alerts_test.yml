@@ -90,7 +90,7 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: h, buffer: slow}
             exp_annotations:
-              summary: "cycbuff slow on h takes over 0.5 s per sync"
+              summary: "buffer slow on h takes over 0.5 s per sync"
 
   # Outbound: a stuck peer, a peer with a backlog that still delivers,
   # a peer that refuses everything, and a healthy peer.

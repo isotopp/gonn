@@ -97,7 +97,7 @@ func startCertificateTestDaemon(t *testing.T, site string, ticks <-chan time.Tim
 	ready := make(chan struct{})
 	finished := make(chan error, 1)
 	go func() {
-		finished <- serveSiteWithCertificateChecks(ctx, site, certificateTestReadiness{ready}, ticks)
+		finished <- serveSiteWithCertificateChecks(ctx, site, nil, certificateTestReadiness{ready}, ticks)
 	}()
 	select {
 	case <-ready:

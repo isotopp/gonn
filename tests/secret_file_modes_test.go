@@ -56,12 +56,12 @@ func TestSecretFilesReadableByOthersAreRefused(t *testing.T) {
 			if output := controlTestCommand(t, binary, siteDir, false, "reload"); !strings.Contains(output, refusal) {
 				t.Fatalf("reload with a group-readable %s: %s; want %q", secret.file, output, refusal)
 			}
-			if shown := s.control("operator", "config", "show"); strings.Contains(shown, "reloaded.example.net") {
+			if shown := s.control("config", "show"); strings.Contains(shown, "reloaded.example.net") {
 				t.Fatalf("a refused reload changed the configuration:\n%s", shown)
 			}
 			chmod(t, path, 0600)
 			s.control("reload")
-			if shown := s.control("operator", "config", "show"); !strings.Contains(shown, "path-identity: reloaded.example.net") {
+			if shown := s.control("config", "show"); !strings.Contains(shown, "path-identity: reloaded.example.net") {
 				t.Fatalf("reload with a private %s did not apply:\n%s", secret.file, shown)
 			}
 		})
@@ -82,15 +82,15 @@ func TestConfigSetRefusesAReadableTokenFile(t *testing.T) {
 	chmod(t, path, 0644)
 	stop := startControlTestDaemon(t, binary, siteDir)
 	defer stop()
-	output := controlTestCommand(t, binary, siteDir, false, "operator", "config", "set", "metrics.token-file", "metrics.token")
+	output := controlTestCommand(t, binary, siteDir, false, "config", "set", "metrics.token-file", "metrics.token")
 	if !strings.Contains(output, path+" must be a private regular file") {
 		t.Fatalf("config set of a world-readable token file: %s", output)
 	}
-	if shown := controlTestCommand(t, binary, siteDir, true, "operator", "config", "show"); strings.Contains(shown, "metrics.token") {
+	if shown := controlTestCommand(t, binary, siteDir, true, "config", "show"); strings.Contains(shown, "metrics.token") {
 		t.Fatalf("the refused token file was saved:\n%s", shown)
 	}
 	chmod(t, path, 0600)
-	controlTestCommand(t, binary, siteDir, true, "operator", "config", "set", "metrics.token-file", "metrics.token")
+	controlTestCommand(t, binary, siteDir, true, "config", "set", "metrics.token-file", "metrics.token")
 }
 
 // editSiteConfig changes site.yaml in place, as an operator editing it

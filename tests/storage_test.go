@@ -20,7 +20,7 @@ func TestStorageRulesActivateOnlyAfterSync(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 
 	add := controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "archive", "--size", "64KB")
 	if !strings.Contains(add, "64 KiB") {
@@ -113,7 +113,7 @@ func TestFailedStorageSyncPreservesActiveRulesAndRollsBackBuffers(t *testing.T) 
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 
 	dir := filepath.Join(site, "storage")
 	occupied := filepath.Join(dir, "blocked.cycbuff")

@@ -6,14 +6,14 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 
 | File (in the site directory) | Holds | Changed with |
 |---|---|---|
-| `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths | `gonn operator config set` |
-| `storage.yaml` | Cycbuffs, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
+| `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths, runtime settings | `gonn config set`; runtime settings by editing |
+| `storage.yaml` | Buffers, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
-| `groups.yaml` | Carried groups, and control messages waiting for review | `gonn operator group ...`, `gonn operator controlmsg ...` (chapter 7) |
-| `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn user ...` (chapter 10) |
+| `groups.yaml` | Carried groups, and control messages waiting for review | `gonn group ...`, `gonn group control ...` (chapter 7) |
+| `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn reader ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
-| Environment variables `GONN_*` | Concurrency, sync and free-space tuning | The service manager; read at start |
+| Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
 
 `init` writes only `site.yaml`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers, no peers, and one storage rule that sends everything to the `default` buffer.
 
@@ -22,14 +22,14 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 The usual way to change a setting is through the daemon:
 
 ```sh
-gonn operator config set --site /var/lib/gonn articles.max-bytes 1048576
+gonn config set --site /var/lib/gonn articles.max-bytes 1048576
 ```
 
 The daemon checks the new value, applies it, and saves `site.yaml`, in that order. If the value is invalid or cannot be applied, for example because a listener address is already in use, the command fails and nothing changes:
 
 ```console
-$ gonn operator config set --site /var/lib/gonn articles.history-window 30d
-gonn: articles.history-window requires a duration: time: unknown unit "d" in duration "30d"
+$ gonn config set --site /var/lib/gonn articles.history-window 30d
+gonn: articles.history-window must be a positive duration such as 2160h, not "30d"
 ```
 
 Changes take effect at once. A listener change opens the new address before closing the old one, so a failure leaves the old listener in place. Peer sessions that arrived on a closed address carry on until they end. Reader sessions on a closed address are disconnected.
@@ -37,10 +37,33 @@ Changes take effect at once. A listener change opens the new address before clos
 To see what is in effect:
 
 ```sh
-gonn operator config show --site /var/lib/gonn
+gonn config show --site /var/lib/gonn
 ```
 
 This prints the daemon's active settings, which can differ from `site.yaml` if someone has edited the file without reloading.
+
+To see where each value comes from, add `--sources`. Every setting gets one line with the value in use and its source: `flag`, `env`, `site.yaml` or `default`:
+
+```console
+$ GONN_ARTICLES_MAX_BYTES=200000 gonn serve --site /var/lib/gonn --sync.interval 5s &
+$ gonn config show --site /var/lib/gonn --sources
+SETTING                                 VALUE           SOURCE
+path-identity                           gonn            site.yaml
+mail-complaints-to                      ""              default
+transit.enabled                         true            site.yaml
+...
+articles.max-bytes                      200000          env
+...
+sync.interval                           5s              flag
+sync.bytes                              67108864        default
+...
+```
+
+A key in `site.yaml` counts as `site.yaml` even when it holds the default value; `default` means no source sets it. The value is the one in use, which for a key `site.yaml` omits is not always what `gonn init` writes: without `transit.enabled`, transit is off. After a `reload` the sources follow the reloaded `site.yaml`. The runtime settings keep the values and sources they had at start, since only a restart applies them. The daemon also logs the sources at start and after each `reload`, in a line beside the runtime settings:
+
+```text
+INFO settings sources path-identity=site.yaml mail-complaints-to=default ... articles.max-bytes=env ... sync.interval=flag sync.bytes=default ...
+```
 
 ### Value formats
 
@@ -74,8 +97,8 @@ Fix the file and run `reload` again. Until you do, the file on disk and the runn
 Things to know about hand edits:
 
 - **Unknown keys are errors.** A misspelled key is reported, not ignored.
-- **gonn rewrites the files.** The next `config set`, `storage`, `group`, `user`, or `peer` command saves the file again from the daemon's settings. Comments and formatting in your edit are lost. Keep notes elsewhere.
-- **Cycbuffs and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the cycbuffs with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
+- **gonn saves the files again, but keeps your notes.** The next `config set`, `storage`, `group`, `reader`, or `peer` command saves the file it changes from the daemon's settings. It changes only the values that differ and keeps your comments (above, beside and below a key) and the order of keys. Entries in a list keep their comments by `name` (groups, buffers, metabufs, rules) or `username` (reader logins), so adding one does not move another's notes. A value the command changes, a rotated password's verifier for instance, replaces the old one. Every save writes two-space indentation, list dashes indented under their key; a file indented otherwise is re-indented on its first save, with its comments. Blank lines between keys are dropped. Comments you add to `storage-proposed.yaml` stay until `storage sync`, which keeps those of `storage.yaml` instead. `peers/<peer>/effective.yaml` is generated and rewritten whole.
+- **Buffers and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the buffers with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
 - **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten.
 
 Write a hand-edited file through a temporary file and a rename, keeping it private to the daemon user, so the daemon never reads half a file:
@@ -89,13 +112,15 @@ install -m 0600 -o gonn -g gonn groups.yaml.new /var/lib/gonn/groups.yaml
 Almost everything applies at once or on `reload`. Two kinds of setting need a restart of `gonn serve`:
 
 - **Data paths** under `paths` in `site.yaml`: `storage`, `peers`, and `control-socket`. `config set` does not accept them. Edit `site.yaml` and restart; a `reload` with changed paths fails with `changes to site data paths require a daemon restart`.
-- **Environment variables** (`GONN_*`). They are read once at start. The daemon logs the values it uses:
+- **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `controls` and `login`, and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
-  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864
+  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s ...
   ```
 
-  An invalid value stops the daemon at start with an error naming the variable.
+  An invalid value stops the daemon at start with an error naming the setting as it was given: the flag, the variable, or the key in `site.yaml`.
+
+A variable or flag also needs a restart to change: `gonn serve` reads them once. Any setting outside `paths` can be given that way (`GONN_ARTICLES_MAX_BYTES`, `--articles.max-bytes`), and it then beats `site.yaml` until the next start, also across `reload` and `config set`. `config set` of such a key saves it to `site.yaml` and says which variable or flag still sets the value in use. `gonn config show` prints the values in use, and `gonn config show --sources` where each comes from.
 
 A restart closes every connection. Peers reconnect and resend; queued outbound work survives.
 
@@ -106,7 +131,7 @@ A restart closes every connection. Peers reconnect and resend; queued outbound w
 `path-identity` is your site's name in the `Path` header of every article you relay. Set it to your fully qualified Netnews name before exchanging articles, and do not change it afterwards: peers record it, and other sites use it to detect loops. A new site has the placeholder `gonn`.
 
 ```sh
-gonn operator config set --site /var/lib/gonn path-identity news.example.net
+gonn config set --site /var/lib/gonn path-identity news.example.net
 ```
 
 It is also used to generate Message-IDs for reader posts that lack one.
@@ -114,7 +139,7 @@ It is also used to generate Message-IDs for reader posts that lack one.
 `mail-complaints-to` is an optional abuse address added to the `Injection-Info` header of posts made by your readers. Set it if you run a reader service:
 
 ```sh
-gonn operator config set --site /var/lib/gonn mail-complaints-to abuse@example.net
+gonn config set --site /var/lib/gonn mail-complaints-to abuse@example.net
 ```
 
 Set it to the empty string to remove it.
@@ -158,7 +183,7 @@ Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with b
 
 | Key | Default | Holds |
 |---|---|---|
-| `paths.storage` | `storage` | Cycbuffs and `metadata.sqlite` |
+| `paths.storage` | `storage` | Buffers and `metadata.sqlite` |
 | `paths.peers` | `peers` | One directory per peer, with credentials, subscriptions, and outbound queues |
 | `paths.control-socket` | `run/control.sock` | The control socket |
 
@@ -166,9 +191,29 @@ Relative paths are relative to the site directory. Changing a path does not move
 
 ## Runtime tuning
 
-Environment variables set concurrency, how often the stores are synced to disk, and the free space below which gonn stops taking articles. The defaults suit most sites; change them only when monitoring shows a reason. The [environment variable reference](../reference/environment.md) lists them all. Chapter 6 explains the sync and free-space settings and chapter 14 the concurrency settings.
+The runtime settings set concurrency, how often the stores are synced to disk, the free space below which gonn stops taking articles, the login failure counter, and the control messages pending review. The defaults suit most sites; change them only when monitoring shows a reason. The [environment variable reference](../reference/environment.md) lists them all. Chapter 6 explains the sync and free-space settings and chapter 14 the concurrency settings.
 
-With systemd, set them in a drop-in:
+Each has three forms, which take the same syntax: a key in `site.yaml`, a variable, and a `gonn serve` flag named like the key. The most specific wins: the flag, then the variable, then `site.yaml`, then the default. For example, these all set the sync interval:
+
+```yaml
+sync:
+  interval: 500ms
+```
+
+```sh
+GONN_SYNC_INTERVAL=500ms gonn serve
+gonn serve --sync.interval 500ms
+```
+
+`site.yaml` keeps them with the rest of the configuration. The file `gonn init` writes lists every runtime setting commented out, with its default and a line describing it, so you can see what exists:
+
+```yaml
+# sync:
+#   # Time between sync rounds.
+#   interval: 1s
+```
+
+To change one, remove the `# ` before the section and the key, set the value, and restart. `config set` keeps these commented lines when it saves the file. With systemd you can also set variables in a drop-in:
 
 ```sh
 systemctl edit gonn
@@ -180,7 +225,7 @@ Environment=GONN_THREADS=8
 Environment=GONN_SYNC_INTERVAL=500ms
 ```
 
-then restart:
+Either way, restart to apply:
 
 ```sh
 systemctl restart gonn
@@ -197,7 +242,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 | | `tls/key.pem`, the metrics token file |
 | | `storage/`, `peers/*/outbound.sqlite` (data, not configuration) |
 
-Because gonn rewrites the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.
+Because gonn saves the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.
 
 ## See also
 

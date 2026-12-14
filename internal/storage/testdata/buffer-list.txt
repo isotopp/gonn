@@ -1,0 +1,5 @@
+Metabuf	Member	Capacity	Write state	Retained articles
+default	default	64 KiB	active	2
+default	extra	64 KiB	retired, auto-remove, ready for removal	0
+idle	-	-	-	-
+loose	loose	64 KiB	active	0

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"strings"
 
 	"gonn/internal/management"
 	"gonn/internal/nntp"
@@ -46,7 +47,7 @@ type listeners []listenerChange
 // names; on error, it discards those it already prepared.
 func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
 	var prepared listeners
-	transit, err := s.transit.Prepare(cfg.Transit)
+	transit, err := s.transit.Prepare(cfg.Transit.NNTPSettings)
 	if err != nil {
 		return nil, err
 	}
@@ -83,23 +84,37 @@ func (l listeners) discard() {
 	}
 }
 
-// siteChange is a site configuration prepared for activation.
+// siteChange is a site configuration prepared for activation: the
+// configuration as site.yaml holds it and the effective one.
 type siteChange struct {
-	cfg         site.Config
+	file site.Config
+	keys site.Keys
+	cfg  site.Config
+	// kept names the restart-only settings whose running value cfg keeps
+	// although file changes it.
+	kept        []string
 	certificate tls.Certificate
 	listeners   listeners
 	done        bool
 }
 
-// prepareSite requires the daemon's mutex. It checks that cfg can replace
-// the active configuration and that its secret files are private, loads
-// its certificate and binds its listeners.
-// The caller commits the change with activate or discards it.
-func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
-	if cfg.Paths != s.cfg.Paths {
+// prepareSite requires the daemon's mutex. file is the configuration as
+// site.yaml holds it, and keys the keys the file holds. prepareSite puts
+// the serve flags and variables over it, keeps the running value of each
+// restart-only setting, checks that the effective configuration can
+// replace the active one and that its secret files are private, loads its
+// certificate and binds its listeners. The caller commits the change with
+// activate or discards it.
+func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, error) {
+	if file.Paths != s.cfg.Paths {
 		return nil, errors.New("changes to site data paths require a daemon restart")
 	}
-	if err := cfg.Validate(); err != nil {
+	cfg, err := site.Effective(file, s.flags, s.env)
+	if err != nil {
+		return nil, err
+	}
+	cfg, kept, err := site.KeepRestartOnly(s.cfg, cfg)
+	if err != nil {
 		return nil, err
 	}
 	certificate, err := cfg.LoadCertificate(s.site)
@@ -113,7 +128,7 @@ func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &siteChange{cfg: cfg, certificate: certificate, listeners: prepared}, nil
+	return &siteChange{file: file, keys: keys, cfg: cfg, kept: kept, certificate: certificate, listeners: prepared}, nil
 }
 
 // Discard closes the listeners the change bound. It does nothing after
@@ -135,6 +150,8 @@ func (c *siteChange) Discard() {
 func (s *daemon) activate(change *siteChange) {
 	change.done = true
 	s.certificate.Store(&change.certificate)
+	s.file = change.file
+	s.keys = change.keys
 	s.cfg = change.cfg
 	s.admission.PublishArticles(change.cfg.Articles)
 	change.listeners.commit()
@@ -156,33 +173,47 @@ func (s *daemon) warnExposedMetrics() {
 	slog.Warn("plain metrics listener is not on loopback; it serves peer names and traffic without authentication", "address", bound)
 }
 
-// setConfig changes one setting: prepare, write site.yaml, commit.
+// setConfig changes one setting in the configuration as site.yaml holds
+// it: prepare, write site.yaml keeping the operator's comments, commit.
+// When a flag or variable gives the setting, the saved value waits behind
+// it, and the output says so.
 func (s *daemon) setConfig(args []string) (string, error) {
 	if len(args) != 2 {
 		return "", fmt.Errorf("config.set requires a setting and value")
 	}
-	cfg := s.cfg
-	if err := cfg.Set(args[0], args[1]); err != nil {
+	file := s.file
+	if err := file.Set(args[0], args[1]); err != nil {
 		return "", err
 	}
-	change, err := s.prepareSite(cfg)
+	// The save writes every key file holds, so they are the file's keys
+	// from then on.
+	keys, err := site.KeysOf(file)
+	if err != nil {
+		return "", err
+	}
+	change, err := s.prepareSite(file, keys)
 	if err != nil {
 		return "", err
 	}
 	defer change.Discard()
-	if err := sitefile.ReplaceYAML(sitefile.Path(s.site, site.File), cfg); err != nil {
+	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), file); err != nil {
 		return "", err
 	}
 	s.activate(change)
 	s.publishSettings()
+	if override := site.Override(args[0], s.flags, s.env); override != "" {
+		return "updated " + args[0] + " in site.yaml; " + override + " still sets the value in use\n", nil
+	}
 	return "updated " + args[0] + "\n", nil
 }
 
 // reload requires the daemon's mutex. It reads the site's configuration,
 // group file, reader accounts, storage rules and peers again, and
-// activates them all or, on any error, none.
+// activates them all or, on any error, none. A restart-only setting that
+// site.yaml changes keeps its running value; the output and one log line
+// name each.
 func (s *daemon) reload() (string, error) {
-	cfg, err := site.Read(s.site)
+	cfg, keys, err := site.ReadKeys(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -210,7 +241,7 @@ func (s *daemon) reload() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	change, err := s.prepareSite(cfg)
+	change, err := s.prepareSite(cfg, keys)
 	if err != nil {
 		return "", err
 	}
@@ -223,7 +254,13 @@ func (s *daemon) reload() (string, error) {
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
-	return "reloaded site configuration\n", nil
+	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
+	if len(change.kept) == 0 {
+		return "reloaded site configuration\n", nil
+	}
+	kept := strings.Join(change.kept, ", ")
+	slog.Warn("reload kept restart-only settings until the next start", "settings", strings.Join(change.kept, ","))
+	return "reloaded site configuration\nrestart-only settings kept at their running value until the next start: " + kept + "\n", nil
 }
 
 // publishPeerRegistry requires the daemon's mutex. It makes next the

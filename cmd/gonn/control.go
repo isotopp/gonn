@@ -17,7 +17,6 @@ import (
 
 	"gonn/internal/control"
 	"gonn/internal/management"
-	"gonn/internal/nntp"
 	"gonn/internal/peers"
 )
 
@@ -115,12 +114,66 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		// Allocation and retained-record scans can outlast the control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
-	output, err := s.handle(ctx, req)
-	resp := control.Response{Output: output}
+	_ = json.NewEncoder(conn).Encode(s.respond(ctx, req))
+}
+
+// respond runs req and puts its result in a reply: the data of a
+// structured action, or the text of any other.
+func (s *daemon) respond(ctx context.Context, req control.Request) control.Response {
+	var resp control.Response
+	data, structured, err := s.handleStructured(ctx, req)
+	if structured {
+		if err == nil {
+			resp.Data, err = json.Marshal(data)
+		}
+	} else {
+		resp.Output, err = s.handle(ctx, req)
+	}
 	if err != nil {
 		resp.Error = err.Error()
 	}
-	_ = json.NewEncoder(conn).Encode(resp)
+	return resp
+}
+
+// handleStructured runs the control actions whose reply is data rather
+// than text, for the commands that support --output json. structured is
+// false for every other action.
+func (s *daemon) handleStructured(ctx context.Context, req control.Request) (data any, structured bool, err error) {
+	switch req.Action {
+	case "stats":
+		return s.stats(ctx), true, nil
+	case "peer.list":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return management.ListPeers(s.peers), true, nil
+	case "peer.status":
+		status, err := s.peerStatus(ctx, req.Args)
+		return status, true, err
+	case "storage.buffer.list":
+		list, err := s.listBuffers(ctx, req.Args)
+		return list, true, err
+	case "user.list":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.readers.List(), true, nil
+	case "group.list":
+		return s.admission.ListGroups(), true, nil
+	default:
+		return nil, false, nil
+	}
+}
+
+// listBuffers lists the buffers by metabuf, or, given one buffer name,
+// the articles that buffer retains.
+func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, error) {
+	switch len(args) {
+	case 0:
+		return s.storage.ListBuffers(ctx)
+	case 1:
+		return s.storage.ListRetained(ctx, args[0], s.config().Articles.HistoryWindow)
+	default:
+		return nil, errors.New("expected at most one buffer name")
+	}
 }
 
 // changesReaderPostPolicy identifies control operations that can change the
@@ -150,16 +203,6 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		defer s.publishSessionSettings()
 	}
 	switch req.Action {
-	case "stats":
-		// The listener addresses change only under the daemon's mutex, so
-		// they are read under it as one snapshot. Counting queues reads
-		// SQLite, so it runs without the mutex.
-		s.mu.Lock()
-		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
-			s.transit.Address(nntp.ImplicitTLS), s.transit.Address(nntp.StartTLS),
-			s.reader.Address(nntp.ImplicitTLS), s.reader.Address(nntp.StartTLS), s.management.Address(), s.management.MetricsAddress())
-		s.mu.Unlock()
-		return addresses + s.management.CountersText(ctx) + s.storage.StatsText(ctx), nil
 	case "operator.expire":
 		if len(req.Args) != 0 {
 			return "", errors.New("expire takes no arguments")
@@ -173,8 +216,6 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.syncStorage(ctx)
 	case "storage.buffer.add":
 		return s.storage.AddBuffer(req.Args)
-	case "storage.buffer.list":
-		return s.storage.ListBuffers(ctx, req.Args, s.config().Articles.HistoryWindow)
 	case "storage.buffer.retire":
 		return s.storage.RetireBuffer(ctx, req.Args)
 	case "storage.buffer.drain":
@@ -195,8 +236,6 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.storage.SetRule(req.Args)
 	case "storage.rule.remove":
 		return s.storage.RemoveRule(req.Args)
-	case "group.list":
-		return s.admission.ListGroups(), nil
 	case "group.add":
 		return s.admission.SetGroup(req.Args, true)
 	case "group.moderate":
@@ -219,10 +258,10 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 			binary = "gonn"
 		}
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
-	case "peer.status":
-		return s.peerStatus(ctx, req.Args)
 	case "peer.purge":
 		return s.purgePeer(ctx, req.Args)
+	case "peer.remove":
+		return s.removePeer(ctx, req.Args)
 	default:
 		return s.handleLocked(req)
 	}
@@ -239,10 +278,10 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.reload()
 	case "config.show":
 		return s.showConfig()
+	case "config.sources":
+		return s.showSources(), nil
 	case "config.set":
 		return s.setConfig(req.Args)
-	case "user.list":
-		return s.readers.List(), nil
 	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
 		next, err := s.readers.Change(s.site, req.Action, req.Args)
 		if err != nil {
@@ -250,8 +289,6 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		}
 		s.readers = next
 		return "", nil
-	case "peer.list":
-		return management.ListPeers(s.peers), nil
 	case "peer.pause":
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":
@@ -298,28 +335,26 @@ func (s *daemon) savePeer(peer peers.Peer, err error) (string, error) {
 	return peer.Name + "\n", nil
 }
 
-func controlCommands(site *string) []*cobra.Command {
-	stats := &cobra.Command{
-		Use:   "stats",
-		Short: "Show the running site's status",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, control.Request{Action: "stats"})
-		},
+// callControl sends req to the running site and returns the text of the
+// reply.
+func callControl(ctx context.Context, site string, req control.Request) (string, error) {
+	resp, err := exchangeControl(ctx, site, req)
+	return resp.Output, err
+}
+
+// exchangeControl sends req to the running site and returns its reply, or
+// the error the site answered with. A site that cannot be reached is named
+// with where its directory came from, and exits 3.
+func exchangeControl(ctx context.Context, site string, req control.Request) (control.Response, error) {
+	resp, err := control.Exchange(ctx, site, req)
+	if unreachableErr, ok := errors.AsType[*control.UnreachableError](err); ok {
+		return resp, unreachable(fmt.Errorf("%s the running site in %s: %w", unreachableErr.Step, describeSite(ctx, site), unreachableErr.Err))
 	}
-	reload := &cobra.Command{
-		Use:   "reload",
-		Short: "Load valid settings from the site's configuration",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, control.Request{Action: "reload"})
-		},
-	}
-	return []*cobra.Command{stats, reload, operatorCommand(site), peerCommand(site), storageCommand(site), readerUserCommand(site)}
+	return resp, err
 }
 
 func runControlCommand(cmd *cobra.Command, site string, req control.Request) error {
-	output, err := control.Call(cmd.Context(), site, req)
+	output, err := callControl(cmd.Context(), site, req)
 	if err != nil {
 		return err
 	}

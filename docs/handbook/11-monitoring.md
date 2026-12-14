@@ -68,8 +68,8 @@ The same counters are available in Prometheus format, from two places. Use eithe
 For a Prometheus on the same host or a private network:
 
 ```sh
-gonn operator config set --site /var/lib/gonn metrics.address 127.0.0.1:9564
-gonn operator config set --site /var/lib/gonn metrics.enabled true
+gonn config set --site /var/lib/gonn metrics.address 127.0.0.1:9564
+gonn config set --site /var/lib/gonn metrics.enabled true
 ```
 
 It serves `GET /metrics` over plain HTTP **without authentication**. Anyone who can reach it can read your peer names and traffic ([what it reveals](../reference/metrics.md#what-the-plain-listener-reveals)). Keep it on loopback, a private address, or behind a firewall. On any address but loopback, gonn logs `WARN plain metrics listener is not on loopback` at start, on `reload` and on `config set`.
@@ -81,8 +81,8 @@ For a Prometheus elsewhere, use `/metrics` on the management listener with a bea
 ```sh
 umask 077
 openssl rand -hex 32 > /var/lib/gonn/metrics.token
-gonn operator config set --site /var/lib/gonn metrics.token-file metrics.token
-gonn operator config set --site /var/lib/gonn management.enabled true
+gonn config set --site /var/lib/gonn metrics.token-file metrics.token
+gonn config set --site /var/lib/gonn management.enabled true
 ```
 
 The file is read on every request; replace it to rotate the token, no reload needed. Give Prometheus a copy. Peer management logins cannot read metrics.
@@ -175,7 +175,7 @@ Apart from a few state changes, everything else is a warning about something tha
 | Message | Meaning |
 |---|---|
 | `TLS certificate refresh failed` | The certificate files could not be loaded; the old pair stays in use (chapter 4). |
-| `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn operator expire` (chapter 12). |
+| `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn storage expire` (chapter 12). |
 | `article transfer deferred`, `streaming article transfer deferred` | An incoming article could not be filed; the sender will retry. |
 | `local post deferred` | A reader post could not be filed. |
 | `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. |

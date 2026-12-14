@@ -165,7 +165,7 @@ func (m *Manager) draft() (Configuration, error) {
 }
 
 func (m *Manager) saveDraft(cfg Configuration) error {
-	return sitefile.ReplaceYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	return sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
 }
 
 func (m *Manager) bufferPath(name string) string {
@@ -185,11 +185,11 @@ func (m *Manager) Close() error {
 func openBuffer(path string, size int64, options spool.Options) (*spool.Buffer, error) {
 	buffer, err := spool.OpenWithOptions(path, options)
 	if err != nil {
-		return nil, fmt.Errorf("open cycbuff %q: %w", path, err)
+		return nil, fmt.Errorf("open buffer file %q: %w", path, err)
 	}
 	if buffer.Size() != size {
 		_ = buffer.Close()
-		return nil, fmt.Errorf("cycbuff %q has size %s, expected %s", path, sitefile.FormatCapacity(buffer.Size()), sitefile.FormatCapacity(size))
+		return nil, fmt.Errorf("buffer file %q has size %s, expected %s", path, sitefile.FormatCapacity(buffer.Size()), sitefile.FormatCapacity(size))
 	}
 	return buffer, nil
 }
@@ -214,7 +214,7 @@ func (m *Manager) prepare(cfg Configuration, current Snapshot) (*preparedStorage
 	p := &preparedStorage{next: Snapshot{Config: cfg, Rules: layout.rules, Buffers: maps.Clone(current.Buffers), generation: current.generation + 1}}
 	for name, buffer := range current.Buffers {
 		if definitions[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
-			return nil, fmt.Errorf("storage sync cannot remove, resize, or change the retirement of cycbuff %q", name)
+			return nil, fmt.Errorf("storage sync cannot remove, resize, or change the retirement of buffer %q", name)
 		}
 	}
 	for _, entry := range cfg.Buffers {
@@ -222,7 +222,7 @@ func (m *Manager) prepare(cfg Configuration, current Snapshot) (*preparedStorage
 			continue
 		}
 		if entry.Retired {
-			err := fmt.Errorf("new cycbuff %q cannot be retired before activation", entry.Name)
+			err := fmt.Errorf("new buffer %q cannot be retired before activation", entry.Name)
 			return nil, errors.Join(err, p.discard())
 		}
 		addition, err := m.prepareBuffer(m.bufferPath(entry.Name), definitions[entry.Name].size)
@@ -264,7 +264,7 @@ func removePublishedBufferLink(path string) {
 		return
 	}
 	if err := os.Remove(staged); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Warn("remove published cycbuff staging link", "path", staged, "error", err)
+		slog.Warn("remove published buffer staging link", "path", staged, "error", err)
 	}
 }
 
@@ -279,7 +279,7 @@ func (m *Manager) prepareBuffer(path string, size int64) (pendingBuffer, error) 
 		return pendingBuffer{}, err
 	}
 	if finalInfo != nil && (stagedInfo == nil || !os.SameFile(finalInfo, stagedInfo)) {
-		return pendingBuffer{}, fmt.Errorf("cycbuff path %s already exists", path)
+		return pendingBuffer{}, fmt.Errorf("buffer path %s already exists", path)
 	}
 	if stagedInfo == nil {
 		if err := spool.Create(staged, size); err != nil {
@@ -315,7 +315,7 @@ func existingRegularFile(path string) (fs.FileInfo, error) {
 		return nil, nil
 	}
 	if err == nil && !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("cycbuff path %s must be a regular file", path)
+		return nil, fmt.Errorf("buffer path %s must be a regular file", path)
 	}
 	return info, err
 }

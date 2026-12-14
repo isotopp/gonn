@@ -118,3 +118,28 @@ func TestCallFailsWhenTheDaemonHangsUpWithoutAnswer(t *testing.T) {
 		t.Fatal("Call succeeded without a response")
 	}
 }
+
+func TestExchangeReturnsTheStructuredReply(t *testing.T) {
+	d := startFakeDaemon(t, `{"data":{"peers":[]}}`)
+	resp, err := control.Exchange(t.Context(), d.site, control.Request{Action: "peer.list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(resp.Data) != `{"peers":[]}` || resp.Output != "" {
+		t.Fatalf("reply = %+v", resp)
+	}
+}
+
+func TestAnUnreachableSiteNamesTheStep(t *testing.T) {
+	d := startFakeDaemon(t, `{}`)
+	if err := d.listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ site, step string }{{t.TempDir(), "find"}, {d.site, "connect to"}} {
+		_, err := control.Exchange(t.Context(), tc.site, control.Request{Action: "stats"})
+		var unreachable *control.UnreachableError
+		if !errors.As(err, &unreachable) || unreachable.Step != tc.step {
+			t.Errorf("error for %s step = %v, want an UnreachableError with step %q", tc.step, err, tc.step)
+		}
+	}
+}

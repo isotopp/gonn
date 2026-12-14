@@ -18,6 +18,36 @@ Already decided (2026-12-11), so not up for discussion here:
 - A renamed command keeps its old name as a deprecated alias for one
   release.
 
+## Update, 2026-12-14, at `ef39c3d`
+
+The durability and security-review epics merged after this review. What
+they changed for the findings below:
+
+- **O1 grew from 10 to 21 variables.** New, all variable-only and read
+  at start (`internal/site/runtime.go:20-56`): `GONN_MIN_FREE`,
+  `GONN_MAX_PENDING_CONTROLS`, `GONN_CHECKGROUPS_MAX_BYTES`,
+  `GONN_CHECKGROUPS_MAX_LINES`, `GONN_MAX_PENDING_CHECKGROUPS_BYTES`,
+  `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`, and the login counter
+  `GONN_LOGIN_WINDOW`, `GONN_LOGIN_DELAY_AFTER`, `GONN_LOGIN_MAX_DELAY`,
+  `GONN_LOGIN_LOCKOUT_AFTER`, `GONN_LOGIN_LOCKOUT`. A flat `runtime:`
+  section no longer fits them; they fall into themes (concurrency,
+  sync, disk, controls, login).
+- **O4 is unchanged.** No writer uses `yaml.Node` yet. The writers now
+  go through `sitefile.ReplaceFile`, which syncs the directory, so the
+  comment-keeping helper has one place to hook in.
+- **O5 has two more commands to place:** `operator group apply` (stdin
+  batch) and `operator controlmsg checkgroups` (prints a shell script).
+  Both move with their parents.
+- **O8:** `operator group apply` can remove many groups at once and
+  belongs on the confirmation list.
+- **O10 is now a bug, not a nicety.** The script that
+  `controlmsg checkgroups` prints sets `SITE=${GONN_SITE:-…}`
+  (`internal/checkgroups/checkgroups.go:348`), and its help says
+  `GONN_SITE` overrides the site (`cmd/gonn/groups.go:117`), but `gonn`
+  itself ignores `GONN_SITE`.
+- **O9:** `cli.md` still lists `version` and `peer remove` as not
+  provided; it does document `group apply` and `checkgroups`.
+
 ## Findings
 
 ### O1. Three disjoint sets of settings, so nothing overrides anything
