@@ -76,7 +76,8 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	}
 	// The reply codes of retrieval and the current-article rules are
 	// tested in internal/nntp. This is the end-to-end test of retrieving
-	// what came in over transit: the remote Xref replaced, encoded headers
+	// what came in over transit: the site added to Path, the remote Xref
+	// replaced, encoded headers
 	// and bodies kept byte for byte, group access by the filed groups, a
 	// policy change, a cancel, and spool wrap.
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
@@ -85,7 +86,7 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	status("STAT", "420")
 	status("ARTICLE 1", "423")
 
-	head, _, _ := strings.Cut(strings.Replace(crosspostRaw, remoteXref, "", 1), "\r\n\r\n")
+	head, _, _ := strings.Cut(strings.Replace(relayedArticle(crosspostRaw, "reader.example.net"), remoteXref, "", 1), "\r\n\r\n")
 	wantHead := append(strings.Split(head, "\r\n"), "Xref: reader.example.net local.public:2 local.second:1")
 	wantBody := []string{"..leading dot", "..", "=AE"}
 	wantArticle := append(append(append([]string{}, wantHead...), ""), wantBody...)

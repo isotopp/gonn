@@ -105,7 +105,8 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 		if waited := offered.Sub(began); i > 0 && waited > 400*time.Millisecond {
 			t.Errorf("article %d took %v to be offered downstream", i, waited)
 		}
-		want := strings.Replace(strings.Replace(raw, "Path: ", "Path: gonn!", 1), xref, "", 1)
+		// Sent as stored, with the site in Path once.
+		want := strings.Replace(relayedArticle(raw, defaultPathIdentity), xref, "", 1)
 		select {
 		case body := <-streamed:
 			if !bytes.Equal(body, []byte(want)) {

@@ -56,7 +56,7 @@ func TestOutboundIHAVEVerifiesTLSAndPreservesMIME(t *testing.T) {
 	if delivered.kind != "article" || delivered.id != id {
 		t.Fatalf("downstream observation = %+v", delivered)
 	}
-	want := strings.Replace(raw, "Path: ", "Path: relay.example.net!", 1)
+	want := relayedArticle(raw, "relay.example.net")
 	want = strings.Replace(want, xref, "", 1)
 	if !bytes.Equal(delivered.raw, []byte(want)) {
 		t.Fatalf("received article = %q, want byte-exact %q", delivered.raw, want)

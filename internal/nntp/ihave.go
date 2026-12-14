@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/nntpwire"
@@ -32,7 +33,8 @@ func (s *nntpSession) ihave(args string) error {
 	switch disposition {
 	case counters.TransferAccepted:
 		return s.reply(235, "Article transferred")
-	case counters.TransferRejected:
+	case counters.TransferRejected, counters.TransferRefused:
+		// Refused: the article's Path already names this site.
 		return s.reply(437, "Article rejected: "+err.Error())
 	case counters.TransferDeferred:
 		slog.Warn("article transfer deferred", "message-id", id, "error", err)
@@ -66,6 +68,18 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 	if err != nil {
 		return counters.TransferWanted, read, err
 	}
-	disposition, err := admission.File(s.service.ctx, s.identity.Peer, id, raw)
+	disposition, err := admission.File(s.service.ctx, s.transfer(), id, raw)
 	return disposition, read, err
+}
+
+// transfer is where the session's articles come from: its peer, with the
+// Path identities and the site's own identity of the current settings. A
+// peer removed since the login is known by its name only.
+func (s *nntpSession) transfer() admission.Transfer {
+	settings := s.service.access.current()
+	identities := []string{s.identity.Peer}
+	if peer, found := settings.Registry.Lookup(s.identity.Peer); found {
+		identities = peer.Identities()
+	}
+	return admission.Transfer{Peer: s.identity.Peer, Identities: identities, PathIdentity: settings.PathIdentity}
 }

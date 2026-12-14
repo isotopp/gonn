@@ -11,8 +11,10 @@ func TestForwardedArticleTrace(t *testing.T) {
 		"Distribution: local\r\nCancel-Lock: sha256:fixture\r\n"
 	original := "pAtH:\tupstream!\r\n source!not-for-mail\r\n" +
 		"xReF: old.site group:1\r\n\t other:2\r\n" + preserved + "\r\n" + body
-	want := "pAtH:\tgonn.example!upstream!\r\n source!not-for-mail\r\n" + preserved + "\r\n" + body
-	encoded, err := outboundArticleBytes([]byte(original), "gonn.example")
+	// The stored Path is sent as it is: admission added this site to it
+	// (RFC 5537 section 3.2.1).
+	want := "pAtH:\tupstream!\r\n source!not-for-mail\r\n" + preserved + "\r\n" + body
+	encoded, err := outboundArticleBytes([]byte(original))
 	if err != nil || !bytes.Equal(encoded, []byte(want)) {
 		t.Fatalf("outbound article = %q, %v; want %q", encoded, err, want)
 	}
@@ -22,7 +24,7 @@ func TestForwardedArticleTrace(t *testing.T) {
 	// or Xref, which relay cannot rewrite or strip reliably.
 	for _, field := range []string{"Xref : old.site group:1\r\n", "X-Note\t: v\r\n"} {
 		original = "Path: upstream!not-for-mail\r\n" + field + preserved + "\r\n" + body
-		if encoded, err := outboundArticleBytes([]byte(original), "gonn.example"); err == nil {
+		if encoded, err := outboundArticleBytes([]byte(original)); err == nil {
 			t.Errorf("outbound article = %q; want an error for %q", encoded, field)
 		}
 	}

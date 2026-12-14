@@ -18,7 +18,6 @@ import (
 type Settings struct {
 	Registry       peers.Registry
 	TransitEnabled bool
-	PathIdentity   string
 }
 
 // Options are what New needs to build a Service.

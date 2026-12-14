@@ -161,7 +161,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: queue.Options{},
 		StreamWindow: site.Runtime{}.StreamWindow(), Flow: flow, History: history, Storage: storageManager,
-		Settings: outbound.Settings{Registry: registry, TransitEnabled: cfg.Transit.Enabled, PathIdentity: cfg.PathIdentity},
+		Settings: outbound.Settings{Registry: registry, TransitEnabled: cfg.Transit.Enabled},
 	})
 	t.Cleanup(func() { _ = server.outbound.Close() })
 	server.admission = admission.New(admission.Options{

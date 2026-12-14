@@ -284,7 +284,7 @@ func (s *daemon) publishSettings() {
 
 // outboundSettings requires the daemon's mutex.
 func (s *daemon) outboundSettings() outbound.Settings {
-	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled, PathIdentity: s.cfg.PathIdentity}
+	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled}
 }
 
 // sessionSettings requires the daemon's mutex. The catalogue comes from

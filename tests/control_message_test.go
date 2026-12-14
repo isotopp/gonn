@@ -132,7 +132,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 			t.Fatal(err)
 		}
 		body, err := buffer.Read(token)
-		if err != nil || string(body) != want {
+		if err != nil || string(body) != relayedArticle(want, defaultPathIdentity) {
 			t.Fatalf("review changed retained article %s: %q, %v", id, body, err)
 		}
 	}

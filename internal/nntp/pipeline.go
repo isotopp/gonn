@@ -184,7 +184,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	earlier := pipe.transfers[id]
 	pipe.transfers[id] = finished
 	pipe.mu.Unlock()
-	ctx, peer, link, workers := s.service.ctx, s.identity.Peer, s.inbound, s.service.ingest
+	ctx, transfer, link, workers := s.service.ctx, s.transfer(), s.inbound, s.service.ingest
 	go func() {
 		defer func() {
 			pipe.mu.Lock()
@@ -204,7 +204,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 				return disposition, pending, nil
 			}
 			defer release()
-			disposition, err := admission.File(ctx, peer, id, raw)
+			disposition, err := admission.File(ctx, transfer, id, raw)
 			return disposition, false, err
 		})
 		<-workers

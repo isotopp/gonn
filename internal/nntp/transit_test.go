@@ -211,3 +211,72 @@ func TestTransitHEADAndSTAT(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An article whose Path already names this site is refused before it is
+// filed, 437 to IHAVE and 439 to TAKETHIS, and counted as refused; the
+// tail entry does not count (RFC 5537 sections 3.2 and 3.6). CHECK cannot
+// see Path and wants it.
+func TestTransitRefusesArticlesThatNameThisSite(t *testing.T) {
+	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	c := s.feed()
+	naming := func(id, path string) string {
+		return strings.Replace(feedArticle(id, carriedGroup, "loop\r\n"), "Path: upstream.example!not-for-mail", "Path: "+path, 1)
+	}
+	const viaIHAVE, viaTAKETHIS, tail = "<ihave-loop@example.net>", "<takethis-loop@example.net>", "<tail@example.net>"
+	c.do("IHAVE "+viaIHAVE, 335)
+	c.write(wire(naming(viaIHAVE, "upstream.example!NEWS.example!origin.example!not-for-mail")))
+	c.expect(437)
+	c.do("CHECK "+viaTAKETHIS, 238)
+	wait := c.writeAsync("TAKETHIS " + viaTAKETHIS + "\r\n" + wire(naming(viaTAKETHIS, "news.example!!upstream.example!not-for-mail")))
+	c.expectLine("439 " + viaTAKETHIS)
+	if err := wait(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{viaIHAVE, viaTAKETHIS} {
+		if s.filed(id) {
+			t.Fatalf("%s names this site in Path but was filed", id)
+		}
+	}
+	if got := s.admission.Counters().Refused; got != 2 {
+		t.Fatalf("refused transfers = %d, want 2", got)
+	}
+	// The articles were not stored, so they can be offered again.
+	c.do("IHAVE "+viaIHAVE, 335)
+	c.write(wire(feedArticle(viaIHAVE, carriedGroup, "no loop\r\n")))
+	c.expect(235)
+
+	c.do("IHAVE "+tail, 335)
+	c.write(wire(naming(tail, "upstream.example!news")))
+	c.expect(235)
+	if len(s.delivery.list()) != 2 {
+		t.Fatalf("queued %q, want the two accepted articles", s.delivery.list())
+	}
+}
+
+// An accepted article is stored, and served, with this site's identity and
+// a Path diagnostic before the Path it arrived with (RFC 5537 section
+// 3.2.1): "!!" when its leftmost identity is one of the peer's, else
+// ".MISMATCH." and the peer's first identity.
+func TestTransitStoresTheUpdatedPath(t *testing.T) {
+	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	c := s.feed()
+	const match, mismatch = "<match@example.net>", "<mismatch@example.net>"
+	c.do("IHAVE "+match, 335)
+	c.write(wire(feedArticle(match, carriedGroup, "match\r\n")))
+	c.expect(235)
+	other := strings.Replace(feedArticle(mismatch, carriedGroup, "mismatch\r\n"), "Path: upstream.example!", "Path: other.example!", 1)
+	wait := c.writeAsync("TAKETHIS " + mismatch + "\r\n" + wire(other))
+	c.expectLine("239 " + mismatch)
+	if err := wait(); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		match:    "Path: " + pathIdentity + "!!" + feedIdentity + "!not-for-mail",
+		mismatch: "Path: " + pathIdentity + "!.MISMATCH." + feedIdentity + "!other.example!not-for-mail",
+	} {
+		head := c.doBlock("HEAD "+id, "221 0 "+id+" Headers follow")
+		if !slices.Contains(head, want) {
+			t.Fatalf("HEAD %s = %q, want %q", id, head, want)
+		}
+	}
+}

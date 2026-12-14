@@ -76,8 +76,8 @@ func TestIHAVEAdmission(t *testing.T) {
 		t.Fatalf("unexpected crosspost metadata: %+v, %+v", record, record.Body)
 	}
 	raw, err := buffer.Read(record.Body.Token)
-	if err != nil || !bytes.Equal(raw, []byte(accepted)) {
-		t.Fatalf("stored article = %q, %v; want original %q", raw, err, accepted)
+	if err != nil || !bytes.Equal(raw, []byte(relayedArticle(accepted, defaultPathIdentity))) {
+		t.Fatalf("stored article = %q, %v; want the original with the site in Path %q", raw, err, accepted)
 	}
 	trash, err := db.Lookup(t.Context(), trashID)
 	if err != nil || trash.Body != nil {
@@ -156,6 +156,18 @@ func ihaveArticle(id, groups string, date time.Time, extra, body string) string 
 		"Subject: Fixture\r\n" +
 		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n" +
 		extra + "\r\n" + body
+}
+
+// defaultPathIdentity is the path identity of a site that has not set one.
+const defaultPathIdentity = "gonn"
+
+// relayedArticle is raw as a site with the given path identity stores and
+// serves it after accepting it from the peer of configureIHAVEPeer: with
+// the site and a Path diagnostic before the Path it arrived with (RFC 5537
+// section 3.2.1). The peer has no Path identities, so its name is its
+// identity, and ihaveArticle's leftmost identity does not match it.
+func relayedArticle(raw, identity string) string {
+	return strings.Replace(raw, "Path: ", "Path: "+identity+"!.MISMATCH.upstream!", 1)
 }
 
 func offerArticle(t *testing.T, conn net.Conn, reader *bufio.Reader, id, raw string, want int) {
