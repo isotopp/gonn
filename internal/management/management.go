@@ -23,6 +23,13 @@ const (
 	managementSubscriptionRoute = "/api/v1/peers/{peer}/subscription"
 	maxManagementAuth           = 4
 	managementBasicChallenge    = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
+	// managementAuthWait is how long a login waits for a hashing slot
+	// before it gets 503. It is the NNTP login time.
+	managementAuthWait = 20 * time.Second
+	// managementReplyTime is the time left to read the request and write
+	// the reply after a login waited for its slot, as the server's
+	// ReadTimeout and WriteTimeout allow without a wait.
+	managementReplyTime = 15 * time.Second
 )
 
 // Options are what New needs: the site directory, the TLS certificate
@@ -74,6 +81,8 @@ type Service struct {
 	metricsListener *managementEndpoint
 	managementAuth  chan struct{}
 	managementWork  managementRequests
+	// stopping is closed by Close, and ends the waits for a hashing slot.
+	stopping chan struct{}
 }
 
 // New returns a Service with no listener open.
@@ -83,6 +92,7 @@ func New(options Options) *Service {
 		admission: options.Admission, history: options.History, storage: options.Storage, outbound: options.Outbound,
 		syncRounds:     options.SyncRounds,
 		managementAuth: make(chan struct{}, maxManagementAuth),
+		stopping:       make(chan struct{}),
 	}
 }
 
@@ -208,6 +218,9 @@ func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 func (s *Service) Close() {
 	work := &s.managementWork
 	work.mu.Lock()
+	if !work.closed {
+		close(s.stopping)
+	}
 	work.closed = true
 	work.mu.Unlock()
 	if s.management != nil {
@@ -254,14 +267,13 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 		return peers.ManagementCredential{}, false
 	}
 
-	select {
-	case s.managementAuth <- struct{}{}:
-		defer func() { <-s.managementAuth }()
-	default:
+	free, ok := s.waitForHashSlot(w, r)
+	if !ok {
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "Authentication temporarily unavailable", http.StatusServiceUnavailable)
 		return peers.ManagementCredential{}, false
 	}
+	defer free()
 	if !credential.Verify(secret) {
 		rejectManagementCredential(w)
 		return peers.ManagementCredential{}, false
@@ -271,6 +283,40 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 		return peers.ManagementCredential{}, false
 	}
 	return credential, true
+}
+
+// waitForHashSlot waits up to managementAuthWait for a hashing slot, so a
+// few clients cannot lock out logins. It returns the function that frees
+// the slot, or false if the wait ran out or the request ended. A wait moves
+// the request's read and write deadlines on, so the time it took does not
+// cut the reply short.
+func (s *Service) waitForHashSlot(w http.ResponseWriter, r *http.Request) (func(), bool) {
+	free := func() { <-s.managementAuth }
+	select {
+	case s.managementAuth <- struct{}{}:
+		return free, true
+	default:
+	}
+	wait := time.NewTimer(managementAuthWait)
+	defer wait.Stop()
+	acquired := false
+	select {
+	case s.managementAuth <- struct{}{}:
+		acquired = true
+	case <-wait.C:
+	case <-r.Context().Done():
+		return nil, false
+	case <-s.stopping:
+		return nil, false
+	}
+	controller := http.NewResponseController(w)
+	deadline := time.Now().Add(managementReplyTime)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline)
+	if !acquired {
+		return nil, false
+	}
+	return free, true
 }
 
 func (d Daemon) managementCredentialCurrent(credential peers.ManagementCredential) bool {

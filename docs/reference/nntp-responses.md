@@ -18,7 +18,7 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or reader service off. The third failure closes the connection. |
 | `482` | `Send AUTHINFO USER first` | `AUTHINFO PASS` without `USER` |
 | `502` | `Already authenticated` | `AUTHINFO` after logging in |
-| `400` | `Authentication temporarily unavailable` | Four password checks already running on this service; the connection closes |
+| `400` | `Authentication temporarily unavailable` | Four password checks were running on this service until the session's login deadline, 20 seconds after connecting; the login waited for one to finish until then. The connection closes. |
 | `480` | `Authentication required` | Command needs a login; also when a reader's login stops being valid mid-session (the session then closes) |
 | `500` | `Command unavailable` | Command not supported on this service |
 | `501` | various | Syntax errors: `Command too long` (over 512 bytes), `Invalid command line`, and command-specific texts |

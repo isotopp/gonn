@@ -21,6 +21,10 @@ const (
 	nntpIdleTime         = 3 * time.Minute
 	nntpTLSHandshakeTime = 10 * time.Second
 	maxFailedLogins      = 3
+
+	// nntpLoginReplyTime bounds the reply to AUTHINFO PASS, which may come
+	// at the login deadline after a wait for a hashing slot.
+	nntpLoginReplyTime = 10 * time.Second
 )
 
 type nntpSession struct {
@@ -194,12 +198,19 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 		if argument == "" {
 			return false, s.reply(501, "Expected an authentication password")
 		}
-		select {
-		case s.service.auth <- struct{}{}:
-			defer func() { <-s.service.auth }()
-		default:
+		// A login that finds every hashing slot busy waits for one until
+		// its login deadline, so a few connections cannot lock out logins.
+		free, ok := s.waitForHashSlot()
+		if err := s.conn.SetWriteDeadline(time.Now().Add(nntpLoginReplyTime)); err != nil {
+			if ok {
+				free()
+			}
+			return true, err
+		}
+		if !ok {
 			return true, s.reply(400, "Authentication temporarily unavailable")
 		}
+		defer free()
 		if s.service.role == ReaderRole {
 			identity, ok := s.service.access.authenticateReader(login, argument)
 			if !ok {
@@ -220,6 +231,28 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 		return false, s.reply(281, "Authentication accepted")
 	default:
 		return false, s.reply(501, "Expected AUTHINFO USER or PASS")
+	}
+}
+
+// waitForHashSlot waits for one of the service's hashing slots until the
+// session's login deadline. It returns the function that frees the slot, or
+// false if the deadline passed or the session ended first.
+func (s *nntpSession) waitForHashSlot() (func(), bool) {
+	free := func() { <-s.service.auth }
+	select {
+	case s.service.auth <- struct{}{}:
+		return free, true
+	default:
+	}
+	deadline := time.NewTimer(time.Until(s.loginBy))
+	defer deadline.Stop()
+	select {
+	case s.service.auth <- struct{}{}:
+		return free, true
+	case <-deadline.C:
+		return nil, false
+	case <-s.ctx.Done():
+		return nil, false
 	}
 }
 
