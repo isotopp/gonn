@@ -50,7 +50,14 @@ flowchart TB
 | T-10B | merged, verified (see reports/T-10B.md; chapter 17 reasons left for T-12) | `f044af9` |
 | T-07 | merged, verified (64 MiB cap on pending checkgroups; see reports/T-07.md) | `953d95e` |
 | T-07B | merged, verified (see reports/T-07B.md) | `228c066` |
-| T-02 | merged, verified (`make test-race` pass; load runs on the merged result pending; see reports/T-02.md) | `6323f2e` |
+| T-02 | merged, verified (`make test-race` pass; load on the merged result below; see reports/T-02.md) | `6323f2e` |
+
+Load runs for T-02 and T-05, taken on the merged result `69450ed` against the starting commit `bd27b8f`, because the ticket agents shared the machine. Three rounds alternated, `CONNS=4`, Apple M5 Max, articles/s:
+
+| Run | `bd27b8f` median (runs) | `69450ed` median (runs) | Change |
+|---|---|---|---|
+| `make load` | 27,721 (27,721 / 27,994 / 27,588) | 27,437 (27,437 / 27,028 / 27,578) | −1.0 % |
+| `make relay-load` | 10,619 (10,764 / 10,619 / 10,610) | 10,563 (10,563 / 10,677 / 10,538) | −0.5 % |
 
 ## Shared definition of done
 
