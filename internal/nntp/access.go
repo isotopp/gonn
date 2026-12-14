@@ -116,6 +116,17 @@ type readerView struct {
 	pathIdentity string
 }
 
+// everyGroup is the policy of transit, which serves articles from every
+// carried group.
+var everyGroup, _ = groups.Compile("*")
+
+// transitView is what transit's HEAD and STAT read through: every carried
+// group.
+func (a *Access) transitView() readerView {
+	settings := a.current()
+	return readerView{policy: everyGroup, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity}
+}
+
 func (a *Access) readerView(identity readerIdentity) (readerView, bool) {
 	settings := a.current()
 	policy, ok := settings.readerAccess(identity)

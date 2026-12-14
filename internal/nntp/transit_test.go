@@ -16,22 +16,23 @@ func (s *testSite) feed() *client {
 	return c
 }
 
-// Transfer commands need a login; the rest are unavailable on transit.
+// Transfer commands need a login, and so do the reader commands transit
+// does not offer: a client learns nothing before it logs in. The rest are
+// unavailable on transit.
 func TestTransitCommandsBeforeLogin(t *testing.T) {
 	s := newTestSite(t, nntp.TransitRole, siteOptions{})
 	c := s.dial(true)
 	for _, command := range []string{
-		"IHAVE <id@example.net>", "CHECK <id@example.net>", "MODE STREAM", "POST", "ARTICLE 1", "HEAD 1",
+		"IHAVE <id@example.net>", "CHECK <id@example.net>", "MODE STREAM", "MODE STREAM now", "MODE READER", "POST", "ARTICLE 1", "HEAD 1",
 		"BODY 1", "STAT 1", "GROUP " + carriedGroup, "LISTGROUP", "NEXT", "LAST", "OVER", "HDR Subject", "NEWNEWS * 20260101 000000",
 	} {
 		c.write(command + "\r\n")
 		c.expectLine("480 Authentication required")
 	}
-	for _, command := range []string{"MODE READER", "LIST", "XOVER", "UNKNOWN"} {
+	for _, command := range []string{"LIST", "XOVER", "UNKNOWN"} {
 		c.write(command + "\r\n")
 		c.expectLine("500 Command unavailable")
 	}
-	c.do("MODE STREAM now", 501)
 	c.write("TAKETHIS <id@example.net>\r\n")
 	c.expectLine("480 Authentication required")
 	c.expectClosed()
@@ -164,4 +165,49 @@ func TestTAKETHISReplies(t *testing.T) {
 	}
 	holder.write(wire(feedArticle(pending, carriedGroup, "held\r\n")))
 	holder.expect(235)
+}
+
+// HEAD and STAT of RFC 3977 §6.2.2 and §6.2.4 on transit: by Message-ID as
+// on the reader service, with article number 0, and 430 if unknown. The
+// number and no-argument forms answer 412, since transit has no selected
+// group (§3.4: a missing prerequisite still gives the specific code).
+// Every carried group counts, and CAPABILITIES does not change.
+func TestTransitHEADAndSTAT(t *testing.T) {
+	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	const one, both = "<one@example.net>", "<both@example.net>"
+	s.file(one, carriedGroup, "one\r\n")
+	s.file(both, hiddenGroup+","+carriedGroup, "both\r\n")
+	c := s.feed()
+
+	c.write("STAT " + one + "\r\n")
+	c.expectLine("223 0 " + one + " Article exists")
+	c.write("stat  " + both + " \r\n")
+	c.expectLine("223 0 " + both + " Article exists")
+	head := c.doBlock("HEAD "+both, "221 0 "+both+" Headers follow")
+	if !slices.Contains(head, "Message-ID: "+both) || !slices.Contains(head, "Xref: "+pathIdentity+" "+hiddenGroup+":1 "+carriedGroup+":2") ||
+		slices.Contains(head, "") || slices.Contains(head, "both") {
+		t.Fatalf("head %q", head)
+	}
+	for _, command := range []string{"HEAD", "STAT"} {
+		c.write(command + " <unknown@example.net>\r\n")
+		c.expectLine("430 No article with that Message-ID")
+		for _, form := range []string{" 1", " 2", ""} {
+			c.write(command + form + "\r\n")
+			c.expectLine("412 No newsgroup selected")
+		}
+		for _, bad := range []string{" x", " 0", " 1-2"} {
+			c.write(command + bad + "\r\n")
+			c.expectLine("501 Expected an article number or Message-ID")
+		}
+	}
+	if got := c.capabilities(); !slices.Equal(got, []string{"VERSION 2", "IHAVE", "STREAMING"}) {
+		t.Fatalf("capabilities %q", got)
+	}
+	// HEAD and STAT answer in order with the streaming replies before them.
+	wait := c.writeAsync("CHECK <wanted@example.net>\r\nSTAT " + one + "\r\n")
+	c.expectLine("238 <wanted@example.net>")
+	c.expectLine("223 0 " + one + " Article exists")
+	if err := wait(); err != nil {
+		t.Fatal(err)
+	}
 }

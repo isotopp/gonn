@@ -14,7 +14,10 @@ import (
 	"gonn/internal/metadata"
 )
 
-func (s *nntpSession) retrieveReaderArticle(ctx context.Context, view readerView, command, args string) error {
+// retrieveArticle answers ARTICLE, HEAD, BODY and STAT of RFC 3977 §6.2
+// over the groups of the view. On transit the session has no group, so
+// only the Message-ID form finds an article.
+func (s *nntpSession) retrieveArticle(ctx context.Context, view readerView, command, args string) error {
 	args = strings.Trim(args, " \t")
 	history := s.service.history
 	id := args
