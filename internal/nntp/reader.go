@@ -113,6 +113,7 @@ type listKeyword struct {
 // them. LIST without a keyword is LIST ACTIVE.
 var listKeywords = []listKeyword{
 	{"ACTIVE", " [wildmat]", (*nntpSession).listActive},
+	{"ACTIVE.TIMES", " [wildmat]", (*nntpSession).listActiveTimes},
 	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
 	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
 }
@@ -181,9 +182,15 @@ func (s *nntpSession) listActive(ctx context.Context, view readerView, args stri
 	if err := s.reply(215, "List of newsgroups follows"); err != nil {
 		return err
 	}
+	return s.writeActive(ctx, view, func(name string) bool { return wildmat.match(name) })
+}
+
+// writeActive writes the LIST ACTIVE lines (RFC 3977 §7.6.3) of the
+// visible groups that include selects, and ends the block.
+func (s *nntpSession) writeActive(ctx context.Context, view readerView, include func(string) bool) error {
 	output := bufio.NewWriter(s.conn)
 	for _, group := range view.catalogue.Entries() {
-		if !wildmat.match(group.Name) || !view.policy.Match(group.Name) {
+		if !include(group.Name) || !view.policy.Match(group.Name) {
 			continue
 		}
 		stats, err := s.service.history.GroupWatermarks(ctx, group.Name)
