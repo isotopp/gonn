@@ -48,9 +48,10 @@ func command() *cobra.Command {
 		Short: "Run the site in the foreground",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return serveSite(cmd.Context(), siteDir, cmd.OutOrStdout())
+			return serveSite(cmd.Context(), siteDir, settingFlags(cmd), cmd.OutOrStdout())
 		},
 	}
+	addSettingFlags(serve)
 	root.AddCommand(init, serve)
 	root.AddCommand(controlCommands(&siteDir)...)
 	return root

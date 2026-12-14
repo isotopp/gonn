@@ -118,7 +118,7 @@ type daemon struct {
 	logins *loginguard.Counter
 }
 
-func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
+func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags site.Lookup, out io.Writer, certificateChecks <-chan time.Time) error {
 	siteLock, err := lockControlFile(sitefile.Path(siteDir, ".serve.lock"))
 	if err != nil {
 		return err
@@ -128,7 +128,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	if err != nil {
 		return err
 	}
-	settings, err := site.RuntimeFrom(cfg, nil, os.LookupEnv)
+	settings, err := site.RuntimeFrom(cfg, flags, os.LookupEnv)
 	if err != nil {
 		return err
 	}
