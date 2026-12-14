@@ -91,7 +91,7 @@ type Options struct {
 	// SessionLimit bounds the open sessions, IngestLimit the concurrent
 	// article filings. Sessions that have not logged in may use half of
 	// SessionLimit, and LoginSessionsPerAddress of them may come from one
-	// address (see AddressGroup).
+	// address, IPv6 grouped by /64.
 	SessionLimit            int
 	LoginSessionsPerAddress int
 	IngestLimit             int
