@@ -52,21 +52,14 @@ func readHeaders(raw []byte) (textproto.MIMEHeader, int, error) {
 	if err != nil {
 		return nil, 0, errors.New("malformed article headers")
 	}
-	// textproto keeps spaces in names. RFC 5322 obsolete syntax allows
-	// blanks before the colon, and readers take "Path : x" as a Path field,
-	// so it is filed under its name here and counted with any other Path.
-	// Blanks inside a name are not valid in any syntax.
-	for name, values := range headers {
-		trimmed := strings.TrimRight(name, " ")
-		if strings.Contains(trimmed, " ") {
+	// textproto keeps spaces in names. A blank before the colon is RFC 5322
+	// obsolete syntax (section 4.5.8), which RFC 5536 does not allow in an
+	// article, and other servers may read "Path : x" as Path. Blanks inside a
+	// name are not valid in any syntax.
+	for name := range headers {
+		if strings.ContainsAny(name, " \t") {
 			return nil, 0, errors.New("malformed article header name")
 		}
-		if trimmed == name {
-			continue
-		}
-		delete(headers, name)
-		key := textproto.CanonicalMIMEHeaderKey(trimmed)
-		headers[key] = append(headers[key], values...)
 	}
 	return headers, end, nil
 }
