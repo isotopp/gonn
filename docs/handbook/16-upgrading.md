@@ -83,6 +83,18 @@ gonn: gonn operator group add is deprecated and goes in the next release; use go
 
 and then does what the new path does. Update scripts, cron jobs and systemd units before the next release; the [command reference](../reference/cli.md#deprecated-paths) lists every old path. A `checkgroups` script printed by an older binary uses the old paths and still runs.
 
+### *Buffer* in log lines and messages
+
+Help, command output, errors and log lines now say *buffer* where they said *cycbuff*; the files are still `*.cycbuff`. Three log lines also changed their attribute key from `cycbuff=` to `buffer=`:
+
+```text
+INFO removed buffer marked for automatic removal buffer=<name>
+WARN remove buffer marked for automatic removal buffer=<name> error=…
+WARN cleared references to damaged buffer records buffer=<name>
+```
+
+Error text inside `error=` values changed the same way, for example `buffer write failed:` for `cycbuff write failed:`. A log filter or alert that matches `cycbuff` in these lines needs updating. The store label value `cycbuff:<name>` in `gonn_store_failed`, `sync failed store=…` and the `admission:` line is unchanged, so dashboards keep working.
+
 ### Secret file modes, login limits and pending controls (2026-12-14)
 
 **The TLS key and the metrics token file must be private.** From this release on, gonn refuses a `tls.key` or `metrics.token-file` that group or others can read, with `<path> must be a private regular file`: `gonn serve` does not start, `reload` and `config set` fail, and the 12-hour certificate check keeps the old certificate. Earlier versions of chapter 4 and of the hooks in `docs/examples/tls/` installed the key as `root:gonn`, mode `0640`. Before you restart on the new binary, find the two files:
