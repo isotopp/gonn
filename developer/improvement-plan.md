@@ -1,6 +1,6 @@
 # gonn improvement plan
 
-This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/2026-12-11-package-split/`, the latency percentiles and the load baseline after the split are in `developer/2026-12-13-latency-percentiles/`, and the durability epic (one sync round for all stores, synced reader posts, admission states for full and failing disks) is in `developer/2026-12-13-durability/`, merged 2026-12-14.
+This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/2026-12-11-package-split/`, the latency percentiles and the load baseline after the split are in `developer/2026-12-13-latency-percentiles/`, and the durability epic (one sync round for all stores, synced reader posts, admission states for full and failing disks) is in `developer/2026-12-13-durability/`, merged 2026-12-14, and the security-review epic (uniform login cost, hashing-slot waits and limits on sessions that have not logged in, login delays and address lockouts, pending controls in the metadata database, the `checkgroups` script, private key files, the refused blank before a header colon) is in `developer/2026-12-13-security-review/`, merged 2026-12-14.
 
 ## What gonn is
 
@@ -23,32 +23,19 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 
 ## Order
 
-1. **Epic: security review** (`developer/2026-12-13-security-review/`). Review written 2026-12-13; awaiting the operator's pick of findings.
-2. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13; awaiting the operator's pick of findings.
-3. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
-4. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
+1. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13; awaiting the operator's pick of findings.
+2. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
+3. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
 
 ## Small open items
 
 - From the package split's code review: a shared control-protocol package for `cmd/gonn` and `tests/` instead of copies in `tests/cmd_copies_test.go`, and package tests for `internal/peerflow`. Both are findings of the test review and are done there (decided 2026-12-13).
 - More than one outbound connection per peer. A deep `GONN_OUTBOUND_WINDOW` gives most of the benefit; a downstream that handles each connection on one thread would still gain.
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
+- Go 1.27.5: `make vulncheck` in the security-review epic (T-11) found GO-2026-7052 (HTTP/2 trailers) and GO-2026-7038 (`encoding/json`) on gonn's code paths; both are fixed in Go 1.27.5. Proposed 2026-12-14, awaiting the operator.
 - Mutual TLS for peers: a client certificate per peer, as a stronger peer identity than a login where addresses say nothing (cloud hosting). Low priority, no deadline (decided 2026-12-14 in the security-review grilling, which rejected address allowlists).
 
 ## Epics
-
-### Security review
-
-Threat model: an internet-facing Usenet server with transit peers and readers.
-
-- Transit and reader listeners: authentication brute force (`maxNNTPAuth`), session and pipeline limits, article size, slow or stalled clients, many connections from one address.
-- The management HTTPS API and the subscription app: peer logins, which peer can see and change what, and the content security policy.
-- The metrics listeners. The plain-HTTP one has no authentication: what does it reveal?
-- Article handling: header injection, `Path` and `Xref` handling, control messages, cancel, supersedes and owner withdrawal (who can remove whose article), crosspost limits.
-- Reader posting identity and its privacy. Reader passwords are Argon2id hashes: check their parameters.
-- Files: site directory modes, operator-supplied paths in commands (`peer outbound set ../outside` is already tested), the control socket's permissions.
-- TLS: versions, ciphers, certificate reload, outbound verification (`tls-mode`, `tls-ca`).
-- Dependencies: `govulncheck` over the vendor tree.
 
 ### Operator interface (configuration and command line)
 
