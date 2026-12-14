@@ -3,6 +3,7 @@ package tests
 import (
 	"bufio"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,4 +152,82 @@ func runtimeSettingsLine(t *testing.T, binary, dir string, env []string, flags .
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	_ = cmd.Wait()
 	return line
+}
+
+// The daemon logs the source of every effective setting at start and
+// after a reload, and config show --sources gives each value with its
+// source (T-07 of the operator-interface epic). One setting comes from
+// each source: a flag, a variable, site.yaml at its default value, and
+// the default. The source of every key is tested in internal/site.
+func TestTheSourceOfEachSettingIsLoggedAndShown(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	dir := shortControlTestDir(t)
+	initControlTestSite(t, binary, dir)
+	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.Articles.CrosspostLimit = 5; cfg.MailComplaintsTo = "" })
+	t.Setenv("GONN_ARTICLES_MAX_BYTES", "200000")
+	t.Setenv("GONN_SYNC_INTERVAL", "")
+	os.Unsetenv("GONN_SYNC_INTERVAL")
+	log := &daemonLog{}
+	process, stopped := startLoggedControlTestProcess(t, binary, dir, io.MultiWriter(os.Stderr, log), "--sync.interval", "5s")
+	defer func() {
+		_ = process.Signal(syscall.SIGTERM)
+		<-stopped
+	}()
+
+	type shown struct{ value, source string }
+	sources := func() map[string]shown {
+		got := map[string]shown{}
+		for line := range strings.Lines(controlTestCommand(t, binary, dir, true, "config", "show", "--sources")) {
+			if fields := strings.Fields(line); len(fields) == 3 {
+				got[fields[0]] = shown{fields[1], fields[2]}
+			}
+		}
+		return got
+	}
+	check := func(when string, line string, show map[string]shown, want map[string]shown) {
+		t.Helper()
+		for key, want := range want {
+			if !strings.Contains(line+" ", " "+key+"="+want.source+" ") {
+				t.Errorf("%s: settings sources line %q lacks %s=%s", when, line, key, want.source)
+			}
+			if got := show[key]; got != want {
+				t.Errorf("%s: config show --sources has %s %+v; want %+v", when, key, got, want)
+			}
+		}
+	}
+
+	lines := waitLogLines(t, log, "INFO settings sources")
+	if len(lines) != 1 {
+		t.Fatalf("at start: settings sources lines %q; want one", lines)
+	}
+	if runtime := matchingLines(log, "INFO runtime settings"); len(runtime) != 1 || !strings.Contains(runtime[0], " sync-interval=5s ") {
+		t.Errorf("runtime settings lines %q; want one with sync-interval=5s, as before", runtime)
+	}
+	check("at start", lines[0], sources(), map[string]shown{
+		"sync.interval":            {"5s", "flag"},
+		"articles.max-bytes":       {"200000", "env"},
+		"articles.crosspost-limit": {"5", "site.yaml"},
+		"sync.bytes":               {"67108864", "default"},
+		"mail-complaints-to":       {`""`, "default"},
+	})
+	if show := controlTestCommand(t, binary, dir, true, "config", "show"); strings.Contains(show, "site.yaml") || !strings.Contains(show, "max-bytes: 200000") {
+		t.Errorf("plain config show changed:\n%s", show)
+	}
+
+	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.MailComplaintsTo = "abuse@example.net"; cfg.Articles.MaxBytes = 300000 })
+	controlTestCommand(t, binary, dir, true, "reload")
+	deadline := time.Now().Add(daemonWait(5 * time.Second))
+	for lines = matchingLines(log, "INFO settings sources"); len(lines) < 2 && time.Now().Before(deadline); lines = matchingLines(log, "INFO settings sources") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(lines) != 2 {
+		t.Fatalf("after reload: settings sources lines %q; want a second one", lines)
+	}
+	check("after reload", lines[1], sources(), map[string]shown{
+		"sync.interval":            {"5s", "flag"},
+		"articles.max-bytes":       {"200000", "env"},
+		"articles.crosspost-limit": {"5", "site.yaml"},
+		"sync.bytes":               {"67108864", "default"},
+		"mail-complaints-to":       {"abuse@example.net", "site.yaml"},
+	})
 }

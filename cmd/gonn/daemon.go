@@ -108,8 +108,15 @@ type daemon struct {
 	// the values of flags and env, which the daemon runs with and config
 	// show prints. Only file is ever saved, so a value from a flag or a
 	// variable never reaches site.yaml.
-	file    site.Config
-	cfg     site.Config
+	file site.Config
+	cfg  site.Config
+	// keys are the keys of the site.yaml file came from, which tell a key
+	// site.yaml sets to its default from one it omits.
+	keys site.Keys
+	// runtimeSources are the runtime settings in use with their sources.
+	// They are fixed at start, as the runtime settings are.
+	runtimeSources []site.Origin
+
 	peers   peers.Registry
 	readers nntp.ReaderAccounts
 
@@ -134,7 +141,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	defer siteLock.Close()
-	file, err := site.Read(siteDir)
+	file, keys, err := site.ReadKeys(siteDir)
 	if err != nil {
 		return err
 	}
@@ -150,6 +157,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	settings = settings.Apply()
 	checkgroupsLimits := settings.CheckgroupsLimits()
 	slog.Info("runtime settings", settings.LogArgs()...)
+	runtimeSources := site.RuntimeSources(settings, keys, flags, env)
+	logSources(site.SiteSources(cfg, keys, flags, env), runtimeSources)
 	certificate, err := cfg.LoadCertificate(siteDir)
 	if err != nil {
 		return err
@@ -221,7 +230,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,

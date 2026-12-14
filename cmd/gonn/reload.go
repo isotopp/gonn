@@ -87,6 +87,7 @@ func (l listeners) discard() {
 // configuration as site.yaml holds it and the effective one.
 type siteChange struct {
 	file        site.Config
+	keys        site.Keys
 	cfg         site.Config
 	certificate tls.Certificate
 	listeners   listeners
@@ -94,12 +95,12 @@ type siteChange struct {
 }
 
 // prepareSite requires the daemon's mutex. file is the configuration as
-// site.yaml holds it. prepareSite puts the serve flags and variables over
+// site.yaml holds it, and keys the keys the file holds. prepareSite puts the serve flags and variables over
 // it, checks that the effective configuration can replace the active one
 // and that its secret files are private, loads its certificate and binds
 // its listeners. The caller commits the change with activate or discards
 // it.
-func (s *daemon) prepareSite(file site.Config) (*siteChange, error) {
+func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, error) {
 	if file.Paths != s.cfg.Paths {
 		return nil, errors.New("changes to site data paths require a daemon restart")
 	}
@@ -118,7 +119,7 @@ func (s *daemon) prepareSite(file site.Config) (*siteChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &siteChange{file: file, cfg: cfg, certificate: certificate, listeners: prepared}, nil
+	return &siteChange{file: file, keys: keys, cfg: cfg, certificate: certificate, listeners: prepared}, nil
 }
 
 // Discard closes the listeners the change bound. It does nothing after
@@ -141,6 +142,7 @@ func (s *daemon) activate(change *siteChange) {
 	change.done = true
 	s.certificate.Store(&change.certificate)
 	s.file = change.file
+	s.keys = change.keys
 	s.cfg = change.cfg
 	s.admission.PublishArticles(change.cfg.Articles)
 	change.listeners.commit()
@@ -174,7 +176,13 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	if err := file.Set(args[0], args[1]); err != nil {
 		return "", err
 	}
-	change, err := s.prepareSite(file)
+	// The save writes every key file holds, so they are the file's keys
+	// from then on.
+	keys, err := site.KeysOf(file)
+	if err != nil {
+		return "", err
+	}
+	change, err := s.prepareSite(file, keys)
 	if err != nil {
 		return "", err
 	}
@@ -194,7 +202,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 // group file, reader accounts, storage rules and peers again, and
 // activates them all or, on any error, none.
 func (s *daemon) reload() (string, error) {
-	cfg, err := site.Read(s.site)
+	cfg, keys, err := site.ReadKeys(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -222,7 +230,7 @@ func (s *daemon) reload() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	change, err := s.prepareSite(cfg)
+	change, err := s.prepareSite(cfg, keys)
 	if err != nil {
 		return "", err
 	}
@@ -235,6 +243,7 @@ func (s *daemon) reload() (string, error) {
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
+	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	return "reloaded site configuration\n", nil
 }
 
