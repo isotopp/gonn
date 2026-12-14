@@ -118,7 +118,7 @@ Ready at once: T-01, T-02, T-04, T-09.
 - These callers of `sitefile.ReplaceYAML`/`StageYAML` move to the T-02 helper: `groups.yaml` (`internal/admission/control_message.go`), `readers.yaml` (`internal/nntp/accounts.go`), `storage.yaml` and `storage-proposed.yaml` (`internal/storage/proposal.go`, `storage.go`, `lifecycle.go`), the peer identity file (`internal/management/peers.go`) and the peer subscription files an operator edits (`internal/management/subscription.go`).
 - The peer's effective subscription (`PeerEffectiveFile`), which gonn generates and no operator edits, keeps `ReplaceYAML`. The report lists every writer and which way it went.
 - The staged two-file save in `subscription.go` stays atomic in the same order.
-- The helper keeps the existing file's indentation (two or four spaces) instead of re-indenting to four. Added 2026-12-14 at integration: T-02 found that the merge re-indents, which breaks US-04's "changes only the values it touches".
+- Every YAML file gonn writes through `sitefile` (merged saves, new files, and `ReplaceYAML`) is indented with two spaces. Files written earlier at four spaces are re-indented once on their next save. Decided by the operator on 2026-12-14: indentation is not kept, it is fixed at two.
 
 **Evidence.** A test per file through the command that writes it (`group add`, `user add`, `storage buffer add` and `storage sync`, `peer outbound set`, `peer subscription limit`), each with comments in all three positions. `make check`.
 
