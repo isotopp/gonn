@@ -179,8 +179,9 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 // changesReaderPostPolicy identifies control operations that can change the
 // account, catalogue, or site settings a post was authorized under. They
 // are also all the operations that change the NNTP sessions' settings
-// other than the peer registry, which publishPeerRegistry publishes; handle
-// publishes the session settings after each of them.
+// other than the peer registry, which publishPeerRegistry publishes, and
+// the message of the day, which motdAction publishes; handle publishes the
+// session settings after each of them.
 func changesReaderPostPolicy(action string) bool {
 	switch action {
 	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply",
@@ -287,6 +288,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.showSources(), nil
 	case "config.set":
 		return s.setConfig(req.Args)
+	case "motd.show", "motd.set", "motd.clear":
+		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
 		next, err := s.readers.Change(s.site, req.Action, req.Args)
 		if err != nil {

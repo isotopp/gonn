@@ -90,6 +90,7 @@ The reader service supports what common newsreaders need to browse and post:
 |---|---|
 | `CAPABILITIES`, `MODE READER`, `STARTTLS`, `AUTHINFO USER/PASS`, `QUIT` | |
 | `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT` | Visible groups only. Moderated groups have status `n`. There are no group descriptions. |
+| `LIST MOTD` | The [message of the day](#message-of-the-day), or `503` when none is set |
 | `NEWGROUPS` | Visible groups created since a date and time, with or without `GMT` |
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
 | `OVER`, `XOVER` | Overview in article-number order |
@@ -104,6 +105,19 @@ Not supported: `NEWNEWS`. It gets `500 Command unavailable`.
 All commands require TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `GONN_MAX_SESSIONS` (default 128) reader sessions run at once, and at most half of them, and 8 from one address (`GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`), may be waiting to log in. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
 Readers see an article while its body is in a buffer. When a buffer wraps or expiry runs, the article disappears from counts and listings, usually within ten seconds (chapter 6).
+
+## Message of the day
+
+Newsreaders that support it show the message of the day from `LIST MOTD`, for example to announce maintenance. Set it from a file or from standard input; it applies at once, and new sessions see it:
+
+```sh
+gonn motd set --site /var/lib/gonn --file motd.txt
+echo "Maintenance on Sunday, 06:00 to 07:00 UTC." | gonn motd set --site /var/lib/gonn
+gonn motd show --site /var/lib/gonn
+gonn motd clear --site /var/lib/gonn
+```
+
+The message is kept in `motd.txt` in the site directory. You may edit that file instead and run `gonn reload`. It must be UTF-8 without control characters other than TAB, at most 64 KiB; gonn refuses another with the line and the reason, and keeps the running message ([site directory](../reference/site-directory.md#the-message-of-the-day)).
 
 ## Posting
 

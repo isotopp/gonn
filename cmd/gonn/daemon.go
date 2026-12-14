@@ -39,7 +39,7 @@ import (
 //
 // # The daemon's mutex
 //
-// mu guards what the daemon owns: cfg, file, peers and readers, and the order of
+// mu guards what the daemon owns: cfg, file, peers, readers and motd, and the order of
 // the steps that change them. It is held by reload, config set, the peer,
 // peer user, subscription and reader account commands, the management
 // callbacks (managementLocked) and the certificate refresh, and by stats
@@ -118,6 +118,8 @@ type daemon struct {
 
 	peers   peers.Registry
 	readers nntp.ReaderAccounts
+	// motd is the message of the day, from motd.txt.
+	motd nntp.Motd
 
 	history *metadata.Store
 	storage *storage.Manager
@@ -177,6 +179,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	readers, err := nntp.ReadReaderAccounts(siteDir)
+	if err != nil {
+		return err
+	}
+	motd, err := nntp.LoadMotd(siteDir)
 	if err != nil {
 		return err
 	}
@@ -245,7 +251,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
