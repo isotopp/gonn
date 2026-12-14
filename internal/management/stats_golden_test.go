@@ -1,6 +1,7 @@
 package management
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"os"
@@ -48,6 +49,99 @@ func goldenCountersFixture() counters.Snapshot {
 	return c
 }
 
+// roundTrip passes counters through JSON, as the control reply carries
+// them from the daemon to the client.
+func roundTrip(t *testing.T, c Counters) Counters {
+	t.Helper()
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Counters
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	return decoded
+}
+
 func TestCountersTextMatchesTheGoldenCopy(t *testing.T) {
-	golden(t, "counters.txt", countersText(goldenCountersFixture()))
+	golden(t, "counters.txt", roundTrip(t, countersOf(goldenCountersFixture(), time.Now())).Text())
+}
+
+// The JSON form has snake-case names, counts and sizes as numbers,
+// durations in seconds, times in RFC 3339, and null with an error beside
+// it for a value that could not be read.
+func TestCountersJSON(t *testing.T) {
+	started := time.Date(2026, time.December, 14, 10, 0, 0, 0, time.UTC)
+	fixture := goldenCountersFixture()
+	fixture.Started = started
+	data, err := json.Marshal(countersOf(fixture, started.Add(90*time.Minute+400*time.Millisecond)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Started       string  `json:"started"`
+		UptimeSeconds float64 `json:"uptime_seconds"`
+		Admission     struct {
+			State  string `json:"state"`
+			Reason string `json:"reason"`
+			Failed []struct {
+				Store string `json:"store"`
+				Error string `json:"error"`
+			} `json:"failed"`
+		} `json:"admission"`
+		Articles map[string]int64 `json:"articles"`
+		Transit  map[string]struct {
+			Count int64    `json:"count"`
+			P50   *float64 `json:"p50_seconds"`
+			P99   *float64 `json:"p99_seconds"`
+		} `json:"transit_replies"`
+		Filing struct {
+			Batches     int64   `json:"batches"`
+			Items       int64   `json:"items"`
+			BusySeconds float64 `json:"busy_seconds"`
+		} `json:"filing"`
+		Spools []struct {
+			Name        string  `json:"name"`
+			Syncs       int64   `json:"syncs"`
+			SyncSeconds float64 `json:"sync_seconds"`
+		} `json:"spools"`
+		SyncRounds int64 `json:"sync_rounds"`
+		Databases  []struct {
+			Database string `json:"database"`
+			Peer     string `json:"peer"`
+			Syncs    int64  `json:"syncs"`
+		} `json:"databases"`
+		Outbound []struct {
+			Name         string                           `json:"name"`
+			Accepted     int64                            `json:"accepted"`
+			Waiting      *int64                           `json:"waiting"`
+			WaitingError string                           `json:"waiting_error"`
+			RoundTrips   map[string]struct{ Count int64 } `json:"round_trips"`
+		} `json:"outbound"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("%v\n%s", err, data)
+	}
+	takethis := got.Transit["takethis"]
+	switch {
+	case got.Started != "2026-12-14T10:00:00Z", got.UptimeSeconds != 5400:
+		t.Errorf("started %q, uptime %v", got.Started, got.UptimeSeconds)
+	case got.Admission.State != "failed" || got.Admission.Reason != "metadata database failed" || len(got.Admission.Failed) != 2 ||
+		got.Admission.Failed[0].Store != "cycbuff:default" || got.Admission.Failed[0].Error != "cycbuff sync failed: input/output error":
+		t.Errorf("admission %+v", got.Admission)
+	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1:
+		t.Errorf("articles %v", got.Articles)
+	case takethis.Count != 3 || takethis.P50 == nil || *takethis.P50 != 0.000175 || got.Transit["ihave"].P50 != nil:
+		t.Errorf("transit replies %+v", got.Transit)
+	case got.Filing.Batches != 2 || got.Filing.Items != 3 || got.Filing.BusySeconds != 0.003456:
+		t.Errorf("filing %+v", got.Filing)
+	case len(got.Spools) != 1 || got.Spools[0].Name != "default" || got.Spools[0].SyncSeconds != 0.004:
+		t.Errorf("spools %+v", got.Spools)
+	case got.SyncRounds != 3 || len(got.Databases) != 2 || got.Databases[1].Peer != "down.example":
+		t.Errorf("sync rounds %d, databases %+v", got.SyncRounds, got.Databases)
+	case len(got.Outbound) != 2 || *got.Outbound[0].Waiting != 5 || got.Outbound[1].Waiting != nil ||
+		got.Outbound[1].WaitingError != "open queue:\nlocked" || got.Outbound[1].RoundTrips["ihave"].Count != 1:
+		t.Errorf("outbound %+v", got.Outbound)
+	}
 }

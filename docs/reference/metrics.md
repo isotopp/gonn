@@ -132,6 +132,8 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A cy
 
 ## `gonn stats`
 
+`gonn stats --output json` prints the same values as one JSON document; its shape is in the [command reference](cli.md#json-output).
+
 ```text
 gonn is running
 transit implicit TLS: 127.0.0.1:1564

@@ -83,11 +83,59 @@ func ReadPeer(path string) (peers.Peer, error) {
 	return peer, nil
 }
 
-// ListPeers lists the peers and their configured feed directions, one per
-// line.
-func ListPeers(registry peers.Registry) string {
-	var output strings.Builder
+// PeerList is the reply of gonn peer list: the peers by name. Like the
+// other structured replies, the daemon sends it as JSON and the client
+// prints it as JSON or as Text.
+type PeerList struct {
+	Peers []PeerDirections `json:"peers"`
+}
+
+// PeerDirections is a peer's configured feed directions; a direction
+// without an agreement is null. It holds no password or verifier.
+type PeerDirections struct {
+	Name     string             `json:"name"`
+	Inbound  *InboundDirection  `json:"inbound"`
+	Outbound *OutboundDirection `json:"outbound"`
+}
+
+// InboundDirection is the agreement under which the peer feeds this site.
+type InboundDirection struct {
+	Username string `json:"username"`
+	Paused   bool   `json:"paused"`
+}
+
+// OutboundDirection is the agreement under which this site feeds the peer.
+type OutboundDirection struct {
+	Address  string `json:"address"`
+	Username string `json:"username"`
+	Paused   bool   `json:"paused"`
+}
+
+// ListPeers lists the peers and their configured feed directions.
+func ListPeers(registry peers.Registry) PeerList {
+	list := PeerList{Peers: []PeerDirections{}}
 	for _, peer := range registry.Entries() {
+		list.Peers = append(list.Peers, DirectionsOf(peer))
+	}
+	return list
+}
+
+// DirectionsOf is the peer's feed directions.
+func DirectionsOf(peer peers.Peer) PeerDirections {
+	directions := PeerDirections{Name: peer.Name}
+	if peer.Inbound != nil {
+		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused}
+	}
+	if peer.Outbound != nil {
+		directions.Outbound = &OutboundDirection{Address: peer.Outbound.Address, Username: peer.Outbound.Username, Paused: peer.OutboundPaused}
+	}
+	return directions
+}
+
+// Text lists the peers and their directions, one per line.
+func (l PeerList) Text() string {
+	var output strings.Builder
+	for _, peer := range l.Peers {
 		directions := "inactive"
 		switch {
 		case peer.Inbound != nil && peer.Outbound != nil:
@@ -100,6 +148,34 @@ func ListPeers(registry peers.Registry) string {
 		fmt.Fprintf(&output, "%s\t%s\n", peer.Name, directions)
 	}
 	return output.String()
+}
+
+// PeerStatus is the reply of gonn peer status: the peer's directions and
+// its outbound work.
+type PeerStatus struct {
+	PeerDirections
+	OutboundQueueWaiting int64 `json:"outbound_queue_waiting"`
+	OutboundInFlight     int64 `json:"outbound_in_flight"`
+}
+
+// Text describes the peer on five lines.
+func (s PeerStatus) Text() string {
+	inbound, outbound := "disabled", "disabled"
+	if s.Inbound != nil {
+		inbound = fmt.Sprintf("%s (%s)", directionState(s.Inbound.Paused), s.Inbound.Username)
+	}
+	if s.Outbound != nil {
+		outbound = fmt.Sprintf("%s (%s as %s)", directionState(s.Outbound.Paused), s.Outbound.Address, s.Outbound.Username)
+	}
+	return fmt.Sprintf("%s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
+		s.Name, inbound, outbound, s.OutboundQueueWaiting, s.OutboundInFlight)
+}
+
+func directionState(paused bool) string {
+	if paused {
+		return "paused"
+	}
+	return "active"
 }
 
 // InboundPeer returns the peer args name with the inbound agreement args

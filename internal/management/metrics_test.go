@@ -42,7 +42,7 @@ func latencyFixture() counters.Snapshot {
 }
 
 func TestCountersTextReportsPercentiles(t *testing.T) {
-	text := countersText(latencyFixture())
+	text := textOf(latencyFixture())
 	for _, want := range []string{
 		"transit ihave reply p50: none\n",
 		"transit ihave reply p99: none\n",
@@ -144,10 +144,10 @@ func admissionFixture() counters.Snapshot {
 }
 
 func TestCountersTextReportsTheAdmissionState(t *testing.T) {
-	if text := countersText(latencyFixture()); !strings.Contains(text, "\nadmission: running\n") {
+	if text := textOf(latencyFixture()); !strings.Contains(text, "\nadmission: running\n") {
 		t.Errorf("stats lack the running admission line:\n%s", text)
 	}
-	text := countersText(admissionFixture())
+	text := textOf(admissionFixture())
 	want := "\nadmission: failed; reason: metadata database failed; failed: cycbuff:default (cycbuff sync failed: input/output error), " +
 		"metadata (database sync failed: sync metadata.sqlite-wal: input/output error)\n"
 	if !strings.Contains(text, want) {
@@ -186,4 +186,9 @@ func TestPrometheusTextHasTheAdmissionGauge(t *testing.T) {
 			}
 		}
 	}
+}
+
+// textOf is the text of gonn stats for the counters c.
+func textOf(c counters.Snapshot) string {
+	return countersOf(c, time.Now()).Text()
 }

@@ -28,7 +28,11 @@ func command() *cobra.Command {
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().StringVar(&siteDir, "site", "", "site directory (default $GONN_SITE, else .)")
+	addOutputFlag(root)
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if err := checkOutput(cmd); err != nil {
+			return err
+		}
 		source := resolveSite(&siteDir, root.PersistentFlags().Changed("site"))
 		cmd.SetContext(withSiteSource(cmd.Context(), source))
 		return nil

@@ -95,7 +95,8 @@ func TestExitCodeOfWrappedErrors(t *testing.T) {
 }
 
 // answerControl answers every control request for site: group.remove with
-// an error, as the daemon refuses an unknown group, anything else with ok.
+// an error, as the daemon refuses an unknown group, stats with empty data,
+// anything else with ok.
 func answerControl(t *testing.T, site string) {
 	t.Helper()
 	path := filepath.Join(site, "control.sock")
@@ -114,8 +115,11 @@ func answerControl(t *testing.T, site string) {
 			var req controlRequest
 			if err := json.NewDecoder(conn).Decode(&req); err == nil {
 				resp := controlResponse{Output: "ok\n"}
-				if req.Action == "group.remove" {
+				switch req.Action {
+				case "group.remove":
 					resp = controlResponse{Error: "no group " + req.Args[0]}
+				case "stats":
+					resp = controlResponse{Data: json.RawMessage("{}")}
 				}
 				_ = json.NewEncoder(conn).Encode(resp)
 			}
