@@ -89,7 +89,8 @@ The reader service supports what common newsreaders need to browse and post:
 | Command | Notes |
 |---|---|
 | `CAPABILITIES`, `MODE READER`, `STARTTLS`, `AUTHINFO USER/PASS`, `QUIT` | |
-| `LIST`, `LIST ACTIVE`, `LIST NEWSGROUPS`, `LIST OVERVIEW.FMT` | Visible groups only. Moderated groups have status `n`. There are no group descriptions. |
+| `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST NEWSGROUPS`, `LIST OVERVIEW.FMT` | Visible groups only. Moderated groups have status `n`. There are no group descriptions. |
+| `NEWGROUPS` | Visible groups created since a date and time, with or without `GMT` |
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
 | `OVER`, `XOVER` | Overview in article-number order |
 | `ARTICLE`, `HEAD`, `BODY`, `STAT` | By number or Message-ID |
@@ -97,7 +98,7 @@ The reader service supports what common newsreaders need to browse and post:
 | `DATE` | The server's time, in UTC |
 | `POST` | |
 
-Not supported: `HDR`, `XHDR`, `NEWGROUPS` and `NEWNEWS`. They get `500 Command unavailable`. Newsreaders that use `NEWGROUPS` to announce new groups may show an error when checking for them; reading is not affected.
+Not supported: `HDR`, `XHDR` and `NEWNEWS`. They get `500 Command unavailable`.
 
 All commands require TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `GONN_MAX_SESSIONS` (default 128) reader sessions run at once, and at most half of them, and 8 from one address (`GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`), may be waiting to log in. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 

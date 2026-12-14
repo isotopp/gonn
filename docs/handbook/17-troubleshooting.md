@@ -95,7 +95,6 @@ After fixing a stuck peer, gonn retries within two seconds and sends the newest 
 | `481 Authentication rejected` | Wrong password, account disabled, `reader.enabled` off, or the reader's address is locked out after repeated failures ([Logins are refused or slow](#logins-are-refused-or-slow)). |
 | `480 Authentication required` in the middle of a session | The account was disabled, rotated, or removed. |
 | Connection refused | The reader service is off or on another address: `gonn stats` lists its addresses. |
-| Errors when checking for new groups | The newsreader uses `NEWGROUPS`, which gonn does not support (chapter 10). |
 
 ## Posts are rejected
 

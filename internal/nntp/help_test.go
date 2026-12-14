@@ -74,7 +74,7 @@ func TestHELPInEachState(t *testing.T) {
 		{nntp.ReaderRole, map[sessionState][]string{
 			plainState: always, encryptedState: append(slices.Clone(encrypted), "MODE"),
 			loggedInState: append(slices.Clone(encrypted), "MODE",
-				"ARTICLE", "BODY", "DATE", "GROUP", "HEAD", "LAST", "LIST", "LISTGROUP", "NEXT", "OVER", "POST", "STAT", "XOVER"),
+				"ARTICLE", "BODY", "DATE", "GROUP", "HEAD", "LAST", "LIST", "LISTGROUP", "NEWGROUPS", "NEXT", "OVER", "POST", "STAT", "XOVER"),
 		}},
 	} {
 		for state, name := range sessionStates {
