@@ -18,6 +18,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Quarterly | Rotate peer, management, and metrics credentials | Chapters 8, 9, 11 |
 | Quarterly | Test a restore | Chapter 13 |
 | On each release | Upgrade | Chapter 16 |
+| Before planned downtime | Tell readers | `gonn motd set` (chapter 10) |
 
 ## Expiry
 
@@ -128,6 +129,17 @@ Disable reader accounts nobody uses, and remove management logins for people who
 - inbound peer passwords, agreed with each peer (`gonn peer inbound set`);
 - management logins (`gonn peer user rotate`);
 - the metrics token (replace the file; chapter 11).
+
+## Message of the day
+
+Before planned downtime or a change readers will notice, set the message of the day, which newsreaders get from `LIST MOTD`, and clear it afterwards:
+
+```sh
+echo "gonn restarts on Sunday at 06:00 UTC for an upgrade." | gonn motd set --site /var/lib/gonn
+gonn motd clear --site /var/lib/gonn
+```
+
+See [chapter 10](10-readers.md#message-of-the-day).
 
 ## The daily report
 

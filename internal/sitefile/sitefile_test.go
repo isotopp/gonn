@@ -245,3 +245,33 @@ func TestCheckPrivateRefusesFilesOthersMayRead(t *testing.T) {
 		t.Errorf("missing file: %v; want not exist", err)
 	}
 }
+
+// RemoveFile removes the file and then syncs its directory, so the file
+// does not come back after a power loss; a missing file is no error.
+func TestRemoveFileSyncsTheDirectory(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "motd.txt")
+	if err := os.WriteFile(path, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var syncs []string
+	saved := syncDirectory
+	t.Cleanup(func() { syncDirectory = saved })
+	syncDirectory = func(name string) error {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("directory synced before the remove: %v", err)
+		}
+		syncs = append(syncs, name)
+		return saved(name)
+	}
+	if err := RemoveFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveFile(path); err != nil {
+		t.Fatalf("RemoveFile of a missing file: %v", err)
+	}
+	if len(syncs) != 1 || syncs[0] != dir {
+		t.Fatalf("directory syncs %v; want one of %s", syncs, dir)
+	}
+	assertOnlyEntries(t, dir)
+}

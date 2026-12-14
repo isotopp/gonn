@@ -32,6 +32,21 @@ func ReplaceFile(path string, data []byte) error {
 	return file.Publish()
 }
 
+// RemoveFile removes path and syncs its directory, so the file does not
+// come back after a power loss. A missing file is not an error.
+func RemoveFile(path string) error {
+	if err := os.Remove(path); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := syncDirectory(dir); err != nil {
+		return &fs.PathError{Op: "sync directory", Path: dir, Err: err}
+	}
+	return nil
+}
+
 // StagedFile is a complete file written and synced under a temporary name
 // next to its destination. Publish renames it into place; Discard removes it.
 type StagedFile struct {
