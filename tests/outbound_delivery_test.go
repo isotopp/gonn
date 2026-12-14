@@ -104,16 +104,18 @@ func TestOutboundIHAVESkipsWrappedBody(t *testing.T) {
 	}
 }
 
+// TestOutboundIHAVESettlesOnlyTerminalResponses checks end to end that a
+// terminal IHAVE reply removes the article from the peer's queue file and
+// a deferral keeps it there for a retry. The internal/outbound package
+// tests cover each reply code.
 func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
 	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
 	const accepted = "<accepted-downstream@example.net>"
-	const refused = "<refused-downstream@example.net>"
-	const rejected = "<rejected-downstream@example.net>"
 	const deferred = "<deferred-downstream@example.net>"
-	fixture := newDownstreamFixture(t, false, map[string]int{refused: 435, rejected: 437, deferred: 436})
+	fixture := newDownstreamFixture(t, false, map[string]int{deferred: 436})
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
@@ -124,13 +126,11 @@ func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
 	in, reader := dialIHAVEPeer(t, binary, site)
 	defer in.Close()
 	// Reception order is the reverse of newest-first delivery.
-	for _, id := range []string{accepted, refused, rejected, deferred} {
+	for _, id := range []string{accepted, deferred} {
 		offerArticle(t, in, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "fixture\r\n"), 235)
 	}
 	setDownstream(t, binary, site, fixture.address)
-	for _, want := range []struct{ id, kind string }{
-		{deferred, "offer"}, {rejected, "article"}, {refused, "offer"}, {accepted, "article"},
-	} {
+	for _, want := range []struct{ id, kind string }{{deferred, "offer"}, {accepted, "article"}} {
 		if event := fixture.receive(t); event.id != want.id || event.kind != want.kind {
 			t.Fatalf("delivery order or body handoff differs for %s: %+v", want.id, event)
 		}
