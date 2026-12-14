@@ -234,3 +234,4 @@ Merged into `main` on 2026-12-14 at the operator's request, before the epic is c
 | T-08 | merged, verified (phase 2: management daemon-test moves; make check 68 s on the merged result; see reports/T-08.md) | `d56013f` |
 | T-09 | merged, verified (phase 2: outbound daemon-test moves; make check 58 s on the merged result; see reports/T-09.md) | `3462594` |
 | T-07 | merged, verified (phase 2: nntp daemon-test moves; make check 47 s on the merged result; see reports/T-07.md) | `54b08b8` |
+| T-10 | merged, verified (failure-path tests; two gaps recorded in the improvement plan with skipped tests; make check 47 s on the merged result; race flakes handed to T-11; see reports/T-10.md) | `e4356f8` |
