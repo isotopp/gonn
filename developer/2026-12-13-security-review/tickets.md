@@ -29,6 +29,14 @@ flowchart TB
   T11 --> T12
 ```
 
+## Integration
+
+- Integration branch: `epic/security-review`.
+- Starting commit: `bd27b8f` (main, 2026-12-14).
+
+| Ticket | Status | Merge commit |
+|---|---|---|
+
 ## Shared definition of done
 
 Every ticket meets the [shared acceptance criteria and definition of done](user-stories.md#shared-acceptance-criteria-and-definition-of-done). In particular:
