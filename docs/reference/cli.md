@@ -38,6 +38,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `operator group list` | List carried groups: name, then `moderated` or `unmoderated`. |
 | `operator group moderate <name> <true\|false>` | Change a group's moderation state. |
 | `operator group remove <name>` | Stop carrying a group. |
+| `operator group apply` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). |
 | `operator controlmsg list` | List pending `newgroup` and `rmgroup` proposals. Prints nothing when there are none. |
 | `operator controlmsg approve <message-id>` | Apply a proposal to the catalogue. |
 | `operator controlmsg ignore <message-id>` | Dismiss a proposal. |
