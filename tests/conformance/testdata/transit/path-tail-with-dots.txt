@@ -1,0 +1,10 @@
+# case: A tail entry with dots (tail-entry is path-nodot)
+# rfc: RFC 5536 section 3.1.5
+Path: relay.conformance.test!tail.conformance.test
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

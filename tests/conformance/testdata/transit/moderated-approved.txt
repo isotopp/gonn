@@ -1,0 +1,11 @@
+# case: Posted to a moderated group with Approved
+# rfc: RFC 5536 section 3.2.1
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.moderated
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+Approved: moderator@conformance.test
+
+Transit corpus case {{TAG}}, run {{RUN}}.

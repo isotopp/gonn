@@ -1,0 +1,9 @@
+# case: No Path header field
+# rfc: RFC 5536 section 3.1.5 and RFC 5537 section 3.6 step 4
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

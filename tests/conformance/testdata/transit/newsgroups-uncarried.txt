@@ -1,0 +1,10 @@
+# case: Crossposted to a carried and an uncarried group
+# rfc: RFC 5537 section 3.6
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one,local.not-carried
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

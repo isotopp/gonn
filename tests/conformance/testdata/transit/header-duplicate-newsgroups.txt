@@ -1,0 +1,11 @@
+# case: Two Newsgroups header fields, naming different groups
+# rfc: RFC 5536 section 3 (at most once)
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+Newsgroups: local.two
+
+Transit corpus case {{TAG}}, run {{RUN}}.

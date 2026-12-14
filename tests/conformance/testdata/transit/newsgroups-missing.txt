@@ -1,0 +1,9 @@
+# case: No Newsgroups header field (MUST be rejected)
+# rfc: RFC 5537 section 3.6 step 1
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

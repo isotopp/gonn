@@ -1,0 +1,10 @@
+# case: Date 100 days old, outside a 90-day cutoff interval
+# rfc: RFC 5537 sections 3.3 and 3.6 step 3
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE -2400h}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

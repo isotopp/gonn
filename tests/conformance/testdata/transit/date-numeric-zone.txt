@@ -1,0 +1,10 @@
+# case: Date with a numeric zone, +0100
+# rfc: RFC 5536 section 3.1.1
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE +0100}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

@@ -1,0 +1,11 @@
+# case: A body line of 2000 octets
+# rfc: RFC 5537 section 2
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.
+{{X*2000}}
