@@ -17,20 +17,20 @@ func lookupFrom(values map[string]string) func(string) (string, bool) {
 	}
 }
 
-func TestRuntimeSettingsFromEnv(t *testing.T) {
+func TestRuntimeSettingsFromVariables(t *testing.T) {
 	defaults := Runtime{
 		MaxSessions: 128, WriteBatch: 256, OutboundWindow: 256,
 		Spool:   spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
 		MinFree: 1 << 30,
 		Login:   loginguard.DefaultOptions(),
 	}
-	if got, err := RuntimeFromEnv(lookupFrom(nil)); err != nil || !reflect.DeepEqual(got, defaults) {
+	if got, err := RuntimeFrom(Config{}, nil, lookupFrom(nil)); err != nil || !reflect.DeepEqual(got, defaults) {
 		t.Fatalf("defaults = %+v, %v; want %+v", got, err, defaults)
 	}
-	got, err := RuntimeFromEnv(lookupFrom(map[string]string{
-		threadsEnv: "6", ingestWorkersEnv: "40", maxSessionsEnv: "512", maxLoginSessionsPerAddressEnv: "16", metadataReadersEnv: "3", writeBatchEnv: "64",
-		outboundWindowEnv: "1024", syncIntervalEnv: "250ms", syncBytesEnv: "16MiB", spoolReserveEnv: "1GiB",
-		StorageMetricsIntervalEnv: "30s", minFreeEnv: "512MiB",
+	got, err := RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{
+		"GONN_THREADS": "6", "GONN_INGEST_WORKERS": "40", "GONN_MAX_SESSIONS": "512", "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "16", "GONN_METADATA_READERS": "3", "GONN_WRITE_BATCH": "64",
+		"GONN_OUTBOUND_WINDOW": "1024", "GONN_SYNC_INTERVAL": "250ms", "GONN_SYNC_BYTES": "16MiB", "GONN_SPOOL_RESERVE": "1GiB",
+		"GONN_STORAGE_METRICS_INTERVAL": "30s", "GONN_MIN_FREE": "512MiB",
 	}))
 	want := Runtime{
 		Threads: 6, IngestWorkers: 40, MaxSessions: 512, MetadataReaders: 3, WriteBatch: 64, OutboundWindow: 1024,
@@ -45,27 +45,27 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)
 	}
 	for _, bad := range []map[string]string{
-		{threadsEnv: "0"}, {threadsEnv: "many"}, {ingestWorkersEnv: "0"}, {maxSessionsEnv: "-1"}, {maxLoginSessionsPerAddressEnv: "0"}, {maxLoginSessionsPerAddressEnv: "eight"}, {metadataReadersEnv: ""},
-		{writeBatchEnv: "1.5"}, {outboundWindowEnv: "0"}, {syncIntervalEnv: "0s"}, {syncIntervalEnv: "-1s"}, {syncIntervalEnv: "soon"},
-		{syncBytesEnv: "0MiB"}, {syncBytesEnv: "64"}, {spoolReserveEnv: "lots"},
-		{StorageMetricsIntervalEnv: "0s"}, {StorageMetricsIntervalEnv: "often"},
-		{minFreeEnv: "lots"}, {minFreeEnv: "64"}, {minFreeEnv: "-1"}, {minFreeEnv: "0MiB"}, {minFreeEnv: ""},
+		{"GONN_THREADS": "0"}, {"GONN_THREADS": "many"}, {"GONN_INGEST_WORKERS": "0"}, {"GONN_MAX_SESSIONS": "-1"}, {"GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "0"}, {"GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "eight"}, {"GONN_METADATA_READERS": ""},
+		{"GONN_WRITE_BATCH": "1.5"}, {"GONN_OUTBOUND_WINDOW": "0"}, {"GONN_SYNC_INTERVAL": "0s"}, {"GONN_SYNC_INTERVAL": "-1s"}, {"GONN_SYNC_INTERVAL": "soon"},
+		{"GONN_SYNC_BYTES": "0MiB"}, {"GONN_SYNC_BYTES": "64"}, {"GONN_SPOOL_RESERVE": "lots"},
+		{"GONN_STORAGE_METRICS_INTERVAL": "0s"}, {"GONN_STORAGE_METRICS_INTERVAL": "often"},
+		{"GONN_MIN_FREE": "lots"}, {"GONN_MIN_FREE": "64"}, {"GONN_MIN_FREE": "-1"}, {"GONN_MIN_FREE": "0MiB"}, {"GONN_MIN_FREE": ""},
 	} {
-		if _, err := RuntimeFromEnv(lookupFrom(bad)); err == nil {
-			t.Errorf("RuntimeFromEnv(%v) accepted an invalid value", bad)
+		if _, err := RuntimeFrom(Config{}, nil, lookupFrom(bad)); err == nil {
+			t.Errorf("RuntimeFrom with %v accepted an invalid value", bad)
 		}
 	}
 }
 
-func TestLoginSettingsFromEnv(t *testing.T) {
-	got, err := RuntimeFromEnv(lookupFrom(nil))
+func TestLoginSettingsFromVariables(t *testing.T) {
+	got, err := RuntimeFrom(Config{}, nil, lookupFrom(nil))
 	want := loginguard.Options{
 		Window: 10 * time.Minute, DelayAfter: 5, MaxDelay: 30 * time.Second, LockoutAfter: 20, Lockout: 15 * time.Minute,
 	}
 	if err != nil || got.Login != want {
 		t.Fatalf("default login settings = %+v, %v; want %+v", got.Login, err, want)
 	}
-	got, err = RuntimeFromEnv(lookupFrom(map[string]string{
+	got, err = RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{
 		"GONN_LOGIN_WINDOW": "1h", "GONN_LOGIN_DELAY_AFTER": "3", "GONN_LOGIN_MAX_DELAY": "1m",
 		"GONN_LOGIN_LOCKOUT_AFTER": "50", "GONN_LOGIN_LOCKOUT": "2h",
 	}))
@@ -73,7 +73,7 @@ func TestLoginSettingsFromEnv(t *testing.T) {
 	if err != nil || got.Login != want {
 		t.Fatalf("configured login settings = %+v, %v; want %+v", got.Login, err, want)
 	}
-	got, err = RuntimeFromEnv(lookupFrom(map[string]string{"GONN_LOGIN_LOCKOUT_AFTER": "0"}))
+	got, err = RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{"GONN_LOGIN_LOCKOUT_AFTER": "0"}))
 	if err != nil || got.Login.LockoutAfter != 0 {
 		t.Fatalf("GONN_LOGIN_LOCKOUT_AFTER=0 gives %+v, %v; want the lockout off", got.Login, err)
 	}
@@ -84,8 +84,8 @@ func TestLoginSettingsFromEnv(t *testing.T) {
 		{"GONN_LOGIN_LOCKOUT_AFTER": "-1"}, {"GONN_LOGIN_LOCKOUT_AFTER": "off"},
 		{"GONN_LOGIN_LOCKOUT": "0s"}, {"GONN_LOGIN_LOCKOUT": "forever"},
 	} {
-		if _, err := RuntimeFromEnv(lookupFrom(bad)); err == nil {
-			t.Errorf("RuntimeFromEnv(%v) accepted an invalid value", bad)
+		if _, err := RuntimeFrom(Config{}, nil, lookupFrom(bad)); err == nil {
+			t.Errorf("RuntimeFrom with %v accepted an invalid value", bad)
 		}
 	}
 }
@@ -94,9 +94,9 @@ func TestMinFreeTakesTheSizeSyntaxAndZeroTurnsTheCheckOff(t *testing.T) {
 	for value, want := range map[string]int64{
 		"1GB": 1 << 30, "1 GiB": 1 << 30, "2G": 2 << 30, "512MB": 512 << 20, "1.5GiB": 3 << 29, "0": 0,
 	} {
-		got, err := RuntimeFromEnv(lookupFrom(map[string]string{minFreeEnv: value}))
+		got, err := RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{"GONN_MIN_FREE": value}))
 		if err != nil || got.MinFree != want {
-			t.Errorf("%s=%q: MinFree %d, %v; want %d", minFreeEnv, value, got.MinFree, err, want)
+			t.Errorf("GONN_MIN_FREE=%q: MinFree %d, %v; want %d", value, got.MinFree, err, want)
 		}
 	}
 }
@@ -116,23 +116,23 @@ func TestRuntimeSettingsApplySetsThreads(t *testing.T) {
 }
 
 func TestMaxPendingControls(t *testing.T) {
-	settings, err := RuntimeFromEnv(lookupFrom(nil))
+	settings, err := RuntimeFrom(Config{}, nil, lookupFrom(nil))
 	if err != nil || settings.PendingControlLimit() != 10000 {
 		t.Fatalf("default limit = %d, %v; want 10000", settings.PendingControlLimit(), err)
 	}
-	settings, err = RuntimeFromEnv(lookupFrom(map[string]string{"GONN_MAX_PENDING_CONTROLS": "25"}))
+	settings, err = RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{"GONN_MAX_PENDING_CONTROLS": "25"}))
 	if err != nil || settings.MaxPendingControls != 25 || settings.PendingControlLimit() != 25 {
 		t.Fatalf("configured limit = %+v, %v; want 25", settings, err)
 	}
 	for _, bad := range []string{"0", "-1", "many", ""} {
-		if _, err := RuntimeFromEnv(lookupFrom(map[string]string{"GONN_MAX_PENDING_CONTROLS": bad})); err == nil {
+		if _, err := RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{"GONN_MAX_PENDING_CONTROLS": bad})); err == nil {
 			t.Errorf("GONN_MAX_PENDING_CONTROLS=%q accepted", bad)
 		}
 	}
 }
 
 func TestCheckgroupsLimits(t *testing.T) {
-	settings, err := RuntimeFromEnv(lookupFrom(nil))
+	settings, err := RuntimeFrom(Config{}, nil, lookupFrom(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestCheckgroupsLimits(t *testing.T) {
 	if limit := settings.PendingCheckgroupsLimit(); limit != 64<<20 {
 		t.Fatalf("default pending checkgroups limit = %d; want 64 MiB", limit)
 	}
-	settings, err = RuntimeFromEnv(lookupFrom(map[string]string{
+	settings, err = RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{
 		"GONN_CHECKGROUPS_MAX_BYTES":         "2MiB",
 		"GONN_CHECKGROUPS_MAX_LINES":         "30000",
 		"GONN_MAX_PENDING_CHECKGROUPS_BYTES": "1GiB",
@@ -162,7 +162,7 @@ func TestCheckgroupsLimits(t *testing.T) {
 		"GONN_MAX_PENDING_CHECKGROUPS_BYTES": {"0", "-1KiB", "1024", "big", ""},
 	} {
 		for _, bad := range bads {
-			if _, err := RuntimeFromEnv(lookupFrom(map[string]string{name: bad})); err == nil {
+			if _, err := RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{name: bad})); err == nil {
 				t.Errorf("%s=%q accepted", name, bad)
 			}
 		}
@@ -170,7 +170,7 @@ func TestCheckgroupsLimits(t *testing.T) {
 }
 
 func TestLoginSessionsPerAddressDefaultsToEight(t *testing.T) {
-	settings, err := RuntimeFromEnv(lookupFrom(nil))
+	settings, err := RuntimeFrom(Config{}, nil, lookupFrom(nil))
 	if err != nil || settings.LoginSessionsPerAddress() != 8 {
 		t.Fatalf("LoginSessionsPerAddress() = %d, %v; want 8", settings.LoginSessionsPerAddress(), err)
 	}

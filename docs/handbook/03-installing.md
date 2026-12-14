@@ -119,7 +119,7 @@ What the unit does:
 - **Waits up to 60 seconds on stop.** A clean shutdown runs a final sync round and records the exact write position in each buffer. A crash or a kill of the process loses no acknowledged article, but gonn then skips a reserved stretch of each buffer, and the oldest articles in it become unavailable (chapter 6).
 - **Applies systemd's hardening options.** If you keep TLS files outside `/etc` or the site directory, check that `ProtectSystem` and `ProtectHome` still allow gonn to read them.
 
-Runtime settings such as `GONN_THREADS` are environment variables, read once at start. Set them with `Environment=` lines in the unit, or in a drop-in made with `systemctl edit gonn`, then restart.
+Runtime settings such as `concurrency.threads` are read once at start. Set them in `site.yaml`, or as variables such as `GONN_THREADS` with `Environment=` lines in the unit or in a drop-in made with `systemctl edit gonn`, then restart (chapter 5, [Runtime tuning](05-configuration.md#runtime-tuning)).
 
 Read the logs with:
 

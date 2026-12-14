@@ -6,13 +6,13 @@
 gonn config set --site /var/lib/gonn <key> <value>
 ```
 
-and take effect at once. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`.
+and take effect at once. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`. The [runtime settings](#runtime-settings) are restart keys.
 
 The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order, writing two-space indentation; it refuses to save over a file that does not parse. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
 
 ## Example
 
-The file `gonn init` writes, with every default:
+The file `gonn init` writes, with every default apart from the [runtime settings](#runtime-settings):
 
 ```yaml
 path-identity: gonn
@@ -62,7 +62,7 @@ paths:
 | `transit.implicit-tls` | address | `127.0.0.1:1564` | live | Implicit TLS listener. Empty: none. |
 | `transit.starttls` | address | `127.0.0.1:1118` | live | Mandatory STARTTLS listener. Empty: none. |
 
-When enabled, at least one address is required.
+When enabled, at least one address is required. `transit.outbound-window` is a [runtime setting](#runtime-settings).
 
 ### Reader service
 
@@ -89,6 +89,8 @@ When enabled, at least one address is required.
 | `metrics.address` | address | `127.0.0.1:9564` | live | Plain HTTP listener. Required when enabled. gonn logs a warning at start, on `reload` and on `config set` while the listener is bound to an address other than loopback. |
 | `metrics.token-file` | path | none | live | File holding the bearer token for `/metrics` on the management listener. Without it, that endpoint does not exist. The file is read on each request. It must be a regular file that group and others cannot read; see [below](#secret-files). |
 
+`metrics.storage-interval` is a [runtime setting](#runtime-settings).
+
 ### Articles
 
 | Key | Type | Default | Change | Meaning |
@@ -109,6 +111,36 @@ All values must be positive.
 | `tls.key` | path | `tls/key.pem` | reload | PEM private key matching the certificate. It must be a regular file that group and others cannot read; see [below](#secret-files). |
 
 `config set` accepts these keys, but changing one alone fails because the pair no longer matches. Edit both in the file and reload. gonn re-reads the files on `reload` and every 12 hours.
+
+### Runtime settings
+
+These keys tune the daemon. `gonn init` does not write them, and a site without them uses the defaults. Each also has a variable and a `gonn serve` flag named like the key (`--sync.interval`); the flag beats the variable, which beats `site.yaml`. The [environment variable reference](environment.md) gives the variables and explains each setting.
+
+| Key | Type | Default | Change | Meaning |
+|---|---|---|---|---|
+| `concurrency.threads` | integer | CPU count | restart | OS threads running Go code (`GOMAXPROCS`). |
+| `concurrency.ingest-workers` | integer | 8 × threads | restart | Articles being filed at once, across all transit sessions. |
+| `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. |
+| `concurrency.metadata-readers` | integer | threads | restart | Metadata database connections for queries, beside the writer. |
+| `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one database transaction. |
+| `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming downstream. |
+| `sync.interval` | duration | `1s` | restart | Time between sync rounds. |
+| `sync.bytes` | size | `64MiB` | restart | Bytes written to one cycbuff since its last sync that start a round early. |
+| `sync.spool-reserve` | size | `64MiB` | restart | Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer. |
+| `disk.min-free` | size or `0` | `1GiB` | restart | Free space below which admission pauses. `0` turns the check off. |
+| `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each cycbuff in `gonn stats` is refreshed. |
+| `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
+| `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |
+| `controls.checkgroups-max-lines` | integer | `20000` | restart | Most lines in a `checkgroups` body that is listed. |
+| `controls.max-pending-checkgroups-bytes` | size | `64MiB` | restart | Most bytes of group lists stored for all pending `checkgroups` together. |
+| `login.max-sessions-per-address` | integer | `8` | restart | Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in. |
+| `login.window` | duration | `10m` | restart | How long a login failure count lasts after its latest failure. |
+| `login.delay-after` | integer | `5` | restart | Failures of an address or a name after which each further login attempt waits. |
+| `login.max-delay` | duration | `30s` | restart | Longest wait before a login attempt. |
+| `login.lockout-after` | integer or `0` | `20` | restart | Failures of an address that lock it out. `0` turns the lockout off. |
+| `login.lockout` | duration | `15m` | restart | How long an address stays locked out. |
+
+Integers, sizes and durations must be positive, except where `0` is allowed. `config set` does not accept these keys; edit the file and restart. A `reload` checks them and refuses an invalid value, but applies none.
 
 ### Secret files
 
@@ -137,6 +169,8 @@ All are required.
 |---|---|
 | boolean | `true` or `false`. `config set` also accepts `1`, `0`, `t`, `f`. |
 | address | `host:port` with a numeric port. IPv6 hosts in brackets: `[::]:563`. |
+| integer | A whole number such as `256`. |
+| size | A number and a unit: `KiB`, `MiB` or `GiB`, such as `64MiB`. `K`, `KB`, `M`, `MB`, `G` and `GB` mean the same binary units. |
 | duration | Go duration with units `h`, `m`, `s`, `ms`. No days: 90 days is `2160h`. |
 | path | Relative to the site directory, or absolute. |
 | mailbox | An RFC 5322 address in printable ASCII, such as `abuse@example.net`. |

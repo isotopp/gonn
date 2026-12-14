@@ -1,62 +1,19 @@
 package site
 
 import (
-	"fmt"
 	"math"
 	"runtime"
-	"strconv"
-	"strings"
 	"time"
 
 	"gonn/internal/checkgroups"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/queue"
-	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
 )
 
-// Environment variables that tune concurrency and syncing. They apply at
-// daemon start.
-const (
-	threadsEnv         = "GONN_THREADS"
-	ingestWorkersEnv   = "GONN_INGEST_WORKERS"
-	maxSessionsEnv     = "GONN_MAX_SESSIONS"
-	metadataReadersEnv = "GONN_METADATA_READERS"
-	writeBatchEnv      = "GONN_WRITE_BATCH"
-	syncIntervalEnv    = "GONN_SYNC_INTERVAL"
-	syncBytesEnv       = "GONN_SYNC_BYTES"
-	spoolReserveEnv    = "GONN_SPOOL_RESERVE"
-	outboundWindowEnv  = "GONN_OUTBOUND_WINDOW"
-	minFreeEnv         = "GONN_MIN_FREE"
-	// maxPendingControlsEnv limits the control messages pending review.
-	maxPendingControlsEnv = "GONN_MAX_PENDING_CONTROLS"
-	// checkgroupsMaxBytesEnv and checkgroupsMaxLinesEnv bound the body of
-	// a checkgroups that is listed, and maxPendingCheckgroupsBytesEnv the
-	// group lists of all pending checkgroups.
-	checkgroupsMaxBytesEnv        = "GONN_CHECKGROUPS_MAX_BYTES"
-	checkgroupsMaxLinesEnv        = "GONN_CHECKGROUPS_MAX_LINES"
-	maxPendingCheckgroupsBytesEnv = "GONN_MAX_PENDING_CHECKGROUPS_BYTES"
-	// StorageMetricsIntervalEnv sets how often the storage section of
-	// gonn stats recounts each cycbuff's references.
-	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
-
-	// maxLoginSessionsPerAddressEnv bounds the sessions from one address
-	// that have not logged in, on each NNTP service.
-	maxLoginSessionsPerAddressEnv = "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS"
-)
-
-// Environment variables that set the login failure counter.
-const (
-	loginWindowEnv       = "GONN_LOGIN_WINDOW"
-	loginDelayAfterEnv   = "GONN_LOGIN_DELAY_AFTER"
-	loginMaxDelayEnv     = "GONN_LOGIN_MAX_DELAY"
-	loginLockoutAfterEnv = "GONN_LOGIN_LOCKOUT_AFTER"
-	loginLockoutEnv      = "GONN_LOGIN_LOCKOUT"
-)
-
-// Runtime holds the effective runtime settings, from the environment. A
+// Runtime holds the effective runtime settings (RuntimeFrom). A
 // zero field selects the built-in default, so tests can construct a server
 // without them.
 type Runtime struct {
@@ -80,10 +37,10 @@ type Runtime struct {
 	StorageMetricsInterval time.Duration
 	// MinFree is the free space, in bytes, below which a filesystem holding
 	// metadata.sqlite or a peer queue pauses admission. Zero turns the
-	// check off; RuntimeFromEnv sets DefaultMinFree unless GONN_MIN_FREE
-	// says otherwise.
+	// check off; RuntimeFrom sets DefaultMinFree unless disk.min-free says
+	// otherwise.
 	MinFree int64
-	// Login sets the login failure counter. RuntimeFromEnv starts from
+	// Login sets the login failure counter. RuntimeFrom starts from
 	// loginguard.DefaultOptions; a zero LockoutAfter turns the address
 	// lockout off.
 	Login loginguard.Options
@@ -105,12 +62,9 @@ type Runtime struct {
 	MaxLoginSessionsPerAddress int
 }
 
-// RuntimeFromEnv returns the effective settings, with defaults for
-// unset variables. Counts must be positive integers, an interval is a Go
-// duration such as 500ms, and a size uses KiB, MiB, or GiB. GONN_MIN_FREE
-// is a size, or 0, and GONN_LOGIN_LOCKOUT_AFTER a count, or 0.
-func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
-	settings := Runtime{
+// defaultRuntime returns the settings when no source sets any.
+func defaultRuntime() Runtime {
+	return Runtime{
 		MaxSessions:    DefaultMaxSessions,
 		WriteBatch:     sqlbatch.DefaultSize,
 		OutboundWindow: DefaultOutboundWindow,
@@ -122,100 +76,6 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 			Reserve:      spool.DefaultReserve,
 		},
 	}
-	for _, count := range []struct {
-		name   string
-		target *int
-	}{
-		{threadsEnv, &settings.Threads},
-		{ingestWorkersEnv, &settings.IngestWorkers},
-		{maxSessionsEnv, &settings.MaxSessions},
-		{maxLoginSessionsPerAddressEnv, &settings.MaxLoginSessionsPerAddress},
-		{metadataReadersEnv, &settings.MetadataReaders},
-		{writeBatchEnv, &settings.WriteBatch},
-		{outboundWindowEnv, &settings.OutboundWindow},
-		{loginDelayAfterEnv, &settings.Login.DelayAfter},
-		{maxPendingControlsEnv, &settings.MaxPendingControls},
-		{checkgroupsMaxLinesEnv, &settings.CheckgroupsMaxLines},
-	} {
-		value, set := lookup(count.name)
-		if !set {
-			continue
-		}
-		n, err := strconv.Atoi(value)
-		if err != nil || n <= 0 {
-			return Runtime{}, fmt.Errorf("%s must be a positive integer, not %q", count.name, value)
-		}
-		*count.target = n
-	}
-	if value, set := lookup(syncIntervalEnv); set {
-		interval, err := time.ParseDuration(value)
-		if err != nil || interval <= 0 {
-			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 1s, not %q", syncIntervalEnv, value)
-		}
-		settings.Spool.SyncInterval = interval
-	}
-	if value, set := lookup(StorageMetricsIntervalEnv); set {
-		interval, err := time.ParseDuration(value)
-		if err != nil || interval <= 0 {
-			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 1m, not %q", StorageMetricsIntervalEnv, value)
-		}
-		settings.StorageMetricsInterval = interval
-	}
-	for _, interval := range []struct {
-		name   string
-		target *time.Duration
-	}{
-		{loginWindowEnv, &settings.Login.Window},
-		{loginMaxDelayEnv, &settings.Login.MaxDelay},
-		{loginLockoutEnv, &settings.Login.Lockout},
-	} {
-		value, set := lookup(interval.name)
-		if !set {
-			continue
-		}
-		d, err := time.ParseDuration(value)
-		if err != nil || d <= 0 {
-			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 10m, not %q", interval.name, value)
-		}
-		*interval.target = d
-	}
-	if value, set := lookup(loginLockoutAfterEnv); set {
-		n, err := strconv.Atoi(value)
-		if err != nil || n < 0 {
-			return Runtime{}, fmt.Errorf("%s must be a positive integer, or 0 to turn the lockout off, not %q", loginLockoutAfterEnv, value)
-		}
-		settings.Login.LockoutAfter = n
-	}
-	for _, size := range []struct {
-		name   string
-		target *int64
-	}{
-		{syncBytesEnv, &settings.Spool.SyncBytes}, {spoolReserveEnv, &settings.Spool.Reserve},
-		{checkgroupsMaxBytesEnv, &settings.CheckgroupsMaxBytes},
-		{maxPendingCheckgroupsBytesEnv, &settings.MaxPendingCheckgroupsBytes},
-	} {
-		value, set := lookup(size.name)
-		if !set {
-			continue
-		}
-		bytes, err := sitefile.ParseCapacity(value)
-		if err != nil {
-			return Runtime{}, fmt.Errorf("%s: %w", size.name, err)
-		}
-		*size.target = bytes
-	}
-	if value, set := lookup(minFreeEnv); set {
-		if strings.TrimSpace(value) == "0" {
-			settings.MinFree = 0
-		} else {
-			bytes, err := sitefile.ParseCapacity(value)
-			if err != nil {
-				return Runtime{}, fmt.Errorf("%s: %w, or 0 to turn the free-space check off", minFreeEnv, err)
-			}
-			settings.MinFree = bytes
-		}
-	}
-	return settings, nil
 }
 
 // Apply sets GOMAXPROCS when configured, and fills in the defaults that

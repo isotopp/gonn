@@ -6,14 +6,14 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 
 | File (in the site directory) | Holds | Changed with |
 |---|---|---|
-| `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths | `gonn config set` |
+| `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths, runtime settings | `gonn config set`; runtime settings by editing |
 | `storage.yaml` | Cycbuffs, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups, and control messages waiting for review | `gonn group ...`, `gonn group control ...` (chapter 7) |
 | `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn reader ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
-| Environment variables `GONN_*` | Concurrency, sync and free-space tuning | The service manager; read at start |
+| Environment variables `GONN_*` and `serve` flags | The runtime settings: concurrency, sync, free-space and login tuning | The service manager; read at start |
 
 `init` writes only `site.yaml`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers, no peers, and one storage rule that sends everything to the `default` buffer.
 
@@ -89,13 +89,13 @@ install -m 0600 -o gonn -g gonn groups.yaml.new /var/lib/gonn/groups.yaml
 Almost everything applies at once or on `reload`. Two kinds of setting need a restart of `gonn serve`:
 
 - **Data paths** under `paths` in `site.yaml`: `storage`, `peers`, and `control-socket`. `config set` does not accept them. Edit `site.yaml` and restart; a `reload` with changed paths fails with `changes to site data paths require a daemon restart`.
-- **Environment variables** (`GONN_*`). They are read once at start. The daemon logs the values it uses:
+- **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `controls` and `login`, and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
-  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864
+  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s ...
   ```
 
-  An invalid value stops the daemon at start with an error naming the variable.
+  An invalid value stops the daemon at start with an error naming the setting as it was given: the flag, the variable, or the key in `site.yaml`.
 
 A restart closes every connection. Peers reconnect and resend; queued outbound work survives.
 
@@ -166,9 +166,21 @@ Relative paths are relative to the site directory. Changing a path does not move
 
 ## Runtime tuning
 
-Environment variables set concurrency, how often the stores are synced to disk, and the free space below which gonn stops taking articles. The defaults suit most sites; change them only when monitoring shows a reason. The [environment variable reference](../reference/environment.md) lists them all. Chapter 6 explains the sync and free-space settings and chapter 14 the concurrency settings.
+The runtime settings set concurrency, how often the stores are synced to disk, the free space below which gonn stops taking articles, the login failure counter, and the control messages pending review. The defaults suit most sites; change them only when monitoring shows a reason. The [environment variable reference](../reference/environment.md) lists them all. Chapter 6 explains the sync and free-space settings and chapter 14 the concurrency settings.
 
-With systemd, set them in a drop-in:
+Each has three forms, which take the same syntax: a key in `site.yaml`, a variable, and a `gonn serve` flag named like the key. The most specific wins: the flag, then the variable, then `site.yaml`, then the default. For example, these all set the sync interval:
+
+```yaml
+sync:
+    interval: 500ms
+```
+
+```sh
+GONN_SYNC_INTERVAL=500ms gonn serve
+gonn serve --sync.interval 500ms
+```
+
+`site.yaml` keeps them with the rest of the configuration. With systemd you can also set variables in a drop-in:
 
 ```sh
 systemctl edit gonn
@@ -180,7 +192,7 @@ Environment=GONN_THREADS=8
 Environment=GONN_SYNC_INTERVAL=500ms
 ```
 
-then restart:
+Either way, restart to apply:
 
 ```sh
 systemctl restart gonn

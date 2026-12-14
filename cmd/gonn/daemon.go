@@ -118,32 +118,23 @@ type daemon struct {
 	logins *loginguard.Counter
 }
 
-func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
+func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags site.Lookup, out io.Writer, certificateChecks <-chan time.Time) error {
 	siteLock, err := lockControlFile(sitefile.Path(siteDir, ".serve.lock"))
 	if err != nil {
 		return err
 	}
 	defer siteLock.Close()
-	settings, err := site.RuntimeFromEnv(os.LookupEnv)
+	cfg, err := site.Read(siteDir)
+	if err != nil {
+		return err
+	}
+	settings, err := site.RuntimeFrom(cfg, flags, os.LookupEnv)
 	if err != nil {
 		return err
 	}
 	settings = settings.Apply()
 	checkgroupsLimits := settings.CheckgroupsLimits()
-	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
-		"max-login-sessions-per-address", settings.LoginSessionsPerAddress(),
-		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
-		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
-		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
-		"min-free", settings.MinFree, "login-window", settings.Login.Window, "login-delay-after", settings.Login.DelayAfter,
-		"login-max-delay", settings.Login.MaxDelay, "login-lockout-after", settings.Login.LockoutAfter,
-		"login-lockout", settings.Login.Lockout, "max-pending-controls", settings.PendingControlLimit(),
-		"checkgroups-max-bytes", checkgroupsLimits.Bytes, "checkgroups-max-lines", checkgroupsLimits.Lines,
-		"max-pending-checkgroups-bytes", settings.PendingCheckgroupsLimit())
-	cfg, err := site.Read(siteDir)
-	if err != nil {
-		return err
-	}
+	slog.Info("runtime settings", settings.LogArgs()...)
 	certificate, err := cfg.LoadCertificate(siteDir)
 	if err != nil {
 		return err
