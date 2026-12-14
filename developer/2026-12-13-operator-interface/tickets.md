@@ -67,6 +67,7 @@ flowchart TB
 | T-07 | merged, verified (T-06's init test compared runtime structs; changed at merge to compare effective values; see reports/T-07.md) | `b982272` |
 | T-15 | merged, verified (merged T-13 into its branch and moved the drain prompt to the structured buffer list; see reports/T-15.md) | `6c7a26e` |
 | main | merged twice, verified: the test review's first phases (`b3c309c`; control protocol now in internal/control, with Data and Exchange) and its T-04 parallel daemon tests (`270feed`; the epic's 18 daemon tests made parallel). make check 55 s, daemon suite 51 s, down from about 260 s | `270feed` |
+| T-08 | merged, verified (its daemon test made parallel at merge; see reports/T-08.md) | `8addb5e` |
 
 ## Shared definition of done
 
