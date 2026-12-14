@@ -4,7 +4,7 @@ Review of `epic/security-review` from its starting commit `bd27b8f` to `c37bd44`
 
 ## Standards
 
-The repository has no separate coding standard. The sources were the package-layering ADR (`developer/2026-12-11-package-split/adr/0001-package-layering.md`), `tests/layering_test.go`, the Makefile, the commit style, and the epic's shared definition of done. Every commit follows the commit style, the two new packages `checkgroups` and `loginguard` are leaves, and every ticket has its report. No concurrency defect was found: the login counter's locking and event delivery, the release of sessions that have not logged in, management's `Close`, the sweep goroutine and the verify hook were checked. The `checkgroups` script was found shell-safe: values are single-quoted, the heredoc delimiter is quoted, change lines carry only checked names, and message text appears only in comments.
+The repository has no separate coding standard. The sources were the package-layering ADR (`developer/done/2026-12-11-package-split/adr/0001-package-layering.md`), `tests/layering_test.go`, the Makefile, the commit style, and the epic's shared definition of done. Every commit follows the commit style, the two new packages `checkgroups` and `loginguard` are leaves, and every ticket has its report. No concurrency defect was found: the login counter's locking and event delivery, the release of sessions that have not logged in, management's `Close`, the sweep goroutine and the verify hook were checked. The `checkgroups` script was found shell-safe: values are single-quoted, the heredoc delimiter is quoted, change lines carry only checked names, and message text appears only in comments.
 
 | # | Finding | Kind | Resolution |
 |---|---|---|---|

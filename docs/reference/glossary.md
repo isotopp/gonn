@@ -1,6 +1,6 @@
 # Glossary
 
-Terms used in the operators handbook and in gonn's commands and messages. The developer glossary in `developer/2026-11-29-gonn/GLOSSARY.md` is the source; this page keeps the terms an operator needs.
+Terms used in the operators handbook and in gonn's commands and messages. The developer glossary in `developer/done/2026-11-29-gonn/GLOSSARY.md` is the source; this page keeps the terms an operator needs.
 
 ## Site and participants
 

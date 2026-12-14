@@ -4,13 +4,13 @@
 
 ## Context
 
-A storage rule names one cycbuff, and each cycbuff is one preallocated file (`<name>.cycbuff`, [storage.go](../../../storage.go)). Operators cannot grow a destination or retire one of its files without rewriting rules ([user stories](../user-stories.md)).
+A storage rule names one cycbuff, and each cycbuff is one preallocated file (`<name>.cycbuff`, [storage.go](../../../../storage.go)). Operators cannot grow a destination or retire one of its files without rewriting rules ([user stories](../user-stories.md)).
 
 Three properties of the current code shape the design:
 
-- A storage token names a file by its random 16-byte ID, not by a configured name ([spool.go](../../../internal/spool/spool.go)). Metadata indexes `token_buffer`. Retrieval looks the token up across all open files.
+- A storage token names a file by its random 16-byte ID, not by a configured name ([spool.go](../../../../internal/spool/spool.go)). Metadata indexes `token_buffer`. Retrieval looks the token up across all open files.
 - Expiry, the wrap sweep, per-file statistics, and the retire, drain, and remove commands all work per file.
-- The wrap sweep pages through a file's references in `history_id` order and stops at the first one still present ([wrap_sweep.go](../../../wrap_sweep.go)). This assumes that filing order follows spool position.
+- The wrap sweep pages through a file's references in `history_id` order and stops at the first one still present ([wrap_sweep.go](../../../../wrap_sweep.go)). This assumes that filing order follows spool position.
 
 INN offers two metabuf modes. `SEQUENTIAL` writes one cycbuff until it wraps, then moves to the next, and marks the current one in its header. `INTERLEAVE` sends each article to the next cycbuff in round-robin order.
 

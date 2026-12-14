@@ -1,6 +1,6 @@
 # Refactoring review: splitting `cmd/gonn` into packages
 
-Reviewed at `2d7f33a`, the first commit after the move to `cmd/gonn`. A parser-based script (the method was `go/ast`; the script itself is not kept) recorded two things for `cmd/gonn`: which top-level names each file uses from the other files, and which `controlServer` fields and methods each server method touches. The files were grouped into the candidate packages from the [improvement plan](../improvement-plan.md#2-package-split). This review summarises the result.
+Reviewed at `2d7f33a`, the first commit after the move to `cmd/gonn`. A parser-based script (the method was `go/ast`; the script itself is not kept) recorded two things for `cmd/gonn`: which top-level names each file uses from the other files, and which `controlServer` fields and methods each server method touches. The files were grouped into the candidate packages from the [improvement plan](../../improvement-plan.md#2-package-split). This review summarises the result.
 
 ## Size
 

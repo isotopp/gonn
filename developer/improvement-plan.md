@@ -1,6 +1,6 @@
 # gonn improvement plan
 
-This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/2026-12-11-package-split/`, the latency percentiles and the load baseline after the split are in `developer/2026-12-13-latency-percentiles/`, and the durability epic (one sync round for all stores, synced reader posts, admission states for full and failing disks) is in `developer/2026-12-13-durability/`, merged 2026-12-14, and the security-review epic (uniform login cost, hashing-slot waits and limits on sessions that have not logged in, login delays and address lockouts, pending controls in the metadata database, the `checkgroups` script, private key files, the refused blank before a header colon) is in `developer/2026-12-13-security-review/`, merged 2026-12-14.
+This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/done/2026-12-11-package-split/`, the latency percentiles and the load baseline after the split are in `developer/done/2026-12-13-latency-percentiles/`, and the durability epic (one sync round for all stores, synced reader posts, admission states for full and failing disks) is in `developer/done/2026-12-13-durability/`, merged 2026-12-14, and the security-review epic (uniform login cost, hashing-slot waits and limits on sessions that have not logged in, login delays and address lockouts, pending controls in the metadata database, the `checkgroups` script, private key files, the refused blank before a header colon) is in `developer/done/2026-12-13-security-review/`, merged 2026-12-14.
 
 ## What gonn is
 
@@ -57,7 +57,7 @@ A renamed command keeps its old name as a deprecated alias for one release.
 
 ### Protocol conformance
 
-Check gonn against RFC 3977 (NNTP), RFC 4644 (streaming), RFC 4643 (AUTHINFO), RFC 5536 (article format) and RFC 5537 (netnews architecture), and against INN as the reference peer. The test INN at `developer/2026-11-29-gonn/inn-relay` is available. Use it for both directions of transit, and compare reader command output with INN's for the same spool. Findings are either deviations to fix or documented differences.
+Check gonn against RFC 3977 (NNTP), RFC 4644 (streaming), RFC 4643 (AUTHINFO), RFC 5536 (article format) and RFC 5537 (netnews architecture), and against INN as the reference peer. The test INN at `developer/done/2026-11-29-gonn/inn-relay` is available. Use it for both directions of transit, and compare reader command output with INN's for the same spool. Findings are either deviations to fix or documented differences.
 
 ### Test review
 

@@ -55,6 +55,6 @@ As an authenticated poster, I can withdraw or replace a post I submitted through
 
 ## Notes
 
-- `path-identity` is already configurable and defaults to `gonn`. Operators set it to a site-controlled FQDN to use it for Message-ID generation and replacement. [Operator configuration](../../README.md)
+- `path-identity` is already configurable and defaults to `gonn`. Operators set it to a site-controlled FQDN to use it for Message-ID generation and replacement. [Operator configuration](../../../README.md)
 - INN's posting-host mode publishes the connection's client address in headers that can be forwarded. Its process ID serves a separate log-correlation purpose. [INN posting settings](https://www.eyrie.org/~eagle/software/inn/docs-2.7/inn.conf.html) · [INN posting code](https://github.com/InterNetNews/inn/blob/main/nnrpd/post.c)
 - Replacing a supplied suffix deliberately departs from RFC 5537. Other injectors may publish the original ID, and a client that derives its own lock key from the submitted ID may need that original ID to reproduce the key. gonn's owner withdrawal uses the published ID and its own key. [RFC 5537 §3.5](https://www.rfc-editor.org/rfc/rfc5537.html#section-3.5) · [RFC 8315 §4](https://www.rfc-editor.org/rfc/rfc8315.html#section-4)
