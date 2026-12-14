@@ -41,7 +41,7 @@ var testBinary struct {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	for _, dir := range []string{testBinary.dir, faultsBinary.dir} {
+	for _, dir := range []string{testBinary.dir, faultsBinary.dir, templateSite.dir} {
 		if dir != "" {
 			_ = os.RemoveAll(dir)
 		}
@@ -344,9 +344,13 @@ func daemonEnviron(t testing.TB) []string {
 	return append(os.Environ(), env...)
 }
 
+// initControlTestSite makes site a new site, as gonn init does, with its
+// transit and reader STARTTLS listeners on port 0.
 func initControlTestSite(t *testing.T, binary, site string) {
 	t.Helper()
-	controlTestCommand(t, binary, site, true, "init")
+	if !cloneTemplateSite(t, binary, site) {
+		controlTestCommand(t, binary, site, true, "init")
+	}
 	configureEphemeralTransit(t, site)
 }
 
