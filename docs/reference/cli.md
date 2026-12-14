@@ -14,7 +14,7 @@ gonn [command] [--site <dir>]
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
-Commands other than `init` and `serve` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...` if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
+Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...` if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
 
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
@@ -27,6 +27,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` directory. Refuses an existing site. |
 | `gonn serve` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. |
 | `gonn stats` | Listener addresses and counters ([metrics reference](metrics.md)). |
+| `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
 | `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. |
 
 ## `gonn config`
@@ -186,7 +187,7 @@ gonn: gonn operator group add is deprecated and goes in the next release; use go
 
 ## Not provided
 
-There is no `version`, `help` for configuration keys, `peer remove`, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
+There is no `help` for configuration keys, `peer remove`, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
 
 ## See also
 

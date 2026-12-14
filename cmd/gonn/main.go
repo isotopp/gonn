@@ -56,7 +56,7 @@ func command() *cobra.Command {
 			return serveSite(cmd.Context(), siteDir, cmd.OutOrStdout())
 		},
 	}
-	root.AddCommand(init, serve)
+	root.AddCommand(init, serve, versionCommand())
 	root.AddCommand(controlCommands(&siteDir)...)
 	return root
 }
