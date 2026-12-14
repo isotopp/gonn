@@ -55,9 +55,13 @@ test-internal: ## Run only the internal package tests (fast)
 test-daemon: ## Run only the tests in tests/, which build and run the binary (about 45 s on an Apple M5 Max)
 	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) $(TESTS)/...
 
+# Go's race detector needs cgo on Linux (not on macOS), so the race run
+# enables it there and needs a C compiler. Builds stay CGO_ENABLED=0.
+RACE_CGO  := $(if $(filter Linux,$(shell uname -s)),1,0)
+
 test-race: ## Run all tests with the race detector, daemons race-built too (about 4.5 minutes on an Apple M5 Max)
-	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
-	$(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
+	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
+	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
 load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)
 	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
