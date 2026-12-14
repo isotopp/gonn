@@ -139,8 +139,13 @@ func TestInitWritesEveryOtherSettingAsACommentedDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := defaultRuntime(); !reflect.DeepEqual(runtime, want) {
-		t.Errorf("runtime settings with every default taken = %+v; want %+v", runtime, want)
+	// Compare effective values: a default given in the file may be held
+	// as itself, where an absent key leaves the zero that selects it.
+	want := defaultRuntime()
+	for _, setting := range runtimeTable {
+		if got, wantValue := setting.Value(runtime), setting.Value(want); !reflect.DeepEqual(got, wantValue) {
+			t.Errorf("%s with every default taken = %v; want %v", setting.Key, got, wantValue)
+		}
 	}
 	file := every
 	file.Concurrency, file.Sync, file.Disk, file.Controls, file.Login = ConcurrencySettings{}, SyncSettings{}, DiskSettings{}, ControlSettings{}, LoginSettings{}
