@@ -74,7 +74,7 @@ Transit, reader and management logins are defended in the same way.
 
 | Limit | Default | A further connection gets |
 |---|---|---|
-| All sessions | `GONN_MAX_SESSIONS`, 128 | `400 Too many sessions` |
+| All sessions | `GONN_MAX_SESSIONS`, 128 | `400 Too many connections` |
 | Sessions that have not logged in | half of `GONN_MAX_SESSIONS` | `400 Too many sessions waiting for login` |
 | Sessions that have not logged in, from one address (IPv6: one /64) | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`, 8 | `400 Too many sessions waiting for login from your address` |
 

@@ -7,7 +7,7 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | Code | Text | When |
 |---|---|---|
 | `201` | `gonn transit ready`, `gonn reader ready` | Greeting |
-| `400` | `Too many sessions` | Greeting: the service already has `GONN_MAX_SESSIONS` sessions; the connection closes |
+| `400` | `Too many connections` | Greeting: the service already has `concurrency.max-sessions` (`GONN_MAX_SESSIONS`) sessions; the connection closes at once (RFC 3977 section 5.1) |
 | `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
 | `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
@@ -29,7 +29,13 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 
 After repeated failed logins from an address or for a name, `AUTHINFO PASS` is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`; after more, the address is locked out and gets `481` for `GONN_LOGIN_LOCKOUT`. Transit, reader and management count failures together. The wait takes no password check slot, and runs in full even past the login deadline (`login.deadline`, 20 seconds by default); a session that waited past its deadline is closed after the reply unless it logged in. Each failure, refused ones included, is logged. See [login failures](environment.md#login-failures).
 
-A refused connection gets its `400` greeting after the TLS handshake on an implicit TLS listener, and in plain text on a STARTTLS listener. While 16 refused connections are already being greeted on a service, further refused connections are closed without a greeting. See [environment variables](environment.md#concurrency).
+A refused connection gets its `400` greeting after the TLS handshake on an implicit TLS listener, and in plain text on a STARTTLS listener. The handshake has the 10 seconds any session has for it, and the greeting 5 seconds to be written; then the connection closes. A refused connection does not hold a session slot. Refusals are logged at `INFO`, at most once per address per minute and service:
+
+```
+INFO connection refused service=transit addr=192.0.2.7 reason="Too many connections"
+```
+
+The log remembers up to 1024 addresses a minute; refusals from further addresses in that minute are not logged. While 16 refused connections are already being greeted on a service, further refused connections are closed without a greeting. See [environment variables](environment.md#concurrency).
 
 Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO USER` after TLS and before login; `IHAVE` and `STREAMING` on transit after login; `READER`, `OVER`, `LIST ACTIVE ACTIVE.TIMES NEWSGROUPS OVERVIEW.FMT` on the reader service after TLS, and `POST` once a reader with access has logged in.
 

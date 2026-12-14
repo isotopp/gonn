@@ -87,7 +87,7 @@ Options, as environment variables:
 | `transit takethis reply p99` high, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
 | `transit takethis reply p99` high and `filing batch p99` high | The filing writer's transactions are slow | Faster disk for `metadata.sqlite`. |
 | `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream; gonn cannot fix it. |
-| Connections get `400 Too many sessions` | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
+| Connections get `400 Too many connections` | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
 | Connections get `400 Too many sessions waiting for login` (`... from your address`) | Half of `GONN_MAX_SESSIONS` (or `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` from one address) have connected but not logged in | Find the client that connects without logging in. Raise `GONN_MAX_SESSIONS`, or the per-address limit for many clients behind one address. |
 | Logins answered late, or `400 Authentication temporarily unavailable` | All four password checks of the service were busy; a login waits for one until its login deadline, 20 s after connecting by default (`login.deadline`) | Many logins at once, or someone guessing: look for `login failed` lines (chapter 15). |
 | `gonn_outbound_waiting` grows for a distant peer whose link is not full | Window too small for the round trip | Raise `GONN_OUTBOUND_WINDOW`. |

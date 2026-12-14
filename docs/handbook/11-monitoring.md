@@ -187,6 +187,7 @@ Apart from a few state changes, everything else is a warning about something tha
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
 | `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
+| `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`) or too many sessions had not logged in, with the service, the address and the reason. At most one line per address per minute and service. |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
 | `pending control list full`, `pending checkgroups exceed their size cap` | New control messages are not being listed for review, at most once a minute (chapter 7). |
 | `management listener stopped` | The HTTPS listener failed. |
