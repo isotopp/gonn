@@ -67,6 +67,7 @@ var readerCommands = []commandEntry{
 	{"BODY", "BODY [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
 	{"DATE", "DATE", needLogin, (*nntpSession).date},
 	{"GROUP", "GROUP group", needLogin, readerBrowse((*nntpSession).selectReaderGroup)},
+	{"HDR", "HDR field [message-id|range]", needLogin, readerBrowse((*nntpSession).readerHeaders)},
 	{"HEAD", "HEAD [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
 	{"LAST", "LAST", needLogin, readerBrowse((*nntpSession).moveArticle)},
 	{"LIST", listUsage(), needLogin, readerBrowse((*nntpSession).listReaderGroups)},
@@ -76,6 +77,7 @@ var readerCommands = []commandEntry{
 	{"OVER", "OVER [message-id|range]", needLogin, readerBrowse((*nntpSession).readerOverview)},
 	{"POST", "POST", needLogin, (*nntpSession).post},
 	{"STAT", "STAT [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
+	{"XHDR", "XHDR field [message-id|range]", needLogin, readerBrowse((*nntpSession).readerHeaders)},
 	{"XOVER", "XOVER [range]", needLogin, readerBrowse((*nntpSession).readerOverview)},
 }
 
@@ -84,7 +86,7 @@ var readerCommands = []commandEntry{
 // before it logs in. After login they answer 500. HELP does not list them.
 var loginFirst = map[Role][]string{
 	TransitRole: {"ARTICLE", "BODY", "GROUP", "HDR", "LAST", "LISTGROUP", "NEWNEWS", "NEXT", "OVER", "POST"},
-	ReaderRole:  {"HDR", "NEWGROUPS", "NEWNEWS"},
+	ReaderRole:  {"NEWGROUPS", "NEWNEWS"},
 }
 
 // commandSets holds each service's commands, sorted by name. It is filled

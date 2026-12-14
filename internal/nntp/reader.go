@@ -114,6 +114,7 @@ type listKeyword struct {
 var listKeywords = []listKeyword{
 	{"ACTIVE", " [wildmat]", (*nntpSession).listActive},
 	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
+	{"HEADERS", " [MSGID|RANGE]", (*nntpSession).listHeaders},
 	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
 }
 
