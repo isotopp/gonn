@@ -205,3 +205,80 @@ func waitFor(t *testing.T, what string, done func() bool) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+// A failed sync of the cursor that reserves positions fails the buffer as
+// a failed round sync does. The buffer has the round find the failure, so
+// that it is reported also on a site with no other writes.
+func TestFailedReservationSyncIsReportedToTheRound(t *testing.T) {
+	var fail atomic.Bool
+	var kicks, syncs atomic.Int64
+	path := filepath.Join(t.TempDir(), "reserve.cycbuff")
+	if err := spool.Create(path, 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	buffer, err := spool.OpenWithOptions(path, spool.Options{
+		Reserve: 4 << 10, SyncInterval: -1, SyncBytes: -1,
+		Kick: func() { kicks.Add(1) },
+		FileSync: func(file *os.File) error {
+			syncs.Add(1)
+			if fail.Load() {
+				return &os.PathError{Op: "sync", Path: file.Name(), Err: syscall.EIO}
+			}
+			return file.Sync()
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier, err := buffer.Store([]byte("stored before the failure"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := buffer.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if buffer.Changed() || kicks.Load() != 0 {
+		t.Fatalf("after a clean sync: changed %v, %d kicks; want unchanged and none", buffer.Changed(), kicks.Load())
+	}
+
+	// The article needs more positions than the reservation holds, so
+	// its Store writes and syncs the cursor first.
+	fail.Store(true)
+	if _, err := buffer.Store(bytes.Repeat([]byte("x"), 8<<10)); !errors.Is(err, syscall.EIO) {
+		t.Fatalf("Store whose reservation sync fails = %v; want EIO", err)
+	}
+	if kicks.Load() != 1 {
+		t.Fatalf("a failed reservation sync kicked %d times; want 1", kicks.Load())
+	}
+	if !buffer.Changed() {
+		t.Fatal("a buffer whose reservation sync failed reports unchanged, so no round would report it")
+	}
+
+	// The buffer refuses appends, also once the disk recovers.
+	fail.Store(false)
+	if _, err := buffer.Store([]byte("after the failure")); !errors.Is(err, syscall.EIO) {
+		t.Fatalf("Store after a failed reservation sync = %v; want the sync error", err)
+	}
+
+	// The round's sync returns the failure once and syncs nothing more:
+	// the kernel may have dropped the pages it could not write.
+	syncsBefore := syncs.Load()
+	if err := buffer.Sync(); !errors.Is(err, syscall.EIO) {
+		t.Fatalf("Sync after a failed reservation sync = %v; want the sync error", err)
+	}
+	if syncs.Load() != syncsBefore {
+		t.Fatal("Sync after a failed sync synced the file again")
+	}
+	if buffer.Changed() {
+		t.Fatal("the buffer still reports changed after the round reported its failure")
+	}
+	if kicks.Load() != 1 {
+		t.Fatalf("the buffer kicked %d times in all; want 1", kicks.Load())
+	}
+	if _, err := buffer.Read(earlier); err != nil {
+		t.Fatalf("Read of an earlier article after a failed reservation sync: %v", err)
+	}
+	if err := buffer.Close(); !errors.Is(err, syscall.EIO) {
+		t.Fatalf("Close of a failed buffer = %v; want the sync error", err)
+	}
+}

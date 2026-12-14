@@ -89,6 +89,43 @@ func TestFailedCycbuffWriteFailsTheBufferUntilRestart(t *testing.T) {
 	}
 }
 
+// The sync of a cursor reservation runs inside a filing, not in the
+// round. When it fails on an otherwise quiet site, the buffer still has
+// the round report it (P2 of the durability review). A reservation of
+// 1 KiB makes the 2 KiB article below write and sync the cursor first.
+func TestFailedReservationSyncIsReportedOnAQuietSite(t *testing.T) {
+	t.Setenv("GONN_SPOOL_RESERVE", "1KiB")
+	s := newAdmissionSite(t)
+	s.waitRounds(2)
+	setFaults(t, s.site, "sync cycbuff:default fail")
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	const id = "<reservation-fails@example.net>"
+	offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", strings.Repeat("x", 2048)+"\r\n"), 436)
+	waitLogLines(t, s.log, "ERROR sync failed store=cycbuff:default")
+	setFaults(t, s.site)
+	expectAdmission(t, s, "running", "failed: cycbuff:default (", "cycbuff sync failed", "input/output error")
+	if gauge := s.storeFailedGauge(); len(gauge) != 1 || gauge["cycbuff:default"] != "1" {
+		t.Fatalf("gonn_store_failed %v; want cycbuff:default at 1 only", gauge)
+	}
+
+	// Later rounds neither log it again nor stop admission.
+	s.waitRounds(3)
+	offerOnce(t, s, "<after-reservation-failed@example.net>", 436)
+	expectRetrievable(t, s, warmUp)
+	expectLogged(t, s, "ERROR sync failed store=cycbuff:default", 1)
+	expectLogged(t, s, "admission state changed", 0)
+
+	s.restart()
+	if line := s.admission(); line != "running" {
+		t.Fatalf("admission after the restart: %s; want running without failed stores", line)
+	}
+	again, againReader := dialIHAVEPeer(t, s.binary, s.site)
+	defer again.Close()
+	offerArticle(t, again, againReader, id, ihaveArticle(id, "local.carried", time.Now(), "", strings.Repeat("x", 2048)+"\r\n"), 235)
+	expectRetrievable(t, s, id)
+}
+
 func TestCycbuffOutOfSpaceDefersOnlyThatFiling(t *testing.T) {
 	s := newAdmissionSite(t)
 	for _, errno := range []string{"ENOSPC", "EDQUOT"} {

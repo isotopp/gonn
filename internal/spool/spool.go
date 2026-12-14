@@ -101,7 +101,9 @@ type Token struct {
 // reports itself changed and calls Kick, or its own flusher, so that the
 // next sync both syncs the records written before and returns the failure,
 // which is how the owner learns of it. Any other write error defers only
-// that article.
+// that article. A failed sync of the cursor reservation is reported the
+// same way, but the next sync only returns the failure, as after any
+// failed sync.
 type Options struct {
 	Reserve      int64
 	SyncInterval time.Duration
@@ -443,7 +445,13 @@ func (b *Buffer) publishCursor(reserved, durable int64) error {
 			return err
 		}
 		if err := b.fileSync(b.file); err != nil {
-			b.fail(err)
+			if b.fail(err) {
+				// No other write may follow to make the buffer
+				// changed, so have the owner sync it soon, as after
+				// a failed write: the sync reports the failure.
+				b.unsynced.Add(1)
+				b.onFull()
+			}
 			return err
 		}
 		b.slot, b.cursor = slot, next
@@ -641,6 +649,9 @@ func (b *Buffer) Sync() error {
 	b.syncer.Lock()
 	defer b.syncer.Unlock()
 	if b.syncFailed.Load() {
+		// Nothing was stored since the failure, so the buffer is
+		// unchanged once its owner has been told.
+		b.unsynced.Store(0)
 		return b.failed()
 	}
 	if b.closed {
@@ -701,10 +712,13 @@ func (b *Buffer) flush(interval time.Duration) {
 	}
 }
 
-func (b *Buffer) fail(err error) {
+// fail records a failed sync. It reports whether the buffer had not
+// failed before.
+func (b *Buffer) fail(err error) bool {
 	wrapped := fmt.Errorf("cycbuff sync failed: %w", err)
-	b.failure.CompareAndSwap(nil, &wrapped)
+	first := b.failure.CompareAndSwap(nil, &wrapped)
 	b.syncFailed.Store(true)
+	return first
 }
 
 func (b *Buffer) failed() error {
