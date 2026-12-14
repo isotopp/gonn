@@ -60,6 +60,7 @@ flowchart TB
 | T-04 | merged, verified (two doc conflicts with T-01 and T-09 resolved at merge; full make test-race left to the integration branch after T-05; see reports/T-04.md) | `c18de93` |
 | T-11 | merged, verified (doc conflicts resolved and two T-04 descriptions reworded at merge; upgrade note added; see reports/T-11.md) | `74268f6` |
 | T-10 | merged, verified (peer remove reworked to purge itself per revised decision 3; main.go conflict with T-04 resolved at merge; see reports/T-10.md) | `990e51d` |
+| T-14 | merged, verified (conflicts with T-04, T-10 and T-11 resolved at merge, including T-11's wording in T-14's goldens; second make check passed; see reports/T-14.md) | `aef2c53` |
 
 ## Shared definition of done
 
@@ -67,7 +68,7 @@ Every ticket meets the [shared definition of done](user-stories.md#shared-defini
 
 - **Test first** with the project's TDD skill, through the public surface the ticket names: exported package APIs for package tests, or the `gonn` binary through the `tests/` helpers for daemon tests. Prefer package tests where the behaviour lives in a package (the settings table, the YAML merge, the exit-code mapping), because the test review that follows this epic aims to make the daemon tests ten times faster.
 - **Checks on the ticket branch:** `make fmt-check` (or `gofmt -l`), `go vet`, the tests of every package the ticket changes, and the daemon tests in `tests/` the ticket adds or changes (`go test ./tests -run '…'`). Not the whole daemon suite. T-04, T-05 and T-14, which change daemon start or the control protocol, also run their own package and daemon tests with `-race`.
-- **Checks on the integration branch:** the full `make check` after each merge, one run at a time, before dependents start. `make test-race` on the integration branch after T-05 and after T-14, and before the final review. Changed by the operator on 2026-12-14: up to six full daemon suites ran at once (this epic's agents and the test review), timed out at the 10-minute package limit, and another session killed daemons it did not own, so no ticket-branch run could pass.
+- **Checks on the integration branch:** the full `make check` after each merge, one run at a time, before dependents start. `make test-race` on the integration branch once, before the final review, after `main` with the test review's race speedup is merged in (decided by the operator on 2026-12-14; it replaces the runs after T-05 and T-14). Until then each ticket's own tests run with `-race` on its branch. Changed by the operator on 2026-12-14: up to six full daemon suites ran at once (this epic's agents and the test review), timed out at the 10-minute package limit, and another session killed daemons it did not own, so no ticket-branch run could pass.
 - **Report:** each ticket commits `reports/T-NN.md` in the epic directory: what was built, the evidence, the check results and any decision taken. It merges with the work.
 - **Docs:** the reference docs (`cli.md`, `environment.md`, `site-yaml.md`) and the handbook chapters that show the changed commands or settings change in the same ticket.
 - **Merged** into the integration branch one ticket at a time, and the merged result passes `make check` before dependents start.
@@ -307,6 +308,7 @@ Ready at once: T-01, T-02, T-04, T-09.
 
 ## Notes
 
+- `TestVersionWithAndWithoutLinkerValue` (T-10) compares the binary's commit with `git rev-parse HEAD` read during the test, so a commit made while the suite runs fails it. Found 2026-12-14 when a plan commit landed mid-run. For the final review or the test review: read HEAD once before building.
 - After T-16 the epic ends with the final code review and `demo.md`, which covers precedence and sources, a restart-only reload, a commented file surviving a command, an old command path, a refused and a confirmed removal, `--output json` and the exit codes.
 - T-11 changes log text. The handbook's fail2ban chapter matches login log lines, which T-11 does not touch; the report confirms that.
 - Deprecated aliases are removed in a later release. That is not a ticket here; the next epic after a release picks it up from `cli.md`'s deprecated table.

@@ -12,14 +12,14 @@ import (
 // for one release as hidden, warning copies (deprecatedAlias); a command
 // added to a noun's constructor appears under its old path too.
 func controlCommands(site *string) []*cobra.Command {
-	stats := &cobra.Command{
+	stats := withJSONOutput(&cobra.Command{
 		Use:   "stats",
 		Short: "Show the running site's status",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "stats"})
+			return runStructuredCommand[statsReply](cmd, *site, controlRequest{Action: "stats"})
 		},
-	}
+	})
 	reload := &cobra.Command{
 		Use:   "reload",
 		Short: "Load valid settings from the site's configuration",

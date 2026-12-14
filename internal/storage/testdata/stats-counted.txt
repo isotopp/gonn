@@ -1,0 +1,60 @@
+storage metabuf default members: default, extra
+storage metabuf default articles: 2
+storage metabuf default oldest arrived: 2026-11-29T12:35:10Z
+storage metabuf default oldest posted: 2026-11-29T12:34:56Z
+storage metabuf default newest arrived: 2026-11-30T12:35:10Z
+storage metabuf default newest posted: 2026-11-30T12:34:56Z
+storage metabuf default current member: default
+storage metabuf default horizon: 0
+storage metabuf default horizon arrived: none
+storage default state: active
+storage default capacity bytes: 65536
+storage default fill: 0.3%
+storage default articles: 2
+storage default oldest arrived: 2026-11-29T12:35:10Z
+storage default oldest posted: 2026-11-29T12:34:56Z
+storage default newest arrived: 2026-11-30T12:35:10Z
+storage default newest posted: 2026-11-30T12:34:56Z
+storage default current: yes
+storage default auto-remove: no
+storage default ready for removal: no
+storage extra state: retired
+storage extra capacity bytes: 65536
+storage extra fill: 0.0%
+storage extra articles: 0
+storage extra oldest arrived: none
+storage extra oldest posted: none
+storage extra newest arrived: none
+storage extra newest posted: none
+storage extra current: no
+storage extra auto-remove: yes
+storage extra ready for removal: yes
+storage metabuf idle members: 
+storage metabuf idle articles: 0
+storage metabuf idle oldest arrived: none
+storage metabuf idle oldest posted: none
+storage metabuf idle newest arrived: none
+storage metabuf idle newest posted: none
+storage metabuf idle current member: none
+storage metabuf idle horizon: 0
+storage metabuf idle horizon arrived: none
+storage metabuf loose members: loose
+storage metabuf loose articles: 0
+storage metabuf loose oldest arrived: none
+storage metabuf loose oldest posted: none
+storage metabuf loose newest arrived: none
+storage metabuf loose newest posted: none
+storage metabuf loose current member: loose
+storage metabuf loose horizon: 0
+storage metabuf loose horizon arrived: none
+storage loose state: active
+storage loose capacity bytes: 65536
+storage loose fill: 0.0%
+storage loose articles: 0
+storage loose oldest arrived: none
+storage loose oldest posted: none
+storage loose newest arrived: none
+storage loose newest posted: none
+storage loose current: yes
+storage loose auto-remove: no
+storage loose ready for removal: no
