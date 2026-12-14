@@ -50,6 +50,7 @@ flowchart TB
 | T-10B | merged, verified (see reports/T-10B.md; chapter 17 reasons left for T-12) | `f044af9` |
 | T-07 | merged, verified (64 MiB cap on pending checkgroups; see reports/T-07.md) | `953d95e` |
 | T-07B | merged, verified (see reports/T-07B.md) | `228c066` |
+| T-02 | merged, verified (`make test-race` pass; load runs on the merged result pending; see reports/T-02.md) | `6323f2e` |
 
 ## Shared definition of done
 
