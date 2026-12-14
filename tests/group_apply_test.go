@@ -12,13 +12,12 @@ import (
 	"sync"
 	"syscall"
 	"testing"
-	"time"
 )
 
 // groupApplyCommand runs gonn operator group apply with input on stdin.
 func groupApplyCommand(t *testing.T, binary, site, input string, wantSuccess bool) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), daemonWait(30*time.Second))
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "operator", "group", "apply", "--site", site)
 	cmd.Stdin = strings.NewReader(input)

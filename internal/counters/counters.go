@@ -179,9 +179,11 @@ type Snapshot struct {
 	Spools      []Spool
 	Peers       []Peer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
-	// times each whole round.
+	// times each whole round. SyncRoundWaiting is the number of reader
+	// posts waiting for a round that has not started yet.
 	SyncRounds         int64
 	SyncRoundDurations latency.Snapshot
+	SyncRoundWaiting   int
 	// Databases holds the syncs of the metadata database, then of each
 	// open peer queue by peer.
 	Databases []Database

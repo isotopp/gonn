@@ -64,7 +64,7 @@ func TestOutboundStreamingCorrelatesPipelineResponses(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", step, err)
 			}
-		case <-time.After(daemonWait(7 * time.Second)):
+		case <-time.After(daemonGuard()):
 			t.Fatalf("no downstream result for %s", step)
 		}
 	}
@@ -94,7 +94,7 @@ func TestOutboundStreamingUsesLegacyModeProbe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(daemonWait(7 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatal("legacy streaming did not complete")
 	}
 	waitDownstreamQueueEmpty(t, site)
@@ -208,6 +208,7 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 	initControlTestSite(t, binary, site)
 
 	var sessions atomic.Int32
+	checked := make(chan time.Time, 8)
 	fixture := newDownstreamWireFixture(t, false, func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
 		sessions.Add(1)
 		if err := advertiseStreaming(conn, reader); err != nil {
@@ -221,6 +222,7 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 			command, id := nntpwire.SplitToken(strings.TrimSuffix(line, "\r\n"))
 			switch command {
 			case "CHECK":
+				checked <- time.Now()
 				_, err = fmt.Fprintf(conn, "238 %s\r\n", id)
 			case "TAKETHIS":
 				if _, err = nntpwire.ReadArticle(reader, 128<<10); err == nil {
@@ -249,11 +251,20 @@ func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
 		id := fmt.Sprintf("<Kept.%d@Example.NET>", i)
 		offerArticle(t, upstream, reader, id, ihaveArticle(id, "local.carried", now, "", "body\r\n"), 235)
 		began := time.Now()
-		waitDownstreamQueueEmpty(t, site)
-		// Arrivals wake the delivery worker instead of waiting for a poll.
-		if waited := time.Since(began); i > 0 && waited > 400*time.Millisecond {
-			t.Errorf("article %d took %v to leave the queue", i, waited)
+		var offered time.Time
+		select {
+		case offered = <-checked:
+		case <-time.After(daemonGuard()):
+			t.Fatalf("article %d was not offered downstream", i)
 		}
+		// Arrivals wake the delivery worker instead of waiting for a poll.
+		// The bound is below the worker's poll of 500 ms, so it does not
+		// stretch; it times only the wake-up and the offer, not the queue's
+		// commit and sync that follow.
+		if waited := offered.Sub(began); i > 0 && waited > 400*time.Millisecond {
+			t.Errorf("article %d took %v to be offered downstream", i, waited)
+		}
+		waitDownstreamQueueEmpty(t, site)
 	}
 	if got := sessions.Load(); got != 1 {
 		t.Fatalf("delivered over %d downstream sessions, want 1", got)

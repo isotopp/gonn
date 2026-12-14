@@ -57,7 +57,7 @@ func testPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T, streaming bool) {
 			if id == active {
 				select {
 				case <-release:
-				case <-time.After(daemonWait(5 * time.Second)):
+				case <-time.After(daemonGuard()):
 					return errors.New("test did not release the in-flight transfer")
 				}
 			}
@@ -144,7 +144,7 @@ func peerFlowStreamingSession(conn net.Conn, reader *bufio.Reader, active string
 	if id == active {
 		select {
 		case <-release:
-		case <-time.After(daemonWait(5 * time.Second)):
+		case <-time.After(daemonGuard()):
 			return errors.New("test did not release the in-flight streaming transfer")
 		}
 	}
@@ -224,17 +224,22 @@ func expectPeerFlowOffer(t *testing.T, offers <-chan string, want string) {
 		if id != want {
 			t.Fatalf("unexpected outbound offer %q, want %q", id, want)
 		}
-	case <-time.After(daemonWait(5 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatalf("no downstream offer for %q", want)
 	}
 }
 
+// expectPeerFlowStatus waits until gonn peer status shows every snippet.
+// The queue appends after an article's reply, so its count can lag.
 func expectPeerFlowStatus(t *testing.T, binary, site string, snippets ...string) {
 	t.Helper()
-	status := controlTestCommand(t, binary, site, true, "peer", "status", "down")
-	for _, snippet := range snippets {
-		if !strings.Contains(status, snippet) {
-			t.Fatalf("peer status missing %q: %q", snippet, status)
+	waitUntil(t, fmt.Sprintf("peer status with %q", snippets), func() (bool, any) {
+		status := controlTestCommand(t, binary, site, true, "peer", "status", "down")
+		for _, snippet := range snippets {
+			if !strings.Contains(status, snippet) {
+				return false, status
+			}
 		}
-	}
+		return true, nil
+	})
 }

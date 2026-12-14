@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bufio"
+	"fmt"
 	"net"
 	"path/filepath"
 	"slices"
@@ -46,6 +47,8 @@ func TestAddedMemberBecomesCurrentAtTheWritePoint(t *testing.T) {
 				return
 			}
 			last = i
+			// Pacing: spread the few articles over the add and sync, so
+			// that some are filed while they run.
 			time.Sleep(daemonWait(10 * time.Millisecond))
 		}
 	}()
@@ -152,9 +155,10 @@ func TestFilingsRacingAnAddKeepTheNewMemberCurrent(t *testing.T) {
 			}
 		})
 	}
-	for filed.Load() < feeds {
-		time.Sleep(time.Millisecond)
-	}
+	waitUntil(t, "every feed filing", func() (bool, any) {
+		n := filed.Load()
+		return n >= feeds, fmt.Sprintf("%d articles filed", n)
+	})
 	controlTestCommand(t, f.binary, f.site, true, "storage", "sync")
 	close(synced)
 	done.Wait()

@@ -19,7 +19,6 @@ import (
 
 	"gonn/internal/management"
 	"gonn/internal/outbound"
-	"gonn/internal/queue"
 )
 
 func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *testing.T) {
@@ -47,7 +46,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	for i := range clients {
 		transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
 		t.Cleanup(transport.CloseIdleConnections)
-		clients[i] = &http.Client{Transport: transport, Timeout: 8 * time.Second}
+		clients[i] = &http.Client{Transport: transport, Timeout: daemonGuard()}
 	}
 	get := func(client *http.Client) (management.SubscriptionView, string) {
 		t.Helper()
@@ -81,7 +80,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		t.Fatal(err)
 	}
 	ingest := func(id, group string) {
@@ -90,10 +89,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	}
 	const queuedBefore = "<queued-before-edit@example.net>"
 	ingest(queuedBefore, "local.before")
-	outbox, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", outbound.QueueFile))
-	if err != nil {
-		t.Fatal(err)
-	}
+	outbox := openDaemonQueue(t, filepath.Join(site, "peers", "down", outbound.QueueFile))
 	defer outbox.Close()
 	queued := func(want ...string) {
 		t.Helper()
@@ -142,7 +138,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 		case <-started:
 		case early := <-saves:
 			t.Fatalf("request finished before both start transmitting: %+v", early)
-		case <-time.After(daemonWait(5 * time.Second)):
+		case <-time.After(daemonGuard()):
 			t.Fatal("concurrent PUT request did not begin transmission")
 		}
 	}

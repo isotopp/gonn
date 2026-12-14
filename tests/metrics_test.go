@@ -41,7 +41,7 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: daemonWait(5 * time.Second)}
+	client := &http.Client{Transport: transport, Timeout: daemonGuard()}
 	get := func(url string, auth func(*http.Request), want int) string {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)

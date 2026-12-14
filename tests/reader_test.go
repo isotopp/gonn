@@ -110,7 +110,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	} else if failure, ok := err.(net.Error); ok && failure.Timeout() {
 		t.Fatal("reader connection was not closed after the service was disabled")
 	}
-	if conn, err := net.DialTimeout("tcp", implicit, time.Second); err == nil {
+	if conn, err := net.DialTimeout("tcp", implicit, daemonGuard()); err == nil {
 		conn.Close()
 		t.Fatal("reader listener stayed open after disable")
 	}
