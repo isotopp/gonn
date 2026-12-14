@@ -231,3 +231,4 @@ Verification: the runs themselves; report in `reports/T-13.md` with kernel, dist
 
 Merged into `main` on 2026-12-14 at the operator's request, before the epic is complete: T-01, T-02, T-03, T-05, T-06 and phase 1 of T-07, T-08 and T-09, with `make check` passing on the merged result (5 min 50 s, shared machine). The race run of the merged result is still T-04's. The remaining tickets continue on `epic/test-review` and merge into `main` as they finish.
 | T-04 | merged, verified (`make test-race` 269 s on the ticket, 302 s on the merged result at load 7.7, against 3,436 s at T-01; `make check` 58 s; `-parallel 18`; covers the deferred race runs of T-02 and T-03; see reports/T-04.md) | `302d421` |
+| T-08 | merged, verified (phase 2: management daemon-test moves; make check 68 s on the merged result; see reports/T-08.md) | `d56013f` |
