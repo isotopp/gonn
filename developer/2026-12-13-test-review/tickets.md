@@ -202,3 +202,6 @@ Acceptance criteria:
 | Ticket | Status | Merge commit |
 |---|---|---|
 | T-01 | merged (research; see reports/T-01.md) | `4f235c0` |
+| T-06 | merged, verified (peerflow 0% → 100%; daemon tests failed only on known load flakes; see reports/T-06.md) | `938818e` |
+| T-05 | merged, verified (password 76.8% → 98.2%, peers 9.5% → 100%; daemon tests failed only on known load flakes; see reports/T-05.md) | `c01cbdf` |
+| T-02 | merged, verified (internal/control; touched daemon tests pass on the merged result; race run moved to T-04; see reports/T-02.md) | `efdef63` |
