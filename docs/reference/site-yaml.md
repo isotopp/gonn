@@ -6,7 +6,9 @@
 gonn config set --site /var/lib/gonn <key> <value>
 ```
 
-and take effect at once. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`. The [runtime settings](#runtime-settings) are restart keys.
+and take effect at once; `gonn config set --help` lists them. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`. The [runtime settings](#runtime-settings) are restart keys. `config set` refuses a key that is not a setting and a restart key.
+
+Every key outside [`paths`](#paths) also has a variable and a `gonn serve` flag, named like the key: `articles.max-bytes` has `GONN_ARTICLES_MAX_BYTES` and `--articles.max-bytes`. The flag beats the variable, which beats `site.yaml`, also after a `reload`; `gonn config show` prints the effective values, and `config set` saves the key to the file without making it the value in use while a flag or variable sets it. The [environment variable reference](environment.md) lists the variables.
 
 The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order, writing two-space indentation; it refuses to save over a file that does not parse. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
 
@@ -114,7 +116,7 @@ All values must be positive.
 
 ### Runtime settings
 
-These keys tune the daemon. `gonn init` does not write them, and a site without them uses the defaults. Each also has a variable and a `gonn serve` flag named like the key (`--sync.interval`); the flag beats the variable, which beats `site.yaml`. The [environment variable reference](environment.md) gives the variables and explains each setting.
+These keys tune the daemon. `gonn init` does not write them, and a site without them uses the defaults. Like the other keys, each has a variable and a `gonn serve` flag named like the key (`--sync.interval`), but the variables keep their older names, such as `GONN_THREADS` for `concurrency.threads`. The [environment variable reference](environment.md) gives the variables and explains each setting.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
@@ -140,7 +142,7 @@ These keys tune the daemon. `gonn init` does not write them, and a site without 
 | `login.lockout-after` | integer or `0` | `20` | restart | Failures of an address that lock it out. `0` turns the lockout off. |
 | `login.lockout` | duration | `15m` | restart | How long an address stays locked out. |
 
-Integers, sizes and durations must be positive, except where `0` is allowed. `config set` does not accept these keys; edit the file and restart. A `reload` checks them and refuses an invalid value, but applies none.
+Integers, sizes and durations must be positive, except where `0` is allowed. `config set` refuses these keys; edit the file and restart. A `reload` checks them and refuses an invalid value, but applies none.
 
 ### Secret files
 
@@ -167,8 +169,8 @@ All are required.
 
 | Type | Format |
 |---|---|
-| boolean | `true` or `false`. `config set` also accepts `1`, `0`, `t`, `f`. |
-| address | `host:port` with a numeric port. IPv6 hosts in brackets: `[::]:563`. |
+| boolean | `true` or `false`. `config set`, variables and flags also accept `1`, `0`, `t`, `f`. |
+| address | `host:port` with a numeric port. IPv6 hosts in brackets: `[::]:563`. Empty for none where the key allows it. |
 | integer | A whole number such as `256`. |
 | size | A number and a unit: `KiB`, `MiB` or `GiB`, such as `64MiB`. `K`, `KB`, `M`, `MB`, `G` and `GB` mean the same binary units. |
 | duration | Go duration with units `h`, `m`, `s`, `ms`. No days: 90 days is `2160h`. |

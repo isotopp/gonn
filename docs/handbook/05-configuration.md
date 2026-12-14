@@ -13,7 +13,7 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn reader ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
-| Environment variables `GONN_*` and `serve` flags | The runtime settings: concurrency, sync, free-space and login tuning | The service manager; read at start |
+| Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
 
 `init` writes only `site.yaml`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers, no peers, and one storage rule that sends everything to the `default` buffer.
 
@@ -29,7 +29,7 @@ The daemon checks the new value, applies it, and saves `site.yaml`, in that orde
 
 ```console
 $ gonn config set --site /var/lib/gonn articles.history-window 30d
-gonn: articles.history-window requires a duration: time: unknown unit "d" in duration "30d"
+gonn: articles.history-window must be a positive duration such as 2160h, not "30d"
 ```
 
 Changes take effect at once. A listener change opens the new address before closing the old one, so a failure leaves the old listener in place. Peer sessions that arrived on a closed address carry on until they end. Reader sessions on a closed address are disconnected.
@@ -96,6 +96,8 @@ Almost everything applies at once or on `reload`. Two kinds of setting need a re
   ```
 
   An invalid value stops the daemon at start with an error naming the setting as it was given: the flag, the variable, or the key in `site.yaml`.
+
+A variable or flag also needs a restart to change: `gonn serve` reads them once. Any setting outside `paths` can be given that way (`GONN_ARTICLES_MAX_BYTES`, `--articles.max-bytes`), and it then beats `site.yaml` until the next start, also across `reload` and `config set`. `config set` of such a key saves it to `site.yaml` and says which variable or flag still sets the value in use. `gonn config show` prints the values in use.
 
 A restart closes every connection. Peers reconnect and resend; queued outbound work survives.
 
