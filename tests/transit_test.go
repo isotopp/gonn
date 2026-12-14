@@ -54,11 +54,6 @@ func TestTransitTLSAuthentication(t *testing.T) {
 		defer conn.Close()
 		reader := bufio.NewReader(conn)
 		expectNNTPResponse(t, reader, 201)
-		if caps := getTransitCapabilities(t, conn, reader); !strings.Contains(caps, "STARTTLS\r\n") || strings.Contains(caps, "AUTHINFO") {
-			t.Fatalf("unexpected pre-TLS capabilities: %q", caps)
-		}
-		sendNNTPCommand(t, conn, reader, "AUTHINFO USER feed-login", 483)
-		sendNNTPCommand(t, conn, reader, "IHAVE <test@example.net>", 483)
 		sendNNTPCommand(t, conn, reader, "STARTTLS", 382)
 		secured := tls.Client(conn, tlsConfig)
 		if err := secured.Handshake(); err != nil {
@@ -68,23 +63,13 @@ func TestTransitTLSAuthentication(t *testing.T) {
 	})
 }
 
+// exerciseTLSAuthentication logs in with the password from the file, its
+// blanks kept, and quits. The capability lists and the AUTHINFO replies of
+// each session state are tested in internal/nntp.
 func exerciseTLSAuthentication(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 	t.Helper()
-	if caps := getTransitCapabilities(t, conn, reader); !strings.Contains(caps, "AUTHINFO USER\r\n") || (strings.Contains(caps, "STARTTLS") || strings.Contains(caps, "STREAMING")) {
-		t.Fatalf("unexpected encrypted capabilities: %q", caps)
-	}
-	sendNNTPCommand(t, conn, reader, "STARTTLS", 502)
-	sendNNTPCommand(t, conn, reader, "IHAVE <test@example.net>", 480)
-	sendNNTPCommand(t, conn, reader, "CHECK <test@example.net>", 480)
-	sendNNTPCommand(t, conn, reader, "AUTHINFO PASS fixture", 482)
-	sendNNTPCommand(t, conn, reader, "AUTHINFO USER feed-login", 381)
-	sendNNTPCommand(t, conn, reader, "AUTHINFO PASS wrong", 481)
 	sendNNTPCommand(t, conn, reader, "AUTHINFO USER feed-login", 381)
 	sendNNTPCommand(t, conn, reader, "AUTHINFO PASS  transit fixture password ", 281)
-	if caps := getTransitCapabilities(t, conn, reader); strings.Contains(caps, "AUTHINFO") || strings.Contains(caps, "READER") {
-		t.Fatalf("unexpected authenticated capabilities: %q", caps)
-	}
-	sendNNTPCommand(t, conn, reader, "AUTHINFO USER feed-login", 502)
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 }
 

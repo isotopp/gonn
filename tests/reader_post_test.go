@@ -50,15 +50,10 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	control("operator", "config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
-	browseResponse(t, conn, read, "POST", "480")
+	// POST's replies before and after the login are tested in
+	// internal/nntp; the moderated flag set here is listed as "n".
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
-	browseResponse(t, conn, read, "MODE READER", "200")
-	if caps := getTransitCapabilities(t, conn, read); !strings.Contains(caps, "\r\nPOST\r\n") && !strings.HasPrefix(caps, "POST\r\n") {
-		t.Fatalf("authenticated reader cannot discover posting: %q", caps)
-	}
-	checkBrowseLines(t, conn, read, "LIST ACTIVE local.one", "215", "local.one 0 1 y")
 	checkBrowseLines(t, conn, read, "LIST ACTIVE local.moderated", "215", "local.moderated 0 1 n")
-	browseResponse(t, conn, read, "POST argument", "501")
 	if show := control("operator", "config", "show"); !strings.Contains(show, "crosspost-limit: 5") {
 		t.Fatalf("missing default crosspost limit in configuration: %q", show)
 	}

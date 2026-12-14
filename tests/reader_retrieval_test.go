@@ -74,13 +74,13 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 		t.Helper()
 		checkBrowseLines(t, conn, read, command, want, block...)
 	}
-	status("ARTICLE "+crosspost, "480")
+	// The reply codes of retrieval and the current-article rules are
+	// tested in internal/nntp. This is the end-to-end test of retrieving
+	// what came in over transit: the remote Xref replaced, encoded headers
+	// and bodies kept byte for byte, group access by the filed groups, a
+	// policy change, a cancel, and spool wrap.
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
-	status("HEAD 1", "412")
-	status("BODY", "412")
-	status("STAT "+strings.ToLower(crosspost), "430")
-	status("STAT <missing@example.net>", "430")
-	status("GROUP local.private", "411")
+	status("STAT "+strings.ToLower(crosspost), "430") // Message-IDs are case-sensitive.
 	status("GROUP local.unfiled", "211 0 1 0 local.unfiled")
 	status("STAT", "420")
 	status("ARTICLE 1", "423")
@@ -91,9 +91,7 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	wantArticle := append(append(append([]string{}, wantHead...), ""), wantBody...)
 	lines("ARTICLE "+crosspost, "220 0 "+crosspost, wantArticle...)
 	status("STAT", "420")
-	for _, command := range []string{"ARTICLE", "HEAD", "BODY", "STAT"} {
-		status(command+" "+denied, "430")
-	}
+	status("ARTICLE "+denied, "430")
 	status("GROUP local.public", "211 3 1 3 local.public")
 	lines("BODY", "222 1 "+first)
 	lines("HEAD "+crosspost, "221 0 "+crosspost, wantHead...)
@@ -102,8 +100,6 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	lines("BODY", "222 2 "+crosspost, wantBody...)
 	lines("BODY "+crosspost, "222 0 "+crosspost, wantBody...)
 	status("STAT "+crosspost, "223 0 "+crosspost)
-	status("STAT 9", "423")
-	status("HEAD 1 2", "501")
 	status("STAT", "223 2 "+crosspost)
 
 	control("user", "groups", "reader-fixture", "local.second")
