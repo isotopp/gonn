@@ -63,7 +63,7 @@ Peers are identified by their login, not by their address. gonn has no list of a
 
 Transit, reader and management logins are defended in the same way.
 
-**Every login costs the same.** Each attempt runs one Argon2id password check, also when the name is unknown or the reader is disabled; those are checked against a dummy verifier made at start. The reply is the same in each case (`481 Authentication rejected` on NNTP, `401` on management), so neither the reply nor its timing tells an attacker whether a name exists.
+**Every login costs the same.** Each attempt with a well-formed password runs one Argon2id password check, also when the name is unknown or the reader is disabled; those are checked against a dummy verifier made at start. The reply is the same in each case (`481 Authentication rejected` on NNTP, `401` on management), so neither the reply nor its timing tells an attacker whether a name exists.
 
 **Password checks wait for a slot.** At most four checks run at once per service, because each takes 64 MiB of memory. A login that finds all four busy waits:
 
@@ -92,7 +92,7 @@ The connection is closed after the greeting. A session stops counting against th
 
 - A locked-out address gets `481` on NNTP, the same reply as a wrong password, and `429` with `Retry-After` on management. No password is checked.
 - A successful login clears the counts of its address and its name.
-- **Names are never locked out.** Anyone who knows a reader's or a peer's login name could otherwise keep that account locked out for good. A name only gets the growing wait, which slows a guess spread over many addresses to one attempt per `GONN_LOGIN_MAX_DELAY`, but never refuses the real owner.
+- **Names are never locked out.** Anyone who knows a reader's or a peer's login name could otherwise keep that account locked out for good. A name only gets the growing wait, which makes every attempt on it, from any address, wait up to `GONN_LOGIN_MAX_DELAY`, but never refuses the real owner.
 - The wait takes no password-check slot. On NNTP it runs in full, even past the 20-second login deadline. Cutting it at the deadline would let a client skip the wait by sending its password just before the deadline; refusing a login whose wait does not fit would refuse every login for a name with ten or more failures, which is the name lockout gonn avoids. A session that waited past its deadline is closed after the reply unless it logged in, and it counts against the login limits above while it waits.
 - The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted.
 
