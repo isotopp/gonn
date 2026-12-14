@@ -64,16 +64,18 @@ func TestListCounts(t *testing.T) {
 			}
 		}
 		for _, group := range sharedGroups {
-			_, lines := listing(t, client, "LIST COUNTS "+group, 215)
-			response, err := client.Command("GROUP " + group)
-			if err != nil {
-				t.Fatalf("GROUP %s at %s: %v", group, name, err)
-			}
-			// 211 count low high group, against name high low count status.
-			selected := strings.Fields(response.String())
+			// The transit tests post to the shared groups in parallel, so
+			// a GROUP is taken before and after LIST COUNTS, and the
+			// comparison is repeated until no article arrived in between.
+			var lines []string
 			want := ""
-			if response.Code == 211 && len(selected) >= 5 {
-				want = strings.Join([]string{group, selected[3], selected[2], selected[1], status[group]}, " ")
+			for attempt := 0; attempt < 5; attempt++ {
+				before := groupCounts(t, client, name, group, status[group])
+				_, lines = listing(t, client, "LIST COUNTS "+group, 215)
+				want = groupCounts(t, client, name, group, status[group])
+				if before == want {
+					break
+				}
 			}
 			got := strings.Join(lines, "|")
 			check(t, fmt.Sprintf("LIST COUNTS %s at %s: agrees with GROUP and LIST ACTIVE", group, name),
@@ -81,4 +83,19 @@ func TestListCounts(t *testing.T) {
 				fmt.Sprintf("%q, want %q", got, want))
 		}
 	}
+}
+
+// groupCounts returns what LIST COUNTS should give for a group, from GROUP
+// (211 count low high group) and the status of LIST ACTIVE.
+func groupCounts(t *testing.T, client *Client, site, group, status string) string {
+	t.Helper()
+	response, err := client.Command("GROUP " + group)
+	if err != nil {
+		t.Fatalf("GROUP %s at %s: %v", group, site, err)
+	}
+	selected := strings.Fields(response.String())
+	if response.Code != 211 || len(selected) < 5 {
+		return ""
+	}
+	return strings.Join([]string{group, selected[3], selected[2], selected[1], status}, " ")
 }

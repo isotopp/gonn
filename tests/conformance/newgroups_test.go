@@ -18,14 +18,15 @@ import (
 var sharedGroups = []string{"local.blocked", "local.one", "local.two"}
 
 // listing sends a command and returns its code and, for a multi-line
-// reply with code want, its lines.
+// reply with code want, its lines. A single-line reply, such as the 501
+// some rows expect, has no lines to read.
 func listing(t *testing.T, client *Client, command string, want int) (int, []string) {
 	t.Helper()
 	response, err := client.Command(command)
 	if err != nil {
 		t.Fatalf("%s: %v", command, err)
 	}
-	if response.Code != want {
+	if response.Code != want || !multiLine(command, response.Code) {
 		return response.Code, nil
 	}
 	lines, err := client.ReadLines()
