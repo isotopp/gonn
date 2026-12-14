@@ -22,6 +22,9 @@ func groupApplyCommand(t *testing.T, binary, site, input string, wantSuccess boo
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "group", "apply", "--site", site)
 	cmd.Stdin = strings.NewReader(input)
+	// No controlling terminal, so a batch that removes groups does not ask
+	// on the terminal go test runs from (US-08).
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil || (err == nil) != wantSuccess {
 		t.Fatalf("gonn group apply: %v\n%s", err, output)

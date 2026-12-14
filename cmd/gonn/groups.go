@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/admission"
 )
 
 func groupCommand(site *string) *cobra.Command {
@@ -24,12 +27,11 @@ func groupCommand(site *string) *cobra.Command {
 		},
 	}
 	add.Flags().BoolVar(&moderated, "moderated", false, "mark the newsgroup as moderated")
-	group.AddCommand(
-		add,
-		&cobra.Command{
-			Use:   "apply",
-			Short: "Apply add, remove and moderate lines from stdin in one change",
-			Long: `Apply catalogue changes read from stdin, one per line:
+	var yes *bool
+	apply := &cobra.Command{
+		Use:   "apply",
+		Short: "Apply add, remove and moderate lines from stdin in one change",
+		Long: `Apply catalogue changes read from stdin, one per line:
 
   add <name> [moderated]
   remove <name>
@@ -37,16 +39,36 @@ func groupCommand(site *string) *cobra.Command {
 
 Blank lines and text from # to the end of a line are ignored. Every line is
 checked first; if any fails, nothing changes and each failing line is named.
-Otherwise groups.yaml is written once.`,
-			Args: cobra.NoArgs,
-			RunE: func(cmd *cobra.Command, _ []string) error {
-				req, err := groupApplyRequest(cmd.InOrStdin())
+Otherwise groups.yaml is written once.
+
+When the lines remove a group, it asks first on the controlling terminal,
+since stdin holds the lines; --yes skips that, and without a controlling
+terminal it goes ahead.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			req, err := groupApplyRequest(cmd.InOrStdin())
+			if err != nil {
+				return err
+			}
+			if removed := admission.GroupsRemovedBy(req.Args[0]); len(removed) > 0 && !*yes {
+				err := confirm(cmd, true, func() (string, error) {
+					noun := "groups"
+					if len(removed) == 1 {
+						noun = "group"
+					}
+					return fmt.Sprintf("Apply these changes and remove %d %s: %s", len(removed), noun, strings.Join(removed, ", ")), nil
+				})
 				if err != nil {
 					return err
 				}
-				return runControlCommand(cmd, *site, req)
-			},
+			}
+			return runControlCommand(cmd, *site, req)
 		},
+	}
+	yes = yesFlag(apply)
+	group.AddCommand(
+		add,
+		apply,
 		&cobra.Command{
 			Use:   "list",
 			Short: "List carried groups and their moderation state",
@@ -63,14 +85,14 @@ Otherwise groups.yaml is written once.`,
 				return runControlCommand(cmd, *site, controlRequest{Action: "group.moderate", Args: args})
 			},
 		},
-		&cobra.Command{
+		asks(&cobra.Command{
 			Use:   "remove <name>",
 			Short: "Stop carrying a newsgroup",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "group.remove", Args: args})
 			},
-		},
+		}, says("Stop carrying group %s")),
 	)
 	return group
 }

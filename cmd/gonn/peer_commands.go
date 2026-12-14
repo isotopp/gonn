@@ -34,15 +34,18 @@ func peerCommand(site *string) *cobra.Command {
 		},
 		peerFlowCommand(site, "pause", "Pause a peer's transit traffic"),
 		peerFlowCommand(site, "resume", "Resume a peer's transit traffic"),
-		&cobra.Command{
+		asks(&cobra.Command{
 			Use:   "purge <peer>",
 			Short: "Discard a peer's waiting outbound work",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "peer.purge", Args: args})
 			},
-		},
-		&cobra.Command{
+		}, func(cmd *cobra.Command, args []string) (string, error) {
+			waiting, _, err := peerWork(cmd, *site, args[0])
+			return fmt.Sprintf("Discard the %s articles waiting for peer %s (transfers in progress finish)", waiting, args[0]), err
+		}),
+		asks(&cobra.Command{
 			Use:   "remove <peer>",
 			Short: "Remove a peer, discarding its queue and keeping its directory",
 			Long: "Remove a peer: drop it from the registry, end its sessions and transfers\n" +
@@ -53,7 +56,11 @@ func peerCommand(site *string) *cobra.Command {
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "peer.remove", Args: args})
 			},
-		},
+		}, func(cmd *cobra.Command, args []string) (string, error) {
+			waiting, inTransfer, err := peerWork(cmd, *site, args[0])
+			return fmt.Sprintf("Remove peer %s, discard its %s waiting articles and %s in transfer, and move peers/%s/ to peers/.removed/",
+				args[0], waiting, inTransfer, args[0]), err
+		}),
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
 		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
 		subscriptionCommand(site),
@@ -105,14 +112,18 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 		set.Flags().StringVar(&ca, "tls-ca", "", "site-relative or absolute PEM trust bundle")
 		set.Flags().StringVar(&serverName, "tls-name", "", "verified TLS name (defaults to the address host)")
 	}
-	cmd.AddCommand(set, &cobra.Command{
+	loses := "its sessions close and its login is refused"
+	if direction == "outbound" {
+		loses = "delivery stops; the queue is kept"
+	}
+	cmd.AddCommand(set, asks(&cobra.Command{
 		Use:   "remove <peer>",
 		Short: "Remove the " + direction + " agreement",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runControlCommand(cmd, *site, controlRequest{Action: "peer." + direction + ".remove", Args: args})
 		},
-	})
+	}, says("Remove the "+direction+" agreement of peer %s ("+loses+")")))
 	return cmd
 }
 

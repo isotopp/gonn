@@ -29,6 +29,22 @@ Every command exits with one of these codes:
 
 The error goes to standard error after `gonn: `. A script can retry on 3, and treat 2 as a bug in itself.
 
+### Confirmations
+
+Commands that delete or discard something ask first when standard input is a terminal: `peer purge`, `peer remove`, `peer inbound remove`, `peer outbound remove`, `storage buffer drain`, `storage buffer remove`, `reader remove`, `group remove`, and `group apply` when its lines remove a group. The question says what goes, and ends in `[y/N]`:
+
+```console
+$ gonn peer remove downstream.example.com
+Remove peer downstream.example.com, discard its 12 waiting articles and 0 in transfer, and move peers/downstream.example.com/ to peers/.removed/? [y/N] n
+gonn: not confirmed; nothing changed
+```
+
+`peer purge` and `peer remove` ask the daemon for the count first, as `peer status` shows it; `storage buffer drain` asks for the buffer's retained articles, as `storage buffer list` shows them. `y` or `yes`, in any case, goes ahead; any other answer, an empty line or end of input changes nothing and exits 1.
+
+- `--yes` skips the question.
+- When standard input is not a terminal (a pipe, a file, `/dev/null`), the command goes ahead without asking, so scripts keep working.
+- `group apply` reads its lines from standard input, so it asks on the controlling terminal, `/dev/tty`, whenever that opens, also when its input is piped or a heredoc, as in the [checkgroups script](#the-checkgroups-script). A process without a controlling terminal (cron, systemd, `setsid`) goes ahead. Pass `--yes` in scripts that must never ask.
+
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
 Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patterns). Quote them in the shell.
@@ -59,8 +75,8 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group add <name> [--moderated]` | Carry a group. |
 | `group list` | List carried groups: name, then `moderated` or `unmoderated`. |
 | `group moderate <name> <true\|false>` | Change a group's moderation state. |
-| `group remove <name>` | Stop carrying a group. |
-| `group apply` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). |
+| `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
+| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
 | `group control list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
 | `group control approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. Refused for a `checkgroups`, with a message naming `group control checkgroups`. |
 | `group control ignore <message-id>` | Dismiss a proposal. |
@@ -131,8 +147,8 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage buffer list` | List buffers grouped by metabuf: metabuf, member, capacity, write state, retained articles. |
 | `storage buffer list <name>` | List a buffer's retained articles: Message-ID, posting date, posting cutoff. |
 | `storage buffer retire <name>` | Close a buffer to new writes and take it out of its metabuf's rotation. Refused for the last active member of a metabuf a rule names. |
-| `storage buffer drain <name>` | Make every article in the buffer unavailable at once, clear their references, and print how many. Works on active buffers too, without confirmation. |
-| `storage buffer remove <name>` | Delete a retired buffer that no article refers to. |
+| `storage buffer drain <name> [--yes]` | Make every article in the buffer unavailable at once, clear their references, and print how many. Works on active buffers too; on a terminal it asks first, naming the buffer's write state and retained articles. |
+| `storage buffer remove <name> [--yes]` | Delete a retired buffer that no article refers to. Asks first on a terminal. |
 | `storage buffer remove --automatic <name>` | As above if ready; otherwise mark it to be deleted as soon as it is. |
 | `storage buffer cleanup` | Delete every ready retired buffer, and report those kept. |
 | `storage rule set <name> --groups <patterns> --to <metabuf\|trash> [--before <rule>]` | Stage a new or changed rule. New rules go before the final catch-all unless `--before` is given. |
@@ -150,13 +166,13 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | `peer list` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. |
 | `peer status <peer>` | Each direction's state and login, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>]` | Create the inbound agreement, or replace its login. |
-| `peer inbound remove <peer>` | Remove the inbound agreement. |
+| `peer inbound remove <peer> [--yes]` | Remove the inbound agreement. Asks first on a terminal. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>]` | Create the outbound agreement, or change it. TLS options left out keep their values; an empty value clears one. `--tls-ca` is relative to the site directory unless absolute. |
-| `peer outbound remove <peer>` | Remove the outbound agreement. |
+| `peer outbound remove <peer> [--yes]` | Remove the outbound agreement. Asks first on a terminal. |
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
-| `peer purge <peer>` | Discard every article waiting for the peer, and keep the peer. |
-| `peer remove <peer>` | Remove the peer: drop it from the registry, end its sessions and transfers at once, discard its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Prints how many waiting articles it discarded. The name can be used again, with an empty queue. |
+| `peer purge <peer> [--yes]` | Discard every article waiting for the peer, and keep the peer. Asks first on a terminal, with the count. |
+| `peer remove <peer> [--yes]` | Remove the peer: drop it from the registry, end its sessions and transfers at once, discard its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Asks first on a terminal, with the counts `peer status` shows; prints how many waiting articles it discarded. The name can be used again, with an empty queue. |
 | `peer subscription limit <peer> <patterns>` | Set the groups you allow the peer. |
 | `peer subscription request <peer> <patterns>` | Set the groups the peer wants. |
 | `peer subscription show <peer>` | Show limit, request, and the effective patterns. |
@@ -179,7 +195,7 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
 | `reader disable <username>` | Block logins and end open sessions. |
 | `reader enable <username>` | Allow logins again. |
-| `reader remove <username>` | Delete the account and its post ownership. |
+| `reader remove <username> [--yes]` | Delete the account and its post ownership. Asks first on a terminal. |
 
 ## Deprecated paths
 
