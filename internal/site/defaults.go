@@ -27,4 +27,8 @@ const (
 	// DefaultStorageMetricsInterval is how often the background refresher
 	// recounts the references to each cycbuff for gonn stats.
 	DefaultStorageMetricsInterval = time.Minute
+	// DefaultMaxPendingControls is the default GONN_MAX_PENDING_CONTROLS:
+	// control messages pending review beyond which new ones are not
+	// listed.
+	DefaultMaxPendingControls = 10000
 )
