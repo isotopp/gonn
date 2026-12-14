@@ -55,6 +55,8 @@ flowchart TB
 | T-10 | merged, verified (docs and demo; VM hard reset awaiting operator; see reports/T-10.md) | `3db2129` |
 | R-01 | merged, verified (`make test-race` pass on the merged tree; see reports/R-01.md) | `ed9d529` |
 
+**Epic complete** (2026-12-14): every ticket merged and verified, the final review resolved ([code-review.md](code-review.md)), the [demo](demo.md) run except the VM hard reset, which awaits the operator.
+
 ## Shared definition of done
 
 Every ticket meets the [shared acceptance criteria and definition of done](user-stories.md#shared-acceptance-criteria-and-definition-of-done). In particular:
