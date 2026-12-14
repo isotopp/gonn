@@ -46,6 +46,7 @@ var layers = []layer{
 		"internal/faults",
 		"internal/groups",
 		"internal/latency",
+		"internal/loginguard",
 		"internal/metadata",
 		"internal/nntpwire",
 		"internal/password",

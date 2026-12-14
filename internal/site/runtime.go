@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/queue"
 	"gonn/internal/sitefile"
@@ -30,6 +31,15 @@ const (
 	// StorageMetricsIntervalEnv sets how often the storage section of
 	// gonn stats recounts each cycbuff's references.
 	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
+)
+
+// Environment variables that set the login failure counter.
+const (
+	loginWindowEnv       = "GONN_LOGIN_WINDOW"
+	loginDelayAfterEnv   = "GONN_LOGIN_DELAY_AFTER"
+	loginMaxDelayEnv     = "GONN_LOGIN_MAX_DELAY"
+	loginLockoutAfterEnv = "GONN_LOGIN_LOCKOUT_AFTER"
+	loginLockoutEnv      = "GONN_LOGIN_LOCKOUT"
 )
 
 // Runtime holds the effective runtime settings, from the environment. A
@@ -59,18 +69,23 @@ type Runtime struct {
 	// check off; RuntimeFromEnv sets DefaultMinFree unless GONN_MIN_FREE
 	// says otherwise.
 	MinFree int64
+	// Login sets the login failure counter. RuntimeFromEnv starts from
+	// loginguard.DefaultOptions; a zero LockoutAfter turns the address
+	// lockout off.
+	Login loginguard.Options
 }
 
 // RuntimeFromEnv returns the effective settings, with defaults for
 // unset variables. Counts must be positive integers, an interval is a Go
 // duration such as 500ms, and a size uses KiB, MiB, or GiB. GONN_MIN_FREE
-// is a size, or 0.
+// is a size, or 0, and GONN_LOGIN_LOCKOUT_AFTER a count, or 0.
 func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 	settings := Runtime{
 		MaxSessions:    DefaultMaxSessions,
 		WriteBatch:     sqlbatch.DefaultSize,
 		OutboundWindow: DefaultOutboundWindow,
 		MinFree:        DefaultMinFree,
+		Login:          loginguard.DefaultOptions(),
 		Spool: spool.Options{
 			SyncInterval: spool.DefaultSyncInterval,
 			SyncBytes:    spool.DefaultSyncBytes,
@@ -87,6 +102,7 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 		{metadataReadersEnv, &settings.MetadataReaders},
 		{writeBatchEnv, &settings.WriteBatch},
 		{outboundWindowEnv, &settings.OutboundWindow},
+		{loginDelayAfterEnv, &settings.Login.DelayAfter},
 	} {
 		value, set := lookup(count.name)
 		if !set {
@@ -111,6 +127,31 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 1m, not %q", StorageMetricsIntervalEnv, value)
 		}
 		settings.StorageMetricsInterval = interval
+	}
+	for _, interval := range []struct {
+		name   string
+		target *time.Duration
+	}{
+		{loginWindowEnv, &settings.Login.Window},
+		{loginMaxDelayEnv, &settings.Login.MaxDelay},
+		{loginLockoutEnv, &settings.Login.Lockout},
+	} {
+		value, set := lookup(interval.name)
+		if !set {
+			continue
+		}
+		d, err := time.ParseDuration(value)
+		if err != nil || d <= 0 {
+			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 10m, not %q", interval.name, value)
+		}
+		*interval.target = d
+	}
+	if value, set := lookup(loginLockoutAfterEnv); set {
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return Runtime{}, fmt.Errorf("%s must be a positive integer, or 0 to turn the lockout off, not %q", loginLockoutAfterEnv, value)
+		}
+		settings.Login.LockoutAfter = n
 	}
 	for _, size := range []struct {
 		name   string

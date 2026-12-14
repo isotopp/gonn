@@ -1,9 +1,9 @@
 # Environment variables
 
-These variables tune concurrency, syncing to disk, and the free-space check. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
+These variables tune concurrency, syncing to disk, the free-space check, and the login failure counter. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s
 ```
 
 Administrative commands ignore them.
@@ -61,3 +61,17 @@ INFO admission state changed state=running reason="enough free space: /srv/news/
 ```
 
 The cycbuffs are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
+
+## Login failures
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GONN_LOGIN_WINDOW` | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
+| `GONN_LOGIN_DELAY_AFTER` | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
+| `GONN_LOGIN_MAX_DELAY` | `30s` | Longest wait. A Go duration. |
+| `GONN_LOGIN_LOCKOUT_AFTER` | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
+| `GONN_LOGIN_LOCKOUT` | `15m` | How long an address stays locked out. A Go duration. |
+
+gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
+
+The daemon reads these settings but does not yet count logins.
