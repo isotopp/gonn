@@ -237,6 +237,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	listeners.commit()
 	defer server.management.Close()
+	server.warnExposedMetrics()
 	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)

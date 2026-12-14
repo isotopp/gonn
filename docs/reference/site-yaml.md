@@ -85,8 +85,8 @@ When enabled, at least one address is required.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `metrics.enabled` | boolean | `false` | live | Serve metrics over plain HTTP, without authentication. |
-| `metrics.address` | address | `127.0.0.1:9564` | live | Plain HTTP listener. Required when enabled. |
+| `metrics.enabled` | boolean | `false` | live | Serve metrics over plain HTTP, without authentication. The output names every peer; see the [metrics reference](metrics.md#endpoints) for what it reveals. |
+| `metrics.address` | address | `127.0.0.1:9564` | live | Plain HTTP listener. Required when enabled. gonn logs a warning at start, on `reload` and on `config set` while the listener is bound to an address other than loopback. |
 | `metrics.token-file` | path | none | live | File holding the bearer token for `/metrics` on the management listener. Without it, that endpoint does not exist. The file is read on each request. It must be a regular file that group and others cannot read; see [below](#secret-files). |
 
 ### Articles

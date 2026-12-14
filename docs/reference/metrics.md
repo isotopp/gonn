@@ -12,6 +12,24 @@ gonn keeps counters from the moment the daemon starts. A restart resets them to 
 
 The token file is relative to the site directory unless absolute. It is read on every request, so it can be replaced without a reload; surrounding white space is ignored. Without `metrics.token-file`, the HTTPS endpoint returns `404`. The file must be private, as described under [secret files](site-yaml.md#secret-files): `serve`, `reload` and `config set` refuse a token file that group or others can read. With a missing or empty file, or one that has become readable by group or others, it returns `503 Metrics unavailable` and logs `metrics token unavailable`. A wrong token gets `401` with `WWW-Authenticate: Bearer realm="gonn metrics"`. Peer management logins cannot read metrics.
 
+### What the plain listener reveals
+
+The plain listener has no authentication. Anyone who can reach it reads every series below, including:
+
+- the name of every outbound peer, as the `peer` label;
+- each peer's queue depth (`gonn_outbound_waiting`), and so when a peer is down or slow;
+- each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
+- each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
+- the article and byte counts, the admission state and failed stores, and the cycbuff names.
+
+Keep it on loopback, or on a network only the scraper can reach. While it is bound to anything else, gonn logs once at start, once on each `reload` and once on each `config set`:
+
+```
+WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=<bound address>
+```
+
+The check uses the address the listener is bound to: `localhost` that resolves to loopback gives no warning, and `0.0.0.0`, `[::]` or an empty host does. For a remote Prometheus, prefer the HTTPS endpoint with a token.
+
 ## Prometheus series
 
 | Series | Type | Labels | Meaning |
