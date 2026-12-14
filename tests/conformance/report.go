@@ -58,15 +58,26 @@ type reportRow struct {
 	detail string
 }
 
-// The results of a row. A difference between gonn and INN is a finding of
-// the run, not a failure of the harness.
+// The results of a row. A check passes or fails; a comparison of the two
+// sites is the same or differs; an RFC check of a site's reply deviates or
+// not. Only a failed check fails the run.
 const (
-	resultPass   = "pass"
-	resultDiffer = "differ"
-	resultFail   = "FAIL"
+	resultPass     = "pass"
+	resultFail     = "FAIL"
+	resultSame     = "same"
+	resultDiff     = "DIFF"
+	resultDeviates = "DEVIATES"
 )
 
-func (r *report) add(test, check, result, detail string) {
+func (r *report) add(test, check string, pass bool, detail string) {
+	result := resultPass
+	if !pass {
+		result = resultFail
+	}
+	r.addResult(test, check, result, detail)
+}
+
+func (r *report) addResult(test, check, result, detail string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rows = append(r.rows, reportRow{test, check, result, detail})
@@ -78,13 +89,17 @@ func (r *report) markdown(revision, run string, at time.Time) string {
 	// Parallel tests add rows as they go; the report keeps each test's rows
 	// together, in the order the test added them.
 	slices.SortStableFunc(r.rows, func(a, b reportRow) int { return strings.Compare(a.test, b.test) })
-	counts := make(map[string]int)
+	count := make(map[string]int)
 	for _, row := range r.rows {
-		counts[row.result]++
+		count[row.result]++
+	}
+	summary := fmt.Sprintf("%d passed, %d failed", count[resultPass], count[resultFail])
+	if compared := count[resultSame] + count[resultDiff] + count[resultDeviates]; compared > 0 {
+		summary += fmt.Sprintf(", %d same, %d differ, %d deviate", count[resultSame], count[resultDiff], count[resultDeviates])
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Conformance run %s\n\n", run)
-	fmt.Fprintf(&b, "Revision `%s`, run id `%s`, %s. %d passed, %d differ, %d failed.\n\n", revision, run, at.UTC().Format(time.RFC3339), counts[resultPass], counts[resultDiffer], counts[resultFail])
+	fmt.Fprintf(&b, "Revision `%s`, run id `%s`, %s. %s.\n\n", revision, run, at.UTC().Format(time.RFC3339), summary)
 	b.WriteString("| Check | Result | Detail |\n|---|---|---|\n")
 	for _, row := range r.rows {
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(row.check), row.result, cell(row.detail))
@@ -102,26 +117,31 @@ var runReport report
 // check records a row in the run's report, and fails the test unless pass.
 func check(t *testing.T, name string, pass bool, detail string) {
 	t.Helper()
-	result := resultPass
-	if !pass {
-		result = resultFail
-	}
-	runReport.add(t.Name(), name, result, detail)
+	runReport.add(t.Name(), name, pass, detail)
 	if !pass {
 		t.Errorf("%s: %s", name, detail)
 	}
 }
 
-// compared records a comparison of gonn with INN in the run's report: a
-// pass when the two agree, else a difference. It never fails the test.
+// record adds a comparison or RFC row to the run's report. It never fails
+// the test: a difference between the sites is a finding, not an error.
+func record(t *testing.T, name, result, detail string) {
+	t.Helper()
+	runReport.addResult(t.Name(), name, result, detail)
+	if result == resultDiff || result == resultDeviates {
+		t.Logf("%s: %s: %s", name, result, detail)
+	}
+}
+
+// compared records a comparison of gonn with INN in the run's report: same
+// when the two agree, else a difference. It never fails the test.
 func compared(t *testing.T, name string, same bool, detail string) {
 	t.Helper()
-	result := resultPass
+	result := resultSame
 	if !same {
-		result = resultDiffer
-		t.Logf("difference: %s: %s", name, detail)
+		result = resultDiff
 	}
-	runReport.add(t.Name(), name, result, detail)
+	record(t, name, result, detail)
 }
 
 // revision names the checked-out commit, with -dirty for local changes.

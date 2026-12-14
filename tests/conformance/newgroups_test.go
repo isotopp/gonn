@@ -35,9 +35,9 @@ func listing(t *testing.T, client *Client, command string, want int) (int, []str
 	return response.Code, lines
 }
 
-// activeLine reports whether a line has LIST ACTIVE's format (section
+// isActiveLine reports whether a line has LIST ACTIVE's format (section
 // 7.6.3): name, high and low water marks, and status.
-func activeLine(line string) bool {
+func isActiveLine(line string) bool {
 	fields := strings.Fields(line)
 	if len(fields) != 4 {
 		return false
@@ -50,9 +50,9 @@ func activeLine(line string) bool {
 	return fields[3] != ""
 }
 
-// activeTimesLine reports whether a line has LIST ACTIVE.TIMES's format:
+// isActiveTimesLine reports whether a line has LIST ACTIVE.TIMES's format:
 // name, seconds since 1970, and creator.
-func activeTimesLine(line string) bool {
+func isActiveTimesLine(line string) bool {
 	fields := strings.Fields(line)
 	if len(fields) != 3 {
 		return false
@@ -79,16 +79,16 @@ func TestNewgroupsAndActiveTimes(t *testing.T) {
 		code    int
 		format  func(string) bool
 	}{
-		{"NEWGROUPS 19700101 000000 GMT", 231, activeLine},
-		{"NEWGROUPS 700101 000000 GMT", 231, activeLine},
-		{"NEWGROUPS 19700101 000000", 231, activeLine},
-		{"NEWGROUPS 20991231 235959 GMT", 231, activeLine},
+		{"NEWGROUPS 19700101 000000 GMT", 231, isActiveLine},
+		{"NEWGROUPS 700101 000000 GMT", 231, isActiveLine},
+		{"NEWGROUPS 19700101 000000", 231, isActiveLine},
+		{"NEWGROUPS 20991231 235959 GMT", 231, isActiveLine},
 		{"NEWGROUPS 2026", 501, nil},
 		{"NEWGROUPS 20261301 000000 GMT", 501, nil},
 		{"NEWGROUPS 20261201 000000 UTC", 501, nil},
-		{"LIST ACTIVE.TIMES", 215, activeTimesLine},
-		{"LIST ACTIVE.TIMES local.*", 215, activeTimesLine},
-		{"LIST ACTIVE.TIMES nothing.*", 215, activeTimesLine},
+		{"LIST ACTIVE.TIMES", 215, isActiveTimesLine},
+		{"LIST ACTIVE.TIMES local.*", 215, isActiveTimesLine},
+		{"LIST ACTIVE.TIMES nothing.*", 215, isActiveTimesLine},
 	} {
 		listed := map[string][]string{}
 		for name, client := range sites {
