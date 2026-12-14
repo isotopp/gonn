@@ -14,7 +14,7 @@ import (
 
 var overviewField = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\x00", " ")
 
-func (s *nntpSession) readerOverview(ctx context.Context, args string) error {
+func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, _, args string) error {
 	args = strings.Trim(args, " \t")
 	var numbers readerRange
 	if args != "" {

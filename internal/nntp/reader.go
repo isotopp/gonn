@@ -24,53 +24,6 @@ func (v readerView) visible(group string) bool {
 	return carried && v.policy.Match(group)
 }
 
-func (s *nntpSession) readerCommand(command, args string) (bool, error) {
-	if command == "MODE" {
-		if strings.EqualFold(strings.Trim(args, " \t"), "READER") {
-			if _, ok := s.service.access.readerAccess(s.readerIdentity); ok {
-				return false, s.reply(200, "Reader mode, posting permitted")
-			}
-			return false, s.reply(201, "Reader mode, posting prohibited")
-		}
-		return false, s.reply(501, "Expected MODE READER")
-	}
-	switch command {
-	case "ARTICLE", "BODY", "GROUP", "HDR", "HEAD", "LAST", "LIST", "LISTGROUP",
-		"NEWGROUPS", "NEWNEWS", "NEXT", "OVER", "POST", "STAT", "XOVER":
-	default:
-		return command == "TAKETHIS", s.reply(500, "Command unavailable")
-	}
-	view, ok := s.service.access.readerView(s.readerIdentity)
-	if !ok {
-		return s.authenticated(), s.reply(480, "Authentication required")
-	}
-	if command == "POST" {
-		return false, s.readerPost(args)
-	}
-	if !view.visible(s.readerGroup) {
-		s.readerGroup, s.readerArticle = "", 0
-	}
-
-	deadline := time.Now().Add(readerBrowseTimeout)
-	ctx, cancel := context.WithDeadline(s.ctx, deadline)
-	defer cancel()
-	if err := s.conn.SetWriteDeadline(deadline); err != nil {
-		return true, err
-	}
-	switch command {
-	case "GROUP", "LISTGROUP":
-		return false, s.selectReaderGroup(ctx, view, command == "LISTGROUP", args)
-	case "LIST":
-		return false, s.listReaderGroups(ctx, view, args)
-	case "OVER", "XOVER":
-		return false, s.readerOverview(ctx, args)
-	case "ARTICLE", "HEAD", "BODY", "STAT":
-		return false, s.retrieveReaderArticle(ctx, view, command, args)
-	default:
-		return false, s.reply(500, "Command unavailable")
-	}
-}
-
 type readerRange struct {
 	first int64
 	last  int64
@@ -103,7 +56,8 @@ func parseReaderNumber(value string) (int64, bool) {
 	return number, err == nil && number > 0
 }
 
-func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, list bool, args string) error {
+func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, command, args string) error {
+	list := command == "LISTGROUP"
 	name, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	rest = strings.Trim(rest, " \t")
 	if !list && (name == "" || rest != "") || name != "" && !groups.ValidName(name) {
@@ -146,37 +100,84 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, li
 
 const overviewFormat = "Subject:\r\nFrom:\r\nDate:\r\nMessage-ID:\r\nReferences:\r\n:bytes\r\n:lines\r\n"
 
-func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, args string) error {
-	mode, wildcard := nntpwire.SplitToken(strings.Trim(args, " \t"))
-	mode = strings.ToUpper(mode)
-	wildcard = strings.Trim(wildcard, " \t")
-	switch mode {
-	case "OVERVIEW.FMT":
-		if wildcard != "" {
-			return s.reply(501, "Unexpected overview format argument")
-		}
-		if err := s.reply(215, "Overview format follows"); err != nil {
-			return err
-		}
-		_, err := io.WriteString(s.conn, overviewFormat+".\r\n")
-		return err
-	case "", "ACTIVE", "NEWSGROUPS":
-	default:
-		return s.reply(501, "Unknown LIST keyword")
+// listKeyword is one LIST keyword of the reader service (RFC 3977 §7.6).
+// To add one, add a line to listKeywords: CAPABILITIES and HELP list it
+// from there.
+type listKeyword struct {
+	keyword string
+	usage   string // Arguments after the keyword, for HELP.
+	run     func(s *nntpSession, ctx context.Context, view readerView, args string) error
+}
+
+// listKeywords are the LIST keywords, in the order CAPABILITIES gives
+// them. LIST without a keyword is LIST ACTIVE.
+var listKeywords = []listKeyword{
+	{"ACTIVE", " [wildmat]", (*nntpSession).listActive},
+	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
+	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
+}
+
+// listCapability is the LIST line of CAPABILITIES.
+func listCapability() string {
+	line := "LIST"
+	for _, keyword := range listKeywords {
+		line += " " + keyword.keyword
 	}
-	wildmat, ok := parseReaderWildmat(wildcard)
+	return line
+}
+
+// listUsage is the LIST lines of HELP.
+func listUsage() string {
+	var lines []string
+	for _, keyword := range listKeywords {
+		lines = append(lines, "LIST "+keyword.keyword+keyword.usage)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, _, args string) error {
+	mode, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
+	mode = strings.ToUpper(mode)
+	if mode == "" {
+		mode = "ACTIVE"
+	}
+	for _, keyword := range listKeywords {
+		if keyword.keyword == mode {
+			return keyword.run(s, ctx, view, strings.Trim(rest, " \t"))
+		}
+	}
+	return s.reply(501, "Unknown LIST keyword")
+}
+
+func (s *nntpSession) listOverviewFormat(_ context.Context, _ readerView, args string) error {
+	if args != "" {
+		return s.reply(501, "Unexpected overview format argument")
+	}
+	if err := s.reply(215, "Overview format follows"); err != nil {
+		return err
+	}
+	_, err := io.WriteString(s.conn, overviewFormat+".\r\n")
+	return err
+}
+
+// listNewsgroups answers LIST NEWSGROUPS. The carried catalogue has no
+// description field, so the list is empty.
+func (s *nntpSession) listNewsgroups(_ context.Context, _ readerView, args string) error {
+	if _, ok := parseReaderWildmat(args); !ok {
+		return s.reply(501, "Invalid wildmat")
+	}
+	if err := s.reply(215, "Group descriptions follow"); err != nil {
+		return err
+	}
+	_, err := io.WriteString(s.conn, ".\r\n")
+	return err
+}
+
+func (s *nntpSession) listActive(ctx context.Context, view readerView, args string) error {
+	wildmat, ok := parseReaderWildmat(args)
 	if !ok {
 		return s.reply(501, "Invalid wildmat")
 	}
-	// The carried catalogue has no description field.
-	if mode == "NEWSGROUPS" {
-		if err := s.reply(215, "Group descriptions follow"); err != nil {
-			return err
-		}
-		_, err := io.WriteString(s.conn, ".\r\n")
-		return err
-	}
-
 	if err := s.reply(215, "List of newsgroups follows"); err != nil {
 		return err
 	}

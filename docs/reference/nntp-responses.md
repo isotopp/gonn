@@ -11,11 +11,12 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
 | `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
+| `100` | `Help text follows` | `HELP`: one line per command the session can run now, with its arguments, in UTF-8. Before TLS that is `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS`; after TLS `AUTHINFO` and the commands that need no login are added; after login, every command of the service. `HELP` with arguments gets `501`. |
 | `205` | `Connection closing` | `QUIT` |
 | `382` | `Continue with TLS negotiation` | `STARTTLS` accepted |
 | `580` | `Cannot initiate TLS` | Data was sent after `STARTTLS` before the handshake; the connection closes |
 | `502` | `TLS is already active` | `STARTTLS` on a TLS connection |
-| `483` | `Encryption required` | Any other command before TLS |
+| `483` | `Encryption required` | Any command but `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS` before TLS |
 | `381` | `Password required` | `AUTHINFO USER` |
 | `281` | `Authentication accepted` | `AUTHINFO PASS` succeeded |
 | `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or reader service off. Each costs one password check, so the reply and its timing do not tell whether a user exists. Also, at once and without a password check, any login from an address that is locked out after repeated failures; the reply does not tell a lockout from a wrong password. The third failure closes the connection. |
@@ -23,7 +24,7 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | `502` | `Already authenticated` | `AUTHINFO` after logging in |
 | `400` | `Authentication temporarily unavailable` | Four password checks were running on this service until the session's login deadline, 20 seconds after connecting; the login waited for one to finish until then. The connection closes. |
 | `480` | `Authentication required` | Command needs a login; also when a reader's login stops being valid mid-session (the session then closes) |
-| `500` | `Command unavailable` | Command not supported on this service |
+| `500` | `Command unavailable` | Command not supported on this service. Never for the commands every server must have: `CAPABILITIES`, `HEAD`, `HELP`, `QUIT`, `STAT`. |
 | `501` | various | Syntax errors: `Command too long` (over 512 bytes), `Invalid command line`, and command-specific texts |
 
 After repeated failed logins from an address or for a name, `AUTHINFO PASS` is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`; after more, the address is locked out and gets `481` for `GONN_LOGIN_LOCKOUT`. Transit, reader and management count failures together. The wait takes no password check slot, and runs in full even past the login deadline (`login.deadline`, 20 seconds by default); a session that waited past its deadline is closed after the reply unless it logged in. Each failure, refused ones included, is logged. See [login failures](environment.md#login-failures).
@@ -37,6 +38,12 @@ Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO US
 | Code | Text | When |
 |---|---|---|
 | `203` | `Streaming permitted` | `MODE STREAM` after login |
+| `223` | `0 <message-id> Article exists` | `STAT <message-id>` after login, for an article in a carried group |
+| `221` | `0 <message-id> Headers follow` | `HEAD <message-id>` after login; the headers are those the reader service gives, with `Xref` listing every carried group |
+| `430` | `No article with that Message-ID` | `HEAD` or `STAT` for an article gonn does not have |
+| `412` | `No newsgroup selected` | `HEAD` or `STAT` with an article number or no argument: transit has no current group |
+| `501` | `Expected an article number or Message-ID` | `HEAD` or `STAT` with an argument that is neither |
+| `403` | `Article temporarily unavailable` | `HEAD` or `STAT`: a local error while reading; try again |
 | `400` | `Inbound feed temporarily unavailable` | After login, the peer's inbound direction is paused or removed; also mid-session when it becomes so. The connection closes. |
 | `335` | `Send article` | `IHAVE` for an unknown article |
 | `435` | `Article not wanted` | `IHAVE` for an article already in history |
@@ -49,6 +56,8 @@ Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO US
 | `239` | `<message-id>` | `TAKETHIS`: stored |
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, rejected for a `437` reason such as a [malformed header](#malformed-headers), or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
+
+Before login, `MODE` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they, `MODE READER` and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
 
 Rejected articles are not remembered: the same article offered again is transferred again.
 
@@ -84,7 +93,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, ... | Syntax errors |
 
-Not supported on the reader service: `NEXT`, `LAST`, `HDR`, `XHDR`, `NEWGROUPS`, `NEWNEWS`, `DATE`, `HELP`. They get `500`.
+Not supported on the reader service: `NEXT`, `LAST`, `HDR`, `XHDR`, `NEWGROUPS`, `NEWNEWS`, `DATE`. They get `500`; before login, all but `XHDR` and `DATE` get `480`.
 
 ## Outbound
 
