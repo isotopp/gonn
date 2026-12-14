@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -56,7 +55,7 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 	// first failure only, so a failed store does not log every round.
 	logged := map[string]bool{} // Only the round's goroutine uses it.
 	failed := func(name string, err error) {
-		if peer, ok := strings.CutPrefix(name, "queue:"); ok {
+		if kind, peer := admissionstate.ParseStore(name); kind == admissionstate.StoreQueue {
 			queues.FailQueue(peer, err) // Reports it to the state.
 			return
 		}
@@ -104,7 +103,7 @@ func cycbuffStores(buffers map[string]*storage.Buffer) []syncround.Store {
 	names := slices.Sorted(maps.Keys(buffers))
 	stores := make([]syncround.Store, 0, len(names))
 	for _, name := range names {
-		stores = append(stores, cycbuffStore{name: "cycbuff:" + name, buffer: buffers[name].Buffer})
+		stores = append(stores, cycbuffStore{name: admissionstate.CycbuffStore(name), buffer: buffers[name].Buffer})
 	}
 	return stores
 }
@@ -112,7 +111,7 @@ func cycbuffStores(buffers map[string]*storage.Buffer) []syncround.Store {
 func queueStores(open []outbound.OpenQueue) []syncround.Store {
 	stores := make([]syncround.Store, 0, len(open))
 	for _, q := range open {
-		stores = append(stores, databaseStore{name: "queue:" + q.Peer, store: q.Store})
+		stores = append(stores, databaseStore{name: admissionstate.QueueStore(q.Peer), store: q.Store})
 	}
 	return stores
 }

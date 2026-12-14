@@ -200,7 +200,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
 		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
-		OnQueueFailure: func(peer string, err error) { state.StoreFailed("queue:"+peer, err) },
+		OnQueueFailure: func(peer string, err error) { state.StoreFailed(admissionstate.QueueStore(peer), err) },
 	})
 	defer server.outbound.Close()
 	// The final round runs once the services and workers that write have

@@ -45,10 +45,6 @@ func (s State) String() string {
 	}
 }
 
-// MetadataStore is the store name of the metadata database, as the sync
-// round names it. Only its failure changes the state to Failed.
-const MetadataStore = "metadata"
-
 // FailedStore is a store that failed permanently, with its first error.
 type FailedStore struct {
 	Store string
