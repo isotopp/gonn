@@ -3,6 +3,7 @@ package tests
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -16,6 +17,7 @@ import (
 
 	// The fixture's command helper is named control.
 	controlsocket "gonn/internal/control"
+	"gonn/internal/management"
 )
 
 // The daemon runs one sync round over the cycbuffs, the metadata database
@@ -116,10 +118,7 @@ func (s *syncRoundSite) counts() syncCounts {
 	s.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
-	stats, err := controlsocket.Call(ctx, s.site, controlsocket.Request{Action: "stats"})
-	if err != nil {
-		s.t.Fatalf("stats: %v", err)
-	}
+	stats := socketStats(s.t, ctx, s.site)
 	number := func(name string) int {
 		s.t.Helper()
 		n, err := strconv.Atoi(statsLine(s.t, stats, name))
@@ -136,6 +135,22 @@ func (s *syncRoundSite) counts() syncCounts {
 		rounds: number("sync rounds"), cycbuff: number("spool default syncs"),
 		metadata: number("database metadata syncs"), queue: queue,
 	}
+}
+
+// socketStats reads the counters of gonn stats over the control socket and
+// renders them as gonn stats prints them. The stats action replies with
+// data, not text, so control.Call would return nothing.
+func socketStats(t *testing.T, ctx context.Context, site string) string {
+	t.Helper()
+	resp, err := controlsocket.Exchange(ctx, site, controlsocket.Request{Action: "stats"})
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	var reply struct{ management.Counters }
+	if err := json.Unmarshal(resp.Data, &reply); err != nil {
+		t.Fatalf("stats data: %v\n%s", err, resp.Data)
+	}
+	return reply.Counters.Text()
 }
 
 // waitRounds waits until at least n more rounds have finished, and returns
