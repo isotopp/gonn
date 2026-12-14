@@ -56,6 +56,7 @@ flowchart TB
 | T-09 | merged, verified (T-01's checkgroups test moved to the new path at merge, `517b691`; see reports/T-09.md) | `0e77bd1` |
 | T-02 | merged, verified (cli.md conflict and two old command paths fixed at merge; see reports/T-02.md) | `8437ffc` |
 | T-12 | merged, verified (third make check passed on a quiet machine; the first two failed under load and another session's daemon kills; see reports/T-12.md) | `e463dab` |
+| T-03 | merged, verified (two-space YAML everywhere; readers matched by username; see reports/T-03.md) | `7278785` |
 
 ## Shared definition of done
 
