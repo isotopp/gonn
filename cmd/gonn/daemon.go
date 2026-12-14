@@ -197,6 +197,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err := admission.MovePendingControls(ctx, siteDir, history, catalogue, groupControls); err != nil {
 		return err
 	}
+	// Every carried group has a creation time: one without, at the upgrade
+	// that added them or from a file edited while stopped, gets this start.
+	// The group file is the catalogue, so a failure does not stop the
+	// start; with metadata.check-at-start off, a damaged database is found
+	// by the next write or check, and the next start times the groups.
+	if err := admission.TimeCarriedGroups(ctx, history, catalogue, time.Now()); err != nil {
+		slog.Warn("record group creation times", "error", err)
+	}
 	var round siteRound
 	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
 	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)

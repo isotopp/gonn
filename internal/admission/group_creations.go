@@ -1,0 +1,77 @@
+package admission
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"time"
+
+	"gonn/internal/article"
+	"gonn/internal/groups"
+	"gonn/internal/metadata"
+)
+
+// TimeCarriedGroups brings the creation times in the metadata store in
+// line with the catalogue at start: groups that stay keep their times,
+// groups without one get now and the creator gonn, and groups no longer
+// carried lose theirs. After the upgrade that adds the times, this times
+// every carried group at that start (forced upgrade, US-02). A group
+// added to the file while the daemon was stopped is timed the same way.
+func TimeCarriedGroups(ctx context.Context, history *metadata.Store, catalogue groups.Catalogue, now time.Time) error {
+	return history.ReconcileGroupCreations(ctx, groupNames(catalogue), metadata.CreatorGonn, now)
+}
+
+func groupNames(catalogue groups.Catalogue) []string {
+	entries := catalogue.Entries()
+	names := make([]string, len(entries))
+	for i, group := range entries {
+		names[i] = group.Name
+	}
+	return names
+}
+
+// controlSender is the creator a group control article names: its
+// Sender, else its From.
+func controlSender(parsed article.Parsed) string {
+	if sender := strings.TrimSpace(parsed.Headers.Get("Sender")); sender != "" {
+		return sender
+	}
+	return strings.TrimSpace(parsed.Headers.Get("From"))
+}
+
+// recordGroupChanges records the creation of the groups added, at now and
+// by creator, and forgets the groups removed. It runs after the group
+// file is saved, which is the catalogue: a failed write is logged, and
+// the next start times a group left without a row with the creator gonn
+// and drops a stale row. A Service without a store records nothing. The
+// caller holds groupsMu.
+func (a *Service) recordGroupChanges(added, removed []string, creator string) {
+	if len(added) == 0 && len(removed) == 0 || a.history == nil {
+		return
+	}
+	if !a.state.WritesMetadata() {
+		slog.Warn("record group creation times", "error", "the metadata database failed")
+		return
+	}
+	if err := a.history.RecordGroupChanges(context.Background(), added, removed, creator, a.now()); err != nil {
+		slog.Warn("record group creation times", "error", err)
+	}
+}
+
+// reconcileGroupCreations records the groups a reloaded catalogue adds
+// with the creator operator, keeps the times of the groups that stay,
+// and forgets the groups it drops. A failed write is logged, as in
+// recordGroupChanges. The caller holds groupsMu.
+func (a *Service) reconcileGroupCreations(catalogue groups.Catalogue) {
+	if a.history == nil {
+		return
+	}
+	if !a.state.WritesMetadata() {
+		slog.Warn("record group creation times", "error", "the metadata database failed")
+		return
+	}
+	if err := a.history.ReconcileGroupCreations(context.Background(), groupNames(catalogue),
+		metadata.CreatorOperator, a.now()); err != nil {
+		slog.Warn("record group creation times", "error", err)
+	}
+}

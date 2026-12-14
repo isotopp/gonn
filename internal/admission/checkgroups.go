@@ -45,16 +45,13 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 	if err != nil {
 		return
 	}
-	sender := parsed.Headers.Get("Sender")
-	if sender == "" {
-		sender = parsed.Headers.Get("From")
-	}
+	sender := controlSender(parsed)
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	a.putPendingControl(ctx, metadata.PendingControl{
-		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID,
+		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID, Sender: sender,
 		Checkgroups: &metadata.PendingCheckgroups{
-			Serial: message.Serial, Posted: parsed.PostedAt, Sender: sender, Skipped: message.Skipped, Groups: message.Groups,
+			Serial: message.Serial, Posted: parsed.PostedAt, Skipped: message.Skipped, Groups: message.Groups,
 		},
 	}, "scope", message.Scope.String())
 }
@@ -111,7 +108,7 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 	catalogue := a.Groups()
 	return checkgroups.Script(checkgroups.ScriptInput{
 		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: cg.Posted,
-		Sender: cg.Sender, Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
+		Sender: control.Sender, Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
 		Changes: checkgroups.Changes(catalogue, scope, cg.Groups),
 	}), nil
 }

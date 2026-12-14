@@ -279,9 +279,9 @@ func (s *countingStmt) QueryContext(ctx context.Context, args []driver.NamedValu
 }
 
 func checkgroupsControl(scope, id string, serial int64, posted time.Time, received time.Time) PendingControl {
-	return PendingControl{Kind: "checkgroups", Scope: scope, MessageID: id, Received: received,
+	return PendingControl{Kind: "checkgroups", Scope: scope, MessageID: id, Received: received, Sender: "admin@example.net",
 		Checkgroups: &PendingCheckgroups{
-			Serial: serial, Posted: posted, Sender: "admin@example.net", Skipped: 2,
+			Serial: serial, Posted: posted, Skipped: 2,
 			Groups: []groups.Group{{Name: scope + ".a"}, {Name: scope + ".b", Moderated: true}},
 		}}
 }
@@ -479,4 +479,24 @@ func TestPendingCheckgroupsSizeCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(sizedCheckgroups("c", "<c2@example.net>", 1, 20*kib), PendingStored)
+}
+
+// A pending newgroup keeps its sender, which becomes the creator of the
+// group when it is approved.
+func TestPendingNewgroupKeepsItsSender(t *testing.T) {
+	ctx := t.Context()
+	store := openTestStore(t)
+	control := PendingControl{Kind: "newgroup", Scope: "local.review", MessageID: "<new@example.net>",
+		Sender: "Hierarchy Admin <admin@example.net>", Received: time.Unix(1797000000, 0)}
+	if result, err := store.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
+		t.Fatalf("put = %v, %v", result, err)
+	}
+	got, found, err := store.PendingControl(ctx, control.MessageID)
+	if err != nil || !found || got.Sender != control.Sender {
+		t.Fatalf("pending newgroup = %+v, %v, %v; want sender %q", got, found, err, control.Sender)
+	}
+	listed, err := store.PendingControls(ctx, 0)
+	if err != nil || len(listed) != 1 || listed[0].Sender != control.Sender {
+		t.Fatalf("listed = %+v, %v", listed, err)
+	}
 }

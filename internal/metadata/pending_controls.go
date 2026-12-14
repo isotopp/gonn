@@ -61,6 +61,9 @@ type PendingControl struct {
 	MessageID string
 	// Moderated is the moderation state a newgroup asks for.
 	Moderated bool
+	// Sender is the article's Sender, else its From. An approved newgroup
+	// records it as the group's creator.
+	Sender string
 	// Received orders the list: the oldest is listed first.
 	Received time.Time
 	// Checkgroups is what a checkgroups proposes, and nil for other kinds.
@@ -74,7 +77,6 @@ type PendingCheckgroups struct {
 	Serial int64
 	// Posted is the article's Date.
 	Posted time.Time
-	Sender string
 	// Skipped is the number of body lines not used.
 	Skipped int
 	// Groups are the groups it lists inside its scope. PendingControls
@@ -128,7 +130,7 @@ ON CONFLICT DO NOTHING`
 
 func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64) []any {
 	args := []any{control.Kind, control.Scope, control.MessageID, control.Moderated, control.Received.UnixNano(), limit,
-		nil, int64(0), "", 0, nil, 0, maxCheckgroupsBytes}
+		nil, int64(0), control.Sender, 0, nil, 0, maxCheckgroupsBytes}
 	if cg := control.Checkgroups; cg != nil {
 		if cg.Serial >= 0 {
 			args[6] = cg.Serial
@@ -141,7 +143,7 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 			}
 			encoded.WriteByte('\n')
 		}
-		args[7], args[8], args[9], args[10], args[11] = cg.Posted.UnixNano(), cg.Sender, cg.Skipped, encoded.String(), encoded.Len()
+		args[7], args[9], args[10], args[11] = cg.Posted.UnixNano(), cg.Skipped, encoded.String(), encoded.Len()
 	}
 	return args
 }
@@ -216,16 +218,15 @@ func scanPendingControl(scan func(...any) error, extra ...any) (PendingControl, 
 	var control PendingControl
 	var received, posted int64
 	var serial sql.NullInt64
-	var sender string
 	var skipped int
 	var checkgroups bool
 	if err := scan(append([]any{&control.Kind, &control.Scope, &control.MessageID, &control.Moderated, &received,
-		&serial, &posted, &sender, &skipped, &checkgroups}, extra...)...); err != nil {
+		&serial, &posted, &control.Sender, &skipped, &checkgroups}, extra...)...); err != nil {
 		return PendingControl{}, err
 	}
 	control.Received = time.Unix(0, received)
 	if checkgroups {
-		control.Checkgroups = &PendingCheckgroups{Serial: -1, Posted: time.Unix(0, posted), Sender: sender, Skipped: skipped}
+		control.Checkgroups = &PendingCheckgroups{Serial: -1, Posted: time.Unix(0, posted), Skipped: skipped}
 		if serial.Valid {
 			control.Checkgroups.Serial = serial.Int64
 		}

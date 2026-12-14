@@ -30,6 +30,16 @@
 // checks and saves under the groups lock in one step. So admission never
 // takes the daemon's mutex.
 //
+// # Creation times
+//
+// The metadata store keeps when each carried group was added and by
+// whom. Each change of the catalogue records it after the group file is
+// saved: the creator operator for a command, a group apply and a groups
+// reload, and the Sender, else the From, of an approved newgroup. A
+// reload keeps the times of the groups that stay. The group file stays
+// the catalogue: a failed write is logged, and TimeCarriedGroups at the
+// next start times a group without a row with the creator gonn.
+//
 // # Pending control messages
 //
 // One newgroup and one rmgroup are pending per group: a newer one replaces
@@ -60,8 +70,9 @@
 // prepares the groups before storage, and publishes the article settings
 // while it holds both). The settings lock comes after all of these.
 // Storage and the metadata store are otherwise called with no lock of the
-// Service held, apart from the pending control messages, which are
-// written and read in the store under the groups lock. The group and
+// Service held, apart from the pending control messages and the groups'
+// creation times, which are written and read in the store under the
+// groups lock. The group and
 // control message commands run without the daemon's mutex. Nothing in this package takes the daemon's mutex.
 //
 // One exception, during a reload only: after the groups commit, the
