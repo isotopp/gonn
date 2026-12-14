@@ -36,10 +36,10 @@ capability list breaks. Fix: implement all four. `DATE` and
 
 `HELP` gets `500` on both services. RFC 3977 section 7.2 says every
 server implements it. Fix: a `100` reply with the command list for the
-service and session state. Check RFC 3977 section 3.2's list of
-mandatory commands as well. If `HEAD` and `STAT` are mandatory in every
-server, the transit service's `500` for them (`session.go:268-286`) is
-also a deviation.
+service and session state. RFC 3977 section 3.4 and Appendix B make
+`CAPABILITIES`, `HEAD`, `HELP`, `QUIT` and `STAT` mandatory (checked
+2026-12-14), so the transit service's `500` for `HEAD` and `STAT`
+(`session.go:268-286`) is also a deviation.
 
 ### C3. A full server closes the connection without a greeting (deviation)
 
@@ -72,6 +72,10 @@ OVERVIEW.FMT`. `HDR` and `NEWNEWS` appear in gonn's switch at
 - `HDR` and `XHDR` (with `LIST HEADERS`): tin and slrn use them. Propose
   implementing them from the overview data.
 - `LIST ACTIVE.TIMES`: needed for `NEWGROUPS` (C1) anyway.
+- `LIST COUNTS`, `DISTRIBUTIONS`, `MODERATORS`, `MOTD` and
+  `SUBSCRIPTIONS` are RFC 6048 extensions, `LIST DISTRIB.PATS` is RFC
+  3977 section 7.6.5, `COMPRESS` is RFC 8054 and `XPAT` is RFC 2980
+  section 2.9.
 - `NEWNEWS`: often disabled on INN (`allownewnews`). Propose
   documenting it as not provided.
 - `XPAT`, `COMPRESS`, `LIST COUNTS`, `DISTRIB.PATS`, `MODERATORS`,
@@ -99,10 +103,13 @@ tunnel recipe.
 
 `article.Parse` (`internal/article/article.go:29-87`) requires exactly
 one each of `Date`, `From`, `Message-ID`, `Newsgroups`, `Path` and
-`Subject`, and parses `Date` strictly. INN accepts some obsolete forms
-that RFC 5536 section 3.1.1 tells relays to accept, such as two-digit
-years and obsolete time zones. Measure this with a corpus fed to both
-servers. See "Comparison plan" below.
+`Subject`, and parses `Date` strictly. Correction of 2026-12-14, from
+the RFC text: RFC 5536 sections 2.1 and 3.1.1 and Appendix B let a
+parser reject obsolete syntax, except that the `GMT` zone and the
+unquoted `obs-phrase` must be accepted. gonn accepts both (checked with
+`article.Parse`). INN may accept more, such as two-digit years. That is
+a difference to measure with the corpus and document, not a deviation.
+See "Comparison plan" below.
 
 ### C9. Streaming details (check)
 
@@ -114,6 +121,28 @@ servers. See "Comparison plan" below.
 - A malformed `TAKETHIS` command closes the session (`session.go:114-124`),
   since the article that follows can't be skipped. That is correct. Make
   sure the handbook says so.
+
+### C10. `checkgroups` serial numbers (check)
+
+Found in the RFC check of 2026-12-14. RFC 5537 section 5.2.3 sets no
+upper limit on a `<chksernr>`, and suggests comparing serials as
+zero-padded strings. gonn parses them as 64-bit integers with a digit
+limit (`internal/checkgroups/checkgroups.go:146`). The section also says
+a server SHOULD decline a later `checkgroups` for the same scope with a
+smaller serial or with none. gonn lets a later `Date` replace an entry
+when either has no serial. It also does not decode an
+`application/news-checkgroups` body (section 4.3). Triage in US-08.
+
+### C11. No Path diagnostics when relaying (deviation)
+
+Found in the RFC check of 2026-12-14. RFC 5537 section 3.2.1 says a
+relaying agent SHOULD prepend a diagnostic before its identity: `!`
+(giving `!!`) when the leftmost identity matches the expected identity
+of the source, otherwise `.MISMATCH.` followed by the expected identity.
+gonn prepends only `identity!` on transit (`internal/outbound/article.go`).
+Section 3.6 also excludes identities after `.POSTED` from the loop
+check, which `Enqueue` still counts (`internal/outbound/queue.go:157`).
+Both need the per-peer Path identities of C4.
 
 ### Group descriptions (handed over from the security-review epic, 2026-12-14)
 
