@@ -64,6 +64,7 @@ flowchart TB
 | T-05 | merged, verified (table and cli.md conflicts with T-11 and T-14 resolved at merge; see reports/T-05.md) | `e2736cf` |
 | T-13 | merged, verified (merged T-14 into its branch and reads peer counts from the structured reply; see reports/T-13.md) | `00dae31` |
 | T-06 | merged, verified (third make check passed; the first two failed under another session's parallel test run, and the failed tests passed alone; see reports/T-06.md) | `959c813` |
+| T-07 | merged, verified (T-06's init test compared runtime structs; changed at merge to compare effective values; see reports/T-07.md) | `b982272` |
 
 ## Shared definition of done
 
