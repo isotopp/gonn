@@ -1,6 +1,7 @@
 package peerflow_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -149,5 +150,110 @@ func TestDetachedInboundSessionIsNotClosedByPublish(t *testing.T) {
 	flow.Publish(registry(t))
 	if session.calls != 0 {
 		t.Fatal("publish closed a session that had ended")
+	}
+}
+
+func TestAttachOutboundNeedsAnActiveOutboundAgreementAndNoWorker(t *testing.T) {
+	paused := peer("paused", true, true)
+	paused.OutboundPaused = true
+	flow := peerflow.New(registry(t, peer("sink", false, true), peer("feed", true, false), paused))
+
+	link := flow.AttachOutbound(t.Context(), "sink")
+	if link == nil {
+		t.Fatal("a peer with an outbound agreement got no worker link")
+	}
+	if err := link.Context().Err(); err != nil {
+		t.Fatalf("a new worker's context ended: %v", err)
+	}
+	if !flow.BeginOutbound(link, 0) || !flow.BeginOutbound(link, 7) {
+		t.Fatal("an attached worker may not start a transaction")
+	}
+	flow.FinishOutbound(link, 7)
+
+	for _, name := range []string{"unknown", "feed", "paused", "sink"} {
+		if flow.AttachOutbound(t.Context(), name) != nil {
+			t.Errorf("peer %q got a worker link", name)
+		}
+	}
+}
+
+func TestOutboundContextFollowsItsParentAndDetach(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("sink", false, true)))
+
+	parent, cancel := context.WithCancel(t.Context())
+	link := flow.AttachOutbound(parent, "sink")
+	cancel()
+	if link.Context().Err() == nil {
+		t.Fatal("the worker's context outlived its parent")
+	}
+	flow.DetachOutbound("sink", link)
+
+	link = flow.AttachOutbound(t.Context(), "sink")
+	if link == nil {
+		t.Fatal("no worker could attach after the last one detached")
+	}
+	flow.DetachOutbound("sink", link)
+	if link.Context().Err() == nil {
+		t.Fatal("detaching did not end the worker's context")
+	}
+}
+
+func TestPublishRetiresOutboundWorkersOfRetiredPeers(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("gone", false, true), peer("paused", false, true), peer("lost", true, true), peer("kept", false, true)))
+	links := map[string]*peerflow.OutboundLink{}
+	for _, name := range []string{"gone", "paused", "lost", "kept"} {
+		links[name] = flow.AttachOutbound(t.Context(), name)
+	}
+	// An offer probe does not hold the worker's context open.
+	if !flow.BeginOutbound(links["paused"], 0) {
+		t.Fatal("probe refused")
+	}
+
+	paused := peer("paused", false, true)
+	paused.OutboundPaused = true
+	flow.Publish(registry(t, paused, peer("lost", true, false), peer("kept", false, true)))
+
+	for name, active := range map[string]bool{"gone": false, "paused": false, "lost": false, "kept": true} {
+		if ended := links[name].Context().Err() != nil; ended == active {
+			t.Errorf("worker of %q: context ended = %v after publish", name, ended)
+		}
+		if got := flow.BeginOutbound(links[name], 1); got != active {
+			t.Errorf("worker of %q may begin = %v after publish", name, got)
+		}
+	}
+}
+
+func TestRetiredOutboundWorkerKeepsItsContextWhileTransferring(t *testing.T) {
+	r := registry(t, peer("sink", false, true))
+	flow := peerflow.New(r)
+	link := flow.AttachOutbound(t.Context(), "sink")
+	if !flow.BeginOutbound(link, 3) {
+		t.Fatal("transfer refused")
+	}
+
+	paused := peer("sink", false, true)
+	paused.OutboundPaused = true
+	flow.Publish(registry(t, paused))
+	if link.Context().Err() != nil {
+		t.Fatal("retiring ended the context of a worker with a transfer in progress")
+	}
+	if flow.BeginOutbound(link, 4) || flow.BeginOutbound(link, 0) {
+		t.Fatal("a retiring worker may start a transaction")
+	}
+
+	// Resuming the peer does not lift the fence, and the worker still holds
+	// the peer's slot until it detaches.
+	flow.Publish(r)
+	if flow.BeginOutbound(link, 4) {
+		t.Fatal("a retiring worker may start a transfer after the peer resumed")
+	}
+	if flow.AttachOutbound(t.Context(), "sink") != nil {
+		t.Fatal("a second worker attached while the retiring one is still attached")
+	}
+
+	flow.FinishOutbound(link, 3)
+	flow.DetachOutbound("sink", link)
+	if flow.AttachOutbound(t.Context(), "sink") == nil {
+		t.Fatal("no worker could attach after the retired one detached")
 	}
 }
