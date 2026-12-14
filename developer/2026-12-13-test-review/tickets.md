@@ -113,6 +113,8 @@ Acceptance criteria:
 - `go test -count=3 ./tests/...` and `GONN_TEST_DAEMON_RACE=1 go test -race -count=2 ./tests/...` pass; the report records both, plus one run with `-parallel` set to twice the CPU count.
 - The report records `make test-daemon` and `make test-race` times against T-01.
 
+**Operator decision, 2026-12-14:** no `-parallel` sweep and no repeat runs. T-04 sets `-parallel 18` (the core count) in the Makefile's test targets and verifies with one `make check` and one `make test-race`. This replaces the `-count=3`, race `-count=2` and twice-the-CPU-count runs above.
+
 ## T-05 · password and peers package tests
 
 Stories: US-04. Prerequisites: T-01.
