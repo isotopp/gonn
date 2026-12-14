@@ -75,7 +75,7 @@ Measure before changing anything, so later tickets compare against numbers from 
 Acceptance criteria:
 
 - `reports/T-01.md` records, on the Apple M5 Max at the starting commit: wall time of `make test-internal`, `make test-daemon` and `make test-race`; per-package times; the 20 slowest tests of `tests/` under race from `go test -json`; coverage per `internal/` package without the daemon tests.
-- `developer/2026-12-13-test-review/test-list-before.txt` holds the sorted list of every test name (`go test -list '.*'` over all packages, with and without `-tags gonnfaults`, plus the subtests seen in the `-json` run).
+- `developer/done/2026-12-13-test-review/test-list-before.txt` holds the sorted list of every test name (`go test -list '.*'` over all packages, with and without `-tags gonnfaults`, plus the subtests seen in the `-json` run).
 - The report lists the tests in `tests/` that cannot run in parallel as they are, with the reason (process-wide environment, fixed ports, shared files, load tests).
 
 Verification: research ticket, no tests; the commands and their raw outputs are in the report.
@@ -186,7 +186,7 @@ Acceptance criteria:
 
 - Measure `make test-race` on the integration branch; if it is above about 5 minutes, take the slowest tests from `go test -json` and shorten them (condition waits, smaller data, shorter configured intervals through settings the daemon already has) until it is, or until the report shows the floor and what the next step would cost.
 - If the goal is still out of reach, split the run as US-01's Q2 allows: a plain daemon for tests that don't exercise concurrency, a race-built one for the rest. The report lists which tests run against which.
-- `developer/2026-12-13-test-review/test-list-after.txt` holds the list from T-01's commands; the report accounts for every name in the before list that is missing from the after list.
+- `developer/done/2026-12-13-test-review/test-list-after.txt` holds the list from T-01's commands; the report accounts for every name in the before list that is missing from the after list.
 - The final measurement is recorded with machine, revision and per-package times, from a run where nothing else loaded the machine.
 
 ## T-12 · Make targets, checklist, plan

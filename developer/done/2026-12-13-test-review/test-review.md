@@ -2,7 +2,7 @@
 
 Review date: 2026-12-13, at commit `524d0e6`. The questions come from the "Test review"
 section of
-[the improvement plan](../improvement-plan.md#test-review).
+[the improvement plan](../../improvement-plan.md#test-review).
 The plan puts this epic last, after the package split, which is now
 merged.
 
