@@ -1,0 +1,77 @@
+gonn is running
+transit implicit TLS: *
+transit STARTTLS: *
+reader implicit TLS: *
+reader STARTTLS: *
+management HTTPS: *
+metrics HTTP: *
+uptime: *
+admission: running
+articles accepted: 0
+articles accepted bytes: 0
+articles refused: 0
+articles rejected: 0
+articles deferred: 0
+transit ihave reply p50: *
+transit ihave reply p99: *
+transit check reply p50: *
+transit check reply p99: *
+transit takethis reply p50: *
+transit takethis reply p99: *
+reader post p50: *
+reader post p99: *
+filing batches: *
+filing batch items: *
+filing busy: *
+filing batch p50: *
+filing batch p99: *
+spool default syncs: *
+spool default sync time: *
+spool default sync p50: *
+spool default sync p99: *
+sync rounds: *
+sync round p50: *
+sync round p99: *
+database metadata syncs: *
+database metadata sync p50: *
+database metadata sync p99: *
+outbound both accepted: 0
+outbound both refused: 0
+outbound both deferred: 0
+outbound both waiting: 0
+outbound both ihave round trip p50: *
+outbound both ihave round trip p99: *
+outbound both check round trip p50: *
+outbound both check round trip p99: *
+outbound both takethis round trip p50: *
+outbound both takethis round trip p99: *
+outbound down accepted: 0
+outbound down refused: 0
+outbound down deferred: 0
+outbound down waiting: 0
+outbound down ihave round trip p50: *
+outbound down ihave round trip p99: *
+outbound down check round trip p50: *
+outbound down check round trip p99: *
+outbound down takethis round trip p50: *
+outbound down takethis round trip p99: *
+storage metabuf default members: default
+storage metabuf default articles: *
+storage metabuf default oldest arrived: none
+storage metabuf default oldest posted: none
+storage metabuf default newest arrived: none
+storage metabuf default newest posted: none
+storage metabuf default current member: default
+storage metabuf default horizon: 0
+storage metabuf default horizon arrived: none
+storage default state: active
+storage default capacity bytes: 1073741824
+storage default fill: 0.0%
+storage default articles: *
+storage default oldest arrived: none
+storage default oldest posted: none
+storage default newest arrived: none
+storage default newest posted: none
+storage default current: yes
+storage default auto-remove: no
+storage default ready for removal: no
