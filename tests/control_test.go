@@ -275,11 +275,11 @@ func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-
 	return startLoggedControlTestProcess(t, binary, site, os.Stderr)
 }
 
-// startLoggedControlTestProcess starts the daemon with its log written to
-// stderr.
-func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer) (*os.Process, <-chan error) {
+// startLoggedControlTestProcess starts the daemon, with serve flags, and
+// its log written to stderr.
+func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer, flags ...string) (*os.Process, <-chan error) {
 	t.Helper()
-	cmd := exec.Command(binary, "--site", site, "serve")
+	cmd := exec.Command(binary, append([]string{"--site", site, "serve"}, flags...)...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

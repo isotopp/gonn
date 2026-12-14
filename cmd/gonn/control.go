@@ -296,6 +296,8 @@ func (s *daemon) handleLocked(req controlRequest) (string, error) {
 		return s.reload()
 	case "config.show":
 		return s.showConfig()
+	case "config.sources":
+		return s.showSources(), nil
 	case "config.set":
 		return s.setConfig(req.Args)
 	case "user.list":
