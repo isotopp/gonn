@@ -25,7 +25,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` directory. Refuses an existing site. |
 | `gonn serve` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. |
 | `gonn stats` | Listener addresses and counters ([metrics reference](metrics.md)). |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. |
 
 ## `gonn operator`
 
@@ -38,7 +38,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `operator group list` | List carried groups: name, then `moderated` or `unmoderated`. |
 | `operator group moderate <name> <true\|false>` | Change a group's moderation state. |
 | `operator group remove <name>` | Stop carrying a group. |
-| `operator controlmsg list` | List pending `newgroup` and `rmgroup` proposals. Prints nothing when there are none. |
+| `operator controlmsg list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending `newgroup` and `rmgroup` proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. At most one is pending per command and group; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
 | `operator controlmsg approve <message-id>` | Apply a proposal to the catalogue. |
 | `operator controlmsg ignore <message-id>` | Dismiss a proposal. |
 

@@ -232,11 +232,11 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 	case "group.remove":
 		return s.admission.RemoveGroup(req.Args)
 	case "controlmsg.list":
-		return s.admission.ListControls(), nil
+		return s.admission.ListControls(ctx, req.Args)
 	case "controlmsg.approve":
-		return s.admission.ReviewControl(req.Args, true)
+		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.ignore":
-		return s.admission.ReviewControl(req.Args, false)
+		return s.admission.ReviewControl(ctx, req.Args, false)
 	case "peer.status":
 		return s.peerStatus(ctx, req.Args)
 	case "peer.purge":

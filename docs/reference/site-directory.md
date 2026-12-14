@@ -5,7 +5,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 ```text
 /var/lib/gonn/                       0700  daemon user
 ├── site.yaml                        0600  site settings
-├── groups.yaml                      0600  carried groups and pending control messages
+├── groups.yaml                      0600  carried groups
 ├── readers.yaml                     0600  reader accounts (verifiers)
 ├── storage.yaml                     0600  cycbuffs, metabufs, and rules, once storage has changed
 ├── storage-proposed.yaml            0600  staged storage changes
@@ -14,7 +14,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 │   └── key.pem                      0600  private key
 ├── storage/                         0700  paths.storage
 │   ├── default.cycbuff              0600  article storage, one file per cycbuff
-│   ├── metadata.sqlite              0600  history, numbering, overview, ownership
+│   ├── metadata.sqlite              0600  history, numbering, overview, ownership, pending controls
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   └── metadata.sqlite-shm          0600  SQLite shared memory
 ├── peers/                           0700  paths.peers
@@ -36,7 +36,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | File | Created by | Written by | Edit by hand? |
 |---|---|---|---|
 | `site.yaml` | `init` | `operator config set` | Yes, then `reload`. Comments are lost on the next save. See [`site.yaml` reference](site-yaml.md). |
-| `groups.yaml` | First `operator group` change | `operator group`, `operator controlmsg`, accepted control messages | Yes, then `reload`. |
+| `groups.yaml` | First `operator group` change | `operator group`, `operator controlmsg approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
 | `readers.yaml` | First `user add` | `user` commands | Possible, but use the commands; verifiers must be Argon2id. |
 | `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |

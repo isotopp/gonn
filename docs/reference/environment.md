@@ -1,9 +1,9 @@
 # Environment variables
 
-These variables tune concurrency, syncing to disk, and the free-space check. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
+These variables tune concurrency, syncing to disk, the free-space check, and the list of control messages pending review. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 max-pending-controls=10000
 ```
 
 Administrative commands ignore them.
@@ -61,3 +61,17 @@ INFO admission state changed state=running reason="enough free space: /srv/news/
 ```
 
 The cycbuffs are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
+
+## Control messages
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GONN_MAX_PENDING_CONTROLS` | `10000` | Most `newgroup` and `rmgroup` control messages pending review. A positive integer. |
+
+A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+
+```text
+WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
+```
+
+`gonn operator controlmsg list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.

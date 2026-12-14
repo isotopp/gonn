@@ -53,18 +53,31 @@ func groupCommand(site *string) *cobra.Command {
 
 func groupControlCommand(site *string) *cobra.Command {
 	command := &cobra.Command{Use: "controlmsg", Short: "Review pending group control messages"}
+	var limit int
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "Count and list pending group control messages, oldest first",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			req := controlRequest{Action: "controlmsg.list"}
+			if cmd.Flags().Changed("limit") {
+				req.Args = []string{strconv.Itoa(limit)}
+			}
+			return runControlCommand(cmd, *site, req)
+		},
+	}
+	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
+	command.AddCommand(list)
 	for _, action := range []struct {
 		name, usage, short string
-		args               cobra.PositionalArgs
 	}{
-		{"list", "list", "List pending group control messages", cobra.NoArgs},
-		{"approve", "approve <message-id>", "Apply a pending proposal to the local catalogue", cobra.ExactArgs(1)},
-		{"ignore", "ignore <message-id>", "Dismiss a pending proposal", cobra.ExactArgs(1)},
+		{"approve", "approve <message-id>", "Apply a pending proposal to the local catalogue"},
+		{"ignore", "ignore <message-id>", "Dismiss a pending proposal"},
 	} {
 		command.AddCommand(&cobra.Command{
 			Use:   action.usage,
 			Short: action.short,
-			Args:  action.args,
+			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "controlmsg." + action.name, Args: args})
 			},
