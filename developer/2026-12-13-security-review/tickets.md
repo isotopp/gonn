@@ -35,6 +35,8 @@ flowchart TB
 
 ## Integration
 
+**Epic complete** (2026-12-14): every ticket merged and verified, the final review resolved ([code-review.md](code-review.md)) with its fixes in R-01, the [demo](demo.md) run on this machine except `fail2ban-regex` and the `chown` upgrade step, which await the operator.
+
 - Integration branch: `epic/security-review`.
 - Starting commit: `bd27b8f` (main, 2026-12-14).
 
