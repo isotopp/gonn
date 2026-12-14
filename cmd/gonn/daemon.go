@@ -129,6 +129,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	settings = settings.Apply()
+	checkgroupsLimits := settings.CheckgroupsLimits()
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
 		"max-login-sessions-per-address", settings.LoginSessionsPerAddress(),
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
@@ -137,7 +138,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		"min-free", settings.MinFree, "login-window", settings.Login.Window, "login-delay-after", settings.Login.DelayAfter,
 		"login-max-delay", settings.Login.MaxDelay, "login-lockout-after", settings.Login.LockoutAfter,
 		"login-lockout", settings.Login.Lockout, "max-pending-controls", settings.PendingControlLimit(),
-		"checkgroups-max-bytes", settings.CheckgroupsLimits().Bytes, "checkgroups-max-lines", settings.CheckgroupsLimits().Lines,
+		"checkgroups-max-bytes", checkgroupsLimits.Bytes, "checkgroups-max-lines", checkgroupsLimits.Lines,
 		"max-pending-checkgroups-bytes", settings.PendingCheckgroupsLimit())
 	cfg, err := site.Read(siteDir)
 	if err != nil {
@@ -235,7 +236,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
-		Checkgroups: settings.CheckgroupsLimits(), MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
+		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())

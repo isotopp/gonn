@@ -3,7 +3,7 @@
 These variables tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
 Administrative commands ignore them.

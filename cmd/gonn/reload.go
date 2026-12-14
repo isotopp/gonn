@@ -129,8 +129,9 @@ func (c *siteChange) Discard() {
 // activate requires the daemon's mutex. It makes the prepared configuration
 // active: the certificate, the configuration and admission's article
 // settings (which reschedule expiry when its time changed), then the
-// listeners, warning about an exposed metrics listener. The caller then publishes the settings outbound delivery and
-// the NNTP sessions read, with publishPeerRegistry or publishSettings.
+// listeners, warning about an exposed metrics listener. The caller then
+// publishes the settings outbound delivery and the NNTP sessions read,
+// with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
 	change.done = true
 	s.certificate.Store(&change.certificate)
