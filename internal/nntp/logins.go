@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"gonn/internal/loginguard"
 )
 
 const (
@@ -27,32 +29,30 @@ const (
 	refusedWaitingFromAddr = "Too many sessions waiting for login from your address"
 )
 
-// AddressGroup is the group an address counts in for the per-address limit
-// on sessions that have not logged in: an IPv4 address alone, an IPv6
-// address with the other addresses of its /64. An IPv4-mapped IPv6 address
-// counts as its IPv4 address, and a zone is ignored.
-func AddressGroup(addr netip.Addr) netip.Prefix {
-	addr = addr.Unmap().WithZone("")
-	if addr.Is4() {
-		return netip.PrefixFrom(addr, 32)
+// remoteAddr is the IP address of a connection's remote end, or the zero
+// address if it has none.
+func remoteAddr(remote net.Addr) netip.Addr {
+	if addr, ok := remote.(*net.TCPAddr); ok {
+		return addr.AddrPort().Addr()
 	}
-	prefix, _ := addr.Prefix(64)
-	return prefix
+	return netip.Addr{}
 }
 
 // waitingLogins counts a service's sessions that have not logged in, in all
-// and per address group, and bounds both.
+// and per address group, and bounds both. An address group is an IPv4
+// address alone, or an IPv6 address with the rest of its /64, as the login
+// failure counter groups them (loginguard.AddressKey).
 type waitingLogins struct {
 	mu         sync.Mutex
 	total      int
-	byAddress  map[netip.Prefix]int
+	byAddress  map[string]int
 	limit      int
 	perAddress int
 }
 
 func newWaitingLogins(sessionLimit, perAddress int) *waitingLogins {
 	return &waitingLogins{
-		byAddress:  make(map[netip.Prefix]int),
+		byAddress:  make(map[string]int),
 		limit:      max(1, sessionLimit/2),
 		perAddress: max(1, perAddress),
 	}
@@ -62,10 +62,7 @@ func newWaitingLogins(sessionLimit, perAddress int) *waitingLogins {
 // counting it, which may be called more than once, or the reason the session
 // is refused.
 func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal string) {
-	var group netip.Prefix
-	if addr, ok := remote.(*net.TCPAddr); ok {
-		group = AddressGroup(addr.AddrPort().Addr())
-	}
+	group := loginguard.AddressKey(remoteAddr(remote))
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.total >= w.limit {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/peerflow"
 	"gonn/internal/site"
@@ -75,6 +76,8 @@ type Service struct {
 	ingest    chan struct{} // Limits concurrent article filings.
 	syncNow   func(context.Context) error
 	workers   sync.WaitGroup
+
+	failures *loginguard.Counter // Failed logins, shared with the other services.
 }
 
 // Options are what a Service needs from the daemon.
@@ -91,7 +94,7 @@ type Options struct {
 	// SessionLimit bounds the open sessions, IngestLimit the concurrent
 	// article filings. Sessions that have not logged in may use half of
 	// SessionLimit, and LoginSessionsPerAddress of them may come from one
-	// address (see AddressGroup).
+	// address, IPv6 grouped by /64.
 	SessionLimit            int
 	LoginSessionsPerAddress int
 	IngestLimit             int
@@ -101,12 +104,21 @@ type Options struct {
 	// the errors that leave the post itself not durable: the daemon's
 	// leaves out those of peer queues.
 	SyncNow func(context.Context) error
+
+	// LoginFailures counts failed logins. The daemon shares one between
+	// transit, reader and management. Nil selects a counter of the
+	// service's own with the default thresholds.
+	LoginFailures *loginguard.Counter
 }
 
 // New returns a service with no listeners. Prepare and commit a Change to
 // open them; Close ends the service and its sessions.
 func New(ctx context.Context, options Options) *Service {
 	ctx, cancel := context.WithCancel(ctx)
+	failures := options.LoginFailures
+	if failures == nil {
+		failures = loginguard.New(loginguard.DefaultOptions(), nil, nil)
+	}
 	return &Service{
 		role:   options.Role,
 		ctx:    ctx,
@@ -122,6 +134,7 @@ func New(ctx context.Context, options Options) *Service {
 		storage:   options.Storage,
 		sessions:  make(chan struct{}, options.SessionLimit),
 		logins:    newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
+		failures:  failures,
 		refusals:  make(chan struct{}, maxRefusals),
 		auth:      make(chan struct{}, maxNNTPAuth),
 		ingest:    make(chan struct{}, options.IngestLimit),
