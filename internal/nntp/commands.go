@@ -65,11 +65,14 @@ var transitCommands = []commandEntry{
 var readerCommands = []commandEntry{
 	{"ARTICLE", "ARTICLE [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
 	{"BODY", "BODY [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
+	{"DATE", "DATE", needLogin, (*nntpSession).date},
 	{"GROUP", "GROUP group", needLogin, readerBrowse((*nntpSession).selectReaderGroup)},
 	{"HEAD", "HEAD [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
+	{"LAST", "LAST", needLogin, readerBrowse((*nntpSession).moveArticle)},
 	{"LIST", listUsage(), needLogin, readerBrowse((*nntpSession).listReaderGroups)},
 	{"LISTGROUP", "LISTGROUP [group [range]]", needLogin, readerBrowse((*nntpSession).selectReaderGroup)},
 	{"MODE", "MODE READER", needTLS, (*nntpSession).modeReader},
+	{"NEXT", "NEXT", needLogin, readerBrowse((*nntpSession).moveArticle)},
 	{"OVER", "OVER [message-id|range]", needLogin, readerBrowse((*nntpSession).readerOverview)},
 	{"POST", "POST", needLogin, (*nntpSession).post},
 	{"STAT", "STAT [message-id|number]", needLogin, readerBrowse((*nntpSession).retrieveArticle)},
@@ -81,7 +84,7 @@ var readerCommands = []commandEntry{
 // before it logs in. After login they answer 500. HELP does not list them.
 var loginFirst = map[Role][]string{
 	TransitRole: {"ARTICLE", "BODY", "GROUP", "HDR", "LAST", "LISTGROUP", "NEWNEWS", "NEXT", "OVER", "POST"},
-	ReaderRole:  {"HDR", "LAST", "NEWGROUPS", "NEWNEWS", "NEXT"},
+	ReaderRole:  {"HDR", "NEWGROUPS", "NEWNEWS"},
 }
 
 // commandSets holds each service's commands, sorted by name. It is filled

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"net/textproto"
 	"slices"
 	"strconv"
@@ -141,4 +142,52 @@ func readerArticleHeaders(headers []byte, pathIdentity string, visible []metadat
 		column += 1 + width
 	}
 	return append(result, crlf...)
+}
+
+// date answers DATE of RFC 3977 §7.1 with the time of admission's clock,
+// the one arrival times are taken from, in UTC.
+func (s *nntpSession) date(_, args string) (bool, error) {
+	if strings.Trim(args, " \t") != "" {
+		return false, s.reply(501, "DATE takes no arguments")
+	}
+	return false, s.reply(111, s.service.admission.Now().UTC().Format("20060102150405"))
+}
+
+// moveArticle answers NEXT and LAST of RFC 3977 §6.1.3 and §6.1.4: the
+// current article moves to the next higher or lower existing article of
+// the selected group. A current article withdrawn since it was selected
+// is still the place to move from. On an error the group and the current
+// article do not change.
+func (s *nntpSession) moveArticle(ctx context.Context, _ readerView, command, args string) error {
+	if strings.Trim(args, " \t") != "" {
+		return s.reply(501, command+" takes no arguments")
+	}
+	if s.readerGroup == "" {
+		return s.reply(412, "No newsgroup selected")
+	}
+	if s.readerArticle == 0 {
+		return s.reply(420, "Current article number is invalid")
+	}
+	var found metadata.GroupArticle
+	var ok bool
+	var err error
+	if command == "NEXT" {
+		var page []metadata.GroupArticle
+		page, err = s.service.history.GroupArticles(ctx, s.readerGroup, s.readerArticle+1, math.MaxInt64, 1)
+		if ok = len(page) != 0; ok {
+			found = page[0]
+		}
+	} else {
+		found, ok, err = s.service.history.PreviousGroupArticle(ctx, s.readerGroup, s.readerArticle)
+	}
+	switch {
+	case err != nil:
+		return s.reply(403, "Article temporarily unavailable")
+	case !ok && command == "NEXT":
+		return s.reply(421, "No next article in this group")
+	case !ok:
+		return s.reply(422, "No previous article in this group")
+	}
+	s.readerArticle = found.Number
+	return s.reply(223, fmt.Sprintf("%d %s Article found", found.Number, found.MessageID))
 }

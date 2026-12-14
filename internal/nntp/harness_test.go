@@ -152,6 +152,9 @@ type siteOptions struct {
 	// failures is the login failure counter; nil selects one that never
 	// delays or locks out, so failed logins in one test cost nothing more.
 	failures *loginguard.Counter
+	// now is admission's clock, the one of arrival times; nil selects
+	// time.Now.
+	now func() time.Time
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -190,6 +193,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		t: t, history: history, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: history, Storage: manager, Delivery: delivery, Articles: articles, Groups: catalogue,
+			Now: options.now,
 		}),
 		settings: nntp.Settings{
 			Registry: fixtures.registry, Readers: fixtures.readers, ReaderEnabled: true, Catalogue: catalogue,

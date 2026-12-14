@@ -130,3 +130,50 @@ func checkGroupArticles(t *testing.T, store *Store, group string, first, last in
 		t.Fatalf("group %s articles %d-%d (limit %d) = %v, %v, want %v", group, first, last, limit, got, err, want)
 	}
 }
+
+// PreviousGroupArticle finds the highest available article below a
+// number, as LAST needs (RFC 3977 §6.1.3).
+func TestPreviousGroupArticleSkipsUnavailable(t *testing.T) {
+	ctx := t.Context()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const group = "local.one"
+	arrival := time.Unix(1740123000, 0)
+	for i, id := range []string{"<one@example.net>", "<two@example.net>", "<three@example.net>"} {
+		entry := Article{
+			History: History{MessageID: id, ArrivedAt: arrival, PostedAt: arrival},
+			Body: &BodyMetadata{
+				Token:      spool.Token{BufferID: [16]byte{1}, Position: int64(128 * (i + 1)), Length: 40},
+				Newsgroups: []string{group}, FiledGroups: []string{group},
+			},
+		}
+		withdraw := func(*Filing) error { return nil }
+		if i == 2 {
+			withdraw = func(f *Filing) error { return f.Withdraw("<two@example.net>") }
+		}
+		if err := store.Record(ctx, entry, "", withdraw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct {
+		before int64
+		want   GroupArticle
+		found  bool
+	}{
+		{4, GroupArticle{Number: 3, MessageID: "<three@example.net>"}, true},
+		{3, GroupArticle{Number: 1, MessageID: "<one@example.net>"}, true},
+		{2, GroupArticle{Number: 1, MessageID: "<one@example.net>"}, true},
+		{1, GroupArticle{}, false},
+	} {
+		got, found, err := store.PreviousGroupArticle(ctx, group, test.before)
+		if err != nil || found != test.found || got != test.want {
+			t.Fatalf("previous before %d = %v, %v, %v; want %v, %v", test.before, got, found, err, test.want, test.found)
+		}
+	}
+	if _, found, err := store.PreviousGroupArticle(ctx, "local.other", 10); err != nil || found {
+		t.Fatalf("previous in another group = %v, %v", found, err)
+	}
+}

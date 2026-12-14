@@ -80,20 +80,24 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `215` | `List of newsgroups follows`, `Group descriptions follow`, `Overview format follows` | `LIST`, `LIST ACTIVE`, `LIST NEWSGROUPS`, `LIST OVERVIEW.FMT` |
 | `211` | `<count> <low> <high> <group>` | `GROUP`, `LISTGROUP` |
 | `411` | `No such newsgroup` | Group not carried or not visible to the account |
-| `412` | `No newsgroup selected` | Numbered command without a current group |
+| `412` | `No newsgroup selected` | Numbered command, `NEXT` or `LAST` without a current group |
 | `224` | `Overview information follows` | `OVER`, `XOVER` |
-| `420` | `Current article number is invalid` | No current article |
+| `420` | `Current article number is invalid` | No current article: the group is empty, or `ARTICLE`, `HEAD`, `BODY`, `STAT` or `OVER` without an argument after the current article was withdrawn. `NEXT` and `LAST` still move from a withdrawn current article. |
+| `223` | `<n> <message-id> Article found` | `NEXT` or `LAST` moved the current article to the next higher or lower article of the group, skipping numbers whose article is gone |
+| `421` | `No next article in this group` | `NEXT` at the last article; the current article stays |
+| `422` | `No previous article in this group` | `LAST` at the first article; the current article stays |
+| `111` | `yyyymmddhhmmss` | `DATE`: the server's time in UTC, from the clock that stamps arrival times |
 | `423` | `No articles in that range`, `No article with that number` | Nothing at that number or range |
 | `220`, `221`, `222`, `223` | `... Article follows`, `Headers follow`, `Body follows`, `Article exists` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
-| `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Overview temporarily unavailable` | A local error while reading; try again |
+| `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Overview temporarily unavailable` | A local error while reading, also in `NEXT` and `LAST`; try again. The current article stays. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
-| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, ... | Syntax errors |
+| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, ... | Syntax errors |
 
-Not supported on the reader service: `NEXT`, `LAST`, `HDR`, `XHDR`, `NEWGROUPS`, `NEWNEWS`, `DATE`. They get `500`; before login, all but `XHDR` and `DATE` get `480`.
+Not supported on the reader service: `HDR`, `XHDR`, `NEWGROUPS`, `NEWNEWS`. They get `500`; before login, all but `XHDR` get `480`.
 
 ## Outbound
 

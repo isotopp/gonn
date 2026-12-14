@@ -2,6 +2,8 @@ package metadata
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"gonn/internal/spool"
@@ -88,6 +90,23 @@ ORDER BY g.article_number LIMIT ?`, group, first, last, limit)
 		result = append(result, article)
 	}
 	return result, rows.Err()
+}
+
+// PreviousGroupArticle returns the available article of the group with the
+// highest number below before, and whether there is one.
+func (s *Store) PreviousGroupArticle(ctx context.Context, group string, before int64) (GroupArticle, bool, error) {
+	var article GroupArticle
+	err := s.db.QueryRowContext(ctx, `
+SELECT g.article_number, h.message_id
+FROM article_groups AS g
+JOIN articles AS a ON a.history_id = g.history_id
+JOIN history AS h ON h.id = g.history_id
+WHERE g.name = ? AND g.article_number < ? AND a.unavailable = 0
+ORDER BY g.article_number DESC LIMIT 1`, group, before).Scan(&article.Number, &article.MessageID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return GroupArticle{}, false, nil
+	}
+	return article, err == nil, err
 }
 
 // GroupWatermarks describe the article-number bounds of a selected group.
