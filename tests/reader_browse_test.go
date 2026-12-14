@@ -62,29 +62,13 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	control("operator", "config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
-	capabilities := getTransitCapabilities(t, conn, read)
-	for _, capability := range []string{"READER\r\n", "LIST ACTIVE NEWSGROUPS OVERVIEW.FMT\r\n", "OVER\r\n", "AUTHINFO USER\r\n"} {
-		if !strings.Contains(capabilities, capability) {
-			t.Fatalf("missing capability %q from %q", capability, capabilities)
-		}
-	}
-	browseResponse(t, conn, read, "MODE READER", "201")
-	browseResponse(t, conn, read, "LIST ACTIVE", "480")
+	// The reply codes of the reader commands, and the wildmats of LIST,
+	// are tested in internal/nntp. This is the end-to-end test of browsing
+	// what came in over transit: the overview fields, the numbers of a
+	// crosspost, a policy change, and spool wrap, expiry and group removal.
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
-	browseResponse(t, conn, read, "OVER", "412")
-	browseResponse(t, conn, read, "GROUP local.private", "411")
-	browseResponse(t, conn, read, "GROUP local.unknown", "411")
 	checkBrowseLines(t, conn, read, "LIST", "215", "local.empty 0 1 y", "local.reader 2 1 y", "other.crosspost 1 1 y")
-	checkBrowseLines(t, conn, read, "LIST ACTIVE *,!local.*,local.read?r", "215", "local.reader 2 1 y", "other.crosspost 1 1 y")
-	checkBrowseLines(t, conn, read, "LIST ACTIVE local.private", "215")
-	checkBrowseLines(t, conn, read, "LIST NEWSGROUPS local.*", "215")
-	browseResponse(t, conn, read, "LIST ACTIVE local.*,,local.reader", "501")
-	browseResponse(t, conn, read, "OVER <private-reader@example.net>", "503")
-	checkBrowseLines(t, conn, read, "LIST OVERVIEW.FMT", "215", "Subject:", "From:", "Date:", "Message-ID:", "References:", ":bytes", ":lines")
-	browseResponse(t, conn, read, "GROUP local.empty", "211 0 1 0 local.empty")
-	browseResponse(t, conn, read, "OVER", "420")
-	checkBrowseLines(t, conn, read, "LISTGROUP local.reader 2-", "211 2 1 2 local.reader", "2")
-	browseResponse(t, conn, read, "GROUP local.private", "411")
+	browseResponse(t, conn, read, "GROUP local.reader", "211 2 1 2 local.reader")
 	lines := browseLines(t, conn, read, "OVER 1-", "224")
 	if len(lines) != 2 {
 		t.Fatalf("overview = %q", lines)
@@ -98,10 +82,6 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 		secondFields[6] != strconv.Itoa(len(raw)) || secondFields[7] != "2" {
 		t.Fatalf("crosspost overview = %q", secondFields)
 	}
-	checkBrowseLines(t, conn, read, "OVER", "224", lines[0])
-	checkBrowseLines(t, conn, read, "XOVER 2", "224", lines[1])
-	browseResponse(t, conn, read, "OVER 2-1", "423")
-	browseResponse(t, conn, read, "OVER +1", "501")
 	checkBrowseLines(t, conn, read, "LISTGROUP other.crosspost 2-1", "211 1 1 1 other.crosspost")
 	checkBrowseLines(t, conn, read, "OVER", "224", "1"+lines[1][1:])
 	control("user", "groups", "reader-fixture", "local.reader")

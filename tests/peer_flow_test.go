@@ -181,8 +181,7 @@ func TestPeerPauseInboundLetsActiveArticleFinish(t *testing.T) {
 		t.Fatalf("paused session did not close after transfer: %q, %v", line, err)
 	}
 
-	unavailable, _ := dialPeerFlowInbound(t, binary, site, 400)
-	unavailable.Close()
+	// A paused peer's login is refused with 400; internal/nntp tests that.
 	controlTestCommand(t, binary, site, true, "reload")
 	expectPeerFlowStatus(t, binary, site, "inbound: paused")
 	controlTestCommand(t, binary, site, true, "peer", "resume", "down")
