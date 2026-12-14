@@ -223,6 +223,7 @@ func (s *syncRoundSite) newsreader() (net.Conn, *bufio.Reader) {
 }
 
 func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
+	t.Parallel()
 	const interval = 200 * time.Millisecond
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", interval.String())
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
