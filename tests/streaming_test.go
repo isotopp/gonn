@@ -50,7 +50,7 @@ func TestStreamingTakeThisPipeline(t *testing.T) {
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

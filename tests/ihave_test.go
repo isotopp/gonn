@@ -56,7 +56,7 @@ func TestIHAVEAdmission(t *testing.T) {
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestIHAVEStorageFailureCanRetry(t *testing.T) {
 	configureIHAVEPeer(t, binary, site)
 	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 
-	db, err := sql.Open("sqlite", filepath.Join(site, "storage", "metadata.sqlite"))
+	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

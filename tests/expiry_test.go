@@ -90,7 +90,7 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	controlTestCommand(t, binary, site, false, "config", "set", "articles.expire-at", "25:99")
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.expire-at", "04:05")
 	controlTestCommand(t, binary, site, true, "storage", "expire")
-	db, err := metadata.Open(t.Context(), filepath.Join(dir, "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

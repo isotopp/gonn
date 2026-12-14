@@ -116,7 +116,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 		t.Fatalf("local review changed normal downstream selection: %v, want %v", ids, want)
 	}
 
-	history, err := metadata.Open(t.Context(), filepath.Join(site, "storage", "metadata.sqlite"))
+	history, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

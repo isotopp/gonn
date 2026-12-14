@@ -178,7 +178,7 @@ func (f *ringFixture) file(first, last int) {
 
 func (f *ringFixture) openMetadata() *metadata.Store {
 	f.t.Helper()
-	db, err := metadata.Open(f.t.Context(), filepath.Join(f.site, "storage", "metadata.sqlite"))
+	db, err := metadata.Open(f.t.Context(), filepath.Join(f.site, "storage", metadata.Filename))
 	if err != nil {
 		f.t.Fatal(err)
 	}

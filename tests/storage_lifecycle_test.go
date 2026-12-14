@@ -49,7 +49,7 @@ func TestRetireDrainAndRemoveCycbuffs(t *testing.T) {
 	stop()
 
 	dir := filepath.Join(site, "storage")
-	db, err := metadata.Open(t.Context(), filepath.Join(dir, "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -74,7 +74,7 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 
 	article("<cancel-no-key@example.net>", "local.carried", "Control: cancel "+locked+"\r\n")
 
-	db, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

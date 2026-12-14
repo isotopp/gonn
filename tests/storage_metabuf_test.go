@@ -69,7 +69,7 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 	control("reload")
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestArticleFiledThroughMetabufLandsInFirstActiveMember(t *testing.T) {
 	stop()
 
 	dir := filepath.Join(site, "storage")
-	db, err := metadata.Open(t.Context(), filepath.Join(dir, "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

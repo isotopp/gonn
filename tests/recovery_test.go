@@ -77,7 +77,7 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 	transfer(lostTail, "local.carried", "", "committed metadata with a torn tail fixture")
 	transfer(historyOnly, "local.carried,local.trash", "", "retained in history only")
 
-	dbPath := filepath.Join(dir, "metadata.sqlite")
+	dbPath := filepath.Join(dir, metadata.Filename)
 	db, err := metadata.Open(t.Context(), dbPath)
 	if err != nil {
 		t.Fatal(err)

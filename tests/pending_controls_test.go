@@ -213,7 +213,7 @@ func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
 	s.stopDaemon()
 
 	// Every control was filed and queued for the downstream peer.
-	history, err := metadata.Open(t.Context(), filepath.Join(s.site, "storage", "metadata.sqlite"))
+	history, err := metadata.Open(t.Context(), filepath.Join(s.site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

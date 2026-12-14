@@ -33,7 +33,7 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	offerArticle(t, conn, reader, expiring, ihaveArticle(expiring, "local.one,local.expiring", now.Add(-91*24*time.Hour), "", "middle article\r\n"), 235)
 	offerArticle(t, conn, reader, crosspost, ihaveArticle(crosspost, "local.one,local.two", now, "", "crosspost\r\n"), 235)
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", "metadata.sqlite"))
+	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	stop()
 
 	t.Cleanup(startControlTestDaemon(t, binary, site))
-	db, err = metadata.Open(t.Context(), filepath.Join(site, "storage", "metadata.sqlite"))
+	db, err = metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
