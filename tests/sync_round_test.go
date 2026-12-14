@@ -139,6 +139,38 @@ func (s *syncRoundSite) waitRounds(n int) syncCounts {
 	return counts
 }
 
+// finishedSince waits until no round is half done, so that every store
+// synced since the reading before was synced by a finished round, and
+// returns the counts since before. A round counts its store syncs as it
+// makes them and itself when it ends, so in between a store shows more
+// syncs than rounds.
+func (s *syncRoundSite) finishedSince(before syncCounts) syncCounts {
+	s.t.Helper()
+	var got syncCounts
+	waitUntil(s.t, "the last sync round to finish", func() (bool, any) {
+		got = s.counts().minus(before)
+		return got.cycbuff <= got.rounds && got.metadata <= got.rounds && got.queue <= got.rounds, got
+	})
+	return got
+}
+
+// roundPeriod is the time from one round's start to the next: the
+// interval, or the longest round of the run when rounds take longer than
+// the interval, since the next tick waits for a round to finish. A busy
+// machine can stall a single file sync for a second.
+func (s *syncRoundSite) roundPeriod(interval time.Duration) time.Duration {
+	s.t.Helper()
+	value := statsLine(s.t, s.control("stats"), "sync round p99")
+	if value == "none" {
+		return interval
+	}
+	longest, err := time.ParseDuration(value)
+	if err != nil {
+		s.t.Fatalf("stats sync round p99 %q: %v", value, err)
+	}
+	return max(interval, longest)
+}
+
 // feed offers articles one at a time with IHAVE, each acknowledged with
 // 235, until count articles are filed or for at least duration, whichever
 // the caller sets; a zero limit is no limit. It returns the Message-IDs.
@@ -187,12 +219,16 @@ func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 	outerStart := time.Now()
 	before := s.counts()
 	ids, writing := s.timedFeed("steady", 0, 2*time.Second, 2*time.Millisecond, "steady feed\r\n")
-	got := s.counts().minus(before)
+	got := s.finishedSince(before)
 	outer := time.Since(outerStart)
-	t.Logf("%d articles written in %s, counts read %s apart: %+v", len(ids), writing.Round(time.Millisecond), outer.Round(time.Millisecond), got)
+	// Rounds come no more often than the interval, and no less often than
+	// the round time allows: on a slow machine a round can outlast the
+	// interval, and the lower bounds count in periods of the longest one.
+	period := s.roundPeriod(interval)
+	t.Logf("%d articles written in %s, counts read %s apart, rounds at most %s apart: %+v", len(ids), writing.Round(time.Millisecond), outer.Round(time.Millisecond), period, got)
 
-	if most, least := int(outer/interval)+2, int(writing/interval)/2; got.rounds < least || got.rounds > most {
-		t.Errorf("%d rounds while articles were written for %s and in %s overall; want about one per %s", got.rounds, writing, outer, interval)
+	if most, least := int(outer/interval)+2, int(writing/period)/2; got.rounds < least || got.rounds > most {
+		t.Errorf("%d rounds while articles were written for %s and in %s overall; want about one per %s, at least one per %s", got.rounds, writing, outer, interval, period)
 	}
 	if got.rounds*5 > len(ids) {
 		t.Errorf("%d rounds for %d articles; want far fewer rounds than articles", got.rounds, len(ids))
@@ -204,7 +240,7 @@ func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 	// of the stores changed, so the counts may fall short by a round at
 	// each edge of the feed.
 	for name, syncs := range map[string]int{"cycbuff": got.cycbuff, "metadata": got.metadata, "queue": got.queue} {
-		if syncs > got.rounds || syncs < int(writing/interval)-2 {
+		if syncs > got.rounds || syncs < int(writing/period)-2 {
 			t.Errorf("%s synced %d times in %d rounds, %s of them writing; want once per round with writes", name, syncs, got.rounds, writing)
 		}
 	}
@@ -232,14 +268,23 @@ func TestSyncBytesStartRoundsThatSyncTheDatabases(t *testing.T) {
 	s := newSyncRoundSite(t)
 	before := s.counts()
 	body := strings.Repeat("sixty-four bytes of article body to pass the sync bytes soon\r\n", 32)
-	ids := s.feed("early", 100, 0, 0, body)
-	// The feed wrote about 200 KiB, so about twelve rounds start early.
-	// Wait for the last of them to finish.
-	time.Sleep(daemonWait(100 * time.Millisecond))
-	got := s.counts().minus(before)
+	// Each batch writes about 20 KiB, so it starts a round early. The
+	// round is waited for before the next batch, so that a slow round
+	// cannot take in the bytes of several batches.
+	const batches = 5
+	var ids []string
+	for batch := range batches {
+		from := s.counts()
+		ids = append(ids, s.feed(fmt.Sprintf("early-%d", batch), 10, 0, 0, body)...)
+		waitUntil(t, "a round started by the sync bytes", func() (bool, any) {
+			now := s.counts()
+			return now.rounds > from.rounds, now.minus(from)
+		})
+	}
+	got := s.finishedSince(before)
 	t.Logf("%d articles of %d bytes: %+v", len(ids), len(body), got)
-	if got.rounds < 5 {
-		t.Fatalf("%d rounds with an hour's interval and 16 KiB sync bytes; want about twelve", got.rounds)
+	if got.rounds < batches {
+		t.Fatalf("%d rounds with an hour's interval and 16 KiB sync bytes; want one per batch, %d", got.rounds, batches)
 	}
 	if got.cycbuff < got.rounds-1 || got.cycbuff > got.rounds {
 		t.Errorf("cycbuff synced %d times in %d early rounds", got.cycbuff, got.rounds)

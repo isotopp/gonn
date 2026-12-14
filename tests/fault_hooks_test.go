@@ -100,8 +100,10 @@ func TestFaultHoldsAStoreSync(t *testing.T) {
 			setFaults(t, s.site, "sync "+store+" hold")
 			s.feed("held", 1, 0, 0, "waits for its sync\r\n")
 			// The next round finds the store changed and stops in its sync.
-			time.Sleep(daemonWait(200 * time.Millisecond))
+			waitLogLines(t, s.log, "INFO sync held")
 			held := s.counts()
+			// Nothing marks a round that does not happen: wait for ten
+			// intervals of 50 ms and see that none finished.
 			time.Sleep(daemonWait(500 * time.Millisecond))
 			still := s.counts().minus(held)
 			if still.rounds != 0 || syncsOf(still, store) != 0 {

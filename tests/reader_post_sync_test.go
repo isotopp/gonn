@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -263,8 +264,9 @@ func TestConcurrentReaderPostsShareRounds(t *testing.T) {
 	for _, reply := range replies {
 		expectNoReply(t, reply, 0)
 	}
-	// Give the last posts time to queue their deliveries and register.
-	time.Sleep(daemonWait(200 * time.Millisecond))
+	// The last posts queue their deliveries and then wait for the next
+	// round, which has not started while the first is held.
+	waitStatsLine(t, s.binary, s.site, "sync round waiting", strconv.Itoa(posts-1))
 
 	setFaults(t, s.site)
 	for _, reply := range replies {
