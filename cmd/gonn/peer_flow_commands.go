@@ -59,9 +59,13 @@ func (s *daemon) outboundWork(ctx context.Context, name string) (waiting int64, 
 // publishes the registry without the peer, so nothing more is queued for
 // it and its logins are refused; ends its sessions and its delivery
 // worker, transfers in progress included; deletes its queue; and moves its
-// directory to peers/.removed/ as a backup. A failure before the move
-// publishes the previous registry again. It holds the daemon's mutex
-// throughout, so no other change of the registry comes in between.
+// directory to peers/.removed/ as a backup. If the worker does not stop,
+// or the directory cannot be moved, it publishes the previous registry
+// again; the peer is then registered, but its sessions have ended and its
+// queue may be partly discarded, as the error says. A queue that cannot be
+// discarded does not stop the removal: what is left of it moves into the
+// backup. It holds the daemon's mutex throughout, so no other change of
+// the registry comes in between.
 func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a peer name")
@@ -91,19 +95,23 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 	select {
 	case <-s.flow.Remove(name):
 	case <-time.After(peerRemovalWait):
-		return restore(fmt.Errorf("the delivery worker of peer %q did not stop within %s", name, peerRemovalWait))
+		return restore(fmt.Errorf("the delivery worker of peer %q did not stop within %s; the peer stays registered, but its sessions have ended", name, peerRemovalWait))
 	case <-ctx.Done():
 		return restore(ctx.Err())
 	}
 	// The queue stays discarded until the directory has moved, so an
 	// append that read the old registry cannot open it again in between.
 	defer s.outbound.ForgetQueue(name)
-	if err := s.outbound.DiscardQueue(name); err != nil {
-		return restore(fmt.Errorf("discard the outbound queue of peer %q: %w", name, err))
-	}
+	discardErr := s.outbound.DiscardQueue(name)
 	moved, err := management.MovePeerAside(s.peerRoot(), name, time.Now())
 	if moved == "" && err != nil {
-		return restore(err)
+		if discardErr != nil {
+			err = fmt.Errorf("%w; its outbound queue is partly discarded: %w", err, discardErr)
+		}
+		return restore(fmt.Errorf("the peer stays registered, but its sessions have ended: %w", err))
+	}
+	if discardErr != nil {
+		return "", fmt.Errorf("removed peer %q to %s, with what is left of its outbound queue: %w", name, moved, discardErr)
 	}
 	if err != nil {
 		// Moved, but the move may not survive a crash.
