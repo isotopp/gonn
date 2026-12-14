@@ -239,4 +239,4 @@ Verification: the runs themselves; report in `reports/T-13.md` with kernel, dist
 
 Merged into `main` on 2026-12-14 at the operator's request, before the epic is complete: T-01, T-02, T-03, T-05, T-06 and phase 1 of T-07, T-08 and T-09, with `make check` passing on the merged result (5 min 50 s, shared machine). The race run of the merged result is still T-04's. The remaining tickets continue on `epic/test-review` and merge into `main` as they finish.
 
-The epic is complete (2026-12-14): every ticket is merged and verified, the final review's findings are resolved (`code-review.md`), and the epic changes no operator-visible behaviour beyond the `sync round waiting` line and gauge, which `docs/reference/metrics.md` documents, so no `demo.md`.
+The epic is complete (2026-12-14): every ticket is merged and verified, the final review's findings are resolved (`code-review.md`), and the one operator-visible change, the `sync round waiting` line and gauge, is shown in `demo.md`.
