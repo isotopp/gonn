@@ -74,10 +74,8 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 	}
 
 	secured := "https://" + management + "/metrics"
-	get(secured, nil, http.StatusUnauthorized)
-	get(secured, bearer("wrong-token"), http.StatusUnauthorized)
-	// A peer's own login is not enough to read every peer's metrics.
-	get(secured, func(r *http.Request) { r.SetBasicAuth("feed-login", "fixture-secret") }, http.StatusUnauthorized)
+	// The token's refusals are tested in internal/management
+	// (TestMetricsOverHTTPSNeedTheBearerToken).
 	for _, body := range []string{
 		get(secured, bearer("fixture-metrics-token"), http.StatusOK),
 		get("http://"+plain+"/metrics", nil, http.StatusOK),
@@ -105,22 +103,9 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 	}
 	get(secured, bearer("fixture-metrics-token"), http.StatusUnauthorized)
 	get(secured, bearer("rotated-token"), http.StatusOK)
-	// A token file made readable by others while the daemon runs is not
-	// used.
-	if err := os.Chmod(filepath.Join(site, "metrics.token"), 0640); err != nil {
-		t.Fatal(err)
-	}
-	get(secured, bearer("rotated-token"), http.StatusServiceUnavailable)
-	if err := os.Chmod(filepath.Join(site, "metrics.token"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	get(secured, bearer("rotated-token"), http.StatusOK)
 
-	// Without a token file the HTTPS endpoint does not exist, and disabling
-	// the plain listener closes it.
-	controlTestCommand(t, binary, site, true, "config", "set", "metrics.token-file", "")
+	// Disabling the plain listener closes it.
 	controlTestCommand(t, binary, site, true, "config", "set", "metrics.enabled", "false")
-	get(secured, bearer("rotated-token"), http.StatusNotFound)
 	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, "metrics HTTP: \n") {
 		t.Errorf("disabled metrics listener still listed:\n%s", status)
 	}

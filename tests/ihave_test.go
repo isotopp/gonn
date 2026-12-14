@@ -37,45 +37,22 @@ func TestIHAVEAdmission(t *testing.T) {
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()
 
-	sendNNTPCommand(t, conn, reader, "CAPABILITIES UNKNOWN-KEYWORD", 101)
-	var caps []string
-	for {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		if line == ".\r\n" {
-			break
-		}
-		caps = append(caps, line)
-	}
-	if !strings.Contains(strings.Join(caps, ""), "IHAVE\r\n") {
-		t.Fatalf("IHAVE capability missing in %q", caps)
-	}
-	sendNNTPCommand(t, conn, reader, "CAPABILITIES foo bar", 501)
-
+	// The reply codes of IHAVE are tested in internal/nntp; this test is
+	// the end-to-end one of filing over IHAVE: storage rules, crosspost
+	// metadata, the stored bytes, and the history window.
 	const acceptedID = "<Exact.Case@Example.NET>"
 	now := time.Now().UTC().Truncate(time.Second)
 	old := now.AddDate(0, 0, -91)
 	accepted := ihaveArticle(acceptedID, "local.carried,\r\n local.keep, local.drop", old, "Injection-Date: "+now.Format(time.RFC1123Z)+"\r\n", ".one leading dot\r\n..two leading dots\r\n")
 	offerArticle(t, conn, reader, acceptedID, accepted, 235)
-	sendNNTPCommand(t, conn, reader, "IHAVE "+acceptedID, 435)
-	sendNNTPCommand(t, conn, reader, "IHAVE <invalid-id>", 501)
 
 	const trashID = "<trash@Example.NET>"
 	offerArticle(t, conn, reader, trashID, ihaveArticle(trashID, "local.carried,local.drop", now, "", "discard this body\r\n"), 235)
 	sendNNTPCommand(t, conn, reader, "IHAVE "+trashID, 435)
 
-	rejected := map[string]string{
-		"<malformed@Example.NET>": "Message-ID: <malformed@Example.NET>\r\n\r\nmalformed\r\n",
-		"<mismatch@Example.NET>":  ihaveArticle("<different@Example.NET>", "local.carried", now, "", "wrong id\r\n"),
-		"<too-large@Example.NET>": ihaveArticle("<too-large@Example.NET>", "local.carried", now, "", strings.Repeat("a", 128<<10)+"\r\n"),
-		"<too-old@Example.NET>":   ihaveArticle("<too-old@Example.NET>", "local.carried", old, "", "old\r\n"),
-		"<uncarried@Example.NET>": ihaveArticle("<uncarried@Example.NET>", "local.uncarried", now, "", "uncarried\r\n"),
-	}
-	for id, raw := range rejected {
-		offerArticle(t, conn, reader, id, raw, 437)
-	}
+	// An article older than the history window is rejected.
+	const tooOld = "<too-old@Example.NET>"
+	offerArticle(t, conn, reader, tooOld, ihaveArticle(tooOld, "local.carried", old, "", "old\r\n"), 437)
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
@@ -106,35 +83,9 @@ func TestIHAVEAdmission(t *testing.T) {
 	if err != nil || trash.Body != nil {
 		t.Fatalf("trash metadata = %+v, %v; want history only", trash, err)
 	}
-	for id := range rejected {
-		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
-			t.Fatalf("rejected %s left history: %v", id, err)
-		}
+	if _, err := db.Lookup(t.Context(), tooOld); !errors.Is(err, metadata.ErrUnknown) {
+		t.Fatalf("rejected %s left history: %v", tooOld, err)
 	}
-}
-
-func TestIHAVEConcurrentOfferCanRetry(t *testing.T) {
-	t.Parallel()
-	binary := buildControlTestBinary(t)
-	site := shortControlTestDir(t)
-	initControlTestSite(t, binary, site)
-	stop := startControlTestDaemon(t, binary, site)
-	defer stop()
-	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
-	first, firstReader := dialIHAVEPeer(t, binary, site)
-	defer first.Close()
-	second, secondReader := dialIHAVEPeer(t, binary, site)
-	defer second.Close()
-
-	const id = "<in-flight@example.net>"
-	sendNNTPCommand(t, first, firstReader, "IHAVE "+id, 335)
-	sendNNTPCommand(t, second, secondReader, "IHAVE "+id, 436)
-	// Reject the first body, releasing its reservation before the response.
-	sendIHAVEBody(t, first, firstReader, "malformed\r\n", 437)
-
-	offerArticle(t, second, secondReader, id, ihaveArticle(id, "local.carried", time.Now(), "", "retry\r\n"), 235)
-	sendNNTPCommand(t, first, firstReader, "IHAVE "+id, 435)
 }
 
 func TestIHAVEStorageFailureCanRetry(t *testing.T) {

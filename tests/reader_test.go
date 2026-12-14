@@ -58,7 +58,6 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 
 	readerConn, reader := connectReaderFixture(t, siteDir, implicit, false)
 	defer readerConn.Close()
-	sendNNTPCommand(t, readerConn, reader, "GROUP local.carried", 480)
 	readerFixtureAuth(t, readerConn, reader, "reader-fixture", "fixture-reader", 281)
 	originalAccounts, err := nntp.ReadReaderAccounts(siteDir)
 	if err != nil {
@@ -80,17 +79,11 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 		"Newsgroups: local.carried\r\nSubject: Ownership lifecycle\r\n\r\npost before password rotation\r\n", 240)
 	set("articles.owner-withdrawal-window", "1h")
 
-	sendNNTPCommand(t, readerConn, reader, "IHAVE <reader-not-feed@example.net>", 500)
-	if caps := getTransitCapabilities(t, readerConn, reader); strings.Contains(caps, "IHAVE") || strings.Contains(caps, "STREAMING") {
-		t.Fatalf("reader advertised transit access: %q", caps)
-	}
-	for _, account := range []struct{ name, secret string }{
-		{"disabled-fixture", "fixture-reader"}, {"feed-login", "fixture-secret"}, {"management-fixture", "fixture-reader"},
-	} {
-		conn, reader := connectReaderFixture(t, siteDir, implicit, false)
-		readerFixtureAuth(t, conn, reader, account.name, account.secret, 481)
-		conn.Close()
-	}
+	// A management login is not a reader login. The other refused logins
+	// and the reader's commands are tested in internal/nntp.
+	refused, refusedReader := connectReaderFixture(t, siteDir, implicit, false)
+	readerFixtureAuth(t, refused, refusedReader, "management-fixture", "fixture-reader", 481)
+	refused.Close()
 	// Prebind a conflicting reader listener and verify that the failed update
 	// keeps the previous reader sockets and the transit service.
 	transit := transitTestAddress(t, status, "transit implicit TLS")

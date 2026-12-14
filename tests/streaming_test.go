@@ -16,45 +16,28 @@ import (
 	"gonn/internal/spool"
 )
 
-func TestStreamingCheckPipeline(t *testing.T) {
+// The reply codes of CHECK and TAKETHIS, and their order in a pipeline,
+// are tested in internal/nntp. This is the end-to-end test of streaming: a
+// checked and transferred article is stored byte for byte, a rejected one
+// leaves no history, and the replies are timed.
+func TestStreamingTakeThisPipeline(t *testing.T) {
 	t.Parallel()
 	binary, site, stop := startStreamingTestSite(t)
-	defer stop()
-	first, firstReader := dialIHAVEPeer(t, binary, site)
-	defer first.Close()
+	conn, reader := dialIHAVEPeer(t, binary, site)
+	defer conn.Close()
 	now := time.Now()
-	const known = "<Known.ID@Example.NET>"
-	const pending = "<Pending.ID@Example.NET>"
-	const wanted = "<Wanted.ID@Example.NET>"
-	offerArticle(t, first, firstReader, known, ihaveArticle(known, "local.carried", now, "", "known\r\n"), 235)
-	sendNNTPCommand(t, first, firstReader, "IHAVE "+pending, 335)
-
-	second, secondReader := dialIHAVEPeer(t, binary, site)
-	defer second.Close()
-	caps := getTransitCapabilities(t, second, secondReader)
-	if !strings.Contains(caps, "STREAMING\r\n") {
-		t.Fatalf("STREAMING missing from authenticated capabilities: %q", caps)
-	}
-	writeStreamingTestCommands(t, second, "MODE STREAM\r\nCHECK "+wanted+"\r\nCHECK "+pending+"\r\nCHECK "+known+"\r\n")
-	expectNNTPResponse(t, secondReader, 203)
-	expectStreamingResponse(t, secondReader, 238, wanted)
-	expectStreamingResponse(t, secondReader, 431, pending)
-	expectStreamingResponse(t, secondReader, 438, known)
-
-	// An unsolicited TAKETHIS can race another feed's transfer of the same
-	// article. It is refused, and the session stays open for other work.
-	racer, racerReader := dialIHAVEPeer(t, binary, site)
-	defer racer.Close()
-	writeStreamingTestCommands(t, racer, streamingTestArticle(pending,
-		ihaveArticle(pending, "local.carried", now, "", "racing transfer\r\n"))+"CHECK "+wanted+"\r\n")
-	expectStreamingResponse(t, racerReader, 439, pending)
-	expectStreamingResponse(t, racerReader, 238, wanted)
-
-	sendIHAVEBody(t, first, firstReader, "malformed\r\n", 437)
-	writeStreamingTestCommands(t, second, "CHECK "+pending+"\r\n"+streamingTestArticle(pending, ihaveArticle(pending, "local.carried", now, "", "retry\r\n")))
-	expectStreamingResponse(t, secondReader, 238, pending)
-	expectStreamingResponse(t, secondReader, 239, pending)
-	sendNNTPCommand(t, first, firstReader, "IHAVE "+pending, 435)
+	const accepted = "<Exact.Case@Example.NET>"
+	const mismatched = "<Mismatched@Example.NET>"
+	const offered = "<Offered@Example.NET>"
+	raw := ihaveArticle(accepted, "local.carried", now, "", ".article starts with a dot\r\n")
+	writeStreamingTestCommands(t, conn, "MODE STREAM\r\nCHECK "+accepted+"\r\n"+
+		streamingTestArticle(accepted, raw)+
+		streamingTestArticle(mismatched, ihaveArticle("<Wrong@Example.NET>", "local.carried", now, "", "mismatched ID\r\n")))
+	expectNNTPResponse(t, reader, 203)
+	expectStreamingResponse(t, reader, 238, accepted)
+	expectStreamingResponse(t, reader, 239, accepted)
+	expectStreamingResponse(t, reader, 439, mismatched)
+	offerArticle(t, conn, reader, offered, ihaveArticle(offered, "local.carried", now, "", "offered\r\n"), 235)
 
 	// Every reply to a transferred article or a CHECK is timed; the IHAVE
 	// offer replies (335, 435) are not.
@@ -64,33 +47,6 @@ func TestStreamingCheckPipeline(t *testing.T) {
 			t.Errorf("stats lack a measured %q:\n%s", line, metrics)
 		}
 	}
-}
-
-func TestStreamingTakeThisPipeline(t *testing.T) {
-	t.Parallel()
-	binary, site, stop := startStreamingTestSite(t)
-	conn, reader := dialIHAVEPeer(t, binary, site)
-	defer conn.Close()
-	now := time.Now()
-	const accepted = "<Exact.Case@Example.NET>"
-	const malformed = "<Malformed@Example.NET>"
-	const oversized = "<Oversized@Example.NET>"
-	const follow = "<AfterRejection@Example.NET>"
-	raw := ihaveArticle(accepted, "local.carried", now, "", ".article starts with a dot\r\n")
-	writeStreamingTestCommands(t, conn,
-		streamingTestArticle(accepted, raw)+
-			streamingTestArticle(accepted, raw)+
-			streamingTestArticle(malformed, ihaveArticle("<Wrong@Example.NET>", "local.carried", now, "", "mismatched ID\r\n"))+
-			streamingTestArticle("malformed-offer", raw)+
-			streamingTestArticle(oversized, ihaveArticle(oversized, "local.carried", now, "", strings.Repeat("x", 129<<10)+"\r\n"))+
-			streamingTestArticle(follow, ihaveArticle(follow, "local.carried", now, "", "valid after rejects\r\n")))
-	expectStreamingResponse(t, reader, 239, accepted)
-	expectStreamingResponse(t, reader, 439, accepted)
-	expectStreamingResponse(t, reader, 439, malformed)
-	expectNNTPResponse(t, reader, 501)
-	expectStreamingResponse(t, reader, 439, oversized)
-	expectStreamingResponse(t, reader, 239, follow)
-	sendNNTPCommand(t, conn, reader, "IHAVE "+accepted, 435)
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
@@ -111,7 +67,7 @@ func TestStreamingTakeThisPipeline(t *testing.T) {
 	if got, err := buffer.Read(stored.Body.Token); err != nil || !bytes.Equal(got, []byte(raw)) {
 		t.Fatalf("stored article = %q, %v; want original %q", got, err, raw)
 	}
-	for _, id := range []string{malformed, oversized, "<Wrong@Example.NET>"} {
+	for _, id := range []string{mismatched, "<Wrong@Example.NET>"} {
 		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
 			t.Fatalf("rejected %s left history: %v", id, err)
 		}

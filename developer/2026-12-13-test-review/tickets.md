@@ -36,6 +36,8 @@ flowchart TB
   T05 --> T12
   T06 --> T12
   T11 --> T12
+  T13["T-13 Linux build and tests on ext4 and XFS"]
+  T12 --> T13
 ```
 
 ## Integration
@@ -199,6 +201,21 @@ Acceptance criteria:
 - The improvement plan's decisions say to run `make load` and compare against `developer/2026-12-13-latency-percentiles/baseline.md` before a merge that touches the ingest path.
 - The improvement plan's test-review section records the outcome, and the epic moves to finished work.
 
+## T-13 · Linux build and tests on ext4 and XFS
+
+Stories: US-01, US-02 (the speedup must hold where gonn runs in production). Prerequisites: T-12. Added at the operator's request on 2026-12-14.
+
+Every check so far ran on macOS/APFS. Linux has its own code paths: `internal/spool/allocate_linux.go` (`fallocate`), `tests/recovery_trace_linux_test.go` (strace), and T-04's template site, which clones on macOS and falls back to `gonn init` elsewhere.
+
+Acceptance criteria:
+
+- In a Linux VM on this Mac (Lima, arm64, Ubuntu on ext4, with a second disk formatted XFS with reflink), with the Go version from `go.mod`: `make build`, `make check` and `make test-race` pass with `TMPDIR` on ext4, and again with `TMPDIR` on XFS. The checkout lives inside the VM, not on a shared folder.
+- The Linux-only tests run (strace installed) and pass on both, or the report says why one cannot run in a VM.
+- The report records times per file system against the macOS numbers, and whether the template site falls back to `gonn init` there. If `gonn init` or a test is slow on one of them, the report says where the time goes.
+- Failures are fixed when small; otherwise recorded in the improvement plan.
+
+Verification: the runs themselves; report in `reports/T-13.md` with kernel, distribution, file system and mount options, Go version, and revision.
+
 ## Status
 
 | Ticket | Status | Merge commit |
@@ -214,3 +231,7 @@ Acceptance criteria:
 
 Merged into `main` on 2026-12-14 at the operator's request, before the epic is complete: T-01, T-02, T-03, T-05, T-06 and phase 1 of T-07, T-08 and T-09, with `make check` passing on the merged result (5 min 50 s, shared machine). The race run of the merged result is still T-04's. The remaining tickets continue on `epic/test-review` and merge into `main` as they finish.
 | T-04 | merged, verified (`make test-race` 269 s on the ticket, 302 s on the merged result at load 7.7, against 3,436 s at T-01; `make check` 58 s; `-parallel 18`; covers the deferred race runs of T-02 and T-03; see reports/T-04.md) | `302d421` |
+| T-08 | merged, verified (phase 2: management daemon-test moves; make check 68 s on the merged result; see reports/T-08.md) | `d56013f` |
+| T-09 | merged, verified (phase 2: outbound daemon-test moves; make check 58 s on the merged result; see reports/T-09.md) | `3462594` |
+| T-07 | merged, verified (phase 2: nntp daemon-test moves; make check 47 s on the merged result; see reports/T-07.md) | `54b08b8` |
+| T-10 | merged, verified (failure-path tests; two gaps recorded in the improvement plan with skipped tests; make check 47 s on the merged result; race flakes handed to T-11; see reports/T-10.md) | `e4356f8` |
