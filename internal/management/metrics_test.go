@@ -95,6 +95,8 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_outbound_round_trip_seconds_count{peer="down.example",command="takethis"} 0` + "\n",
 		"# TYPE gonn_sync_rounds_total counter\n",
 		"gonn_sync_rounds_total 3\n",
+		"# TYPE gonn_sync_round_waiting gauge\n",
+		"gonn_sync_round_waiting 2\n",
 		"# TYPE gonn_sync_round_duration_seconds histogram\n",
 		`gonn_sync_round_duration_seconds_bucket{le="0.005"} 2` + "\n",
 		"gonn_sync_round_duration_seconds_count 3\n",
