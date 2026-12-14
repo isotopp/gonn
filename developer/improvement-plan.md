@@ -78,7 +78,17 @@ Check gonn against RFC 3977 (NNTP), RFC 4644 (streaming), RFC 4643 (AUTHINFO), R
 Questions:
 
 - Is the split into fast (`internal/`, `make test-internal`), daemon (`tests/`), race and load tests right?
-- Can the full race run come down from about 15 minutes?
+- Can the full race run come down from about 15 minutes? (Superseded by the goal below.)
+
+Goal, set by the operator on 2026-12-14: **bring `make test-race` down by a factor of 10, to about 5 minutes.** In the security-review epic it took 49 minutes (`gonn/tests` 2,910 s, T-02) and 55 minutes (3,295 s, T-03) on an Apple M5 Max. Almost all of that is `tests/`, where 150 daemon tests build and start race-built daemons one after another; only one test file calls `t.Parallel()`. Leads to measure first:
+
+- Run the daemon tests in parallel, with one site and free ports per test.
+- Build each race-built binary once per run, not per test or per package.
+- Find the slowest tests with `go test -json` and replace fixed waits and long timeouts with waits on a log line or a state change.
+- Move tests that need no daemon to package tests (the question above).
+- Split the run, if needed: race-built daemons for the tests that exercise concurrency, a plain daemon for the rest.
+
+Done means a measured run of at most about 5 minutes with no test dropped, and the Makefile's estimate updated.
 - Which daemon tests could become package tests?
 - Do fixed waits cause flakiness?
 - Coverage gaps, especially recovery and failure paths: disk full, a corrupt database, a failed sync.
