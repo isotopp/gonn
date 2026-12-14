@@ -148,13 +148,15 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	return &GroupsReload{service: a, groups: catalogue}, nil
 }
 
-// Commit publishes the reloaded catalogue and releases the lock.
+// Commit publishes the reloaded catalogue, records the creation of the
+// groups it adds, and releases the lock.
 func (r *GroupsReload) Commit() {
 	if r.done {
 		return
 	}
 	r.done = true
 	r.service.groups = r.groups
+	r.service.reconcileGroupCreations(r.groups)
 	r.service.groupsMu.Unlock()
 }
 
@@ -266,6 +268,9 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 	if err := a.saveGroups(next); err != nil {
 		return "", err
 	}
+	if create {
+		a.recordGroupChanges([]string{name}, nil, metadata.CreatorOperator)
+	}
 	return name + "\n", nil
 }
 
@@ -284,6 +289,7 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 	if err := a.saveGroups(a.groups.WithoutGroup(name)); err != nil {
 		return "", err
 	}
+	a.recordGroupChanges(nil, []string{name}, "")
 	return name + "\n", nil
 }
 
@@ -311,6 +317,7 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 	}
 	a.putPendingControl(ctx, metadata.PendingControl{
 		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,
+		Sender: controlSender(parsed),
 	}, "group", message.Group)
 }
 
@@ -428,6 +435,8 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 
 	if approve {
 		catalogue := a.groups
+		_, carried := catalogue.Lookup(control.Scope)
+		var added, removed []string
 		switch control.Kind {
 		case "newgroup":
 			next, err := catalogue.WithGroup(groups.Group{Name: control.Scope, Moderated: control.Moderated})
@@ -435,8 +444,15 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 				return "", err
 			}
 			catalogue = next
+			// A newgroup for a carried group only changes its moderation.
+			if !carried {
+				added = []string{control.Scope}
+			}
 		case "rmgroup":
 			catalogue = catalogue.WithoutGroup(control.Scope)
+			if carried {
+				removed = []string{control.Scope}
+			}
 		case "checkgroups":
 			return "", fmt.Errorf("a checkgroups is not approved; print its script with "+
 				"gonn group control checkgroups %s, review it and run it", id)
@@ -446,6 +462,12 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		if err := a.saveGroups(catalogue); err != nil {
 			return "", err
 		}
+		creator := control.Sender
+		if creator == "" {
+			// Pending since before the sender was kept.
+			creator = metadata.CreatorGonn
+		}
+		a.recordGroupChanges(added, removed, creator)
 	}
 	if _, err := a.history.DeletePendingControl(ctx, id); err != nil {
 		return "", err

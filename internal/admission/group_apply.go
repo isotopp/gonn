@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gonn/internal/groups"
+	"gonn/internal/metadata"
 )
 
 // groupChange is one line of a group apply batch.
@@ -21,7 +22,8 @@ type groupChange struct {
 // from `#` to the end of a line are ignored. It checks every line against
 // the catalogue first and changes nothing if any line fails, naming each
 // failing line. Otherwise it saves groups.yaml once and publishes the new
-// catalogue once, as the single group commands do for one change.
+// catalogue once, as the single group commands do for one change, and
+// records the groups added with the creator operator.
 func (a *Service) ApplyGroups(args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected the change lines as one argument")
@@ -40,17 +42,18 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 	for _, group := range a.groups.Entries() {
 		carried[group.Name] = group
 	}
-	var added, removed, moderated int
+	var added, removed []string
+	var moderated int
 	for _, change := range changes {
 		switch change.command {
 		case "add":
-			added++
+			added = append(added, change.name)
 			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated}
 		case "moderate":
 			moderated++
 			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated}
 		case "remove":
-			removed++
+			removed = append(removed, change.name)
 			delete(carried, change.name)
 		}
 	}
@@ -67,8 +70,9 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 	if err := a.saveGroups(next); err != nil {
 		return "", err
 	}
+	a.recordGroupChanges(added, removed, metadata.CreatorOperator)
 	return fmt.Sprintf("applied %d changes: %d added, %d removed, %d moderation set\n",
-		len(changes), added, removed, moderated), nil
+		len(changes), len(added), len(removed), moderated), nil
 }
 
 // GroupsRemovedBy returns the groups the remove lines of a group apply
