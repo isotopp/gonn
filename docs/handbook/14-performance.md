@@ -8,21 +8,45 @@ An incoming article passes through three stages, each with its own limit:
 
 1. **Sessions and ingest workers.** Each transit session reads commands; streaming sessions read up to 64 ahead. Articles are parsed and checked by a shared pool of `GONN_INGEST_WORKERS`.
 2. **The filing writer.** One writer records every article in the metadata database. It groups concurrent filings into one transaction of up to `GONN_WRITE_BATCH`. This is usually the ceiling.
-3. **Spool flushes.** Bodies are written to the cycbuff at once, and flushed to disk every `GONN_SYNC_INTERVAL` or `GONN_SYNC_BYTES`, outside the filing path.
+3. **Sync rounds.** Bodies are written to the cycbuff at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the cycbuffs, then `metadata.sqlite`, then the peer queues, outside the filing path ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
 
 Outgoing, each downstream has one connection, with up to `GONN_OUTBOUND_WINDOW` offers outstanding.
 
 ## Reference figures
 
-Measured on an 18-core Apple laptop with an SSD, with 2 KiB articles over TLS on loopback (loopback figures from `developer/2026-12-13-latency-percentiles/baseline.md`; the 40 ms figures are older):
+Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/2026-12-13-durability/reports/T-10.md`; the 40 ms figures are older:
 
 | Workload | Rate |
 |---|---|
-| Ingest, one streaming connection | about 23,000 articles/s |
-| Ingest, four connections | about 27,000 articles/s |
-| Relay to another gonn, loopback | about 11,000 articles/s |
+| Ingest, one streaming connection | about 22,500 articles/s |
+| Ingest, four connections | about 27,500 articles/s |
+| Relay to another gonn, loopback | about 10,700 articles/s |
 | Relay to another gonn, 40 ms round trip, default window | about 3,300 articles/s |
 | Relay, 40 ms, window 1,024 | about 5,700 articles/s |
+
+### What the sync round costs
+
+The same runs were made against `4243636`, the commit before the sync round, alternating the two in each round:
+
+| Workload | Before | With the sync round | Change |
+|---|---|---|---|
+| Ingest, one connection | 23,057 (22,310–23,502) | 22,567 (21,761–22,866) | −2.1 % |
+| Ingest, four connections | 27,748 (27,370–27,927) | 27,487 (27,398–27,665) | −0.9 % |
+| Relay, loopback | 11,292 (10,524–11,381) | 10,662 (10,262–10,706) | −5.6 % |
+
+Medians and ranges in articles per second. Ingest pays for the extra database syncs about once a second and is within the noise. The relay pays most, because both daemons sync their databases each round, with `F_FULLFSYNC` on macOS. On Linux a sync is `fdatasync`, which is cheaper.
+
+Latency, from longer relay runs of 200,000 articles (about 15 seconds each, three runs, taken from `gonn stats` of the origin daemon):
+
+| | p50 | p99 |
+|---|---|---|
+| Sync round | 31.5–32.9 ms | 49.6–49.7 ms |
+| `metadata.sqlite` sync | 4.5–5.3 ms | 9.9 ms |
+| Peer queue sync | 4.5 ms | 9.9 ms |
+| Cycbuff sync | 3.8–4.1 ms | 9.7–9.8 ms |
+| Reader post, end of article to `240`, under the same load | 34.9–35.2 ms | 49.7–50.5 ms |
+
+A round is longer than its syncs added up, because it also checkpoints the databases. A reader post waits for one round, about 35 ms here; the newsreader posting during the runs saw 31–33 ms at p50 and 46–50 ms at p99. Each post starts a round of its own, so many posts mean many rounds: with a post every 50 ms, about twelve rounds a second instead of one, the relay ran at 12,100 articles/s instead of 13,400. The p99 figures near 50 ms are estimates inside the 20–50 ms bucket of the histograms.
 
 A Linux VM with a virtual disk on the same laptop sustained a capped 150 articles/s of 8 KiB articles with three peers while restarting under load, with no loss (`developer/2026-11-29-gonn/inn-relay/README.md`). Real feeds carry larger articles; bytes per second, not articles, usually set the disk load.
 
@@ -57,7 +81,9 @@ Options, as environment variables:
 | Symptom (chapter 11) | Likely cause | What to change |
 |---|---|---|
 | `rate(gonn_filing_busy_seconds_total)` near 1 | The filing writer is saturated | Faster disk for `metadata.sqlite`. Raise `GONN_WRITE_BATCH` (more filings per transaction). |
-| Sync time per sync high (tens of ms or more), or `spool <buffer> sync p99` high | Slow disk, or `F_FULLFSYNC` on macOS | Faster disk. Raise `GONN_SYNC_INTERVAL` to flush less often, at the cost of more loss in a crash. |
+| Sync time per sync high (tens of ms or more), or `spool <buffer> sync p99` or `database metadata sync p99` high | Slow disk, or `F_FULLFSYNC` on macOS | Faster disk. Raise `GONN_SYNC_INTERVAL` to sync less often, at the cost of more loss in a power loss or OS crash (a process crash loses nothing). |
+| `sync round p99` near `GONN_SYNC_INTERVAL` | The disk cannot write the stores out once an interval | Faster disk. Rounds then follow each other without a pause, and the bound on what a power loss costs grows with them. |
+| `reader post p99` high | Each post waits for a sync round | Look at `sync round p99`; a post costs one round. |
 | `transit takethis reply p99` high, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
 | `transit takethis reply p99` high and `filing batch p99` high | The filing writer's transactions are slow | Faster disk for `metadata.sqlite`. |
 | `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream; gonn cannot fix it. |
@@ -97,18 +123,20 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 **`GONN_OUTBOUND_WINDOW`** (256). Offers outstanding per downstream. The maximum rate to a peer is about the window divided by the round-trip time; each outstanding article is held in memory. Raise it for distant peers.
 
-**`GONN_SYNC_INTERVAL`** (1s), **`GONN_SYNC_BYTES`** (64 MiB), **`GONN_SPOOL_RESERVE`** (64 MiB). Trade durability against disk work. See [Durability](06-storage.md#durability) before changing them.
+**`GONN_SYNC_INTERVAL`** (1s), **`GONN_SYNC_BYTES`** (64 MiB), **`GONN_SPOOL_RESERVE`** (64 MiB). Trade what a power loss costs against disk work. See [Durability](06-storage.md#durability) before changing them.
+
+**`GONN_MIN_FREE`** (1 GiB). Free space below which admission pauses. It costs one `statfs` per store and round.
 
 ## Linux and macOS
 
-On Linux, gonn flushes with `fdatasync`. On macOS it uses `F_FULLFSYNC`, which forces data through the drive's cache and is much slower. Do not judge Linux performance from a Mac.
+On Linux, gonn syncs with `fdatasync`. On macOS it uses `F_FULLFSYNC` for the cycbuffs and SQLite's `fullfsync` for the databases, which force data through the drive's cache and are much slower. Do not judge Linux performance from a Mac.
 
 On Linux, new buffers are allocated with `fallocate`, so creating a large buffer is quick on ext4 and XFS.
 
 ## Storage layout
 
 - Put the site directory on the fastest disk you have. The metadata database matters more than the buffers for the filing rate.
-- Separate buffers by retention (chapter 6), not for speed: each buffer is flushed independently, but all share one disk.
+- Separate buffers by retention (chapter 6), not for speed: one sync round syncs them one after another, and all share one disk.
 
 ## See also
 
