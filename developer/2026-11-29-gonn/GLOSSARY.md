@@ -58,21 +58,21 @@ Gonn operates a Usenet site. Its model distinguishes article identity, local ava
 
 ### Storage and withdrawal
 
-**Cycbuff** — A fixed-capacity circular article store. New articles eventually overwrite the oldest records as the write position wraps around.
+**Buffer** — A fixed-capacity circular article store, kept in one `*.cycbuff` file. New articles eventually overwrite the oldest records as the write position wraps around. The word *cycbuff* (from INN) names only that file and its on-disk format; operator-facing text and commands say *buffer*.
 
-**Retired cycbuff** — A cycbuff closed to new writes whose remaining articles stay readable until they pass the ring horizon or the posting cutoff, or until an operator drain.
+**Retired buffer** — A buffer closed to new writes whose remaining articles stay readable until they pass the ring horizon or the posting cutoff, or until an operator drain.
 
-**Drain** — An operator action that force-expires every article in a selected cycbuff. Articles are never copied to another cycbuff.
+**Drain** — An operator action that force-expires every article in a selected buffer. Articles are never copied to another buffer.
 
-**Metabuf** — A named, ordered group of member cycbuffs that storage rules write to. It writes sequentially: one member at a time, moving on after one capacity of writes. [ADR](../2026-12-10-cycbuff-metabufs/adr/0001-sequential-metabufs.md)
+**Metabuf** — A named, ordered group of member buffers that storage rules write to. It writes sequentially: one member at a time, moving on after one capacity of writes. [ADR](../2026-12-10-cycbuff-metabufs/adr/0001-sequential-metabufs.md)
 
 **Current member** — The metabuf member that receives new articles. Its turn covers one capacity of writes from where it became current. An article that would exceed that goes to the next member.
 
 **Ring horizon** — The newest article, in filing order, that a metabuf's active members have overwritten. A retired member's articles filed before it become unavailable, because the ring would already have overwritten them.
 
-**Ready for removal** — The state of a retired cycbuff that no article references any longer. Its file can be deleted by hand, automatically, or by cleanup.
+**Ready for removal** — The state of a retired buffer that no article references any longer. Its file can be deleted by hand, automatically, or by cleanup.
 
-**Sync round** — One pass of the site-wide flusher that syncs every written cycbuff, then the metadata database, then every changed peer queue. A power loss leaves the stores agreeing up to the last finished round. [ADR](../2026-12-13-durability/adr/0001-consistency-not-durability.md)
+**Sync round** — One pass of the site-wide flusher that syncs every written buffer, then the metadata database, then every changed peer queue. A power loss leaves the stores agreeing up to the last finished round. [ADR](../2026-12-13-durability/adr/0001-consistency-not-durability.md)
 
 **Admission state** — Whether the site takes new articles and posts: running, paused for low space or a full disk, or failed after a store could no longer be trusted. Readers are served in every state.
 
@@ -80,13 +80,13 @@ Gonn operates a Usenet site. Its model distinguishes article identity, local ava
 
 **Storage rule** — A group-pattern rule that selects one metabuf or trash for the entire article. The first matching rule wins.
 
-**Storage token** — An opaque locator for a specific article record in a cycbuff. A token becomes stale when its record is overwritten.
+**Storage token** — An opaque locator for a specific article record in a buffer. A token becomes stale when its record is overwritten.
 
 **History** — The record of known Message-IDs used for duplicate suppression. A history entry can outlive the article body.
 
 **Posting cutoff** — The maximum accepted age for a newly offered article, measured against its validated posting timestamp. The configured history window also sets this duration.
 
-**Expiry** — Loss of article availability or removal of stale references under their respective retention policies. Cycbuff wraparound expires stored bodies automatically.
+**Expiry** — Loss of article availability or removal of stale references under their respective retention policies. Buffer wraparound expires stored bodies automatically.
 
 **Control article** — An article that requests a Netnews action such as creating a group, removing a group, or withdrawing another article.
 

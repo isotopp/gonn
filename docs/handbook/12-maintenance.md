@@ -12,7 +12,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Weekly | Review control messages | `gonn group control list` |
 | Weekly | Look for failed logins and lockouts | `journalctl -u gonn \| grep 'login '` |
 | Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
-| Monthly | Check retention per metabuf; plan growth; clean up retired cycbuffs | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
+| Monthly | Check retention per metabuf; plan growth; clean up retired buffers | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
 | Monthly | Review reader accounts and peer logins | `gonn reader list`, `gonn peer user list` |
 | After each certificate renewal | Confirm the new certificate is served | `openssl s_client` |
 | Quarterly | Rotate peer, management, and metrics credentials | Chapters 8, 9, 11 |
@@ -23,12 +23,12 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 
 Expiry clears what is no longer needed from the metadata database:
 
-- **Body references** for articles that have been overwritten in an active cycbuff, or, in a retired cycbuff, that were filed before its metabuf's ring horizon or are older than the history window. It also deletes retired cycbuffs marked for automatic removal once they are empty.
+- **Body references** for articles that have been overwritten in an active buffer, or, in a retired buffer, that were filed before its metabuf's ring horizon or are older than the history window. It also deletes retired buffers marked for automatic removal once they are empty.
 - **History entries** for articles whose bodies are gone and whose posting date is older than `articles.history-window` (default 90 days). Until then, gonn remembers the Message-ID and refuses the article if offered again.
 - **Queued deliveries** older than each peer's queue window, or whose article is gone.
 - **Ownership records** older than `articles.owner-withdrawal-window`.
 
-Expiry does not remove articles from active cycbuffs; they stay readable until the ring overwrites them (chapter 6). Readers stop seeing overwritten articles within seconds of the wrap, without waiting for expiry. The wrap sweep that does this every ten seconds also empties retired cycbuffs as the ring horizon moves, so they rarely wait for the daily run.
+Expiry does not remove articles from active buffers; they stay readable until the ring overwrites them (chapter 6). Readers stop seeing overwritten articles within seconds of the wrap, without waiting for expiry. The wrap sweep that does this every ten seconds also empties retired buffers as the ring horizon moves, so they rarely wait for the daily run.
 
 ### When it runs
 
@@ -104,9 +104,9 @@ gonn stats --site /var/lib/gonn | grep -E '^storage metabuf .* (oldest arrived|h
 gonn storage buffer list --site /var/lib/gonn
 ```
 
-Once a metabuf has wrapped, its `oldest arrived` time is roughly the start of the retention it achieves today. If that is shorter than your target, the feed has grown: add a member to the metabuf (chapter 6, [Growing a metabuf](06-storage.md#growing-a-metabuf)). `buffer list` walks every cycbuff, so it takes a while on a large site.
+Once a metabuf has wrapped, its `oldest arrived` time is roughly the start of the retention it achieves today. If that is shorter than your target, the feed has grown: add a member to the metabuf (chapter 6, [Growing a metabuf](06-storage.md#growing-a-metabuf)). `buffer list` walks every buffer, so it takes a while on a large site.
 
-Retired cycbuffs should empty and go. Those marked `auto-remove` are deleted by themselves; for the rest, `gonn storage buffer cleanup` deletes every one that is ready and names those still in use.
+Retired buffers should empty and go. Those marked `auto-remove` are deleted by themselves; for the rest, `gonn storage buffer cleanup` deletes every one that is ready and names those still in use.
 
 Also watch:
 

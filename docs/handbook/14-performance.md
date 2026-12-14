@@ -8,7 +8,7 @@ An incoming article passes through three stages, each with its own limit:
 
 1. **Sessions and ingest workers.** Each transit session reads commands; streaming sessions read up to 64 ahead. Articles are parsed and checked by a shared pool of `GONN_INGEST_WORKERS`.
 2. **The filing writer.** One writer records every article in the metadata database. It groups concurrent filings into one transaction of up to `GONN_WRITE_BATCH`. This is usually the ceiling.
-3. **Sync rounds.** Bodies are written to the cycbuff at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the cycbuffs, then `metadata.sqlite`, then the peer queues, outside the filing path ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
+3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then `metadata.sqlite`, then the peer queues, outside the filing path ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
 
 Outgoing, each downstream has one connection, with up to `GONN_OUTBOUND_WINDOW` offers outstanding.
 
@@ -43,7 +43,7 @@ Latency, from longer relay runs of 200,000 articles (about 15 seconds each, thre
 | Sync round | 31.5–32.9 ms | 49.6–49.7 ms |
 | `metadata.sqlite` sync | 4.5–5.3 ms | 9.9 ms |
 | Peer queue sync | 4.5 ms | 9.9 ms |
-| Cycbuff sync | 3.8–4.1 ms | 9.7–9.8 ms |
+| Buffer sync | 3.8–4.1 ms | 9.7–9.8 ms |
 | Reader post, end of article to `240`, under the same load | 34.9–35.2 ms | 49.7–50.5 ms |
 
 A round is longer than its syncs added up, because it also checkpoints the databases. A reader post waits for one round, about 35 ms here; the newsreader posting during the runs saw 31–33 ms at p50 and 46–50 ms at p99. Each post starts a round of its own, so many posts mean many rounds: with a post every 50 ms, about twelve rounds a second instead of one, the relay ran at 12,100 articles/s instead of 13,400. The p99 figures near 50 ms are estimates inside the 20–50 ms bucket of the histograms.
@@ -71,7 +71,7 @@ Options, as environment variables:
 | `GONN_LOAD_ARTICLES` | Number of articles; the test is skipped without it | |
 | `GONN_LOAD_CONNS` | Parallel connections | 1 |
 | `GONN_LOAD_BODY` | Body size in bytes | 2048 |
-| `GONN_LOAD_BUFFER` | Cycbuff size; small values make it wrap during the run | `1GiB` |
+| `GONN_LOAD_BUFFER` | Buffer size; small values make it wrap during the run | `1GiB` |
 | `GONN_LOAD_RTT` | For `TestRelayLoad`: added round trip in milliseconds | 0 |
 
 `TestRelayLoad` measures relaying to a second daemon. The daemon under test inherits the `GONN_*` runtime settings, so you can try values before using them. It needs the source tree and Go. The test site is always created under `/tmp`, so the result reflects the disk behind `/tmp`. Where `/tmp` is a tmpfs, it measures memory, not your disk; mount the disk you want to test on `/tmp` for the run, or treat the figure as an upper bound.
@@ -131,7 +131,7 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 ## Linux and macOS
 
-On Linux, gonn syncs with `fdatasync`. On macOS it uses `F_FULLFSYNC` for the cycbuffs and SQLite's `fullfsync` for the databases, which force data through the drive's cache and are much slower. Do not judge Linux performance from a Mac.
+On Linux, gonn syncs with `fdatasync`. On macOS it uses `F_FULLFSYNC` for the buffers and SQLite's `fullfsync` for the databases, which force data through the drive's cache and are much slower. Do not judge Linux performance from a Mac.
 
 On Linux, new buffers are allocated with `fallocate`, so creating a large buffer is quick on ext4 and XFS.
 

@@ -1,10 +1,10 @@
 # 6. Setting up storage
 
-gonn keeps article bodies in **cycbuffs**, grouped into **metabufs**, and everything it knows about articles in a **metadata database**. This chapter explains how they work, how to size storage for the retention you want, how to send different groups to different places, and how to grow, shrink, and retire storage on a running site.
+gonn keeps article bodies in **buffers**, grouped into **metabufs**, and everything it knows about articles in a **metadata database**. This chapter explains how they work, how to size storage for the retention you want, how to send different groups to different places, and how to grow, shrink, and retire storage on a running site.
 
-## How cycbuffs and metabufs work
+## How buffers and metabufs work
 
-A **cycbuff** is a single file of fixed size, allocated in full when it is created. A **metabuf** is an ordered group of one or more cycbuffs, its **members**. Storage rules send articles to a metabuf, never to a cycbuff directly.
+A **buffer** is a single file of fixed size, allocated in full when it is created. A **metabuf** is an ordered group of one or more buffers, its **members**. Storage rules send articles to a metabuf, never to a buffer directly.
 
 A metabuf writes its members in turn. Every article goes to the **current member**, after the previous article. When the next article would not fit in the rest of the member's turn, which lasts one capacity of its file, the next member in the list becomes current, and the first follows the last. Each member overwrites only its own oldest articles, so the metabuf behaves as one ring with the combined capacity of its members: the oldest articles are always overwritten first.
 
@@ -20,7 +20,7 @@ When a member wraps, gonn notices within about 10 seconds and removes the overwr
 
 The current member is recorded in the metadata database, so writing resumes in the same member after a restart.
 
-A new site has one metabuf, `default`, with one member, the cycbuff `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. A `storage.yaml` written by a gonn release from before metabufs loads as one metabuf per cycbuff, with the cycbuff's name, so its rules keep working unchanged.
+A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. A `storage.yaml` written by a gonn release from before metabufs loads as one metabuf per buffer, with the buffer's name, so its rules keep working unchanged.
 
 ## The metadata database
 
@@ -66,33 +66,33 @@ The extra 20% absorbs growth and busy days. For example, a text-only feed of 3 G
 3 GiB × 60 × 1.2 = 216 GiB
 ```
 
-Split that into members of a convenient size, for example four of 54 GiB or one of 216 GiB. A cycbuff cannot be resized, but a metabuf can: add a member to grow it, retire one to shrink it. Several smaller members make later changes cheaper, because each step adds or frees one member's worth of space.
+Split that into members of a convenient size, for example four of 54 GiB or one of 216 GiB. A buffer cannot be resized, but a metabuf can: add a member to grow it, retire one to shrink it. Several smaller members make later changes cheaper, because each step adds or frees one member's worth of space.
 
 ### Disk space
 
-Cycbuffs are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast, and on ext4 and XFS a cycbuff never needs more space later. ZFS and Btrfs are different; see [Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs). Leave room for:
+Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast, and on ext4 and XFS a buffer never needs more space later. ZFS and Btrfs are different; see [Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs). Leave room for:
 
 - the metadata database and its write-ahead log,
 - outbound queues under `peers/`,
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
 - the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
-All cycbuffs live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. **(gap: gonn cannot place individual cycbuffs on different filesystems.)**
+All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. **(gap: gonn cannot place individual buffers on different filesystems.)**
 
 ### Copy-on-write filesystems: ZFS and Btrfs
 
-On a copy-on-write filesystem, preallocating a file does not set its blocks aside for good, because every overwrite goes to new blocks. A cycbuff is a ring that overwrites itself all the time, so on these filesystems it keeps needing free space after its creation:
+On a copy-on-write filesystem, preallocating a file does not set its blocks aside for good, because every overwrite goes to new blocks. A buffer is a ring that overwrites itself all the time, so on these filesystems it keeps needing free space after its creation:
 
-- **ZFS.** OpenZFS on Linux answers `fallocate` by checking that enough space is free at that moment and making a sparse file of the requested size; it reserves nothing. Releases without `fallocate` support make gonn write zeroes instead, which compression stores as almost nothing. Either way, a new cycbuff takes space only as articles fill it, and a cycbuff that has wrapped needs fresh blocks for each overwrite until the old ones are freed.
+- **ZFS.** OpenZFS on Linux answers `fallocate` by checking that enough space is free at that moment and making a sparse file of the requested size; it reserves nothing. Releases without `fallocate` support make gonn write zeroes instead, which compression stores as almost nothing. Either way, a new buffer takes space only as articles fill it, and a buffer that has wrapped needs fresh blocks for each overwrite until the old ones are freed.
 - **Btrfs.** `fallocate` reserves extents, but only for the first write to each block. Once the ring wraps, every overwrite is written to new space.
 - **Snapshots**, on either filesystem, keep the blocks that the ring has overwritten, so the storage grows by everything written between a snapshot and its deletion.
 
-So on ZFS or Btrfs, a successful `storage sync` does not mean the space is there. If the filesystem fills later, a cycbuff write fails with `ENOSPC` (or `EDQUOT` under a quota). gonn treats that as temporary: that filing is deferred, the peer offers the article again later, and the next filing tries again. The buffer is not marked failed. Because `metadata.sqlite` is on the same filesystem as the cycbuffs, the free-space check usually pauses admission first, once less than `GONN_MIN_FREE` is left (see [Durability](#durability)). That pause protects the database, but while the cycbuffs are still growing into the free space, it lasts until you make room.
+So on ZFS or Btrfs, a successful `storage sync` does not mean the space is there. If the filesystem fills later, a buffer write fails with `ENOSPC` (or `EDQUOT` under a quota). gonn treats that as temporary: that filing is deferred, the peer offers the article again later, and the next filing tries again. The buffer is not marked failed. Because `metadata.sqlite` is on the same filesystem as the buffers, the free-space check usually pauses admission first, once less than `GONN_MIN_FREE` is left (see [Durability](#durability)). That pause protects the database, but while the buffers are still growing into the free space, it lasts until you make room.
 
 Give the storage a guarantee instead:
 
-- On ZFS, put the storage directory in its own dataset and give it a reservation of at least the total size of its cycbuffs, plus the database and the margin: `zfs set reservation=250G tank/gonn`. Do not keep snapshots of it longer than you need them.
-- On Btrfs, which has no reservations, put the storage directory on its own filesystem, or limit the other subvolumes on the filesystem with quota groups. Alternatively, mark the empty storage directory no-copy-on-write before creating any cycbuff (`chattr +C /var/lib/gonn/storage`). Files created in it afterwards are overwritten in place, without Btrfs checksums or compression; gonn checks its own records. The attribute has no effect on files that already have data.
+- On ZFS, put the storage directory in its own dataset and give it a reservation of at least the total size of its buffers, plus the database and the margin: `zfs set reservation=250G tank/gonn`. Do not keep snapshots of it longer than you need them.
+- On Btrfs, which has no reservations, put the storage directory on its own filesystem, or limit the other subvolumes on the filesystem with quota groups. Alternatively, mark the empty storage directory no-copy-on-write before creating any buffer (`chattr +C /var/lib/gonn/storage`). Files created in it afterwards are overwritten in place, without Btrfs checksums or compression; gonn checks its own records. The attribute has no effect on files that already have data.
 
 A quota on the site's own dataset limits gonn rather than protecting it. gonn reads free space the way `df` reports it, so a quota that `df` shows on the storage directory, such as a ZFS dataset quota, counts in the free-space check. User and group quotas do not show there, and gonn cannot see them. A database write that runs into such a quota stops admission until a restart, as described under [Durability](#durability).
 
@@ -106,7 +106,7 @@ The last rule must match everything, with the pattern `*`. A new site has a sing
 default	*	default
 ```
 
-The destination `default` is the metabuf, not the cycbuff of the same name. Names of metabufs and cycbuffs are separate, so a metabuf may share its name with one of its members. A rule that names a cycbuff which is not also a metabuf is refused.
+The destination `default` is the metabuf, not the buffer of the same name. Names of metabufs and buffers are separate, so a metabuf may share its name with one of its members. A rule that names a buffer which is not also a metabuf is refused.
 
 Group patterns use the same syntax everywhere in gonn: exact names, `hierarchy.*`, `*`, and `!` to exclude. Chapter 7 explains them in full.
 
@@ -134,9 +134,9 @@ Binaries need `articles.max-bytes` raised well above the 128 KiB default (chapte
 
 ## Changing storage
 
-Changes to cycbuffs, metabufs, and rules are made in two steps. You **stage** changes, then **sync** them. Staged changes are kept in `storage-proposed.yaml` and survive a restart. Nothing changes for incoming articles until you sync.
+Changes to buffers, metabufs, and rules are made in two steps. You **stage** changes, then **sync** them. Staged changes are kept in `storage-proposed.yaml` and survive a restart. Nothing changes for incoming articles until you sync.
 
-Retiring and removing cycbuffs, and draining them, are not staged: they act at once.
+Retiring and removing buffers, and draining them, are not staged: they act at once.
 
 ### Look at the current layout
 
@@ -150,22 +150,22 @@ active
 default	*	default
 ```
 
-`buffer list` shows one line per member, grouped by metabuf in configuration order. `Retained articles` counts the articles still readable in each cycbuff. Listing large buffers takes a while, because gonn checks each article. The write state is `active` or `retired`; a retired member adds `auto-remove` once it is [marked for automatic removal](#removing-retired-members), and `ready for removal` once nothing refers to it. A metabuf without members still gets a line, with dashes in the other columns.
+`buffer list` shows one line per member, grouped by metabuf in configuration order. `Retained articles` counts the articles still readable in each buffer. Listing large buffers takes a while, because gonn checks each article. The write state is `active` or `retired`; a retired member adds `auto-remove` once it is [marked for automatic removal](#removing-retired-members), and `ready for removal` once nothing refers to it. A metabuf without members still gets a line, with dashes in the other columns.
 
-### Add a cycbuff on its own
+### Add a buffer on its own
 
 ```console
 $ gonn storage buffer add --site /var/lib/gonn local --size 10GiB
 local	10 GiB	member of metabuf local	awaiting sync
 ```
 
-Without `--metabuf`, the cycbuff joins the metabuf of its own name, and that metabuf is staged too if it does not exist yet. So a rule can name `local` straight away. If a metabuf called `local` already exists, the new cycbuff becomes its next member instead.
+Without `--metabuf`, the buffer joins the metabuf of its own name, and that metabuf is staged too if it does not exist yet. So a rule can name `local` straight away. If a metabuf called `local` already exists, the new buffer becomes its next member instead.
 
-Names start with a letter or digit and may contain letters, digits, `.`, `_`, and `-`. Sizes take `KiB`, `MiB`, or `GiB`; `KB`, `MB`, and `GB` mean the same binary units. The cycbuff is created as `storage/local.cycbuff` when you sync.
+Names start with a letter or digit and may contain letters, digits, `.`, `_`, and `-`. Sizes take `KiB`, `MiB`, or `GiB`; `KB`, `MB`, and `GB` mean the same binary units. The buffer is created as `storage/local.cycbuff` when you sync.
 
 ### Create a metabuf with several members
 
-Stage an empty metabuf, then add each cycbuff to it with `--metabuf`:
+Stage an empty metabuf, then add each buffer to it with `--metabuf`:
 
 ```sh
 gonn storage metabuf add --site /var/lib/gonn main
@@ -214,9 +214,9 @@ Apply everything staged:
 gonn storage sync --site /var/lib/gonn
 ```
 
-Sync allocates any new cycbuffs first, which can take some time for large ones on filesystems without fast preallocation, then switches to the new configuration in one step. Articles keep arriving and are filed under the old rules until the switch. If sync fails, for example because the disk is full, nothing changes; the staged changes remain for you to fix and sync again. Sync refuses a rule that names an unknown metabuf or a cycbuff, a rule whose metabuf has no active member, and a cycbuff listed in two metabufs.
+Sync allocates any new buffers first, which can take some time for large ones on filesystems without fast preallocation, then switches to the new configuration in one step. Articles keep arriving and are filed under the old rules until the switch. If sync fails, for example because the disk is full, nothing changes; the staged changes remain for you to fix and sync again. Sync refuses a rule that names an unknown metabuf or a buffer, a rule whose metabuf has no active member, and a buffer listed in two metabufs.
 
-Sync writes the result to `storage.yaml`. You can also edit the rules in `storage.yaml` by hand and run `gonn reload`. Cycbuffs and metabuf membership can only be changed with the commands: `reload` refuses changes to them with `buffer changes require storage commands` or `metabuf changes require storage sync`.
+Sync writes the result to `storage.yaml`. You can also edit the rules in `storage.yaml` by hand and run `gonn reload`. Buffers and metabuf membership can only be changed with the commands: `reload` refuses changes to them with `buffer changes require storage commands` or `metabuf changes require storage sync`.
 
 ## Growing a metabuf
 
@@ -239,9 +239,9 @@ To shrink a metabuf, or to replace a member, **retire** it:
 gonn storage buffer retire --site /var/lib/gonn main1
 ```
 
-Retirement takes effect at once; it is not staged. It closes the cycbuff to new writes and takes it out of the metabuf's rotation, without changing any rule. If it was the current member, the next active member becomes current immediately. Its articles stay where they are and stay readable; nothing is copied.
+Retirement takes effect at once; it is not staged. It closes the buffer to new writes and takes it out of the metabuf's rotation, without changing any rule. If it was the current member, the next active member becomes current immediately. Its articles stay where they are and stay readable; nothing is copied.
 
-A retired member empties by itself, in step with the rest of the ring. Each metabuf records its **ring horizon**: the newest article, in filing order, that its active members have overwritten. An article in a retired member becomes unavailable as soon as it was filed before the horizon, because the ring would have overwritten it by then had its cycbuff stayed in the rotation, or when its posting date passes the history window, whichever comes first. The wrap sweep applies the horizon every ten seconds. So a retired member is empty once the remaining members have gone round once.
+A retired member empties by itself, in step with the rest of the ring. Each metabuf records its **ring horizon**: the newest article, in filing order, that its active members have overwritten. An article in a retired member becomes unavailable as soon as it was filed before the horizon, because the ring would have overwritten it by then had its buffer stayed in the rotation, or when its posting date passes the history window, whichever comes first. The wrap sweep applies the horizon every ten seconds. So a retired member is empty once the remaining members have gone round once.
 
 To see what is left in a retired member, and each article's posting cutoff:
 
@@ -252,47 +252,47 @@ gonn storage buffer list --site /var/lib/gonn main1
 gonn refuses to retire the last active member of a metabuf that a rule still names:
 
 ```text
-gonn: redirect active storage rule "default" before retiring cycbuff "main1", the last active member of metabuf "main"
+gonn: redirect active storage rule "default" before retiring buffer "main1", the last active member of metabuf "main"
 ```
 
 To replace the last member, add the new one first, sync, then retire the old one.
 
 ### Draining
 
-If you need a retired member's space now, expire everything in it at once. Its articles become unavailable to readers immediately, and their references are cleared, so the cycbuff can be removed straight afterwards:
+If you need a retired member's space now, expire everything in it at once. Its articles become unavailable to readers immediately, and their references are cleared, so the buffer can be removed straight afterwards:
 
 ```console
 $ gonn storage buffer drain --site /var/lib/gonn main1
-expired 48211 article(s) in cycbuff main1
+expired 48211 article(s) in buffer main1
 ```
 
 Drained articles stay in history, and are refused if offered again, until their posting cutoff.
 
-**`drain` does not check that the cycbuff is retired.** On an active member it makes every article in it unavailable at once, without asking. Check the name before you run it.
+**`drain` does not check that the buffer is retired.** On an active member it makes every article in it unavailable at once, without asking. Check the name before you run it.
 
 ## Removing retired members
 
-A retired cycbuff is **ready for removal** once no article refers to it: after it has emptied by itself, after a drain, or straight away if it never held articles. Three commands delete ready cycbuffs and their files:
+A retired buffer is **ready for removal** once no article refers to it: after it has emptied by itself, after a drain, or straight away if it never held articles. Three commands delete ready buffers and their files:
 
 | Command | Effect |
 |---|---|
-| `gonn storage buffer remove <name>` | Delete one ready cycbuff. Refuses an active one (`retire cycbuff "main1" before removing it`) and one still in use (`cycbuff "main1" is not ready for removal: 120 article references remain`). |
+| `gonn storage buffer remove <name>` | Delete one ready buffer. Refuses an active one (`retire buffer "main1" before removing it`) and one still in use (`buffer "main1" is not ready for removal: 120 article references remain`). |
 | `gonn storage buffer remove --automatic <name>` | Delete it now if ready; otherwise mark it `auto-remove` and delete it as soon as it becomes ready. |
-| `gonn storage buffer cleanup` | Delete every ready retired cycbuff, and report each one kept with its remaining references. |
+| `gonn storage buffer cleanup` | Delete every ready retired buffer, and report each one kept with its remaining references. |
 
 The usual way is to mark a member for automatic removal when you retire it:
 
 ```console
 $ gonn storage buffer retire --site /var/lib/gonn main1
-retired cycbuff main1
+retired buffer main1
 $ gonn storage buffer remove --site /var/lib/gonn --automatic main1
-cycbuff main1 will be removed when empty (48211 article references remain)
+buffer main1 will be removed when empty (48211 article references remain)
 ```
 
 The mark is kept in `storage.yaml` and survives restarts. gonn checks after each wrap-sweep pass, each expiry run, and each drain, and logs the removal:
 
 ```text
-INFO removed cycbuff marked for automatic removal cycbuff=main1
+INFO removed buffer marked for automatic removal buffer=main1
 ```
 
 All removals are refused while a `storage sync` is in progress; automatic removal waits for the next check.
@@ -354,7 +354,7 @@ Then for each member:
 | `storage <c> state` | `active` or `retired` |
 | `storage <c> capacity bytes` | File size |
 | `storage <c> fill` | Share of the data area holding articles; stays at 100% once it has wrapped |
-| `storage <c> articles` | Article references to the cycbuff |
+| `storage <c> articles` | Article references to the buffer |
 | `storage <c> oldest arrived` … `newest posted` | As for the metabuf |
 | `storage <c> current` | `yes` for the metabuf's current member |
 | `storage <c> auto-remove` | Marked for automatic removal |
@@ -364,21 +364,21 @@ Times are RFC 3339 UTC, or `none` without articles. The figures are approximate.
 
 ## Durability
 
-An accepted article lives in three stores: its body in a cycbuff, its history entry, group numbers and overview in `metadata.sqlite`, and a delivery entry for each downstream peer in that peer's `outbound.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept more than ten thousand articles a second.
+An accepted article lives in three stores: its body in a buffer, its history entry, group numbers and overview in `metadata.sqlite`, and a delivery entry for each downstream peer in that peer's `outbound.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept more than ten thousand articles a second.
 
 ### The sync round
 
 Each round syncs, in this order:
 
-1. every cycbuff written to since the last round, active and retired,
+1. every buffer written to since the last round, active and retired,
 2. `metadata.sqlite`,
 3. every peer queue with changes since the last round.
 
-A store without writes is skipped, so an idle site syncs nothing. A round runs every `GONN_SYNC_INTERVAL` (1 second), and early when one cycbuff has taken `GONN_SYNC_BYTES` (64 MiB) since its last sync; an early round syncs every store, not only that cycbuff. A clean shutdown ends with a final round.
+A store without writes is skipped, so an idle site syncs nothing. A round runs every `GONN_SYNC_INTERVAL` (1 second), and early when one buffer has taken `GONN_SYNC_BYTES` (64 MiB) since its last sync; an early round syncs every store, not only that buffer. A clean shutdown ends with a final round.
 
-Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails to sync a cycbuff or `metadata.sqlite`, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round. A failed peer queue does not refuse posts.
+Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails to sync a buffer or `metadata.sqlite`, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round. A failed peer queue does not refuse posts.
 
-`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), and each database sync (`database metadata sync p50`, …); the cycbuffs' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
+`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), and each database sync (`database metadata sync p50`, …); the buffers' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
 
 ### What a crash or power loss costs
 
@@ -392,8 +392,8 @@ Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A 
 
 After either kind of crash:
 
-- **A reserved stretch of each cycbuff is skipped.** gonn records each cycbuff's write position ahead of where it writes, by up to 64 MiB or a sixteenth of the buffer, whichever is smaller, and syncs that record before it writes beneath it. After an unclean stop, writing resumes at the recorded position, and the oldest articles in the skipped stretch become unavailable.
-- **Articles written since the last round are checked before gonn serves them.** Until the ring overwrites them, gonn verifies each one's checksum, across any number of later restarts. Daily expiry clears the references to those that fail, and logs `cleared references to damaged cycbuff records`. A damaged article never counts as overwritten, so it does not shorten how long other members of its metabuf keep their articles.
+- **A reserved stretch of each buffer is skipped.** gonn records each buffer's write position ahead of where it writes, by up to 64 MiB or a sixteenth of the buffer, whichever is smaller, and syncs that record before it writes beneath it. After an unclean stop, writing resumes at the recorded position, and the oldest articles in the skipped stretch become unavailable.
+- **Articles written since the last round are checked before gonn serves them.** Until the ring overwrites them, gonn verifies each one's checksum, across any number of later restarts. Daily expiry clears the references to those that fail, and logs `cleared references to damaged buffer records`. A damaged article never counts as overwritten, so it does not shorten how long other members of its metabuf keep their articles.
 
 A clean shutdown (`SIGTERM`, `systemctl stop`) runs a final round, records the exact positions, and loses nothing.
 
@@ -407,9 +407,9 @@ Three environment variables change these limits. Set them for `gonn serve` and r
 | `GONN_SYNC_BYTES` | `64MiB` | Rounds start sooner on a busy buffer | Fewer, larger syncs |
 | `GONN_SPOOL_RESERVE` | `64MiB` | Less skipped after an unclean stop, more position updates | Fewer position updates, more skipped |
 
-The interval covers all three stores: the databases have the same bound as the cycbuffs. The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch `sync round p99` in `gonn stats` after any change: if rounds take most of the interval, the disk cannot keep up. A shorter interval does not slow reader posts, which start their own rounds.
+The interval covers all three stores: the databases have the same bound as the buffers. The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch `sync round p99` in `gonn stats` after any change: if rounds take most of the interval, the disk cannot keep up. A shorter interval does not slow reader posts, which start their own rounds.
 
-On Linux a sync is `fdatasync`. On macOS the cycbuffs use `F_FULLFSYNC`, and the databases SQLite's `fullfsync` and `checkpoint_fullfsync`, which flush the drive's cache too and are much slower; macOS figures say little about Linux performance.
+On Linux a sync is `fdatasync`. On macOS the buffers use `F_FULLFSYNC`, and the databases SQLite's `fullfsync` and `checkpoint_fullfsync`, which flush the drive's cache too and are much slower; macOS figures say little about Linux performance.
 
 ### Full and failing disks
 
@@ -422,18 +422,18 @@ gonn keeps an **admission state**, shown in the `admission:` line of `gonn stats
 | `disk_full` | Filing an article in `metadata.sqlite` failed for lack of space | Defers each article whose commit fails | As for `low_space`. The first commit that succeeds ends it. |
 | `failed` | `metadata.sqlite` could not be synced, or a write to it failed with an I/O error or on a read-only filesystem | Stops admission; expiry writes nothing | Check the disk and the kernel log, fix the cause, and restart gonn. Only a restart ends it. |
 
-A full disk loses nothing: the failed commit rolls back, and the article is deferred. A failed sync or an I/O error may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed cycbuff takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer, and reader posts are still confirmed. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
+A full disk loses nothing: the failed commit rolls back, and the article is deferred. A failed sync or an I/O error may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed buffer takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer, and reader posts are still confirmed. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
 
-`GONN_MIN_FREE` takes a size like `GONN_SYNC_BYTES`, and `0` turns the check off. The cycbuffs are not checked on their own, because they are preallocated; on ZFS and Btrfs, where they still take space, the check of the storage directory's filesystem sees it ([Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs)). **The check does not see quotas that `df` does not show**, such as user and group quotas. SQLite cannot tell an exhausted quota from an I/O error, so a database write that runs into one sets `failed`, and admission stays stopped until a restart. Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), goes through each case.
+`GONN_MIN_FREE` takes a size like `GONN_SYNC_BYTES`, and `0` turns the check off. The buffers are not checked on their own, because they are preallocated; on ZFS and Btrfs, where they still take space, the check of the storage directory's filesystem sees it ([Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs)). **The check does not see quotas that `df` does not show**, such as user and group quotas. SQLite cannot tell an exhausted quota from an I/O error, so a database write that runs into one sets `failed`, and admission stays stopped until a restart. Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), goes through each case.
 
 ## Checklist
 
 - [ ] Daily volume measured
 - [ ] Metabufs sized for the retention target, plus headroom, split into members of a convenient size
-- [ ] Storage directory on a filesystem with room for the cycbuffs, the database, and the next member
+- [ ] Storage directory on a filesystem with room for the buffers, the database, and the next member
 - [ ] Rules ordered so the most important groups match first; final rule `*`
 - [ ] `storage sync` run and `storage rule list` shows no pending changes
-- [ ] The initial 1 GiB `default` cycbuff retired and marked for automatic removal once larger members have replaced it
+- [ ] The initial 1 GiB `default` buffer retired and marked for automatic removal once larger members have replaced it
 
 ## See also
 

@@ -127,7 +127,7 @@ Articles accepted while the new version ran are still in the buffers, but the re
 
 If the upgrade did not change the schema, the old binary starts on the same database, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use the database.
 
-A cycbuff can refuse the old binary too. After a crash, gonn records which of a cycbuff's articles it still has to check, until the ring overwrites them. While it does, releases from before 2026-12-13 refuse that cycbuff with `invalid cursors`. Run the new release until the ring has written past those articles, or go back without that cycbuff.
+A buffer can refuse the old binary too. After a crash, gonn records which of a buffer's articles it still has to check, until the ring overwrites them. While it does, releases from before 2026-12-13 refuse that buffer with `invalid cursors`. Run the new release until the ring has written past those articles, or go back without that buffer.
 
 ## See also
 

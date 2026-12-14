@@ -84,7 +84,7 @@ The mental model an operator needs before touching anything. Short, with one dia
 
 - What gonn is: a single-binary transit and reader server in the INN tradition.
 - The three services: transit (peers), reader (NNRP), management (HTTPS API, web app, metrics). The control socket for local administration.
-- How an article flows: offer, admission, filing to a cycbuff, history and overview, queueing per outbound peer, delivery.
+- How an article flows: offer, admission, filing to a buffer, history and overview, queueing per outbound peer, delivery.
 - Feed agreements are per direction: inbound and outbound are configured separately.
 - Requested subscription, admin limits, effective subscription.
 - History versus body availability: why an article can be known but gone.
@@ -99,7 +99,7 @@ Decisions to make before installing, as a checklist.
 - Path identity: choose the fully qualified Netnews name once. It appears in `Path`, generated Message-IDs, and peer names.
 - Hostnames, DNS, reverse DNS (it appears in `Injection-Info`).
 - Which listeners face the network and which stay on loopback; port plan (563/119 conventions versus gonn's loopback defaults 1563/1119/1564/1118).
-- Hardware sizing: disk for cycbuffs, SSD versus spinning disk, RAM, CPU. Rough numbers from `developer/improvement-plan.md` measurements.
+- Hardware sizing: disk for buffers, SSD versus spinning disk, RAM, CPU. Rough numbers from `developer/improvement-plan.md` measurements.
 - Retention targets and how they translate into buffer sizes (see 06).
 - Group selection: which hierarchies to carry.
 - Who the first peers are and whether you can get a full feed.
@@ -142,7 +142,7 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 
 ### 06 Setting up storage
 
-- How cycbuffs and metabufs work: fixed-size preallocated members written in turn as one ring, retention as a function of total size and feed volume.
+- How buffers and metabufs work: fixed-size preallocated members written in turn as one ring, retention as a function of total size and feed volume.
 - Sizing buffers: measure daily volume from `gonn_accepted_bytes_total`, multiply by the retention target, add headroom. A worked example.
 - Filesystem choice and placement; one disk or several; preallocation behaviour on Linux and macOS.
 - Storage rules: first match wins, the final rule must match everything, the whole crosspost goes to one place. Separating binaries, local groups, and the rest.
@@ -248,9 +248,9 @@ A schedule an operator can copy, and what each job does.
 ### 13 Backup and recovery
 
 - What must be backed up: `site.yaml`, `storage.yaml`, `readers.yaml`, the peers directory (credentials, subscriptions, queues), TLS material, `metadata.sqlite`.
-- What is usually not worth backing up: cycbuffs (large, refilled by the feed), with the trade-off spelled out.
+- What is usually not worth backing up: buffers (large, refilled by the feed), with the trade-off spelled out.
 - Taking a consistent SQLite copy while the daemon runs. **(gap: no built-in backup command; document the SQLite online backup with `sqlite3 .backup` or a brief stop.)**
-- Crash recovery: what gonn does on restart after a crash, what a process crash and a power loss can lose (sync round, reservation), the disagreements between the stores a power loss can leave and how each is handled, why cycbuffs and `metadata.sqlite` must be restored from the same moment, and how to verify the site afterwards.
+- Crash recovery: what gonn does on restart after a crash, what a process crash and a power loss can lose (sync round, reservation), the disagreements between the stores a power loss can leave and how each is handled, why buffers and `metadata.sqlite` must be restored from the same moment, and how to verify the site afterwards.
 - Disk loss: rebuilding a site from backup, re-creating buffers, catching up from peers.
 - Moving a site to a new host.
 
@@ -293,7 +293,7 @@ Symptom-first entries, each with how to confirm it and how to fix it.
 - Posts are rejected (moderated group, crosspost limit, not allowed).
 - The control socket refuses commands (wrong user, permissions).
 - High filing time, slow syncs or slow reader posts.
-- Admission paused or stopped (`low_space`, `disk_full`, `failed`), and a failed cycbuff or peer queue.
+- Admission paused or stopped (`low_space`, `disk_full`, `failed`), and a failed buffer or peer queue.
 
 ## Handouts
 
@@ -361,20 +361,20 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No container image.
 - No `gonn version` command, so an operator cannot tell which build is running (`go version -m` works for builds from git; chapter 16).
 - No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
-- No way to place individual cycbuffs on different filesystems; all live in `paths.storage`.
+- No way to place individual buffers on different filesystems; all live in `paths.storage`.
 - No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.
 - No forwarding of reader posts to moderators of moderated groups.
 - No bulk reader provisioning (chapter 10 shows a shell loop).
 - The reader service lacks `NEXT`, `LAST`, `HDR`/`XHDR`, `NEWGROUPS`, `NEWNEWS`, and `DATE`, and has no group descriptions for `LIST NEWSGROUPS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - No built-in backup of the metadata database and configuration.
-- No way to recreate an empty cycbuff for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
+- No way to recreate an empty buffer for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
 - Metadata schema upgrades are one-way; going back needs the database copy taken before the upgrade.
 - No log level or format setting.
 - The opt-in load test always creates its site under `/tmp`, so it cannot measure another disk without remounting.
 - No log line when an outbound connection or login fails. A stuck outbound feed shows only as a growing waiting count (chapter 8).
 - No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
-- `storage buffer drain` accepts an active cycbuff and empties it without confirmation; chapter 6 warns about it.
+- `storage buffer drain` accepts an active buffer and empties it without confirmation; chapter 6 warns about it.
 - No single command to delete a peer; removing both directions leaves an `inactive` peer and its directory.
 - No Grafana dashboard (chapter 11 suggests a layout).
 - Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`, although the metric's help text says they are.

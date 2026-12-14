@@ -49,7 +49,7 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 - **Transit**: open to your peers' addresses only, if you can. Firewall rules by peer address add a layer the login alone does not.
 - **Reader**: open to your readers. If they are on known networks, restrict it to those.
 - **Management HTTPS**: open to peers who manage their subscriptions, and to Prometheus if it uses the token endpoint. Nothing else is served there except the subscription app and `/metrics`. The app is served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and it loads nothing from other sites: one script and one stylesheet from the listener itself, and its API calls go to the same listener.
-- **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the cycbuff names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
+- **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
   ```text
   WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=[::]:23565

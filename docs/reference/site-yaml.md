@@ -94,7 +94,7 @@ When enabled, at least one address is required.
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
 | `articles.max-bytes` | integer, bytes | `131072` | live | Largest article accepted from peers or readers. |
-| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. Also the posting cutoff for retired cycbuffs. |
+| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. Also the posting cutoff for retired buffers. |
 | `articles.expire-at` | `HH:MM` | `03:14` | live | Daily expiry time, server-local. |
 | `articles.crosspost-limit` | integer | `5` | live | Most distinct groups in a reader post. |
 | `articles.owner-withdrawal-window` | duration | `720h` | live | How long a reader can cancel or supersede their own post. Applies to posts made after the change. |
@@ -125,7 +125,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `paths.storage` | path | `storage` | restart | Directory for cycbuffs and `metadata.sqlite`. |
+| `paths.storage` | path | `storage` | restart | Directory for buffers and `metadata.sqlite`. |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
