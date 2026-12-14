@@ -23,7 +23,7 @@ const (
 	maxFailedLogins      = 3
 
 	// nntpLoginReplyTime bounds the reply to AUTHINFO PASS, which may come
-	// at the login deadline after a wait for a hashing slot.
+	// after the login deadline (see loginReply).
 	nntpLoginReplyTime = 10 * time.Second
 )
 
@@ -205,14 +205,8 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 		// A login that finds every hashing slot busy waits for one until
 		// its login deadline, so a few connections cannot lock out logins.
 		free, ok := s.waitForHashSlot()
-		if err := s.conn.SetWriteDeadline(time.Now().Add(nntpLoginReplyTime)); err != nil {
-			if ok {
-				free()
-			}
-			return true, err
-		}
 		if !ok {
-			return true, s.reply(400, "Authentication temporarily unavailable")
+			return true, s.loginReply(400, "Authentication temporarily unavailable")
 		}
 		defer free()
 		if s.service.role == ReaderRole {
@@ -228,12 +222,12 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 			}
 			s.inbound = s.service.flow.AttachInbound(identity.Peer, s.interrupt)
 			if s.inbound == nil {
-				return true, s.reply(400, "Inbound feed temporarily unavailable")
+				return true, s.loginReply(400, "Inbound feed temporarily unavailable")
 			}
 			s.identity = identity
 		}
 		s.loggedIn()
-		return false, s.reply(281, "Authentication accepted")
+		return false, s.loginReply(281, "Authentication accepted")
 	default:
 		return false, s.reply(501, "Expected AUTHINFO USER or PASS")
 	}
@@ -267,7 +261,17 @@ func (s *nntpSession) authenticated() bool {
 
 func (s *nntpSession) rejectLogin() (bool, error) {
 	s.failed++
-	return s.failed >= maxFailedLogins, s.reply(481, "Authentication rejected")
+	return s.failed >= maxFailedLogins, s.loginReply(481, "Authentication rejected")
+}
+
+// loginReply answers AUTHINFO PASS. The answer may come after the login
+// deadline, once the login has waited for a hashing slot and hashed, so it
+// gets a write deadline of its own.
+func (s *nntpSession) loginReply(code int, text string) error {
+	if err := s.conn.SetWriteDeadline(time.Now().Add(nntpLoginReplyTime)); err != nil {
+		return err
+	}
+	return s.reply(code, text)
 }
 
 func (s *nntpSession) capabilities() error {
