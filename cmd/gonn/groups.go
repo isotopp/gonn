@@ -76,7 +76,7 @@ Otherwise groups.yaml is written once.`,
 }
 
 func groupControlCommand(site *string) *cobra.Command {
-	command := &cobra.Command{Use: "controlmsg", Short: "Review pending group control messages"}
+	command := &cobra.Command{Use: "control", Short: "Review pending group control messages"}
 	var limit int
 	list := &cobra.Command{
 		Use:   "list",
@@ -112,7 +112,7 @@ func groupControlCommand(site *string) *cobra.Command {
 		Short: "Print the shell script that applies a pending checkgroups",
 		Long: `Print a POSIX shell script that brings the carried groups inside the scope
 of a pending checkgroups in line with it, and changes nothing. The script
-applies every change with one "operator group apply" command, fed by a
+applies every change with one "group apply" command, fed by a
 heredoc with one line per change, and then ignores the pending entry.
 Review and edit it, then run it with sh. GONN_SITE and GONN, when set,
 replace the site directory and the gonn binary the script uses.`,

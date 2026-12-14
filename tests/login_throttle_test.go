@@ -94,8 +94,8 @@ func timeLogin(t *testing.T, s *syncRoundSite, login func() (reply, retryAfter s
 // of s with a name and a secret and times the reply.
 func managementClient(t *testing.T, s *syncRoundSite) func(name, secret string) loginAttempt {
 	t.Helper()
-	s.control("operator", "config", "set", "management.address", "127.0.0.1:0")
-	s.control("operator", "config", "set", "management.enabled", "true")
+	s.control("config", "set", "management.address", "127.0.0.1:0")
+	s.control("config", "set", "management.enabled", "true")
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
@@ -166,7 +166,7 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 		t.Fatalf("the runtime settings line does not show the login settings %q:\n%s", want, strings.Join(s.log.lines(), "\n"))
 	}
 	// The reader's STARTTLS listener is on ::1, a second source address.
-	s.control("operator", "config", "set", "reader.starttls", "[::1]:0")
+	s.control("config", "set", "reader.starttls", "[::1]:0")
 	s.control("reload")
 	transit := transitTestAddress(t, s.control("stats"), "transit implicit TLS")
 	reader, otherAddress := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")
@@ -232,7 +232,7 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 	skipWithoutIPv6Loopback(t)
 	setLoginThrottleSettings(t)
 	s := newLoginFaultSite(t)
-	s.control("operator", "config", "set", "reader.starttls", "[::1]:0")
+	s.control("config", "set", "reader.starttls", "[::1]:0")
 	s.control("reload")
 	addresses := []struct {
 		address  string

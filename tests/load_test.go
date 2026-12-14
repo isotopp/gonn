@@ -70,7 +70,7 @@ func TestRelayLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, relay, true, "peer", "inbound", "set", "origin", "remote-login", "--password-file", secret)
-	controlTestCommand(t, binary, relay, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, relay, true, "group", "add", "local.carried")
 	prepareLoadStorage(t, binary, relay)
 
 	address := transitTestAddress(t, controlTestCommand(t, binary, relay, true, "stats"), "transit implicit TLS")

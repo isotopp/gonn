@@ -26,7 +26,7 @@ func TestWrapSweepClearsOnlyOverwrittenReferences(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	now := time.Now()
 	var ids []string

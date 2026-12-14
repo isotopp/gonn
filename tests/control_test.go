@@ -188,9 +188,9 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 	defer stop()
 
 	const updatedAddress = "127.0.0.1:0"
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", "")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "transit.implicit-tls", updatedAddress)
-	active := controlTestCommand(t, binary, site, true, "operator", "config", "show")
+	controlTestCommand(t, binary, site, true, "config", "set", "transit.implicit-tls", "")
+	controlTestCommand(t, binary, site, true, "config", "set", "transit.implicit-tls", updatedAddress)
+	active := controlTestCommand(t, binary, site, true, "config", "show")
 	if !strings.Contains(active, updatedAddress) {
 		t.Fatalf("active config didn't reflect the operator update: %q", active)
 	}
@@ -203,7 +203,7 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 		t.Fatalf("operator update did not persist the active settings: %s", data)
 	}
 
-	controlTestCommand(t, binary, site, false, "operator", "config", "set", "transit.implicit-tls", "invalid")
+	controlTestCommand(t, binary, site, false, "config", "set", "transit.implicit-tls", "invalid")
 	after, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)

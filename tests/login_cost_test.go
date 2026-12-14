@@ -78,8 +78,8 @@ func addDisabledReader(t *testing.T, s *syncRoundSite) {
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s.control("user", "add", "disabled-fixture", "--password-file", secret)
-	s.control("user", "disable", "disabled-fixture")
+	s.control("reader", "add", "disabled-fixture", "--password-file", secret)
+	s.control("reader", "disable", "disabled-fixture")
 }
 
 func TestReaderLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
@@ -116,8 +116,8 @@ func TestTransitLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 func TestManagementLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 	s := newLoginFaultSite(t)
 	addDisabledReader(t, s)
-	s.control("operator", "config", "set", "management.address", "127.0.0.1:0")
-	s.control("operator", "config", "set", "management.enabled", "true")
+	s.control("config", "set", "management.address", "127.0.0.1:0")
+	s.control("config", "set", "management.enabled", "true")
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)

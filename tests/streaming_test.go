@@ -124,7 +124,7 @@ func startStreamingTestSite(t *testing.T) (binary, site string, stop func()) {
 	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	return binary, site, stop
 }
 

@@ -34,15 +34,15 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	t.Cleanup(kill)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	configureIHAVEPeer(t, binary, site)
-	control("operator", "config", "set", "path-identity", "submit.example.net")
-	control("operator", "group", "add", "local.carried")
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("config", "set", "path-identity", "submit.example.net")
+	control("group", "add", "local.carried")
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	password := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(password, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "add", "reader-fixture", "--groups", "local.carried", "--password-file", password)
+	control("reader", "add", "reader-fixture", "--groups", "local.carried", "--password-file", password)
 	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
 	subscribeDownstream(t, binary, site)
 	control("peer", "pause", "down", "outbound")

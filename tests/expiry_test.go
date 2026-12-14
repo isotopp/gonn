@@ -28,7 +28,7 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	for _, name := range []string{"short", "long"} {
 		secret := filepath.Join(t.TempDir(), "password")
 		if err := os.WriteFile(secret, []byte("queue-fixture-secret\n"), 0600); err != nil {
@@ -46,7 +46,7 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	}
 	controlTestCommand(t, binary, site, true, "reload")
 
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "articles.history-window", "2400h")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2400h")
 	const wrappedOld = "<wrapped-old@example.net>"
 	const wrappedRecent = "<wrapped-recent@example.net>"
 	const retired = "<expired-retired@example.net>"
@@ -69,7 +69,7 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "storage", "sync")
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "retire", "default")
 	send(kept, old, "active buffer keeps an old article")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "articles.history-window", "2160h")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2160h")
 
 	q := make(map[string]*queue.Store)
 	for _, name := range []string{"short", "long"} {
@@ -86,12 +86,12 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 		}
 	}
 
-	if out := controlTestCommand(t, binary, site, true, "operator", "config", "show"); !strings.Contains(out, "expire-at: \"03:14\"") {
+	if out := controlTestCommand(t, binary, site, true, "config", "show"); !strings.Contains(out, "expire-at: \"03:14\"") {
 		t.Fatalf("default expiry schedule missing: %q", out)
 	}
-	controlTestCommand(t, binary, site, false, "operator", "config", "set", "articles.expire-at", "25:99")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "articles.expire-at", "04:05")
-	controlTestCommand(t, binary, site, true, "operator", "expire")
+	controlTestCommand(t, binary, site, false, "config", "set", "articles.expire-at", "25:99")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.expire-at", "04:05")
+	controlTestCommand(t, binary, site, true, "storage", "expire")
 	db, err := metadata.Open(t.Context(), filepath.Join(dir, "metadata.sqlite"))
 	if err != nil {
 		t.Fatal(err)

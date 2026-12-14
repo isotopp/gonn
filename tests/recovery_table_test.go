@@ -54,9 +54,9 @@ func (f *ringFixture) enableDownstreamAndReader() {
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		f.t.Fatal(err)
 	}
-	controlTestCommand(f.t, f.binary, f.site, true, "user", "add", "reader-fixture", "--groups", "*", "--password-file", secret)
-	controlTestCommand(f.t, f.binary, f.site, true, "operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	controlTestCommand(f.t, f.binary, f.site, true, "operator", "config", "set", "reader.enabled", "true")
+	controlTestCommand(f.t, f.binary, f.site, true, "reader", "add", "reader-fixture", "--groups", "*", "--password-file", secret)
+	controlTestCommand(f.t, f.binary, f.site, true, "config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	controlTestCommand(f.t, f.binary, f.site, true, "config", "set", "reader.enabled", "true")
 }
 
 // newsreader connects and logs in as the fixture newsreader.
@@ -366,15 +366,15 @@ func TestRecoveryClearsHistoryRowsWhoseBodyWasLost(t *testing.T) {
 	sendNNTPCommand(t, f.conn, f.reader, "IHAVE "+ringID(3), 435)
 	f.expectRetrievable(6, 7)
 
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectCleared(3, 4, 5)
 	f.expectReferenced(0, 2)
 	f.expectReferenced(6, 7)
 	f.expectHorizon(0)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.stop()
 	f.start()
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectRetrievable(0, 1, 2, 6, 7)
 	if n := log.count("cleared references to damaged cycbuff records"); n != 1 {
 		t.Errorf("expiry logged the damaged records %d times; want once", n)
@@ -478,7 +478,7 @@ func TestRecoveryReusesArticleNumbersAfterMetadataRollback(t *testing.T) {
 	}
 	f.expectRetrievable(0, 1, 2, 6, 7, 8)
 	f.expectDelivered(0, 1, 2, 6, 7, 8)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectReferenced(0, 2)
 	f.expectReferenced(6, 8)
 	f.stop()
@@ -516,7 +516,7 @@ func TestRecoveryResumesFilingWithMetabufStateOlderThanCycbuffs(t *testing.T) {
 	f.expectPlaces(6, slices.Concat(turnPlaces("large", 2, 7), turnPlaces("medium", 0, 2))...)
 	known := slices.Concat(span(0, 2), span(6, 14))
 	f.expectRetrievable(known...)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectHorizon(0)
 	f.expectRetrievable(known...)
 	log.expectNoRepeats(t)
@@ -547,7 +547,7 @@ func TestRecoveryResumesFilingWithMetabufStateNewerThanCycbuffs(t *testing.T) {
 	known := slices.Concat(span(0, 2), span(6, 12))
 	f.expectRetrievable(known...)
 	f.expectUnavailable(3, 4, 5)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectCleared(3, 4, 5)
 	f.expectHorizon(0)
 	f.expectRetrievable(known...)

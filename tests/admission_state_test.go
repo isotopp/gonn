@@ -30,8 +30,8 @@ func newAdmissionSite(t *testing.T) *syncRoundSite {
 	t.Helper()
 	s := newFaultSite(t)
 	t.Cleanup(func() { setFaults(t, s.site) })
-	s.control("operator", "config", "set", "metrics.address", "127.0.0.1:0")
-	s.control("operator", "config", "set", "metrics.enabled", "true")
+	s.control("config", "set", "metrics.address", "127.0.0.1:0")
+	s.control("config", "set", "metrics.enabled", "true")
 	return s
 }
 
@@ -225,8 +225,8 @@ func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
 			defer news.Close()
 			awaitReply(t, startPost(t, news, read, readerPostText("<post-while-failed@submit.example.net>", "", "refused")), "441")
 			// Expiry does not write the metadata database.
-			if out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire"); !strings.Contains(out, "metadata database failed") {
-				t.Fatalf("operator expire while failed: %s", out)
+			if out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire"); !strings.Contains(out, "metadata database failed") {
+				t.Fatalf("storage expire while failed: %s", out)
 			}
 
 			// Readers and the delivery of queued articles keep working.
@@ -255,16 +255,16 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 	for _, errno := range []string{"EIO", "EROFS"} {
 		t.Run(errno, func(t *testing.T) {
 			s := newAdmissionSite(t)
-			s.control("operator", "config", "set", "articles.owner-withdrawal-window", "1ns")
+			s.control("config", "set", "articles.owner-withdrawal-window", "1ns")
 			news, read := s.newsreader()
 			defer news.Close()
 			const post = "<ownership-expires@submit.example.net>"
 			awaitReply(t, startPost(t, news, read, readerPostText(post, "", "its ownership expires at once")), "240")
 
 			setFaults(t, s.site, "write metadata "+errno)
-			out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire")
+			out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire")
 			if !strings.Contains(out, "prune post ownership") || !strings.Contains(out, "injected "+errno) {
-				t.Fatalf("operator expire with failing metadata writes: %s", out)
+				t.Fatalf("storage expire with failing metadata writes: %s", out)
 			}
 			setFaults(t, s.site)
 			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", "injected "+errno)
@@ -278,8 +278,8 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 			defer conn.Close()
 			sendNNTPCommand(t, conn, reader, "IHAVE <after-expiry-failed@example.net>", 436)
-			if out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire"); !strings.Contains(out, "metadata database failed") {
-				t.Fatalf("operator expire while failed: %s", out)
+			if out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire"); !strings.Contains(out, "metadata database failed") {
+				t.Fatalf("storage expire while failed: %s", out)
 			}
 			browseLines(t, news, read, "ARTICLE "+post, "220")
 			expectLogged(t, s, failedLine, 1)
@@ -288,8 +288,8 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 			if line := s.admission(); line != "running" {
 				t.Fatalf("admission after the restart: %s; want running without failed stores", line)
 			}
-			if out := s.control("operator", "expire"); !strings.HasPrefix(out, "cleared ") || !strings.Contains(out, "1 ownership records") {
-				t.Fatalf("operator expire after the restart: %s", out)
+			if out := s.control("storage", "expire"); !strings.HasPrefix(out, "cleared ") || !strings.Contains(out, "1 ownership records") {
+				t.Fatalf("storage expire after the restart: %s", out)
 			}
 		})
 	}

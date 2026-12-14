@@ -51,8 +51,8 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 			// Readers, expiry and delivery keep working, so expiry can
 			// free space.
 			browseLines(t, news, read, "ARTICLE "+warmUp, "220")
-			if out := s.control("operator", "expire"); !strings.HasPrefix(out, "cleared ") {
-				t.Fatalf("operator expire while low on space: %s", out)
+			if out := s.control("storage", "expire"); !strings.HasPrefix(out, "cleared ") {
+				t.Fatalf("storage expire while low on space: %s", out)
 			}
 			s.control("peer", "resume", "down", "outbound")
 			waitDelivered(t, s, warmUp)

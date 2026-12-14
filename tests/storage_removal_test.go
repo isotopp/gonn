@@ -20,8 +20,8 @@ func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	refuse := func(args ...string) string { return controlTestCommand(t, binary, site, false, args...) }
-	control("operator", "group", "add", "local.carried")
-	control("operator", "config", "set", "articles.history-window", "2400h")
+	control("group", "add", "local.carried")
+	control("config", "set", "articles.history-window", "2400h")
 
 	const aged = "<auto-remove-aged@example.net>"
 	conn, reader := dialIHAVEPeer(t, binary, site)
@@ -60,12 +60,12 @@ func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
 	stop = startControlTestDaemon(t, binary, site)
 	defer stop()
 	path := filepath.Join(site, "storage", "default.cycbuff")
-	control("operator", "expire")
+	control("storage", "expire")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("expiry removed a cycbuff whose articles are within the history window: %v", err)
 	}
-	control("operator", "config", "set", "articles.history-window", "2160h")
-	control("operator", "expire")
+	control("config", "set", "articles.history-window", "2160h")
+	control("storage", "expire")
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("emptied cycbuff marked for automatic removal still exists: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestAutomaticRemovalOfReadyAndDrainedCycbuffs(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	sendStorageTestArticle(t, binary, site, "<auto-remove-drained@example.net>")
 
 	control("storage", "buffer", "add", "replacement", "--size", "64KiB")
@@ -120,7 +120,7 @@ func TestCleanupRemovesReadyCycbuffsAndReportsTheRest(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	if out := control("storage", "buffer", "cleanup"); out != "no retired cycbuffs\n" {
 		t.Fatalf("cleanup without retired cycbuffs: %q", out)
 	}

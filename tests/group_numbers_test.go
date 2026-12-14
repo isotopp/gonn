@@ -18,9 +18,9 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
 	for _, group := range []string{"local.one", "local.two", "local.expiring"} {
-		controlTestCommand(t, binary, site, true, "operator", "group", "add", group)
+		controlTestCommand(t, binary, site, true, "group", "add", group)
 	}
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "articles.history-window", "2400h")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2400h")
 
 	now := time.Now()
 	conn, reader := dialIHAVEPeer(t, binary, site)
@@ -56,7 +56,7 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "storage", "rule", "set", "default", "--groups", "*", "--to", "replacement")
 	controlTestCommand(t, binary, site, true, "storage", "sync")
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "retire", "default")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "articles.history-window", "2160h")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2160h")
 	conn.Close()
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	defer db.Close()
 	check("local.one", firstInOne, metadata.GroupArticle{Number: 2, MessageID: expiring}, crosspostInOne)
 	check("local.two", crosspostInTwo)
-	controlTestCommand(t, binary, site, true, "operator", "expire")
+	controlTestCommand(t, binary, site, true, "storage", "expire")
 	check("local.one", firstInOne, crosspostInOne)
 	check("local.two", crosspostInTwo)
 	check("local.expiring")
