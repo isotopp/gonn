@@ -74,7 +74,7 @@ Fix the file and run `reload` again. Until you do, the file on disk and the runn
 Things to know about hand edits:
 
 - **Unknown keys are errors.** A misspelled key is reported, not ignored.
-- **gonn rewrites the files.** The next `config set`, `storage`, `group`, `user`, or `peer` command saves the file again from the daemon's settings. `config set` changes only the values that differ in `site.yaml` and keeps your comments and the order of keys, though it re-indents the file to four spaces and drops blank lines between keys. The other commands still lose comments and formatting; keep notes for those files elsewhere.
+- **gonn saves the files again, but keeps your notes.** The next `config set`, `storage`, `group`, `reader`, or `peer` command saves the file it changes from the daemon's settings. It changes only the values that differ and keeps your comments (above, beside and below a key) and the order of keys. Entries in a list keep their comments by `name` (groups, buffers, metabufs, rules) or `username` (reader logins), so adding one does not move another's notes. A value the command changes, a rotated password's verifier for instance, replaces the old one. Every save writes two-space indentation, list dashes indented under their key; a file indented otherwise is re-indented on its first save, with its comments. Blank lines between keys are dropped. Comments you add to `storage-proposed.yaml` stay until `storage sync`, which keeps those of `storage.yaml` instead. `peers/<peer>/effective.yaml` is generated and rewritten whole.
 - **Cycbuffs and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the cycbuffs with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
 - **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten.
 
@@ -197,7 +197,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 | | `tls/key.pem`, the metrics token file |
 | | `storage/`, `peers/*/outbound.sqlite` (data, not configuration) |
 
-Because gonn rewrites the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.
+Because gonn saves the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.
 
 ## See also
 

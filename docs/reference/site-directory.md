@@ -35,7 +35,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 
 | File | Created by | Written by | Edit by hand? |
 |---|---|---|---|
-| `site.yaml` | `init` | `config set` | Yes, then `reload`. Comments are lost on the next save. See [`site.yaml` reference](site-yaml.md). |
+| `site.yaml` | `init` | `config set` | Yes, then `reload`. Comments survive the next save. See [`site.yaml` reference](site-yaml.md). |
 | `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
 | `readers.yaml` | First `reader add` | `reader` commands | Possible, but use the commands; verifiers must be Argon2id. |
 | `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
@@ -47,7 +47,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `run/control.sock` | `serve` | | No. |
 | `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
 
-gonn writes every YAML file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
+gonn writes every YAML file with two-space indentation and keeps the comments and key order of the files an operator edits (every file here, and the peer files except `effective.yaml`); see the handbook chapter on [configuration](../handbook/05-configuration.md). It saves a file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
 
 ## Ownership and modes
 

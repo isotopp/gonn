@@ -165,7 +165,7 @@ func (m *Manager) draft() (Configuration, error) {
 }
 
 func (m *Manager) saveDraft(cfg Configuration) error {
-	return sitefile.ReplaceYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
+	return sitefile.UpdateYAML(sitefile.Path(m.site, draftFilename), withImplicitMetabufs(cfg))
 }
 
 func (m *Manager) bufferPath(name string) string {

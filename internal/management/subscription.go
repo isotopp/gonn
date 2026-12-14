@@ -119,7 +119,7 @@ func storeSubscription(root string, registry peers.Registry, peer peers.Peer, su
 
 	// Publish the source first. If publication is interrupted in the middle,
 	// the previous complete effective file still controls routing.
-	if err := sitefile.ReplaceYAML(filepath.Join(dir, filename), SubscriptionPatterns{Groups: patterns}); err != nil {
+	if err := sitefile.UpdateYAML(filepath.Join(dir, filename), SubscriptionPatterns{Groups: patterns}); err != nil {
 		return peers.Registry{}, err
 	}
 	if err := writeEffectiveSubscription(dir, subscription.Effective); err != nil {
@@ -267,12 +267,16 @@ func PublishReloadedSubscriptions(root string, registry peers.Registry) error {
 			case err != nil && !errors.Is(err, os.ErrNotExist):
 				return err
 			}
+			// gonn generates the effective file and rewrites it whole; the
+			// source files are the operator's and are only created here.
+			stage := sitefile.StageUpdateYAML
 			if file.name == PeerEffectiveFile {
 				file.value = effectiveFile(peer.Subscription.Effective)
+				stage = sitefile.StageYAML
 			} else if err == nil {
 				continue
 			}
-			pending, err := sitefile.StageYAML(path, file.value)
+			pending, err := stage(path, file.value)
 			if err != nil {
 				return err
 			}

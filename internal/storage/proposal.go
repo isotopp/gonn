@@ -284,7 +284,7 @@ func (m *Manager) publish(ctx context.Context, prepared *preparedStorage) error 
 		activation.cancel()
 		return err
 	}
-	if err := sitefile.ReplaceYAML(sitefile.Path(m.site, rulesFilename), prepared.next.Config); err != nil {
+	if err := sitefile.UpdateYAML(sitefile.Path(m.site, rulesFilename), prepared.next.Config); err != nil {
 		activation.cancel()
 		return err
 	}

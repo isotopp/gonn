@@ -187,7 +187,7 @@ func (m *Manager) publishBufferChange(cfg Configuration, change func(Configurati
 			return err
 		}
 	}
-	if err := sitefile.ReplaceYAML(sitefile.Path(m.site, rulesFilename), cfg); err != nil {
+	if err := sitefile.UpdateYAML(sitefile.Path(m.site, rulesFilename), cfg); err != nil {
 		if haveDraft {
 			return errors.Join(err, m.saveDraft(draft))
 		}
