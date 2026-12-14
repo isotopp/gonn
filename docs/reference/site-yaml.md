@@ -8,7 +8,7 @@ gonn config set --site /var/lib/gonn <key> <value>
 
 and take effect at once. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`.
 
-The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order; it refuses to save over a file that does not parse. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
+The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order, writing two-space indentation; it refuses to save over a file that does not parse. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
 
 ## Example
 
@@ -17,32 +17,32 @@ The file `gonn init` writes, with every default:
 ```yaml
 path-identity: gonn
 transit:
-    enabled: true
-    implicit-tls: 127.0.0.1:1564
-    starttls: 127.0.0.1:1118
+  enabled: true
+  implicit-tls: 127.0.0.1:1564
+  starttls: 127.0.0.1:1118
 reader:
-    enabled: false
-    implicit-tls: 127.0.0.1:1563
-    starttls: 127.0.0.1:1119
+  enabled: false
+  implicit-tls: 127.0.0.1:1563
+  starttls: 127.0.0.1:1119
 management:
-    enabled: false
-    address: 127.0.0.1:8443
+  enabled: false
+  address: 127.0.0.1:8443
 metrics:
-    enabled: false
-    address: 127.0.0.1:9564
+  enabled: false
+  address: 127.0.0.1:9564
 articles:
-    max-bytes: 131072
-    history-window: 2160h0m0s
-    expire-at: "03:14"
-    crosspost-limit: 5
-    owner-withdrawal-window: 720h0m0s
+  max-bytes: 131072
+  history-window: 2160h0m0s
+  expire-at: "03:14"
+  crosspost-limit: 5
+  owner-withdrawal-window: 720h0m0s
 tls:
-    certificate: tls/cert.pem
-    key: tls/key.pem
+  certificate: tls/cert.pem
+  key: tls/key.pem
 paths:
-    storage: storage
-    peers: peers
-    control-socket: run/control.sock
+  storage: storage
+  peers: peers
+  control-socket: run/control.sock
 ```
 
 ## Keys

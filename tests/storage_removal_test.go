@@ -46,7 +46,7 @@ func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
 		t.Fatalf("automatic removal output %q", out)
 	}
 	for _, name := range []string{"storage.yaml", "storage-proposed.yaml"} {
-		if raw, err := os.ReadFile(filepath.Join(site, name)); err != nil || !strings.Contains(string(raw), "retired: true\n      auto-remove: true\n") {
+		if raw, err := os.ReadFile(filepath.Join(site, name)); err != nil || !strings.Contains(string(raw), "retired: true\n    auto-remove: true\n") {
 			t.Fatalf("%s lacks the auto-remove mark:\n%s\n%v", name, raw, err)
 		}
 	}

@@ -295,10 +295,10 @@ Each outbound peer keeps queued articles for seven days by default. Older ones a
 
 ```yaml
 outbound:
-    address: downstream.example.com:563
-    username: news-example-net
-    password: ...
-    queue-window: 48h
+  address: downstream.example.com:563
+  username: news-example-net
+  password: ...
+  queue-window: 48h
 ```
 
 ```sh

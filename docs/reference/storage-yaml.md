@@ -10,34 +10,34 @@ The handbook chapter on [storage](../handbook/06-storage.md) explains how to use
 
 ```yaml
 buffers:
-    - name: default
-      size: 1 GiB
-      retired: true
-      auto-remove: true
-    - name: local
-      size: 10 GiB
-    - name: main1
-      size: 100 GiB
-    - name: main2
-      size: 100 GiB
+  - name: default
+    size: 1 GiB
+    retired: true
+    auto-remove: true
+  - name: local
+    size: 10 GiB
+  - name: main1
+    size: 100 GiB
+  - name: main2
+    size: 100 GiB
 metabufs:
-    - name: default
-      members:
-        - default
-    - name: local
-      members:
-        - local
-    - name: main
-      members:
-        - main1
-        - main2
+  - name: default
+    members:
+      - default
+  - name: local
+    members:
+      - local
+  - name: main
+    members:
+      - main1
+      - main2
 rules:
-    - name: local
-      groups: local.*
-      to: local
-    - name: default
-      groups: '*'
-      to: main
+  - name: local
+    groups: local.*
+    to: local
+  - name: default
+    groups: '*'
+    to: main
 ```
 
 ## `buffers`

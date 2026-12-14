@@ -42,9 +42,10 @@ func UpdateYAML(path string, value any) error {
 //   - A node whose kind changed (a scalar became a mapping, say) is
 //     replaced and keeps the old node's comments.
 //
-// A missing file, or one with no document, is staged as StageYAML stages
-// it. A file that does not parse, or holds more than one document, is
-// refused and left as it is.
+// The output is laid out as MarshalYAML lays it out, so a file indented
+// otherwise is re-indented to two spaces. A missing file, or one with no
+// document, is staged as StageYAML stages it. A file that does not parse,
+// or holds more than one document, is refused and left as it is.
 func StageUpdateYAML(path string, value any) (StagedFile, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -66,7 +67,7 @@ func mergeYAML(data []byte, value any) ([]byte, error) {
 	var document yaml.Node
 	if err := decoder.Decode(&document); errors.Is(err, io.EOF) {
 		// The file is empty or holds only comments; keep them on top.
-		encoded, err := yaml.Marshal(value)
+		encoded, err := MarshalYAML(value)
 		if err != nil {
 			return nil, err
 		}
@@ -95,16 +96,7 @@ func mergeYAML(data []byte, value any) ([]byte, error) {
 	} else {
 		document.Content[0] = mergeNode(document.Content[0], &next)
 	}
-	var out bytes.Buffer
-	encoder := yaml.NewEncoder(&out)
-	encoder.SetIndent(4)
-	if err := encoder.Encode(&document); err != nil {
-		return nil, err
-	}
-	if err := encoder.Close(); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return MarshalYAML(&document)
 }
 
 // mergeNode returns next merged into old, reusing old's nodes where it can.
