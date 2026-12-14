@@ -33,14 +33,21 @@ CREATE INDEX pending_controls_by_received ON pending_controls (received, id);
 // is NULL for other kinds; for a checkgroups it lists one group per line,
 // its name followed by " moderated" for a moderated group. serial is NULL
 // without a serial number, and posted is the article's Date in Unix
-// nanoseconds.
+// nanoseconds. groups_size is the length of groups in bytes, so the size
+// cap sums a small column rather than the lists.
 const checkgroupsMigration = `
 ALTER TABLE pending_controls ADD COLUMN serial INTEGER;
 ALTER TABLE pending_controls ADD COLUMN posted INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE pending_controls ADD COLUMN sender TEXT NOT NULL DEFAULT '';
 ALTER TABLE pending_controls ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE pending_controls ADD COLUMN groups TEXT;
+ALTER TABLE pending_controls ADD COLUMN groups_size INTEGER NOT NULL DEFAULT 0;
 `
+
+// MaxPendingCheckgroupsBytes bounds the stored group lists of all pending
+// checkgroups together, so a feed cannot grow the metadata database
+// without bound through checkgroups with distinct scopes.
+const MaxPendingCheckgroupsBytes = 64 << 20
 
 // PendingControl is a control message waiting for the operator's review.
 type PendingControl struct {
@@ -88,20 +95,29 @@ const (
 	// PendingSuperseded: a checkgroups pending for the same scope is as
 	// new or newer, so the control is not stored.
 	PendingSuperseded
+	// PendingSizeFull: storing the checkgroups would take the group lists
+	// of all pending checkgroups past MaxPendingCheckgroupsBytes, so it is
+	// not stored, even in place of an entry.
+	PendingSizeFull
 )
 
 // putPendingControl replaces the entry for the key unconditionally for a
 // newgroup or rmgroup (groups NULL). A checkgroups replaces it only when
-// newer: by serial when both have one, otherwise by Date.
+// newer: by serial when both have one, otherwise by Date. A checkgroups
+// is stored only while the group lists of the other entries and its own
+// stay within the size cap (?13), so a replacement counts its own size in
+// place of the old one's.
 const putPendingControl = `
-INSERT INTO pending_controls (kind, scope, message_id, moderated, received, serial, posted, sender, skipped, groups)
-SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11
-WHERE EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?1 AND scope = ?2)
-	OR (SELECT count(*) FROM pending_controls) < ?6
+INSERT INTO pending_controls (kind, scope, message_id, moderated, received, serial, posted, sender, skipped, groups, groups_size)
+SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11, ?12
+WHERE (EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?1 AND scope = ?2)
+		OR (SELECT count(*) FROM pending_controls) < ?6)
+	AND (?11 IS NULL OR ?12 + (SELECT coalesce(sum(groups_size), 0) FROM pending_controls
+		WHERE groups_size > 0 AND NOT (kind = ?1 AND scope = ?2)) <= ?13)
 ON CONFLICT (kind, scope) DO UPDATE SET
 	message_id = excluded.message_id, moderated = excluded.moderated, received = excluded.received,
 	serial = excluded.serial, posted = excluded.posted, sender = excluded.sender, skipped = excluded.skipped,
-	groups = excluded.groups
+	groups = excluded.groups, groups_size = excluded.groups_size
 WHERE excluded.groups IS NULL OR CASE
 	WHEN excluded.serial IS NOT NULL AND pending_controls.serial IS NOT NULL
 		THEN excluded.serial > pending_controls.serial
@@ -110,7 +126,7 @@ ON CONFLICT DO NOTHING`
 
 func pendingControlArgs(control PendingControl, limit int64) []any {
 	args := []any{control.Kind, control.Scope, control.MessageID, control.Moderated, control.Received.UnixNano(), limit,
-		nil, int64(0), "", 0, nil}
+		nil, int64(0), "", 0, nil, 0, int64(MaxPendingCheckgroupsBytes)}
 	if cg := control.Checkgroups; cg != nil {
 		if cg.Serial >= 0 {
 			args[6] = cg.Serial
@@ -123,7 +139,7 @@ func pendingControlArgs(control PendingControl, limit int64) []any {
 			}
 			encoded.WriteByte('\n')
 		}
-		args[7], args[8], args[9], args[10] = cg.Posted.UnixNano(), cg.Sender, cg.Skipped, encoded.String()
+		args[7], args[8], args[9], args[10], args[11] = cg.Posted.UnixNano(), cg.Sender, cg.Skipped, encoded.String(), encoded.Len()
 	}
 	return args
 }
@@ -132,10 +148,13 @@ func pendingControlArgs(control PendingControl, limit int64) []any {
 // kind and scope if there is one; a checkgroups replaces it only when
 // newer (a higher serial when both have one, otherwise a later Date).
 // Without one, it is stored only while fewer than limit entries are
-// pending. It is one statement, whatever the number pending: an indexed
-// upsert, whose limit check counts the entries.
+// pending. A checkgroups is stored only while the group lists of all
+// pending checkgroups stay within MaxPendingCheckgroupsBytes. It is one
+// statement, whatever the number pending: an indexed upsert, whose limit
+// checks count the entries and sum their list sizes.
 func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, limit int) (PendingResult, error) {
-	result, err := s.db.ExecContext(ctx, putPendingControl, pendingControlArgs(control, int64(limit))...)
+	args := pendingControlArgs(control, int64(limit))
+	result, err := s.db.ExecContext(ctx, putPendingControl, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -148,6 +167,16 @@ func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, l
 	}
 	if _, found, err := s.PendingControl(ctx, control.MessageID); err != nil || found {
 		return PendingDuplicate, err
+	}
+	if control.Checkgroups != nil {
+		var others int64
+		if err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum(groups_size), 0) FROM pending_controls "+
+			"WHERE groups_size > 0 AND NOT (kind = ? AND scope = ?)", control.Kind, control.Scope).Scan(&others); err != nil {
+			return 0, err
+		}
+		if others+int64(args[11].(int)) > MaxPendingCheckgroupsBytes {
+			return PendingSizeFull, nil
+		}
 	}
 	var exists bool
 	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM pending_controls WHERE kind = ? AND scope = ?)",

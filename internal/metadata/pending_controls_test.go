@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -426,4 +427,59 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 	if result, err := db.PutPendingControl(ctx, pendingControl("newgroup", "comp", "<ng2@example.net>", at.Add(-time.Hour)), 10); err != nil || result != PendingStored {
 		t.Fatalf("newgroup replacement = %v, %v", result, err)
 	}
+}
+
+// sizedCheckgroups is a checkgroups for scope whose stored group list is
+// size bytes: one name and its line end.
+func sizedCheckgroups(scope, id string, serial int64, size int) PendingControl {
+	control := checkgroupsControl(scope, id, serial, time.Unix(1740000000, 0), time.Unix(1740123000, serial))
+	control.Checkgroups.Groups = []groups.Group{{Name: scope + "." + strings.Repeat("x", size-len(scope)-2)}}
+	return control
+}
+
+// The group lists of all pending checkgroups are stored in at most
+// MaxPendingCheckgroupsBytes. A checkgroups that would pass it is not
+// stored, as for a full list, even when it would replace an entry; a
+// replacement counts only its own size in place of the old one.
+func TestPendingCheckgroupsSizeCap(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const mib = 1 << 20
+	put := func(control PendingControl, want PendingResult) {
+		t.Helper()
+		if result, err := db.PutPendingControl(ctx, control, 100); err != nil || result != want {
+			t.Fatalf("put %s %s = %v, %v; want %v", control.Scope, control.MessageID, result, err, want)
+		}
+	}
+	if MaxPendingCheckgroupsBytes != 64*mib {
+		t.Fatalf("cap = %d", MaxPendingCheckgroupsBytes)
+	}
+	put(sizedCheckgroups("a", "<a1@example.net>", 1, 40*mib), PendingStored)
+	put(sizedCheckgroups("b", "<b1@example.net>", 1, 30*mib), PendingSizeFull)
+	put(sizedCheckgroups("b", "<b2@example.net>", 1, 20*mib), PendingStored)
+	put(sizedCheckgroups("a", "<a2@example.net>", 2, 44*mib), PendingStored) // exactly at the cap
+	put(sizedCheckgroups("a", "<a3@example.net>", 3, 44*mib+1), PendingSizeFull)
+	put(sizedCheckgroups("a", "<a4@example.net>", 1, mib), PendingSuperseded) // older serial, fits
+	put(sizedCheckgroups("c", "<c1@example.net>", 1, 4), PendingSizeFull)
+	put(pendingControl("newgroup", "local.a", "<ng@example.net>", time.Unix(1740123000, 0)), PendingStored)
+	listed, err := db.PendingControls(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, control := range listed {
+		ids = append(ids, control.MessageID)
+	}
+	if want := []string{"<ng@example.net>", "<b2@example.net>", "<a2@example.net>"}; !reflect.DeepEqual(ids, want) {
+		t.Fatalf("pending = %v, want %v", ids, want)
+	}
+	// Room again after an entry is gone.
+	if _, err := db.DeletePendingControl(ctx, "<b2@example.net>"); err != nil {
+		t.Fatal(err)
+	}
+	put(sizedCheckgroups("c", "<c2@example.net>", 1, 20*mib), PendingStored)
 }
