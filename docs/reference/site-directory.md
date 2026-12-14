@@ -47,7 +47,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `run/control.sock` | `serve` | | No. |
 | `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
 
-gonn writes every YAML file by writing a temporary `.<name>.tmp-*` file in the same directory and renaming it, so readers never see half a file. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
+gonn writes every YAML file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
 
 ## Ownership and modes
 

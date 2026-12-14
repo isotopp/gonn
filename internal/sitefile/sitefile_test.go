@@ -1,8 +1,10 @@
 package sitefile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -136,4 +138,69 @@ func assertOnlyEntries(t *testing.T, dir string, want ...string) {
 			t.Fatalf("%s holds %q, want %q", dir, got, want)
 		}
 	}
+}
+
+// The directory is synced after the rename, so a replaced file survives a
+// power loss (S7 of the security review). The seam records each sync and
+// what the destination held at that moment.
+func TestPublishSyncsTheDirectoryAfterTheRename(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "site.yaml")
+	if err := os.WriteFile(path, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	type sync struct{ dir, content string }
+	var syncs []sync
+	saved := syncDirectory
+	t.Cleanup(func() { syncDirectory = saved })
+	syncDirectory = func(name string) error {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		syncs = append(syncs, sync{name, string(data)})
+		return saved(name)
+	}
+
+	if err := ReplaceFile(path, []byte("new\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReplaceYAML(path, map[string]int{"window": 64}); err != nil {
+		t.Fatal(err)
+	}
+	staged, err := StageYAML(path, map[string]int{"window": 32})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(syncs) != 2 {
+		t.Fatalf("staging synced the directory: %v", syncs)
+	}
+	if err := staged.Publish(); err != nil {
+		t.Fatal(err)
+	}
+	want := []sync{{dir, "new\n"}, {dir, "window: 64\n"}, {dir, "window: 32\n"}}
+	if len(syncs) != len(want) {
+		t.Fatalf("directory syncs %v; want %v", syncs, want)
+	}
+	for i := range want {
+		if syncs[i] != want[i] {
+			t.Errorf("sync %d: %v; want %v", i, syncs[i], want[i])
+		}
+	}
+}
+
+// A failed directory sync is returned: the file is in place, but it may
+// not survive a crash, so the caller must not report success.
+func TestPublishReturnsAFailedDirectorySync(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "site.yaml")
+	saved := syncDirectory
+	t.Cleanup(func() { syncDirectory = saved })
+	injected := errors.New("injected directory sync failure")
+	syncDirectory = func(string) error { return injected }
+	err := ReplaceFile(path, []byte("new\n"))
+	if !errors.Is(err, injected) || !strings.Contains(err.Error(), dir) {
+		t.Fatalf("ReplaceFile = %v; want the sync failure naming the directory", err)
+	}
+	assertOnlyEntries(t, dir, "site.yaml")
 }
