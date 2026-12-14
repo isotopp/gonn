@@ -81,8 +81,8 @@ A downstream peer can view its subscription and change its request without askin
 **1. Turn on the management listener.** It serves the subscription API, a small web app for the same purpose, and optionally Prometheus metrics (chapter 11). It uses the site's TLS certificate.
 
 ```sh
-gonn operator config set --site /var/lib/gonn management.address '[::]:8443'
-gonn operator config set --site /var/lib/gonn management.enabled true
+gonn config set --site /var/lib/gonn management.address '[::]:8443'
+gonn config set --site /var/lib/gonn management.enabled true
 ```
 
 Open the port in your firewall to the peers that will use it. The listener answers only HTTPS.

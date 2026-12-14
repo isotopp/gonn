@@ -23,7 +23,7 @@ A running site offers up to four services. Each can be switched on or off, and e
 
 Every NNTP and HTTPS service uses the same TLS certificate. gonn never accepts a password over an unencrypted connection.
 
-There is a fifth way in: the **control socket**, a Unix socket inside the site directory. Every administrative command (`gonn stats`, `gonn peer ...`, `gonn user ...`) talks to the running daemon through it. Only the daemon user can use it.
+There is a fifth way in: the **control socket**, a Unix socket inside the site directory. Every administrative command (`gonn stats`, `gonn peer ...`, `gonn reader ...`) talks to the running daemon through it. Only the daemon user can use it.
 
 ## How an article moves through a site
 
@@ -88,7 +88,7 @@ Many decisions are made once, when an article arrives: which metabuf it goes to,
 
 ### Configuration lives on disk and in the daemon
 
-Site settings are in `site.yaml`, storage in `storage.yaml`, carried groups in `groups.yaml`, reader accounts in `readers.yaml`, and each peer in its own directory under `peers/`. The usual way to change them is through the running daemon with `gonn operator config set`, `gonn storage ...`, `gonn peer ...`, and `gonn user ...`. The daemon validates the change, applies it, and saves the file.
+Site settings are in `site.yaml`, storage in `storage.yaml`, carried groups in `groups.yaml`, reader accounts in `readers.yaml`, and each peer in its own directory under `peers/`. The usual way to change them is through the running daemon with `gonn config set`, `gonn storage ...`, `gonn peer ...`, and `gonn reader ...`. The daemon validates the change, applies it, and saves the file.
 
 You can also edit the files by hand and run `gonn reload`. If the new settings are invalid, the daemon keeps running with the old ones. Chapter 5 covers configuration.
 

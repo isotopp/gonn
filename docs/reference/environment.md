@@ -114,4 +114,4 @@ The group lists of all pending `checkgroups` together are also capped at `GONN_M
 WARN pending checkgroups exceed their size cap, checkgroups are not listed cap-bytes=67108864 message-id=<cg@example.net> scope=de.comp
 ```
 
-`gonn operator controlmsg list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.
+`gonn group control list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.

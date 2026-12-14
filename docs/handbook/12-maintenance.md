@@ -9,11 +9,11 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Daily, automatic | Expiry | Runs at `articles.expire-at`, default 03:14 local time |
 | Every 12 hours, automatic | Certificate check | gonn re-reads the certificate files |
 | Daily | Look at the alerts or the daily report | Chapter 11; the report timer below |
-| Weekly | Review control messages | `gonn operator controlmsg list` |
+| Weekly | Review control messages | `gonn group control list` |
 | Weekly | Look for failed logins and lockouts | `journalctl -u gonn \| grep 'login '` |
 | Weekly | Check peer queues and refusals | `gonn peer status`, `gonn stats` |
 | Monthly | Check retention per metabuf; plan growth; clean up retired cycbuffs | `gonn stats`, `gonn storage buffer list`, `gonn storage buffer cleanup` |
-| Monthly | Review reader accounts and peer logins | `gonn user list`, `gonn peer user list` |
+| Monthly | Review reader accounts and peer logins | `gonn reader list`, `gonn peer user list` |
 | After each certificate renewal | Confirm the new certificate is served | `openssl s_client` |
 | Quarterly | Rotate peer, management, and metrics credentials | Chapters 8, 9, 11 |
 | Quarterly | Test a restore | Chapter 13 |
@@ -35,7 +35,7 @@ Expiry does not remove articles from active cycbuffs; they stay readable until t
 gonn runs expiry every day at `articles.expire-at`, in the server's local time zone. Move it away from your busiest hour and from backups:
 
 ```sh
-gonn operator config set --site /var/lib/gonn articles.expire-at 04:30
+gonn config set --site /var/lib/gonn articles.expire-at 04:30
 ```
 
 The value is `HH:MM` with two digits each. On a day when that time does not exist because of a daylight-saving change, the run is skipped.
@@ -45,7 +45,7 @@ If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progre
 ### Running it by hand
 
 ```console
-$ gonn operator expire --site /var/lib/gonn
+$ gonn storage expire --site /var/lib/gonn
 cleared 3 body references, 0 history entries, 0 queued deliveries, and 0 ownership records
 ```
 
@@ -72,10 +72,10 @@ A replacement that cannot be loaded logs `TLS certificate refresh failed`, and t
 `newgroup`, `rmgroup` and `checkgroups` messages that could change your catalogue wait for you in `metadata.sqlite`:
 
 ```sh
-gonn operator controlmsg list --site /var/lib/gonn
+gonn group control list --site /var/lib/gonn
 ```
 
-Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn operator controlmsg checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints only `pending: 0 of at most 10000`. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
+Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints only `pending: 0 of at most 10000`. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
 
 Also look for `login failed` and `login lockout started` lines in the journal (chapter 15). A steady stream from one address is someone guessing; fail2ban can block it.
 
@@ -118,7 +118,7 @@ Also watch:
 Monthly:
 
 ```sh
-gonn user list --site /var/lib/gonn
+gonn reader list --site /var/lib/gonn
 gonn peer list --site /var/lib/gonn
 gonn peer user list --site /var/lib/gonn downstream.example.com
 ```
@@ -144,7 +144,7 @@ The service runs as the daemon user, so it can reach the control socket. Use the
 
 ```text
 # crontab -u gonn -e
-0 7 * * 1  /usr/local/bin/gonn operator controlmsg list --site /var/lib/gonn | grep -v '^pending: 0 '
+0 7 * * 1  /usr/local/bin/gonn group control list --site /var/lib/gonn | grep -v '^pending: 0 '
 ```
 
 Cron mails the output to the `gonn` user if mail is set up. The `grep` drops the count line of an empty list, so nothing is sent when nothing waits.

@@ -64,7 +64,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
 
-**Checkgroups script.** The shell script that `gonn operator controlmsg checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
+**Checkgroups script.** The shell script that `gonn group control checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
 
 **Cancel and supersede.** Requests to withdraw an article, or to withdraw it and replace it with a new one.
 
