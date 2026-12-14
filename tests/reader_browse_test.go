@@ -79,7 +79,7 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	}
 	if len(secondFields) != 8 || secondFields[0] != "2" || secondFields[1] != subject || secondFields[2] != from ||
 		secondFields[4] != crosspost || secondFields[5] != first+" <parent@example.net>" ||
-		secondFields[6] != strconv.Itoa(len(raw)) || secondFields[7] != "2" {
+		secondFields[6] != strconv.Itoa(len(relayedArticle(raw, defaultPathIdentity))) || secondFields[7] != "2" {
 		t.Fatalf("crosspost overview = %q", secondFields)
 	}
 	checkBrowseLines(t, conn, read, "LISTGROUP other.crosspost 2-1", "211 1 1 1 other.crosspost")

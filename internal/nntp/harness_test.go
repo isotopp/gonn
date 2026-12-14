@@ -46,6 +46,9 @@ const (
 	readerSecret   = "reader-secret"
 	disabledReader = "disabled"
 	pathIdentity   = "news.example"
+	// feedIdentity is the feed's Path identity, which feedArticle's Path
+	// starts with.
+	feedIdentity = "upstream.example"
 )
 
 // The carried groups of every test site. The reader sees local.* but not
@@ -111,7 +114,7 @@ func makeFixtures(dir string) error {
 		return err
 	}
 	if fixtures.registry, err = peers.NewRegistry([]peers.Peer{
-		{Name: feedPeer, Inbound: &peers.Inbound{Username: feedUser, Verifier: verifier}},
+		{Name: feedPeer, Inbound: &peers.Inbound{Username: feedUser, Verifier: verifier}, PathIdentities: []string{feedIdentity}},
 	}); err != nil {
 		return err
 	}
@@ -218,7 +221,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 // file files a feed article as a transit session would.
 func (s *testSite) file(id, newsgroups, body string) {
 	s.t.Helper()
-	disposition, err := s.admission.File(context.Background(), feedPeer, id, []byte(feedArticle(id, newsgroups, body)))
+	disposition, err := s.admission.File(context.Background(), admission.Transfer{Peer: feedPeer, Identities: []string{feedIdentity}, PathIdentity: pathIdentity}, id, []byte(feedArticle(id, newsgroups, body)))
 	if disposition != counters.TransferAccepted {
 		s.t.Fatalf("file %s: %v, %v", id, disposition, err)
 	}

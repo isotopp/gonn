@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -235,20 +236,42 @@ func (a *Service) State() State {
 	return state
 }
 
-// File files an article a peer transferred, and counts the outcome.
-func (a *Service) File(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
-	disposition, err := a.fileArticle(ctx, source, id, raw)
+// Transfer is where a transferred article comes from: the peer's name and
+// the Path identities it is expected to use, with the site's own Path
+// identity, as the session reads them from the settings it files under.
+type Transfer struct {
+	Peer string
+	// Identities are the peer's Path identities (peers.Peer.Identities);
+	// there is at least one.
+	Identities []string
+	// PathIdentity is the site's own.
+	PathIdentity string
+}
+
+// errPathNamesSite refuses an article that has passed through this site.
+var errPathNamesSite = errors.New("Path already names this site")
+
+// File files an article a peer transferred, and counts the outcome. It
+// refuses an article whose Path already names the site, and stores an
+// accepted one with the site's identity and a Path diagnostic added
+// (RFC 5537 section 3.2.1).
+func (a *Service) File(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
+	disposition, err := a.fileArticle(ctx, transfer, id, raw)
 	a.inbound.Record(disposition, len(raw))
 	return disposition, err
 }
 
-func (a *Service) fileArticle(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
+func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
 	parsed, err := article.Parse(raw)
 	if err != nil {
 		return counters.TransferRejected, err
 	}
 	if parsed.MessageID != id {
 		return counters.TransferRejected, errors.New("article Message-ID differs from offer")
+	}
+	if parsed.PathNames([]string{transfer.PathIdentity}) {
+		slog.Debug("article refused: Path names this site", "message-id", id, "peer", transfer.Peer)
+		return counters.TransferRefused, errPathNamesSite
 	}
 	active := a.State()
 	arrived := a.now()
@@ -269,8 +292,12 @@ func (a *Service) fileArticle(ctx context.Context, source, id string, raw []byte
 	if !found {
 		return counters.TransferDeferred, errors.New("article storage has no matching rule")
 	}
+	raw, parsed, err = article.RelayPath(raw, parsed, transfer.PathIdentity, transfer.Identities)
+	if err != nil {
+		return counters.TransferDeferred, err
+	}
 
-	incoming := Article{Source: source, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination}
+	incoming := Article{Source: transfer.Peer, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination}
 	committed, err := a.Commit(ctx, active, incoming)
 	a.Finish(ctx, incoming, committed)
 	return committed.Result, err

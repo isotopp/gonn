@@ -181,10 +181,10 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 		t.Fatalf("folded article metadata = %+v, %v", record, err)
 	}
 	raw, err := buffer.Read(record.Body.Token)
-	if err != nil || string(raw) != accepted {
-		t.Fatalf("stored article = %q, %v; want original %q", raw, err, accepted)
+	if err != nil || string(raw) != relayedArticle(accepted, defaultPathIdentity) {
+		t.Fatalf("stored article = %q, %v; want the original with the site in Path %q", raw, err, accepted)
 	}
-	checkSmuggledFold(t, raw, "source.example!!other.example!.POSTED!not-for-mail", "")
+	checkSmuggledFold(t, raw, "gonn!.MISMATCH.upstream!source.example!!other.example!.POSTED!not-for-mail", "")
 	for id := range refused {
 		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
 			t.Errorf("refused %s left history: %v", id, err)

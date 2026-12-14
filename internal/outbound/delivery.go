@@ -109,7 +109,7 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 
 	dispatch := func() {
 		settings := s.current()
-		registry, enabled, pathIdentity := settings.Registry, settings.TransitEnabled, settings.PathIdentity
+		registry, enabled := settings.Registry, settings.TransitEnabled
 		if !enabled {
 			return
 		}
@@ -128,7 +128,7 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 			active[peer.Name] = true
 			workers.Go(func() {
 				result := completion{name: peer.Name}
-				if err := s.deliverPeer(link, peer, pathIdentity, now); err != nil && link.Context().Err() == nil {
+				if err := s.deliverPeer(link, peer, now); err != nil && link.Context().Err() == nil {
 					slog.Debug("outbound delivery attempt deferred", "peer", peer.Name, "error", err)
 					result.backoff = outboundBackoff{agreement: *peer.Outbound, deadline: now().Add(outboundRetryDelay)}
 				}
@@ -180,9 +180,9 @@ func (c *outboundConnection) close() {
 
 // deliverPeer sends batches over one connection until the queue has had no
 // eligible work for outboundIdleTime, the link retires, or the peer's
-// agreement or the site's path identity changes. A change ends the worker so
-// the dispatcher starts a new one with the new settings.
-func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time) error {
+// agreement changes. A change ends the worker so the dispatcher starts a
+// new one with the new settings.
+func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, now func() time.Time) error {
 	var connection outboundConnection
 	defer connection.close()
 	wake := s.wake.forPeer(peer.Name)
@@ -190,10 +190,10 @@ func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, path
 	for {
 		// A retiring link (pause or purge) ends the worker, and the
 		// dispatcher attaches a fresh one once the peer may deliver again.
-		if link.Context().Err() != nil || !s.flow.BeginOutbound(link, 0) || !s.isCurrent(peer, pathIdentity) {
+		if link.Context().Err() != nil || !s.flow.BeginOutbound(link, 0) || !s.isCurrent(peer) {
 			return nil
 		}
-		worked, err := s.deliverPeerBatch(link, peer, pathIdentity, now, &connection)
+		worked, err := s.deliverPeerBatch(link, peer, now, &connection)
 		if err != nil {
 			return err
 		}
@@ -214,10 +214,10 @@ func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, path
 }
 
 // isCurrent reports whether the settings a worker started with still hold.
-func (s *Service) isCurrent(peer peers.Peer, pathIdentity string) bool {
+func (s *Service) isCurrent(peer peers.Peer) bool {
 	settings := s.current()
 	current, found := settings.Registry.Lookup(peer.Name)
-	return found && settings.TransitEnabled && settings.PathIdentity == pathIdentity &&
+	return found && settings.TransitEnabled &&
 		current.Outbound != nil && !current.OutboundPaused && *current.Outbound == *peer.Outbound
 }
 
@@ -226,21 +226,20 @@ func (s *Service) isCurrent(peer peers.Peer, pathIdentity string) bool {
 // so deferred work does not immediately refill the next batch. Settled
 // entries are acknowledged together, once per streaming window or batch.
 type outboundAttempt struct {
-	server       *Service
-	link         *peerflow.OutboundLink
-	store        *queue.Store
-	now          func() time.Time
-	window       time.Duration
-	pathIdentity string
-	counters     *counters.Delivery
-	retry        map[string]queue.Entry
-	settled      []queue.Entry
+	server   *Service
+	link     *peerflow.OutboundLink
+	store    *queue.Store
+	now      func() time.Time
+	window   time.Duration
+	counters *counters.Delivery
+	retry    map[string]queue.Entry
+	settled  []queue.Entry
 }
 
 // deliverPeerBatch offers one batch of eligible entries and reports whether
 // there were any. It dials or reuses the connection only when an entry
 // still has a body to send.
-func (s *Service) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer, pathIdentity string, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
+func (s *Service) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
 	ctx := link.Context()
 	store, err := s.queues.existingForPeer(ctx, peer.Name)
 	if err != nil || store == nil {
@@ -257,7 +256,7 @@ func (s *Service) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer,
 		return false, err
 	}
 	attempt := outboundAttempt{
-		server: s, link: link, store: store, now: now, window: window, pathIdentity: pathIdentity,
+		server: s, link: link, store: store, now: now, window: window,
 		counters: s.stats.ForPeer(peer.Name),
 		retry:    make(map[string]queue.Entry),
 	}
@@ -425,7 +424,7 @@ func (a *outboundAttempt) prepareArticle(ctx context.Context, entry queue.Entry)
 // wireArticle returns the bytes to send, or nil after settling an article
 // that cannot be forwarded.
 func (a *outboundAttempt) wireArticle(entry queue.Entry, raw []byte) []byte {
-	wire, err := outboundArticleBytes(raw, a.pathIdentity)
+	wire, err := outboundArticleBytes(raw)
 	if err != nil {
 		slog.Warn("cannot forward retained article", "message-id", entry.MessageID, "error", err)
 		a.settle(entry)

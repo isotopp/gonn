@@ -65,7 +65,7 @@ func newRingFixtureOf(t *testing.T, list []ringMember, body string) *ringFixture
 	f := &ringFixture{t: t, binary: buildControlTestBinary(t), site: shortControlTestDir(t),
 		date: time.Now().Truncate(time.Second), body: body, members: make(map[[16]byte]string)}
 	initControlTestSite(t, f.binary, f.site)
-	f.recordSize = int64(len(f.article(0))) + 28
+	f.recordSize = int64(len(relayedArticle(f.article(0), defaultPathIdentity))) + 28
 	dir := filepath.Join(f.site, "storage")
 	info, err := os.Stat(filepath.Join(dir, "default.cycbuff"))
 	if err != nil {
