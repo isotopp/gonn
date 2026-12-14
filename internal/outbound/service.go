@@ -125,7 +125,7 @@ type OpenQueue struct {
 }
 
 // OpenQueues returns the queue databases opened so far, sorted by peer. A
-// queue stays open until Close or RemoveQueue; a peer that loses its
+// queue stays open until Close or DiscardQueue; a peer that loses its
 // outbound agreement keeps it. The daemon's sync round reads them at the
 // start of each round.
 func (s *Service) OpenQueues() []OpenQueue {

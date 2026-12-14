@@ -329,27 +329,23 @@ Removing the inbound agreement closes the peer's sessions after their transfers 
 
 A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the peer.
 
-Remove the whole peer with `peer remove`. It refuses while articles wait for the peer, so purge first:
+Remove the whole peer with `peer remove`. It discards the articles waiting for the peer itself, so there is no need to purge first:
 
 ```console
 $ gonn peer remove --site /var/lib/gonn downstream.example.com
-gonn: peer "downstream.example.com" has outbound work: 12 waiting, 0 in transfer; run gonn peer purge downstream.example.com first, and wait for transfers to end
-$ gonn peer purge --site /var/lib/gonn downstream.example.com
-Purged 12 waiting deliveries
-$ gonn peer remove --site /var/lib/gonn downstream.example.com
-removed peer downstream.example.com; its directory is now /var/lib/gonn/peers/.removed/downstream.example.com-20261214T093000Z
+removed peer downstream.example.com: discarded 12 waiting articles and 0 in transfer; its directory is now /var/lib/gonn/peers/.removed/downstream.example.com-20261214T093000Z
 ```
 
-The daemon ends the peer's sessions, rejects its inbound and management logins, and stops queuing for it. Nothing is deleted: the peer's directory, with its identity, subscription, and queue, moves to `peers/.removed/<peer>-<UTC time>/`, which gonn never loads. You can add a peer of the same name again at once; it starts with an empty queue and the default subscription.
+The daemon first drops the peer from the registry, so nothing more is queued for it and its inbound and management logins are refused. Then it closes the peer's sessions and stops delivery to it at once, cutting off transfers in progress, deletes its queue, and moves its directory, with its identity and subscription files, to `peers/.removed/<peer>-<UTC time>/`. gonn never loads that directory. The discarded articles are gone; `peer status` shows how many are waiting before you remove. You can add a peer of the same name again at once; it starts with an empty queue and the default subscription.
 
-To undo a removal, move the directory back and reload:
+The backup keeps the agreements and subscription, not the queue. To bring a peer back as it was configured, move its directory back and reload:
 
 ```sh
 mv /var/lib/gonn/peers/.removed/downstream.example.com-20261214T093000Z /var/lib/gonn/peers/downstream.example.com
 gonn reload --site /var/lib/gonn
 ```
 
-Delete old directories under `peers/.removed/` yourself once you are sure.
+Delete old directories under `peers/.removed/` yourself once you are sure. Use `peer purge` instead when you want to empty a queue and keep the peer.
 
 [The depeering handout](../handouts/peers/depeering.md) describes the order of steps for both sites.
 

@@ -142,8 +142,8 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | `peer outbound remove <peer>` | Remove the outbound agreement. |
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
-| `peer purge <peer>` | Discard every article waiting for the peer. |
-| `peer remove <peer>` | Remove the peer: end its sessions, drop it from the registry, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/`. Refused while articles wait for the peer or are in transfer; purge first. The name can be used again. |
+| `peer purge <peer>` | Discard every article waiting for the peer, and keep the peer. |
+| `peer remove <peer>` | Remove the peer: drop it from the registry, end its sessions and transfers at once, discard its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Prints how many waiting articles it discarded. The name can be used again, with an empty queue. |
 | `peer subscription limit <peer> <patterns>` | Set the groups you allow the peer. |
 | `peer subscription request <peer> <patterns>` | Set the groups the peer wants. |
 | `peer subscription show <peer>` | Show limit, request, and the effective patterns. |

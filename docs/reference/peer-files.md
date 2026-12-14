@@ -1,6 +1,6 @@
 # Peer files reference
 
-Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the daemon user. The directory name is the peer's name. gonn reads every subdirectory with a valid peer name and an `identity.yaml` on start and on `gonn reload`. `gonn peer remove` moves a peer's directory to `peers/.removed/<peer>-<UTC time>/`; that name is not a valid peer name, so gonn does not load it.
+Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the daemon user. The directory name is the peer's name. gonn reads every subdirectory with a valid peer name and an `identity.yaml` on start and on `gonn reload`. `gonn peer remove` deletes the peer's queue and moves the rest of its directory to `peers/.removed/<peer>-<UTC time>/`; that name is not a valid peer name, so gonn does not load it.
 
 ## `identity.yaml`
 
@@ -72,7 +72,7 @@ The peer's delivery queue: one row per queued Message-ID, with its arrival time 
 
 - Entries are added when an article is accepted and matches the effective subscription.
 - Delivery takes the newest eligible entries first.
-- An entry leaves when the peer accepts or refuses the article, when `peer purge` runs, or when expiry finds it older than the queue window or its article gone.
+- An entry leaves when the peer accepts or refuses the article, when `peer purge` or `peer remove` runs, or when expiry finds it older than the queue window or its article gone.
 - Removing the outbound agreement leaves the file in place.
 
 Do not edit it. It survives restarts; back it up only if you want to keep a backlog across a restore (chapter 13).
