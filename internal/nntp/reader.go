@@ -115,6 +115,7 @@ var listKeywords = []listKeyword{
 	{"ACTIVE", " [wildmat]", (*nntpSession).listActive},
 	{"ACTIVE.TIMES", " [wildmat]", (*nntpSession).listActiveTimes},
 	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
+	{"HEADERS", " [MSGID|RANGE]", (*nntpSession).listHeaders},
 	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
 }
 

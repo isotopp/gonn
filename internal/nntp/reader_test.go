@@ -28,7 +28,7 @@ func TestReaderCommandsBeforeLogin(t *testing.T) {
 	}
 	for _, command := range []string{
 		"ARTICLE 1", "BODY 1", "DATE", "GROUP " + carriedGroup, "HDR Subject", "HEAD 1", "LAST", "LIST", "LISTGROUP",
-		"NEWGROUPS 20260101 000000", "NEWNEWS * 20260101 000000", "NEXT", "OVER", "POST", "STAT 1", "XOVER",
+		"NEWGROUPS 20260101 000000", "NEWNEWS * 20260101 000000", "NEXT", "OVER", "POST", "STAT 1", "XHDR Subject", "XOVER",
 	} {
 		c.write(command + "\r\n")
 		c.expectLine("480 Authentication required")
@@ -47,7 +47,7 @@ func TestReaderCommandsAfterLogin(t *testing.T) {
 	c := newTestSite(t, nntp.ReaderRole, siteOptions{}).reader()
 	c.do("MODE READER", 200)
 	// Commands the reader service lists but does not implement.
-	for _, command := range []string{"HDR Subject", "NEWNEWS * 20260101 000000"} {
+	for _, command := range []string{"NEWNEWS * 20260101 000000"} {
 		c.write(command + "\r\n")
 		c.expectLine("500 Command unavailable")
 	}

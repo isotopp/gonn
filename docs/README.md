@@ -364,7 +364,7 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.
 - No forwarding of reader posts to moderators of moderated groups.
 - No bulk reader provisioning (chapter 10 shows a shell loop).
-- The reader service lacks `HDR`/`XHDR` and `NEWNEWS`, and has no group descriptions for `LIST NEWSGROUPS`.
+- The reader service lacks `NEWNEWS`, and has no group descriptions for `LIST NEWSGROUPS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - No built-in backup of the metadata database and configuration.
 - No way to recreate an empty buffer for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).

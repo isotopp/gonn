@@ -122,7 +122,7 @@ func TestCapabilityKeyword(t *testing.T) {
 func TestCapabilitiesInEachState(t *testing.T) {
 	transit := newTestSite(t, nntp.TransitRole, siteOptions{})
 	reader := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	readerList := []string{"READER", "OVER", "LIST ACTIVE ACTIVE.TIMES NEWSGROUPS OVERVIEW.FMT"}
+	readerList := []string{"READER", "HDR", "OVER", "LIST ACTIVE ACTIVE.TIMES NEWSGROUPS HEADERS OVERVIEW.FMT"}
 	expect := func(t *testing.T, c *client, want ...string) {
 		t.Helper()
 		if got := c.capabilities(); !slices.Equal(got, append([]string{"VERSION 2"}, want...)) {
