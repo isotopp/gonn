@@ -1,6 +1,10 @@
 package main
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"gonn/internal/nntp"
+)
 
 func readerCommand(site *string) *cobra.Command {
 	user := &cobra.Command{Use: "reader", Short: "Manage reader accounts and group access"}
@@ -10,7 +14,6 @@ func readerCommand(site *string) *cobra.Command {
 		count int
 		short string
 	}{
-		{"list", "", 0, "List reader accounts and their group patterns"},
 		{"groups", " <username> <patterns>", 2, "Replace a reader's group patterns"},
 		{"enable", " <username>", 1, "Enable reader login"},
 		{"disable", " <username>", 1, "Disable reader login"},
@@ -26,6 +29,14 @@ func readerCommand(site *string) *cobra.Command {
 		})
 	}
 	user.AddCommand(
+		withJSONOutput(&cobra.Command{
+			Use:   "list",
+			Short: "List reader accounts and their group patterns",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runStructuredCommand[nntp.ReaderList](cmd, *site, controlRequest{Action: "user.list"})
+			},
+		}),
 		readerPasswordCommand(site, "add", "Provision a reader account"),
 		readerPasswordCommand(site, "rotate", "Replace a reader's password"),
 	)

@@ -160,14 +160,17 @@ func runSample(t *testing.T, site string, requests <-chan []byte, args []string)
 	if err := root.ExecuteContext(context.Background()); err != nil {
 		t.Fatalf("gonn %v: %v", args, err)
 	}
-	if stdout.String() != "ok\n" {
+	// A command with JSON output prints the text of the empty data, which
+	// differs per command; the others print the reply's text.
+	if cmd, _, err := root.Find(args); err != nil || cmd.Annotations[jsonOutputAnnotation] == "" && stdout.String() != "ok\n" {
 		t.Fatalf("gonn %v printed %q", args, stdout.String())
 	}
 	return <-requests, stderr.String()
 }
 
-// fakeControlSocket answers every control request for site with "ok" and
-// hands the raw request to the test.
+// fakeControlSocket answers every control request for site with the text
+// "ok" and empty data, so commands with and without JSON output both
+// succeed, and hands the raw request to the test.
 func fakeControlSocket(t *testing.T, site string) <-chan []byte {
 	t.Helper()
 	path := filepath.Join(site, "control.sock")
@@ -189,7 +192,7 @@ func fakeControlSocket(t *testing.T, site string) <-chan []byte {
 			var raw json.RawMessage
 			if err := json.NewDecoder(conn).Decode(&raw); err == nil {
 				requests <- raw
-				_ = json.NewEncoder(conn).Encode(controlResponse{Output: "ok\n"})
+				_ = json.NewEncoder(conn).Encode(controlResponse{Output: "ok\n", Data: json.RawMessage("{}")})
 			}
 			_ = conn.Close()
 		}

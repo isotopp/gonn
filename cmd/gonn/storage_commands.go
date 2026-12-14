@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/storage"
 )
 
 func storageCommand(site *string) *cobra.Command {
@@ -33,7 +35,7 @@ func storageCommand(site *string) *cobra.Command {
 	add.Flags().StringVar(&member, "metabuf", "", "metabuf to add the buffer to (default: the metabuf of the same name)")
 	_ = add.MarkFlagRequired("size")
 	buffer.AddCommand(add,
-		bufferLifecycleCommand(site, "list", "List buffers grouped by metabuf, or the retained articles of one buffer", cobra.MaximumNArgs(1)),
+		bufferListCommand(site),
 		withLongHelp(bufferLifecycleCommand(site, "retire", "Close a buffer to new writes", cobra.ExactArgs(1)),
 			"Close a buffer to new writes and take it out of its metabuf's rotation,\n"+
 				"without changing the rules that name the metabuf. Its articles stay\n"+
@@ -137,11 +139,25 @@ func expiryCommand(site *string) *cobra.Command {
 	}
 }
 
+// bufferListCommand lists the buffers, or with a name the articles that
+// buffer retains; the two forms have different replies.
+func bufferListCommand(site *string) *cobra.Command {
+	return withJSONOutput(&cobra.Command{
+		Use:   "list [<name>]",
+		Short: "List buffers grouped by metabuf, or the retained articles of one buffer",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			req := controlRequest{Action: "storage.buffer.list", Args: args}
+			if len(args) == 1 {
+				return runStructuredCommand[storage.RetainedArticles](cmd, *site, req)
+			}
+			return runStructuredCommand[storage.BufferList](cmd, *site, req)
+		},
+	})
+}
+
 func bufferLifecycleCommand(site *string, action, description string, validate cobra.PositionalArgs) *cobra.Command {
 	usage := action + " <name>"
-	if action == "list" {
-		usage = "list [<name>]"
-	}
 	return &cobra.Command{
 		Use:   usage,
 		Short: description,

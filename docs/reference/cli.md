@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list` and `peer status`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list` and `group list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -32,7 +32,7 @@ The error goes to standard error after `gonn: `. A script can retry on 3, and tr
 
 ### JSON output
 
-With `--output json`, `stats`, `peer list` and `peer status` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list` and `group list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
 
 `gonn peer list --output json`:
 
@@ -77,6 +77,62 @@ With `--output json`, `stats`, `peer list` and `peer status` print one JSON docu
 | `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
 | `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
 
+`gonn storage buffer list --output json` has the same rows as the text table:
+
+```json
+{
+  "metabufs": [
+    { "name": "default", "members": ["default", "old"] },
+    { "name": "idle", "members": [] }
+  ],
+  "buffers": [
+    { "name": "default", "metabuf": "default", "capacity_bytes": 1073741824, "state": "active", "auto_remove": false, "ready_for_removal": false, "retained_articles": 120 },
+    { "name": "old", "metabuf": "default", "capacity_bytes": 1073741824, "state": "retired", "auto_remove": true, "ready_for_removal": false, "retained_articles": 3 }
+  ]
+}
+```
+
+`metabufs` is in configuration order with its members in order, an empty metabuf included. `buffers` holds each member once, in the same order. `capacity_bytes` is the buffer's size. `state` is `active` or `retired`; `auto_remove` and `ready_for_removal` are only `true` for a retired buffer, and make up the text's write state. `retained_articles` is the count of articles the buffer still holds.
+
+`gonn storage buffer list <name> --output json` lists the articles the buffer retains:
+
+```json
+{
+  "buffer": "default",
+  "articles": [
+    { "message_id": "<a1@example.net>", "posted": "2026-11-29T12:34:56Z", "posting_cutoff": "2027-02-27T12:34:56Z" }
+  ]
+}
+```
+
+`posting_cutoff` is the posting time plus `articles.history-window`.
+
+`gonn reader list --output json`:
+
+```json
+{
+  "readers": [
+    { "username": "alice", "enabled": true, "groups": "" },
+    { "username": "bob", "enabled": false, "groups": "local.*,!local.review" }
+  ]
+}
+```
+
+`readers` is sorted by username; `groups` is the account's group patterns as `readers.yaml` has them. No verifier, account ID or password appears.
+
+`gonn group list --output json`:
+
+```json
+{
+  "groups": [
+    { "name": "local.review", "moderated": true },
+    { "name": "local.test", "moderated": false }
+  ]
+}
+```
+
+`groups` is sorted by name.
+
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
 Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patterns). Quote them in the shell.
@@ -105,7 +161,7 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | Command | Does |
 |---|---|
 | `group add <name> [--moderated]` | Carry a group. |
-| `group list` | List carried groups: name, then `moderated` or `unmoderated`. |
+| `group list [--output json]` | List carried groups: name, then `moderated` or `unmoderated`. |
 | `group moderate <name> <true\|false>` | Change a group's moderation state. |
 | `group remove <name>` | Stop carrying a group. |
 | `group apply` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). |
@@ -176,8 +232,8 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage metabuf add <name>` | Stage an empty metabuf. |
 | `storage metabuf remove <name>` | Stage the removal of a metabuf that has no members and that no rule names. |
 | `storage buffer add <name> --size <size> [--metabuf <m>]` | Stage a new buffer as a member of metabuf `<m>`, which must exist in the staged configuration. Without `--metabuf`, it joins the metabuf of its own name, staged too if needed. Size in `KiB`, `MiB`, or `GiB`. |
-| `storage buffer list` | List buffers grouped by metabuf: metabuf, member, capacity, write state, retained articles. |
-| `storage buffer list <name>` | List a buffer's retained articles: Message-ID, posting date, posting cutoff. |
+| `storage buffer list [--output json]` | List buffers grouped by metabuf: metabuf, member, capacity, write state, retained articles. |
+| `storage buffer list <name> [--output json]` | List a buffer's retained articles: Message-ID, posting date, posting cutoff. |
 | `storage buffer retire <name>` | Close a buffer to new writes and take it out of its metabuf's rotation. Refused for the last active member of a metabuf a rule names. |
 | `storage buffer drain <name>` | Make every article in the buffer unavailable at once, clear their references, and print how many. Works on active buffers too, without confirmation. |
 | `storage buffer remove <name>` | Delete a retired buffer that no article refers to. |
@@ -222,7 +278,7 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 | Command | Does |
 |---|---|
 | `reader add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
-| `reader list` | List accounts: name, `enabled` or `disabled`, patterns. |
+| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns. |
 | `reader groups <username> <patterns>` | Replace an account's patterns. |
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
 | `reader disable <username>` | Block logins and end open sessions. |

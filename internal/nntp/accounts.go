@@ -130,18 +130,42 @@ func LoadReaderAccounts(site string, current ReaderAccounts) (ReaderAccounts, er
 	return accounts, nil
 }
 
-// List returns one line per account: name, state and group patterns.
-func (accounts ReaderAccounts) List() string {
+// ReaderList is the reply of reader list: the accounts sorted by
+// username, without their verifiers or account IDs.
+type ReaderList struct {
+	Readers []ListedReader `json:"readers"`
+}
+
+// ListedReader is a reader account in reader list: its username, whether
+// it may log in, and its group patterns as readers.yaml has them.
+type ListedReader struct {
+	Username string `json:"username"`
+	Enabled  bool   `json:"enabled"`
+	Groups   string `json:"groups"`
+}
+
+// Text lists one line per account: name, state and group patterns.
+func (l ReaderList) Text() string {
 	var list strings.Builder
-	for _, name := range slices.Sorted(maps.Keys(accounts)) {
-		account := accounts[name]
+	for _, reader := range l.Readers {
 		state := "enabled"
-		if account.Disabled {
+		if !reader.Enabled {
 			state = "disabled"
 		}
-		fmt.Fprintf(&list, "%s\t%s\t%s\n", name, state, account.Groups)
+		fmt.Fprintf(&list, "%s\t%s\t%s\n", reader.Username, state, reader.Groups)
 	}
 	return list.String()
+}
+
+// List lists the accounts sorted by username. It copies no secret: the
+// verifier stays out of the reply.
+func (accounts ReaderAccounts) List() ReaderList {
+	list := ReaderList{Readers: []ListedReader{}}
+	for _, name := range slices.Sorted(maps.Keys(accounts)) {
+		account := accounts[name]
+		list.Readers = append(list.Readers, ListedReader{Username: name, Enabled: !account.Disabled, Groups: account.Groups})
+	}
+	return list
 }
 
 // Change applies a user command (user.add, user.rotate, user.groups,

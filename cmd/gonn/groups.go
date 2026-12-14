@@ -7,6 +7,8 @@ import (
 	"strconv"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/admission"
 )
 
 func groupCommand(site *string) *cobra.Command {
@@ -47,14 +49,14 @@ Otherwise groups.yaml is written once.`,
 				return runControlCommand(cmd, *site, req)
 			},
 		},
-		&cobra.Command{
+		withJSONOutput(&cobra.Command{
 			Use:   "list",
 			Short: "List carried groups and their moderation state",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "group.list"})
+				return runStructuredCommand[admission.GroupList](cmd, *site, controlRequest{Action: "group.list"})
 			},
-		},
+		}),
 		&cobra.Command{
 			Use:   "moderate <name> <true|false>",
 			Short: "Change the moderation state of a carried group",

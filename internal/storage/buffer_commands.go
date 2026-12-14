@@ -7,85 +7,15 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"time"
 
 	"gonn/internal/metadata"
 	"gonn/internal/site"
-	"gonn/internal/sitefile"
 )
 
 // The buffer lifecycle commands below are the storage.buffer control
 // actions. They change storage step by step, so they hold the Manager's
 // lock from start to end. Each takes the command's arguments and returns
 // its output.
-
-// ListBuffers lists the cycbuffs grouped by metabuf, or, given one cycbuff
-// name, the articles it retains with their posting cutoff, which is the
-// posting time plus historyWindow.
-func (m *Manager) ListBuffers(ctx context.Context, args []string, historyWindow time.Duration) (string, error) {
-	if len(args) > 1 {
-		return "", errors.New("expected at most one buffer name")
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out strings.Builder
-	if len(args) == 1 {
-		buffer, err := m.findBuffer(args)
-		if err != nil {
-			return "", err
-		}
-		fmt.Fprintln(&out, "Message-ID\tPosted\tPosting cutoff")
-		_, err = m.visitRetained(ctx, buffer, func(ref metadata.BufferReference) {
-			deadline := ref.PostedAt.Add(historyWindow)
-			fmt.Fprintf(&out, "%s\t%s\t%s\n", ref.MessageID, ref.PostedAt.Format(time.RFC3339), deadline.Format(time.RFC3339))
-		})
-		return out.String(), err
-	}
-	// Group the cycbuffs by metabuf: metabufs and their members in
-	// configuration order. A metabuf without members still gets a row.
-	active := m.active
-	cfg := active.Config
-	fmt.Fprintln(&out, "Metabuf\tMember\tCapacity\tWrite state\tRetained articles")
-	for _, metabuf := range cfg.Metabufs {
-		if len(metabuf.Members) == 0 {
-			fmt.Fprintf(&out, "%s\t-\t-\t-\t-\n", metabuf.Name)
-		}
-		for _, name := range metabuf.Members {
-			buffer := active.Buffers[name]
-			count, err := m.visitRetained(ctx, buffer, nil)
-			if err != nil {
-				return "", err
-			}
-			state, err := m.listedWriteState(ctx, cfg.Buffers[bufferIndex(cfg.Buffers, name)], buffer)
-			if err != nil {
-				return "", err
-			}
-			fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%d\n", metabuf.Name, name, sitefile.FormatCapacity(buffer.Size()), state, count)
-		}
-	}
-	return out.String(), nil
-}
-
-// listedWriteState is a member's write state in buffer list: active, or
-// retired with its automatic-removal mark and whether no article references
-// it any longer, so it is ready for removal.
-func (m *Manager) listedWriteState(ctx context.Context, settings BufferSettings, buffer *Buffer) (string, error) {
-	if !settings.Retired {
-		return "active", nil
-	}
-	state := "retired"
-	if settings.AutoRemove {
-		state += ", auto-remove"
-	}
-	readiness, err := m.removalReadiness(ctx, true, buffer)
-	if err != nil {
-		return "", err
-	}
-	if readiness.ready() {
-		state += ", ready for removal"
-	}
-	return state, nil
-}
 
 func (m *Manager) visitRetained(ctx context.Context, buffer *Buffer, visit func(metadata.BufferReference)) (int, error) {
 	count := 0

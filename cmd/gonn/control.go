@@ -173,8 +173,30 @@ func (s *daemon) handleStructured(ctx context.Context, req controlRequest) (data
 	case "peer.status":
 		status, err := s.peerStatus(ctx, req.Args)
 		return status, true, err
+	case "storage.buffer.list":
+		list, err := s.listBuffers(ctx, req.Args)
+		return list, true, err
+	case "user.list":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.readers.List(), true, nil
+	case "group.list":
+		return s.admission.ListGroups(), true, nil
 	default:
 		return nil, false, nil
+	}
+}
+
+// listBuffers lists the buffers by metabuf, or, given one buffer name,
+// the articles that buffer retains.
+func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, error) {
+	switch len(args) {
+	case 0:
+		return s.storage.ListBuffers(ctx)
+	case 1:
+		return s.storage.ListRetained(ctx, args[0], s.config().Articles.HistoryWindow)
+	default:
+		return nil, errors.New("expected at most one buffer name")
 	}
 }
 
@@ -230,8 +252,6 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 		return s.syncStorage(ctx)
 	case "storage.buffer.add":
 		return s.storage.AddBuffer(req.Args)
-	case "storage.buffer.list":
-		return s.storage.ListBuffers(ctx, req.Args, s.config().Articles.HistoryWindow)
 	case "storage.buffer.retire":
 		return s.storage.RetireBuffer(ctx, req.Args)
 	case "storage.buffer.drain":
@@ -252,8 +272,6 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 		return s.storage.SetRule(req.Args)
 	case "storage.rule.remove":
 		return s.storage.RemoveRule(req.Args)
-	case "group.list":
-		return s.admission.ListGroups(), nil
 	case "group.add":
 		return s.admission.SetGroup(req.Args, true)
 	case "group.moderate":
@@ -298,8 +316,6 @@ func (s *daemon) handleLocked(req controlRequest) (string, error) {
 		return s.showConfig()
 	case "config.set":
 		return s.setConfig(req.Args)
-	case "user.list":
-		return s.readers.List(), nil
 	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
 		next, err := s.readers.Change(s.site, req.Action, req.Args)
 		if err != nil {
