@@ -117,6 +117,7 @@ var listKeywords = []listKeyword{
 	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
 	{"HEADERS", " [MSGID|RANGE]", (*nntpSession).listHeaders},
 	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
+	{"MOTD", "", (*nntpSession).listMotd},
 }
 
 // listCapability is the LIST line of CAPABILITIES.
