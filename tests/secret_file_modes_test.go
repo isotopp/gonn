@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
@@ -118,7 +117,7 @@ func chmod(t *testing.T, path string, mode os.FileMode) {
 // is ready, and returns its output.
 func serveFails(t *testing.T, binary, siteDir string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), daemonWait(5*time.Second))
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	output, err := exec.CommandContext(ctx, binary, "--site", siteDir, "serve").CombinedOutput()
 	if err == nil || ctx.Err() != nil || strings.Contains(string(output), "gonn ready") {

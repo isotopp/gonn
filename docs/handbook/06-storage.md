@@ -379,7 +379,7 @@ A store without writes is skipped, so an idle site syncs nothing. A round runs e
 
 Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails to sync a buffer or `metadata.sqlite`, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round. A failed peer queue does not refuse posts.
 
-`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), and each database sync (`database metadata sync p50`, …); the buffers' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
+`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), shows the reader posts waiting for the next round (`sync round waiting`; one that stays above zero means rounds are slow or stuck), and each database sync (`database metadata sync p50`, …); the buffers' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
 
 ### What a crash or power loss costs
 

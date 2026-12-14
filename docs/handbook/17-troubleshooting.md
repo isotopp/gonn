@@ -150,7 +150,7 @@ The settings are in chapter 15 and the [environment reference](../reference/envi
 
 1. Check the disk: `iostat -x 5` on Linux. High utilisation or latency on the site's disk is the cause.
 2. Writer busy near 100 %: the metadata database is the bottleneck. Faster disk; raise `GONN_WRITE_BATCH` (chapter 14).
-3. Slow syncs only (`spool <name> sync p99`, `database metadata sync p99`, `sync round p99`): the disk is slow, or another program competes for it. A reader post waits for one sync round, so slow rounds make slow posts; replies to peers do not wait for them.
+3. Slow syncs only (`spool <name> sync p99`, `database metadata sync p99`, `sync round p99`): the disk is slow, or another program competes for it. A reader post waits for one sync round, so slow rounds make slow posts; replies to peers do not wait for them. `sync round waiting` (`gonn_sync_round_waiting`) that stays above zero shows posts held up this way; it falls to zero once rounds finish again.
 4. On macOS, syncs are much slower than on Linux by design (chapter 14).
 
 ## The certificate is not renewed

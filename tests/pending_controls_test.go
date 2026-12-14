@@ -63,7 +63,7 @@ func (s *controlSite) start() {
 			if err != nil {
 				s.t.Errorf("stop gonn: %v", err)
 			}
-		case <-time.After(daemonWait(5 * time.Second)):
+		case <-time.After(daemonGuard()):
 			_ = process.Kill()
 			<-stopped
 			s.t.Error("daemon did not stop")
@@ -186,7 +186,7 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
 	t.Setenv("GONN_MAX_PENDING_CONTROLS", "3")
 	s := startControlSite(t, nil)
-	if lines := matchingLines(s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "max-pending-controls=3") {
+	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "max-pending-controls=3") {
 		t.Fatalf("want max-pending-controls=3 in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
 	}
 	controls, order := numberedControls("flood", "newgroup", 8)
@@ -199,7 +199,7 @@ func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
 		t.Fatalf("listed:\n%s", listed)
 	}
 	// Five controls found the list full within a minute: one warning.
-	if lines := matchingLines(s.log, "pending control list full"); len(lines) != 1 ||
+	if lines := waitLogLines(t, s.log, "pending control list full"); len(lines) != 1 ||
 		!strings.Contains(lines[0], "WARN") || !strings.Contains(lines[0], "limit=3") {
 		t.Fatalf("want one warning, got:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
@@ -260,7 +260,7 @@ func TestOldGroupFileMovesItsPendingListOnStart(t *testing.T) {
 	if strings.Contains(moved, "pending") || !strings.Contains(moved, "local.old") {
 		t.Fatalf("groups.yaml after the upgrade:\n%s", moved)
 	}
-	if n := s.log.count("moved pending control messages"); n != 1 {
+	if n := len(waitLogLines(t, s.log, "moved pending control messages")); n != 1 {
 		t.Fatalf("%d move messages logged, want 1", n)
 	}
 

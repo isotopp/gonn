@@ -23,6 +23,7 @@ spool default sync time: 4ms
 spool default sync p50: 3.5ms
 spool default sync p99: 4.97ms
 sync rounds: 3
+sync round waiting: 2
 sync round p50: 1.75ms
 sync round p99: 49.1ms
 database metadata syncs: 2

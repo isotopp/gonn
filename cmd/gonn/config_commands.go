@@ -6,6 +6,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"gonn/internal/control"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 
@@ -25,9 +26,9 @@ func configCommand(site *string) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if sources {
-				return runControlCommand(cmd, *site, controlRequest{Action: "config.sources"})
+				return runControlCommand(cmd, *site, control.Request{Action: "config.sources"})
 			}
-			return runControlCommand(cmd, *site, controlRequest{Action: "config.show"})
+			return runControlCommand(cmd, *site, control.Request{Action: "config.show"})
 		},
 	}
 	show.Flags().BoolVar(&sources, "sources", false, "list each setting's value in use and its source")
@@ -40,7 +41,7 @@ func configCommand(site *string) *cobra.Command {
 			Example: "  gonn config set transit.implicit-tls 127.0.0.1:2563",
 			Args:    cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "config.set", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "config.set", Args: args})
 			},
 		},
 	)

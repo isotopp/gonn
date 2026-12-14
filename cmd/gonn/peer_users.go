@@ -1,6 +1,10 @@
 package main
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
+)
 
 func peerUserCommand(site *string) *cobra.Command {
 	user := &cobra.Command{Use: "user", Short: "Manage dedicated subscription logins"}
@@ -12,7 +16,7 @@ func peerUserCommand(site *string) *cobra.Command {
 			Short: "Revoke a subscription-only login",
 			Args:  cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.user.remove", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "peer.user.remove", Args: args})
 			},
 		},
 		&cobra.Command{
@@ -20,7 +24,7 @@ func peerUserCommand(site *string) *cobra.Command {
 			Short: "List dedicated subscription usernames",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.user.list", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "peer.user.list", Args: args})
 			},
 		},
 	)
@@ -38,7 +42,7 @@ func peerUserPasswordCommand(site *string, action, description string) *cobra.Co
 			if err != nil {
 				return err
 			}
-			return runControlCommand(cmd, *site, controlRequest{Action: "peer.user." + action, Args: append(args, secret)})
+			return runControlCommand(cmd, *site, control.Request{Action: "peer.user." + action, Args: append(args, secret)})
 		},
 	}
 	command.Flags().StringVar(&passwordFile, "password-file", "", "read the password from a file, or use - for standard input")

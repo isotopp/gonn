@@ -138,7 +138,7 @@ func referenceTLSServer(t *testing.T, cert, key []byte, minVersion uint16) strin
 			if err != nil {
 				return
 			}
-			_ = conn.SetDeadline(time.Now().Add(daemonWait(5 * time.Second)))
+			_ = conn.SetDeadline(time.Now().Add(daemonGuard()))
 			secured := tls.Server(conn, cfg)
 			_ = secured.Handshake()
 			_ = secured.Close()

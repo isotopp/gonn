@@ -164,7 +164,7 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadataFilename))
+	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

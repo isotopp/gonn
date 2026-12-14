@@ -58,6 +58,12 @@ type Options struct {
 	// Nil selects a counter of the service's own with the default
 	// thresholds.
 	LoginFailures *loginguard.Counter
+	// VerifyLogin checks a management login's secret against the
+	// credential that ManagementCredential returned for its name, the zero
+	// credential for an unknown name. Nil selects
+	// peers.ManagementCredential.Verify, one Argon2 hash. It is a test
+	// seam, so package tests need not pay for the hash.
+	VerifyLogin func(credential peers.ManagementCredential, secret string) bool
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -93,6 +99,7 @@ type Service struct {
 	// stopping is closed by Close, and ends the waits for a hashing slot.
 	stopping chan struct{}
 	failures *loginguard.Counter
+	verify   func(peers.ManagementCredential, string) bool
 }
 
 // New returns a Service with no listener open.
@@ -101,6 +108,10 @@ func New(options Options) *Service {
 	if failures == nil {
 		failures = loginguard.New(loginguard.DefaultOptions(), nil, nil)
 	}
+	verify := options.VerifyLogin
+	if verify == nil {
+		verify = peers.ManagementCredential.Verify
+	}
 	return &Service{
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, storage: options.Storage, outbound: options.Outbound,
@@ -108,6 +119,7 @@ func New(options Options) *Service {
 		managementAuth: make(chan struct{}, maxManagementAuth),
 		stopping:       make(chan struct{}),
 		failures:       failures,
+		verify:         verify,
 	}
 }
 
@@ -304,7 +316,7 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 	defer free()
 	var credential peers.ManagementCredential
 	s.locked(func(d Daemon) { credential, _ = d.Registry.ManagementCredential(username) })
-	if !credential.Verify(secret) {
+	if !s.verify(credential, secret) {
 		loginguard.LogFailure(managementService, username, addr)
 		s.failures.Fail(addr, username)
 		rejectManagementCredential(w)

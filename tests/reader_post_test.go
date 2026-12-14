@@ -118,7 +118,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	const overDefault = "<reader-over-default@example.net>"
 	submit(proto("local.one,local.two,local.three,local.four,local.five,local.six", "Message-ID: "+overDefault+"\r\n", body), 441)
 	control("config", "set", "articles.crosspost-limit", "2")
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadataFilename))
+	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,6 +30,7 @@ spool default sync time: *
 spool default sync p50: *
 spool default sync p99: *
 sync rounds: *
+sync round waiting: *
 sync round p50: *
 sync round p99: *
 database metadata syncs: *

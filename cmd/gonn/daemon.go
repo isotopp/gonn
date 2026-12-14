@@ -16,6 +16,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
+	"gonn/internal/control"
 	"gonn/internal/faults"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
@@ -29,8 +30,6 @@ import (
 	"gonn/internal/storage"
 	"gonn/internal/syncround"
 )
-
-const metadataFilename = "metadata.sqlite"
 
 // daemon is a running site. It builds the subsystems, holds the active
 // configuration (the site settings, the peer registry and the reader
@@ -221,7 +220,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	defer socket.Close()
-	addressFile := sitefile.Path(siteDir, controlAddressFile)
+	addressFile := sitefile.Path(siteDir, control.AddressFile)
 	if err := sitefile.ReplaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
 		return err
 	}
@@ -243,7 +242,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// reverse order.
 	var checkFreeSpace func()
 	if settings.MinFree > 0 {
-		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadataFilename),
+		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadata.Filename),
 			server.outbound, state).run
 	}
 	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state, checkFreeSpace)
@@ -292,7 +291,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 // history, the storage references, and the metabuf state. The daemon owns
 // it and passes it to the subsystems that use it.
 func openMetadata(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
-	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadataFilename), options)
+	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
 
 func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Service {

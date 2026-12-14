@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"gonn/internal/control"
 )
 
 // jsonCommands are the commands with --output json, written out here as
@@ -21,7 +23,7 @@ var jsonCommands = []string{
 
 // replyingSocket answers every control request for site with resp and
 // counts the requests.
-func replyingSocket(t *testing.T, site string, resp controlResponse) *atomic.Int64 {
+func replyingSocket(t *testing.T, site string, resp control.Response) *atomic.Int64 {
 	t.Helper()
 	path := filepath.Join(site, "control.sock")
 	listener, err := net.Listen("unix", path)
@@ -37,7 +39,7 @@ func replyingSocket(t *testing.T, site string, resp controlResponse) *atomic.Int
 			if err != nil {
 				return
 			}
-			var req controlRequest
+			var req control.Request
 			if err := json.NewDecoder(conn).Decode(&req); err == nil {
 				requests.Add(1)
 				_ = json.NewEncoder(conn).Encode(resp)
@@ -62,7 +64,7 @@ func runGonn(t *testing.T, site string, args ...string) (code int, stdout, stder
 // document with the documented field names.
 func TestOutputFormatsTheStructuredReply(t *testing.T) {
 	site := shortControlTestDir(t)
-	replyingSocket(t, site, controlResponse{Data: json.RawMessage(
+	replyingSocket(t, site, control.Response{Data: json.RawMessage(
 		`{"peers":[{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"feed","paused":true}},` +
 			`{"name":"idle","inbound":null,"outbound":null}]}`)})
 
@@ -104,7 +106,7 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
 // so instead of printing nothing.
 func TestOutputFromAnOlderDaemonIsAnError(t *testing.T) {
 	site := shortControlTestDir(t)
-	replyingSocket(t, site, controlResponse{Output: "gonn is running\n"})
+	replyingSocket(t, site, control.Response{Output: "gonn is running\n"})
 	for _, args := range [][]string{{"stats"}, {"stats", "--output", "json"}, {"peer", "status", "down"}} {
 		code, stdout, stderr := runGonn(t, site, args...)
 		want := "gonn: the running site sent no data for gonn " + args[0]
@@ -119,7 +121,7 @@ func TestOutputFromAnOlderDaemonIsAnError(t *testing.T) {
 // json.
 func TestOutputJSONIsRefusedWithoutContactingTheDaemon(t *testing.T) {
 	site := shortControlTestDir(t)
-	requests := replyingSocket(t, site, controlResponse{Output: "ok\n"})
+	requests := replyingSocket(t, site, control.Response{Output: "ok\n"})
 	var supported []string
 	for _, c := range append(runnablePaths(command(), false), runnablePaths(command(), true)...) {
 		path := c.CommandPath()

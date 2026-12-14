@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
 )
 
 // The global --output flag selects the form of a command's output. A
@@ -76,7 +78,7 @@ type textReply interface {
 
 // runStructuredCommand sends req and prints the data of the reply, of
 // type R, in the form --output selects.
-func runStructuredCommand[R textReply](cmd *cobra.Command, site string, req controlRequest) error {
+func runStructuredCommand[R textReply](cmd *cobra.Command, site string, req control.Request) error {
 	reply, err := structuredReply[R](cmd, site, req)
 	if err != nil {
 		return err
@@ -93,7 +95,7 @@ func runStructuredCommand[R textReply](cmd *cobra.Command, site string, req cont
 
 // structuredReply sends req and returns the data of the reply, of type R.
 // cmd names the command in the error for a daemon that sends no data.
-func structuredReply[R any](cmd *cobra.Command, site string, req controlRequest) (R, error) {
+func structuredReply[R any](cmd *cobra.Command, site string, req control.Request) (R, error) {
 	var reply R
 	resp, err := exchangeControl(cmd.Context(), site, req)
 	if err != nil {

@@ -14,7 +14,7 @@ Outgoing, each downstream has one connection, with up to `GONN_OUTBOUND_WINDOW` 
 
 ## Reference figures
 
-Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/2026-12-13-durability/reports/T-10.md`; the 40 ms figures are older:
+Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/done/2026-12-13-durability/reports/T-10.md`; the 40 ms figures are older:
 
 | Workload | Rate |
 |---|---|
@@ -48,7 +48,7 @@ Latency, from longer relay runs of 200,000 articles (about 15 seconds each, thre
 
 A round is longer than its syncs added up, because it also checkpoints the databases. A reader post waits for one round, about 35 ms here; the newsreader posting during the runs saw 31–33 ms at p50 and 46–50 ms at p99. Each post starts a round of its own, so many posts mean many rounds: with a post every 50 ms, about twelve rounds a second instead of one, the relay ran at 12,100 articles/s instead of 13,400. The p99 figures near 50 ms are estimates inside the 20–50 ms bucket of the histograms.
 
-A Linux VM with a virtual disk on the same laptop sustained a capped 150 articles/s of 8 KiB articles with three peers while restarting under load, with no loss (`developer/2026-11-29-gonn/inn-relay/README.md`). Real feeds carry larger articles; bytes per second, not articles, usually set the disk load.
+A Linux VM with a virtual disk on the same laptop sustained a capped 150 articles/s of 8 KiB articles with three peers while restarting under load, with no loss (`developer/done/2026-11-29-gonn/inn-relay/README.md`). Real feeds carry larger articles; bytes per second, not articles, usually set the disk load.
 
 ## Measuring your hardware
 

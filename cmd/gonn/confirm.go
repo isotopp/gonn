@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"gonn/internal/control"
 	"gonn/internal/management"
 	"gonn/internal/storage"
 )
@@ -133,7 +134,7 @@ func says(format string) func(*cobra.Command, []string) (string, error) {
 // peerWork asks the daemon, read-only, for the numbers peer status shows:
 // the articles waiting for the peer and those in transfer.
 func peerWork(cmd *cobra.Command, site, peer string) (waiting, inTransfer int64, err error) {
-	status, err := structuredReply[management.PeerStatus](cmd, site, controlRequest{Action: "peer.status", Args: []string{peer}})
+	status, err := structuredReply[management.PeerStatus](cmd, site, control.Request{Action: "peer.status", Args: []string{peer}})
 	return status.OutboundQueueWaiting, status.OutboundInFlight, err
 }
 
@@ -141,7 +142,7 @@ func peerWork(cmd *cobra.Command, site, peer string) (waiting, inTransfer int64,
 // count of retained articles of a buffer, as buffer list shows them. found
 // is false for a buffer the list does not show.
 func bufferContents(cmd *cobra.Command, site, name string) (state string, articles int, found bool, err error) {
-	list, err := structuredReply[storage.BufferList](cmd, site, controlRequest{Action: "storage.buffer.list"})
+	list, err := structuredReply[storage.BufferList](cmd, site, control.Request{Action: "storage.buffer.list"})
 	if err != nil {
 		return "", 0, false, err
 	}

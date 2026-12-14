@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -73,13 +74,10 @@ func TestRetiringMembersWhileFeedsFile(t *testing.T) {
 		})
 	}
 	waitAccepted := func(count int32) {
-		deadline := time.Now().Add(daemonWait(10 * time.Second))
-		for accepted.Load() < count && !t.Failed() {
-			if time.Now().After(deadline) {
-				t.Fatalf("feeds filed only %d articles; want %d", accepted.Load(), count)
-			}
-			time.Sleep(time.Millisecond)
-		}
+		waitUntil(t, fmt.Sprintf("%d articles filed by the feeds", count), func() (bool, any) {
+			n := accepted.Load()
+			return n >= count, fmt.Sprintf("%d filed", n)
+		})
 	}
 	// Retire the member before the current one, then the current one.
 	waitAccepted(8)
@@ -134,24 +132,27 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 			Filed: []string{"local.carried"}, Destination: "ring",
 		})
 	}
-	settle := func() { time.Sleep(daemonWait(200 * time.Millisecond)) }
 	type outcome struct {
 		commit admission.Committed
 		err    error
 	}
 
 	// Hold the metadata store, so the next filing keeps second's gate.
-	held, release := make(chan struct{}), make(chan struct{})
+	held, hold := make(chan struct{}), make(chan struct{})
+	// A failed wait releases the store too, so the test ends.
+	release := sync.OnceFunc(func() { close(hold) })
+	defer release()
 	holder := make(chan error, 1)
 	go func() {
 		holder <- server.history.Record(t.Context(), metadata.Article{History: metadata.History{
 			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}}, "",
-			func(*metadata.Filing) error { close(held); <-release; return nil })
+			func(*metadata.Filing) error { close(held); <-hold; return nil })
 	}()
 	<-held
 	earlier := make(chan outcome, 1)
 	go func() { c, err := commit(3, intake.State()); earlier <- outcome{c, err} }()
-	settle()
+	// It holds second's gate once it waits to record its metadata.
+	waitForGoroutine(t, "", "gonn/internal/metadata.(*Store).Record", "gonn/internal/admission.(*Service).Commit")
 	// The later filing reads its snapshot before the retirement, which
 	// then waits for the earlier filing to leave second's gate.
 	snapshot := intake.State()
@@ -160,12 +161,12 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 		_, err := server.storage.RetireBuffer(t.Context(), []string{"second"})
 		retired <- err
 	}()
-	settle()
+	waitForGoroutine(t, "sync.RWMutex.Lock", "gonn/internal/storage.(*Manager).markRetired")
 	// This filing chooses second and waits at its gate behind the retirement.
 	later := make(chan outcome, 1)
 	go func() { c, err := commit(4, snapshot); later <- outcome{c, err} }()
-	settle()
-	close(release)
+	waitForGoroutine(t, "sync.RWMutex.RLock", "gonn/internal/storage.(*Buffer).beginWrite")
+	release()
 
 	if err := <-holder; err != nil {
 		t.Fatal(err)

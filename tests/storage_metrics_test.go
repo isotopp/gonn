@@ -27,17 +27,12 @@ func statsLine(t *testing.T, stats, name string) string {
 // and returns the stats that showed it.
 func waitStatsLine(t *testing.T, binary, site, name, want string) string {
 	t.Helper()
-	deadline := time.Now().Add(daemonWait(5 * time.Second))
-	for {
-		stats := controlTestCommand(t, binary, site, true, "stats")
-		if statsLine(t, stats, name) == want {
-			return stats
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("stats %q never became %q:\n%s", name, want, stats)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	var stats string
+	waitUntil(t, fmt.Sprintf("stats %q to become %q", name, want), func() (bool, any) {
+		stats = controlTestCommand(t, binary, site, true, "stats")
+		return statsLine(t, stats, name) == want, "\n" + stats
+	})
+	return stats
 }
 
 func TestStatsDescribeEmptyAndRetiredCycbuffs(t *testing.T) {

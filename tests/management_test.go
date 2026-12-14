@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"gonn/internal/sitefile"
 )
@@ -35,7 +34,7 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	address := transitTestAddress(t, status, "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: daemonWait(5 * time.Second)}
+	client := &http.Client{Transport: transport, Timeout: daemonGuard()}
 	get := func(peer, username, secret string, want int) *http.Response {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+address+"/api/v1/peers/"+peer+"/subscription", nil)
@@ -123,7 +122,7 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "reload")
 	rotated := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
 	defer rotated.CloseIdleConnections()
-	client = &http.Client{Transport: rotated, Timeout: daemonWait(5 * time.Second)}
+	client = &http.Client{Transport: rotated, Timeout: daemonGuard()}
 	resp = get("upstream", "feed-login", "fixture-secret", http.StatusOK)
 	if active := sha256.Sum256(resp.TLS.PeerCertificates[0].Raw); active == firstFingerprint || active != pemFingerprint(t, cert) {
 		t.Fatalf("management HTTPS did not activate reloaded certificate: %x", active)

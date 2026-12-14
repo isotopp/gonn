@@ -26,6 +26,7 @@ type Counters struct {
 	Filing        Filing             `json:"filing"`
 	Spools        []SpoolSyncs       `json:"spools"`
 	SyncRounds    int64              `json:"sync_rounds"`
+	SyncWaiting   int                `json:"sync_round_waiting"`
 	SyncRound     Latency            `json:"sync_round"`
 	Databases     []DatabaseSyncs    `json:"databases"`
 	Outbound      []OutboundCounters `json:"outbound"`
@@ -127,11 +128,12 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
 			BusySeconds: c.Filings.Busy.Seconds(), Batch: latencyOf(c.Filings.Durations),
 		},
-		Spools:     []SpoolSyncs{},
-		SyncRounds: c.SyncRounds,
-		SyncRound:  latencyOf(c.SyncRoundDurations),
-		Databases:  []DatabaseSyncs{},
-		Outbound:   []OutboundCounters{},
+		Spools:      []SpoolSyncs{},
+		SyncRounds:  c.SyncRounds,
+		SyncWaiting: c.SyncRoundWaiting,
+		SyncRound:   latencyOf(c.SyncRoundDurations),
+		Databases:   []DatabaseSyncs{},
+		Outbound:    []OutboundCounters{},
 	}
 	for _, failed := range c.Admission.Failed {
 		out.Admission.Failed = append(out.Admission.Failed, FailedStore{Store: failed.Store, Error: failed.Err.Error()})
@@ -225,7 +227,7 @@ func (c Counters) Text() string {
 		fmt.Fprintf(&out, "spool %s syncs: %d\nspool %s sync time: %s\n", spool.Name, spool.Syncs, spool.Name, duration(spool.SyncSeconds).Round(time.Millisecond))
 		percentiles("spool "+spool.Name+" sync", spool.Sync)
 	}
-	fmt.Fprintf(&out, "sync rounds: %d\n", c.SyncRounds)
+	fmt.Fprintf(&out, "sync rounds: %d\nsync round waiting: %d\n", c.SyncRounds, c.SyncWaiting)
 	percentiles("sync round", c.SyncRound)
 	for _, database := range c.Databases {
 		name := "database " + database.Database

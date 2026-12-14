@@ -49,6 +49,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_spool_sync_seconds_total` | counter | `buffer` | Time spent in those syncs |
 | `gonn_spool_sync_duration_seconds` | histogram | `buffer` | Time of each of those syncs |
 | `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
+| `gonn_sync_round_waiting` | gauge | | Reader posts waiting for a sync round that has not started yet |
 | `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
 | `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
@@ -101,7 +102,9 @@ Spool series appear for every configured buffer, retired ones included, until it
 
 ### Sync rounds
 
-One sync round writes the stores out together: every changed buffer, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a buffer passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
+One sync round writes the stores out together: every changed buffer, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a buffer passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
+
+`gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
 
 The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the peer is removed.
 
@@ -167,6 +170,7 @@ spool default sync time: 42ms
 spool default sync p50: 4.38ms
 spool default sync p99: 9.9ms
 sync rounds: 431
+sync round waiting: 0
 sync round p50: 17.5µs
 sync round p99: 9.9ms
 database metadata syncs: 8
@@ -210,6 +214,7 @@ storage default capacity bytes: 1073741824
 | `spool <buffer> syncs`, `sync time` | `gonn_spool_syncs_total`, `gonn_spool_sync_seconds_total` |
 | `spool <buffer> sync p50`, `p99` | `gonn_spool_sync_duration_seconds` |
 | `sync rounds` | `gonn_sync_rounds_total` |
+| `sync round waiting` | `gonn_sync_round_waiting` |
 | `sync round p50`, `p99` | `gonn_sync_round_duration_seconds` |
 | `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
 | `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |

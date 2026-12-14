@@ -33,7 +33,7 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 	}
 	if s.syncRounds != nil {
 		rounds := s.syncRounds.Stats()
-		snapshot.SyncRounds, snapshot.SyncRoundDurations = rounds.Rounds, rounds.Durations
+		snapshot.SyncRounds, snapshot.SyncRoundDurations, snapshot.SyncRoundWaiting = rounds.Rounds, rounds.Durations, rounds.Waiting
 	}
 	snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "metadata", Syncs: s.history.SyncStats()})
 	for _, open := range s.outbound.OpenQueues() {
@@ -134,6 +134,8 @@ func prometheusText(c counters.Snapshot) string {
 	}
 	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed buffers, then the metadata database, then the changed peer queues.")
 	fmt.Fprintf(&out, "gonn_sync_rounds_total %d\n", c.SyncRounds)
+	metric("gonn_sync_round_waiting", "gauge", "Reader posts waiting for a sync round that has not started yet.")
+	fmt.Fprintf(&out, "gonn_sync_round_waiting %d\n", c.SyncRoundWaiting)
 	metric("gonn_sync_round_duration_seconds", "histogram", "Time each whole sync round took.")
 	histogram("gonn_sync_round_duration_seconds", "", c.SyncRoundDurations)
 	metric("gonn_database_sync_duration_seconds", "histogram", "Time each sync of the metadata database or of a peer queue took. Rounds skip a database without commits.")

@@ -9,6 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	// The test names its command helper control.
+	controlsocket "gonn/internal/control"
+	"gonn/internal/metadata"
 )
 
 func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
@@ -27,7 +31,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 
-	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadataFilename))
+	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,14 +61,17 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 		}
 		reply <- line
 	}()
+	// Nothing marks a post that does not complete: watch for a while.
 	select {
 	case line := <-reply:
 		t.Fatalf("post completed while storage was locked: %s", line)
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(daemonWait(300 * time.Millisecond)):
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	status, err := callControl(ctx, site, controlRequest{Action: "stats"})
+	// The control socket answers while the post waits; it would hang if
+	// the wait blocked it.
+	ctx, cancel := context.WithTimeout(t.Context(), daemonGuard())
+	status, err := controlsocket.Exchange(ctx, site, controlsocket.Request{Action: "stats"})
 	cancel()
 	if err != nil || !strings.Contains(string(status.Data), `"uptime_seconds"`) {
 		t.Fatalf("status while post is waiting on storage: %s, %v", status.Data, err)
@@ -77,7 +84,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 		if !strings.HasPrefix(line, "240 ") {
 			t.Fatalf("post did not complete after storage became writable: %s", line)
 		}
-	case <-time.After(daemonWait(3 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatal("post remained blocked after releasing storage")
 	}
 }

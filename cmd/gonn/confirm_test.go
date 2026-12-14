@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
 )
 
 // askingPaths are the commands that ask before they delete or discard
@@ -94,12 +96,12 @@ func recordingControl(t *testing.T, site string) func() []string {
 			if err != nil {
 				return
 			}
-			var req controlRequest
+			var req control.Request
 			if err := json.NewDecoder(conn).Decode(&req); err == nil {
 				mu.Lock()
 				actions = append(actions, strings.Join(append([]string{req.Action}, req.Args...), " "))
 				mu.Unlock()
-				resp := controlResponse{Output: "ok\n"}
+				resp := control.Response{Output: "ok\n"}
 				switch req.Action {
 				case "peer.status":
 					// As the daemon answers since T-14: data only, no text.

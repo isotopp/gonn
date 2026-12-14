@@ -89,7 +89,7 @@ The mental model an operator needs before touching anything. Short, with one dia
 - Requested subscription, admin limits, effective subscription.
 - History versus body availability: why an article can be known but gone.
 - The site directory as the unit of administration; the daemon user.
-- Link to `reference/glossary.md`, derived from `developer/2026-11-29-gonn/GLOSSARY.md`.
+- Link to `reference/glossary.md`, derived from `developer/done/2026-11-29-gonn/GLOSSARY.md`.
 
 ### 02 Planning a site
 
@@ -178,7 +178,7 @@ The longest chapter. A peer relationship has two directions, and each needs work
 - Pausing, resuming, and purging: `peer pause|resume <peer> [inbound|outbound|all]`, `peer purge`.
 - Queue window per peer (`outbound.queue-window` in `identity.yaml`).
 - Removing a peer: `peer inbound remove`, `peer outbound remove`, what happens to its queue and directory. Pair with `handouts/peers/depeering.md`.
-- Interoperating with INN: lessons from `developer/2026-11-29-gonn/inn-relay/` (TLS tunnel on the INN side, password auth).
+- Interoperating with INN: lessons from `developer/done/2026-11-29-gonn/inn-relay/` (TLS tunnel on the INN side, password auth).
 
 ### 09 Subscriptions and unsubscriptions
 
@@ -320,7 +320,7 @@ Reference pages are exhaustive and terse. Where possible they are generated or c
 - `environment.md`: from `internal/site/runtime.go`.
 - `metrics.md`: from `metrics.go`; a test could assert that every exported series is documented.
 - `management-api.md`: from `management.go` and `management_subscription.go`; the existing README section is the starting text.
-- `glossary.md`: the operator-facing subset of `developer/2026-11-29-gonn/GLOSSARY.md`.
+- `glossary.md`: the operator-facing subset of `developer/done/2026-11-29-gonn/GLOSSARY.md`.
 
 ## Conventions
 

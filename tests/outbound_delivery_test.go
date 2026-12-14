@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"gonn/internal/nntpwire"
-	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
 
@@ -137,10 +136,7 @@ func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
 	if event := fixture.receive(t); event.id != deferred || event.kind != "offer" {
 		t.Fatalf("retry was not the one deferred entry: %+v", event)
 	}
-	store, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", "outbound.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openDaemonQueue(t, filepath.Join(site, "peers", "down", "outbound.sqlite"))
 	defer store.Close()
 	entries, err := store.Newest(t.Context(), time.Time{}, 5)
 	if err != nil || len(entries) != 1 || entries[0].MessageID != deferred {
@@ -201,7 +197,7 @@ func newDownstreamWireFixture(t *testing.T, startTLS bool, wire downstreamWireSe
 		_ = listener.Close()
 		select {
 		case <-done:
-		case <-time.After(daemonWait(5 * time.Second)):
+		case <-time.After(daemonGuard()):
 			t.Error("downstream fixture did not stop")
 		}
 	})
@@ -213,7 +209,7 @@ func (f downstreamFixture) serve(conn net.Conn, startTLS bool, certificate tls.C
 	report := func(step string, err error) {
 		f.events <- downstreamObservation{kind: step, err: err}
 	}
-	_ = conn.SetDeadline(time.Now().Add(daemonWait(5 * time.Second)))
+	_ = conn.SetDeadline(time.Now().Add(daemonGuard()))
 	reader := bufio.NewReader(conn)
 	if startTLS {
 		_, _ = io.WriteString(conn, "201 Downstream fixture\r\n")
@@ -304,7 +300,7 @@ func (f downstreamFixture) receive(t *testing.T) downstreamObservation {
 	select {
 	case event := <-f.events:
 		return event
-	case <-time.After(daemonWait(7 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatal("no outbound delivery event")
 		return downstreamObservation{}
 	}
@@ -328,20 +324,13 @@ func subscribeDownstream(t *testing.T, binary, site string) {
 
 func waitDownstreamQueueEmpty(t *testing.T, site string) {
 	t.Helper()
-	store, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", "outbound.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openDaemonQueue(t, filepath.Join(site, "peers", "down", "outbound.sqlite"))
 	defer store.Close()
-	for deadline := time.Now().Add(daemonWait(5 * time.Second)); time.Now().Before(deadline); {
+	waitUntil(t, "an empty outbound queue", func() (bool, any) {
 		entries, err := store.Newest(t.Context(), time.Time{}, 5)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(entries) == 0 {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("outbound queue did not settle")
+		return len(entries) == 0, entries
+	})
 }

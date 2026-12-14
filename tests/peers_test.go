@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,7 +53,9 @@ func TestRotatePeerCredentials(t *testing.T) {
 
 	rotate := func(secret string) {
 		t.Helper()
-		cmd := exec.Command(binary, "--site", site, "peer", "inbound", "set", "up", "feed", "--password-file", "-")
+		ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
+		defer cancel()
+		cmd := exec.CommandContext(ctx, binary, "--site", site, "peer", "inbound", "set", "up", "feed", "--password-file", "-")
 		cmd.Stdin = strings.NewReader(secret + "\n")
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("rotate peer: %v: %s", err, output)

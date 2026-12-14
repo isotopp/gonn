@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"gonn/internal/control"
 	"gonn/internal/sitefile"
 )
 
@@ -114,14 +115,14 @@ func answerControl(t *testing.T, site string) {
 			if err != nil {
 				return
 			}
-			var req controlRequest
+			var req control.Request
 			if err := json.NewDecoder(conn).Decode(&req); err == nil {
-				resp := controlResponse{Output: "ok\n"}
+				resp := control.Response{Output: "ok\n"}
 				switch req.Action {
 				case "group.remove":
-					resp = controlResponse{Error: "no group " + req.Args[0]}
+					resp = control.Response{Error: "no group " + req.Args[0]}
 				case "stats":
-					resp = controlResponse{Data: json.RawMessage("{}")}
+					resp = control.Response{Data: json.RawMessage("{}")}
 				}
 				_ = json.NewEncoder(conn).Encode(resp)
 			}
@@ -148,7 +149,7 @@ func refusingSocket(t *testing.T, site string) {
 
 func writeControlAddress(t *testing.T, site, socket string) {
 	t.Helper()
-	if err := os.WriteFile(sitefile.Path(site, controlAddressFile), []byte(socket+"\n"), 0600); err != nil {
+	if err := os.WriteFile(sitefile.Path(site, control.AddressFile), []byte(socket+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 }

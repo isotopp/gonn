@@ -1,6 +1,6 @@
 # gonn improvement plan
 
-This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/2026-12-11-package-split/`, the latency percentiles and the load baseline after the split are in `developer/2026-12-13-latency-percentiles/`, and the durability epic (one sync round for all stores, synced reader posts, admission states for full and failing disks) is in `developer/2026-12-13-durability/`, merged 2026-12-14, and the security-review epic (uniform login cost, hashing-slot waits and limits on sessions that have not logged in, login delays and address lockouts, pending controls in the metadata database, the `checkgroups` script, private key files, the refused blank before a header colon) is in `developer/2026-12-13-security-review/`, merged 2026-12-14.
+This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/done/2026-12-11-package-split/`, the latency percentiles and the load baseline after the split are in `developer/done/2026-12-13-latency-percentiles/`, and the durability epic (one sync round for all stores, synced reader posts, admission states for full and failing disks) is in `developer/done/2026-12-13-durability/`, merged 2026-12-14, and the security-review epic (uniform login cost, hashing-slot waits and limits on sessions that have not logged in, login delays and address lockouts, pending controls in the metadata database, the `checkgroups` script, private key files, the refused blank before a header colon) is in `developer/done/2026-12-13-security-review/`, merged 2026-12-14.
 
 ## What gonn is
 
@@ -33,6 +33,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 - More than one outbound connection per peer. A deep `GONN_OUTBOUND_WINDOW` gives most of the benefit; a downstream that handles each connection on one thread would still gain.
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
 - Mutual TLS for peers: a client certificate per peer, as a stronger peer identity than a login where addresses say nothing (cloud hosting). Low priority, no deadline (decided 2026-12-14 in the security-review grilling, which rejected address allowlists).
+- Mutation testing with [Gremlins](https://github.com/go-gremlins/gremlins). The test-review agents checked their new package tests with 5 to 30 hand mutations each; a tool would try every mutation its operators allow and list the survivors. Run it once on `internal/peerflow` (installed with `go install`, not vendored; `GOFLAGS=-mod=vendor`; package tests only, never `tests/`), record the score and the run time, then decide on a `make mutate PKG=...` target (decided 2026-12-14).
 
 ## Epics
 
@@ -57,7 +58,7 @@ A renamed command keeps its old name as a deprecated alias for one release.
 
 ### Protocol conformance
 
-Check gonn against RFC 3977 (NNTP), RFC 4644 (streaming), RFC 4643 (AUTHINFO), RFC 5536 (article format) and RFC 5537 (netnews architecture), and against INN as the reference peer. The test INN at `developer/2026-11-29-gonn/inn-relay` is available. Use it for both directions of transit, and compare reader command output with INN's for the same spool. Findings are either deviations to fix or documented differences.
+Check gonn against RFC 3977 (NNTP), RFC 4644 (streaming), RFC 4643 (AUTHINFO), RFC 5536 (article format) and RFC 5537 (netnews architecture), and against INN as the reference peer. The test INN at `developer/done/2026-11-29-gonn/inn-relay` is available. Use it for both directions of transit, and compare reader command output with INN's for the same spool. Findings are either deviations to fix or documented differences.
 
 ### Test review
 

@@ -1,0 +1,461 @@
+package peerflow_test
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"gonn/internal/peerflow"
+	"gonn/internal/peers"
+)
+
+// verifier is a well-formed Argon2id verifier. The registry only parses it;
+// nothing here logs in.
+const verifier = "$argon2id$v=19$m=65536,t=3,p=1$" +
+	"AAAAAAAAAAAAAAAAAAAAAA$" +
+	"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+// peer returns a peer with agreements in the directions named by in and
+// out.
+func peer(name string, in, out bool) peers.Peer {
+	p := peers.Peer{Name: name}
+	if in {
+		p.Inbound = &peers.Inbound{Username: name + "-in", Verifier: verifier}
+	}
+	if out {
+		p.Outbound = &peers.Outbound{Address: "127.0.0.1:119", Username: name + "-out", Password: "fixture"}
+	}
+	return p
+}
+
+func registry(t *testing.T, entries ...peers.Peer) peers.Registry {
+	t.Helper()
+	r, err := peers.NewRegistry(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// closer is a fake session: it counts how often the Flow interrupts it.
+type closer struct{ calls int }
+
+func (c *closer) close() { c.calls++ }
+
+func wantError(t *testing.T, err error, fragment string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), fragment) {
+		t.Fatalf("error = %v, want one containing %q", err, fragment)
+	}
+}
+
+func TestAttachInboundNeedsAnActiveInboundAgreement(t *testing.T) {
+	paused := peer("paused", true, true)
+	paused.InboundPaused = true
+	flow := peerflow.New(registry(t, peer("feed", true, false), peer("sink", false, true), paused))
+
+	session := &closer{}
+	link := flow.AttachInbound("feed", session.close)
+	if link == nil {
+		t.Fatal("a peer with an inbound agreement got no link")
+	}
+	if !flow.BeginInbound(link, false) || !flow.BeginInbound(link, true) {
+		t.Fatal("an attached session may not start a transaction")
+	}
+	flow.FinishInbound(link)
+	if session.calls != 0 {
+		t.Fatalf("an active session was closed %d times", session.calls)
+	}
+
+	for _, name := range []string{"unknown", "sink", "paused"} {
+		if flow.AttachInbound(name, (&closer{}).close) != nil {
+			t.Errorf("peer %q got an inbound link", name)
+		}
+	}
+}
+
+func TestPublishClosesIdleInboundSessionsOfRetiredPeers(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("gone", true, false), peer("paused", true, false), peer("kept", true, false), peer("lost", true, true)))
+	sessions := map[string]*closer{}
+	links := map[string]*peerflow.InboundLink{}
+	for _, name := range []string{"gone", "paused", "kept", "lost"} {
+		sessions[name] = &closer{}
+		links[name] = flow.AttachInbound(name, sessions[name].close)
+	}
+	// A probe is not an article transfer, so it does not hold the session open.
+	if !flow.BeginInbound(links["paused"], false) {
+		t.Fatal("probe refused")
+	}
+
+	paused := peer("paused", true, false)
+	paused.InboundPaused = true
+	flow.Publish(registry(t, paused, peer("kept", true, false), peer("lost", false, true)))
+
+	for name, want := range map[string]int{"gone": 1, "paused": 1, "lost": 1, "kept": 0} {
+		if got := sessions[name].calls; got != want {
+			t.Errorf("session of %q closed %d times, want %d", name, got, want)
+		}
+		if got := flow.BeginInbound(links[name], true); got != (want == 0) {
+			t.Errorf("session of %q may begin = %v after publish", name, got)
+		}
+	}
+}
+
+func TestRetiredInboundSessionClosesWhenItsLastTransferEnds(t *testing.T) {
+	r := registry(t, peer("feed", true, false))
+	flow := peerflow.New(r)
+	session := &closer{}
+	link := flow.AttachInbound("feed", session.close)
+	for range 2 {
+		if !flow.BeginInbound(link, true) {
+			t.Fatal("transfer refused")
+		}
+	}
+
+	paused := peer("feed", true, false)
+	paused.InboundPaused = true
+	flow.Publish(registry(t, paused))
+	if session.calls != 0 {
+		t.Fatal("a session with transfers in progress was closed")
+	}
+	if flow.BeginInbound(link, true) || flow.BeginInbound(link, false) {
+		t.Fatal("a retiring session may start a transaction")
+	}
+
+	// Resuming the peer does not lift the fence of a retiring session.
+	flow.Publish(r)
+	if flow.BeginInbound(link, true) {
+		t.Fatal("a retiring session may start a transfer after the peer resumed")
+	}
+
+	flow.FinishInbound(link)
+	if session.calls != 0 {
+		t.Fatal("the session closed while a transfer was still in progress")
+	}
+	flow.FinishInbound(link)
+	if session.calls != 1 {
+		t.Fatalf("session closed %d times after its last transfer, want 1", session.calls)
+	}
+
+	if flow.AttachInbound("feed", (&closer{}).close) == nil {
+		t.Fatal("a new session of the resumed peer got no link")
+	}
+}
+
+func TestDetachedInboundSessionIsNotClosedByPublish(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("feed", true, false)))
+	session := &closer{}
+	flow.DetachInbound(flow.AttachInbound("feed", session.close))
+
+	flow.Publish(registry(t))
+	if session.calls != 0 {
+		t.Fatal("publish closed a session that had ended")
+	}
+}
+
+func TestAttachOutboundNeedsAnActiveOutboundAgreementAndNoWorker(t *testing.T) {
+	paused := peer("paused", true, true)
+	paused.OutboundPaused = true
+	flow := peerflow.New(registry(t, peer("sink", false, true), peer("feed", true, false), paused))
+
+	link := flow.AttachOutbound(t.Context(), "sink")
+	if link == nil {
+		t.Fatal("a peer with an outbound agreement got no worker link")
+	}
+	if err := link.Context().Err(); err != nil {
+		t.Fatalf("a new worker's context ended: %v", err)
+	}
+	if !flow.BeginOutbound(link, 0) || !flow.BeginOutbound(link, 7) {
+		t.Fatal("an attached worker may not start a transaction")
+	}
+	flow.FinishOutbound(link, 7)
+
+	for _, name := range []string{"unknown", "feed", "paused", "sink"} {
+		if flow.AttachOutbound(t.Context(), name) != nil {
+			t.Errorf("peer %q got a worker link", name)
+		}
+	}
+}
+
+func TestOutboundContextFollowsItsParentAndDetach(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("sink", false, true)))
+
+	parent, cancel := context.WithCancel(t.Context())
+	link := flow.AttachOutbound(parent, "sink")
+	cancel()
+	if link.Context().Err() == nil {
+		t.Fatal("the worker's context outlived its parent")
+	}
+	flow.DetachOutbound("sink", link)
+
+	link = flow.AttachOutbound(t.Context(), "sink")
+	if link == nil {
+		t.Fatal("no worker could attach after the last one detached")
+	}
+	flow.DetachOutbound("sink", link)
+	if link.Context().Err() == nil {
+		t.Fatal("detaching did not end the worker's context")
+	}
+}
+
+func TestPublishRetiresOutboundWorkersOfRetiredPeers(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("gone", false, true), peer("paused", false, true), peer("lost", true, true), peer("kept", false, true)))
+	links := map[string]*peerflow.OutboundLink{}
+	for _, name := range []string{"gone", "paused", "lost", "kept"} {
+		links[name] = flow.AttachOutbound(t.Context(), name)
+	}
+	// An offer probe does not hold the worker's context open.
+	if !flow.BeginOutbound(links["paused"], 0) {
+		t.Fatal("probe refused")
+	}
+
+	paused := peer("paused", false, true)
+	paused.OutboundPaused = true
+	flow.Publish(registry(t, paused, peer("lost", true, false), peer("kept", false, true)))
+
+	for name, active := range map[string]bool{"gone": false, "paused": false, "lost": false, "kept": true} {
+		if ended := links[name].Context().Err() != nil; ended == active {
+			t.Errorf("worker of %q: context ended = %v after publish", name, ended)
+		}
+		if got := flow.BeginOutbound(links[name], 1); got != active {
+			t.Errorf("worker of %q may begin = %v after publish", name, got)
+		}
+	}
+}
+
+func TestRetiredOutboundWorkerKeepsItsContextWhileTransferring(t *testing.T) {
+	r := registry(t, peer("sink", false, true))
+	flow := peerflow.New(r)
+	link := flow.AttachOutbound(t.Context(), "sink")
+	if !flow.BeginOutbound(link, 3) {
+		t.Fatal("transfer refused")
+	}
+
+	paused := peer("sink", false, true)
+	paused.OutboundPaused = true
+	flow.Publish(registry(t, paused))
+	if link.Context().Err() != nil {
+		t.Fatal("retiring ended the context of a worker with a transfer in progress")
+	}
+	if flow.BeginOutbound(link, 4) || flow.BeginOutbound(link, 0) {
+		t.Fatal("a retiring worker may start a transaction")
+	}
+
+	// Resuming the peer does not lift the fence, and the worker still holds
+	// the peer's slot until it detaches.
+	flow.Publish(r)
+	if flow.BeginOutbound(link, 4) {
+		t.Fatal("a retiring worker may start a transfer after the peer resumed")
+	}
+	if flow.AttachOutbound(t.Context(), "sink") != nil {
+		t.Fatal("a second worker attached while the retiring one is still attached")
+	}
+
+	flow.FinishOutbound(link, 3)
+	flow.DetachOutbound("sink", link)
+	if flow.AttachOutbound(t.Context(), "sink") == nil {
+		t.Fatal("no worker could attach after the retired one detached")
+	}
+}
+
+func TestStatusReportsThePeerAndItsQueuedArticlesInTransfer(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("sink", true, true), peer("idle", false, true)))
+	link := flow.AttachOutbound(t.Context(), "sink")
+	for _, sequence := range []int64{0, 5, 9} {
+		flow.BeginOutbound(link, sequence)
+	}
+	flow.FinishOutbound(link, 9)
+
+	got, inFlight, found := flow.Status("sink")
+	if !found || got.Name != "sink" || got.Inbound == nil || got.Outbound == nil {
+		t.Fatalf("Status(sink) = %+v, found %v", got, found)
+	}
+	if !slices.Equal(inFlight, []int64{5}) {
+		t.Fatalf("in transfer = %v, want [5]", inFlight)
+	}
+
+	if _, inFlight, found := flow.Status("idle"); !found || len(inFlight) != 0 {
+		t.Fatalf("Status(idle): found %v, in transfer %v", found, inFlight)
+	}
+	if _, _, found := flow.Status("unknown"); found {
+		t.Fatal("Status found an unknown peer")
+	}
+}
+
+func TestPauseSetsTheNamedDirections(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("both", true, true)))
+	for _, tc := range []struct {
+		args              []string
+		pause             bool
+		inbound, outbound bool
+	}{
+		{[]string{"both"}, true, true, true},
+		{[]string{"both", "all"}, true, true, true},
+		{[]string{"both", "inbound"}, true, true, false},
+		{[]string{"both", "outbound"}, true, false, true},
+		{[]string{"both"}, false, false, false},
+	} {
+		got, err := flow.Pause(tc.args, tc.pause)
+		if err != nil {
+			t.Fatalf("Pause(%q, %v): %v", tc.args, tc.pause, err)
+		}
+		if got.Name != "both" || got.InboundPaused != tc.inbound || got.OutboundPaused != tc.outbound {
+			t.Errorf("Pause(%q, %v) = inbound paused %v, outbound paused %v; want %v, %v",
+				tc.args, tc.pause, got.InboundPaused, got.OutboundPaused, tc.inbound, tc.outbound)
+		}
+	}
+
+	// Pause only computes the peer; the caller saves and publishes it.
+	if current, _, _ := flow.Status("both"); current.InboundPaused || current.OutboundPaused {
+		t.Fatal("Pause changed the published registry")
+	}
+
+	// A paused peer resumes in one direction while staying paused in the other.
+	paused := peer("both", true, true)
+	paused.InboundPaused, paused.OutboundPaused = true, true
+	flow.Publish(registry(t, paused))
+	got, err := flow.Pause([]string{"both", "inbound"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.InboundPaused || !got.OutboundPaused {
+		t.Fatalf("resume inbound = inbound paused %v, outbound paused %v", got.InboundPaused, got.OutboundPaused)
+	}
+}
+
+func TestPauseRejectsBadArguments(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("both", true, true)))
+	for _, tc := range []struct {
+		args     []string
+		fragment string
+	}{
+		{nil, "expected a peer name"},
+		{[]string{"both", "inbound", "extra"}, "expected a peer name"},
+		{[]string{"unknown"}, `unknown peer "unknown"`},
+		{[]string{"both", "sideways"}, `unknown peer direction "sideways"`},
+	} {
+		_, err := flow.Pause(tc.args, true)
+		wantError(t, err, tc.fragment)
+	}
+}
+
+func TestPurgeKeepsTheWorkerAwayUntilItEnds(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("sink", false, true)))
+	link := flow.AttachOutbound(t.Context(), "sink")
+	flow.BeginOutbound(link, 11)
+
+	got, inFlight, err := flow.BeginPurge("sink")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "sink" || !slices.Equal(inFlight, []int64{11}) {
+		t.Fatalf("BeginPurge = %q, in transfer %v; want sink, [11]", got.Name, inFlight)
+	}
+	if flow.BeginOutbound(link, 12) {
+		t.Fatal("the worker may start a transfer during a purge")
+	}
+	if link.Context().Err() != nil {
+		t.Fatal("the purge ended the context of a worker with a transfer in progress")
+	}
+
+	flow.FinishOutbound(link, 11)
+	flow.DetachOutbound("sink", link)
+	if flow.AttachOutbound(t.Context(), "sink") != nil {
+		t.Fatal("a worker attached during a purge")
+	}
+
+	flow.EndPurge("sink")
+	link = flow.AttachOutbound(t.Context(), "sink")
+	if link == nil {
+		t.Fatal("no worker could attach after the purge ended")
+	}
+	if !flow.BeginOutbound(link, 12) {
+		t.Fatal("a new worker may not start a transfer after the purge")
+	}
+}
+
+func TestPurgeEndsTheContextOfAnIdleWorker(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("sink", false, true)))
+	link := flow.AttachOutbound(t.Context(), "sink")
+
+	_, inFlight, err := flow.BeginPurge("sink")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inFlight) != 0 {
+		t.Fatalf("in transfer = %v, want none", inFlight)
+	}
+	if link.Context().Err() == nil {
+		t.Fatal("the purge left an idle worker's context running")
+	}
+}
+
+func TestBeginPurgeRejectsUnknownPeersAndASecondPurge(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("sink", false, true)))
+
+	_, _, err := flow.BeginPurge("unknown")
+	wantError(t, err, `unknown peer "unknown"`)
+
+	if _, _, err := flow.BeginPurge("sink"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = flow.BeginPurge("sink")
+	wantError(t, err, `purge for peer "sink" is already in progress`)
+
+	flow.EndPurge("sink")
+	if _, _, err := flow.BeginPurge("sink"); err != nil {
+		t.Fatalf("a purge after the last one ended: %v", err)
+	}
+}
+
+// TestPublishFencesConcurrentTransfers runs transfers on both links while a
+// publish pauses the peer: no transfer begins after Publish returns, and the
+// inbound session closes once, when its last transfer ends.
+func TestPublishFencesConcurrentTransfers(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("both", true, true)))
+	var closes atomic.Int32
+	in := flow.AttachInbound("both", func() { closes.Add(1) })
+	out := flow.AttachOutbound(t.Context(), "both")
+
+	var published atomic.Bool
+	var late atomic.Int32
+	var wg sync.WaitGroup
+	for worker := range 8 {
+		wg.Go(func() {
+			for i := range 200 {
+				sequence := int64(worker*1000 + i + 1)
+				after := published.Load()
+				if flow.BeginInbound(in, true) {
+					if after {
+						late.Add(1)
+					}
+					flow.FinishInbound(in)
+				}
+				if flow.BeginOutbound(out, sequence) {
+					if after {
+						late.Add(1)
+					}
+					flow.FinishOutbound(out, sequence)
+				}
+			}
+		})
+	}
+	paused := peer("both", true, true)
+	paused.InboundPaused, paused.OutboundPaused = true, true
+	flow.Publish(registry(t, paused))
+	published.Store(true)
+	wg.Wait()
+
+	if n := late.Load(); n != 0 {
+		t.Fatalf("%d transfers began after Publish returned", n)
+	}
+	if n := closes.Load(); n != 1 {
+		t.Fatalf("inbound session closed %d times, want 1", n)
+	}
+	if _, inFlight, _ := flow.Status("both"); len(inFlight) != 0 {
+		t.Fatalf("still in transfer: %v", inFlight)
+	}
+}

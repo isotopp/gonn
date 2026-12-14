@@ -88,6 +88,8 @@ func TestRelayLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
+	// A loop of its own rather than waitUntil: it polls every 5 ms, as the
+	// drain time is the measurement, and its guard is the load's size.
 	for {
 		entries, err := store.Newest(t.Context(), time.Time{}, 1)
 		if err != nil {
@@ -96,7 +98,7 @@ func TestRelayLoad(t *testing.T) {
 		if len(entries) == 0 {
 			break
 		}
-		if time.Since(began) > 10*time.Minute {
+		if time.Since(began) > daemonWait(10*time.Minute) {
 			t.Fatal("outbound queue did not drain")
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -108,7 +110,7 @@ func TestRelayLoad(t *testing.T) {
 	// Every article must have reached the relay, not merely left the queue.
 	conn, reader := dialIHAVEPeer(t, binary, relay)
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(time.Minute)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonWait(time.Minute))); err != nil {
 		t.Fatal(err)
 	}
 	writeStreamingTestCommands(t, conn, "MODE STREAM\r\n")
@@ -301,6 +303,7 @@ func delayCopy(to, from net.Conn, delay time.Duration) {
 		}
 	}()
 	for c := range chunks {
+		// Pacing: the proxy delays each chunk by the simulated latency.
 		time.Sleep(time.Until(c.due))
 		if _, err := to.Write(c.data); err != nil {
 			break

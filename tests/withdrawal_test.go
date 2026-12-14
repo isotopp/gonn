@@ -163,7 +163,7 @@ func TestCancelBeforeDownstreamBodyRequestCompletes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(daemonWait(5 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatal("downstream never saw the offer")
 	}
 	offerArticle(t, in, reader, cancellation,

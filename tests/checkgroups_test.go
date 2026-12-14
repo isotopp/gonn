@@ -50,7 +50,7 @@ func (s *controlSite) runScript(script string, env ...string) string {
 	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
 		s.t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = dir
@@ -220,7 +220,7 @@ func TestCheckgroupsLimitsAreSettable(t *testing.T) {
 	t.Setenv("GONN_CHECKGROUPS_MAX_LINES", "5")
 	t.Setenv("GONN_MAX_PENDING_CHECKGROUPS_BYTES", "2MiB")
 	s := startControlSite(t, nil)
-	if lines := matchingLines(s.log, "INFO runtime settings"); len(lines) != 1 ||
+	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 ||
 		!strings.Contains(lines[0], "checkgroups-max-bytes=1024 checkgroups-max-lines=5 max-pending-checkgroups-bytes=2097152") {
 		t.Fatalf("want the checkgroups limits in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"gonn/internal/control"
 	"gonn/internal/nntp"
 )
 
@@ -24,7 +25,7 @@ func readerCommand(site *string) *cobra.Command {
 			Short: operation.short,
 			Args:  cobra.ExactArgs(operation.count),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "user." + operation.name, Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "user." + operation.name, Args: args})
 			},
 		}
 		if operation.name == "remove" {
@@ -38,7 +39,7 @@ func readerCommand(site *string) *cobra.Command {
 			Short: "List reader accounts and their group patterns",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runStructuredCommand[nntp.ReaderList](cmd, *site, controlRequest{Action: "user.list"})
+				return runStructuredCommand[nntp.ReaderList](cmd, *site, control.Request{Action: "user.list"})
 			},
 		}),
 		readerPasswordCommand(site, "add", "Provision a reader account"),
@@ -61,7 +62,7 @@ func readerPasswordCommand(site *string, action, description string) *cobra.Comm
 			if action == "add" {
 				args = append(args, patterns)
 			}
-			return runControlCommand(cmd, *site, controlRequest{Action: "user." + action, Args: append(args, secret)})
+			return runControlCommand(cmd, *site, control.Request{Action: "user." + action, Args: append(args, secret)})
 		},
 	}
 	cmd.Flags().StringVar(&passwordFile, "password-file", "", "read the password from a file, or use - for standard input")

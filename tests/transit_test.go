@@ -115,11 +115,11 @@ func transitTestCertificate(t *testing.T, site string) *tls.Config {
 
 func dialTransitTest(t *testing.T, address string) net.Conn {
 	t.Helper()
-	conn, err := net.DialTimeout("tcp", address, 5*time.Second)
+	conn, err := net.DialTimeout("tcp", address, daemonGuard())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.SetDeadline(time.Now().Add(daemonWait(5 * time.Second))); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		_ = conn.Close()
 		t.Fatal(err)
 	}

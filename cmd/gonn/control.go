@@ -15,34 +15,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"gonn/internal/control"
 	"gonn/internal/management"
 	"gonn/internal/peers"
-	"gonn/internal/sitefile"
 )
-
-const (
-	controlAddressFile = ".control-address"
-	controlTimeout     = 5 * time.Second
-	// controlRequestSize bounds one request. It holds a group apply batch
-	// of a few hundred thousand lines; the socket admits only the daemon's
-	// user, so the bound limits memory, not trust.
-	controlRequestSize = 8 << 20
-)
-
-type controlRequest struct {
-	Action string   `json:"action"`
-	Args   []string `json:"args,omitempty"`
-}
-
-// controlResponse is the daemon's reply. A command with structured output
-// (runStructuredCommand) gets its reply in Data, as JSON, and no Output; the
-// others get text in Output. A daemon from before Data existed sends only
-// Output, which the client reports as an older daemon.
-type controlResponse struct {
-	Output string          `json:"output,omitempty"`
-	Data   json.RawMessage `json:"data,omitempty"`
-	Error  string          `json:"error,omitempty"`
-}
 
 func checkSocketDir(dir string) error {
 	info, err := os.Stat(dir)
@@ -73,7 +49,7 @@ func listenControl(path string) (*net.UnixListener, error) {
 		if info.Mode()&os.ModeSocket == 0 {
 			return nil, fmt.Errorf("refusing to replace non-socket file %s", path)
 		}
-		conn, err := net.DialTimeout("unix", path, controlTimeout)
+		conn, err := net.DialTimeout("unix", path, control.Timeout)
 		if err == nil {
 			_ = conn.Close()
 			return nil, fmt.Errorf("control socket %s is already in use", path)
@@ -126,15 +102,15 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	_ = conn.SetDeadline(time.Now().Add(controlTimeout))
-	dec := json.NewDecoder(io.LimitReader(conn, controlRequestSize))
+	_ = conn.SetDeadline(time.Now().Add(control.Timeout))
+	dec := json.NewDecoder(io.LimitReader(conn, control.RequestSize))
 	dec.DisallowUnknownFields()
-	var req controlRequest
+	var req control.Request
 	if err := dec.Decode(&req); err != nil {
-		_ = json.NewEncoder(conn).Encode(controlResponse{Error: err.Error()})
+		_ = json.NewEncoder(conn).Encode(control.Response{Error: err.Error()})
 		return
 	}
-	if longStorageAction(req.Action) {
+	if control.LongAction(req.Action) {
 		// Allocation and retained-record scans can outlast the control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
@@ -143,8 +119,8 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 
 // respond runs req and puts its result in a reply: the data of a
 // structured action, or the text of any other.
-func (s *daemon) respond(ctx context.Context, req controlRequest) controlResponse {
-	var resp controlResponse
+func (s *daemon) respond(ctx context.Context, req control.Request) control.Response {
+	var resp control.Response
 	data, structured, err := s.handleStructured(ctx, req)
 	if structured {
 		if err == nil {
@@ -162,7 +138,7 @@ func (s *daemon) respond(ctx context.Context, req controlRequest) controlRespons
 // handleStructured runs the control actions whose reply is data rather
 // than text, for the commands that support --output json. structured is
 // false for every other action.
-func (s *daemon) handleStructured(ctx context.Context, req controlRequest) (data any, structured bool, err error) {
+func (s *daemon) handleStructured(ctx context.Context, req control.Request) (data any, structured bool, err error) {
 	switch req.Action {
 	case "stats":
 		return s.stats(ctx), true, nil
@@ -200,18 +176,6 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 	}
 }
 
-// longStorageAction reports whether a control action may outlast the
-// control deadline: storage allocation, retained-record scans, and expiry.
-func longStorageAction(action string) bool {
-	switch action {
-	case "storage.sync", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
-		"storage.buffer.autoremove", "storage.buffer.cleanup", "operator.expire":
-		return true
-	default:
-		return false
-	}
-}
-
 // changesReaderPostPolicy identifies control operations that can change the
 // account, catalogue, or site settings a post was authorized under. They
 // are also all the operations that change the NNTP sessions' settings
@@ -230,7 +194,7 @@ func changesReaderPostPolicy(action string) bool {
 
 // handle runs a control action. Actions on state a subsystem owns run
 // without the daemon's mutex; handleLocked runs the rest under it.
-func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error) {
+func (s *daemon) handle(ctx context.Context, req control.Request) (string, error) {
 	if changesReaderPostPolicy(req.Action) {
 		release := s.access.HoldPosts()
 		defer release()
@@ -306,7 +270,7 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 // handleLocked runs the control actions that read or change the active
 // configuration, the peer registry or the reader accounts, under the
 // daemon's mutex.
-func (s *daemon) handleLocked(req controlRequest) (string, error) {
+func (s *daemon) handleLocked(req control.Request) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch req.Action {
@@ -373,43 +337,23 @@ func (s *daemon) savePeer(peer peers.Peer, err error) (string, error) {
 
 // callControl sends req to the running site and returns the text of the
 // reply.
-func callControl(ctx context.Context, site string, req controlRequest) (string, error) {
+func callControl(ctx context.Context, site string, req control.Request) (string, error) {
 	resp, err := exchangeControl(ctx, site, req)
 	return resp.Output, err
 }
 
 // exchangeControl sends req to the running site and returns its reply, or
-// the error the site answered with.
-func exchangeControl(ctx context.Context, site string, req controlRequest) (controlResponse, error) {
-	address, err := os.ReadFile(sitefile.Path(site, controlAddressFile))
-	if err != nil {
-		return controlResponse{}, unreachable(fmt.Errorf("find the running site in %s: %w", describeSite(ctx, site), err))
+// the error the site answered with. A site that cannot be reached is named
+// with where its directory came from, and exits 3.
+func exchangeControl(ctx context.Context, site string, req control.Request) (control.Response, error) {
+	resp, err := control.Exchange(ctx, site, req)
+	if unreachableErr, ok := errors.AsType[*control.UnreachableError](err); ok {
+		return resp, unreachable(fmt.Errorf("%s the running site in %s: %w", unreachableErr.Step, describeSite(ctx, site), unreachableErr.Err))
 	}
-	dialer := net.Dialer{Timeout: controlTimeout}
-	conn, err := dialer.DialContext(ctx, "unix", strings.TrimSuffix(string(address), "\n"))
-	if err != nil {
-		return controlResponse{}, unreachable(fmt.Errorf("connect to the running site in %s: %w", describeSite(ctx, site), err))
-	}
-	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer stop()
-	if !longStorageAction(req.Action) {
-		_ = conn.SetDeadline(time.Now().Add(controlTimeout))
-	}
-	if err := json.NewEncoder(conn).Encode(req); err != nil {
-		return controlResponse{}, err
-	}
-	var resp controlResponse
-	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return controlResponse{}, err
-	}
-	if resp.Error != "" {
-		return controlResponse{}, errors.New(resp.Error)
-	}
-	return resp, nil
+	return resp, err
 }
 
-func runControlCommand(cmd *cobra.Command, site string, req controlRequest) error {
+func runControlCommand(cmd *cobra.Command, site string, req control.Request) error {
 	output, err := callControl(cmd.Context(), site, req)
 	if err != nil {
 		return err

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"gonn/internal/control"
 	"gonn/internal/sitefile"
 )
 
@@ -179,7 +180,7 @@ func fakeControlSocket(t *testing.T, site string) <-chan []byte {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	if err := os.WriteFile(sitefile.Path(site, controlAddressFile), []byte(path+"\n"), 0600); err != nil {
+	if err := os.WriteFile(sitefile.Path(site, control.AddressFile), []byte(path+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	requests := make(chan []byte, 1)
@@ -192,7 +193,7 @@ func fakeControlSocket(t *testing.T, site string) <-chan []byte {
 			var raw json.RawMessage
 			if err := json.NewDecoder(conn).Decode(&raw); err == nil {
 				requests <- raw
-				_ = json.NewEncoder(conn).Encode(controlResponse{Output: "ok\n", Data: json.RawMessage("{}")})
+				_ = json.NewEncoder(conn).Encode(control.Response{Output: "ok\n", Data: json.RawMessage("{}")})
 			}
 			_ = conn.Close()
 		}

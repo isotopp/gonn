@@ -244,14 +244,18 @@ func cycbuffFault[F any](byStore map[string]F, dir string, file *os.File) (F, bo
 }
 
 // sync waits while find reports a hold, fails as os.File.Sync would if it
-// reports a failure, and otherwise syncs the file.
+// reports a failure, and otherwise syncs the file. A hold logs "sync held
+// file=<path>" once, so tests can see that a sync is waiting.
 func (s *Set) sync(file *os.File, find func(*faults) (syncFault, bool)) error {
-	for {
+	for held := false; ; held = true {
 		fault, ok := find(s.current())
 		switch {
 		case !ok:
 			return datasync(file)
 		case fault.hold:
+			if !held {
+				slog.Info("sync held", "file", file.Name())
+			}
 			time.Sleep(holdPoll)
 		default:
 			return &os.PathError{Op: "sync", Path: file.Name(), Err: fault.errno}

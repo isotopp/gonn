@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
 )
 
 // controlCommands returns the commands that talk to the running site, one
@@ -17,7 +19,7 @@ func controlCommands(site *string) []*cobra.Command {
 		Short: "Show the running site's status",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runStructuredCommand[statsReply](cmd, *site, controlRequest{Action: "stats"})
+			return runStructuredCommand[statsReply](cmd, *site, control.Request{Action: "stats"})
 		},
 	})
 	reload := &cobra.Command{
@@ -25,7 +27,7 @@ func controlCommands(site *string) []*cobra.Command {
 		Short: "Load valid settings from the site's configuration",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "reload"})
+			return runControlCommand(cmd, *site, control.Request{Action: "reload"})
 		},
 	}
 	// group control is added here rather than in groupCommand, so the old

@@ -56,7 +56,7 @@ func nntpFailedLogin(t *testing.T, s *syncRoundSite, address, name, secret strin
 	if !strings.HasPrefix(greeting, "200 ") && !strings.HasPrefix(greeting, "201 ") {
 		t.Fatalf("greeting %q; want 200 or 201", greeting)
 	}
-	if err := conn.SetDeadline(time.Now().Add(daemonWait(10 * time.Second))); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		t.Fatal(err)
 	}
 	sendNNTPCommand(t, conn, reader, "AUTHINFO USER "+name, 381)
@@ -121,7 +121,7 @@ func TestManagementLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: daemonWait(30 * time.Second)}
+	client := &http.Client{Transport: transport, Timeout: daemonGuard()}
 	expectOneHashAndSameReply(t, s, []loginCase{
 		{"wrong password", "feed-login", "wrong-password"},
 		{"unknown name", "no-such-login", "wrong-password"},
