@@ -183,7 +183,7 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 // publishes the session settings after each of them.
 func changesReaderPostPolicy(action string) bool {
 	switch action {
-	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply",
+	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply", "group.describe",
 		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
 		"user.enable", "user.disable", "user.remove":
 		return true
@@ -245,6 +245,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.SetGroup(req.Args, true)
 	case "group.moderate":
 		return s.admission.SetGroup(req.Args, false)
+	case "group.describe":
+		return s.admission.DescribeGroup(req.Args)
 	case "group.remove":
 		return s.admission.RemoveGroup(req.Args)
 	case "group.apply":

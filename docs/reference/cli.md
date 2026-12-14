@@ -142,13 +142,13 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 ```json
 {
   "groups": [
-    { "name": "local.review", "moderated": true },
+    { "name": "local.review", "moderated": true, "description": "Reviewed posts" },
     { "name": "local.test", "moderated": false }
   ]
 }
 ```
 
-`groups` is sorted by name.
+`groups` is sorted by name. `description` is left out for a group without one.
 
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
@@ -178,15 +178,24 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 
 | Command | Does |
 |---|---|
-| `group add <name> [--moderated]` | Carry a group. |
-| `group list [--output json]` | List carried groups: name, then `moderated` or `unmoderated`. |
-| `group moderate <name> <true\|false>` | Change a group's moderation state. |
+| `group add <name> [--moderated] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. |
+| `group describe <name> <text>` | Set a carried group's description; an empty text (`''`) clears it. |
+| `group list [--output json]` | List carried groups: name, then `moderated` or `unmoderated`, then the description if it has one, separated by TABs. |
+| `group moderate <name> <true\|false>` | Change a group's moderation state. The description stays. |
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
-| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
+| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false` or `describe <name> [<description>]`; see [descriptions](#group-descriptions). Blank lines and text from `#` to the end of a line are ignored, except inside a description; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
 | `group control list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
 | `group control approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. Refused for a `checkgroups`, with a message naming `group control checkgroups`. |
 | `group control ignore <message-id>` | Dismiss a proposal. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
+
+### Group descriptions
+
+A carried group may have a description, kept in `groups.yaml` and shown by `LIST NEWSGROUPS` with ` (Moderated)` added for a moderated group. A description follows RFC 5537 §4.2: words of visible characters and bytes from 127 to 255, separated by spaces or TABs, with no blank at either end, at most 512 bytes, and without `(Moderated)`. `group add`, `group describe`, `group apply` and `reload` refuse any other, naming the group, and change nothing.
+
+On a `group apply` line, the description is the rest of the line after the name, and after `moderated` or `unmoderated` on an `add` line, without the blanks around it. A `#` inside it is text (`add comp.lang.csharp The C# language`), so a comment cannot follow a description, and a description cannot start with `#`. A description that starts with the word `moderated` or `unmoderated` needs the flag before it: `add local.test unmoderated moderated by nobody`.
+
+The control request is JSON, so `group add --description`, `group describe` and `group apply` refuse a description that is not UTF-8. A YAML file is UTF-8 too, so gonn writes such a description, which a `newgroup` may bring, as `description: !!binary <base64>`; to set one by hand, write it that way in `groups.yaml` and run `reload`. gonn passes the bytes on unchanged (RFC 3977 §7.6.6).
 
 ### Pending `checkgroups`
 

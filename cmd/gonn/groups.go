@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -16,31 +18,50 @@ import (
 func groupCommand(site *string) *cobra.Command {
 	group := &cobra.Command{Use: "group", Short: "Manage carried newsgroups"}
 	var moderated bool
+	var description string
 	add := &cobra.Command{
 		Use:   "add <name>",
 		Short: "Carry a newsgroup",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, control.Request{
-				Action: "group.add",
-				Args:   []string{args[0], strconv.FormatBool(moderated)},
-			})
+			req := control.Request{Action: "group.add", Args: []string{args[0], strconv.FormatBool(moderated)}}
+			if cmd.Flags().Changed("description") {
+				if err := checkDescriptionEncoding(args[0], description); err != nil {
+					return err
+				}
+				req.Args = append(req.Args, description)
+			}
+			return runControlCommand(cmd, *site, req)
 		},
 	}
 	add.Flags().BoolVar(&moderated, "moderated", false, "mark the newsgroup as moderated")
+	add.Flags().StringVar(&description, "description", "", "the description LIST NEWSGROUPS shows")
+	describe := &cobra.Command{
+		Use:   "describe <name> <text>",
+		Short: "Set the description of a carried group; an empty text clears it",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkDescriptionEncoding(args[0], args[1]); err != nil {
+				return err
+			}
+			return runControlCommand(cmd, *site, control.Request{Action: "group.describe", Args: args})
+		},
+	}
 	var yes *bool
 	apply := &cobra.Command{
 		Use:   "apply",
-		Short: "Apply add, remove and moderate lines from stdin in one change",
+		Short: "Apply add, remove, moderate and describe lines from stdin in one change",
 		Long: `Apply catalogue changes read from stdin, one per line:
 
-  add <name> [moderated]
+  add <name> [moderated|unmoderated] [<description>]
   remove <name>
   moderate <name> true|false
+  describe <name> [<description>]
 
-Blank lines and text from # to the end of a line are ignored. Every line is
-checked first; if any fails, nothing changes and each failing line is named.
-Otherwise groups.yaml is written once.
+A description is the rest of the line, # included; describe without one
+clears it. Elsewhere, blank lines and text from # to the end of a line are
+ignored. Every line is checked first; if any fails, nothing changes and
+each failing line is named. Otherwise groups.yaml is written once.
 
 When the lines are typed on a terminal and remove a group, it asks first
 on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
@@ -69,6 +90,7 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 	group.AddCommand(
 		add,
 		apply,
+		describe,
 		withJSONOutput(&cobra.Command{
 			Use:   "list",
 			Short: "List carried groups and their moderation state",
@@ -155,6 +177,10 @@ func groupApplyRequest(input io.Reader) (control.Request, error) {
 	if err != nil {
 		return control.Request{}, fmt.Errorf("read the change lines: %w", err)
 	}
+	if !utf8.Valid(text) {
+		return control.Request{}, errors.New("the change lines are not UTF-8, which the control request needs; " +
+			"write such a description to groups.yaml as !!binary and reload")
+	}
 	req := control.Request{Action: "group.apply", Args: []string{string(text)}}
 	encoded, err := json.Marshal(req)
 	if err != nil {
@@ -164,4 +190,15 @@ func groupApplyRequest(input io.Reader) (control.Request, error) {
 		return control.Request{}, fmt.Errorf("change lines exceed the control request limit of %d MiB; split them into several batches", control.RequestSize>>20)
 	}
 	return req, nil
+}
+
+// checkDescriptionEncoding refuses a description that is not UTF-8. The
+// control request is JSON, which would replace the other bytes; such a
+// description is set in groups.yaml, as YAML binary.
+func checkDescriptionEncoding(group, description string) error {
+	if utf8.ValidString(description) {
+		return nil
+	}
+	return fmt.Errorf("the description of group %s is not UTF-8, which the control request needs; "+
+		"write it to groups.yaml as !!binary and reload", group)
 }

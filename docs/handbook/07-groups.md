@@ -4,7 +4,7 @@ A gonn site carries only the newsgroups in its **catalogue**. This chapter expla
 
 ## What the catalogue decides
 
-The catalogue is the list of carried groups, each marked moderated or unmoderated. It is kept in `groups.yaml` in the site directory.
+The catalogue is the list of carried groups, each marked moderated or unmoderated and with an optional description. It is kept in `groups.yaml` in the site directory.
 
 - **Transit.** An article offered by a peer is accepted only if at least one of its newsgroups is carried. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group.
 - **Readers.** Readers see only carried groups, and only those their account allows.
@@ -20,14 +20,21 @@ Add a group:
 
 ```sh
 gonn group add --site /var/lib/gonn comp.lang.go
-gonn group add --site /var/lib/gonn comp.lang.c.moderated --moderated
+gonn group add --site /var/lib/gonn comp.lang.c.moderated --moderated --description 'The C programming language'
 ```
 
-List the catalogue:
+Set, change or clear a group's description:
+
+```sh
+gonn group describe --site /var/lib/gonn comp.lang.go 'The Go programming language'
+gonn group describe --site /var/lib/gonn comp.lang.go ''
+```
+
+List the catalogue. A description, if the group has one, is the third field:
 
 ```console
 $ gonn group list --site /var/lib/gonn
-comp.lang.c.moderated	moderated
+comp.lang.c.moderated	moderated	The C programming language
 comp.lang.go	unmoderated
 ```
 
@@ -42,6 +49,8 @@ Stop carrying a group:
 ```sh
 gonn group remove --site /var/lib/gonn comp.lang.go
 ```
+
+Readers see the descriptions with `LIST NEWSGROUPS`, which adds ` (Moderated)` to the description of a moderated group and leaves out groups without one (chapter 10). A description is one line of at most 512 bytes, words separated by spaces or TABs, and may not contain `(Moderated)`; gonn refuses any other and names the group. The full rules, and how to set a description that is not UTF-8, are in the [CLI reference](../reference/cli.md#group-descriptions).
 
 Each command takes effect at once. On a terminal, `remove` asks first (`Stop carrying group comp.lang.go? [y/N]`); answer `y`, or pass `--yes`. Group names follow the usual Netnews rules: dot-separated components of letters, digits, `+`, `-`, and `_`, with no empty components.
 
@@ -219,7 +228,7 @@ When the edited lines still remove a group, `group apply` asks on your terminal 
 ```console
 $ sed -i '/^remove de\.comp\.os\.os2$/d' de.comp.sh
 $ sh de.comp.sh
-applied 3 changes: 2 added, 0 removed, 1 moderation set
+applied 3 changes: 2 added, 0 removed, 1 moderation set, 0 descriptions set
 <cg-de.comp-2026121401@example.org>
 $ gonn group list --site /var/lib/gonn
 de.admin.news.announce	unmoderated
@@ -237,17 +246,25 @@ The changes are applied together, with one write to `groups.yaml`. If any line i
 
 ### Many changes at once
 
-`gonn group apply` is the command the script uses, and you can use it yourself. It reads one change per line from standard input, `add <name> [moderated]`, `remove <name>` or `moderate <name> true|false`, checks them all against the catalogue, and applies them with one write, or none of them:
+`gonn group apply` is the command the script uses, and you can use it yourself. It reads one change per line from standard input, `add <name> [moderated|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true|false` or `describe <name> [<description>]`, checks them all against the catalogue, and applies them with one write, or none of them:
 
 ```console
 $ printf 'add de.comp.misc\nremove de.comp.os.os2\n' | gonn group apply --site /var/lib/gonn
 Apply these changes and remove 1 group: de.comp.os.os2? [y/N] y
-applied 2 changes: 1 added, 1 removed, 0 moderation set
+applied 2 changes: 1 added, 1 removed, 0 moderation set, 0 descriptions set
 ```
 
 A batch typed on a terminal that removes groups asks before it applies; `--yes` skips the question. Lines from a pipe or a file, as in the checkgroups script, never ask, like every other command.
 
-Blank lines and text after `#` are ignored, and each group may appear on one line only.
+Blank lines and text after `#` are ignored, and each group may appear on one line only. A description is the rest of its line, so a `#` in it is part of it, and `describe` without one clears it:
+
+```sh
+gonn group apply --site /var/lib/gonn <<'EOF'
+add microsoft.public.dotnet.languages.csharp The C# language
+add de.admin.news.announce moderated Ankuendigungen
+describe comp.lang.go The Go programming language
+EOF
+```
 
 A batch with an invalid line changes nothing:
 

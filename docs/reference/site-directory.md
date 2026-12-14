@@ -36,7 +36,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | File | Created by | Written by | Edit by hand? |
 |---|---|---|---|
 | `site.yaml` | `init` | `config set` | Yes, then `reload`. Comments survive the next save. See [`site.yaml` reference](site-yaml.md). |
-| `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
+| `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. Each entry under `groups:` has `name`, `moderated`, and an optional `description` ([rules](cli.md#group-descriptions)); `reload` refuses the file if a description breaks them. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
 | `readers.yaml` | First `reader add` | `reader` commands | Possible, but use the commands; verifiers must be Argon2id. |
 | `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
