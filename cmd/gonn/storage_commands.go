@@ -9,16 +9,16 @@ import (
 func storageCommand(site *string) *cobra.Command {
 	storage := &cobra.Command{Use: "storage", Short: "Configure article storage"}
 	buffer := &cobra.Command{Use: "buffer", Short: "Configure cyclic article buffers"}
-	metabuf := &cobra.Command{Use: "metabuf", Short: "Configure metabufs, the ordered groups of cycbuffs that rules name"}
+	metabuf := &cobra.Command{Use: "metabuf", Short: "Configure metabufs, the ordered groups of buffers that rules name"}
 	rule := &cobra.Command{Use: "rule", Short: "Configure first-match storage rules"}
 
 	var capacity, member string
 	add := &cobra.Command{
 		Use:   "add <name>",
-		Short: "Stage a new cycbuff as a member of a metabuf",
-		Long: "Stage a new cycbuff as a member of a metabuf.\n\n" +
+		Short: "Stage a new buffer as a member of a metabuf",
+		Long: "Stage a new buffer as a member of a metabuf.\n\n" +
 			"With --metabuf, the metabuf must exist in the proposed configuration.\n" +
-			"Without it, the cycbuff joins the metabuf of its own name, which is\n" +
+			"Without it, the buffer joins the metabuf of its own name, which is\n" +
 			"staged as well if it does not exist yet.\n\n" +
 			"On storage sync, a new member of a metabuf that is in use goes\n" +
 			"directly after the metabuf's current member and becomes current at\n" +
@@ -30,12 +30,12 @@ func storageCommand(site *string) *cobra.Command {
 		},
 	}
 	add.Flags().StringVar(&capacity, "size", "", "preallocated capacity in KiB, MiB, or GiB")
-	add.Flags().StringVar(&member, "metabuf", "", "metabuf to add the cycbuff to (default: the metabuf of the same name)")
+	add.Flags().StringVar(&member, "metabuf", "", "metabuf to add the buffer to (default: the metabuf of the same name)")
 	_ = add.MarkFlagRequired("size")
 	buffer.AddCommand(add,
-		bufferLifecycleCommand(site, "list", "List cycbuffs grouped by metabuf, or the retained articles of one cycbuff", cobra.MaximumNArgs(1)),
-		withLongHelp(bufferLifecycleCommand(site, "retire", "Close a cycbuff to new writes", cobra.ExactArgs(1)),
-			"Close a cycbuff to new writes and take it out of its metabuf's rotation,\n"+
+		bufferLifecycleCommand(site, "list", "List buffers grouped by metabuf, or the retained articles of one buffer", cobra.MaximumNArgs(1)),
+		withLongHelp(bufferLifecycleCommand(site, "retire", "Close a buffer to new writes", cobra.ExactArgs(1)),
+			"Close a buffer to new writes and take it out of its metabuf's rotation,\n"+
 				"without changing the rules that name the metabuf. Its articles stay\n"+
 				"readable until the rest of the ring overwrites newer articles: the\n"+
 				"wrap sweep and expiry then clear every article filed before the\n"+
@@ -43,14 +43,14 @@ func storageCommand(site *string) *cobra.Command {
 				"first. When it is the current member, the next active member becomes\n"+
 				"current at once, and articles being filed go there. Retiring the last\n"+
 				"active member of a metabuf is refused while a rule names the metabuf."),
-		bufferLifecycleCommand(site, "drain", "Expire all articles in a cycbuff and clear their references", cobra.ExactArgs(1)),
+		bufferLifecycleCommand(site, "drain", "Expire all articles in a buffer and clear their references", cobra.ExactArgs(1)),
 		bufferRemoveCommand(site),
 		&cobra.Command{
 			Use:   "cleanup",
-			Short: "Remove every retired cycbuff that is ready for removal",
-			Long: "Remove every retired cycbuff that is ready for removal, that is, one\n" +
+			Short: "Remove every retired buffer that is ready for removal",
+			Long: "Remove every retired buffer that is ready for removal, that is, one\n" +
 				"that no article references any more. Each removal is reported, and so\n" +
-				"is each retired cycbuff left in place, with the reason.",
+				"is each retired buffer left in place, with the reason.",
 			Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer.cleanup"})
@@ -161,12 +161,12 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 	var automatic bool
 	remove := &cobra.Command{
 		Use:   "remove <name>",
-		Short: "Remove an empty retired cycbuff",
-		Long: "Remove a retired cycbuff that is ready for removal, that is, one that no\n" +
+		Short: "Remove an empty retired buffer",
+		Long: "Remove a retired buffer that is ready for removal, that is, one that no\n" +
 			"article references any more. The removal takes effect at once.\n\n" +
-			"With --automatic, a retired cycbuff that is not ready yet is marked for\n" +
+			"With --automatic, a retired buffer that is not ready yet is marked for\n" +
 			"automatic removal instead. The mark is kept in storage.yaml, and gonn\n" +
-			"removes the cycbuff after the wrap sweep, expiry run, or drain that\n" +
+			"removes the buffer after the wrap sweep, expiry run, or drain that\n" +
 			"clears its last article reference.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -177,7 +177,7 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 			return runControlCommand(cmd, *site, controlRequest{Action: action, Args: args})
 		},
 	}
-	remove.Flags().BoolVar(&automatic, "automatic", false, "if the cycbuff still holds articles, remove it once it is empty")
+	remove.Flags().BoolVar(&automatic, "automatic", false, "if the buffer still holds articles, remove it once it is empty")
 	return remove
 }
 

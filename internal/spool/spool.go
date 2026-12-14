@@ -53,10 +53,10 @@ const (
 )
 
 // ErrUnavailable means the token no longer resolves to a complete article.
-var ErrUnavailable = errors.New("cycbuff article unavailable")
+var ErrUnavailable = errors.New("buffer article unavailable")
 
 // ErrRecordDoesNotFit identifies an article that cannot fit in one cycbuff.
-var ErrRecordDoesNotFit = errors.New("article does not fit in cycbuff")
+var ErrRecordDoesNotFit = errors.New("article does not fit in buffer")
 
 // ErrInvalidFile identifies an incomplete or invalid cycbuff file.
 var ErrInvalidFile = errors.New("invalid cycbuff file")
@@ -190,7 +190,7 @@ type Buffer struct {
 // Create preallocates a new cycbuff of the given total file size in bytes.
 func Create(path string, size int64) (err error) {
 	if size <= dataStart+recordHeaderSize {
-		return fmt.Errorf("cycbuff size %d is too small", size)
+		return fmt.Errorf("buffer size %d is too small", size)
 	}
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -203,7 +203,7 @@ func Create(path string, size int64) (err error) {
 		}
 	}()
 	if err := allocate(file, size); err != nil {
-		return fmt.Errorf("preallocate cycbuff %q: %w", path, err)
+		return fmt.Errorf("preallocate buffer file %q: %w", path, err)
 	}
 
 	var header [fileHeaderSize]byte
@@ -242,7 +242,7 @@ func OpenWithOptions(path string, options Options) (*Buffer, error) {
 		}
 	}()
 	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return nil, fmt.Errorf("lock cycbuff %q: %w", path, err)
+		return nil, fmt.Errorf("lock buffer file %q: %w", path, err)
 	}
 
 	var header [fileHeaderSize]byte
@@ -493,7 +493,7 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 
 	position := b.end.Load()
 	if position > math.MaxInt64-size {
-		return Token{}, errors.New("cycbuff position exhausted")
+		return Token{}, errors.New("buffer position exhausted")
 	}
 	next := position + size
 	if protected.BufferID == b.id && protected.Position >= position-b.capacity &&
@@ -512,7 +512,7 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 		// way. The sync also makes every earlier record durable.
 		reserved := next + min(b.reserve, math.MaxInt64-next)
 		if err := b.publishCursor(reserved, position); err != nil {
-			return Token{}, fmt.Errorf("reserve cycbuff position: %w", err)
+			return Token{}, fmt.Errorf("reserve buffer position: %w", err)
 		}
 	}
 	b.end.Store(next)
@@ -526,11 +526,11 @@ func (b *Buffer) StorePreserving(article []byte, protected Token) (Token, error)
 	offset := position % b.capacity
 	first := min(size, b.capacity-offset)
 	if err := b.writeAt(record[:first], dataStart+offset); err != nil {
-		return Token{}, b.writeFailed(fmt.Errorf("write cycbuff article: %w", err))
+		return Token{}, b.writeFailed(fmt.Errorf("write buffer article: %w", err))
 	}
 	if first < size {
 		if err := b.writeAt(record[first:], dataStart); err != nil {
-			return Token{}, b.writeFailed(fmt.Errorf("write wrapped cycbuff article: %w", err))
+			return Token{}, b.writeFailed(fmt.Errorf("write wrapped buffer article: %w", err))
 		}
 	}
 	if pending := b.unsynced.Add(size); b.syncBytes > 0 && pending >= b.syncBytes {
@@ -555,7 +555,7 @@ func (b *Buffer) writeFailed(err error) error {
 	if admissionstate.Classify(err) != admissionstate.Permanent {
 		return err
 	}
-	wrapped := fmt.Errorf("cycbuff write failed: %w", err)
+	wrapped := fmt.Errorf("buffer write failed: %w", err)
 	if b.failure.CompareAndSwap(nil, &wrapped) {
 		b.unsynced.Add(1)
 		b.onFull()
@@ -600,7 +600,7 @@ func (b *Buffer) recordChecksum(token Token) (uint32, error) {
 	}
 	var header [recordHeaderSize]byte
 	if err := b.readAt(header[:], token.Position); err != nil {
-		return 0, fmt.Errorf("read cycbuff record header: %w", err)
+		return 0, fmt.Errorf("read buffer record header: %w", err)
 	}
 	if string(header[:8]) != recordMagic || binary.LittleEndian.Uint64(header[8:16]) != uint64(token.Position) ||
 		binary.LittleEndian.Uint64(header[16:24]) != uint64(token.Length) {
@@ -613,7 +613,7 @@ func (b *Buffer) recordChecksum(token Token) (uint32, error) {
 func (b *Buffer) readPayload(token Token, checksum uint32) ([]byte, error) {
 	article := make([]byte, token.Length)
 	if err := b.readAt(article, token.Position+recordHeaderSize); err != nil {
-		return nil, fmt.Errorf("read cycbuff article: %w", err)
+		return nil, fmt.Errorf("read buffer article: %w", err)
 	}
 	if checksum != crc32.ChecksumIEEE(article) {
 		return nil, ErrUnavailable
@@ -715,7 +715,7 @@ func (b *Buffer) flush(interval time.Duration) {
 // fail records a failed sync. It reports whether the buffer had not
 // failed before.
 func (b *Buffer) fail(err error) bool {
-	wrapped := fmt.Errorf("cycbuff sync failed: %w", err)
+	wrapped := fmt.Errorf("buffer sync failed: %w", err)
 	first := b.failure.CompareAndSwap(nil, &wrapped)
 	b.syncFailed.Store(true)
 	return first

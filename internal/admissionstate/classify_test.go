@@ -47,7 +47,7 @@ func TestClassify(t *testing.T) {
 		{"EROFS", syscall.EROFS, admissionstate.Permanent},
 		{"other errno", syscall.EBADF, admissionstate.Unclassified},
 		{"wrapped EIO", fmt.Errorf("database sync failed: %w", &fs.PathError{Op: "sync", Path: "x", Err: syscall.EIO}), admissionstate.Permanent},
-		{"wrapped ENOSPC", fmt.Errorf("write cycbuff article: %w", &fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}), admissionstate.Temporary},
+		{"wrapped ENOSPC", fmt.Errorf("write buffer article: %w", &fs.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}), admissionstate.Temporary},
 		{"SQLITE_FULL", codeError{13}, admissionstate.Temporary},
 		{"SQLITE_IOERR", codeError{10}, admissionstate.Permanent},
 		{"SQLITE_IOERR_WRITE", codeError{778}, admissionstate.Permanent},

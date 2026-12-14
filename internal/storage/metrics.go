@@ -48,7 +48,7 @@ func (m *Manager) WatchReferences(ctx context.Context, interval time.Duration) f
 		defer ticker.Stop()
 		for {
 			if err := m.countReferences(ctx); err != nil && ctx.Err() == nil {
-				slog.Warn("count cycbuff references", "error", err)
+				slog.Warn("count buffer references", "error", err)
 			}
 			select {
 			case <-ctx.Done():

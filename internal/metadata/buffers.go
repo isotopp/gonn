@@ -45,7 +45,7 @@ WHERE a.token_buffer = ? ORDER BY a.history_id`, bufferID[:])
 func (s *Store) MarkBufferUnavailable(ctx context.Context, bufferID [16]byte) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE articles SET unavailable = 1 WHERE token_buffer = ? AND unavailable = 0", bufferID[:])
 	if err != nil {
-		return fmt.Errorf("drain cycbuff metadata: %w", err)
+		return fmt.Errorf("drain buffer metadata: %w", err)
 	}
 	return nil
 }

@@ -198,19 +198,19 @@ func prometheusText(c counters.Snapshot) string {
 	fmt.Fprintf(&out, "gonn_filing_busy_seconds_total %g\n", c.Filings.Busy.Seconds())
 	metric("gonn_filing_batch_duration_seconds", "histogram", "Time the filing writer took for each batch.")
 	histogram("gonn_filing_batch_duration_seconds", "", c.Filings.Durations)
-	metric("gonn_spool_syncs_total", "counter", "Data syncs of each cycbuff.")
+	metric("gonn_spool_syncs_total", "counter", "Data syncs of each buffer.")
 	for _, spool := range c.Spools {
 		fmt.Fprintf(&out, "gonn_spool_syncs_total{buffer=%s} %d\n", promLabel(spool.Name), spool.Syncs.Syncs)
 	}
-	metric("gonn_spool_sync_seconds_total", "counter", "Time spent syncing each cycbuff.")
+	metric("gonn_spool_sync_seconds_total", "counter", "Time spent syncing each buffer.")
 	for _, spool := range c.Spools {
 		fmt.Fprintf(&out, "gonn_spool_sync_seconds_total{buffer=%s} %g\n", promLabel(spool.Name), spool.Syncs.Time.Seconds())
 	}
-	metric("gonn_spool_sync_duration_seconds", "histogram", "Time each data sync of a cycbuff took.")
+	metric("gonn_spool_sync_duration_seconds", "histogram", "Time each data sync of a buffer took.")
 	for _, spool := range c.Spools {
 		histogram("gonn_spool_sync_duration_seconds", "buffer="+promLabel(spool.Name), spool.Syncs.Durations)
 	}
-	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed cycbuffs, then the metadata database, then the changed peer queues.")
+	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed buffers, then the metadata database, then the changed peer queues.")
 	fmt.Fprintf(&out, "gonn_sync_rounds_total %d\n", c.SyncRounds)
 	metric("gonn_sync_round_duration_seconds", "histogram", "Time each whole sync round took.")
 	histogram("gonn_sync_round_duration_seconds", "", c.SyncRoundDurations)

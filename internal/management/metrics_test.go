@@ -136,7 +136,7 @@ func admissionFixture() counters.Snapshot {
 		State:  admissionstate.Failed,
 		Reason: "metadata database failed",
 		Failed: []admissionstate.FailedStore{
-			{Store: "cycbuff:default", Err: errors.New("cycbuff sync failed: input/output error")},
+			{Store: "cycbuff:default", Err: errors.New("buffer sync failed: input/output error")},
 			{Store: "metadata", Err: errors.New("database sync failed: sync metadata.sqlite-wal:\ninput/output error")},
 		},
 	}
@@ -148,7 +148,7 @@ func TestCountersTextReportsTheAdmissionState(t *testing.T) {
 		t.Errorf("stats lack the running admission line:\n%s", text)
 	}
 	text := countersText(admissionFixture())
-	want := "\nadmission: failed; reason: metadata database failed; failed: cycbuff:default (cycbuff sync failed: input/output error), " +
+	want := "\nadmission: failed; reason: metadata database failed; failed: cycbuff:default (buffer sync failed: input/output error), " +
 		"metadata (database sync failed: sync metadata.sqlite-wal: input/output error)\n"
 	if !strings.Contains(text, want) {
 		t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)

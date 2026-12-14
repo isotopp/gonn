@@ -29,7 +29,7 @@ func (m *Manager) retire(ctx context.Context, name string, buffer *Buffer) error
 	// The gate is released: filings take the turn lock before the gate.
 	if metabuf := m.active.metabufOf(name); metabuf != "" {
 		if err := m.rotation.leave(ctx, m.active, metabuf, name); err != nil {
-			return fmt.Errorf("retired cycbuff %s, but could not switch metabuf %s to its next member: %w", name, metabuf, err)
+			return fmt.Errorf("retired buffer %s, but could not switch metabuf %s to its next member: %w", name, metabuf, err)
 		}
 	}
 	return nil
@@ -53,7 +53,7 @@ func (m *Manager) markRetired(name string, buffer *Buffer) error {
 	buffer.writers.Lock()
 	defer buffer.writers.Unlock()
 	if buffer.retired {
-		return fmt.Errorf("cycbuff %q is already retired", name)
+		return fmt.Errorf("buffer %q is already retired", name)
 	}
 	cfg := markBufferRetired(m.active.Config, name)
 	if err := m.publishBufferChange(cfg, markBufferRetired, name); err != nil {
@@ -75,7 +75,7 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	marker := bufferRemovalPath(path)
 	if info, err := existingRegularFile(marker); err != nil || info != nil {
 		if err == nil {
-			err = fmt.Errorf("cycbuff removal path %s already exists", marker)
+			err = fmt.Errorf("buffer removal path %s already exists", marker)
 		}
 		return err
 	}
@@ -96,10 +96,10 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	m.active.Buffers, m.active.Config = next, cfg
 	// Keep the data file recoverable until the manifest change is durable.
 	if err := syncDirectory(m.site); err != nil {
-		return errors.Join(fmt.Errorf("confirm cycbuff removal in the active manifest: %w", err), buffer.Close())
+		return errors.Join(fmt.Errorf("confirm buffer removal in the active manifest: %w", err), buffer.Close())
 	}
 	if err := errors.Join(buffer.Close(), os.Remove(marker)); err != nil {
-		return fmt.Errorf("removed cycbuff %q from configuration but could not finish deleting its file: %w", name, err)
+		return fmt.Errorf("removed buffer %q from configuration but could not finish deleting its file: %w", name, err)
 	}
 	return nil
 }
@@ -108,11 +108,11 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 // caller holds the lock.
 func (m *Manager) findBuffer(args []string) (*Buffer, error) {
 	if len(args) != 1 {
-		return nil, errors.New("expected a cycbuff name")
+		return nil, errors.New("expected a buffer name")
 	}
 	buffer := m.active.Buffers[args[0]]
 	if buffer == nil {
-		return nil, fmt.Errorf("unknown cycbuff %q", args[0])
+		return nil, fmt.Errorf("unknown buffer %q", args[0])
 	}
 	return buffer, nil
 }
@@ -132,7 +132,7 @@ func (cfg Configuration) checkRetirement(name string) error {
 		}
 		for _, rule := range cfg.Rules {
 			if rule.Destination == metabuf.Name {
-				return fmt.Errorf("redirect active storage rule %q before retiring cycbuff %q, the last active member of metabuf %q", rule.Name, name, metabuf.Name)
+				return fmt.Errorf("redirect active storage rule %q before retiring buffer %q, the last active member of metabuf %q", rule.Name, name, metabuf.Name)
 			}
 		}
 	}
@@ -230,7 +230,7 @@ func (m *Manager) recoverBufferRemovals(active map[string]bufferDefinition) erro
 			if err != nil {
 				return err
 			}
-			return fmt.Errorf("cycbuff %q has both a published file and a removal marker", name)
+			return fmt.Errorf("buffer %q has both a published file and a removal marker", name)
 		}
 		if err := os.Rename(marker, path); err != nil {
 			return err
