@@ -3,6 +3,8 @@ package main
 import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
+
+	"gonn/internal/control"
 )
 
 func operatorCommand(site *string) *cobra.Command {
@@ -14,7 +16,7 @@ func operatorCommand(site *string) *cobra.Command {
 			Short: "Show the running site's active settings as YAML",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "config.show"})
+				return runControlCommand(cmd, *site, control.Request{Action: "config.show"})
 			},
 		},
 		&cobra.Command{
@@ -25,7 +27,7 @@ func operatorCommand(site *string) *cobra.Command {
 			Example: "  gonn operator config set transit.implicit-tls 127.0.0.1:2563",
 			Args:    cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "config.set", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "config.set", Args: args})
 			},
 		},
 	)
@@ -39,7 +41,7 @@ func expiryCommand(site *string) *cobra.Command {
 		Short: "Clear expired articles, history, and delivery work",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "operator.expire"})
+			return runControlCommand(cmd, *site, control.Request{Action: "operator.expire"})
 		},
 	}
 }

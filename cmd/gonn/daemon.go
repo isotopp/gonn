@@ -16,6 +16,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
+	"gonn/internal/control"
 	"gonn/internal/faults"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
@@ -206,7 +207,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	defer socket.Close()
-	addressFile := sitefile.Path(siteDir, controlAddressFile)
+	addressFile := sitefile.Path(siteDir, control.AddressFile)
 	if err := sitefile.ReplaceFile(addressFile, []byte(socketPath+"\n")); err != nil {
 		return err
 	}

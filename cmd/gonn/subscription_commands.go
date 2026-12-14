@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"gonn/internal/control"
 	"gonn/internal/management"
 )
 
@@ -14,7 +15,7 @@ func subscriptionCommand(site *string) *cobra.Command {
 			Short: "Show the allowed, requested, and effective subscription",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.subscription.show", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "peer.subscription.show", Args: args})
 			},
 		},
 		editSubscriptionCommand(site, "limit", "Set the peer's allowed group patterns"),
@@ -29,7 +30,7 @@ func editSubscriptionCommand(site *string, action, description string) *cobra.Co
 		Short: description,
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "peer.subscription." + action, Args: args})
+			return runControlCommand(cmd, *site, control.Request{Action: "peer.subscription." + action, Args: args})
 		},
 	}
 }
