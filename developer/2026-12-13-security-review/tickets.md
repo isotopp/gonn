@@ -17,13 +17,15 @@ flowchart TB
   T11["T-11 make vulncheck"]
   T12["T-12 Docs and demo"]
   T10B["T-10B Refuse a blank before the colon"]
+  T07B["T-07B Configurable checkgroups limits"]
   T02 --> T03
   T01 --> T04
   T03 --> T04
   T05 --> T07
   T06 --> T07
   T04 --> T12
-  T07 --> T12
+  T07 --> T07B
+  T07B --> T12
   T08 --> T12
   T09 --> T12
   T10 --> T10B
@@ -63,7 +65,7 @@ Every ticket meets the [shared acceptance criteria and definition of done](user-
 These are not dependencies, but the tickets edit the same code, so they merge one after another:
 
 - The NNTP login and session code (`internal/nntp/access.go`, `session.go`, `service.go`) and the management login (`internal/management/management.go`), and `internal/peers/registry.go`: T-02, T-03, T-04, in that order (already forced by the dependencies).
-- `internal/site/runtime.go` and `docs/reference/environment.md`, for new settings: T-01, T-02, T-05.
+- `internal/site/runtime.go` and `docs/reference/environment.md`, for new settings: T-01, T-02, T-05, T-07B.
 - `internal/admission/control_message.go`: T-05, T-07.
 - `cmd/gonn/groups.go` and the control-socket actions in `cmd/gonn/control.go`: T-05, T-06, T-07.
 - Certificate loading and `reload` (`cmd/gonn/certificate.go`, `reload.go`): T-08 (key-file mode), T-09 (reload test; changes only if it finds a fault).
@@ -176,6 +178,16 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 
 **Evidence.** Package tests: body parsing, scope rules, serial and `Date` rules, limits, invalid names. Daemon tests: a `checkgroups` from a feed is listed; a newer serial replaces it, an older is ignored; the script, run with `sh` against the test site, makes the catalogue match the message inside the scope, leaves groups outside it alone and removes the entry; an edited script applies only its remaining lines; a crafted group name or Message-ID cannot inject shell commands; `approve` refuses. `make check`.
 
+## T-07B · Configurable checkgroups limits
+
+**Stories** US-05. **Prerequisites** T-07. Added 2026-12-14 by the operator: the limits stay at their defaults, but an operator can change them. With the defaults an alt-wide `checkgroups` (about 20,500 lines and 1.07 MB in the ISC list) is not listed, which is intended.
+
+**Acceptance criteria.**
+- `GONN_CHECKGROUPS_MAX_BYTES` (default `1MiB`, size syntax) and `GONN_CHECKGROUPS_MAX_LINES` (default `20000`) bound one `checkgroups` body. `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (default `64MiB`, size syntax) bounds the stored group lists of all pending `checkgroups`.
+- Each is parsed with the existing runtime-setting rules, shown in the runtime-settings log line and listed in `environment.md`, which also says that an alt-wide `checkgroups` exceeds the defaults.
+
+**Evidence.** A package test parses the settings. A daemon test with small values shows a `checkgroups` over each per-message limit is not listed and one under it is. `make check`.
+
 ## T-08 · Error text, metrics exposure, file modes and directory syncs
 
 **Stories** US-06. **Prerequisites** none.
@@ -232,7 +244,7 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 
 ## T-12 · Docs and demo
 
-**Stories** US-09. **Prerequisites** T-04, T-07, T-08, T-09, T-10B, T-11.
+**Stories** US-09. **Prerequisites** T-04, T-07B, T-08, T-09, T-10B, T-11.
 
 **Outcome.** The handbook describes the defences and their limits, and `demo.md` walks through them. Documentation only: no tests.
 
