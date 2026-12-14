@@ -47,8 +47,8 @@ flowchart TB
 
 ## Integration
 
-- Integration branch: `epic/operator-interface`, created from `main` once this plan is approved and merged.
-- Starting commit: recorded here when the branch is created.
+- Integration branch: `epic/operator-interface`, created 2026-12-14 from `main` at `e3d69e1` (Go 1.27.5), with the plan merged in at `7c79bff`.
+- Starting commit: `e3d69e1`.
 
 | Ticket | Status | Merge commit |
 |---|---|---|
