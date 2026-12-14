@@ -54,6 +54,7 @@ flowchart TB
 | T-03 | merged, verified (make test-race pass; see reports/T-03.md) | `497b151` |
 | T-04 | merged, verified (make test-race pass; NNTP delay runs past the login deadline, see reports/T-04.md) | `b930f48` |
 | R-01 | merged, verified (see code-review.md) | `7cad758` |
+| T-12 | merged, verified (demo run on this machine; fail2ban-regex and chown await the operator) | `02e8073` |
 
 Load runs for T-02 and T-05, taken on the merged result `69450ed` against the starting commit `bd27b8f`, because the ticket agents shared the machine. Three rounds alternated, `CONNS=4`, Apple M5 Max, articles/s:
 
