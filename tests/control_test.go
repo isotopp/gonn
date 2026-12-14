@@ -213,6 +213,45 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 	}
 }
 
+// config set changes one value in site.yaml and keeps the operator's
+// comments before, beside and after it, and everywhere else (US-04).
+func TestLocalControlConfigSetKeepsComments(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	config := filepath.Join(site, "site.yaml")
+	original, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commented := "# Operator notes for this site.\n\n" + string(original)
+	for _, edit := range [][2]string{
+		{"path-identity: gonn\n", "path-identity: gonn # the Path name\n"},
+		{"metrics:\n    enabled: false\n", "# Metrics for the dashboard.\nmetrics:\n    # Before the setting.\n    enabled: false # beside the setting\n    # After the setting.\n"},
+	} {
+		if !strings.Contains(commented, edit[0]) {
+			t.Fatalf("site.yaml lacks %q:\n%s", edit[0], commented)
+		}
+		commented = strings.Replace(commented, edit[0], edit[1], 1)
+	}
+	commented += "# The end of the file.\n"
+	if err := os.WriteFile(config, []byte(commented), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+
+	controlTestCommand(t, binary, site, true, "operator", "config", "set", "metrics.enabled", "true")
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(commented, "    enabled: false # beside the setting\n", "    enabled: true # beside the setting\n", 1)
+	if string(data) != want {
+		t.Fatalf("config set rewrote site.yaml as\n%s\nwant\n%s", data, want)
+	}
+}
+
 func startControlTestDaemon(t *testing.T, binary, site string) func() {
 	t.Helper()
 	process, stopped := startControlTestProcess(t, binary, site)

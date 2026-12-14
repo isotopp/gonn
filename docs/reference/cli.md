@@ -32,7 +32,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | Command | Does |
 |---|---|
 | `operator config show` | Print the active `site.yaml` settings. |
-| `operator config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)). An empty value turns off a listener address or clears `mail-complaints-to`. |
+| `operator config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. An empty value turns off a listener address or clears `mail-complaints-to`. |
 | `operator expire` | Run expiry now and print what it cleared. |
 | `operator group add <name> [--moderated]` | Carry a group. |
 | `operator group list` | List carried groups: name, then `moderated` or `unmoderated`. |

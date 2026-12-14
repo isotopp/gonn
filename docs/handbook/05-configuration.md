@@ -74,7 +74,7 @@ Fix the file and run `reload` again. Until you do, the file on disk and the runn
 Things to know about hand edits:
 
 - **Unknown keys are errors.** A misspelled key is reported, not ignored.
-- **gonn rewrites the files.** The next `config set`, `storage`, `group`, `user`, or `peer` command saves the file again from the daemon's settings. Comments and formatting in your edit are lost. Keep notes elsewhere.
+- **gonn rewrites the files.** The next `config set`, `storage`, `group`, `user`, or `peer` command saves the file again from the daemon's settings. `config set` changes only the values that differ in `site.yaml` and keeps your comments and the order of keys, though it re-indents the file to four spaces. The other commands still lose comments and formatting; keep notes for those files elsewhere.
 - **Cycbuffs and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the cycbuffs with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
 - **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten.
 

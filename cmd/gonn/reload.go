@@ -156,7 +156,8 @@ func (s *daemon) warnExposedMetrics() {
 	slog.Warn("plain metrics listener is not on loopback; it serves peer names and traffic without authentication", "address", bound)
 }
 
-// setConfig changes one setting: prepare, write site.yaml, commit.
+// setConfig changes one setting: prepare, write site.yaml keeping the
+// operator's comments, commit.
 func (s *daemon) setConfig(args []string) (string, error) {
 	if len(args) != 2 {
 		return "", fmt.Errorf("config.set requires a setting and value")
@@ -170,7 +171,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 		return "", err
 	}
 	defer change.Discard()
-	if err := sitefile.ReplaceYAML(sitefile.Path(s.site, site.File), cfg); err != nil {
+	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), cfg); err != nil {
 		return "", err
 	}
 	s.activate(change)
