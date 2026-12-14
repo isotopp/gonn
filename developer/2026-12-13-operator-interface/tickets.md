@@ -52,6 +52,8 @@ flowchart TB
 
 | Ticket | Status | Merge commit |
 |---|---|---|
+| T-01 | merged, verified (see reports/T-01.md) | `e47ae46` |
+| T-09 | merged, verified (T-01's checkgroups test moved to the new path at merge, `517b691`; see reports/T-09.md) | `0e77bd1` |
 
 ## Shared definition of done
 
