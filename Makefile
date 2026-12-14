@@ -41,7 +41,7 @@ FAULTS    := -tags gonnfaults
 # more made the daemons' control commands time out. Override with PARALLEL=n.
 PARALLEL  ?= 18
 
-test: ## Run all Go tests (the daemon tests take several minutes)
+test: ## Run all Go tests (the daemon tests take about a minute)
 	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) ./...
 	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
 
@@ -49,10 +49,10 @@ test-internal: ## Run only the internal package tests (fast)
 	$(GO) test $(GOFLAGS) ./internal/...
 	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
 
-test-daemon: ## Run only the tests in tests/, which build and run the binary (several minutes)
+test-daemon: ## Run only the tests in tests/, which build and run the binary (about a minute)
 	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) $(TESTS)/...
 
-test-race: ## Run all tests with the race detector, daemons race-built too (about 50 minutes)
+test-race: ## Run all tests with the race detector, daemons race-built too (about 5 minutes)
 	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
 	$(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
