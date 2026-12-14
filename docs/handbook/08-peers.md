@@ -118,7 +118,7 @@ This setup was tested with INN 2.7.3 and stunnel 5.74. INN uses streaming agains
 gonn stats --site /var/lib/gonn | grep '^articles'
 ```
 
-`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, the article is too old or too large, or it is malformed. See chapter 17 if most articles are rejected.
+`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, the article is too old or too large, or it is malformed. See chapter 17 if most articles are rejected.
 
 ## Outbound: you feed the peer
 
@@ -177,7 +177,8 @@ gonn sends a peer the articles that match both. Chapter 9 explains limits and re
 
 - Every article accepted after the subscription is set is queued for the peer if it matches, and none of the peer's Path identities (its name, unless set with `--path-identity`) is already in its `Path`. The tail entry and the entries after `.POSTED` do not count.
 - gonn connects as soon as there is work, logs in, and offers articles. It uses streaming if the peer advertises it and `IHAVE` otherwise. A streaming connection keeps up to `GONN_OUTBOUND_WINDOW` (default 256) offers outstanding.
-- Outgoing articles get your Path identity prepended to `Path`, and lose your local `Xref`. Nothing else changes.
+- gonn adds your Path identity to `Path` when it accepts an article, not when it sends one: `your-identity!!peer-identity!...` when the article's leftmost Path identity is one of the sending peer's, else `your-identity!.MISMATCH.peer-identity!...`. Readers see that `Path`, and outgoing articles keep it; they only lose your local `Xref`. Nothing else changes. A `.MISMATCH.` in `Path` from one of your peers usually means its `--path-identity` is not set to the name it puts in `Path`.
+- gonn refuses an incoming article whose `Path` already names your Path identity, so an article that comes back around a loop is not stored again ([NNTP responses](../reference/nntp-responses.md#path)).
 - The connection stays open while there is work and closes after 30 seconds idle.
 - If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default, newest first.
 

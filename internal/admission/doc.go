@@ -1,8 +1,10 @@
 // Package admission files articles. It checks a peer's offer against
-// history and reserves the Message-ID while the transfer runs, checks the
-// article against the site's article settings and the carried catalogue,
-// stores it and records it in history (applying a cancel or supersedes it
-// carries), queues it for delivery, and keeps newgroup and rmgroup control
+// history and reserves the Message-ID while the transfer runs, refuses an
+// article whose Path already names the site, checks the article against
+// the site's article settings and the carried catalogue, adds the site and
+// a Path diagnostic to Path (RFC 5537 section 3.2.1), stores it and
+// records it in history (applying a cancel or supersedes it carries),
+// queues it for delivery, and keeps newgroup and rmgroup control
 // messages for the operator's review. It files reader posts once the
 // reader session has checked the reader. It also runs the daily expiry,
 // on demand (Expire) and on the schedule of the article settings
