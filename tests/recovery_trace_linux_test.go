@@ -29,9 +29,10 @@ func TestRecoveryReadsFixedTails(t *testing.T) {
 	smallBuffer, bigBuffer := recoverySpoolFixtures(t, dir)
 	before := traceRecoveryReads(t, tracer, "spool", smallBuffer)
 	after := traceRecoveryReads(t, tracer, "spool", bigBuffer)
-	// A 36-byte file header and two 36-byte cursor copies.
-	if after != before || before.bytes != 108 {
-		t.Fatalf("cycbuff expected 108 bytes for fixed recovery headers, before=%+v after=%+v", before, after)
+	// A 36-byte file header and two 52-byte cursor copies (version 2
+	// cursors, which hold the range of the records still on disk).
+	if after != before || before.bytes != 140 {
+		t.Fatalf("cycbuff expected 140 bytes for fixed recovery headers, before=%+v after=%+v", before, after)
 	}
 	t.Logf("cycbuff reopen, 0 vs 512 older records: %d reads, %d bytes each", before.calls, before.bytes)
 
