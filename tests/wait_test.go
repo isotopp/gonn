@@ -1,11 +1,14 @@
 package tests
 
 import (
+	"errors"
 	"os"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"gonn/internal/queue"
 )
 
 // Every deadline, timeout and wait on a test daemon goes through daemonWait,
@@ -101,4 +104,39 @@ func waitForGoroutine(t testing.TB, state string, frames ...string) {
 		}
 		return false, "no such goroutine"
 	})
+}
+
+// sqliteBusy is SQLite's primary result code for a database locked by
+// another connection.
+const sqliteBusy = 5
+
+// retryBusy calls f until it returns an error other than SQLITE_BUSY, and
+// returns that error, or nil. A test that opens or writes a database of a
+// running daemon competes with the daemon's own connections, whose syncs
+// can hold a lock longer than the store's busy timeout on a busy machine.
+func retryBusy(t testing.TB, what string, f func() error) error {
+	t.Helper()
+	var err error
+	waitUntil(t, what+" without SQLITE_BUSY", func() (bool, any) {
+		err = f()
+		var coded interface{ Code() int }
+		return !errors.As(err, &coded) || coded.Code()&0xff != sqliteBusy, err
+	})
+	return err
+}
+
+// openDaemonQueue opens the outbound queue at path, which a running daemon
+// may hold open. The caller closes it.
+func openDaemonQueue(t testing.TB, path string) *queue.Store {
+	t.Helper()
+	var store *queue.Store
+	err := retryBusy(t, "open "+path, func() error {
+		var err error
+		store, err = queue.Open(t.Context(), path)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
 }

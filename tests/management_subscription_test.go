@@ -19,7 +19,6 @@ import (
 
 	"gonn/internal/management"
 	"gonn/internal/outbound"
-	"gonn/internal/queue"
 )
 
 func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *testing.T) {
@@ -90,10 +89,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	}
 	const queuedBefore = "<queued-before-edit@example.net>"
 	ingest(queuedBefore, "local.before")
-	outbox, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", outbound.QueueFile))
-	if err != nil {
-		t.Fatal(err)
-	}
+	outbox := openDaemonQueue(t, filepath.Join(site, "peers", "down", outbound.QueueFile))
 	defer outbox.Close()
 	queued := func(want ...string) {
 		t.Helper()
