@@ -420,7 +420,7 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 			catalogue = catalogue.WithoutGroup(control.Scope)
 		case "checkgroups":
 			return "", fmt.Errorf("a checkgroups is not approved; print its script with "+
-				"gonn operator controlmsg checkgroups %s, review it and run it", id)
+				"gonn group control checkgroups %s, review it and run it", id)
 		default:
 			return "", fmt.Errorf("cannot approve a pending %s control message", control.Kind)
 		}
