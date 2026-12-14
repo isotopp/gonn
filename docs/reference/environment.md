@@ -75,7 +75,21 @@ The cycbuffs are not checked on their own: they are preallocated, so on most fil
 
 gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
 
-The daemon reads these settings but does not yet count logins.
+Transit, reader and management share the counts. An attempt that must wait does so before its password is checked and without taking one of the service's password check slots; on NNTP the wait runs in full even past the session's 20-second login deadline. A locked-out address gets `481` on NNTP and `429` on management, without a password check ([NNTP responses](nntp-responses.md), [management API](management-api.md#authentication-for-subscription-endpoints)).
+
+Each failed login, a locked-out one included, logs one line, for tools such as fail2ban. The name is cut to 64 bytes, and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a log line:
+
+```
+WARN login failed service=reader user=alice addr=192.0.2.7
+WARN login failed service=management user="a b" addr=2001:db8::7
+```
+
+`addr` is the client's address, not its /64. Each lockout logs its start and its end once, with the address as counted. The daemon checks for lockouts that have ended once a minute, so an end is logged within a minute even if the address does not come back:
+
+```
+WARN login lockout started addr=2001:db8:1:2::/64 until=2026-12-14T12:15:00.000+01:00
+INFO login lockout ended addr=2001:db8:1:2::/64
+```
 
 ## Control messages
 
