@@ -5,12 +5,13 @@ Every `gonn` command and flag, as of the current code. `gonn <command> --help` p
 ## Global
 
 ```text
-gonn [command] [--site <dir>]
+gonn [command] [--site <dir>] [--output text|json]
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list` and `peer status`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -29,6 +30,53 @@ Every command exits with one of these codes:
 
 The error goes to standard error after `gonn: `. A script can retry on 3, and treat 2 as a bug in itself.
 
+### JSON output
+
+With `--output json`, `stats`, `peer list` and `peer status` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+
+`gonn peer list --output json`:
+
+```json
+{
+  "peers": [
+    {
+      "name": "both",
+      "inbound": { "username": "both-in", "paused": true },
+      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false }
+    },
+    { "name": "idle", "inbound": null, "outbound": null }
+  ]
+}
+```
+
+`peers` is sorted by name; a direction without an agreement is `null`. No password or verifier appears.
+
+`gonn peer status <peer> --output json` is one peer's entry of that list, plus its outbound work:
+
+| Field | Meaning |
+|---|---|
+| `name`, `inbound`, `outbound` | As in `peer list`. |
+| `outbound_queue_waiting` | Articles waiting in the peer's queue. |
+| `outbound_in_flight` | Articles being transferred to the peer now. |
+
+`gonn stats --output json` holds the same values as the text form ([metrics reference](metrics.md#gonn-stats)), in this shape. A *latency* is `{"count": <observations>, "p50_seconds": <number or null>, "p99_seconds": <number or null>}`, with `null` while nothing was observed; *by command* is an object with one latency each for `ihave`, `check` and `takethis`.
+
+| Field | Meaning |
+|---|---|
+| `listeners` | `transit_implicit_tls`, `transit_starttls`, `reader_implicit_tls`, `reader_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
+| `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
+| `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
+| `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
+| `transit_replies` | By command: the transit reply times. |
+| `reader_posts` | Latency of reader posts. |
+| `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
+| `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
+| `sync_rounds`, `sync_round` | Finished sync rounds, and the latency of a round. |
+| `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `metadata` or `queue`, `peer` names a queue's peer and is left out for `metadata`. |
+| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `waiting` (`null` with `waiting_error` when the queue cannot be read), and `round_trips`, by command. |
+| `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
+| `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
+
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
 Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patterns). Quote them in the shell.
@@ -39,7 +87,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 |---|---|
 | `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` directory. Refuses an existing site. |
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Each [runtime setting](site-yaml.md#runtime-settings) has a flag named like its `site.yaml` key, such as `--sync.interval 500ms`, which beats its variable and `site.yaml` ([environment variables](environment.md)). |
-| `gonn stats` | Listener addresses and counters ([metrics reference](metrics.md)). |
+| `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
 | `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. |
 
@@ -147,8 +195,8 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 
 | Command | Does |
 |---|---|
-| `peer list` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. |
-| `peer status <peer>` | Each direction's state and login, queue size, transfers in progress. |
+| `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. |
+| `peer status <peer> [--output json]` | Each direction's state and login, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>]` | Create the inbound agreement, or replace its login. |
 | `peer inbound remove <peer>` | Remove the inbound agreement. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>]` | Create the outbound agreement, or change it. TLS options left out keep their values; an empty value clears one. `--tls-ca` is relative to the site directory unless absolute. |

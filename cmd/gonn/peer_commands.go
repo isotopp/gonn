@@ -10,28 +10,29 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"gonn/internal/management"
 	"gonn/internal/password"
 )
 
 func peerCommand(site *string) *cobra.Command {
 	peer := &cobra.Command{Use: "peer", Short: "Manage transit peers"}
 	peer.AddCommand(
-		&cobra.Command{
+		withJSONOutput(&cobra.Command{
 			Use:   "list",
 			Short: "List peers and their configured feed directions",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.list"})
+				return runStructuredCommand[management.PeerList](cmd, *site, controlRequest{Action: "peer.list"})
 			},
-		},
-		&cobra.Command{
+		}),
+		withJSONOutput(&cobra.Command{
 			Use:   "status <peer>",
 			Short: "Show the configured feed directions for a peer",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.status", Args: args})
+				return runStructuredCommand[management.PeerStatus](cmd, *site, controlRequest{Action: "peer.status", Args: args})
 			},
-		},
+		}),
 		peerFlowCommand(site, "pause", "Pause a peer's transit traffic"),
 		peerFlowCommand(site, "resume", "Resume a peer's transit traffic"),
 		&cobra.Command{

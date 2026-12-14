@@ -16,7 +16,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/management"
-	"gonn/internal/nntp"
 	"gonn/internal/peers"
 	"gonn/internal/sitefile"
 )
@@ -35,9 +34,14 @@ type controlRequest struct {
 	Args   []string `json:"args,omitempty"`
 }
 
+// controlResponse is the daemon's reply. A command with structured output
+// (runStructuredCommand) gets its reply in Data, as JSON, and no Output; the
+// others get text in Output. A daemon from before Data existed sends only
+// Output, which the client reports as an older daemon.
 type controlResponse struct {
-	Output string `json:"output,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Output string          `json:"output,omitempty"`
+	Data   json.RawMessage `json:"data,omitempty"`
+	Error  string          `json:"error,omitempty"`
 }
 
 func checkSocketDir(dir string) error {
@@ -134,12 +138,44 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		// Allocation and retained-record scans can outlast the control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
-	output, err := s.handle(ctx, req)
-	resp := controlResponse{Output: output}
+	_ = json.NewEncoder(conn).Encode(s.respond(ctx, req))
+}
+
+// respond runs req and puts its result in a reply: the data of a
+// structured action, or the text of any other.
+func (s *daemon) respond(ctx context.Context, req controlRequest) controlResponse {
+	var resp controlResponse
+	data, structured, err := s.handleStructured(ctx, req)
+	if structured {
+		if err == nil {
+			resp.Data, err = json.Marshal(data)
+		}
+	} else {
+		resp.Output, err = s.handle(ctx, req)
+	}
 	if err != nil {
 		resp.Error = err.Error()
 	}
-	_ = json.NewEncoder(conn).Encode(resp)
+	return resp
+}
+
+// handleStructured runs the control actions whose reply is data rather
+// than text, for the commands that support --output json. structured is
+// false for every other action.
+func (s *daemon) handleStructured(ctx context.Context, req controlRequest) (data any, structured bool, err error) {
+	switch req.Action {
+	case "stats":
+		return s.stats(ctx), true, nil
+	case "peer.list":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return management.ListPeers(s.peers), true, nil
+	case "peer.status":
+		status, err := s.peerStatus(ctx, req.Args)
+		return status, true, err
+	default:
+		return nil, false, nil
+	}
 }
 
 // longStorageAction reports whether a control action may outlast the
@@ -181,16 +217,6 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 		defer s.publishSessionSettings()
 	}
 	switch req.Action {
-	case "stats":
-		// The listener addresses change only under the daemon's mutex, so
-		// they are read under it as one snapshot. Counting queues reads
-		// SQLite, so it runs without the mutex.
-		s.mu.Lock()
-		addresses := fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
-			s.transit.Address(nntp.ImplicitTLS), s.transit.Address(nntp.StartTLS),
-			s.reader.Address(nntp.ImplicitTLS), s.reader.Address(nntp.StartTLS), s.management.Address(), s.management.MetricsAddress())
-		s.mu.Unlock()
-		return addresses + s.management.CountersText(ctx) + s.storage.StatsText(ctx), nil
 	case "operator.expire":
 		if len(req.Args) != 0 {
 			return "", errors.New("expire takes no arguments")
@@ -250,8 +276,6 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 			binary = "gonn"
 		}
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
-	case "peer.status":
-		return s.peerStatus(ctx, req.Args)
 	case "peer.purge":
 		return s.purgePeer(ctx, req.Args)
 	case "peer.remove":
@@ -283,8 +307,6 @@ func (s *daemon) handleLocked(req controlRequest) (string, error) {
 		}
 		s.readers = next
 		return "", nil
-	case "peer.list":
-		return management.ListPeers(s.peers), nil
 	case "peer.pause":
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":
@@ -331,15 +353,24 @@ func (s *daemon) savePeer(peer peers.Peer, err error) (string, error) {
 	return peer.Name + "\n", nil
 }
 
+// callControl sends req to the running site and returns the text of the
+// reply.
 func callControl(ctx context.Context, site string, req controlRequest) (string, error) {
+	resp, err := exchangeControl(ctx, site, req)
+	return resp.Output, err
+}
+
+// exchangeControl sends req to the running site and returns its reply, or
+// the error the site answered with.
+func exchangeControl(ctx context.Context, site string, req controlRequest) (controlResponse, error) {
 	address, err := os.ReadFile(sitefile.Path(site, controlAddressFile))
 	if err != nil {
-		return "", unreachable(fmt.Errorf("find the running site in %s: %w", describeSite(ctx, site), err))
+		return controlResponse{}, unreachable(fmt.Errorf("find the running site in %s: %w", describeSite(ctx, site), err))
 	}
 	dialer := net.Dialer{Timeout: controlTimeout}
 	conn, err := dialer.DialContext(ctx, "unix", strings.TrimSuffix(string(address), "\n"))
 	if err != nil {
-		return "", unreachable(fmt.Errorf("connect to the running site in %s: %w", describeSite(ctx, site), err))
+		return controlResponse{}, unreachable(fmt.Errorf("connect to the running site in %s: %w", describeSite(ctx, site), err))
 	}
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -348,16 +379,16 @@ func callControl(ctx context.Context, site string, req controlRequest) (string, 
 		_ = conn.SetDeadline(time.Now().Add(controlTimeout))
 	}
 	if err := json.NewEncoder(conn).Encode(req); err != nil {
-		return "", err
+		return controlResponse{}, err
 	}
 	var resp controlResponse
 	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return "", err
+		return controlResponse{}, err
 	}
 	if resp.Error != "" {
-		return "", errors.New(resp.Error)
+		return controlResponse{}, errors.New(resp.Error)
 	}
-	return resp.Output, nil
+	return resp, nil
 }
 
 func runControlCommand(cmd *cobra.Command, site string, req controlRequest) error {

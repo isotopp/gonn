@@ -66,8 +66,8 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	status, err := callControl(ctx, site, controlRequest{Action: "stats"})
 	cancel()
-	if err != nil || !strings.Contains(status, "gonn is running") {
-		t.Fatalf("status while post is waiting on storage: %q, %v", status, err)
+	if err != nil || !strings.Contains(string(status.Data), `"uptime_seconds"`) {
+		t.Fatalf("status while post is waiting on storage: %s, %v", status.Data, err)
 	}
 	if _, err := writeLock.ExecContext(t.Context(), "ROLLBACK"); err != nil {
 		t.Fatal(err)
