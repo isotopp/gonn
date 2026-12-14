@@ -55,7 +55,7 @@ flowchart TB
 | T-01 | merged, verified (see reports/T-01.md) | `e47ae46` |
 | T-09 | merged, verified (T-01's checkgroups test moved to the new path at merge, `517b691`; see reports/T-09.md) | `0e77bd1` |
 | T-02 | merged, verified (cli.md conflict and two old command paths fixed at merge; see reports/T-02.md) | `8437ffc` |
-| T-12 | merged; two checks failed while six daemon suites shared the machine and another session killed daemons it did not own; rerun pending | `e463dab` |
+| T-12 | merged, verified (third make check passed on a quiet machine; the first two failed under load and another session's daemon kills; see reports/T-12.md) | `e463dab` |
 
 ## Shared definition of done
 
