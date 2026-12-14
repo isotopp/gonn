@@ -12,6 +12,7 @@ import (
 	"golang.org/x/term"
 
 	"gonn/internal/management"
+	"gonn/internal/storage"
 )
 
 // errNotConfirmed is the refusal of a confirmation prompt. It is a plain
@@ -137,18 +138,17 @@ func peerWork(cmd *cobra.Command, site, peer string) (waiting, inTransfer int64,
 }
 
 // bufferContents asks the daemon, read-only, for the write state and the
-// retained articles of a buffer, as buffer list shows them. found is false
-// for a buffer the list does not show.
-func bufferContents(cmd *cobra.Command, site, name string) (state, articles string, found bool, err error) {
-	list, err := callControl(cmd.Context(), site, controlRequest{Action: "storage.buffer.list"})
+// count of retained articles of a buffer, as buffer list shows them. found
+// is false for a buffer the list does not show.
+func bufferContents(cmd *cobra.Command, site, name string) (state string, articles int, found bool, err error) {
+	list, err := structuredReply[storage.BufferList](cmd, site, controlRequest{Action: "storage.buffer.list"})
 	if err != nil {
-		return "", "", false, err
+		return "", 0, false, err
 	}
-	for line := range strings.Lines(list) {
-		fields := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
-		if len(fields) == 5 && fields[1] == name {
-			return fields[3], fields[4], true, nil
+	for _, buffer := range list.Buffers {
+		if buffer.Name == name {
+			return buffer.WriteState(), buffer.RetainedArticles, true, nil
 		}
 	}
-	return "", "", false, nil
+	return "", 0, false, nil
 }

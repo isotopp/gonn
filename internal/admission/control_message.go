@@ -204,11 +204,21 @@ func movePendingControls(ctx context.Context, site string, history *metadata.Sto
 	return nil
 }
 
-// ListGroups lists the carried groups and their moderation state, one per
-// line.
-func (a *Service) ListGroups() string {
+// GroupList is the reply of group list: the carried groups by name.
+type GroupList struct {
+	Groups []ListedGroup `json:"groups"`
+}
+
+// ListedGroup is a carried group and its moderation state.
+type ListedGroup struct {
+	Name      string `json:"name"`
+	Moderated bool   `json:"moderated"`
+}
+
+// Text lists the groups and their moderation state, one per line.
+func (l GroupList) Text() string {
 	var output strings.Builder
-	for _, group := range a.Groups().Entries() {
+	for _, group := range l.Groups {
 		state := "unmoderated"
 		if group.Moderated {
 			state = "moderated"
@@ -216,6 +226,15 @@ func (a *Service) ListGroups() string {
 		fmt.Fprintf(&output, "%s\t%s\n", group.Name, state)
 	}
 	return output.String()
+}
+
+// ListGroups lists the carried groups by name.
+func (a *Service) ListGroups() GroupList {
+	list := GroupList{Groups: []ListedGroup{}}
+	for _, group := range a.Groups().Entries() {
+		list.Groups = append(list.Groups, ListedGroup{Name: group.Name, Moderated: group.Moderated})
+	}
+	return list
 }
 
 // SetGroup carries the group args name with the moderation state args

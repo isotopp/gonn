@@ -47,7 +47,8 @@ func maskStats(stats string) string {
 }
 
 // outputSite is a running site with an inbound peer, an outbound peer
-// whose feed is paused, and a peer with both directions.
+// whose feed is paused, and a peer with both directions; two carried
+// groups, one moderated; and two readers, one disabled.
 func outputSite(t *testing.T) (binary, site string) {
 	t.Helper()
 	binary = buildControlTestBinary(t)
@@ -67,16 +68,29 @@ func outputSite(t *testing.T) (binary, site string) {
 		controlTestCommand(t, binary, site, true, append(args, "--password-file", secret)...)
 	}
 	controlTestCommand(t, binary, site, true, "peer", "pause", "both", "inbound")
+	for _, args := range [][]string{
+		{"group", "add", "local.test"},
+		{"group", "add", "local.review", "--moderated"},
+		{"reader", "add", "bob", "--groups", "local.*,!local.review", "--password-file", secret},
+		{"reader", "add", "alice", "--password-file", secret},
+		{"reader", "disable", "bob"},
+	} {
+		controlTestCommand(t, binary, site, true, args...)
+	}
 	return binary, site
 }
 
 // The text form of the commands with JSON output is the same as before
-// they had it (US-09).
+// they had it (US-09). Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	binary, site := outputSite(t)
 	goldenOutput(t, "peer-list.txt", controlTestCommand(t, binary, site, true, "peer", "list"))
 	goldenOutput(t, "peer-status-both.txt", controlTestCommand(t, binary, site, true, "peer", "status", "both"))
 	goldenOutput(t, "peer-status-up.txt", controlTestCommand(t, binary, site, true, "peer", "status", "up"))
+	goldenOutput(t, "buffer-list.txt", controlTestCommand(t, binary, site, true, "storage", "buffer", "list"))
+	goldenOutput(t, "buffer-list-default.txt", controlTestCommand(t, binary, site, true, "storage", "buffer", "list", "default"))
+	goldenOutput(t, "reader-list.txt", controlTestCommand(t, binary, site, true, "reader", "list"))
+	goldenOutput(t, "group-list.txt", controlTestCommand(t, binary, site, true, "group", "list"))
 	stats := controlTestCommand(t, binary, site, true, "stats")
 	if !strings.HasPrefix(stats, "gonn is running\n") {
 		t.Fatalf("stats = %q", stats)
@@ -186,6 +200,92 @@ func TestJSONOutput(t *testing.T) {
 	}
 }
 
+// storage buffer list, reader list and group list print one JSON
+// document each that describes the site, and reader list holds no
+// verifier or password (US-09).
+func TestListJSONOutput(t *testing.T) {
+	binary, site := outputSite(t)
+	info, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buffers struct {
+		Metabufs []struct {
+			Name    string   `json:"name"`
+			Members []string `json:"members"`
+		} `json:"metabufs"`
+		Buffers []struct {
+			Name             string `json:"name"`
+			Metabuf          string `json:"metabuf"`
+			CapacityBytes    int64  `json:"capacity_bytes"`
+			State            string `json:"state"`
+			AutoRemove       bool   `json:"auto_remove"`
+			ReadyForRemoval  bool   `json:"ready_for_removal"`
+			RetainedArticles int    `json:"retained_articles"`
+		} `json:"buffers"`
+	}
+	output := controlTestCommand(t, binary, site, true, "storage", "buffer", "list", "--output", "json")
+	decodeOne(t, output, &buffers)
+	if len(buffers.Metabufs) != 1 || buffers.Metabufs[0].Name != "default" || !reflect.DeepEqual(buffers.Metabufs[0].Members, []string{"default"}) ||
+		len(buffers.Buffers) != 1 || buffers.Buffers[0].Name != "default" || buffers.Buffers[0].Metabuf != "default" ||
+		buffers.Buffers[0].CapacityBytes != info.Size() || buffers.Buffers[0].State != "active" ||
+		buffers.Buffers[0].AutoRemove || buffers.Buffers[0].ReadyForRemoval || buffers.Buffers[0].RetainedArticles != 0 {
+		t.Errorf("buffer list JSON = %s, want the default buffer of %d bytes", output, info.Size())
+	}
+
+	var retained struct {
+		Buffer   string            `json:"buffer"`
+		Articles []json.RawMessage `json:"articles"`
+	}
+	output = controlTestCommand(t, binary, site, true, "--output", "json", "storage", "buffer", "list", "default")
+	decodeOne(t, output, &retained)
+	if retained.Buffer != "default" || retained.Articles == nil || len(retained.Articles) != 0 {
+		t.Errorf("retained articles JSON = %s, want an empty list", output)
+	}
+
+	output = controlTestCommand(t, binary, site, true, "reader", "list", "--output", "json")
+	var readers struct {
+		Readers []struct {
+			Username string `json:"username"`
+			Enabled  bool   `json:"enabled"`
+			Groups   string `json:"groups"`
+		} `json:"readers"`
+	}
+	decodeOne(t, output, &readers)
+	if got, _ := json.Marshal(readers); string(got) != `{"readers":[{"username":"alice","enabled":true,"groups":""},`+
+		`{"username":"bob","enabled":false,"groups":"local.*,!local.review"}]}` {
+		t.Errorf("reader list JSON = %s", output)
+	}
+	accounts, err := os.ReadFile(filepath.Join(site, "readers.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifiers := regexp.MustCompile(`(?m)^\s*verifier: (\S+)$`).FindAllStringSubmatch(string(accounts), -1)
+	if len(verifiers) != 2 {
+		t.Fatalf("readers.yaml holds %d verifiers, want 2", len(verifiers))
+	}
+	text := controlTestCommand(t, binary, site, true, "reader", "list")
+	for _, form := range []string{output, text} {
+		for _, secret := range []string{verifiers[0][1], verifiers[1][1], "fixture-password", "verifier"} {
+			if strings.Contains(form, secret) {
+				t.Errorf("reader list shows %q:\n%s", secret, form)
+			}
+		}
+	}
+
+	output = controlTestCommand(t, binary, site, true, "group", "list", "--output=json")
+	var groups struct {
+		Groups []struct {
+			Name      string `json:"name"`
+			Moderated bool   `json:"moderated"`
+		} `json:"groups"`
+	}
+	decodeOne(t, output, &groups)
+	if got, _ := json.Marshal(groups); string(got) != `{"groups":[{"name":"local.review","moderated":true},{"name":"local.test","moderated":false}]}` {
+		t.Errorf("group list JSON = %s", output)
+	}
+}
+
 // statsJSON is the part of the stats JSON document the tests read; the
 // rest is decoded into json.RawMessage so unknown fields still fail.
 type statsJSON struct {
@@ -258,7 +358,7 @@ func TestOutputJSONIsRefusedByOtherCommands(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"group", "list", "--output", "json"}, "gonn: --output json is not supported by gonn group list\n"},
+		{[]string{"storage", "rule", "list", "--output", "json"}, "gonn: --output json is not supported by gonn storage rule list\n"},
 		{[]string{"--output", "json", "reload"}, "gonn: --output json is not supported by gonn reload\n"},
 		{[]string{"stats", "--output", "yaml"}, `invalid argument "yaml" for "--output" flag: must be text or json`},
 	} {
@@ -267,7 +367,7 @@ func TestOutputJSONIsRefusedByOtherCommands(t *testing.T) {
 			t.Errorf("gonn %v: exit %d, output %q; want exit 2 and %q", tc.args, code, output, tc.want)
 		}
 	}
-	if code, output := exitCodeOf(t, binary, site, "group", "list", "--output", "text"); code != 3 {
-		t.Errorf("group list --output text: exit %d, output %q; want it to look for the site", code, output)
+	if code, output := exitCodeOf(t, binary, site, "storage", "rule", "list", "--output", "text"); code != 3 {
+		t.Errorf("storage rule list --output text: exit %d, output %q; want it to look for the site", code, output)
 	}
 }

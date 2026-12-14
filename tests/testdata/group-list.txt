@@ -1,0 +1,2 @@
+local.review	moderated
+local.test	unmoderated

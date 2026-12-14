@@ -74,9 +74,9 @@ func (f *fakeTerminal) open(_ *cobra.Command, controlling bool) (io.ReadWriter, 
 // terminal either.
 func noTerminal(*cobra.Command, bool) (io.ReadWriter, func(), bool) { return nil, nil, false }
 
-// recordingControl answers peer.status (structured) and storage.buffer.list
-// (text) as the daemon does and anything else with ok, and records each action with its
-// arguments.
+// recordingControl answers peer.status and storage.buffer.list with data
+// only, as the daemon does, and anything else with ok, and records each
+// action with its arguments.
 func recordingControl(t *testing.T, site string) func() []string {
 	t.Helper()
 	path := filepath.Join(site, "control.sock")
@@ -108,7 +108,13 @@ func recordingControl(t *testing.T, site string) func() []string {
 						`"outbound":{"address":"127.0.0.1:1","username":"d","paused":false},` +
 						`"outbound_queue_waiting":12,"outbound_in_flight":1}`)
 				case "storage.buffer.list":
-					resp.Output = "Metabuf\tMember\tCapacity\tWrite state\tRetained articles\nmain\tmain0\t1 GiB\tretired\t7\nmain\tmain1\t1 GiB\tactive\t48211\n"
+					// As the daemon answers since T-15: data only, no text.
+					resp.Output = ""
+					resp.Data = json.RawMessage(`{"metabufs":[{"name":"main","members":["main0","main1"]}],"buffers":[` +
+						`{"name":"main0","metabuf":"main","capacity_bytes":1073741824,"state":"retired","auto_remove":true,` +
+						`"ready_for_removal":false,"retained_articles":7},` +
+						`{"name":"main1","metabuf":"main","capacity_bytes":1073741824,"state":"active","auto_remove":false,` +
+						`"ready_for_removal":false,"retained_articles":48211}]}`)
 				}
 				_ = json.NewEncoder(conn).Encode(resp)
 			}
@@ -158,6 +164,10 @@ func TestConfirmation(t *testing.T) {
 			[]string{"storage.buffer.list", "storage.buffer.drain main1"}},
 		{"buffer drain, no", []string{"storage", "buffer", "drain", "main1"}, "", "yess\n",
 			"Expire the 48211 articles in active buffer main1", false, 1, []string{"storage.buffer.list"}},
+		{"buffer drain of a retired buffer, no", []string{"storage", "buffer", "drain", "main0"}, "", "n\n",
+			"Expire the 7 articles in retired, auto-remove buffer main0", false, 1, []string{"storage.buffer.list"}},
+		{"buffer drain of an unlisted buffer, no", []string{"storage", "buffer", "drain", "spare"}, "", "n\n",
+			"Expire every article in buffer spare", false, 1, []string{"storage.buffer.list"}},
 		{"buffer remove, no", []string{"storage", "buffer", "remove", "main0"}, "", "n\n",
 			"Delete buffer main0", false, 1, nil},
 		{"reader remove, yes", []string{"reader", "remove", "alice"}, "", "yes\n",

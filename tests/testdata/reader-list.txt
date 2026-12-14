@@ -1,0 +1,2 @@
+alice	enabled	
+bob	disabled	local.*,!local.review
