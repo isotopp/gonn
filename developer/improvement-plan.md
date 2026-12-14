@@ -17,6 +17,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 ## Decisions
 
 - **No cgo.** gonn stays on `modernc.org/sqlite`, although SQLite is the ingest bottleneck and `mattn/go-sqlite3` would be faster (2026-12-11).
+- **Load check before an ingest change.** Before merging a change that touches the ingest path (NNTP transit, admission, filing, the spool, the metadata writes or the sync round), run `make load` and `make relay-load` and compare with the baseline in `developer/done/2026-12-13-latency-percentiles/baseline.md` on the same machine; record the numbers in the epic (decided 2026-12-14 in the test review).
 - **No CI for now.** The `Makefile` holds the checks: `make check` before a merge, `make test-race`, `make load` and `make relay-load` (2026-12-11), and `make vulncheck` by hand before a release and after a dependency or Go update, since it needs network access (2026-12-14; see the README).
 - **No `src/` tree.** Unit tests stay next to their code; black-box tests that build and run the daemon live in `tests/` (2026-12-11).
 - **Reviews become epics.** Each epic starts with a review file of ranked findings with file and line references. The operator picks which findings to act on, and those become `user-stories.md`, then `tickets.md`, then worktrees, under the specialization workflow. The review is the planning input; it doesn't replace grilling and approval.
@@ -25,11 +26,13 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 
 1. **Epic: operator interface** (`developer/done/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Done 2026-12-14: sixteen tickets, final review and demo; merged into `main`.
 2. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
-3. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
+3. **Epic: test review** (`developer/2026-12-13-test-review/`). `make test-race` down from 57 minutes to about 4.5, package tests for the packages that had only daemon tests, failure-path tests. Merged into `main` ticket by ticket on 2026-12-14; the Linux run (T-13) and the final review remain.
 
 ## Small open items
 
-- From the package split's code review: a shared control-protocol package for `cmd/gonn` and `tests/` instead of copies in `tests/cmd_copies_test.go`, and package tests for `internal/peerflow`. Both are findings of the test review and are done there (decided 2026-12-13).
+- Package tests for `internal/walsync`. It came with the durability epic and is tested only through the daemon (found by T-01 of the test review).
+- `make test-daemon` takes about 45 s, not the test review's target of 30 s, because `TestManagementLoginWaitsForAHashingSlot` and `TestLoginWaitingForAHashingSlotGets400AtItsDeadline` wait out the daemon's fixed 20 s login deadline. A setting for that deadline would let the tests shorten it; it is a production change, so it was left out of the test review.
+- The `gonn` command's control timeout (`internal/control.Timeout`, 5 s) fails daemon tests when more than about 50 run at once (`-parallel 54` and above, found by T-04 of the test review). The Makefile runs 18 at a time, so nothing fails now; a busy production host could hit the same limit with slow commands.
 - More than one outbound connection per peer. A deep `GONN_OUTBOUND_WINDOW` gives most of the benefit; a downstream that handles each connection on one thread would still gain.
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
 - Mutual TLS for peers: a client certificate per peer, as a stronger peer identity than a login where addresses say nothing (cloud hosting). Low priority, no deadline (decided 2026-12-14 in the security-review grilling, which rejected address allowlists).
@@ -78,6 +81,8 @@ Goal, set by the operator on 2026-12-14: **bring `make test-race` down by a fact
 - Split the run, if needed: race-built daemons for the tests that exercise concurrency, a plain daemon for the rest.
 
 Done means a measured run of at most about 5 minutes with no test dropped, and the Makefile's estimate updated.
+
+Outcome (2026-12-14, `developer/2026-12-13-test-review/`): `make test-race` takes 257–269 s and `make check` about 40–55 s on the Apple M5 Max, against 3,436 s and about 240 s at the start. The daemon tests run 18 at a time (`PARALLEL` in the `Makefile`), each test configures its daemon's environment directly, and sites are cloned from a template instead of running `gonn init` (and writing a 1 GiB buffer) per test. Every wait on a daemon goes through one stretched guard or waits on a condition. `nntp`, `management`, `outbound`, `peers`, `password` and `peerflow` have package tests (coverage 55–100%), and the detailed daemon tests they cover moved there; five daemon test names went, each accounted for in `test-list-after.txt`. Failure paths now tested: a metadata batch failing midway, a corrupt queue database, a damaged `site.yaml` or peer file on reload, a corrupt metadata database at start. Two gaps found are in the small items above.
 - Which daemon tests could become package tests?
 - Do fixed waits cause flakiness?
 - Coverage gaps, especially recovery and failure paths: disk full, a corrupt database, a failed sync.
