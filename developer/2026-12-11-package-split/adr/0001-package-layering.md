@@ -17,7 +17,7 @@ All daemon and command code lives in `package main` (`cmd/gonn`). One `controlSe
    - `storage`
    - `site`
    - `peerflow`
-   - the leaf packages: `sitefile`, `nntpwire`, `counters`, and the existing `article`, `groups`, `metadata`, `password`, `peers`, `queue`, `spool`, `sqlbatch` and `withdrawal`.
+   - the leaf packages: `sitefile`, `nntpwire`, `counters`, and the existing `article`, `groups`, `metadata`, `password`, `peers`, `queue`, `spool`, `sqlbatch` and `withdrawal`. Later epics added `latency`, `admissionstate`, `faults`, `syncround` and `walsync`. Leaf packages may import each other; Go rules out cycles among them. `tests/layering_test.go` holds the current list.
 
    `tests/` (the daemon tests) sits above `cmd/gonn` and may import any package. `web` (the embedded subscription app) is a leaf. A test in the repository checks that the actual imports follow these layers.
 2. **`cmd/gonn` is the composition root.** It holds the cobra commands, the control socket and its handlers, and the daemon type that builds the subsystems and runs reload. Domain logic does not stay there.
