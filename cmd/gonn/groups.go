@@ -107,6 +107,20 @@ func groupControlCommand(site *string) *cobra.Command {
 			},
 		})
 	}
+	command.AddCommand(&cobra.Command{
+		Use:   "checkgroups <message-id>",
+		Short: "Print the shell script that applies a pending checkgroups",
+		Long: `Print a POSIX shell script that brings the carried groups inside the scope
+of a pending checkgroups in line with it, and changes nothing. The script
+applies every change with one "operator group apply" command, fed by a
+heredoc with one line per change, and then ignores the pending entry.
+Review and edit it, then run it with sh. GONN_SITE and GONN, when set,
+replace the site directory and the gonn binary the script uses.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "controlmsg.checkgroups", Args: args})
+		},
+	})
 	return command
 }
 

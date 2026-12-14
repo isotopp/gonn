@@ -366,7 +366,7 @@ func (a *Service) Finish(ctx context.Context, incoming Article, committed Commit
 		// offer and each body, so a withdrawn article is dropped there.
 		a.delivery.Enqueue(ctx, incoming.Source, incoming.Parsed, incoming.Arrived)
 	}
-	a.rememberGroupControl(ctx, incoming.Parsed)
+	a.rememberGroupControl(ctx, incoming.Parsed, incoming.Raw)
 }
 
 func filingResult(err error) (counters.TransferDisposition, error) {
