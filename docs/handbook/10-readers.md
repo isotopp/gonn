@@ -60,7 +60,7 @@ bob	disabled	local.*
 | `gonn reader rotate <name>` | Set a new password. Open sessions end at their next command. Post ownership is kept. |
 | `gonn reader disable <name>` | Block logins. Open sessions get `480` at their next command and close. |
 | `gonn reader enable <name>` | Allow logins again. |
-| `gonn reader remove <name>` | Delete the account. |
+| `gonn reader remove <name>` | Delete the account. On a terminal it asks first, and says the post ownership goes too; `--yes` skips that. |
 
 A disabled account and a wrong password both get `481 Authentication rejected`; three failures close the connection.
 

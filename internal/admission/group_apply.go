@@ -71,6 +71,20 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 		len(changes), added, removed, moderated), nil
 }
 
+// GroupsRemovedBy returns the groups the remove lines of a group apply
+// batch name, in order, read as parseGroupChanges reads them. It does not
+// check the lines; the client uses it to ask before a batch removes groups.
+func GroupsRemovedBy(text string) []string {
+	var removed []string
+	for line := range strings.Lines(text) {
+		line, _, _ = strings.Cut(line, "#")
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "remove" {
+			removed = append(removed, fields[1])
+		}
+	}
+	return removed
+}
+
 // parseGroupChanges parses and checks the lines of text against catalogue.
 // It returns the changes, or a problem for each failing line.
 func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, []string) {
