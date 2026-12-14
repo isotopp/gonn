@@ -288,7 +288,7 @@ Wave 2 merges, 2026-12-14. The harness tickets' reports name the differences T-1
 | T-11 | merged | ticket/T-11 (deleted) | 7970aab |
 | T-12 | merged | ticket/T-12 (deleted) | d73a1e3 |
 | T-13 | merged | ticket/T-13 (deleted) | 5e0fc9d |
-| T-14 | in progress | ticket/T-14 |  |
+| T-14 | merged | ticket/T-14 (deleted) | 81f9c42 |
 | T-15 | pending | | |
 | T-16 | merged | ticket/T-16 (deleted) | ea166d0 |
 | T-17 | merged | ticket/T-17 (deleted) | 0202dff |
