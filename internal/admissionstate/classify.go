@@ -58,7 +58,9 @@ func (k Kind) String() string {
 const (
 	sqliteReadOnly = 8
 	sqliteIOErr    = 10
+	sqliteCorrupt  = 11
 	sqliteFull     = 13
+	sqliteNotADB   = 26
 )
 
 // Classify returns how err counts: by its errno where it has one,
@@ -81,7 +83,8 @@ func Classify(err error) Kind {
 		switch code := coded.Code(); {
 		case code == sqliteFull:
 			return Temporary
-		case code&0xff == sqliteIOErr, code&0xff == sqliteReadOnly:
+		case code&0xff == sqliteIOErr, code&0xff == sqliteReadOnly,
+			code&0xff == sqliteCorrupt, code == sqliteNotADB:
 			return Permanent
 		}
 	}

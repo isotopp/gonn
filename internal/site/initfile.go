@@ -2,6 +2,7 @@ package site
 
 import (
 	"strings"
+	"time"
 
 	"gonn/internal/sitefile"
 
@@ -38,6 +39,10 @@ func initYAML(cfg Config) ([]byte, error) {
 		case *string:
 			if *place == "" {
 				*place = "unset"
+			}
+		case *time.Duration:
+			if *place == 0 {
+				*place = 1
 			}
 		}
 	}

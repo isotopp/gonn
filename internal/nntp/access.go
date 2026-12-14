@@ -2,10 +2,12 @@ package nntp
 
 import (
 	"sync"
+	"time"
 
 	"gonn/internal/groups"
 	"gonn/internal/password"
 	"gonn/internal/peers"
+	"gonn/internal/site"
 )
 
 // Settings are the daemon's values that sessions check logins, reader
@@ -24,6 +26,9 @@ type Settings struct {
 	PathIdentity string
 	// ComplaintsTo is the address a reader post's Injection-Info names.
 	ComplaintsTo string
+	// LoginDeadline is how long a session may take from its accept to a
+	// successful login. Zero selects site.DefaultLoginDeadline.
+	LoginDeadline time.Duration
 }
 
 // Access holds the published Settings and the post lock, shared by the
@@ -61,6 +66,14 @@ func (a *Access) current() Settings {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.settings
+}
+
+// loginDeadline is the login deadline for a session accepted now.
+func (a *Access) loginDeadline() time.Duration {
+	if deadline := a.current().LoginDeadline; deadline > 0 {
+		return deadline
+	}
+	return site.DefaultLoginDeadline
 }
 
 func (a *Access) authenticateInbound(username, secret string) (peers.FeedIdentity, bool) {

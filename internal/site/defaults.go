@@ -35,4 +35,11 @@ const (
 	// control messages pending review beyond which new ones are not
 	// listed.
 	DefaultMaxPendingControls = 10000
+	// DefaultLoginDeadline is the default login.deadline: how long an NNTP
+	// session may take from its accept to a successful login.
+	DefaultLoginDeadline = 20 * time.Second
+	// DefaultLoginWait is the default management.login-wait: how long a
+	// management login waits for a hashing slot. It matches the NNTP login
+	// deadline.
+	DefaultLoginWait = 20 * time.Second
 )

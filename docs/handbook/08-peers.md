@@ -66,7 +66,7 @@ Send the peer:
 - the username and password, through a channel other than the email that carries the rest;
 - your CA certificate, if your certificate is not from a public CA.
 
-gonn's transit service requires TLS in both modes. A peer that sends commands before STARTTLS gets `483 Encryption required`. After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds. Three failed logins close the connection.
+gonn's transit service requires TLS in both modes. A peer that sends commands before STARTTLS gets `483 Encryption required`. After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds (`login.deadline`). Three failed logins close the connection.
 
 Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). The transit service offers no reading commands; a peer that tries `GROUP` or `MODE READER` gets `500 Command unavailable`. An idle session is closed after three minutes.
 

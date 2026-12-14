@@ -260,6 +260,7 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage rule remove <name>` | Stage the removal of a rule. |
 | `storage rule list` | Show active rules and staged changes. |
 | `storage expire` | Run expiry now and print what it cleared ([chapter 12](../handbook/12-maintenance.md)). |
+| `storage check` | Check every page of `metadata.sqlite` (`PRAGMA quick_check`). Damage is reported, and fails the metadata store: admission stops until a restart. |
 | `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
 
 ## `gonn peer`

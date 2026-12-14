@@ -33,6 +33,8 @@ reader:
 management:
   enabled: false
   address: 127.0.0.1:8443
+  # How long a management login waits for a password check slot before it gets 503.
+  # login-wait: 20s
 metrics:
   # File holding the bearer token for /metrics on the management listener; empty for none.
   # token-file: ""
@@ -74,6 +76,9 @@ paths:
 # disk:
 #   # Free space below which admission pauses; 0 turns the check off.
 #   min-free: 1GiB
+# metadata:
+#   # Check every page of metadata.sqlite at start (PRAGMA quick_check), which takes longer as the database grows.
+#   check-at-start: true
 # controls:
 #   # Most newgroup, rmgroup and checkgroups control messages pending review.
 #   max-pending: 10000
@@ -84,6 +89,8 @@ paths:
 #   # Most bytes of group lists stored for all pending checkgroups together.
 #   max-pending-checkgroups-bytes: 64MiB
 # login:
+#   # How long an NNTP session may take from connecting to logging in; a reload applies to sessions accepted after it.
+#   deadline: 20s
 #   # Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in.
 #   max-sessions-per-address: 8
 #   # How long a login failure count lasts after its latest failure.
@@ -135,6 +142,7 @@ When enabled, at least one address is required.
 |---|---|---|---|---|
 | `management.enabled` | boolean | `false` | live | Serve the HTTPS subscription API, web app, and authenticated `/metrics`. |
 | `management.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
+| `management.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
 
 ### Metrics
 
@@ -167,6 +175,14 @@ All values must be positive.
 
 `config set` accepts these keys, but changing one alone fails because the pair no longer matches. Edit both in the file and reload. gonn re-reads the files on `reload` and every 12 hours.
 
+### Login deadline
+
+| Key | Type | Default | Change | Meaning |
+|---|---|---|---|---|
+| `login.deadline` | duration | `20s` | live | How long an NNTP session may take from connecting to logging in. A session that has not logged in by then is closed; a login still waiting for a password check slot gets `400`. A change applies to sessions accepted after it. |
+
+`gonn init` writes `login.deadline` and `management.login-wait` commented out, and a site without them uses the defaults. The other `login` keys are [runtime settings](#runtime-settings).
+
 ### Runtime settings
 
 These keys tune the daemon. `gonn init` writes them commented out, with their defaults, and a site without them uses the defaults. Like the other keys, each has a variable and a `gonn serve` flag named like the key (`--sync.interval`), but the variables keep their older names, such as `GONN_THREADS` for `concurrency.threads`. The [environment variable reference](environment.md) gives the variables and explains each setting.
@@ -183,6 +199,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `sync.bytes` | size | `64MiB` | restart | Bytes written to one buffer since its last sync that start a round early. |
 | `sync.spool-reserve` | size | `64MiB` | restart | Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer. |
 | `disk.min-free` | size or `0` | `1GiB` | restart | Free space below which admission pauses. `0` turns the check off. |
+| `metadata.check-at-start` | boolean | `true` | restart | Check every page of `metadata.sqlite` at start (`PRAGMA quick_check`). A damaged database stops the start. The check reads the whole file, so it takes longer as the database grows. |
 | `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
 | `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |

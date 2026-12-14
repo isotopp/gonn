@@ -154,6 +154,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.keys = change.keys
 	s.cfg = change.cfg
 	s.admission.PublishArticles(change.cfg.Articles)
+	s.management.SetLoginWait(change.cfg.Management.LoginWait)
 	change.listeners.commit()
 	s.warnExposedMetrics()
 }
@@ -292,6 +293,7 @@ func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
 		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
+		LoginDeadline: s.cfg.Login.Deadline,
 	}
 }
 

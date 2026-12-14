@@ -71,6 +71,8 @@ type Store struct {
 	filings    *sqlbatch.Batcher[*recordRequest]
 	statements statementCache
 	syncer     *walsync.Syncer
+	// path is the database file, for the messages of QuickCheck.
+	path string
 }
 
 // Options size the connection pool and the filing batches.
@@ -152,7 +154,7 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 		_ = db.Close()
 		return nil, fmt.Errorf("open metadata database %q: %w", path, err)
 	}
-	store := &Store{db: db, statements: statementCache{db: db}, syncer: syncer}
+	store := &Store{db: db, path: path, statements: statementCache{db: db}, syncer: syncer}
 	store.filings = sqlbatch.New(options.BatchSize, store.recordBatch)
 	return store, nil
 }

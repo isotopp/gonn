@@ -67,8 +67,8 @@ Transit, reader and management logins are defended in the same way.
 
 **Password checks wait for a slot.** At most four checks run at once per service, because each takes 64 MiB of memory. A login that finds all four busy waits:
 
-- On NNTP, until the session's login deadline, 20 seconds after it connected. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes.
-- On management, up to 20 seconds, then `503` with `Retry-After: 1`.
+- On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes.
+- On management, up to 20 seconds (`management.login-wait`), then `503` with `Retry-After: 1`.
 
 **Sessions that have not logged in are limited.** On each NNTP service:
 
@@ -78,7 +78,7 @@ Transit, reader and management logins are defended in the same way.
 | Sessions that have not logged in | half of `GONN_MAX_SESSIONS` | `400 Too many sessions waiting for login` |
 | Sessions that have not logged in, from one address (IPv6: one /64) | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`, 8 | `400 Too many sessions waiting for login from your address` |
 
-The connection is closed after the greeting. A session stops counting against the two login limits once it logs in, so a few idle connections cannot fill a service, and peers that log in still find room. A session that has not logged in is closed after 20 seconds, and after three failed logins.
+The connection is closed after the greeting. A session stops counting against the two login limits once it logs in, so a few idle connections cannot fill a service, and peers that log in still find room. A session that has not logged in is closed at its login deadline (`login.deadline`, 20 seconds by default), and after three failed logins.
 
 **Repeated failures are slowed, then shut out.** gonn counts failed logins in memory, per source address (IPv6 by /64) and per login name, for all three services together:
 
@@ -93,7 +93,7 @@ The connection is closed after the greeting. A session stops counting against th
 - A locked-out address gets `481` on NNTP, the same reply as a wrong password, and `429` with `Retry-After` on management. No password is checked.
 - A successful login clears the counts of its address and its name.
 - **Names are never locked out.** Anyone who knows a reader's or a peer's login name could otherwise keep that account locked out for good. A name only gets the growing wait, which makes every attempt on it, from any address, wait up to `GONN_LOGIN_MAX_DELAY`, but never refuses the real owner.
-- The wait takes no password-check slot. On NNTP it runs in full, even past the 20-second login deadline. Cutting it at the deadline would let a client skip the wait by sending its password just before the deadline; refusing a login whose wait does not fit would refuse every login for a name with ten or more failures, which is the name lockout gonn avoids. A session that waited past its deadline is closed after the reply unless it logged in, and it counts against the login limits above while it waits.
+- The wait takes no password-check slot. On NNTP it runs in full, even past the login deadline. Cutting it at the deadline would let a client skip the wait by sending its password just before the deadline; refusing a login whose wait does not fit would refuse every login for a name with ten or more failures, which is the name lockout gonn avoids. A session that waited past its deadline is closed after the reply unless it logged in, and it counts against the login limits above while it waits.
 - The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted.
 
 **Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One of them guessing, or a misconfigured newsreader retrying a wrong password, can lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.

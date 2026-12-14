@@ -52,7 +52,7 @@ test-internal: ## Run only the internal package tests (fast)
 	$(GO) test $(GOFLAGS) ./internal/...
 	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
 
-test-daemon: ## Run only the tests in tests/, which build and run the binary (about 45 s on an Apple M5 Max)
+test-daemon: ## Run only the tests in tests/, which build and run the binary (about 40 s on an Apple M5 Max)
 	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) $(TESTS)/...
 
 # Go's race detector needs cgo on Linux (not on macOS), so the race run

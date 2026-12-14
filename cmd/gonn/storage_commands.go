@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/control"
+	"gonn/internal/metadata"
 	"gonn/internal/storage"
 )
 
@@ -123,6 +127,21 @@ func storageCommand(site *string) *cobra.Command {
 		},
 	)
 	storage.AddCommand(buffer, metabuf, rule, expiryCommand(site), &cobra.Command{
+		Use:   "check",
+		Short: "Check every page of the metadata database",
+		Long: "Check every page of the metadata database, metadata.sqlite, with SQLite's\n" +
+			"PRAGMA quick_check. SQLite reads a page only when a statement needs it, so\n" +
+			"damage can go unnoticed until a filing or a reader reaches it.\n\n" +
+			"The check reads the whole file while the daemon runs, so it takes about as\n" +
+			"long as reading the file from disk. Damage is reported with up to ten of\n" +
+			"the problems SQLite found, and fails the metadata store: admission stops\n" +
+			"until a restart, and the start refuses the damaged file unless\n" +
+			"metadata.check-at-start is false. Restore the file from a backup.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, control.Request{Action: "storage.check"})
+		},
+	}, &cobra.Command{
 		Use:   "sync",
 		Short: "Preallocate new buffers and activate the proposed configuration",
 		Long: "Preallocate new buffers and activate the proposed configuration.\n\n" +
@@ -216,4 +235,21 @@ func (s *daemon) syncStorage(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return "synced storage configuration\n", nil
+}
+
+// checkMetadata runs the metadata database's integrity check for gonn
+// storage check. Damage fails the metadata store, as a filing that hit it
+// would: admission stops until a restart, and the operator restores the
+// file.
+func (s *daemon) checkMetadata(ctx context.Context) (string, error) {
+	started := time.Now()
+	err := s.history.QuickCheck(ctx)
+	if errors.Is(err, metadata.ErrDamaged) {
+		s.state.StoreFailed(admissionstate.MetadataStore, err)
+		return "", fmt.Errorf("%w; admission stopped until a restart", err)
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("metadata database ok, checked in %s\n", time.Since(started).Round(time.Millisecond)), nil
 }

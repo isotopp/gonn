@@ -18,7 +18,6 @@ import (
 
 const (
 	nntpCommandSize      = 512
-	nntpLoginTime        = 20 * time.Second
 	nntpIdleTime         = 3 * time.Minute
 	nntpTLSHandshakeTime = 10 * time.Second
 	maxFailedLogins      = 3
@@ -58,7 +57,7 @@ func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool
 		service:   s,
 		conn:      conn,
 		reader:    bufio.NewReaderSize(conn, s.readBufferSize()),
-		loginBy:   time.Now().Add(nntpLoginTime),
+		loginBy:   time.Now().Add(s.access.loginDeadline()),
 		interrupt: func() { _ = conn.Close() },
 		loggedIn:  loggedIn,
 	}

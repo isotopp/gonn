@@ -95,8 +95,8 @@ type Setting struct {
 	// to the setting.
 	check func(name, text string) error
 	// field is the Runtime field a runtime setting's value goes to: an
-	// *int for a count, a *time.Duration for a duration and an *int64 for
-	// a size. It is nil for the settings of the site configuration.
+	// *int for a count, a *time.Duration for a duration, an *int64 for a
+	// size and a *bool for a boolean. It is nil for the settings of the site configuration.
 	field func(*Runtime) any
 	// effective, when set, is the value in use when the field is zero.
 	effective func(Runtime) any
@@ -145,6 +145,9 @@ var siteTable = []Setting{
 	{Key: "management.address", Env: "GONN_MANAGEMENT_ADDRESS", Kind: Address, Default: "127.0.0.1:8443", Reload: true,
 		Description: "Management HTTPS listener; required when management is enabled.",
 		place:       func(c *Config) any { return &c.Management.Address }},
+	{Key: "management.login-wait", Env: "GONN_MANAGEMENT_LOGIN_WAIT", Kind: Duration, Default: "20s", Reload: true,
+		Description: "How long a management login waits for a password check slot before it gets 503.",
+		place:       func(c *Config) any { return &c.Management.LoginWait }},
 	{Key: "metrics.token-file", Env: "GONN_METRICS_TOKEN_FILE", Kind: String, Reload: true,
 		Description: "File holding the bearer token for /metrics on the management listener; empty for none.",
 		place:       func(c *Config) any { return &c.Metrics.TokenFile }},
@@ -175,6 +178,9 @@ var siteTable = []Setting{
 	{Key: "tls.key", Env: "GONN_TLS_KEY", Kind: String, Default: "tls/key.pem", Reload: true,
 		Description: "PEM private key matching the certificate; private to the daemon user.",
 		place:       func(c *Config) any { return &c.TLS.Key }},
+	{Key: "login.deadline", Env: "GONN_LOGIN_DEADLINE", Kind: Duration, Default: "20s", Reload: true,
+		Description: "How long an NNTP session may take from connecting to logging in; a reload applies to sessions accepted after it.",
+		place:       func(c *Config) any { return &c.Login.Deadline }},
 }
 
 // runtimeTable lists the runtime settings, in the order of the
@@ -230,6 +236,10 @@ var runtimeTable = []Setting{
 		Description: "Free space below which admission pauses; 0 turns the check off.",
 		place:       func(c *Config) any { return &c.Disk.MinFree },
 		field:       func(r *Runtime) any { return &r.MinFree }},
+	{Key: "metadata.check-at-start", Env: "GONN_METADATA_CHECK_AT_START", Kind: Bool, Default: "true",
+		Description: "Check every page of metadata.sqlite at start (PRAGMA quick_check), which takes longer as the database grows.",
+		place:       func(c *Config) any { return &c.Metadata.CheckAtStart },
+		field:       func(r *Runtime) any { return &r.CheckMetadataAtStart }},
 	{Key: "login.window", Env: "GONN_LOGIN_WINDOW", Kind: Duration, Default: "10m",
 		Description: "How long a login failure count lasts after its latest failure.",
 		place:       func(c *Config) any { return &c.Login.Window },
@@ -278,7 +288,8 @@ func Settings() []Setting {
 }
 
 // Value is a runtime setting's effective value in settings: an int for a
-// count, a time.Duration for a duration and an int64 for a size. It panics
+// count, a time.Duration for a duration, an int64 for a size and a bool for
+// a boolean. It panics
 // for a setting of the site configuration, which Runtime does not hold.
 func (s Setting) Value(settings Runtime) any {
 	if s.effective != nil {
@@ -293,6 +304,8 @@ func (s Setting) Value(settings Runtime) any {
 	case *time.Duration:
 		return *field
 	case *int64:
+		return *field
+	case *bool:
 		return *field
 	}
 	panic("site: setting " + s.Key + " has a field of unknown type")
@@ -502,6 +515,8 @@ func (s Setting) set(settings *Runtime, value any) {
 		*field = value.(time.Duration)
 	case *int64:
 		*field = value.(int64)
+	case *bool:
+		*field = value.(bool)
 	}
 }
 

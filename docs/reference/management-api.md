@@ -30,7 +30,7 @@ HTTP Basic, with either:
 - the peer's inbound feed username and password, or
 - a dedicated management user created with `gonn peer user add <peer> <username>`.
 
-Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once. A further login waits up to 20 seconds for one to finish, and then gets `503` with `Retry-After: 1`.
+Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once. A further login waits up to 20 seconds (`management.login-wait` in `site.yaml`) for one to finish, and then gets `503` with `Retry-After: 1`.
 
 Failed logins are counted together with transit and reader logins, per source address and per username ([login failures](environment.md#login-failures)). After repeated failures a login is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`, which takes no password check slot. An address locked out after more failures gets `429` at once, without a password check, with `Retry-After` set to `GONN_LOGIN_LOCKOUT` in seconds, an upper bound on the time left. Each failure, refused ones included, is logged.
 
@@ -96,7 +96,7 @@ On success, the request is saved to `requested.yaml` and `effective.yaml`, appli
 | `428` | `If-Match is required` | `PUT` without `If-Match` |
 | `429` | `Too many failed logins` | The client's address is locked out after repeated failed logins; `Retry-After` gives `GONN_LOGIN_LOCKOUT` in seconds |
 | `500` | `Could not process peer subscription` | Server error; logged as `manage peer subscription` |
-| `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole 20 seconds the login waited, or the daemon began to stop while the login waited |
+| `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole time the login waited (`management.login-wait`, 20 seconds by default), or the daemon began to stop while the login waited |
 | `503` | `Management service stopping` | Daemon shutting down |
 
 ## Examples
