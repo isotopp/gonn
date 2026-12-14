@@ -35,15 +35,25 @@ Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO US
 | `435` | `Article not wanted` | `IHAVE` for an article already in history |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored |
-| `437` | `Article rejected: <reason>` | Not stored: `article has no carried newsgroup`, `article is older than the posting cutoff`, `article exceeds the size limit`, a malformed header, or `article Message-ID differs from offer` |
+| `437` | `Article rejected: <reason>` | Not stored: `article has no carried newsgroup`, `article is older than the posting cutoff`, `article exceeds the size limit`, a [malformed header](#malformed-headers), or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored |
-| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, rejected, or in transfer from another peer at that moment) |
+| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, rejected for a `437` reason such as a [malformed header](#malformed-headers), or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
 
 Rejected articles are not remembered: the same article offered again is transferred again.
+
+### Malformed headers
+
+`IHAVE` (`437`), `TAKETHIS` (`439`) and `POST` (`441`) refuse an article whose header block has:
+
+- a NUL, a bare CR or a bare LF anywhere, or another control byte or DEL in a field;
+- a field name with a byte that is not printable ASCII, or with a blank (space or tab) inside it or between it and the colon, such as `Path : x` or `Xref\t: x`. A blank before the colon is RFC 5322 obsolete syntax, which RFC 5536 does not allow in an article;
+- a continuation line as its first line, or a line without a colon.
+
+The reason reads `malformed article headers` or `malformed article header name`. Nothing is filed or relayed.
 
 ## Reader
 
@@ -63,7 +73,7 @@ Rejected articles are not remembered: the same article offered again is transfer
 | `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Overview temporarily unavailable` | A local error while reading; try again |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
-| `441` | `Posting failed: <reason>` | Post refused; see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
+| `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a cycbuff or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, ... | Syntax errors |
 
