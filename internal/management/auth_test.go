@@ -216,6 +216,9 @@ func TestALoginWaitsForAHashingSlot(t *testing.T) {
 	}
 	// An unknown name waits for a slot as a known one does.
 	waiting := []<-chan result{start(feedLogin, feedSecret), start("no-such-login", feedSecret)}
+	// A window for a login that skipped the queue to answer; nothing
+	// signals "still waiting", so this is a bounded look for the
+	// absence of a reply, not a wait for an event.
 	time.Sleep(100 * time.Millisecond)
 	for _, w := range waiting {
 		select {
