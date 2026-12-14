@@ -147,18 +147,14 @@ func (q *queues) close() error {
 }
 
 // Enqueue queues an accepted article for every downstream whose effective
-// subscription matches it and which is not in its Path or its source. A
+// subscription matches it, which is not its source, and none of whose
+// Path identities is one of the article's (RFC 5537 section 3.6). A
 // queue that cannot take it is skipped; the article stays accepted. An
 // append that fails for lack of space is logged once while such failures
 // last. One that fails permanently stops queuing for the peer until a
 // restart. Any other failure is logged for each article.
 func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Parsed, at time.Time) {
 	registry := s.current().Registry
-	visited := make(map[string]bool, len(parsed.Path)+1)
-	visited[strings.ToLower(source)] = true
-	for _, name := range parsed.Path {
-		visited[strings.ToLower(name)] = true
-	}
 
 	// Hand the article to every matching queue before waiting, so the
 	// per-peer writers commit in parallel.
@@ -169,7 +165,8 @@ func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Par
 	}
 	var pending []appended
 	for _, peer := range registry.Entries() {
-		if peer.Outbound == nil || visited[peer.Name] || !peer.Subscription.Effective.MatchAny(parsed.Newsgroups) {
+		if peer.Outbound == nil || peer.Name == source || parsed.PathNames(peer.Identities()) ||
+			!peer.Subscription.Effective.MatchAny(parsed.Newsgroups) {
 			continue
 		}
 		slot, err := s.queues.openPeer(ctx, peer.Name, true)

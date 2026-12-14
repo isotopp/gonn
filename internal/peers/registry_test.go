@@ -31,6 +31,7 @@ func validPeer(name string) peers.Peer {
 		Inbound:         &peers.Inbound{Username: name + "-in", Verifier: v["inbound-secret"]},
 		Outbound:        &peers.Outbound{Address: "news.example.net:563", Username: name + "-out", Password: "outbound-secret"},
 		ManagementUsers: []peers.ManagementUser{{Username: name + "-admin", Verifier: v["management-secret"]}},
+		PathIdentities:  []string{name + ".example"},
 	}
 }
 
@@ -80,8 +81,10 @@ func TestRegistryReturnsCopiesOfItsPeers(t *testing.T) {
 	entry.Inbound.Username = "changed"
 	entry.Outbound.Address = "changed:1"
 	entry.ManagementUsers[0].Username = "changed"
+	entry.PathIdentities[0] = "changed"
 
 	peer, _ := registry.Lookup("feed")
+	peer.PathIdentities[0] = "changed"
 	peer.Inbound.Username = "changed"
 	peer.Outbound.Address = "changed:1"
 	peer.ManagementUsers[0].Username = "changed"
@@ -90,8 +93,8 @@ func TestRegistryReturnsCopiesOfItsPeers(t *testing.T) {
 	listed.ManagementUsers[0].Username = "changed"
 
 	again, _ := registry.Lookup("feed")
-	if again.Inbound.Username != "feed-in" || again.Outbound.Address != "news.example.net:563" || again.ManagementUsers[0].Username != "feed-admin" {
-		t.Fatalf("the registry's peer was changed through a copy: %+v %+v %+v", again.Inbound, again.Outbound, again.ManagementUsers)
+	if again.Inbound.Username != "feed-in" || again.Outbound.Address != "news.example.net:563" || again.ManagementUsers[0].Username != "feed-admin" || again.PathIdentities[0] != "feed.example" {
+		t.Fatalf("the registry's peer was changed through a copy: %+v %+v %+v %q", again.Inbound, again.Outbound, again.ManagementUsers, again.PathIdentities)
 	}
 	if _, ok := registry.AuthenticateInbound("feed-in", "inbound-secret"); !ok {
 		t.Fatal("the inbound login stopped working after its copies were changed")
@@ -125,6 +128,8 @@ func TestNewRegistryRefusesAnInvalidPeer(t *testing.T) {
 		{"port zero", func(p *peers.Peer) { p.Outbound.Address = "news.example.net:0" }, "port"},
 		{"port too large", func(p *peers.Peer) { p.Outbound.Address = "news.example.net:65536" }, "port"},
 		{"outbound password", func(p *peers.Peer) { p.Outbound.Password = "two\nlines" }, "password"},
+		{"path identity", func(p *peers.Peer) { p.PathIdentities = []string{"news.example.net", "news!example"} }, "path identity"},
+		{"empty path identity", func(p *peers.Peer) { p.PathIdentities = []string{""} }, "path identity"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			peer := validPeer("feed")
@@ -336,4 +341,17 @@ func mustRegistry(t *testing.T, entries ...peers.Peer) peers.Registry {
 		t.Fatal(err)
 	}
 	return registry
+}
+
+// TestIdentitiesDefaultToThePeerName checks the identities the loop check
+// looks for in Path (RFC 5537 section 3.6): the configured list, or else
+// the peer's name.
+func TestIdentitiesDefaultToThePeerName(t *testing.T) {
+	if got := (peers.Peer{Name: "feed"}).Identities(); len(got) != 1 || got[0] != "feed" {
+		t.Fatalf("Identities() without a list = %q; want the peer name", got)
+	}
+	listed := peers.Peer{Name: "feed", PathIdentities: []string{"news.example.net", "old.example.net"}}
+	if got := listed.Identities(); len(got) != 2 || got[0] != "news.example.net" || got[1] != "old.example.net" {
+		t.Fatalf("Identities() with a list = %q; want the list alone", got)
+	}
 }

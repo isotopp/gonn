@@ -12,6 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"gonn/internal/article"
 	"gonn/internal/password"
 	"gonn/internal/peers"
 	"gonn/internal/sitefile"
@@ -97,6 +98,9 @@ type PeerDirections struct {
 	Name     string             `json:"name"`
 	Inbound  *InboundDirection  `json:"inbound"`
 	Outbound *OutboundDirection `json:"outbound"`
+	// PathIdentities are the identities the loop check looks for in Path:
+	// the configured list, or else the peer's name.
+	PathIdentities []string `json:"path_identities"`
 }
 
 // InboundDirection is the agreement under which the peer feeds this site.
@@ -123,7 +127,7 @@ func ListPeers(registry peers.Registry) PeerList {
 
 // DirectionsOf is the peer's feed directions.
 func DirectionsOf(peer peers.Peer) PeerDirections {
-	directions := PeerDirections{Name: peer.Name}
+	directions := PeerDirections{Name: peer.Name, PathIdentities: peer.Identities()}
 	if peer.Inbound != nil {
 		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused}
 	}
@@ -159,7 +163,7 @@ type PeerStatus struct {
 	OutboundInFlight     int64 `json:"outbound_in_flight"`
 }
 
-// Text describes the peer on five lines.
+// Text describes the peer on six lines.
 func (s PeerStatus) Text() string {
 	inbound, outbound := "disabled", "disabled"
 	if s.Inbound != nil {
@@ -168,8 +172,8 @@ func (s PeerStatus) Text() string {
 	if s.Outbound != nil {
 		outbound = fmt.Sprintf("%s (%s as %s)", directionState(s.Outbound.Paused), s.Outbound.Address, s.Outbound.Username)
 	}
-	return fmt.Sprintf("%s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
-		s.Name, inbound, outbound, s.OutboundQueueWaiting, s.OutboundInFlight)
+	return fmt.Sprintf("%s\npath identities: %s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
+		s.Name, strings.Join(s.PathIdentities, ", "), inbound, outbound, s.OutboundQueueWaiting, s.OutboundInFlight)
 }
 
 func directionState(paused bool) string {
@@ -179,15 +183,30 @@ func directionState(paused bool) string {
 	return "active"
 }
 
+// pathIdentitySetting is the name of the setting, in the args of the
+// inbound and outbound set actions, that gives one Path identity.
+const pathIdentitySetting = "path-identity"
+
 // InboundPeer returns the peer args name with the inbound agreement args
-// give: a username and a password, which is stored as a verifier. The
-// caller saves it with SavePeer.
+// give: a username, a password, which is stored as a verifier, and
+// optional path-identity settings as name and value pairs. The caller
+// saves it with SavePeer.
 func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
-	if len(args) != 3 {
-		return peers.Peer{}, errors.New("expected a peer, username, and password")
+	if len(args) < 3 || (len(args)-3)%2 != 0 {
+		return peers.Peer{}, errors.New("expected a peer, username, password, and optional path identities")
 	}
 	peer, _ := registry.Lookup(args[0])
 	peer.Name = args[0]
+	var identities []string
+	for i := 3; i < len(args); i += 2 {
+		if args[i] != pathIdentitySetting {
+			return peers.Peer{}, errors.New("unknown inbound setting")
+		}
+		identities = append(identities, args[i+1])
+	}
+	if err := setPathIdentities(&peer, identities); err != nil {
+		return peers.Peer{}, err
+	}
 	verifier, err := password.Hash(args[2])
 	if err != nil {
 		return peers.Peer{}, err
@@ -196,12 +215,37 @@ func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	return peer, nil
 }
 
+// setPathIdentities replaces the peer's Path identities with the values
+// given, lowercased and without repeats; an empty value adds none, so a
+// single one clears the list. Without values the list is kept.
+func setPathIdentities(peer *peers.Peer, values []string) error {
+	if values == nil {
+		return nil
+	}
+	var identities []string
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		identity := strings.ToLower(value)
+		if !article.ValidPathIdentity(identity) {
+			return fmt.Errorf("invalid path identity %q", value)
+		}
+		if !slices.Contains(identities, identity) {
+			identities = append(identities, identity)
+		}
+	}
+	peer.PathIdentities = identities
+	return nil
+}
+
 // OutboundPeer returns the peer args name with the outbound agreement args
-// give: an address, a username, a password, and optional TLS settings as
-// name and value pairs. The caller saves it with SavePeer.
+// give: an address, a username, a password, and optional TLS and
+// path-identity settings as name and value pairs. The caller saves it with
+// SavePeer.
 func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	if len(args) < 4 || (len(args)-4)%2 != 0 {
-		return peers.Peer{}, errors.New("expected a peer, address, username, password, and optional TLS settings")
+		return peers.Peer{}, errors.New("expected a peer, address, username, password, and optional settings")
 	}
 	peer, _ := registry.Lookup(args[0])
 	peer.Name = args[0]
@@ -209,8 +253,11 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		peer.Outbound = &peers.Outbound{}
 	}
 	peer.Outbound.Address, peer.Outbound.Username, peer.Outbound.Password = args[1], args[2], args[3]
+	var identities []string
 	for i := 4; i < len(args); i += 2 {
 		switch args[i] {
+		case pathIdentitySetting:
+			identities = append(identities, args[i+1])
 		case "tls-mode":
 			peer.Outbound.TLSMode = args[i+1]
 		case "tls-ca":
@@ -218,8 +265,11 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 		case "tls-name":
 			peer.Outbound.TLSName = args[i+1]
 		default:
-			return peers.Peer{}, errors.New("unknown outbound TLS setting")
+			return peers.Peer{}, errors.New("unknown outbound setting")
 		}
+	}
+	if err := setPathIdentities(&peer, identities); err != nil {
+		return peers.Peer{}, err
 	}
 	return peer, nil
 }

@@ -84,6 +84,7 @@ func peerFlowCommand(site *string, name, description string) *cobra.Command {
 
 func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {
 	var passwordPath, mode, ca, serverName string
+	var pathIdentities []string
 	cmd := &cobra.Command{Use: direction, Short: "Configure " + direction + " transit"}
 	set := &cobra.Command{
 		Use:   setUsage,
@@ -102,6 +103,11 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 					args = append(args, option.name, option.value)
 				}
 			}
+			if cmd.Flags().Changed("path-identity") {
+				for _, identity := range pathIdentities {
+					args = append(args, "path-identity", identity)
+				}
+			}
 			return runControlCommand(cmd, *site, control.Request{
 				Action: "peer." + direction + ".set",
 				Args:   args,
@@ -109,6 +115,8 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 		},
 	}
 	set.Flags().StringVar(&passwordPath, "password-file", "", "read the password from a file, or use - for standard input")
+	set.Flags().StringArrayVar(&pathIdentities, "path-identity", nil,
+		"a name the peer puts in Path, repeatable; replaces the list, and an empty value clears it (default: the peer name)")
 	if direction == "outbound" {
 		set.Flags().StringVar(&mode, "tls-mode", "", "peer transport: implicit (default) or starttls")
 		set.Flags().StringVar(&ca, "tls-ca", "", "site-relative or absolute PEM trust bundle")
