@@ -245,7 +245,7 @@ Apply these changes and remove 1 group: de.comp.os.os2? [y/N] y
 applied 2 changes: 1 added, 1 removed, 0 moderation set
 ```
 
-Standard input holds the lines, so a batch that removes groups asks on the controlling terminal, `/dev/tty`, even when the lines come from a pipe. Without a controlling terminal it goes ahead; `--yes` skips the question.
+A batch typed on a terminal that removes groups asks before it applies; `--yes` skips the question. Lines from a pipe or a file, as in the checkgroups script, never ask, like every other command.
 
 Blank lines and text after `#` are ignored, and each group may appear on one line only.
 

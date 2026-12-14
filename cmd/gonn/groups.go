@@ -42,9 +42,8 @@ Blank lines and text from # to the end of a line are ignored. Every line is
 checked first; if any fails, nothing changes and each failing line is named.
 Otherwise groups.yaml is written once.
 
-When the lines remove a group, it asks first on the controlling terminal,
-since stdin holds the lines; --yes skips that, and without a controlling
-terminal it goes ahead.`,
+When the lines are typed on a terminal and remove a group, it asks first
+on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			req, err := groupApplyRequest(cmd.InOrStdin())

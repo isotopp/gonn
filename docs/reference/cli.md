@@ -44,7 +44,7 @@ gonn: not confirmed; nothing changed
 
 - `--yes` skips the question.
 - When standard input is not a terminal (a pipe, a file, `/dev/null`), the command goes ahead without asking, so scripts keep working.
-- `group apply` reads its lines from standard input, so it asks on the controlling terminal, `/dev/tty`, whenever that opens, also when its input is piped or a heredoc, as in the [checkgroups script](#the-checkgroups-script). A process without a controlling terminal (cron, systemd, `setsid`) goes ahead. Pass `--yes` in scripts that must never ask.
+- `group apply` reads its lines from standard input. It asks only when they are typed on a terminal, and then on that terminal, `/dev/tty`, after the last line. Lines from a pipe, a file or a heredoc, as in the [checkgroups script](#the-checkgroups-script), never ask.
 
 ### JSON output
 

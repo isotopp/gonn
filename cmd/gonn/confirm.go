@@ -22,9 +22,11 @@ var errNotConfirmed = errors.New("not confirmed; nothing changed")
 
 // A terminalOpener returns the terminal a confirmation is asked on, a
 // function that closes it, and false when there is none, in which case the
-// command goes ahead without asking. With controlling false it is standard
-// input when that is a terminal; with controlling true, for a command
-// whose standard input is its data, it is the controlling terminal.
+// command goes ahead without asking. There is one only when standard input
+// is a terminal, so a command fed from a pipe or a file never asks (US-08).
+// With controlling false it is standard input itself; with controlling
+// true, for a command whose standard input is its data, it is the
+// controlling terminal, as the lines typed on standard input end there.
 type terminalOpener func(cmd *cobra.Command, controlling bool) (io.ReadWriter, func(), bool)
 
 type terminalKey struct{}
@@ -39,18 +41,16 @@ func openTerminal(cmd *cobra.Command, controlling bool) (io.ReadWriter, func(), 
 	if open, ok := cmd.Context().Value(terminalKey{}).(terminalOpener); ok {
 		return open(cmd, controlling)
 	}
+	stdin, isFile := cmd.InOrStdin().(*os.File)
+	if !isFile || !term.IsTerminal(int(stdin.Fd())) {
+		return nil, nil, false
+	}
 	if controlling {
-		// Opens only for a process with a controlling terminal; under
-		// cron, systemd or setsid there is none.
 		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 		if err != nil {
 			return nil, nil, false
 		}
 		return tty, func() { _ = tty.Close() }, true
-	}
-	stdin, isFile := cmd.InOrStdin().(*os.File)
-	if !isFile || !term.IsTerminal(int(stdin.Fd())) {
-		return nil, nil, false
 	}
 	return struct {
 		io.Reader
