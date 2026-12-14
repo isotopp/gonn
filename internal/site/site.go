@@ -56,6 +56,7 @@ type Config struct {
 	Concurrency ConcurrencySettings `yaml:"concurrency,omitempty"`
 	Sync        SyncSettings        `yaml:"sync,omitempty"`
 	Disk        DiskSettings        `yaml:"disk,omitempty"`
+	Metadata    MetadataSettings    `yaml:"metadata,omitempty"`
 	Controls    ControlSettings     `yaml:"controls,omitempty"`
 	Login       LoginSettings       `yaml:"login,omitempty"`
 }
@@ -90,6 +91,11 @@ type DiskSettings struct {
 	MinFree Text `yaml:"min-free,omitempty"`
 }
 
+// MetadataSettings are the runtime settings of the metadata database.
+type MetadataSettings struct {
+	CheckAtStart Text `yaml:"check-at-start,omitempty"`
+}
+
 // ControlSettings are the runtime settings that bound the control messages
 // pending review.
 type ControlSettings struct {
@@ -102,12 +108,33 @@ type ControlSettings struct {
 // LoginSettings are the runtime settings of the login failure counter and
 // the sessions that have not logged in.
 type LoginSettings struct {
-	MaxSessionsPerAddress Text `yaml:"max-sessions-per-address,omitempty"`
-	Window                Text `yaml:"window,omitempty"`
-	DelayAfter            Text `yaml:"delay-after,omitempty"`
-	MaxDelay              Text `yaml:"max-delay,omitempty"`
-	LockoutAfter          Text `yaml:"lockout-after,omitempty"`
-	Lockout               Text `yaml:"lockout,omitempty"`
+	// Deadline is how long an NNTP session may take from its accept to a
+	// successful login, a setting of the site configuration that reload
+	// applies to sessions accepted after it. Zero selects
+	// DefaultLoginDeadline; LoginDeadline returns the value in use.
+	Deadline              time.Duration `yaml:"deadline,omitempty"`
+	MaxSessionsPerAddress Text          `yaml:"max-sessions-per-address,omitempty"`
+	Window                Text          `yaml:"window,omitempty"`
+	DelayAfter            Text          `yaml:"delay-after,omitempty"`
+	MaxDelay              Text          `yaml:"max-delay,omitempty"`
+	LockoutAfter          Text          `yaml:"lockout-after,omitempty"`
+	Lockout               Text          `yaml:"lockout,omitempty"`
+}
+
+// LoginDeadline is the NNTP login deadline in use.
+func (l LoginSettings) LoginDeadline() time.Duration {
+	if l.Deadline > 0 {
+		return l.Deadline
+	}
+	return DefaultLoginDeadline
+}
+
+// LoginWaitTime is the management login's wait for a hashing slot in use.
+func (l Listener) LoginWaitTime() time.Duration {
+	if l.LoginWait > 0 {
+		return l.LoginWait
+	}
+	return DefaultLoginWait
 }
 
 // NNTPSettings are the listeners of the transit or reader NNTP service.
@@ -140,6 +167,10 @@ func DefaultArticleSettings() ArticleSettings {
 type Listener struct {
 	Enabled bool   `yaml:"enabled"`
 	Address string `yaml:"address"`
+	// LoginWait is how long a management login waits for a hashing slot
+	// before it gets 503. Zero selects DefaultLoginWait; LoginWaitTime
+	// returns the value in use.
+	LoginWait time.Duration `yaml:"login-wait,omitempty"`
 }
 
 // MetricsSettings expose counters in the Prometheus text format. TokenFile
@@ -324,6 +355,9 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.Articles.MaxBytes <= 0 || cfg.Articles.HistoryWindow <= 0 {
 		return errors.New("articles.max-bytes and articles.history-window must be positive")
+	}
+	if cfg.Login.Deadline < 0 || cfg.Management.LoginWait < 0 {
+		return errors.New("login.deadline and management.login-wait must be positive")
 	}
 	if cfg.Articles.OwnerWithdrawalWindow <= 0 {
 		return errors.New("articles.owner-withdrawal-window must be positive")

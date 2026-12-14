@@ -23,6 +23,8 @@ func TestRuntimeSettingsFromVariables(t *testing.T) {
 		Spool:   spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
 		MinFree: 1 << 30,
 		Login:   loginguard.DefaultOptions(),
+
+		CheckMetadataAtStart: true,
 	}
 	if got, err := RuntimeFrom(Config{}, nil, lookupFrom(nil)); err != nil || !reflect.DeepEqual(got, defaults) {
 		t.Fatalf("defaults = %+v, %v; want %+v", got, err, defaults)
@@ -40,6 +42,7 @@ func TestRuntimeSettingsFromVariables(t *testing.T) {
 		Login:                  loginguard.DefaultOptions(),
 
 		MaxLoginSessionsPerAddress: 16,
+		CheckMetadataAtStart:       true,
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)

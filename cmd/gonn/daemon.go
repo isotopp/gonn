@@ -119,8 +119,11 @@ type daemon struct {
 	peers   peers.Registry
 	readers nntp.ReaderAccounts
 
-	history    *metadata.Store
-	storage    *storage.Manager
+	history *metadata.Store
+	storage *storage.Manager
+	// state is the admission state, which gonn storage check fails when
+	// it finds the metadata database damaged.
+	state      *admissionstate.Tracker
 	admission  *admission.Service
 	transit    *nntp.Service
 	reader     *nntp.Service
@@ -184,6 +187,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	defer history.Close()
+	if settings.CheckMetadataAtStart {
+		if err := checkMetadataAtStart(ctx, history); err != nil {
+			return err
+		}
+	}
 	// Control messages an older group file lists pending move to the
 	// metadata store before the sync round and the services start.
 	if err := admission.MovePendingControls(ctx, siteDir, history, catalogue, groupControls); err != nil {
@@ -229,7 +237,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -266,6 +274,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
 		SyncRounds: server.rounds, LoginFailures: server.logins,
 	})
+	server.management.SetLoginWait(cfg.Management.LoginWait)
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
 		return err
@@ -285,6 +294,18 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer stopStorageCounts()
 	fmt.Fprintln(out, "gonn ready")
 	return server.serve(ctx)
+}
+
+// checkMetadataAtStart runs the metadata database's integrity check
+// (metadata.check-at-start) and logs how long it took. A damaged database
+// stops the start; the file stays as it is, for the operator to restore.
+func checkMetadataAtStart(ctx context.Context, history *metadata.Store) error {
+	started := time.Now()
+	if err := history.QuickCheck(ctx); err != nil {
+		return err
+	}
+	slog.Info("metadata database checked", "took", time.Since(started).Round(time.Millisecond))
+	return nil
 }
 
 // openMetadata opens the site's metadata store, which holds article

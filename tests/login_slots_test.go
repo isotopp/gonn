@@ -22,8 +22,13 @@ import (
 const hashStarted = "password hash started"
 
 // nntpLoginDeadline is how long after accept an NNTP session may take to
-// log in. It is the daemon's fixed deadline, which the tests assert on.
+// log in by default (login.deadline).
 const nntpLoginDeadline = 20 * time.Second
+
+// shortLoginWait is the login.deadline and management.login-wait that the
+// tests which wait one out set with config set, so they need not wait 20 s.
+// Setting it on the running daemon also shows that reload applies it.
+const shortLoginWait = 2 * time.Second
 
 // newLoginFaultSite is the sync round site running the gonnfaults build. It
 // lifts any fault before the daemon stops, so held hashes do not hold the
@@ -170,17 +175,18 @@ func TestLoginWaitsForAHashingSlot(t *testing.T) {
 func TestLoginWaitingForAHashingSlotGets400AtItsDeadline(t *testing.T) {
 	t.Parallel()
 	s := newLoginFaultSite(t)
+	s.control("config", "set", "login.deadline", shortLoginWait.String())
 	holdHashingSlots(t, s)
 
 	connected := time.Now()
 	conn, reply := startReaderLogin(t, s, "fixture-reader")
-	line := awaitLineWithin(t, reply, nntpLoginDeadline+daemonGuard())
+	line := awaitLineWithin(t, reply, shortLoginWait+daemonGuard())
 	waited := time.Since(connected)
 	if line != "400 Authentication temporarily unavailable\r\n" {
 		t.Fatalf("the waiting login was answered %q; want 400 at its deadline", line)
 	}
-	if waited < nntpLoginDeadline-500*time.Millisecond {
-		t.Fatalf("the waiting login got 400 after %s; want it to wait until its %s deadline", waited, nntpLoginDeadline)
+	if waited < shortLoginWait-500*time.Millisecond {
+		t.Fatalf("the waiting login got 400 after %s; want it to wait until its %s deadline", waited, shortLoginWait)
 	}
 	if _, err := conn.Read(make([]byte, 1)); err == nil {
 		t.Fatal("the connection stayed open after 400")
@@ -246,16 +252,17 @@ func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 		}
 	}
 
-	// Past 20 s it gets 503.
+	// Past management.login-wait it gets 503.
+	s.control("config", "set", "management.login-wait", shortLoginWait.String())
 	hold()
 	started := time.Now()
-	status := awaitLineWithin(t, get("fixture-secret"), nntpLoginDeadline+daemonGuard())
+	status := awaitLineWithin(t, get("fixture-secret"), shortLoginWait+daemonGuard())
 	waited := time.Since(started)
 	if status != "503 Service Unavailable" {
-		t.Fatalf("the waiting management login got %q; want 503 after 20 s", status)
+		t.Fatalf("the waiting management login got %q; want 503 after %s", status, shortLoginWait)
 	}
-	if waited < nntpLoginDeadline-500*time.Millisecond {
-		t.Fatalf("the waiting management login got 503 after %s; want 20 s", waited)
+	if waited < shortLoginWait-500*time.Millisecond {
+		t.Fatalf("the waiting management login got 503 after %s; want %s", waited, shortLoginWait)
 	}
 }
 

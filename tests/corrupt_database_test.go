@@ -71,23 +71,16 @@ func TestCorruptMetadataDatabaseStopsTheStart(t *testing.T) {
 }
 
 // A database whose header and schema are intact but whose tables are
-// damaged opens, and the daemon starts: SQLite finds the damage only when
-// a query reads the damaged pages. Finding it at the start needs an
-// integrity check, which reads the whole database.
+// damaged opens: SQLite finds the damage only when a query reads the
+// damaged pages. The integrity check at the start (metadata.check-at-start)
+// reads them all, and stops the start.
 func TestMetadataDatabaseWithDamagedTablesStopsTheStart(t *testing.T) {
 	t.Parallel()
-	t.Skip("gonn starts with damaged tables in metadata.sqlite: developer/improvement-plan.md, small open items, \"Damaged metadata tables at the start\"")
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
 	startControlTestDaemon(t, binary, site)()
-	path := filepath.Join(site, "storage", "metadata.sqlite")
-	// Every page after the first, which holds the header and the schema.
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	overwrite(t, path, 4096, bytes.Repeat([]byte{0xde, 0xad}, int(info.Size()-4096)/2))
+	damageTables(t, site)
 	before := storageFiles(t, site)
 	output := serveFails(t, binary, site)
 	if want := "database disk image is malformed"; !strings.Contains(output, want) {
@@ -96,6 +89,62 @@ func TestMetadataDatabaseWithDamagedTablesStopsTheStart(t *testing.T) {
 	if after := storageFiles(t, site); !slices.Equal(after, before) {
 		t.Fatalf("the refused start changed the storage directory:\nbefore %v\nafter  %v", before, after)
 	}
+}
+
+// With the check at the start turned off, a daemon starts on damaged
+// tables, and gonn storage check finds the damage and fails the metadata
+// store. On a sound database it reports ok and changes nothing.
+func TestStorageCheckFindsDamagedTables(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := startControlTestDaemon(t, binary, site)
+	if output := controlTestCommand(t, binary, site, true, "storage", "check"); !strings.HasPrefix(output, "metadata database ok, checked in ") {
+		t.Fatalf("storage check of a sound database:\n%s", output)
+	}
+	if line := admissionLine(t, binary, site); !strings.HasPrefix(line, "admission: running") {
+		t.Fatalf("after a passed check %s; want running", line)
+	}
+	stop()
+
+	damageTables(t, site)
+	setDaemonEnv(t, "GONN_METADATA_CHECK_AT_START", "false")
+	defer startControlTestDaemon(t, binary, site)()
+	output := controlTestCommand(t, binary, site, false, "storage", "check")
+	for _, want := range []string{"database disk image is malformed", "admission stopped until a restart"} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("storage check of damaged tables:\n%s\nwant %q", output, want)
+		}
+	}
+	if line := admissionLine(t, binary, site); !strings.Contains(line, "failed") || !strings.Contains(line, "metadata") {
+		t.Fatalf("after a failed check %s; want the metadata store failed", line)
+	}
+}
+
+// admissionLine is the admission line of gonn stats.
+func admissionLine(t *testing.T, binary, site string) string {
+	t.Helper()
+	stats := controlTestCommand(t, binary, site, true, "stats")
+	for line := range strings.Lines(stats) {
+		if strings.HasPrefix(line, "admission:") {
+			return strings.TrimSpace(line)
+		}
+	}
+	t.Fatalf("gonn stats has no admission line:\n%s", stats)
+	return ""
+}
+
+// damageTables overwrites every page of the site's stopped metadata
+// database after the first, which holds the header and the schema.
+func damageTables(t *testing.T, site string) {
+	t.Helper()
+	path := filepath.Join(site, "storage", "metadata.sqlite")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overwrite(t, path, 4096, bytes.Repeat([]byte{0xde, 0xad}, int(info.Size()-4096)/2))
 }
 
 // overwrite writes data into the file at offset.

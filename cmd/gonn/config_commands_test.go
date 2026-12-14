@@ -28,16 +28,17 @@ func TestConfigSetHelpListsTheSettableSections(t *testing.T) {
 		"  path-identity, mail-complaints-to\n",
 		"  transit: enabled, implicit-tls, starttls\n",
 		"  reader: enabled, implicit-tls, starttls\n",
-		"  management: enabled, address\n",
+		"  management: enabled, address, login-wait\n",
 		"  metrics: token-file, enabled, address\n",
 		"  articles: max-bytes, history-window, expire-at, crosspost-limit, owner-withdrawal-window\n",
 		"  tls: certificate, key\n",
+		"  login: deadline\n",
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("config set --help lacks %q:\n%s", line, out)
 		}
 	}
-	for _, section := range []string{"concurrency:", "sync:", "login:", "paths:", "outbound-window", "storage-interval"} {
+	for _, section := range []string{"concurrency:", "sync:", "metadata:", "check-at-start", "lockout", "max-sessions-per-address", "paths:", "outbound-window", "storage-interval"} {
 		if strings.Contains(out, section) {
 			t.Errorf("config set --help lists %s, which takes effect at a restart:\n%s", section, out)
 		}

@@ -12,6 +12,14 @@ import (
 // siteYAMLKeys is the variable of each site.yaml key that existed before the
 // settings table, by the naming rule of US-01: GONN_ and the key in upper
 // case, with . and - turned into _.
+// newerSiteKeys are the settings of the site configuration added after
+// the settings table. Their zero value selects the default, so a site.yaml
+// without them keeps it, and init writes them commented out.
+var newerSiteKeys = map[string]string{
+	"management.login-wait": "GONN_MANAGEMENT_LOGIN_WAIT",
+	"login.deadline":        "GONN_LOGIN_DEADLINE",
+}
+
 var siteYAMLKeys = map[string]string{
 	"path-identity":                    "GONN_PATH_IDENTITY",
 	"mail-complaints-to":               "GONN_MAIL_COMPLAINTS_TO",
@@ -110,6 +118,7 @@ var siteKeyValues = map[string][3]string{
 	"reader.starttls":                  {"localhost:1001", "[::1]:1002", "[::1]:1003"},
 	"management.enabled":               {"true", "false", "true"},
 	"management.address":               {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"management.login-wait":            {"5s", "10s", "15s"},
 	"metrics.token-file":               {"one", "two", "three"},
 	"metrics.enabled":                  {"true", "false", "true"},
 	"metrics.address":                  {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
@@ -120,6 +129,7 @@ var siteKeyValues = map[string][3]string{
 	"articles.owner-withdrawal-window": {"1h0m0s", "2h0m0s", "3h0m0s"},
 	"tls.certificate":                  {"one.pem", "two.pem", "three.pem"},
 	"tls.key":                          {"one.key", "two.key", "three.key"},
+	"login.deadline":                   {"5s", "10s", "15s"},
 }
 
 // shownValue is key's value in cfg as config show prints it.

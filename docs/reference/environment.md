@@ -16,7 +16,7 @@ The most specific form wins: the flag, then the variable, then `site.yaml`, then
 An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective runtime settings in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
 The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them. The names and values of the runtime-settings line are unchanged, so filters on it still match:
@@ -41,6 +41,7 @@ Administrative commands ignore them.
 | `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
 | `GONN_MANAGEMENT_ENABLED` | `management.enabled` | live | Serve the management HTTPS endpoint. |
 | `GONN_MANAGEMENT_ADDRESS` | `management.address` | live | Management HTTPS listener. |
+| `GONN_MANAGEMENT_LOGIN_WAIT` | `management.login-wait` | live | How long a management login waits for a password check slot before it gets `503`. |
 | `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |
 | `GONN_METRICS_ENABLED` | `metrics.enabled` | live | Serve metrics over plain HTTP, without authentication. |
 | `GONN_METRICS_ADDRESS` | `metrics.address` | live | Plain HTTP metrics listener. |
@@ -51,6 +52,7 @@ Administrative commands ignore them.
 | `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | live | How long a reader can cancel or supersede their own post. |
 | `GONN_TLS_CERTIFICATE` | `tls.certificate` | reload | PEM certificate chain, leaf first. |
 | `GONN_TLS_KEY` | `tls.key` | reload | PEM private key matching the certificate. |
+| `GONN_LOGIN_DEADLINE` | `login.deadline` | live | How long an NNTP session may take from connecting to logging in. Applies to sessions accepted after a change. |
 
 The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_MANAGEMENT_ENABLED=true` with no management address anywhere stops the daemon with `management.address is required when management is enabled`.
 
@@ -115,6 +117,14 @@ INFO admission state changed state=running reason="enough free space: /srv/news/
 
 The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
 
+## Metadata check at start
+
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_METADATA_CHECK_AT_START` | `metadata.check-at-start` | restart | `true` | Check every page of `metadata.sqlite` before the services start. `true` or `false`. |
+
+SQLite reads a page only when a statement needs it, so a database whose header and schema are intact opens even when its tables are damaged. The check (`PRAGMA quick_check`) reads the whole file and stops the start with `metadata database "<path>": database disk image is malformed: <problems>`, leaving the file as it is for the operator to restore. It takes about as long as reading the file from disk. Turn it off on a large database whose start time matters, and run `gonn storage check` instead. Damage that a filing finds later fails the store either way ([admission state](metrics.md#admission-state)).
+
 ## Login failures
 
 | Variable | Key and flag | Change | Default | Meaning |
@@ -127,7 +137,7 @@ The buffers are not checked on their own: they are preallocated, so on most file
 
 gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
 
-Transit, reader and management share the counts. An attempt that must wait does so before its password is checked and without taking one of the service's password check slots; on NNTP the wait runs in full even past the session's 20-second login deadline. A locked-out address gets `481` on NNTP and `429` on management, without a password check ([NNTP responses](nntp-responses.md), [management API](management-api.md#authentication-for-subscription-endpoints)).
+Transit, reader and management share the counts. An attempt that must wait does so before its password is checked and without taking one of the service's password check slots; on NNTP the wait runs in full even past the session's login deadline (`login.deadline`). A locked-out address gets `481` on NNTP and `429` on management, without a password check ([NNTP responses](nntp-responses.md), [management API](management-api.md#authentication-for-subscription-endpoints)).
 
 Each failed login, a locked-out one included, logs one line, for tools such as fail2ban. The name is cut to 64 bytes, and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a log line:
 

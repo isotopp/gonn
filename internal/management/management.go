@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gonn/internal/admission"
@@ -26,9 +27,6 @@ const (
 	managementSubscriptionRoute = "/api/v1/peers/{peer}/subscription"
 	maxManagementAuth           = 4
 	managementBasicChallenge    = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
-	// managementAuthWait is how long a login waits for a hashing slot
-	// before it gets 503. It is the NNTP login time.
-	managementAuthWait = 20 * time.Second
 	// managementReplyTime is the time left to read the request and write
 	// the reply after a login waited for its slot, as the server's
 	// ReadTimeout and WriteTimeout allow without a wait.
@@ -100,6 +98,23 @@ type Service struct {
 	stopping chan struct{}
 	failures *loginguard.Counter
 	verify   func(peers.ManagementCredential, string) bool
+	// loginWait is how long a login waits for a hashing slot before it
+	// gets 503, in nanoseconds; zero selects site.DefaultLoginWait.
+	loginWait atomic.Int64
+}
+
+// SetLoginWait sets how long a login waits for a hashing slot before it
+// gets 503 (management.login-wait). It applies to logins that start
+// waiting after the call; zero selects site.DefaultLoginWait.
+func (s *Service) SetLoginWait(wait time.Duration) {
+	s.loginWait.Store(int64(wait))
+}
+
+func (s *Service) loginWaitTime() time.Duration {
+	if wait := time.Duration(s.loginWait.Load()); wait > 0 {
+		return wait
+	}
+	return site.DefaultLoginWait
 }
 
 // New returns a Service with no listener open.
@@ -330,7 +345,7 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 	return credential, true
 }
 
-// waitForHashSlot waits up to managementAuthWait for a hashing slot, so a
+// waitForHashSlot waits up to management.login-wait for a hashing slot, so a
 // few clients cannot lock out logins. It returns the function that frees
 // the slot, or false if the wait ran out or the request ended. A wait moves
 // the request's read and write deadlines on, so the time it took does not
@@ -342,7 +357,7 @@ func (s *Service) waitForHashSlot(w http.ResponseWriter, r *http.Request) (func(
 		return free, true
 	default:
 	}
-	wait := time.NewTimer(managementAuthWait)
+	wait := time.NewTimer(s.loginWaitTime())
 	defer wait.Stop()
 	acquired := false
 	select {

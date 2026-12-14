@@ -29,6 +29,7 @@ var decisionOneKeys = map[string]string{
 	"GONN_SYNC_BYTES":                     "sync.bytes",
 	"GONN_SPOOL_RESERVE":                  "sync.spool-reserve",
 	"GONN_MIN_FREE":                       "disk.min-free",
+	"GONN_METADATA_CHECK_AT_START":        "metadata.check-at-start",
 	"GONN_STORAGE_METRICS_INTERVAL":       "metrics.storage-interval",
 	"GONN_MAX_PENDING_CONTROLS":           "controls.max-pending",
 	"GONN_CHECKGROUPS_MAX_BYTES":          "controls.checkgroups-max-bytes",
@@ -59,8 +60,8 @@ func TestEverySettingHasKeyVariableAndFlag(t *testing.T) {
 	if len(settings) != len(decisionOneKeys) {
 		t.Fatalf("the table has %d settings of decision 1; want %d", len(settings), len(decisionOneKeys))
 	}
-	if all := Settings(); len(all) != len(decisionOneKeys)+len(siteYAMLKeys) {
-		t.Errorf("the table has %d settings; want the %d of decision 1 and the %d older site.yaml keys", len(all), len(decisionOneKeys), len(siteYAMLKeys))
+	if all := Settings(); len(all) != len(decisionOneKeys)+len(siteYAMLKeys)+len(newerSiteKeys) {
+		t.Errorf("the table has %d settings; want the %d of decision 1, the %d older site.yaml keys and the %d newer ones", len(all), len(decisionOneKeys), len(siteYAMLKeys), len(newerSiteKeys))
 	}
 	seen := map[string]bool{}
 	for _, setting := range settings {
@@ -91,6 +92,7 @@ var sourceValues = map[Kind]struct{ given, printed [3]string }{
 	Duration:    {[3]string{"2s", "3s", "4s"}, [3]string{"2s", "3s", "4s"}},
 	Size:        {[3]string{"2MiB", "3MiB", "4MiB"}, [3]string{"2097152", "3145728", "4194304"}},
 	SizeOrZero:  {[3]string{"2MiB", "3MiB", "4MiB"}, [3]string{"2097152", "3145728", "4194304"}},
+	Bool:        {[3]string{"false", "true", "false"}, [3]string{"false", "true", "false"}},
 }
 
 // configWith returns the configuration of a new site with key set to value
@@ -203,6 +205,8 @@ sync:
     interval: 250ms
     bytes: 16MiB
     spool-reserve: 1GiB
+metadata:
+    check-at-start: false
 disk:
     min-free: 0
 controls:
@@ -328,7 +332,7 @@ func TestTheRuntimeSettingsLogLineKeepsItsNames(t *testing.T) {
 	logger.Info("runtime settings", settings.LogArgs()...)
 	// The line in docs/reference/environment.md, from before the settings
 	// table; the doc must still show it.
-	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
+	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
 	if line.String() != want {
 		t.Fatalf("log line\n%s\nwant\n%s", line.String(), want)
 	}

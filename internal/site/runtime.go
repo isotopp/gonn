@@ -60,16 +60,21 @@ type Runtime struct {
 	// from one address, IPv6 by /64, that have not logged in. Zero selects
 	// DefaultMaxLoginSessionsPerAddress.
 	MaxLoginSessionsPerAddress int
+
+	// CheckMetadataAtStart runs the metadata database's integrity check
+	// (metadata.Store.QuickCheck) before the daemon starts its services.
+	CheckMetadataAtStart bool
 }
 
 // defaultRuntime returns the settings when no source sets any.
 func defaultRuntime() Runtime {
 	return Runtime{
-		MaxSessions:    DefaultMaxSessions,
-		WriteBatch:     sqlbatch.DefaultSize,
-		OutboundWindow: DefaultOutboundWindow,
-		MinFree:        DefaultMinFree,
-		Login:          loginguard.DefaultOptions(),
+		MaxSessions:          DefaultMaxSessions,
+		WriteBatch:           sqlbatch.DefaultSize,
+		OutboundWindow:       DefaultOutboundWindow,
+		MinFree:              DefaultMinFree,
+		CheckMetadataAtStart: true,
+		Login:                loginguard.DefaultOptions(),
 		Spool: spool.Options{
 			SyncInterval: spool.DefaultSyncInterval,
 			SyncBytes:    spool.DefaultSyncBytes,

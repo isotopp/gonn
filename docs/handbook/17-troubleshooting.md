@@ -120,7 +120,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `400 HTTPS required` or "Client sent an HTTP request to an HTTPS server" | The client used `http://`. |
 | `401` | Wrong login, the login was removed, or a reader login was used. |
 | `429` | The client's address is locked out after repeated failed logins; `Retry-After` gives the lockout time in seconds. |
-| `503` | Four password checks were busy for 20 seconds, or the service is stopping. Retry. |
+| `503` | Four password checks were busy for 20 seconds (`management.login-wait`), or the service is stopping. Retry. |
 | `403` | The login belongs to another peer. |
 | `412` | Read the subscription again before saving. |
 
