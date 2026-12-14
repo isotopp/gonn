@@ -40,7 +40,7 @@ flowchart TB
 
 ## Integration
 
-- Integration branch: `epic/test-review`, starting at the commit that merges the security-review epic into `main` (recorded below once it exists).
+- Integration branch: `epic/test-review`, starting at `ef39c3d` (main, "Merge the security-review epic"); the approved stories and this plan are committed on top.
 - Ticket branches `test-review/T-NN`, each in its own worktree based on the current integration branch.
 
 ## Shared definition of done
