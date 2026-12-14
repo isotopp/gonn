@@ -60,6 +60,8 @@ func TestExitCodes(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			root := command()
 			root.SetOut(&stdout)
+			// Not a terminal, so group remove does not ask (US-08).
+			root.SetIn(strings.NewReader(""))
 			got := run(context.Background(), root, append([]string{"--site", tc.site}, tc.args...), &stderr)
 			if got != tc.want {
 				t.Errorf("gonn %v exited %d, want %d; stderr %q", tc.args, got, tc.want, stderr.String())

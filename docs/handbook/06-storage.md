@@ -263,12 +263,13 @@ If you need a retired member's space now, expire everything in it at once. Its a
 
 ```console
 $ gonn storage buffer drain --site /var/lib/gonn main1
+Expire the 48211 articles in retired buffer main1 at once, so readers lose them? [y/N] y
 expired 48211 article(s) in buffer main1
 ```
 
 Drained articles stay in history, and are refused if offered again, until their posting cutoff.
 
-**`drain` does not check that the buffer is retired.** On an active member it makes every article in it unavailable at once, without asking. Check the name before you run it.
+**`drain` does not check that the buffer is retired.** On an active member it makes every article in it unavailable at once. On a terminal it asks first and names the buffer's write state and article count, as `buffer list` shows them; read them before you answer `y`. From a script, or with `--yes`, it does not ask, so check the name there. `buffer remove` asks too. See [confirmations](../reference/cli.md#confirmations).
 
 ## Removing retired members
 

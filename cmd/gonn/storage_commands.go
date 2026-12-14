@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -45,7 +46,14 @@ func storageCommand(site *string) *cobra.Command {
 				"first. When it is the current member, the next active member becomes\n"+
 				"current at once, and articles being filed go there. Retiring the last\n"+
 				"active member of a metabuf is refused while a rule names the metabuf."),
-		bufferLifecycleCommand(site, "drain", "Expire all articles in a buffer and clear their references", cobra.ExactArgs(1)),
+		asks(bufferLifecycleCommand(site, "drain", "Expire all articles in a buffer and clear their references", cobra.ExactArgs(1)),
+			func(cmd *cobra.Command, args []string) (string, error) {
+				state, articles, found, err := bufferContents(cmd, *site, args[0])
+				if !found {
+					return fmt.Sprintf("Expire every article in buffer %s at once, so readers lose them", args[0]), err
+				}
+				return fmt.Sprintf("Expire the %s articles in %s buffer %s at once, so readers lose them", articles, state, args[0]), nil
+			}),
 		bufferRemoveCommand(site),
 		&cobra.Command{
 			Use:   "cleanup",
@@ -194,7 +202,12 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 		},
 	}
 	remove.Flags().BoolVar(&automatic, "automatic", false, "if the buffer still holds articles, remove it once it is empty")
-	return remove
+	return asks(remove, func(_ *cobra.Command, args []string) (string, error) {
+		if automatic {
+			return fmt.Sprintf("Delete buffer %s and its file, now or once it is empty", args[0]), nil
+		}
+		return fmt.Sprintf("Delete buffer %s and its file", args[0]), nil
+	})
 }
 
 func (s *daemon) syncStorage(ctx context.Context) (string, error) {

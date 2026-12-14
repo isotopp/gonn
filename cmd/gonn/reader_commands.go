@@ -19,14 +19,18 @@ func readerCommand(site *string) *cobra.Command {
 		{"disable", " <username>", 1, "Disable reader login"},
 		{"remove", " <username>", 1, "Remove a reader account"},
 	} {
-		user.AddCommand(&cobra.Command{
+		command := &cobra.Command{
 			Use:   operation.name + operation.args,
 			Short: operation.short,
 			Args:  cobra.ExactArgs(operation.count),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "user." + operation.name, Args: args})
 			},
-		})
+		}
+		if operation.name == "remove" {
+			asks(command, says("Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts)"))
+		}
+		user.AddCommand(command)
 	}
 	user.AddCommand(
 		withJSONOutput(&cobra.Command{

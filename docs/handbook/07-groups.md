@@ -43,7 +43,7 @@ Stop carrying a group:
 gonn group remove --site /var/lib/gonn comp.lang.go
 ```
 
-Each command takes effect at once. Group names follow the usual Netnews rules: dot-separated components of letters, digits, `+`, `-`, and `_`, with no empty components.
+Each command takes effect at once. On a terminal, `remove` asks first (`Stop carrying group comp.lang.go? [y/N]`); answer `y`, or pass `--yes`. Group names follow the usual Netnews rules: dot-separated components of letters, digits, `+`, `-`, and `_`, with no empty components.
 
 ### What removing a group does
 
@@ -214,6 +214,8 @@ EOF
 
 Edit the lines between `<<'EOF'` and `EOF`. To keep `de.comp.os.os2`, delete its `remove` line. Then run the script as the daemon user:
 
+When the edited lines still remove a group, `group apply` asks on your terminal before it applies them, and names the groups; answer `y`. Run from cron or another process without a terminal, the script does not ask. Here the only `remove` line is deleted, so it does not ask:
+
 ```console
 $ sed -i '/^remove de\.comp\.os\.os2$/d' de.comp.sh
 $ sh de.comp.sh
@@ -239,8 +241,11 @@ The changes are applied together, with one write to `groups.yaml`. If any line i
 
 ```console
 $ printf 'add de.comp.misc\nremove de.comp.os.os2\n' | gonn group apply --site /var/lib/gonn
+Apply these changes and remove 1 group: de.comp.os.os2? [y/N] y
 applied 2 changes: 1 added, 1 removed, 0 moderation set
 ```
+
+Standard input holds the lines, so a batch that removes groups asks on the controlling terminal, `/dev/tty`, even when the lines come from a pipe. Without a controlling terminal it goes ahead; `--yes` skips the question.
 
 Blank lines and text after `#` are ignored, and each group may appear on one line only.
 

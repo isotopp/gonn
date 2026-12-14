@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -53,6 +54,9 @@ func (s *controlSite) runScript(script string, env ...string) string {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", path)
 	cmd.Dir = dir
+	// No controlling terminal, so the group apply of the script does not
+	// ask on the terminal go test runs from (US-08).
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "GONN=") && !strings.HasPrefix(entry, "GONN_SITE=") {
 			cmd.Env = append(cmd.Env, entry)
