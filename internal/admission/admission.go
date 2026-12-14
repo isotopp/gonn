@@ -99,6 +99,11 @@ type Service struct {
 	now func() time.Time
 }
 
+// Now is the service's clock, the one arrival times are taken from.
+func (a *Service) Now() time.Time {
+	return a.now()
+}
+
 // New builds a Service that files articles into the metadata store and
 // storage the daemon has opened. The daemon closes them.
 func New(options Options) *Service {
