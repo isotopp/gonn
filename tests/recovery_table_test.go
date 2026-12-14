@@ -376,7 +376,7 @@ func TestRecoveryClearsHistoryRowsWhoseBodyWasLost(t *testing.T) {
 	f.start()
 	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectRetrievable(0, 1, 2, 6, 7)
-	if n := log.count("cleared references to damaged cycbuff records"); n != 1 {
+	if n := log.count("cleared references to damaged buffer records"); n != 1 {
 		t.Errorf("expiry logged the damaged records %d times; want once", n)
 	}
 	log.expectNoRepeats(t)

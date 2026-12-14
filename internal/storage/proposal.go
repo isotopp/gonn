@@ -26,7 +26,7 @@ func (m *Manager) AddBuffer(args []string) (string, error) {
 		args = append(args, "")
 	}
 	if len(args) != 3 || !validName(args[0]) || args[0] == "trash" {
-		return "", errors.New("expected a valid cycbuff name and capacity")
+		return "", errors.New("expected a valid buffer name and capacity")
 	}
 	capacity, err := sitefile.ParseCapacity(args[1])
 	if err != nil {
@@ -38,7 +38,7 @@ func (m *Manager) AddBuffer(args []string) (string, error) {
 	}
 	name := args[0]
 	if slices.ContainsFunc(cfg.Buffers, func(b BufferSettings) bool { return b.Name == name }) {
-		return "", fmt.Errorf("cycbuff %q is already configured", name)
+		return "", fmt.Errorf("buffer %q is already configured", name)
 	}
 	target := args[2]
 	if target == "" {

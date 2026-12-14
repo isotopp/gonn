@@ -325,7 +325,7 @@ func TestWrapSweepSkipsWhileExpiryRuns(t *testing.T) {
 	if err := manager.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := manager.RetireBuffer(t.Context(), []string{"extra"}); err != nil || out != "retired cycbuff extra\n" {
+	if out, err := manager.RetireBuffer(t.Context(), []string{"extra"}); err != nil || out != "retired buffer extra\n" {
 		t.Fatalf("RetireBuffer = %q, %v", out, err)
 	}
 	// Mark the empty cycbuff without removing it, as if its last

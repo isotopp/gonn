@@ -33,7 +33,7 @@ flowchart LR
     R[Reader] -- POST --> A
     A -- refused or deferred --> X[Reply to sender]
     A -- accepted --> F[Filing]
-    F --> C[(Cycbuff:<br/>article body)]
+    F --> C[(Buffer:<br/>article body)]
     F --> M[(Metadata database:<br/>history, overview,<br/>article numbers)]
     F --> Q[(Outbound queue,<br/>one per downstream)]
     Q --> D[Delivery] --> P[Downstream peer]
@@ -43,10 +43,10 @@ flowchart LR
 
 1. **Offer.** An upstream peer offers an article by its Message-ID. gonn answers whether it wants it. It refuses an article it already knows, one for no carried group, one that is too old or too large, and one another peer is sending at that moment.
 2. **Admission.** gonn reads the article and checks its headers. A reader's post goes through the same checks, plus the reader's posting rules.
-3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **cycbuff** of that **metabuf** and records the Message-ID in **history**, the overview data, and an article number in each carried group the article names.
+3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf** and records the Message-ID in **history**, the overview data, and an article number in each carried group the article names.
 4. **Queueing.** For every downstream peer whose **effective subscription** matches at least one of the article's groups, gonn adds the Message-ID to that peer's **outbound queue**. This decision is made once, at arrival.
 5. **Delivery.** gonn keeps a connection open to each downstream peer that has work waiting and sends queued articles, newest first. It adds its own name to `Path` on the way out and never sends an article back to a site already in its `Path`.
-6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the cycbuffs.
+6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the buffers.
 
 ## Ideas you will meet again
 
@@ -72,9 +72,9 @@ There is no inbound subscription in gonn. What an upstream sends you is up to th
 
 ### Storage is circular
 
-Article bodies live in **cycbuffs**: files of fixed size, created at full size up front. Cycbuffs are grouped into **metabufs**, and a metabuf writes its cycbuffs in turn, each new article after the previous one. When the last is full, writing goes round to the first and overwrites the oldest articles. How long an article stays available depends on the metabuf's total size and how fast articles arrive, not on a configured age.
+Article bodies live in **buffers**: files of fixed size, created at full size up front. Buffers are grouped into **metabufs**, and a metabuf writes its buffers in turn, each new article after the previous one. When the last is full, writing goes round to the first and overwrites the oldest articles. How long an article stays available depends on the metabuf's total size and how fast articles arrive, not on a configured age.
 
-A site starts with one metabuf, `default`, holding one 1 GiB cycbuff, `default.cycbuff`. Chapter 6 explains how to size and grow metabufs, and how storage rules send different groups to different metabufs.
+A site starts with one metabuf, `default`, holding one 1 GiB buffer, `default.cycbuff`. Chapter 6 explains how to size and grow metabufs, and how storage rules send different groups to different metabufs.
 
 ### Known is not the same as available
 

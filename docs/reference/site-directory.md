@@ -7,13 +7,13 @@ Everything a gonn site needs is in one directory, given to every command with `-
 ├── site.yaml                        0600  site settings
 ├── groups.yaml                      0600  carried groups
 ├── readers.yaml                     0600  reader accounts (verifiers)
-├── storage.yaml                     0600  cycbuffs, metabufs, and rules, once storage has changed
+├── storage.yaml                     0600  buffers, metabufs, and rules, once storage has changed
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
 │   ├── cert.pem                     0644  certificate chain
 │   └── key.pem                      0600  private key
 ├── storage/                         0700  paths.storage
-│   ├── default.cycbuff              0600  article storage, one file per cycbuff
+│   ├── default.cycbuff              0600  article storage, one file per buffer
 │   ├── metadata.sqlite              0600  history, numbering, overview, ownership, pending controls
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   └── metadata.sqlite-shm          0600  SQLite shared memory
@@ -66,7 +66,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 
 | Item | Size |
 |---|---|
-| Each cycbuff | Its configured capacity, allocated up front |
+| Each buffer | Its configured capacity, allocated up front |
 | `metadata.sqlite` | Grows with the articles in history and their groups; watch it |
 | `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
 | Everything else | Kilobytes |

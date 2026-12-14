@@ -36,23 +36,23 @@ All are positive integers.
 
 | Variable | Key and flag | Default | Meaning |
 |---|---|---|---|
-| `GONN_STORAGE_METRICS_INTERVAL` | `metrics.storage-interval` | `1m` | How often the article count of each cycbuff in `gonn stats` is refreshed. A Go duration. |
+| `GONN_STORAGE_METRICS_INTERVAL` | `metrics.storage-interval` | `1m` | How often the article count of each buffer in `gonn stats` is refreshed. A Go duration. |
 
 ## Syncing the stores
 
 | Variable | Key and flag | Default | Meaning |
 |---|---|---|---|
 | `GONN_SYNC_INTERVAL` | `sync.interval` | `1s` | Time between sync rounds. A Go duration such as `500ms`. |
-| `GONN_SYNC_BYTES` | `sync.bytes` | `64MiB` | Bytes written to one cycbuff since its last sync that start a round early. |
+| `GONN_SYNC_BYTES` | `sync.bytes` | `64MiB` | Bytes written to one buffer since its last sync that start a round early. |
 | `GONN_SPOOL_RESERVE` | `sync.spool-reserve` | `64MiB` | Positions reserved ahead of the write position by each cursor update. Capped at a sixteenth of each buffer. |
 
 Sizes take a number and a unit: `KiB`, `MiB`, or `GiB` (`K`, `KB`, `M`, `MB`, `G`, and `GB` mean the same binary units).
 
-The daemon writes its stores out together in one sync round. Each round syncs, in this order, every cycbuff written to since the last round (active and retired ones), then `metadata.sqlite`, then every peer queue (`outbound.sqlite`) with commits since the last round. A store without writes is skipped, so an idle site syncs no file. A round runs every `GONN_SYNC_INTERVAL`, and early when one cycbuff has taken `GONN_SYNC_BYTES` since its last sync; an early round syncs every store, not only that cycbuff. Replies to peers do not wait for a round. A reader post does: once it is filed and queued for delivery, it starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives a power loss. Posts that arrive while a round runs share the next one. If the round fails to sync a cycbuff or `metadata.sqlite`, the post gets `441 Posting temporarily unavailable` and is not confirmed, although it stays filed and a later round may still write it out. A failed peer queue does not refuse the post: the post is durable without its delivery entries, and that peer gets it from another feed. This holds for cancels and supersedes sent with `POST` too. A clean shutdown ends with a final round. `gonn stats` counts the rounds and times them and each database sync; see the [metrics reference](metrics.md).
+The daemon writes its stores out together in one sync round. Each round syncs, in this order, every buffer written to since the last round (active and retired ones), then `metadata.sqlite`, then every peer queue (`outbound.sqlite`) with commits since the last round. A store without writes is skipped, so an idle site syncs no file. A round runs every `GONN_SYNC_INTERVAL`, and early when one buffer has taken `GONN_SYNC_BYTES` since its last sync; an early round syncs every store, not only that buffer. Replies to peers do not wait for a round. A reader post does: once it is filed and queued for delivery, it starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives a power loss. Posts that arrive while a round runs share the next one. If the round fails to sync a buffer or `metadata.sqlite`, the post gets `441 Posting temporarily unavailable` and is not confirmed, although it stays filed and a later round may still write it out. A failed peer queue does not refuse the post: the post is durable without its delivery entries, and that peer gets it from another feed. This holds for cancels and supersedes sent with `POST` too. A clean shutdown ends with a final round. `gonn stats` counts the rounds and times them and each database sync; see the [metrics reference](metrics.md).
 
 A database sync in a round also copies the database's write-ahead log into the database file (a checkpoint), so commits never wait for one. If rounds stall, a commit checkpoints itself once the log of `metadata.sqlite` reaches about 64 MiB, or a peer queue's about 4 MiB.
 
-Apart from the rounds, each cycbuff syncs itself whenever it writes a new cursor reservation, before it writes beneath it.
+Apart from the rounds, each buffer syncs itself whenever it writes a new cursor reservation, before it writes beneath it.
 
 A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowledged, because the kernel still writes out what gonn wrote. An OS crash or a power loss can lose what was written since the last round, in each store, apart from reader posts already answered with `240`. After an unclean stop, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. See [Setting up storage](../handbook/06-storage.md#durability).
 
@@ -71,7 +71,7 @@ WARN admission state changed state=low_space reason="low free space: /srv/news/s
 INFO admission state changed state=running reason="enough free space: /srv/news/storage has 1.4 GiB free, minimum 1 GiB" from=low_space
 ```
 
-The cycbuffs are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
+The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
 
 ## Login failures
 

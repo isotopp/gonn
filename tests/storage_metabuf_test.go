@@ -139,7 +139,7 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 		{"cycbuff as destination",
 			buffers + "metabufs:\n  - {name: news, members: [default]}\n" +
 				"rules:\n  - {name: default, groups: '*', to: default}\n",
-			`names cycbuff "default"`},
+			`names buffer "default"`},
 		{"metabuf without active member",
 			buffers + "metabufs:\n  - {name: default, members: [default]}\n  - {name: empty, members: []}\n" +
 				"rules:\n  - {name: empty, groups: local.*, to: empty}\n" + catchAll,
@@ -147,11 +147,11 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 		{"cycbuff in two metabufs",
 			buffers + "metabufs:\n  - {name: default, members: [default]}\n  - {name: news, members: [default]}\n" +
 				"rules:\n" + catchAll,
-			`cycbuff "default" belongs to metabufs "default" and "news"`},
+			`buffer "default" belongs to metabufs "default" and "news"`},
 		{"member that is not a cycbuff",
 			buffers + "metabufs:\n  - {name: default, members: [default, ghost]}\n" +
 				"rules:\n" + catchAll,
-			`metabuf "default" lists unknown cycbuff "ghost"`},
+			`metabuf "default" lists unknown buffer "ghost"`},
 	} {
 		writeStorageProposal(t, site, invalid.config)
 		if out := controlTestCommand(t, binary, site, false, "storage", "sync"); !strings.Contains(out, invalid.want) {

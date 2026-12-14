@@ -21,7 +21,7 @@ ExecStart=/usr/local/bin/gonn serve --site /var/lib/gonn
 ExecReload=/usr/local/bin/gonn reload --site /var/lib/gonn
 Restart=on-failure
 RestartSec=5s
-# A clean stop records the exact cycbuff write positions. Give it time.
+# A clean stop records the exact buffer write positions. Give it time.
 TimeoutStopSec=60s
 
 # Runtime settings. They are read once at start; restart to change them.

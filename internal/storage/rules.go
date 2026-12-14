@@ -160,10 +160,10 @@ func metabufDefinitions(settings []MetabufSettings, buffers map[string]bufferDef
 		}
 		for _, member := range metabuf.Members {
 			if _, exists := buffers[member]; !exists {
-				return nil, fmt.Errorf("metabuf %q lists unknown cycbuff %q", metabuf.Name, member)
+				return nil, fmt.Errorf("metabuf %q lists unknown buffer %q", metabuf.Name, member)
 			}
 			if owner, exists := owners[member]; exists {
-				return nil, fmt.Errorf("cycbuff %q belongs to metabufs %q and %q", member, owner, metabuf.Name)
+				return nil, fmt.Errorf("buffer %q belongs to metabufs %q and %q", member, owner, metabuf.Name)
 			}
 			owners[member] = metabuf.Name
 		}
@@ -171,7 +171,7 @@ func metabufDefinitions(settings []MetabufSettings, buffers map[string]bufferDef
 	}
 	for name := range buffers {
 		if _, exists := owners[name]; !exists {
-			return nil, fmt.Errorf("cycbuff %q belongs to no metabuf", name)
+			return nil, fmt.Errorf("buffer %q belongs to no metabuf", name)
 		}
 	}
 	return metabufs, nil
@@ -192,7 +192,7 @@ func compileRules(settings []RuleSettings, buffers map[string]bufferDefinition, 
 			members, exists := metabufs[setting.Destination]
 			if !exists {
 				if _, cycbuff := buffers[setting.Destination]; cycbuff {
-					return nil, fmt.Errorf("storage rule %q names cycbuff %q; rules name a metabuf or trash", setting.Name, setting.Destination)
+					return nil, fmt.Errorf("storage rule %q names buffer %q; rules name a metabuf or trash", setting.Name, setting.Destination)
 				}
 				return nil, fmt.Errorf("storage rule %q has unknown metabuf %q", setting.Name, setting.Destination)
 			}
@@ -218,17 +218,17 @@ func bufferDefinitions(settings []BufferSettings) (map[string]bufferDefinition, 
 	definitions := make(map[string]bufferDefinition, len(settings))
 	for _, entry := range settings {
 		if !validName(entry.Name) || entry.Name == "trash" {
-			return nil, fmt.Errorf("invalid cycbuff name %q", entry.Name)
+			return nil, fmt.Errorf("invalid buffer name %q", entry.Name)
 		}
 		if _, exists := definitions[entry.Name]; exists {
-			return nil, fmt.Errorf("duplicate cycbuff name %q", entry.Name)
+			return nil, fmt.Errorf("duplicate buffer name %q", entry.Name)
 		}
 		capacity, err := sitefile.ParseCapacity(entry.Size)
 		if err != nil {
-			return nil, fmt.Errorf("cycbuff %q: %w", entry.Name, err)
+			return nil, fmt.Errorf("buffer %q: %w", entry.Name, err)
 		}
 		if entry.AutoRemove && !entry.Retired {
-			return nil, fmt.Errorf("cycbuff %q is marked for automatic removal but not retired", entry.Name)
+			return nil, fmt.Errorf("buffer %q is marked for automatic removal but not retired", entry.Name)
 		}
 		definitions[entry.Name] = bufferDefinition{size: capacity, retired: entry.Retired}
 	}

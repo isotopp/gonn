@@ -39,7 +39,7 @@ func (m *Manager) ExpireMembers(ctx context.Context, cutoff time.Time) (int64, e
 			count, err := m.expireMember(ctx, active, settings, cutoff)
 			cleared += count
 			if err != nil {
-				errs = append(errs, fmt.Errorf("expire cycbuff %s: %w", settings.Name, err))
+				errs = append(errs, fmt.Errorf("expire buffer %s: %w", settings.Name, err))
 			}
 		}
 	}
@@ -118,7 +118,7 @@ func expireBufferPage(ctx context.Context, history *metadata.Store, name string,
 		return cleared, err
 	}
 	if len(damaged) > 0 {
-		slog.Warn("cleared references to damaged cycbuff records", "cycbuff", name,
+		slog.Warn("cleared references to damaged buffer records", "buffer", name,
 			"references", len(damaged), "first-message-id", damaged[0].MessageID)
 	}
 	more, err := clearOverwritten(ctx, history, metabuf, overwritten)

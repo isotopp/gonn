@@ -96,7 +96,7 @@ When enabled, at least one address is required.
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
 | `articles.max-bytes` | integer, bytes | `131072` | live | Largest article accepted from peers or readers. |
-| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. Also the posting cutoff for retired cycbuffs. |
+| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. Also the posting cutoff for retired buffers. |
 | `articles.expire-at` | `HH:MM` | `03:14` | live | Daily expiry time, server-local. |
 | `articles.crosspost-limit` | integer | `5` | live | Most distinct groups in a reader post. |
 | `articles.owner-withdrawal-window` | duration | `720h` | live | How long a reader can cancel or supersede their own post. Applies to posts made after the change. |
@@ -125,10 +125,10 @@ These keys tune the daemon. `gonn init` does not write them, and a site without 
 | `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one database transaction. |
 | `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming downstream. |
 | `sync.interval` | duration | `1s` | restart | Time between sync rounds. |
-| `sync.bytes` | size | `64MiB` | restart | Bytes written to one cycbuff since its last sync that start a round early. |
+| `sync.bytes` | size | `64MiB` | restart | Bytes written to one buffer since its last sync that start a round early. |
 | `sync.spool-reserve` | size | `64MiB` | restart | Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer. |
 | `disk.min-free` | size or `0` | `1GiB` | restart | Free space below which admission pauses. `0` turns the check off. |
-| `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each cycbuff in `gonn stats` is refreshed. |
+| `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
 | `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |
 | `controls.checkgroups-max-lines` | integer | `20000` | restart | Most lines in a `checkgroups` body that is listed. |
@@ -157,7 +157,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `paths.storage` | path | `storage` | restart | Directory for cycbuffs and `metadata.sqlite`. |
+| `paths.storage` | path | `storage` | restart | Directory for buffers and `metadata.sqlite`. |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 

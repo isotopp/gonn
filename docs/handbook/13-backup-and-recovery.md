@@ -1,6 +1,6 @@
 # 13. Backup and recovery
 
-A news site holds two kinds of data. **Configuration and state** (settings, accounts, peer agreements, the metadata database) is small and hard to recreate. **Articles** in cycbuffs are large and, for most sites, replaceable: the feed refills them. Back up the first kind carefully. Decide deliberately about the second.
+A news site holds two kinds of data. **Configuration and state** (settings, accounts, peer agreements, the metadata database) is small and hard to recreate. **Articles** in buffers are large and, for most sites, replaceable: the feed refills them. Back up the first kind carefully. Decide deliberately about the second.
 
 ## What to back up
 
@@ -9,11 +9,11 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `site.yaml` | Site settings | Yes |
 | `groups.yaml` | Carried-group catalogue | Yes |
 | `readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
-| `storage.yaml`, `storage-proposed.yaml` | Cycbuffs, metabufs, and rules, if you have changed storage | Yes |
+| `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules, if you have changed storage | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
 | `peers/*/outbound.sqlite` | Queued deliveries | Optional; useful only for a short outage |
-| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, pending control messages, each metabuf's current member and ring horizon | Yes, if you keep the cycbuffs too (below) |
+| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, pending control messages, each metabuf's current member and ring horizon | Yes, if you keep the buffers too (below) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 | `tls/` or wherever `tls.certificate` and `tls.key` point | Certificate and key | Yes, unless your ACME client can reissue at once |
 | Your metrics token file | Bearer token | Yes, or regenerate |
@@ -25,7 +25,7 @@ The backups contain password verifiers, outbound peer passwords, and the TLS key
 
 **(gap: gonn has no backup command.)** The methods below use standard tools.
 
-## Should you back up the cycbuffs?
+## Should you back up the buffers?
 
 Arguments against:
 
@@ -37,13 +37,13 @@ Arguments for:
 
 - Local groups (`local.*`) exist only on your site and its peers.
 - Readers lose everything older than the restore.
-- Without the cycbuffs, the metadata database is useless: its entries refer to articles in specific buffers.
+- Without the buffers, the metadata database is useless: its entries refer to articles in specific buffers.
 
 A common compromise: keep local groups in their own small metabuf (chapter 6) and back up that buffer and the metadata database together, from a snapshot. Treat the large feed buffers as replaceable.
 
-**`metadata.sqlite` and the cycbuffs belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **Restore both from the same moment, or neither.**
+**`metadata.sqlite` and the buffers belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **Restore both from the same moment, or neither.**
 
-The reason is how articles are found. The database records, for each article, its cycbuff and its position there. A cycbuff restored from an earlier moment than the database has its write position rolled back with it. gonn then writes new articles at positions that the database still records for older ones, and an older Message-ID can return a newer article: a reader asking for one article gets another. gonn does not detect this at start. A power loss cannot cause it, because gonn syncs each write position before it writes beneath it; only a restore can.
+The reason is how articles are found. The database records, for each article, its buffer and its position there. A buffer restored from an earlier moment than the database has its write position rolled back with it. gonn then writes new articles at positions that the database still records for older ones, and an older Message-ID can return a newer article: a reader asking for one article gets another. gonn does not detect this at start. A power loss cannot cause it, because gonn syncs each write position before it writes beneath it; only a restore can.
 
 ## Taking backups
 
@@ -72,7 +72,7 @@ sqlite3 /backup/metadata-$(date +%F).sqlite 'pragma integrity_check'
 
 The same works for a peer's `outbound.sqlite`. Run it as the daemon user or root.
 
-A database copy taken this way is consistent in itself, but the cycbuffs keep changing after it. Pair it with buffers only through one of the next two methods.
+A database copy taken this way is consistent in itself, but the buffers keep changing after it. Pair it with buffers only through one of the next two methods.
 
 ### Everything, consistently: a filesystem snapshot
 
@@ -101,19 +101,19 @@ On start:
 
 - It removes the stale control socket and takes the site lock.
 - The databases recover from their write-ahead logs.
-- Each cycbuff resumes writing at the position its last cursor update reserved. The oldest retained articles covered by the reservation (`GONN_SPOOL_RESERVE`, default 64 MiB per buffer) become unavailable. This happens after a process crash too.
+- Each buffer resumes writing at the position its last cursor update reserved. The oldest retained articles covered by the reservation (`GONN_SPOOL_RESERVE`, default 64 MiB per buffer) become unavailable. This happens after a process crash too.
 - Peers resend articles whose transfer did not finish, because gonn had not acknowledged them.
 
 After an OS crash or a power loss, the stores may disagree in these ways, and gonn handles each one:
 
 | Disagreement | What gonn does |
 |---|---|
-| A history entry whose body is missing or damaged | The checksum check makes the article unavailable: readers get `430`, and delivery skips it. Daily expiry clears the reference and logs `cleared references to damaged cycbuff records` once. History still knows the Message-ID, so a peer's new offer of it is refused until the history window ends. |
+| A history entry whose body is missing or damaged | The checksum check makes the article unavailable: readers get `430`, and delivery skips it. Daily expiry clears the reference and logs `cleared references to damaged buffer records` once. History still knows the Message-ID, so a peer's new offer of it is refused until the history window ends. |
 | A queue entry whose article is missing or unavailable | Delivery settles the entry without offering the article, and the queue empties. |
 | A body without a history entry | Harmless. Readers cannot reach it, the ring overwrites it in time, and a peer's later offer of the article is accepted and filed again. |
 | A history entry without its delivery entries | Accepted. The downstream peer gets the article from another feed. |
-| The metadata database lost commits that the cycbuffs kept | Filing continues. Article numbers can be handed out again, so a newsreader that saw the old number of a group's article may skip the new article with that number. Accepted, not prevented. |
-| A metabuf's current member, turn or ring horizon older than its cycbuffs | A stale current member hands off safely to the next member, and a lost ring horizon starts again at zero. Every article the database knows stays retrievable. |
+| The metadata database lost commits that the buffers kept | Filing continues. Article numbers can be handed out again, so a newsreader that saw the old number of a group's article may skip the new article with that number. Accepted, not prevented. |
+| A metabuf's current member, turn or ring horizon older than its buffers | A stale current member hands off safely to the next member, and a lost ring horizon starts again at zero. Every article the database knows stays retrievable. |
 | The ownership record of a reader post lost | Cannot happen for a post answered with `240`. An unconfirmed post may be lost entirely; its reader did not see it confirmed. |
 
 A restart starts with the [admission state](06-storage.md#full-and-failing-disks) `running`, also if a store had failed before it. If the cause remains, the state changes again within a round or at the next write.
@@ -132,10 +132,10 @@ that the `admission:` line reads `running`, and that `articles accepted` rises a
 
 ### Configuration only, onto a fresh site
 
-Use this after losing the disk when you did not keep the cycbuffs.
+Use this after losing the disk when you did not keep the buffers.
 
 1. Install gonn and create the daemon user (chapter 3).
-2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, `metadata.sqlite`, the cycbuffs, or the outbound queues.
+2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, `metadata.sqlite`, the buffers, or the outbound queues.
 3. The site has no buffer yet, and `gonn init` refuses to run over an existing `site.yaml`. Borrow a fresh buffer from a temporary site:
 
    ```sh
@@ -148,7 +148,7 @@ Use this after losing the disk when you did not keep the cycbuffs.
 
 4. Fix ownership: `chown -R gonn:gonn /var/lib/gonn`.
 5. Start gonn. It creates a new metadata database.
-6. Recreate your metabufs, cycbuffs, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` cycbuff ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
+6. Recreate your metabufs, buffers, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` buffer ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
 
 Everything else is back: groups, accounts, peers, subscriptions. History is empty, so peers' next offers are accepted. Reader post ownership is lost: readers cannot cancel posts made before the restore. Article numbers restart at 1, so newsreaders should reset their read markers for the site.
 
