@@ -21,8 +21,9 @@ type groupChange struct {
 // apply command: one change per line, `add <name>
 // [moderated|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true|false` or
 // `describe <name> [<description>]`, which without a description clears
-// it. Blank lines and comments, as splitGroupChange reads them, are
-// ignored. It checks every line against
+// it. A group may be named on one line, or on one moderate and one
+// describe line. Blank lines and comments, as splitGroupChange reads
+// them, are ignored. It checks every line against
 // the catalogue first and changes nothing if any line fails, naming each
 // failing line. Otherwise it saves groups.yaml once and publishes the new
 // catalogue once, as the single group commands do for one change, and
@@ -106,7 +107,9 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 	fail := func(line int, format string, args ...any) {
 		problems = append(problems, fmt.Sprintf("line %d: ", line)+fmt.Sprintf(format, args...))
 	}
+	// firstLine holds a group's first line, and firstCommand its change.
 	firstLine := map[string]int{}
+	firstCommand := map[string]string{}
 	for i, line := range strings.Split(text, "\n") {
 		number := i + 1
 		fields, description := splitGroupChange(line)
@@ -147,11 +150,16 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 			fail(number, "group %q: %v", change.name, err)
 			continue
 		}
-		if first, seen := firstLine[change.name]; seen {
+		if first, seen := firstLine[change.name]; seen && !moderateAndDescribe(firstCommand[change.name], change.command) {
 			fail(number, "group %q is already changed on line %d", change.name, first)
 			continue
+		} else if seen {
+			// The pair is complete: a third line is a repeat.
+			firstCommand[change.name] = ""
+		} else {
+			firstLine[change.name] = number
+			firstCommand[change.name] = change.command
 		}
-		firstLine[change.name] = number
 		_, found := catalogue.Lookup(change.name)
 		switch {
 		case change.command == "add" && found:
@@ -163,6 +171,12 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 		}
 	}
 	return changes, problems
+}
+
+// moderateAndDescribe reports whether two changes of one group are one
+// moderate and one describe, which a batch may hold together.
+func moderateAndDescribe(first, second string) bool {
+	return first == "moderate" && second == "describe" || first == "describe" && second == "moderate"
 }
 
 // splitGroupChange splits a group apply line into its words, separated by

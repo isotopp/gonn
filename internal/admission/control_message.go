@@ -339,8 +339,10 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 // rememberGroupControl runs only after ordinary admission has succeeded.
 // A control that would change the catalogue becomes pending, in place of
 // a pending control of the same command for the same group, while the
-// list has room. A checkgroups becomes pending for its scope, as
-// rememberCheckgroups decides. A write error leaves acceptance and
+// list has room. A newgroup changes the catalogue when the group is not
+// carried, or its moderation or its description differs; it is stored
+// with the description newgroupDescription finds. A checkgroups becomes
+// pending for its scope, as rememberCheckgroups decides. A write error leaves acceptance and
 // downstream relay intact, and is logged.
 func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
 	if isCheckgroups(parsed) {
@@ -351,16 +353,21 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 	if !ok {
 		return
 	}
+	description := ""
+	if message.Command == "newgroup" {
+		description = newgroupDescription(parsed, articleBody(raw), message)
+	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	current, exists := a.groups.Lookup(message.Group)
-	if message.Command == "newgroup" && exists && current.Moderated == message.Moderated ||
+	if message.Command == "newgroup" && exists && current.Moderated == message.Moderated &&
+		(description == "" || description == current.Description) ||
 		message.Command == "rmgroup" && !exists {
 		return
 	}
 	a.putPendingControl(ctx, metadata.PendingControl{
 		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,
-		Sender: controlSender(parsed),
+		Description: description, Sender: controlSender(parsed),
 	}, "group", message.Group)
 }
 
@@ -409,7 +416,8 @@ func writeGroups(site string, catalogue groups.Catalogue) error {
 }
 
 // ListControls lists the pending group control messages, oldest first,
-// after a line with their number and the limit. args may hold a positive
+// after a line with their number and the limit, a newgroup with its
+// description as a further TAB-separated field. args may hold a positive
 // number of messages to list.
 func (a *Service) ListControls(ctx context.Context, args []string) (string, error) {
 	limit := 0
@@ -443,6 +451,9 @@ func (a *Service) ListControls(ctx context.Context, args []string) (string, erro
 		fmt.Fprintf(&output, "%s\t%s %s", control.MessageID, control.Kind, control.Scope)
 		if control.Moderated {
 			output.WriteString(" moderated")
+		}
+		if control.Description != "" {
+			output.WriteString("\t" + control.Description)
 		}
 		if cg := control.Checkgroups; cg != nil {
 			if carried == nil {
@@ -482,16 +493,22 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		var added, removed []string
 		switch control.Kind {
 		case "newgroup":
-			// A carried group keeps its description.
+			// The newgroup's description replaces the group's (RFC 5537
+			// §5.2.1); without one, a carried group keeps its own.
 			current, _ := catalogue.Lookup(control.Scope)
+			description := control.Description
+			if description == "" {
+				description = current.Description
+			}
 			next, err := catalogue.WithGroup(groups.Group{
-				Name: control.Scope, Moderated: control.Moderated, Description: current.Description,
+				Name: control.Scope, Moderated: control.Moderated, Description: description,
 			})
 			if err != nil {
 				return "", err
 			}
 			catalogue = next
-			// A newgroup for a carried group only changes its moderation.
+			// A newgroup for a carried group only changes its moderation
+			// and description.
 			if !carried {
 				added = []string{control.Scope}
 			}

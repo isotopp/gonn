@@ -120,8 +120,9 @@ func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 }
 
 // The script makes the catalogue match the message inside the scope,
-// removing carried groups it no longer lists, leaves groups outside the
-// scope alone, and removes the entry. Printing it changes nothing.
+// removing carried groups it no longer lists and setting the
+// descriptions it lists, leaves groups outside the scope alone, and
+// removes the entry. Printing it changes nothing.
 func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 	t.Parallel()
 	s := startControlSite(t, nil)
@@ -135,8 +136,9 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 		"set -eu\nSITE=${GONN_SITE:-'",
 		"# Scope: local\n", "# Serial: 7\n", "# Sender: Hierarchy Admin <admin@example.net>\n",
 		"# Message-ID: <cg@example.net>\n", "# Skipped lines: 2 ",
-		"# Changes: 1 to add, 1 to remove, 1 to re-moderate\n",
-		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated\nremove local.old\nmoderate local.mod false\nEOF\n",
+		"# Changes: 1 to add, 1 to remove, 1 to re-moderate, 2 to describe\n",
+		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated A new group\nremove local.old\nmoderate local.mod false\n" +
+			"describe local.admin Administration\ndescribe local.mod No longer moderated\nEOF\n",
 		"\"$GONN\" group control ignore --site \"$SITE\" '<cg@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
@@ -152,7 +154,8 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 	}
 
 	s.runScript(script)
-	want := "local.admin\tunmoderated\nlocal.mod\tunmoderated\nlocal.new\tmoderated\nlocalx.kept\tunmoderated\nother.kept\tunmoderated\n"
+	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tunmoderated\tNo longer moderated\n" +
+		"local.new\tmoderated\tA new group\nlocalx.kept\tunmoderated\nother.kept\tunmoderated\n"
 	if got := s.groups(); got != want {
 		t.Fatalf("catalogue after the script = %q, want %q", got, want)
 	}
@@ -174,7 +177,8 @@ func TestEditedCheckgroupsScriptAppliesItsLines(t *testing.T) {
 		t.Fatalf("script lacks the lines to edit:\n%s", script)
 	}
 	s.runScript(edited)
-	want := "local.admin\tunmoderated\nlocal.mod\tmoderated\nlocal.new\tmoderated\nlocal.old\tunmoderated\n"
+	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tmoderated\tNo longer moderated\n" +
+		"local.new\tmoderated\tA new group\nlocal.old\tunmoderated\n"
 	if got := s.groups(); got != want {
 		t.Fatalf("catalogue after the edited script = %q, want %q", got, want)
 	}
@@ -185,7 +189,8 @@ func TestEditedCheckgroupsScriptAppliesItsLines(t *testing.T) {
 
 // Crafted group names, a crafted sender and a crafted Message-ID cannot
 // run shell commands: names that break the rules are skipped, the sender
-// only appears in a comment, and the Message-ID is quoted.
+// only appears in a comment, the Message-ID is quoted, and a description
+// stays text inside the quoted heredoc.
 func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 	t.Parallel()
 	s := startControlSite(t, nil)
@@ -201,14 +206,14 @@ func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 		t.Fatalf("crafted checkgroups not listed: %q", got)
 	}
 	script := s.command("group", "control", "checkgroups", id)
-	if !strings.Contains(script, "# Skipped lines: 4 ") || !strings.Contains(script, "<<'EOF'\nadd local.d moderated\nEOF\n") {
+	if !strings.Contains(script, "# Skipped lines: 4 ") || !strings.Contains(script, "<<'EOF'\nadd local.d moderated $(touch owned) `touch owned`\ndescribe local.admin x\nEOF\n") {
 		t.Fatalf("crafted lines reached the change lines:\n%s", script)
 	}
 	dir := s.runScript(script)
 	if _, err := os.Stat(filepath.Join(dir, "owned")); err == nil {
 		t.Fatalf("the script ran an injected command:\n%s", script)
 	}
-	if got := s.groups(); got != "local.admin\tunmoderated\nlocal.d\tmoderated\n" {
+	if got := s.groups(); got != "local.admin\tunmoderated\tx\nlocal.d\tmoderated\t$(touch owned) `touch owned`\n" {
 		t.Fatalf("catalogue = %q", got)
 	}
 	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
@@ -268,7 +273,7 @@ func TestCheckgroupsScriptFollowsGONNSite(t *testing.T) {
 	}
 	elsewhere := strings.Replace(script, named, "SITE=${GONN_SITE:-'/nonexistent'}\n", 1)
 	s.runScript(elsewhere, "GONN_SITE="+s.site)
-	want := "local.admin\tunmoderated\nlocal.mod\tunmoderated\nlocal.new\tmoderated\n"
+	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tunmoderated\tNo longer moderated\nlocal.new\tmoderated\tA new group\n"
 	if got := s.groups(); got != want {
 		t.Fatalf("catalogue after the script = %q, want %q", got, want)
 	}

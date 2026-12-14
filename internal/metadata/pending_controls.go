@@ -44,6 +44,18 @@ ALTER TABLE pending_controls ADD COLUMN groups TEXT;
 ALTER TABLE pending_controls ADD COLUMN groups_size INTEGER NOT NULL DEFAULT 0;
 `
 
+// descriptionMigration adds the description a pending newgroup brings,
+// empty without one, and makes serial decimal text, so a serial of any
+// length is kept (RFC 5537 §5.2.3). A checkgroups' groups lines may now
+// end in a TAB and the group's description.
+const descriptionMigration = `
+ALTER TABLE pending_controls ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE pending_controls ADD COLUMN serial_text TEXT;
+UPDATE pending_controls SET serial_text = CAST(serial AS TEXT) WHERE serial IS NOT NULL;
+ALTER TABLE pending_controls DROP COLUMN serial;
+ALTER TABLE pending_controls RENAME COLUMN serial_text TO serial;
+`
+
 // DefaultMaxPendingCheckgroupsBytes is the default bound on the stored
 // group lists of all pending checkgroups together,
 // GONN_MAX_PENDING_CHECKGROUPS_BYTES. The bound keeps a feed from growing
@@ -61,6 +73,9 @@ type PendingControl struct {
 	MessageID string
 	// Moderated is the moderation state a newgroup asks for.
 	Moderated bool
+	// Description is the group description a newgroup brings, checked,
+	// or empty without one.
+	Description string
 	// Sender is the article's Sender, else its From. An approved newgroup
 	// records it as the group's creator.
 	Sender string
@@ -72,14 +87,15 @@ type PendingControl struct {
 
 // PendingCheckgroups is what a pending checkgroups proposes.
 type PendingCheckgroups struct {
-	// Serial is the serial number of the Control header, or -1 without
-	// one.
-	Serial int64
+	// Serial is the serial number of the Control header, decimal digits
+	// of any length, or empty without one.
+	Serial string
 	// Posted is the article's Date.
 	Posted time.Time
 	// Skipped is the number of body lines not used.
 	Skipped int
-	// Groups are the groups it lists inside its scope. PendingControls
+	// Groups are the groups it lists inside its scope, with their
+	// descriptions. PendingControls
 	// leaves them out; PendingControl returns them.
 	Groups []groups.Group
 }
@@ -107,13 +123,14 @@ const (
 
 // putPendingControl replaces the entry for the key unconditionally for a
 // newgroup or rmgroup (groups NULL). A checkgroups replaces it only when
-// newer: by serial when both have one, otherwise by Date. A checkgroups
-// is stored only while the group lists of the other entries and its own
-// stay within the size cap (?13), so a replacement counts its own size in
-// place of the old one's.
+// newer: by serial when both have one, compared as decimal numbers of any
+// length; never without a serial over one with a serial; otherwise by
+// Date. A checkgroups is stored only while the group lists of the other
+// entries and its own stay within the size cap (?13), so a replacement
+// counts its own size in place of the old one's.
 const putPendingControl = `
-INSERT INTO pending_controls (kind, scope, message_id, moderated, received, serial, posted, sender, skipped, groups, groups_size)
-SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11, ?12
+INSERT INTO pending_controls (kind, scope, message_id, moderated, received, serial, posted, sender, skipped, groups, groups_size, description)
+SELECT ?1, ?2, ?3, ?4, ?5, ?7, ?8, ?9, ?10, ?11, ?12, ?14
 WHERE (EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?1 AND scope = ?2)
 		OR (SELECT count(*) FROM pending_controls) < ?6)
 	AND (?11 IS NULL OR ?12 + (SELECT coalesce(sum(groups_size), 0) FROM pending_controls
@@ -121,18 +138,21 @@ WHERE (EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?1 AND scope = ?2)
 ON CONFLICT (kind, scope) DO UPDATE SET
 	message_id = excluded.message_id, moderated = excluded.moderated, received = excluded.received,
 	serial = excluded.serial, posted = excluded.posted, sender = excluded.sender, skipped = excluded.skipped,
-	groups = excluded.groups, groups_size = excluded.groups_size
+	groups = excluded.groups, groups_size = excluded.groups_size, description = excluded.description
 WHERE excluded.groups IS NULL OR CASE
-	WHEN excluded.serial IS NOT NULL AND pending_controls.serial IS NOT NULL
-		THEN excluded.serial > pending_controls.serial
+	WHEN excluded.serial IS NOT NULL AND pending_controls.serial IS NOT NULL THEN
+		length(ltrim(excluded.serial, '0')) > length(ltrim(pending_controls.serial, '0'))
+		OR length(ltrim(excluded.serial, '0')) = length(ltrim(pending_controls.serial, '0'))
+			AND ltrim(excluded.serial, '0') > ltrim(pending_controls.serial, '0')
+	WHEN pending_controls.serial IS NOT NULL THEN 0
 	ELSE excluded.posted > pending_controls.posted END
 ON CONFLICT DO NOTHING`
 
 func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64) []any {
 	args := []any{control.Kind, control.Scope, control.MessageID, control.Moderated, control.Received.UnixNano(), limit,
-		nil, int64(0), control.Sender, 0, nil, 0, maxCheckgroupsBytes}
+		nil, int64(0), control.Sender, 0, nil, 0, maxCheckgroupsBytes, control.Description}
 	if cg := control.Checkgroups; cg != nil {
-		if cg.Serial >= 0 {
+		if cg.Serial != "" {
 			args[6] = cg.Serial
 		}
 		var encoded strings.Builder
@@ -140,6 +160,9 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 			encoded.WriteString(group.Name)
 			if group.Moderated {
 				encoded.WriteString(" moderated")
+			}
+			if group.Description != "" {
+				encoded.WriteString("\t" + group.Description)
 			}
 			encoded.WriteByte('\n')
 		}
@@ -150,7 +173,8 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 
 // PutPendingControl makes control pending, in place of the entry with its
 // kind and scope if there is one; a checkgroups replaces it only when
-// newer (a higher serial when both have one, otherwise a later Date).
+// newer (a higher serial when both have one, never without a serial over
+// one with a serial, otherwise a later Date).
 // Without one, it is stored only while fewer than limit entries are
 // pending. A checkgroups is stored only while the group lists of all
 // pending checkgroups stay within maxCheckgroupsBytes. It is one
@@ -210,26 +234,24 @@ func (s *Store) ImportPendingControls(ctx context.Context, controls []PendingCon
 	return tx.Commit()
 }
 
-const pendingControlColumns = "kind, scope, message_id, moderated, received, serial, posted, sender, skipped, groups IS NOT NULL"
+const pendingControlColumns = "kind, scope, message_id, moderated, received, serial, posted, sender, skipped, " +
+	"description, groups IS NOT NULL"
 
 // scanPendingControl reads the columns pendingControlColumns names, and
 // then any more the caller passes in extra.
 func scanPendingControl(scan func(...any) error, extra ...any) (PendingControl, error) {
 	var control PendingControl
 	var received, posted int64
-	var serial sql.NullInt64
+	var serial sql.NullString
 	var skipped int
 	var checkgroups bool
 	if err := scan(append([]any{&control.Kind, &control.Scope, &control.MessageID, &control.Moderated, &received,
-		&serial, &posted, &control.Sender, &skipped, &checkgroups}, extra...)...); err != nil {
+		&serial, &posted, &control.Sender, &skipped, &control.Description, &checkgroups}, extra...)...); err != nil {
 		return PendingControl{}, err
 	}
 	control.Received = time.Unix(0, received)
 	if checkgroups {
-		control.Checkgroups = &PendingCheckgroups{Serial: -1, Posted: time.Unix(0, posted), Skipped: skipped}
-		if serial.Valid {
-			control.Checkgroups.Serial = serial.Int64
-		}
+		control.Checkgroups = &PendingCheckgroups{Serial: serial.String, Posted: time.Unix(0, posted), Skipped: skipped}
 	}
 	return control, nil
 }
@@ -281,8 +303,10 @@ func (s *Store) PendingControl(ctx context.Context, id string) (PendingControl, 
 			if line == "" {
 				continue
 			}
-			name, moderated := strings.CutSuffix(line, " moderated")
-			control.Checkgroups.Groups = append(control.Checkgroups.Groups, groups.Group{Name: name, Moderated: moderated})
+			head, description, _ := strings.Cut(line, "\t")
+			name, moderated := strings.CutSuffix(head, " moderated")
+			control.Checkgroups.Groups = append(control.Checkgroups.Groups,
+				groups.Group{Name: name, Moderated: moderated, Description: description})
 		}
 	}
 	return control, true, nil

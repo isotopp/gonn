@@ -1,5 +1,5 @@
 // Package checkgroups reads a checkgroups control message (RFC 5537
-// §5.2.4), compares it with the carried catalogue inside its scope, and
+// §5.2.3), compares it with the carried catalogue inside its scope, and
 // writes the shell script that brings the catalogue in line with it.
 //
 // It only parses and renders. Admission decides what becomes pending, the
@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gonn/internal/groups"
 )
@@ -25,8 +26,6 @@ const (
 	// GONN_CHECKGROUPS_MAX_LINES. An alt-wide checkgroups exceeds them.
 	DefaultMaxBodyBytes = 1 << 20
 	DefaultMaxBodyLines = 20000
-	// maxSerialDigits is the longest serial number RFC 5537 allows.
-	maxSerialDigits = 10
 )
 
 // ErrTooLarge is returned for a body over the limits.
@@ -114,40 +113,52 @@ func (s Scope) String() string {
 	return strings.Join(tokens, " ")
 }
 
-// Message is what a checkgroups says: its scope, its serial number (-1
-// without one), the groups it lists inside the scope, sorted by name, and
-// the number of body lines skipped.
+// Message is what a checkgroups says: its scope, its serial number, the
+// groups it lists inside its scope, sorted by name, with their
+// descriptions, the number of body lines skipped, and the number of
+// descriptions not used.
 type Message struct {
-	Scope   Scope
-	Serial  int64
-	Groups  []groups.Group
+	Scope Scope
+	// Serial is the serial number's decimal digits without leading
+	// zeros, of any length, or empty without one.
+	Serial string
+	Groups []groups.Group
+	// Skipped counts the body lines not used.
 	Skipped int
+	// InvalidDescriptions counts the listed groups whose description
+	// broke the character rules and was dropped; the groups are kept.
+	InvalidDescriptions int
 }
 
-// Parse reads a checkgroups from its Control header value and its body.
-// The header is `checkgroups [scope…] [#serial]`; without a scope, the
-// scope is the top-level hierarchies of the listed groups. Each body line
-// is a group name, blanks, and a description, whose " (Moderated)" suffix
-// marks a moderated group; the rest of the description is not used. Lines
-// whose name breaks the group-name rules, that repeat an earlier group, or
-// whose group lies outside the scope are skipped and counted. Blank lines
-// are ignored. A body over the limits is ErrTooLarge.
-// A MIME body is not decoded: its structure lines are skipped too.
+// Parse reads a checkgroups from its Control header value and its body,
+// an application/news-checkgroups entity (RFC 5537 §4.3) that the caller
+// has taken out of any MIME structure. The header is
+// `checkgroups [scope…] [#serial]`; without a scope, the scope is the
+// top-level hierarchies of the listed groups. The serial may have any
+// number of digits (§5.2.3). Each body line is a newsgroups line: a group
+// name, blanks, and a description, whose " (Moderated)" suffix marks a
+// moderated group. A description that breaks the character rules is
+// dropped and counted, and the group kept. Lines whose name breaks the
+// group-name rules, that repeat an earlier group, or whose group lies
+// outside the scope are skipped and counted. Blank lines are ignored. A
+// body over the limits is ErrTooLarge.
 func Parse(control string, body []byte, limits Limits) (Message, error) {
 	limits = limits.orDefaults()
 	fields := strings.Fields(control)
 	if len(fields) == 0 || !strings.EqualFold(fields[0], "checkgroups") {
 		return Message{}, errors.New("not a checkgroups control message")
 	}
-	message := Message{Serial: -1}
+	var message Message
 	args := fields[1:]
 	if n := len(args); n > 0 && strings.HasPrefix(args[n-1], "#") {
 		digits := args[n-1][1:]
-		serial, err := strconv.ParseInt(digits, 10, 64)
-		if len(digits) == 0 || len(digits) > maxSerialDigits || strings.Trim(digits, "0123456789") != "" || err != nil {
+		if len(digits) == 0 || strings.Trim(digits, "0123456789") != "" {
 			return Message{}, fmt.Errorf("invalid checkgroups serial number %q", args[n-1])
 		}
-		message.Serial = serial
+		message.Serial = strings.TrimLeft(digits, "0")
+		if message.Serial == "" {
+			message.Serial = "0"
+		}
 		args = args[:n-1]
 	}
 	if len(body) > limits.Bytes {
@@ -166,17 +177,18 @@ func Parse(control string, body []byte, limits Limits) (Message, error) {
 			if strings.TrimSpace(line) == "" {
 				continue
 			}
-			name, description := line, ""
-			if i := strings.IndexAny(line, " \t"); i >= 0 {
-				name, description = line[:i], line[i:]
-			}
+			name, description, moderated := groups.ParseNewsgroupsLine(line)
 			_, repeated := seen[name]
 			if !groups.ValidName(name) || repeated {
 				message.Skipped++
 				continue
 			}
 			seen[name] = struct{}{}
-			listed = append(listed, groups.Group{Name: name, Moderated: moderated(description)})
+			if groups.CheckDescription(description) != nil {
+				message.InvalidDescriptions++
+				description = ""
+			}
+			listed = append(listed, groups.Group{Name: name, Moderated: moderated, Description: description})
 		}
 	}
 
@@ -204,52 +216,62 @@ func Parse(control string, body []byte, limits Limits) (Message, error) {
 	return message, nil
 }
 
-// moderated reports whether a description ends in "(Moderated)", after
-// a blank or as the whole description.
-func moderated(description string) bool {
-	description = strings.TrimRight(description, " \t")
-	rest, found := strings.CutSuffix(description, "(Moderated)")
-	return found && (rest == "" || strings.HasSuffix(rest, " ") || strings.HasSuffix(rest, "\t"))
-}
-
-// Change is one line of a group apply batch: add, remove or moderate.
+// Change is one line of a group apply batch: add, remove, moderate or
+// describe. Description is the description of an add or describe.
 type Change struct {
-	Command   string
-	Name      string
-	Moderated bool
+	Command     string
+	Name        string
+	Moderated   bool
+	Description string
 }
 
-// String is the change as a group apply line.
+// String is the change as a group apply line. An add with a description
+// always writes its moderation flag first, so a description that starts
+// with "moderated" is not read as the flag.
 func (c Change) String() string {
 	switch c.Command {
 	case "add":
-		if c.Moderated {
+		switch {
+		case c.Description != "" && c.Moderated:
+			return "add " + c.Name + " moderated " + c.Description
+		case c.Description != "":
+			return "add " + c.Name + " unmoderated " + c.Description
+		case c.Moderated:
 			return "add " + c.Name + " moderated"
 		}
 		return "add " + c.Name
 	case "moderate":
 		return "moderate " + c.Name + " " + strconv.FormatBool(c.Moderated)
+	case "describe":
+		return "describe " + c.Name + " " + c.Description
 	default:
 		return c.Command + " " + c.Name
 	}
 }
 
 // Changes compares the listed groups with the carried catalogue inside
-// the scope. It returns the adds of listed groups not carried, then the
-// removals of carried groups in the scope that are not listed, then the
-// moderation changes, each sorted by name. Groups outside the scope are
-// never named. listed must be inside the scope, as Parse returns it.
+// the scope. It returns the adds of listed groups not carried, with their
+// descriptions, then the removals of carried groups in the scope that are
+// not listed, then the moderation changes, then the description changes,
+// each sorted by name. A listed group without a description changes no
+// description. Groups outside the scope are never named. listed must be
+// inside the scope, as Parse returns it.
 func Changes(carried groups.Catalogue, scope Scope, listed []groups.Group) []Change {
-	var adds, removes, moderates []Change
+	var adds, removes, moderates, describes []Change
 	wanted := make(map[string]bool, len(listed))
 	for _, group := range listed {
 		wanted[group.Name] = true
 		current, found := carried.Lookup(group.Name)
-		switch {
-		case !found:
-			adds = append(adds, Change{Command: "add", Name: group.Name, Moderated: group.Moderated})
-		case current.Moderated != group.Moderated:
+		if !found {
+			adds = append(adds, Change{Command: "add", Name: group.Name, Moderated: group.Moderated,
+				Description: group.Description})
+			continue
+		}
+		if current.Moderated != group.Moderated {
 			moderates = append(moderates, Change{Command: "moderate", Name: group.Name, Moderated: group.Moderated})
+		}
+		if group.Description != "" && current.Description != group.Description {
+			describes = append(describes, Change{Command: "describe", Name: group.Name, Description: group.Description})
 		}
 	}
 	for _, group := range carried.Entries() {
@@ -260,7 +282,8 @@ func Changes(carried groups.Catalogue, scope Scope, listed []groups.Group) []Cha
 	byName := func(a, b Change) int { return strings.Compare(a.Name, b.Name) }
 	slices.SortFunc(adds, byName)
 	slices.SortFunc(moderates, byName)
-	return slices.Concat(adds, removes, moderates)
+	slices.SortFunc(describes, byName)
+	return slices.Concat(adds, removes, moderates, describes)
 }
 
 // CarriedSet answers which hierarchies the site carries a group in.
@@ -305,8 +328,8 @@ type ScriptInput struct {
 	Site, Binary string
 	MessageID    string
 	Scope        Scope
-	// Serial is -1 without a serial number.
-	Serial  int64
+	// Serial is empty without a serial number.
+	Serial  string
 	Date    time.Time
 	Sender  string
 	Skipped int
@@ -319,12 +342,29 @@ type ScriptInput struct {
 // group apply command and then dismisses the pending entry. Every value on
 // a command line is single-quoted. The changes go in a heredoc with a
 // quoted delimiter, so nothing in it expands; each of its lines starts
-// with a change keyword and holds only a validated group name, so none
-// can end it early. Text from the message (the sender) appears only in
-// comments, with control characters replaced.
+// with a change keyword and a validated group name, and a description
+// holds no line end, so none can end it early. group apply's request is
+// JSON, which cannot carry a description that is not UTF-8, and group
+// apply reads a "#" where a description starts as a comment. So such a
+// description is left out (an add goes without it, a describe is
+// dropped) and a header line names its groups. Text from the message
+// (the sender) appears only in comments, with control characters
+// replaced.
 func Script(in ScriptInput) string {
-	var adds, removes, moderates int
+	var changes []Change
+	var leftOut []string
 	for _, change := range in.Changes {
+		if change.Description != "" && (!utf8.ValidString(change.Description) || change.Description[0] == '#') {
+			leftOut = append(leftOut, change.Name)
+			if change.Command == "describe" {
+				continue
+			}
+			change.Description = ""
+		}
+		changes = append(changes, change)
+	}
+	var adds, removes, moderates, describes int
+	for _, change := range changes {
 		switch change.Command {
 		case "add":
 			adds++
@@ -332,11 +372,13 @@ func Script(in ScriptInput) string {
 			removes++
 		case "moderate":
 			moderates++
+		case "describe":
+			describes++
 		}
 	}
 	serial := "none"
-	if in.Serial >= 0 {
-		serial = strconv.FormatInt(in.Serial, 10)
+	if in.Serial != "" {
+		serial = in.Serial
 	}
 	date := "unknown"
 	if !in.Date.IsZero() {
@@ -362,10 +404,14 @@ func Script(in ScriptInput) string {
 		comment(&s, "WARNING", "this site carries no group in "+strings.Join(in.New, ", ")+
 			"; applying this script adds the whole hierarchy")
 	}
-	comment(&s, "Changes", fmt.Sprintf("%d to add, %d to remove, %d to re-moderate", adds, removes, moderates))
+	if len(leftOut) > 0 {
+		comment(&s, "Descriptions left out, not UTF-8 or starting with #", strings.Join(leftOut, ", "))
+	}
+	comment(&s, "Changes", fmt.Sprintf("%d to add, %d to remove, %d to re-moderate, %d to describe",
+		adds, removes, moderates, describes))
 	s.WriteString("\n")
 	s.WriteString("\"$GONN\" group apply --site \"$SITE\" <<'EOF'\n")
-	for _, change := range in.Changes {
+	for _, change := range changes {
 		s.WriteString(change.String())
 		s.WriteByte('\n')
 	}

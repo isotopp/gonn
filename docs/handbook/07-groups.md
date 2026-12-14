@@ -113,7 +113,7 @@ Groups that exist only at your site, such as `local.*` or `example.*`, work like
 
 ## Control messages
 
-A `newgroup` or `rmgroup` control message asks every site to create or remove a group; a `checkgroups` lists every group of a hierarchy. gonn does not act on any of them by itself. It accepts and relays the control article under the ordinary rules, so it must be posted to a carried group, and puts it on a review list if it could change your catalogue. A `newgroup` for a group you already carry with the same moderation, or an `rmgroup` for a group you do not carry, is not listed.
+A `newgroup` or `rmgroup` control message asks every site to create or remove a group; a `checkgroups` lists every group of a hierarchy. gonn does not act on any of them by itself. It accepts and relays the control article under the ordinary rules, so it must be posted to a carried group, and puts it on a review list if it could change your catalogue. A `newgroup` for a group you already carry with the same moderation and description, or an `rmgroup` for a group you do not carry, is not listed.
 
 ### The review list
 
@@ -132,7 +132,7 @@ List what is waiting:
 ```console
 $ gonn group control list --site /var/lib/gonn
 pending: 2 of at most 10000
-<newgroup-comp.lang.zig@example.org>	newgroup comp.lang.zig
+<newgroup-comp.lang.zig@example.org>	newgroup comp.lang.zig	The Zig programming language.
 <rmgroup-alt.old@example.org>	rmgroup alt.old
 ```
 
@@ -150,6 +150,8 @@ gonn group control ignore --site /var/lib/gonn '<rmgroup-alt.old@example.org>'
 
 Quote the Message-ID: the angle brackets mean something to the shell.
 
+A `newgroup` usually brings the group's description, which `LIST NEWSGROUPS` shows readers. gonn reads it as RFC 5537 asks: from the `application/news-groupinfo` part of the message, or else from the line after `For your newsgroups file:`. The list shows it after the group, and approving the `newgroup` sets it, also for a group you already carry. gonn uses it only when that line names the same group, agrees on ` (Moderated)`, and follows the [description rules](../reference/cli.md#group-descriptions). Otherwise it logs `newgroup description not used` with the reason, and approving the message creates the group without a description, or keeps the one it has.
+
 Before approving, check that the message is genuine. Anyone can post a control message. For the Big-8 hierarchies, compare with the announcements in `news.announce.newgroups` and the hierarchy's official lists; for other hierarchies, with their maintainers' lists. gonn does not verify PGP signatures on control messages.
 
 Review the list weekly (chapter 12).
@@ -159,8 +161,9 @@ Review the list weekly (chapter 12).
 A `checkgroups` message (`Control: checkgroups de.comp #2026121401`) lists every group in its scope, here `de.comp` and the groups below it, with a serial number. gonn does not approve it as a whole. It writes a shell script that brings your catalogue in line with the message inside the scope, which you read, edit and run, as with INN's `docheckgroups`.
 
 - The scope is the hierarchies the Control header names, or, without them, the top-level hierarchies of the listed groups. Groups outside the scope are never touched.
-- A higher serial for the same scope replaces the pending entry; a lower or equal one is ignored. Without serials, the later `Date` wins.
-- A line ending in ` (Moderated)` lists a moderated group. Lines with an invalid group name, a repeated group or a group outside the scope are skipped and counted in the script.
+- A higher serial for the same scope replaces the pending entry; a lower or equal one is ignored. Serials of any length compare as numbers. A message without a serial never replaces one with a serial. Between messages without serials, the later `Date` wins.
+- A line ending in ` (Moderated)` lists a moderated group. The rest of the line after the name is the group's description; one that breaks the description rules is dropped and logged, and the group stays listed. Lines with an invalid group name, a repeated group or a group outside the scope are skipped and counted in the script.
+- A MIME body is read as RFC 5537 says: the `application/news-checkgroups` part of a `multipart/mixed` body, or the whole body.
 - A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, and nothing is logged. **An alt-wide `checkgroups`, about 20,500 lines and 1.07 MB, exceeds both on purpose.** Raise both settings if you want to review one. All pending group lists together are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB); past it, a `checkgroups` is not listed and gonn warns once a minute.
 
 An example. The site carries `de.comp.lang.c` and `de.comp.lang.go` (both unmoderated), `de.comp.os.os2`, and `de.rec.misc`, and gets this message in `de.admin.news.announce`:
@@ -208,18 +211,20 @@ GONN=${GONN:-'/usr/local/bin/gonn'}
 # Sender: de.admin <moderator@example.org>
 # Message-ID: <cg-de.comp-2026121401@example.org>
 # Skipped lines: 2 (invalid group names, repeats, or groups outside the scope)
-# Changes: 2 to add, 1 to remove, 1 to re-moderate
+# Changes: 2 to add, 1 to remove, 1 to re-moderate, 2 to describe
 
 "$GONN" group apply --site "$SITE" <<'EOF'
-add de.comp.os.linux
-add de.comp.os.unix
+add de.comp.os.linux unmoderated Linux.
+add de.comp.os.unix unmoderated Unix.
 remove de.comp.os.os2
 moderate de.comp.lang.c true
+describe de.comp.lang.c Die Programmiersprache C.
+describe de.comp.lang.go Die Programmiersprache Go.
 EOF
 "$GONN" group control ignore --site "$SITE" '<cg-de.comp-2026121401@example.org>'
 ```
 
-`de.rec.misc` and the invalid name are the two skipped lines. `de.comp.os.os2` is to be removed because the message no longer lists it; a script removes every carried group inside the scope that the message does not list, whether it has articles or not.
+`de.rec.misc` and the invalid name are the two skipped lines. The new groups get the message's descriptions, and the two carried groups, which have none yet, get a `describe` line each; a group whose description already matches gets none. `de.comp.os.os2` is to be removed because the message no longer lists it; a script removes every carried group inside the scope that the message does not list, whether it has articles or not.
 
 Edit the lines between `<<'EOF'` and `EOF`. To keep `de.comp.os.os2`, delete its `remove` line. Then run the script as the daemon user:
 
@@ -228,15 +233,15 @@ When the edited lines still remove a group, `group apply` asks on your terminal 
 ```console
 $ sed -i '/^remove de\.comp\.os\.os2$/d' de.comp.sh
 $ sh de.comp.sh
-applied 3 changes: 2 added, 0 removed, 1 moderation set, 0 descriptions set
+applied 5 changes: 2 added, 0 removed, 1 moderation set, 2 descriptions set
 <cg-de.comp-2026121401@example.org>
 $ gonn group list --site /var/lib/gonn
 de.admin.news.announce	unmoderated
-de.comp.lang.c	moderated
-de.comp.lang.go	unmoderated
-de.comp.os.linux	unmoderated
+de.comp.lang.c	moderated	Die Programmiersprache C.
+de.comp.lang.go	unmoderated	Die Programmiersprache Go.
+de.comp.os.linux	unmoderated	Linux.
 de.comp.os.os2	unmoderated
-de.comp.os.unix	unmoderated
+de.comp.os.unix	unmoderated	Unix.
 de.rec.misc	unmoderated
 $ gonn group control list --site /var/lib/gonn
 pending: 0 of at most 10000
@@ -256,7 +261,7 @@ applied 2 changes: 1 added, 1 removed, 0 moderation set, 0 descriptions set
 
 A batch typed on a terminal that removes groups asks before it applies; `--yes` skips the question. Lines from a pipe or a file, as in the checkgroups script, never ask, like every other command.
 
-Blank lines and text after `#` are ignored, and each group may appear on one line only. A description is the rest of its line, so a `#` in it is part of it, and `describe` without one clears it:
+Blank lines and text after `#` are ignored, and each group may appear on one line only, or on one `moderate` and one `describe` line. A description is the rest of its line, so a `#` in it is part of it, and `describe` without one clears it:
 
 ```sh
 gonn group apply --site /var/lib/gonn <<'EOF'
