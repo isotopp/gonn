@@ -216,10 +216,10 @@ Ready at once: T-01, T-02, T-04, T-09.
 
 **Acceptance criteria.**
 - The version comes from `-ldflags`, which the `Makefile`'s build targets gain, from `git describe`; without it, `version` prints `devel` and the commit from the build info. It needs no running daemon.
-- `peer remove <name>` refuses while the peer has waiting outbound work, pointing to `peer purge`. Otherwise the daemon stops the peer's sessions, unregisters it, and moves `peers/<name>/` to `peers/.removed/<name>-<UTC time>/`. A removed peer can be re-added under the same name.
+- `peer remove <name>` takes the peer out of the registry first (no new work is queued, logins are refused), then ends its sessions and any transfer in flight, discards its queue and deletes `peers/<name>/`. It does not refuse because work is waiting and keeps no backup (decision 3 as revised 2026-12-14). A peer removed this way can be re-added under the same name with an empty queue.
 - `cli.md` no longer lists `version` or `peer remove` as not provided.
 
-**Evidence.** A test of `version` with and without the linker value. Daemon tests: remove refused with work waiting; removed after purge, with the directory moved, no sessions accepted for it, and the name usable again. `make check`.
+**Evidence.** A test of `version` with and without the linker value. Daemon tests: remove with work waiting and an inbound session open succeeds, the session ends, the queued work is gone, the directory is deleted, no sessions are accepted for it, and the name is usable again with an empty queue. `make check`.
 
 ## T-11 · The word *buffer*
 

@@ -307,11 +307,15 @@ Approved with the stories on 2026-12-14.
    reloadable is a change to the component that reads it. US-03 makes
    the rule visible; reloadable login limits can be a later item.
 
-3. **What `peer remove` does.** Decided: it refuses while the peer has
-   waiting outbound work (run `peer purge` first), asks per US-08, and
-   moves `peers/<name>/` to `peers/.removed/<name>-<time>/` rather than
-   deleting it, so a mistake can be undone by hand. The daemon stops the
-   peer's sessions first.
+3. **What `peer remove` does.** Decided, revised by the operator on
+   2026-12-14 after T-10 was built: news is bulk traffic, so removal is
+   forced and keeps nothing. It first takes the peer out of the registry,
+   so no new work is queued for it and its logins are refused, then ends
+   its sessions and any transfer in flight, discards its queue, and
+   deletes `peers/<name>/`. It never refuses because work is waiting and
+   makes no backup. US-08's confirmation names the articles discarded.
+   (First decided: refuse while work waits and move the directory to
+   `peers/.removed/`.)
 
 4. **How long the deprecated paths live.** Decided: until the release
    after the one that ships this epic; the notice says so. gonn has no
