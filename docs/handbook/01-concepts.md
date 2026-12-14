@@ -8,7 +8,7 @@ gonn is a Usenet news server in the tradition of INN. One executable does everyt
 
 A gonn installation is a **site**. A site has its own name in the Netnews `Path` header, its own list of carried newsgroups, its own article store, and its own peers and readers.
 
-All of a site's state lives in one directory, the **site directory**. You name it with `--site` on every command. One daemon process serves one site directory, and it runs as an ordinary unprivileged user, the **daemon user**.
+All of a site's state lives in one directory, the **site directory**. You name it with `--site` on every command, or once with the `GONN_SITE` environment variable; without either, it is the current directory. One daemon process serves one site directory, and it runs as an ordinary unprivileged user, the **daemon user**.
 
 ## The services
 

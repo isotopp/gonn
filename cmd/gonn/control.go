@@ -332,12 +332,12 @@ func (s *daemon) savePeer(peer peers.Peer, err error) (string, error) {
 func callControl(ctx context.Context, site string, req controlRequest) (string, error) {
 	address, err := os.ReadFile(sitefile.Path(site, controlAddressFile))
 	if err != nil {
-		return "", fmt.Errorf("find the running site: %w", err)
+		return "", fmt.Errorf("find the running site in %s: %w", describeSite(ctx, site), err)
 	}
 	dialer := net.Dialer{Timeout: controlTimeout}
 	conn, err := dialer.DialContext(ctx, "unix", strings.TrimSuffix(string(address), "\n"))
 	if err != nil {
-		return "", fmt.Errorf("connect to the running site: %w", err)
+		return "", fmt.Errorf("connect to the running site in %s: %w", describeSite(ctx, site), err)
 	}
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })

@@ -30,7 +30,12 @@ func command() *cobra.Command {
 		SilenceUsage:  true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.PersistentFlags().StringVar(&siteDir, "site", ".", "site directory")
+	root.PersistentFlags().StringVar(&siteDir, "site", "", "site directory (default $GONN_SITE, else .)")
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		source := resolveSite(&siteDir, root.PersistentFlags().Changed("site"))
+		cmd.SetContext(withSiteSource(cmd.Context(), source))
+		return nil
+	}
 
 	init := &cobra.Command{
 		Use:   "init",

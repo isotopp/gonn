@@ -1,6 +1,6 @@
 # Site directory reference
 
-Everything a gonn site needs is in one directory, given to every command with `--site`. Paths below are relative to it. The locations under `paths` in `site.yaml` can be moved; the defaults are shown.
+Everything a gonn site needs is in one directory, given to every command with `--site` or `GONN_SITE`. Paths below are relative to it. The locations under `paths` in `site.yaml` can be moved; the defaults are shown.
 
 ```text
 /var/lib/gonn/                       0700  daemon user

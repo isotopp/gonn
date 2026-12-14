@@ -129,7 +129,7 @@ journalctl -u gonn
 
 ### In a container
 
-The same applies in a container: run `gonn serve --site /var/lib/gonn` as the container's command, as a non-root user, with the site directory on a persistent volume. gonn respects the container's CPU limit when choosing how many threads to use. Run administrative commands with `docker exec` or `podman exec` as the same user, inside the container, because the control socket is only reachable there.
+The same applies in a container: run `gonn serve --site /var/lib/gonn` as the container's command, as a non-root user, with the site directory on a persistent volume. Setting `GONN_SITE=/var/lib/gonn` in the image spares `--site` on every command there. gonn respects the container's CPU limit when choosing how many threads to use. Run administrative commands with `docker exec` or `podman exec` as the same user, inside the container, because the control socket is only reachable there.
 
 ## Administer the running site
 
@@ -143,6 +143,13 @@ To save typing, define a shell alias for root:
 
 ```sh
 alias gonn='runuser -u gonn -- /usr/local/bin/gonn --site /var/lib/gonn'
+```
+
+Or set the site directory once in the environment; `--site` beats it:
+
+```sh
+export GONN_SITE=/var/lib/gonn
+alias gonn='runuser -u gonn -- /usr/local/bin/gonn'
 ```
 
 The rest of this handbook writes commands as `gonn ... --site /var/lib/gonn` and assumes you run them as the daemon user.
