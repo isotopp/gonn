@@ -34,7 +34,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | Command | Does |
 |---|---|
 | `config show` | Print the active `site.yaml` settings. |
-| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)). An empty value turns off a listener address or clears `mail-complaints-to`. |
+| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. An empty value turns off a listener address or clears `mail-complaints-to`. |
 
 ## `gonn group`
 

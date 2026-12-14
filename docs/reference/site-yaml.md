@@ -8,7 +8,7 @@ gonn config set --site /var/lib/gonn <key> <value>
 
 and take effect at once. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`.
 
-The file must contain exactly one YAML document. Unknown keys are errors. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
+The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order; it refuses to save over a file that does not parse. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
 
 ## Example
 
