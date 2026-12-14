@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,9 +48,10 @@ func checkSmuggledFold(t *testing.T, raw []byte, path, xref string) {
 }
 
 // NUL and bare CR are refused by NNTP framing, other control bytes and
-// blanks in names by the header parser. "Path :" is a second Path in
-// transit (obsolete syntax) and malformed in a post. Both give the command's
-// normal rejection and keep the session in step.
+// blanks in names by the header parser. A blank before the colon is RFC 5322
+// obsolete syntax, which RFC 5536 does not allow, and other servers may read
+// "Xref : x" as Xref: it is refused for every field. Both layers give the
+// command's normal rejection and keep the session in step.
 var refusedHeaderFields = map[string]string{
 	"nul":            "X-Note: a\x00b\r\n",
 	"bare-cr":        "X-Note: a\rb\r\n",
@@ -65,6 +67,10 @@ var refusedHeaderFields = map[string]string{
 	"value-delete":   "X-Note: a\x7fb\r\n",
 	"name-nul":       "X\x00: v\r\n",
 	"name-tab-colon": "Path\t: evil.example!not-for-mail\r\n",
+	"control-colon":  "Control : cancel <victim@example.net>\r\n",
+	"xref-colon":     "xReF : evil.example local.carried:1\r\n",
+	"xref-tab-colon": "Xref\t: evil.example local.carried:1\r\n",
+	"blanks-colon":   "X-Note \t : v\r\n",
 }
 
 func TestReaderPostHeaderBytesAndContinuationLines(t *testing.T) {
@@ -128,9 +134,32 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 	const folded = "<folded-transit@example.net>"
 	accepted := transit(folded, smuggledFold)
 	offerArticle(t, conn, reader, folded, accepted, 235)
+	refused := map[string]string{}
 	for name, field := range refusedHeaderFields {
-		id := "<refused-" + name + "@example.net>"
-		offerArticle(t, conn, reader, id, transit(id, "Subject: Refused\r\n"+field), 437)
+		refused["<refused-"+name+"@example.net>"] = "Subject: Refused\r\n" + field
+		refused["<streamed-"+name+"@example.net>"] = "Subject: Refused\r\n" + field
+	}
+	// The article's only Path, written with a blank before the colon.
+	const onlyPath = "<refused-only-path@example.net>"
+	const streamedOnlyPath = "<streamed-only-path@example.net>"
+	for id, extra := range refused {
+		raw := transit(id, extra)
+		if strings.HasPrefix(id, "<refused-") {
+			offerArticle(t, conn, reader, id, raw, 437)
+		} else {
+			writeStreamingTestCommands(t, conn, streamingTestArticle(id, raw))
+			expectStreamingResponse(t, reader, 439, id)
+		}
+	}
+	for _, id := range []string{onlyPath, streamedOnlyPath} {
+		raw := strings.Replace(transit(id, "Subject: Refused\r\n"), "Path: ", "Path : ", 1)
+		if id == onlyPath {
+			offerArticle(t, conn, reader, id, raw, 437)
+		} else {
+			writeStreamingTestCommands(t, conn, streamingTestArticle(id, raw))
+			expectStreamingResponse(t, reader, 439, id)
+		}
+		refused[id] = raw
 	}
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
@@ -154,9 +183,9 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 		t.Fatalf("stored article = %q, %v; want original %q", raw, err, accepted)
 	}
 	checkSmuggledFold(t, raw, "source.example!!other.example!.POSTED!not-for-mail", "")
-	for name := range refusedHeaderFields {
-		if _, err := db.Lookup(t.Context(), "<refused-"+name+"@example.net>"); err == nil {
-			t.Errorf("refused %s article left history", name)
+	for id := range refused {
+		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
+			t.Errorf("refused %s left history: %v", id, err)
 		}
 	}
 }

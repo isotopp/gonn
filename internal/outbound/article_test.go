@@ -17,11 +17,13 @@ func TestForwardedArticleTrace(t *testing.T) {
 		t.Fatalf("outbound article = %q, %v; want %q", encoded, err, want)
 	}
 
-	// The obsolete blank before the colon still names the Path field.
-	original = "Path : upstream!not-for-mail\r\nXref : old.site group:1\r\n" + preserved + "\r\n" + body
-	want = "Path : gonn.example!upstream!not-for-mail\r\n" + preserved + "\r\n" + body
-	encoded, err = outboundArticleBytes([]byte(original), "gonn.example")
-	if err != nil || !bytes.Equal(encoded, []byte(want)) {
-		t.Fatalf("outbound article = %q, %v; want %q", encoded, err, want)
+	// An article stored before gonn refused the obsolete blank before the
+	// colon is not forwarded: downstream servers may read the field as Path
+	// or Xref, which relay cannot rewrite or strip reliably.
+	for _, field := range []string{"Xref : old.site group:1\r\n", "X-Note\t: v\r\n"} {
+		original = "Path: upstream!not-for-mail\r\n" + field + preserved + "\r\n" + body
+		if encoded, err := outboundArticleBytes([]byte(original), "gonn.example"); err == nil {
+			t.Errorf("outbound article = %q; want an error for %q", encoded, field)
+		}
 	}
 }
