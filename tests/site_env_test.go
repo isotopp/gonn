@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The site directory comes from --site, else GONN_SITE, else the current
@@ -17,7 +16,7 @@ import (
 // when siteEnv is empty, and returns its combined output.
 func siteEnvCommand(t *testing.T, binary, dir, siteEnv string, wantSuccess bool, args ...string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = dir

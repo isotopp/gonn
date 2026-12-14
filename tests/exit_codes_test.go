@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
-	"time"
 )
 
 // gonn exits 2 for a usage error, 1 for an operation the daemon refuses
@@ -39,7 +38,7 @@ func TestExitCodesAgainstTheDaemon(t *testing.T) {
 // output.
 func exitCodeOf(t *testing.T, binary, site string, args ...string) (int, string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	output, err := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...).CombinedOutput()
 	var exit *exec.ExitError
