@@ -47,7 +47,7 @@ test-internal: ## Run only the internal package tests (fast)
 test-daemon: ## Run only the tests in tests/, which build and run the binary (several minutes)
 	$(GO) test $(GOFLAGS) $(TESTS)/...
 
-test-race: ## Run all tests with the race detector, daemons race-built too (about 15 minutes)
+test-race: ## Run all tests with the race detector, daemons race-built too (about 50 minutes)
 	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -timeout 60m ./...
 	$(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
