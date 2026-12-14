@@ -58,6 +58,7 @@ flowchart TB
 | T-12 | merged, verified (third make check passed on a quiet machine; the first two failed under load and another session's daemon kills; see reports/T-12.md) | `e463dab` |
 | T-03 | merged, verified (two-space YAML everywhere; readers matched by username; see reports/T-03.md) | `7278785` |
 | T-04 | merged, verified (two doc conflicts with T-01 and T-09 resolved at merge; full make test-race left to the integration branch after T-05; see reports/T-04.md) | `c18de93` |
+| T-11 | merged, verified (doc conflicts resolved and two T-04 descriptions reworded at merge; upgrade note added; see reports/T-11.md) | `74268f6` |
 
 ## Shared definition of done
 
