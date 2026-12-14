@@ -243,3 +243,34 @@ func TestStageUpdateYAMLChangesNothingUntilPublished(t *testing.T) {
 	assertContent(t, path, "# Allowed groups.\ngroups:\n    - news.* # all of comp\n")
 	assertOnlyEntries(t, dir, "allowed.yaml")
 }
+
+type updateAccount struct {
+	Username string `yaml:"username"`
+	Verifier string `yaml:"verifier"`
+}
+
+type updateAccounts struct {
+	Users []updateAccount `yaml:"users"`
+}
+
+// TestUpdateYAMLMatchesListItemsByUsername keeps each account's comments
+// with the account when one is added before it, and replaces a changed
+// verifier rather than keeping the old one.
+func TestUpdateYAMLMatchesListItemsByUsername(t *testing.T) {
+	before := `users:
+    # Bob reads at home.
+    - username: bob
+      verifier: old-hash # rotated yearly
+`
+	path := updateFile(t, before, updateAccounts{Users: []updateAccount{
+		{Username: "alice", Verifier: "alice-hash"},
+		{Username: "bob", Verifier: "new-hash"},
+	}})
+	assertContent(t, path, `users:
+    - username: alice
+      verifier: alice-hash
+    # Bob reads at home.
+    - username: bob
+      verifier: new-hash # rotated yearly
+`)
+}
