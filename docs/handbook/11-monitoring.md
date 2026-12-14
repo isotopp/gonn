@@ -39,6 +39,7 @@ spool main sync p99: 9.8ms
 outbound downstream.example.com accepted: 1102877
 outbound downstream.example.com refused: 51302
 outbound downstream.example.com deferred: 0
+outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 12
 outbound downstream.example.com ihave round trip p50: none
 outbound downstream.example.com ihave round trip p99: none
@@ -110,6 +111,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
 | Delivery per peer | `rate(gonn_outbound_replies_total{result="accepted"}[5m])` | Follows the incoming feed and the peer's subscription |
 | Backlog per peer | `gonn_outbound_waiting` | Small and not growing |
+| Articles lost to a peer | `increase(gonn_outbound_not_queued_total[1h])` | Zero |
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
@@ -128,6 +130,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnSlowSync` | Over 0.5 s per flush | Slow or failing disk |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
 | `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused |
+| `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Queue out of space, failed, or corrupt (chapter 17) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
@@ -178,7 +181,7 @@ Apart from a few state changes, everything else is a warning about something tha
 | `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn storage expire` (chapter 12). |
 | `article transfer deferred`, `streaming article transfer deferred` | An incoming article could not be filed; the sender will retry. |
 | `local post deferred` | A reader post could not be filed. |
-| `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. |
+| `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated. |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |

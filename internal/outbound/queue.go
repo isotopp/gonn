@@ -149,10 +149,11 @@ func (q *queues) close() error {
 // Enqueue queues an accepted article for every downstream whose effective
 // subscription matches it, which is not its source, and none of whose
 // Path identities is one of the article's (RFC 5537 section 3.6). A
-// queue that cannot take it is skipped; the article stays accepted. An
-// append that fails for lack of space is logged once while such failures
-// last. One that fails permanently stops queuing for the peer until a
-// restart. Any other failure is logged for each article.
+// queue that cannot take it is skipped; the article stays accepted, and is
+// counted as not queued for the peer. An append that fails for lack of
+// space is logged once while such failures last. An open or an append that
+// fails permanently, a corrupt queue database say, stops queuing for the
+// peer until a restart. Any other failure is logged for each article.
 func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Parsed, at time.Time) {
 	registry := s.current().Registry
 
@@ -169,18 +170,32 @@ func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Par
 			!peer.Subscription.Effective.MatchAny(parsed.Newsgroups) {
 			continue
 		}
+		counts := s.stats.ForPeer(peer.Name)
+		if stopped, err := s.queues.slot(peer.Name); err == nil && stopped.stopped.Load() != nil {
+			counts.NotQueued()
+			continue
+		}
 		slot, err := s.queues.openPeer(ctx, peer.Name, true)
 		if err != nil {
+			counts.NotQueued()
+			if failed, slotErr := s.queues.slot(peer.Name); slotErr == nil && admissionstate.Classify(err) == admissionstate.Permanent {
+				s.stopQueue(peer.Name, failed, err)
+				continue
+			}
 			slog.Warn("open outbound queue after article acceptance", "peer", peer.Name, "message-id", parsed.MessageID, "error", err)
 			continue
 		}
 		if slot.stopped.Load() != nil {
+			counts.NotQueued()
 			continue
 		}
 		pending = append(pending, appended{peer.Name, slot, slot.store.EnqueueAsync(ctx, parsed.MessageID, at, at.Add(-peer.Outbound.QueueRetention()))})
 	}
 	for _, queued := range pending {
 		err := queued.wait()
+		if err != nil {
+			s.stats.ForPeer(queued.peer).NotQueued()
+		}
 		if err == nil {
 			if queued.slot.full.Load() && queued.slot.full.CompareAndSwap(true, false) {
 				slog.Info("outbound queue appends resumed", "peer", queued.peer)

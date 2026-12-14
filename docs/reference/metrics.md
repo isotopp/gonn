@@ -53,6 +53,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
 | `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
+| `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
 
@@ -129,7 +130,9 @@ What each store does on a failure:
 |---|---|---|
 | `metadata.sqlite` | The article is deferred; the state becomes `disk_full`. A write of an expiry run fails only that run. | The state becomes `failed`, also for a write of an expiry run |
 | a buffer | The filing is deferred; the next filing tries again | A failed write or a failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. Readers still retrieve its articles. The state is unchanged. |
-| a peer queue | The article stays accepted but is not queued for the peer. One warning, `append outbound queue after article acceptance`, is logged until an append succeeds again, which logs `outbound queue appends resumed`. | Queuing for the peer stops until a restart, logged once as `outbound queue failed, queuing stopped until a restart`. The state is unchanged. |
+| a peer queue | The article stays accepted but is not queued for the peer. One warning, `append outbound queue after article acceptance`, is logged until an append succeeds again, which logs `outbound queue appends resumed`. | Queuing for the peer stops until a restart, logged once as `outbound queue failed, queuing stopped until a restart`. A queue database that cannot be opened because it is corrupt fails the same way. The state is unchanged. |
+
+Each article a peer's queue did not take, in either case, counts in `gonn_outbound_not_queued_total` and in `outbound <peer> not queued` in `gonn stats`.
 
 A failed sync is also logged once per store as `sync failed store=<store>`. A buffer whose write failed permanently asks for a sync round at once; the round syncs what the buffer wrote before, and reports the write failure the same way, as `sync failed store=cycbuff:<name> error="buffer write failed: …"`, so it reaches `gonn_store_failed` within one round. A failed sync of a cursor reservation, which a filing runs outside the round, asks for a round in the same way and is reported as `sync failed store=cycbuff:<name> error="buffer sync failed: …"`, also on a site with no other writes. Every permanently failed store appears in `gonn_store_failed` and in the `admission` line of `gonn stats`, with its first error, until a restart.
 
@@ -182,6 +185,7 @@ database queue downstream.example.com sync p99: 4.95ms
 outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
+outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 0
 outbound downstream.example.com ihave round trip p50: none
 outbound downstream.example.com ihave round trip p99: none
@@ -219,6 +223,7 @@ storage default capacity bytes: 1073741824
 | `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
 | `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
+| `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
 | `outbound <peer> <command> round trip p50`, `p99` | `gonn_outbound_round_trip_seconds` |
 | `storage ...` | none; see [Storage in `gonn stats`](../handbook/06-storage.md#storage-in-gonn-stats) |

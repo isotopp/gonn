@@ -323,6 +323,7 @@ type statsJSON struct {
 		Accepted   int64           `json:"accepted"`
 		Refused    int64           `json:"refused"`
 		Deferred   int64           `json:"deferred"`
+		NotQueued  int64           `json:"not_queued"`
 		Waiting    *int64          `json:"waiting"`
 		RoundTrips json.RawMessage `json:"round_trips"`
 	} `json:"outbound"`

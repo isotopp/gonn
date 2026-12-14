@@ -161,6 +161,10 @@ func prometheusText(c counters.Snapshot) string {
 			histogram("gonn_outbound_round_trip_seconds", fmt.Sprintf("peer=%s,command=%q", promLabel(peer.Name), command.String()), peer.RoundTrips[command])
 		}
 	}
+	metric("gonn_outbound_not_queued_total", "counter", "Accepted articles for each peer that its queue did not take: it could not be opened, had failed, or the append failed.")
+	for _, peer := range c.Peers {
+		fmt.Fprintf(&out, "gonn_outbound_not_queued_total{peer=%s} %d\n", promLabel(peer.Name), peer.NotQueued)
+	}
 	metric("gonn_outbound_waiting", "gauge", "Deliveries waiting in each peer's queue.")
 	for _, peer := range c.Peers {
 		if peer.WaitingErr == nil {

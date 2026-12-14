@@ -200,10 +200,11 @@ $ gonn stats --site /var/lib/gonn | grep downstream
 outbound downstream.example.com accepted: 1812
 outbound downstream.example.com refused: 97
 outbound downstream.example.com deferred: 0
+outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 0
 ```
 
-`accepted` counts articles the peer took, `refused` those it already had or did not want, and `deferred` those it asked you to send later.
+`accepted` counts articles the peer took, `refused` those it already had or did not want, and `deferred` those it asked you to send later. `not queued` counts articles gonn accepted for the peer but could not put in its queue, so the peer will not get them from you; it should stay at 0 (chapter 17).
 
 To find the cause of a stuck feed, test the connection by hand from the gonn host with the same name and CA:
 

@@ -373,6 +373,15 @@ func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
 			if gauge := s.storeFailedGauge(); len(gauge) != 1 || gauge["queue:down"] != "1" {
 				t.Fatalf("gonn_store_failed %v; want queue:down at 1 only", gauge)
 			}
+			// The five articles after the failure are counted as not
+			// queued, and so is the one whose append failed.
+			notQueued := "5"
+			if !c.queued {
+				notQueued = "6"
+			}
+			if line := statsLine(t, s.control("stats"), "outbound down not queued"); line != notQueued {
+				t.Fatalf("outbound down not queued: %s; want %s", line, notQueued)
+			}
 			expectLogged(t, s, stopped, 1)
 			expectLogged(t, s, "admission state changed", 0)
 			expectRetrievable(t, s, warmUp)
