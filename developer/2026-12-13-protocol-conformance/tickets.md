@@ -263,18 +263,20 @@ The integration branch `epic/protocol-conformance` starts at `d2911a5` (the appr
 
 ## Status
 
+Decision of 2026-12-14 during implementation: since T-07's command table makes each new reader command and `LIST` keyword a one-line entry, the tickets that share `reader.go` run in parallel, and the conflicts in the tables are resolved at merge, in the order given above. `main` was merged into the epic at `7e53683` (one commit, outbound not-queued counts; one comment conflict in `internal/outbound/queue.go`).
+
 | Ticket | Status | Branch | Merge commit |
 |---|---|---|---|
-| T-01 | pending | | |
-| T-02 | pending | | |
+| T-01 | merged | ticket/T-01 (deleted) | 5d83779 |
+| T-02 | in progress | ticket/T-02 |  |
 | T-03 | pending | | |
-| T-04 | pending | | |
-| T-05 | pending | | |
-| T-06 | pending | | |
-| T-07 | pending | | |
-| T-08 | pending | | |
-| T-09 | pending | | |
-| T-10 | pending | | |
+| T-04 | in progress | ticket/T-04 |  |
+| T-05 | merged | ticket/T-05 (deleted) | 0c2095b |
+| T-06 | in progress | ticket/T-06 |  |
+| T-07 | merged | ticket/T-07 (deleted) | 52997b6 |
+| T-08 | in progress | ticket/T-08 |  |
+| T-09 | merged | ticket/T-09 (deleted) | 2962145 |
+| T-10 | in progress | ticket/T-10 |  |
 | T-11 | pending | | |
 | T-12 | pending | | |
 | T-13 | pending | | |
