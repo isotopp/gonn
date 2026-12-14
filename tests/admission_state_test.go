@@ -247,6 +247,54 @@ func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
 	}
 }
 
+// Expiry writes the metadata database without an operator watching, so a
+// permanent failure of its writes stops admission as a filing's does (P3
+// of the durability review). A reader post whose ownership expires at once
+// gives expiry a row to delete.
+func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
+	for _, errno := range []string{"EIO", "EROFS"} {
+		t.Run(errno, func(t *testing.T) {
+			s := newAdmissionSite(t)
+			s.control("operator", "config", "set", "articles.owner-withdrawal-window", "1ns")
+			news, read := s.newsreader()
+			defer news.Close()
+			const post = "<ownership-expires@submit.example.net>"
+			awaitReply(t, startPost(t, news, read, readerPostText(post, "", "its ownership expires at once")), "240")
+
+			setFaults(t, s.site, "write metadata "+errno)
+			out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire")
+			if !strings.Contains(out, "prune post ownership") || !strings.Contains(out, "injected "+errno) {
+				t.Fatalf("operator expire with failing metadata writes: %s", out)
+			}
+			setFaults(t, s.site)
+			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", "injected "+errno)
+			failedLine := "ERROR admission state changed state=failed"
+			lines := matchingLines(s.log, failedLine)
+			if len(lines) != 1 || !strings.Contains(lines[0], "store=metadata") || !strings.Contains(lines[0], "injected "+errno) {
+				t.Fatalf("want one error for the failed state, with the store and error, got:\n%s", strings.Join(s.log.lines(), "\n"))
+			}
+
+			// Offers are deferred, and expiry skips its writes.
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			sendNNTPCommand(t, conn, reader, "IHAVE <after-expiry-failed@example.net>", 436)
+			if out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire"); !strings.Contains(out, "metadata database failed") {
+				t.Fatalf("operator expire while failed: %s", out)
+			}
+			browseLines(t, news, read, "ARTICLE "+post, "220")
+			expectLogged(t, s, failedLine, 1)
+
+			s.restart()
+			if line := s.admission(); line != "running" {
+				t.Fatalf("admission after the restart: %s; want running without failed stores", line)
+			}
+			if out := s.control("operator", "expire"); !strings.HasPrefix(out, "cleared ") || !strings.Contains(out, "1 ownership records") {
+				t.Fatalf("operator expire after the restart: %s", out)
+			}
+		})
+	}
+}
+
 // offerDeferred offers an article that the metadata write fault defers.
 func offerDeferred(t *testing.T, s *syncRoundSite) {
 	t.Helper()

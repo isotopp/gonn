@@ -203,3 +203,18 @@ func (t *Tracker) Snapshot() Snapshot {
 	slices.SortFunc(snapshot.Failed, func(a, b FailedStore) int { return strings.Compare(a.Store, b.Store) })
 	return snapshot
 }
+
+// ExpiryWrite records the errors of an expiry run's writes to the metadata
+// database. A permanent one sets Failed, as in MetadataWrite. A temporary
+// one changes nothing: expiry frees space, and the next filing commit
+// finds out whether there is any. err may join the errors of several
+// steps, and expiry also reads the cycbuffs, so only the errors that carry
+// an SQLite result code count as the database's.
+func (t *Tracker) ExpiryWrite(err error) {
+	for _, failure := range databaseErrors(err) {
+		if Classify(failure) == Permanent {
+			t.StoreFailed(MetadataStore, failure)
+			return
+		}
+	}
+}

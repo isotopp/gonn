@@ -87,3 +87,23 @@ func Classify(err error) Kind {
 	}
 	return Unclassified
 }
+
+// databaseErrors returns the errors joined in err, each with its context,
+// that carry an SQLite result code.
+func databaseErrors(err error) []error {
+	if err == nil {
+		return nil
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var found []error
+		for _, e := range joined.Unwrap() {
+			found = append(found, databaseErrors(e)...)
+		}
+		return found
+	}
+	var coded interface{ Code() int }
+	if errors.As(err, &coded) {
+		return []error{err}
+	}
+	return nil
+}

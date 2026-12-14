@@ -30,6 +30,9 @@ func (r ExpiryResult) String() string {
 //
 // After the metadata database failed, expiry skips every step that writes
 // it, and expires only the delivery queues, which are stores of their own.
+// A write to it that fails permanently during the run fails the database,
+// as a filing's commit does: expiry runs daily without an operator to see
+// its error.
 func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, error) {
 	end := a.storage.BeginExpiry()
 	defer end()
@@ -75,6 +78,10 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 			break
 		}
 	}
+
+	// The errors so far are the metadata database's and the cycbuffs';
+	// the queues are stores of their own.
+	a.state.ExpiryWrite(errors.Join(errs...))
 
 	removed, err := a.delivery.ExpireQueues(ctx, now)
 	result.Queues += removed
