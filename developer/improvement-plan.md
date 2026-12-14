@@ -82,10 +82,11 @@ Goal, set by the operator on 2026-12-14: **bring `make test-race` down by a fact
 
 Done means a measured run of at most about 5 minutes with no test dropped, and the Makefile's estimate updated.
 
-Outcome (2026-12-14, `developer/2026-12-13-test-review/`): `make test-race` takes 257–269 s and `make check` about 40–55 s on the Apple M5 Max, against 3,436 s and about 240 s at the start. The daemon tests run 18 at a time (`PARALLEL` in the `Makefile`), each test configures its daemon's environment directly, and sites are cloned from a template instead of running `gonn init` (and writing a 1 GiB buffer) per test. Every wait on a daemon goes through one stretched guard or waits on a condition. `nntp`, `management`, `outbound`, `peers`, `password` and `peerflow` have package tests (coverage 55–100%), and the detailed daemon tests they cover moved there; five daemon test names went, each accounted for in `test-list-after.txt`. Failure paths now tested: a metadata batch failing midway, a corrupt queue database, a damaged `site.yaml` or peer file on reload, a corrupt metadata database at start. Two gaps found are in the small items above.
 - Which daemon tests could become package tests?
 - Do fixed waits cause flakiness?
 - Coverage gaps, especially recovery and failure paths: disk full, a corrupt database, a failed sync.
+
+Outcome (2026-12-14, `developer/2026-12-13-test-review/`): `make test-race` takes 257–269 s and `make check` about 40–55 s on the Apple M5 Max, against 3,436 s and about 240 s at the start. The daemon tests run 18 at a time (`PARALLEL` in the `Makefile`), each test configures its daemon's environment directly, and sites are cloned from a template instead of running `gonn init` (and writing a 1 GiB buffer) per test. Every wait on a daemon goes through one stretched guard or waits on a condition. `nntp`, `management`, `outbound`, `peers`, `password` and `peerflow` have package tests (coverage 55–100%), and the detailed daemon tests they cover moved there; five daemon test names went, each accounted for in `test-list-after.txt`. Failure paths now tested: a metadata batch failing midway, a corrupt queue database, a damaged `site.yaml` or peer file on reload, a corrupt metadata database at start. Two gaps found are in the small items above.
 
 ### Further reviews to consider later
 

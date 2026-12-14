@@ -228,8 +228,6 @@ Verification: the runs themselves; report in `reports/T-13.md` with kernel, dist
 | T-07 | phase 1 merged (nntp package tests, 14.5% → 77.9%); phase 2, the daemon-test moves, waits for T-04 | `79fa562` |
 | T-08 | phase 1 merged (management package tests, 18.6% → 55.3%; seam `Options.VerifyLogin`); phase 2 waits for T-04 | `ce1e6d0` |
 | T-09 | phase 1 merged (outbound package tests, 14.8% → 69.4%); phase 2 waits for T-04 | `8622b9f` |
-
-Merged into `main` on 2026-12-14 at the operator's request, before the epic is complete: T-01, T-02, T-03, T-05, T-06 and phase 1 of T-07, T-08 and T-09, with `make check` passing on the merged result (5 min 50 s, shared machine). The race run of the merged result is still T-04's. The remaining tickets continue on `epic/test-review` and merge into `main` as they finish.
 | T-04 | merged, verified (`make test-race` 269 s on the ticket, 302 s on the merged result at load 7.7, against 3,436 s at T-01; `make check` 58 s; `-parallel 18`; covers the deferred race runs of T-02 and T-03; see reports/T-04.md) | `302d421` |
 | T-08 | merged, verified (phase 2: management daemon-test moves; make check 68 s on the merged result; see reports/T-08.md) | `d56013f` |
 | T-09 | merged, verified (phase 2: outbound daemon-test moves; make check 58 s on the merged result; see reports/T-09.md) | `3462594` |
@@ -237,3 +235,5 @@ Merged into `main` on 2026-12-14 at the operator's request, before the epic is c
 | T-10 | merged, verified (failure-path tests; two gaps recorded in the improvement plan with skipped tests; make check 47 s on the merged result; race flakes handed to T-11; see reports/T-10.md) | `e4356f8` |
 | T-11 | merged, verified (`make test-race` 257 s and `make check` 39 s on a quiet machine, against 3,436 s and about 240 s at T-01; three test races fixed; test-list-after.txt accounts for every removed name; see reports/T-11.md) | `b0e8c59` |
 | T-12 | done on the integration branch (Makefile times, load check decision, small items, outcome; merged main and fixed the stats reading; see reports/T-12.md) | `c98ed84` |
+
+Merged into `main` on 2026-12-14 at the operator's request, before the epic is complete: T-01, T-02, T-03, T-05, T-06 and phase 1 of T-07, T-08 and T-09, with `make check` passing on the merged result (5 min 50 s, shared machine). The race run of the merged result is still T-04's. The remaining tickets continue on `epic/test-review` and merge into `main` as they finish.
