@@ -1,4 +1,5 @@
 both
+path identities: news.example.net, old.example.net
 inbound: paused (both-in)
 outbound: active (news.example.net:563 as both-out)
 outbound queue: 0 waiting

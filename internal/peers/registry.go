@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/article"
 	"gonn/internal/password"
 )
 
@@ -20,7 +21,19 @@ type Peer struct {
 	InboundPaused   bool             `yaml:"inbound-paused,omitempty"`
 	OutboundPaused  bool             `yaml:"outbound-paused,omitempty"`
 	ManagementUsers []ManagementUser `yaml:"management-users,omitempty"`
-	Subscription    Subscription     `yaml:"-"`
+	// PathIdentities are the names the peer puts in Path, lowercase.
+	// Without them, the peer's name is its only identity; see Identities.
+	PathIdentities []string     `yaml:"path-identities,omitempty"`
+	Subscription   Subscription `yaml:"-"`
+}
+
+// Identities returns the Path identities by which the loop check knows
+// the peer: its configured list, or else its name (RFC 5537 section 3.6).
+func (p Peer) Identities() []string {
+	if len(p.PathIdentities) == 0 {
+		return []string{p.Name}
+	}
+	return slices.Clone(p.PathIdentities)
 }
 
 type Inbound struct {
@@ -191,6 +204,7 @@ func (p Peer) clone() Peer {
 		p.Outbound = &copy
 	}
 	p.ManagementUsers = slices.Clone(p.ManagementUsers)
+	p.PathIdentities = slices.Clone(p.PathIdentities)
 	return p
 }
 
@@ -204,6 +218,11 @@ func validate(p Peer) error {
 		}
 		if err := password.ValidateVerifier(in.Verifier); err != nil {
 			return err
+		}
+	}
+	for _, identity := range p.PathIdentities {
+		if !article.ValidPathIdentity(identity) {
+			return fmt.Errorf("invalid path identity %q", identity)
 		}
 	}
 	for _, user := range p.ManagementUsers {

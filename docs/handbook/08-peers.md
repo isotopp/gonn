@@ -148,6 +148,7 @@ The options:
 | `--tls-ca <file>` | PEM file of CA certificates to trust for this peer instead of the system's. A relative path is relative to the site directory. |
 | `--tls-name <name>` | The name to verify in the peer's certificate. Defaults to the host in the address. Use it when you connect by IP address or through a tunnel. |
 | `--password-file <file>` | Read the password from a file, or `-` for standard input. |
+| `--path-identity <name>` | A name the peer puts in `Path`, such as INN's `pathhost`, when it differs from the peer's name. Repeat it for several. It replaces the list; `--path-identity ''` clears it. `peer inbound set` takes it too. |
 
 For example, a peer with a private CA reached by address:
 
@@ -174,7 +175,7 @@ gonn sends a peer the articles that match both. Chapter 9 explains limits and re
 
 ### 4. What gonn does
 
-- Every article accepted after the subscription is set is queued for the peer if it matches, and is not already in its `Path`.
+- Every article accepted after the subscription is set is queued for the peer if it matches, and none of the peer's Path identities (its name, unless set with `--path-identity`) is already in its `Path`. The tail entry and the entries after `.POSTED` do not count.
 - gonn connects as soon as there is work, logs in, and offers articles. It uses streaming if the peer advertises it and `IHAVE` otherwise. A streaming connection keeps up to `GONN_OUTBOUND_WINDOW` (default 256) offers outstanding.
 - Outgoing articles get your Path identity prepended to `Path`, and lose your local `Xref`. Nothing else changes.
 - The connection stays open while there is work and closes after 30 seconds idle.
@@ -185,6 +186,7 @@ gonn sends a peer the articles that match both. Chapter 9 explains limits and re
 ```console
 $ gonn peer status --site /var/lib/gonn downstream.example.com
 downstream.example.com
+path identities: downstream.example.com
 inbound: disabled
 outbound: active (downstream.example.com:563 as news-example-net)
 outbound queue: 0 waiting

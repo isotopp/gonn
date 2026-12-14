@@ -63,7 +63,7 @@ func outputSite(t *testing.T) (binary, site string) {
 		{"peer", "inbound", "set", "up", "up-login"},
 		{"peer", "outbound", "set", "down", "news.example.org:563", "down-login"},
 		{"peer", "inbound", "set", "both", "both-in"},
-		{"peer", "outbound", "set", "both", "news.example.net:563", "both-out"},
+		{"peer", "outbound", "set", "both", "news.example.net:563", "both-out", "--path-identity", "News.Example.NET", "--path-identity", "old.example.net"},
 	} {
 		controlTestCommand(t, binary, site, true, append(args, "--password-file", secret)...)
 	}
@@ -123,6 +123,7 @@ type peerDirectionsJSON struct {
 		Username string `json:"username"`
 		Paused   bool   `json:"paused"`
 	} `json:"outbound"`
+	PathIdentities []string `json:"path_identities"`
 }
 
 // stats --output json, peer list --output json and peer status --output
@@ -136,9 +137,10 @@ func TestJSONOutput(t *testing.T) {
 	}
 	decodeOne(t, controlTestCommand(t, binary, site, true, "peer", "list", "--output", "json"), &list)
 	want := `{"peers":[` +
-		`{"name":"both","inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false}},` +
-		`{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false}},` +
-		`{"name":"up","inbound":{"username":"up-login","paused":false},"outbound":null}]}`
+		`{"name":"both","inbound":{"username":"both-in","paused":true},"outbound":{"address":"news.example.net:563","username":"both-out","paused":false},` +
+		`"path_identities":["news.example.net","old.example.net"]},` +
+		`{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"down-login","paused":false},"path_identities":["down"]},` +
+		`{"name":"up","inbound":{"username":"up-login","paused":false},"outbound":null,"path_identities":["up"]}]}`
 	if got, _ := json.Marshal(list); string(got) != want {
 		t.Errorf("peer list JSON = %s\nwant %s", got, want)
 	}

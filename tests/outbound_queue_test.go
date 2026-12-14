@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -155,5 +156,68 @@ func TestConfiguredOutboundQueueWindow(t *testing.T) {
 	entries, err := store.Newest(t.Context(), time.Time{}, 10)
 	if err != nil || len(entries) != 1 || entries[0].MessageID != id {
 		t.Fatalf("configured window did not remove expired work: %+v, %v", entries, err)
+	}
+}
+
+// TestPathIdentityKeepsAnArticleFromItsPeer checks the loop check with a
+// configured Path identity (RFC 5537 section 3.6): an article whose Path
+// names the peer's identity, in another case, but not the peer's name is
+// not queued for it, and peer status and peer list show the identity.
+func TestPathIdentityKeepsAnArticleFromItsPeer(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(stop)
+	configureIHAVEPeer(t, binary, site)
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
+	secret := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(secret, []byte("fixture-secret\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for name, identity := range map[string]string{"aliased": "News.Aliased.Example", "other": ""} {
+		args := []string{"peer", "outbound", "set", name, "127.0.0.1:1", name, "--password-file", secret}
+		if identity != "" {
+			args = append(args, "--path-identity", identity)
+		}
+		controlTestCommand(t, binary, site, true, args...)
+		runSubscriptionCLI(t, binary, site, true, "limit", name, "*")
+		runSubscriptionCLI(t, binary, site, true, "request", name, "*")
+	}
+	if status := controlTestCommand(t, binary, site, true, "peer", "status", "aliased"); !strings.Contains(status, "\npath identities: news.aliased.example\n") {
+		t.Fatalf("peer status shows no path identity:\n%s", status)
+	}
+	var list management.PeerList
+	if err := json.Unmarshal([]byte(controlTestCommand(t, binary, site, true, "peer", "list", "--output", "json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	identities := map[string][]string{}
+	for _, peer := range list.Peers {
+		identities[peer.Name] = peer.PathIdentities
+	}
+	if want := map[string][]string{"aliased": {"news.aliased.example"}, "other": {"other"}, "upstream": {"upstream"}}; !reflect.DeepEqual(identities, want) {
+		t.Fatalf("peer list shows path identities %v; want %v", identities, want)
+	}
+
+	conn, reader := dialIHAVEPeer(t, binary, site)
+	defer conn.Close()
+	const id = "<named-by-identity@example.net>"
+	raw := strings.Replace(ihaveArticle(id, "local.carried", time.Now(), "", "looped\r\n"),
+		"Path: source.example", "Path: NEWS.aliased.example!source.example", 1)
+	offerArticle(t, conn, reader, id, raw, 235)
+	stop()
+
+	if _, err := os.Stat(filepath.Join(site, "peers", "aliased", "outbound.sqlite")); !os.IsNotExist(err) {
+		t.Fatalf("an article naming the identity of peer aliased was queued for it: %v", err)
+	}
+	store, err := queue.Open(t.Context(), filepath.Join(site, "peers", "other", "outbound.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	entries, err := store.Newest(t.Context(), time.Time{}, 10)
+	if err != nil || len(entries) != 1 || entries[0].MessageID != id {
+		t.Fatalf("peer other's queue = %+v, %v; want the article", entries, err)
 	}
 }
