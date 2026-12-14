@@ -64,6 +64,7 @@ func SetVerifyHook(hook func()) {
 	verifyHook.Store(&hook)
 }
 
+// Verify reports whether secret matches verifier. Logins use CheckLogin.
 func Verify(verifier, secret string) bool {
 	if ValidateSecret(secret) != nil {
 		return false
@@ -77,6 +78,36 @@ func Verify(verifier, secret string) bool {
 	}
 	key := argon2.IDKey([]byte(secret), salt, iterations, memoryKiB, threads, keySize)
 	return subtle.ConstantTimeCompare(key, hash) == 1
+}
+
+// dummyVerifier is what CheckLogin checks a login against when the name
+// cannot log in. It has the parameters of every verifier Hash makes, so the
+// check costs the same as a real one. Its salt and hash are random bytes,
+// not the hash of any secret, and CheckLogin never accepts a match anyway.
+var dummyVerifier = newDummyVerifier()
+
+func newDummyVerifier() string {
+	salt := make([]byte, saltSize)
+	hash := make([]byte, keySize)
+	_, _ = rand.Read(salt) // crypto/rand.Read does not fail.
+	_, _ = rand.Read(hash)
+	encoding := base64.RawStdEncoding
+	return prefix + encoding.EncodeToString(salt) + "$" + encoding.EncodeToString(hash)
+}
+
+// CheckLogin is the password check of every login: reader, inbound peer and
+// management. canLogIn says whether the login name has an account that may
+// log in, and verifier is that account's verifier. When the name is unknown
+// or its account is disabled, CheckLogin checks secret against a dummy
+// verifier instead and reports false. Either way an attempt with a valid
+// secret costs one hash, so the time a login takes does not tell whether its
+// name exists.
+func CheckLogin(verifier string, canLogIn bool, secret string) bool {
+	if !canLogIn {
+		Verify(dummyVerifier, secret)
+		return false
+	}
+	return Verify(verifier, secret)
 }
 
 func parse(verifier string) (salt, hash []byte, err error) {
