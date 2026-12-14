@@ -563,6 +563,61 @@ func Override(key string, flags, env Lookup) string {
 	return ""
 }
 
+// KeepRestartOnly returns next, the effective configuration a reload
+// read, with the value of each restart-only setting taken from running,
+// the effective configuration in use. kept names, in table order, the
+// restart-only settings whose value next would change: those a reload
+// keeps until the next start. Both are effective configurations, so a
+// setting a flag or variable gives has the same value in both and is
+// never named. A different text for the same value is no change.
+func KeepRestartOnly(running, next Config) (cfg Config, kept []string, err error) {
+	runningSettings, err := RuntimeFrom(running, nil, nil)
+	if err != nil {
+		return Config{}, nil, err
+	}
+	nextSettings, err := RuntimeFrom(next, nil, nil)
+	if err != nil {
+		return Config{}, nil, err
+	}
+	cfg = next
+	for _, setting := range settingsTable {
+		if setting.Reload {
+			continue
+		}
+		var changed bool
+		if setting.field != nil {
+			changed = setting.Value(runningSettings) != setting.Value(nextSettings)
+		} else {
+			before, _ := setting.fileText(&running)
+			after, _ := setting.fileText(&next)
+			changed = before != after
+		}
+		if changed {
+			kept = append(kept, setting.Key)
+		}
+		setting.copyPlace(&cfg, &running)
+	}
+	return cfg, kept, nil
+}
+
+// copyPlace sets the setting's place in dst to its value in src.
+func (s Setting) copyPlace(dst, src *Config) {
+	switch place := s.place(dst).(type) {
+	case *Text:
+		*place = *s.place(src).(*Text)
+	case *string:
+		*place = *s.place(src).(*string)
+	case *bool:
+		*place = *s.place(src).(*bool)
+	case *int:
+		*place = *s.place(src).(*int)
+	case *time.Duration:
+		*place = *s.place(src).(*time.Duration)
+	default:
+		panic("site: setting " + s.Key + " has a place of unknown type")
+	}
+}
+
 // lookupSetting finds the table entry of key.
 func lookupSetting(key string) (Setting, bool) {
 	for _, setting := range settingsTable {
