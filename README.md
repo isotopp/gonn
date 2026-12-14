@@ -12,6 +12,8 @@ CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
 
 `make build` runs the same command. `make help` lists the other targets, including the tests.
 
+`make vulncheck` checks the dependencies and the Go standard library against the Go vulnerability database with `govulncheck`. It needs network access to `vuln.go.dev` and to the Go module proxy, so it is not part of `make check`; there is no CI, so run it by hand before a release and after changing dependencies or the Go version.
+
 Create a site and run it in the foreground:
 
 ```sh
