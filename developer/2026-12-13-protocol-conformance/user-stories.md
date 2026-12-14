@@ -1,6 +1,6 @@
 # Protocol conformance: gonn against the RFCs and INN
 
-Draft for approval, 2026-12-14. Revision 3: the operator's answers to the remaining open questions. Revision 2: checked against the RFC texts (RFC 3977, 2980, 4643, 4644, 5536, 5537, 6048, 8054, fetched from rfc-editor.org on 2026-12-14), with the operator's answers to the first open questions.
+Draft for approval, 2026-12-14. Revision 5, 2026-12-14: US-10 adds `LIST COUNTS` and `LIST MOTD` with an operator interface for the message of the day; moderation by mail is a later epic. Revision 4: US-05 adds the Path update and the loop refusal on acceptance (operator decision during ticket planning). Revision 3: the operator's answers to the remaining open questions. Revision 2: checked against the RFC texts (RFC 3977, 2980, 4643, 4644, 5536, 5537, 6048, 8054, fetched from rfc-editor.org on 2026-12-14), with the operator's answers to the first open questions.
 
 ## Problem statement
 
@@ -14,7 +14,8 @@ The test INN is the scratch instance on `server.local`, set up and smoke-checked
 
 - TLS for `innd` or `innfeed`. INN 2.8 has none for feeds; the setup uses stunnel, and the handbook documents that (US-09).
 - Plain-text NNTP in gonn. TLS before anything else stays a deliberate difference (C6); RFC 3977 section 3.2.1 provides `483` for it.
-- These extensions, which are documented as not provided (US-09), not built: `NEWNEWS` (RFC 3977 section 7.4), `XPAT` (RFC 2980 section 2.9), `COMPRESS DEFLATE` (RFC 8054), `LIST DISTRIB.PATS` (RFC 3977 section 7.6.5), and `LIST COUNTS`, `DISTRIBUTIONS`, `MODERATORS`, `MOTD` and `SUBSCRIPTIONS` (RFC 6048).
+- These extensions, which are documented as not provided (US-09), not built: `NEWNEWS` (RFC 3977 section 7.4), `XPAT` (RFC 2980 section 2.9), `COMPRESS DEFLATE` (RFC 8054), `LIST DISTRIB.PATS` (RFC 3977 section 7.6.5), and `LIST DISTRIBUTIONS`, `MODERATORS` and `SUBSCRIPTIONS` (RFC 6048). `LIST COUNTS` and `LIST MOTD` are built (US-10).
+- Moderated groups by mail: forwarding reader posts to the moderator (RFC 5537 section 3.5.1), accepting `Approved` posts from moderators, and `LIST MODERATORS`. gonn refuses reader posts to moderated groups, which section 3.5 step 7 allows when forwarding is not possible. This is a later epic in the improvement plan. US-09 documents what readers see meanwhile.
 - AUTHINFO SASL (RFC 4643 section 2.4). gonn offers `AUTHINFO USER` over TLS only, which section 2.1 allows.
 - UUCP, `IHAVE` batching tools, and anything else beyond NNTP transit and reading.
 - Changes to `server.local` outside `~/inn` and `/var/spool/news`, and running anything there as a user other than `kris`.
@@ -69,16 +70,17 @@ As a peer, when gonn is full I get a `400` greeting, so `innfeed` backs off as i
 
 **Completion evidence.** A daemon test with `max-sessions` 1: the second connection reads `400` and then EOF, and the first session still works. `make test-race`.
 
-## US-05 · Path identities for peers: the loop check and Path diagnostics
+## US-05 · Path identities: loop checks and the Path update on acceptance
 
-As an operator, gonn never offers a peer an article whose `Path` already names that peer, even when the peer's Path identity differs from the name I gave it, and gonn records in `Path` whether an article came from the peer it claims. (C4, C11)
+As an operator, gonn never offers a peer an article whose `Path` already names that peer, even when the peer's Path identity differs from the name I gave it, and gonn records in `Path` whether an article came from the peer it claims. (C4, C11, C12)
 
 - Each peer has an optional list of Path identities, set with `gonn peer inbound set …` and `gonn peer outbound set …` with `--path-identity <name>` (repeatable; an empty value clears the list) and stored in the peer file. Without it, the peer's name is its only identity, as today.
 - The outbound queue skips a peer when any of its identities appears as a Path identity of the article, compared without case (RFC 5537 section 3.2). As section 3.6 says, the tail entry and identities after a `.POSTED` diagnostic do not count.
-- When gonn relays an article that arrived from a peer, it prepends a Path diagnostic before its own identity (RFC 5537 section 3.2.1, step 3): `!` (giving `!!`) when the leftmost Path identity is one of the peer's identities, otherwise `!.MISMATCH.` followed by the peer's first identity. Locally posted articles keep `.POSTED` as today.
+- gonn adds itself to `Path` when it accepts an article, and stores the article that way, so readers and downstream peers see the same `Path` (RFC 5537 section 3.2.1; C12). It prepends a Path diagnostic before its own identity (step 3): `!` (giving `!!`) when the leftmost Path identity is one of the sending peer's identities, otherwise `!.MISMATCH.` followed by the peer's first identity. Locally posted articles keep `.POSTED` as today.
+- Before accepting an article by `IHAVE` or `TAKETHIS`, gonn refuses it when its `Path` already names gonn's own identity (compared without case, not counting the tail): `437` or `439`. This breaks loops.
 - `gonn peer status` and `peer list --output json` show the identities.
 
-**Completion evidence.** Package tests in `internal/outbound` and `internal/article`: the loop-check match (case, whole entry, several identities, empty list, tail, after `.POSTED`) and the diagnostic (match, mismatch, local post). A daemon test: an article whose `Path` holds the peer's identity but not its name is not queued for it. A harness run with gonn's INN peer named differently from INN's `pathhost` and `--path-identity server.home.koehntopp.de` shows no articles offered back to INN, and `server.home.koehntopp.de!!` in the `Path` of articles from INN.
+**Completion evidence.** Package tests in `internal/outbound` and `internal/article`: the loop-check match (case, whole entry, several identities, empty list, tail, after `.POSTED`) and the diagnostic (match, mismatch, local post). A daemon test: an article whose `Path` holds the peer's identity but not its name is not queued for it. A daemon test: an article whose `Path` already names gonn is refused with `437` and `439` and not stored, and an accepted one is stored and served with gonn's identity and the diagnostic. A harness run with gonn's INN peer named differently from INN's `pathhost` and `--path-identity server.home.koehntopp.de` shows no articles offered back to INN, and `server.home.koehntopp.de!!` in the `Path` of articles from INN.
 
 ## US-06 · `HDR`, `XHDR` and `LIST HEADERS`
 
@@ -126,11 +128,23 @@ As the developer, every difference the harness finds is recorded as a fix or a d
 As an operator connecting gonn to INN, the handbook tells me what gonn does differently and how to peer anyway. (C5, C6, C7, C9, and US-08's differences)
 
 - `docs/reference/nntp-responses.md` lists, per command, where gonn's codes differ from INN's and why. It also lists the extensions gonn does not provide (see "Out of scope"), each with its RFC.
+- The readers chapter of the handbook says what a reader sees when posting to a moderated group: gonn refuses with `441` and does not forward the post, so the poster has to mail the moderator. It also says how to find the submission address, and that a moderator's approved post is refused too.
 - Chapter 8 of the handbook (peers) has the stunnel recipe for stock INN in both directions, taken from `inn-setup.md`, with the naming rule for Path identities and peer names (US-05).
 - The handbook says that a malformed `TAKETHIS` command ends the session, and why (C9).
 - `CAPABILITIES` output and the reference agree. A test checks that each capability and `LIST` keyword gonn advertises is described in the reference.
 
 **Completion evidence.** Review of the changed pages against the code and the harness report. The capability test passes. Documentation needs no other test.
+
+## US-10 · `LIST COUNTS` and a message of the day
+
+As a newsreader user, I can see how many articles each group has without selecting each one, and read the operator's message of the day. As an operator, I can set that message without editing files by hand.
+
+- `LIST COUNTS [wildmat]` (RFC 6048 section 2.2) answers `215` with one line per visible group: name, high water mark, low water mark, estimated count, and status, separated by single spaces. The numbers are those `GROUP` reports and the status is that of `LIST ACTIVE`. `COUNTS` is added to the `LIST` capability.
+- `LIST MOTD` (RFC 6048 section 2.5) answers `215` with the message as a dot-stuffed multi-line block, `503` when no message is set, and `501` with any argument. An empty message is a valid `215` with no lines. `MOTD` is added to the `LIST` capability, and like the other reader commands it needs a login.
+- The message is kept in `motd.txt` in the site directory. It must be UTF-8 (RFC 6048 section 2.5) with no control characters other than TAB and line ends, and at most 64 KiB. Lines end in LF in the file and CRLF on the wire.
+- `gonn motd show` prints the message, or says that none is set. `gonn motd set [--file <file>]` replaces it from the file or from standard input, and `gonn motd clear` removes it. Each takes effect at once in the running daemon, and new sessions see it. `gonn reload` also re-reads `motd.txt`, so an operator may edit the file and reload. An invalid message is refused with the reason, and the running message is kept.
+
+**Completion evidence.** Package tests for the `LIST COUNTS` line format, visibility, wildmat and status; for `LIST MOTD` with a message, an empty message, no message, and an argument; and for the message rules (UTF-8, control characters, size, line ends). A daemon test: `gonn motd set` changes what a new reader session gets, `clear` makes it `503`, and an edited file takes effect on `reload`. `go test ./cmd/gonn` for the cli reference. The harness compares `LIST COUNTS` with INN; for `LIST MOTD` it checks the codes only.
 
 ## Notes
 
@@ -142,6 +156,7 @@ As an operator connecting gonn to INN, the handbook tells me what gonn does diff
   - Path diagnostics are part of US-05.
   - MIME `checkgroups` bodies are left to the US-08 triage (C10).
   - US-08 may add stories through a whole-set revision.
+  - `LIST COUNTS` and `LIST MOTD` are built, with an operator interface for the message (US-10). Handling moderated groups by mail is a later epic.
 - The RFC check corrected the first draft in four places. The mandatory-command list is in RFC 3977 section 3.4 and Appendix B, not 3.2. An empty `HDR` range is `423`, not `420`. `LIST HEADERS` with `:` must not list header names. And RFC 5536 does not ask relays to accept obsolete forms in general (the review's C8 said it did).
 - RFC 4644 section 2.5.2 requires a temporary `TAKETHIS` failure to be answered `400` with the connection closed. gonn already does this (`internal/nntp/pipeline.go`).
 - The setup ([`inn-setup.md`](inn-setup.md)) is done and smoke-checked. INN's spool is on `/var/spool/news`, which you confirmed is available for this. A backup of the configuration from before the setup is in `~/inn/backup/2026-12-14/` on the server.
