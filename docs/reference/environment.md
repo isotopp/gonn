@@ -9,12 +9,18 @@ The settings come in two groups:
 
 The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_READER_STARTTLS=` turns that listener off.
 
-`gonn serve` reads the variables and flags once at start. `gonn reload` reads `site.yaml` again, but a setting a variable or flag gives keeps that value: the changed key in `site.yaml` waits for a start without the variable. `gonn config set` of such a key saves it in `site.yaml`, says which variable or flag still sets the value in use, and changes nothing else; a variable's value is never written to `site.yaml`. `gonn config show` prints the effective values, from all sources. A changed runtime setting applies at the next start.
+`gonn serve` reads the variables and flags once at start. `gonn reload` reads `site.yaml` again, but a setting a variable or flag gives keeps that value: the changed key in `site.yaml` waits for a start without the variable. `gonn config set` of such a key saves it in `site.yaml`, says which variable or flag still sets the value in use, and changes nothing else; a variable's value is never written to `site.yaml`. `gonn config show` prints the effective values, from all sources, and `gonn config show --sources` gives each setting's value with its source: `flag`, `env`, `site.yaml` or `default`. A key `site.yaml` holds counts as `site.yaml` even at its default value; `default` means no source sets it, and the value shown is the one in use. A changed runtime setting applies at the next start.
 
 An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective runtime settings in its first log line:
 
 ```text
 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+```
+
+The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them. The names and values of the runtime-settings line are unchanged, so filters on it still match:
+
+```text
+INFO settings sources path-identity=site.yaml mail-complaints-to=default transit.enabled=site.yaml ... articles.max-bytes=env ... concurrency.threads=default ... sync.interval=flag sync.bytes=default ...
 ```
 
 Administrative commands ignore them.

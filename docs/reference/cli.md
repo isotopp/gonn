@@ -96,6 +96,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | Command | Does |
 |---|---|
 | `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. |
+| `config show --sources` | List every setting, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
 | `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
 
 ## `gonn group`

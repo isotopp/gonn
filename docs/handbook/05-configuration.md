@@ -42,6 +42,29 @@ gonn config show --site /var/lib/gonn
 
 This prints the daemon's active settings, which can differ from `site.yaml` if someone has edited the file without reloading.
 
+To see where each value comes from, add `--sources`. Every setting gets one line with the value in use and its source: `flag`, `env`, `site.yaml` or `default`:
+
+```console
+$ GONN_ARTICLES_MAX_BYTES=200000 gonn serve --site /var/lib/gonn --sync.interval 5s &
+$ gonn config show --site /var/lib/gonn --sources
+SETTING                                 VALUE           SOURCE
+path-identity                           gonn            site.yaml
+mail-complaints-to                      ""              default
+transit.enabled                         true            site.yaml
+...
+articles.max-bytes                      200000          env
+...
+sync.interval                           5s              flag
+sync.bytes                              67108864        default
+...
+```
+
+A key in `site.yaml` counts as `site.yaml` even when it holds the default value; `default` means no source sets it. The value is the one in use, which for a key `site.yaml` omits is not always what `gonn init` writes: without `transit.enabled`, transit is off. After a `reload` the sources follow the reloaded `site.yaml`. The runtime settings keep the values and sources they had at start, since only a restart applies them. The daemon also logs the sources at start and after each `reload`, in a line beside the runtime settings:
+
+```text
+INFO settings sources path-identity=site.yaml mail-complaints-to=default ... articles.max-bytes=env ... sync.interval=flag sync.bytes=default ...
+```
+
 ### Value formats
 
 | Kind | Format | Examples |
@@ -97,7 +120,7 @@ Almost everything applies at once or on `reload`. Two kinds of setting need a re
 
   An invalid value stops the daemon at start with an error naming the setting as it was given: the flag, the variable, or the key in `site.yaml`.
 
-A variable or flag also needs a restart to change: `gonn serve` reads them once. Any setting outside `paths` can be given that way (`GONN_ARTICLES_MAX_BYTES`, `--articles.max-bytes`), and it then beats `site.yaml` until the next start, also across `reload` and `config set`. `config set` of such a key saves it to `site.yaml` and says which variable or flag still sets the value in use. `gonn config show` prints the values in use.
+A variable or flag also needs a restart to change: `gonn serve` reads them once. Any setting outside `paths` can be given that way (`GONN_ARTICLES_MAX_BYTES`, `--articles.max-bytes`), and it then beats `site.yaml` until the next start, also across `reload` and `config set`. `config set` of such a key saves it to `site.yaml` and says which variable or flag still sets the value in use. `gonn config show` prints the values in use, and `gonn config show --sources` where each comes from.
 
 A restart closes every connection. Peers reconnect and resend; queued outbound work survives.
 
