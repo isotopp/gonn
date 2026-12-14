@@ -10,13 +10,16 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
 	"gonn/internal/sitefile"
 )
 
+// TestHTTPSPeerManagementAuthorization is the end-to-end test of the
+// management API's logins: over TLS against the daemon, with the logins
+// the peer commands add, rotate and remove. The cases of each login and
+// route are tested in internal/management.
 func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	t.Parallel()
 	binary := buildControlTestBinary(t)
@@ -68,11 +71,6 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	if body.Allowed != "*" || body.Requested != "local.*" || body.Effective.Requested != "local.*" {
 		t.Fatalf("unexpected management view: %+v", body)
 	}
-	if header := get("upstream", "", "", http.StatusUnauthorized).Header.Get("WWW-Authenticate"); !strings.HasPrefix(header, "Basic ") {
-		t.Fatalf("missing HTTP Basic challenge: %q", header)
-	}
-	get("down", "feed-login", "fixture-secret", http.StatusForbidden)
-	get("upstream", "down-inbound", "fixture-downstream-inbound", http.StatusForbidden)
 
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-management\n"), 0600); err != nil {
@@ -82,7 +80,6 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	controlTestCommand(t, binary, site, false, "peer", "user", "add", "down", "operator-login", "--password-file", secret)
 	controlTestCommand(t, binary, site, false, "peer", "user", "add", "down", "feed-login", "--password-file", secret)
 	get("upstream", "operator-login", "fixture-management", http.StatusOK)
-	get("down", "operator-login", "fixture-management", http.StatusForbidden)
 	if names := controlTestCommand(t, binary, site, true, "peer", "user", "list", "upstream"); names != "operator-login\n" {
 		t.Fatalf("unexpected dedicated login list: %q", names)
 	}
