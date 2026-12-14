@@ -23,7 +23,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | Command | Does |
 |---|---|
 | `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` directory. Refuses an existing site. |
-| `gonn serve` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. |
+| `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Each [runtime setting](site-yaml.md#runtime-settings) has a flag named like its `site.yaml` key, such as `--sync.interval 500ms`, which beats its variable and `site.yaml` ([environment variables](environment.md)). |
 | `gonn stats` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. |
 

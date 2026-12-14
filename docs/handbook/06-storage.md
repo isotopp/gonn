@@ -399,7 +399,7 @@ A clean shutdown (`SIGTERM`, `systemctl stop`) runs a final round, records the e
 
 ### The settings
 
-Three environment variables change these limits. Set them for `gonn serve` and restart:
+Three runtime settings change these limits: `sync.interval`, `sync.bytes` and `sync.spool-reserve` in `site.yaml`, or the variables below, or the `serve` flags of the same names as the keys. Set one and restart:
 
 | Variable | Default | Effect of a smaller value | Effect of a larger value |
 |---|---|---|---|

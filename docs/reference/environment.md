@@ -1,6 +1,10 @@
 # Environment variables
 
-These variables tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
+These variables tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. Each is one of the daemon's runtime settings, and each setting has three forms that take the same syntax: the variable, a key in [`site.yaml`](site-yaml.md#runtime-settings), and a `gonn serve` flag named like the key. For the sync interval these are `GONN_SYNC_INTERVAL=500ms`, `sync: {interval: 500ms}` and `gonn serve --sync.interval 500ms`.
+
+The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run.
+
+`gonn serve` reads them once at start; change them and restart to apply. `gonn reload` does not apply them. An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective values in its first log line:
 
 ```text
 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
@@ -10,31 +14,31 @@ Administrative commands ignore them.
 
 ## Concurrency
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `GONN_THREADS` | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
-| `GONN_INGEST_WORKERS` | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets a `400` greeting and is closed. |
-| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
-| `GONN_METADATA_READERS` | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
-| `GONN_WRITE_BATCH` | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
-| `GONN_OUTBOUND_WINDOW` | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
+| Variable | Key and flag | Default | Meaning |
+|---|---|---|---|
+| `GONN_THREADS` | `concurrency.threads` | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
+| `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
+| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets a `400` greeting and is closed. |
+| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
+| `GONN_METADATA_READERS` | `concurrency.metadata-readers` | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
+| `GONN_WRITE_BATCH` | `concurrency.write-batch` | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
+| `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
 
 All are positive integers.
 
 ## Storage figures
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `GONN_STORAGE_METRICS_INTERVAL` | `1m` | How often the article count of each cycbuff in `gonn stats` is refreshed. A Go duration. |
+| Variable | Key and flag | Default | Meaning |
+|---|---|---|---|
+| `GONN_STORAGE_METRICS_INTERVAL` | `metrics.storage-interval` | `1m` | How often the article count of each cycbuff in `gonn stats` is refreshed. A Go duration. |
 
 ## Syncing the stores
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `GONN_SYNC_INTERVAL` | `1s` | Time between sync rounds. A Go duration such as `500ms`. |
-| `GONN_SYNC_BYTES` | `64MiB` | Bytes written to one cycbuff since its last sync that start a round early. |
-| `GONN_SPOOL_RESERVE` | `64MiB` | Positions reserved ahead of the write position by each cursor update. Capped at a sixteenth of each buffer. |
+| Variable | Key and flag | Default | Meaning |
+|---|---|---|---|
+| `GONN_SYNC_INTERVAL` | `sync.interval` | `1s` | Time between sync rounds. A Go duration such as `500ms`. |
+| `GONN_SYNC_BYTES` | `sync.bytes` | `64MiB` | Bytes written to one cycbuff since its last sync that start a round early. |
+| `GONN_SPOOL_RESERVE` | `sync.spool-reserve` | `64MiB` | Positions reserved ahead of the write position by each cursor update. Capped at a sixteenth of each buffer. |
 
 Sizes take a number and a unit: `KiB`, `MiB`, or `GiB` (`K`, `KB`, `M`, `MB`, `G`, and `GB` mean the same binary units).
 
@@ -48,9 +52,9 @@ A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowle
 
 ## Free space
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `GONN_MIN_FREE` | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
+| Variable | Key and flag | Default | Meaning |
+|---|---|---|---|
+| `GONN_MIN_FREE` | `disk.min-free` | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
 
 After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
 
@@ -65,13 +69,13 @@ The cycbuffs are not checked on their own: they are preallocated, so on most fil
 
 ## Login failures
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `GONN_LOGIN_WINDOW` | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
-| `GONN_LOGIN_DELAY_AFTER` | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
-| `GONN_LOGIN_MAX_DELAY` | `30s` | Longest wait. A Go duration. |
-| `GONN_LOGIN_LOCKOUT_AFTER` | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
-| `GONN_LOGIN_LOCKOUT` | `15m` | How long an address stays locked out. A Go duration. |
+| Variable | Key and flag | Default | Meaning |
+|---|---|---|---|
+| `GONN_LOGIN_WINDOW` | `login.window` | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
+| `GONN_LOGIN_DELAY_AFTER` | `login.delay-after` | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
+| `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | `30s` | Longest wait. A Go duration. |
+| `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
+| `GONN_LOGIN_LOCKOUT` | `login.lockout` | `15m` | How long an address stays locked out. A Go duration. |
 
 gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
 
@@ -93,12 +97,12 @@ INFO login lockout ended addr=2001:db8:1:2::/64
 
 ## Control messages
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `GONN_MAX_PENDING_CONTROLS` | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
-| `GONN_CHECKGROUPS_MAX_BYTES` | `1MiB` | Largest `checkgroups` body that is listed. A size. |
-| `GONN_CHECKGROUPS_MAX_LINES` | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
-| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
+| Variable | Key and flag | Default | Meaning |
+|---|---|---|---|
+| `GONN_MAX_PENDING_CONTROLS` | `controls.max-pending` | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
+| `GONN_CHECKGROUPS_MAX_BYTES` | `controls.checkgroups-max-bytes` | `1MiB` | Largest `checkgroups` body that is listed. A size. |
+| `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
+| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
 
 A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date` ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
