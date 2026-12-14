@@ -1,6 +1,7 @@
 package admission_test
 
 import (
+	"fmt"
 	"net/textproto"
 	"path/filepath"
 	"strings"
@@ -144,5 +145,48 @@ func TestCheckgroupsScriptWarnsOfNewHierarchy(t *testing.T) {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
 		}
+	}
+}
+
+// Once the pending checkgroups' group lists reach the size cap, a further
+// checkgroups is not listed and one warning naming the cap is logged a
+// minute; a replacement that fits is still listed.
+func TestCheckgroupsSizeCapWarnsOncePerMinute(t *testing.T) {
+	logged := captureLog(t)
+	s := newReviewSite(t, 1000)
+	// Each body stores about 1 MB: 1,000 names of 1,000 bytes.
+	bodyFor := func(scope string, length int) string {
+		var body strings.Builder
+		for i := range 1000 {
+			name := fmt.Sprintf("%s.g%04d", scope, i)
+			body.WriteString(name + strings.Repeat("x", length-len(name)) + "\tx\r\n")
+		}
+		return body.String()
+	}
+	const scopes = 70
+	for i := range scopes {
+		scope := fmt.Sprintf("h%02d", i)
+		s.acceptCheckgroups("<"+scope+"@example.net>", "checkgroups "+scope, time.Unix(1740000000, 0), bodyFor(scope, 1000))
+	}
+	listed := strings.Count(s.list(), "\tcheckgroups ")
+	if listed >= scopes || listed < 60 {
+		t.Fatalf("%d of %d checkgroups listed", listed, scopes)
+	}
+	const warning = "pending checkgroups exceed their size cap, checkgroups are not listed"
+	if n := logged.count(warning); n != 1 {
+		t.Fatalf("%d size warnings, want 1", n)
+	}
+	if logged.count("pending control list full") != 0 {
+		t.Fatal("the count warning was logged for the size cap")
+	}
+	s.advance(time.Minute)
+	s.acceptCheckgroups("<late@example.net>", "checkgroups late", time.Unix(1740000000, 0), bodyFor("late", 1000))
+	if n := logged.count(warning); n != 2 {
+		t.Fatalf("%d size warnings a minute later, want 2", n)
+	}
+	// A smaller replacement for a listed scope fits.
+	s.acceptCheckgroups("<h00-again@example.net>", "checkgroups h00", time.Unix(1740000001, 0), bodyFor("h00", 500))
+	if !strings.Contains(s.list(), "<h00-again@example.net>\tcheckgroups h00 (new to this site: h00)\n") {
+		t.Fatal("a replacement that fits was not listed")
 	}
 }

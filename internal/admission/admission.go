@@ -71,9 +71,11 @@ type Service struct {
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
 	// maxPending limits the pending control messages. fullWarned is when a
-	// full list was last logged; groupsMu guards it.
+	// full list was last logged, and sizeWarned when the checkgroups size
+	// cap was; groupsMu guards both.
 	maxPending int
 	fullWarned time.Time
+	sizeWarned time.Time
 
 	// settingsMu guards the published article settings.
 	settingsMu sync.Mutex

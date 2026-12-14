@@ -296,7 +296,8 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 }
 
 // putPendingControl stores a pending control, received now, and logs a
-// failed write and, at most once a minute, a full list. scopeKey and
+// failed write and, at most once a minute each, a full list and a full
+// checkgroups size cap. scopeKey and
 // scope name the control's scope in the log. The caller holds groupsMu.
 func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, scopeKey, scope string) {
 	if !a.state.WritesMetadata() {
@@ -312,10 +313,15 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID, "error", err)
 		return
 	}
-	if result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute) {
+	switch {
+	case result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
 		a.fullWarned = now
 		slog.Warn("pending control list full, control messages are not listed", "limit", a.maxPending,
 			"message-id", control.MessageID, "command", control.Kind, scopeKey, scope)
+	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
+		a.sizeWarned = now
+		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
+			"cap-bytes", metadata.MaxPendingCheckgroupsBytes, "message-id", control.MessageID, scopeKey, scope)
 	}
 }
 
