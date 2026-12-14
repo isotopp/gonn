@@ -265,22 +265,28 @@ The integration branch `epic/protocol-conformance` starts at `d2911a5` (the appr
 
 Decision of 2026-12-14 during implementation: since T-07's command table makes each new reader command and `LIST` keyword a one-line entry, the tickets that share `reader.go` run in parallel, and the conflicts in the tables are resolved at merge, in the order given above. `main` was merged into the epic at `7e53683` (one commit, outbound not-queued counts; one comment conflict in `internal/outbound/queue.go`).
 
+Wave 2 merges, 2026-12-14. The harness tickets' reports name the differences T-14 triages; decisions taken while merging:
+
+- T-02 sends its corpus to innd through the existing tunnel, logged in as gonn's peer, because nnrpd refuses IHAVE and POST would inject rather than relay. Nothing on the server changes; accepted for the scratch INN.
+- T-02 and T-03 each widened the report row from pass/fail to a result. The merge keeps T-03's results (`pass`, `FAIL`, `same`, `DIFF`, `DEVIATES`) and T-02's `compared` helper, which now records `same` or `DIFF`. T-06's harness helpers were renamed `isActiveLine` and `isActiveTimesLine` where they clashed with T-03's normalisers.
+- Differences found so far that no ticket covers, for T-14: the `201` greeting and `MODE READER` answer (C7), status `n` instead of `m` for moderated groups in `LIST ACTIVE`, `XOVER` of a missing number (INN 224 empty, gonn 423), `TAKETHIS` with a Message-ID without `@` (gonn 501, RFC 4644 allows only 239/439/400), an article dated 48 hours ahead (gonn accepts, RFC 5537 §3.6 says reject), a moderated group without `Approved` on transit (gonn accepts, a MAY), and `501` instead of `503` for known but unkept `LIST` keywords (US-08).
+
 | Ticket | Status | Branch | Merge commit |
 |---|---|---|---|
 | T-01 | merged | ticket/T-01 (deleted) | 5d83779 |
-| T-02 | in progress | ticket/T-02 |  |
-| T-03 | pending | | |
-| T-04 | in progress | ticket/T-04 |  |
+| T-02 | merged | ticket/T-02 (deleted) | 4155fe6 |
+| T-03 | merged | ticket/T-03 (deleted) | 71ee678 |
+| T-04 | merged | ticket/T-04 (deleted) | 2ea3684 |
 | T-05 | merged | ticket/T-05 (deleted) | 0c2095b |
-| T-06 | in progress | ticket/T-06 |  |
+| T-06 | merged | ticket/T-06 (deleted) | 0b3bbd8 |
 | T-07 | merged | ticket/T-07 (deleted) | 52997b6 |
-| T-08 | in progress | ticket/T-08 |  |
+| T-08 | merged | ticket/T-08 (deleted) | 6be517f |
 | T-09 | merged | ticket/T-09 (deleted) | 2962145 |
-| T-10 | in progress | ticket/T-10 |  |
-| T-11 | pending | | |
-| T-12 | pending | | |
+| T-10 | merged | ticket/T-10 (deleted) | 2149c91 |
+| T-11 | merged | ticket/T-11 (deleted) | 7970aab |
+| T-12 | in progress | ticket/T-12 |  |
 | T-13 | pending | | |
 | T-14 | pending | | |
 | T-15 | pending | | |
-| T-16 | pending | | |
-| T-17 | pending | | |
+| T-16 | in progress | ticket/T-16 |  |
+| T-17 | in progress | ticket/T-17 |  |
