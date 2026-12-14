@@ -42,10 +42,25 @@ var decisionOneKeys = map[string]string{
 	"GONN_LOGIN_LOCKOUT":                  "login.lockout",
 }
 
+// runtimeSettings are the entries of the table for the settings of
+// decision 1.
+func runtimeSettings() []Setting {
+	var settings []Setting
+	for _, setting := range Settings() {
+		if _, ok := decisionOneKeys[setting.Env]; ok {
+			settings = append(settings, setting)
+		}
+	}
+	return settings
+}
+
 func TestEverySettingHasKeyVariableAndFlag(t *testing.T) {
-	settings := Settings()
+	settings := runtimeSettings()
 	if len(settings) != len(decisionOneKeys) {
-		t.Fatalf("the table has %d settings; want the %d of decision 1", len(settings), len(decisionOneKeys))
+		t.Fatalf("the table has %d settings of decision 1; want %d", len(settings), len(decisionOneKeys))
+	}
+	if all := Settings(); len(all) != len(decisionOneKeys)+len(siteYAMLKeys) {
+		t.Errorf("the table has %d settings; want the %d of decision 1 and the %d older site.yaml keys", len(all), len(decisionOneKeys), len(siteYAMLKeys))
 	}
 	seen := map[string]bool{}
 	for _, setting := range settings {
@@ -82,16 +97,20 @@ var sourceValues = map[Kind]struct{ given, printed [3]string }{
 // in site.yaml.
 func configWith(t *testing.T, key, value string) Config {
 	t.Helper()
-	section, name, _ := strings.Cut(key, ".")
+	section, name, nested := strings.Cut(key, ".")
 	cfg := defaultConfig()
-	if err := yaml.Unmarshal([]byte(section+":\n    "+name+": "+value+"\n"), &cfg); err != nil {
+	text := section + ": " + value + "\n"
+	if nested {
+		text = section + ":\n    " + name + ": " + value + "\n"
+	}
+	if err := yaml.Unmarshal([]byte(text), &cfg); err != nil {
 		t.Fatalf("site.yaml with %s: %s: %v", key, value, err)
 	}
 	return cfg
 }
 
 func TestFlagBeatsVariableBeatsSiteYAMLBeatsDefault(t *testing.T) {
-	for _, setting := range Settings() {
+	for _, setting := range runtimeSettings() {
 		values := sourceValues[setting.Kind]
 		cfg := configWith(t, setting.Key, values.given[0])
 		env := lookupFrom(map[string]string{setting.Env: values.given[1]})
@@ -134,7 +153,7 @@ func TestFlagBeatsVariableBeatsSiteYAMLBeatsDefault(t *testing.T) {
 }
 
 func TestAnInvalidValueIsRefusedNamingItsSource(t *testing.T) {
-	for _, setting := range Settings() {
+	for _, setting := range runtimeSettings() {
 		bad := lookupFrom(map[string]string{setting.Key: "bogus", setting.Env: "bogus"})
 		for _, source := range []struct {
 			cfg        Config
