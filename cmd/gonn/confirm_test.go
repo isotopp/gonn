@@ -74,8 +74,8 @@ func (f *fakeTerminal) open(_ *cobra.Command, controlling bool) (io.ReadWriter, 
 // terminal either.
 func noTerminal(*cobra.Command, bool) (io.ReadWriter, func(), bool) { return nil, nil, false }
 
-// recordingControl answers peer.status and storage.buffer.list as the
-// daemon does and anything else with ok, and records each action with its
+// recordingControl answers peer.status (structured) and storage.buffer.list
+// (text) as the daemon does and anything else with ok, and records each action with its
 // arguments.
 func recordingControl(t *testing.T, site string) func() []string {
 	t.Helper()
@@ -102,7 +102,11 @@ func recordingControl(t *testing.T, site string) func() []string {
 				resp := controlResponse{Output: "ok\n"}
 				switch req.Action {
 				case "peer.status":
-					resp.Output = "down\ninbound: disabled\noutbound: active (127.0.0.1:1 as d)\noutbound queue: 12 waiting\noutbound in flight: 1\n"
+					// As the daemon answers since T-14: data only, no text.
+					resp.Output = ""
+					resp.Data = json.RawMessage(`{"name":"down","inbound":null,` +
+						`"outbound":{"address":"127.0.0.1:1","username":"d","paused":false},` +
+						`"outbound_queue_waiting":12,"outbound_in_flight":1}`)
 				case "storage.buffer.list":
 					resp.Output = "Metabuf\tMember\tCapacity\tWrite state\tRetained articles\nmain\tmain0\t1 GiB\tretired\t7\nmain\tmain1\t1 GiB\tactive\t48211\n"
 				}

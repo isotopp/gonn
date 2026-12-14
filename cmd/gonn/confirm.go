@@ -10,6 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"gonn/internal/management"
 )
 
 // errNotConfirmed is the refusal of a confirmation prompt. It is a plain
@@ -129,21 +131,9 @@ func says(format string) func(*cobra.Command, []string) (string, error) {
 
 // peerWork asks the daemon, read-only, for the numbers peer status shows:
 // the articles waiting for the peer and those in transfer.
-func peerWork(cmd *cobra.Command, site, peer string) (waiting, inTransfer string, err error) {
-	status, err := callControl(cmd.Context(), site, controlRequest{Action: "peer.status", Args: []string{peer}})
-	if err != nil {
-		return "", "", err
-	}
-	waiting, inTransfer = "?", "?"
-	for line := range strings.Lines(status) {
-		if value, found := strings.CutPrefix(strings.TrimSpace(line), "outbound queue: "); found {
-			waiting = strings.TrimSuffix(value, " waiting")
-		}
-		if value, found := strings.CutPrefix(strings.TrimSpace(line), "outbound in flight: "); found {
-			inTransfer = value
-		}
-	}
-	return waiting, inTransfer, nil
+func peerWork(cmd *cobra.Command, site, peer string) (waiting, inTransfer int64, err error) {
+	status, err := structuredReply[management.PeerStatus](cmd, site, controlRequest{Action: "peer.status", Args: []string{peer}})
+	return status.OutboundQueueWaiting, status.OutboundInFlight, err
 }
 
 // bufferContents asks the daemon, read-only, for the write state and the

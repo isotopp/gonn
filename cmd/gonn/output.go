@@ -77,16 +77,9 @@ type textReply interface {
 // runStructuredCommand sends req and prints the data of the reply, of
 // type R, in the form --output selects.
 func runStructuredCommand[R textReply](cmd *cobra.Command, site string, req controlRequest) error {
-	resp, err := exchangeControl(cmd.Context(), site, req)
+	reply, err := structuredReply[R](cmd, site, req)
 	if err != nil {
 		return err
-	}
-	if len(resp.Data) == 0 {
-		return fmt.Errorf("the running site sent no data for %s; it runs an older gonn than this one, so restart it with this binary", cmd.CommandPath())
-	}
-	var reply R
-	if err := json.Unmarshal(resp.Data, &reply); err != nil {
-		return fmt.Errorf("read the reply of the running site: %w", err)
 	}
 	if selectedOutput(cmd) == outputText {
 		_, err = fmt.Fprint(cmd.OutOrStdout(), reply.Text())
@@ -96,4 +89,21 @@ func runStructuredCommand[R textReply](cmd *cobra.Command, site string, req cont
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(reply)
+}
+
+// structuredReply sends req and returns the data of the reply, of type R.
+// cmd names the command in the error for a daemon that sends no data.
+func structuredReply[R any](cmd *cobra.Command, site string, req controlRequest) (R, error) {
+	var reply R
+	resp, err := exchangeControl(cmd.Context(), site, req)
+	if err != nil {
+		return reply, err
+	}
+	if len(resp.Data) == 0 {
+		return reply, fmt.Errorf("the running site sent no data for %s; it runs an older gonn than this one, so restart it with this binary", cmd.CommandPath())
+	}
+	if err := json.Unmarshal(resp.Data, &reply); err != nil {
+		return reply, fmt.Errorf("read the reply of the running site: %w", err)
+	}
+	return reply, nil
 }

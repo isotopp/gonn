@@ -44,7 +44,7 @@ func peerCommand(site *string) *cobra.Command {
 			},
 		}, func(cmd *cobra.Command, args []string) (string, error) {
 			waiting, _, err := peerWork(cmd, *site, args[0])
-			return fmt.Sprintf("Discard the %s articles waiting for peer %s (transfers in progress finish)", waiting, args[0]), err
+			return fmt.Sprintf("Discard the %d articles waiting for peer %s (transfers in progress finish)", waiting, args[0]), err
 		}),
 		asks(&cobra.Command{
 			Use:   "remove <peer>",
@@ -59,7 +59,7 @@ func peerCommand(site *string) *cobra.Command {
 			},
 		}, func(cmd *cobra.Command, args []string) (string, error) {
 			waiting, inTransfer, err := peerWork(cmd, *site, args[0])
-			return fmt.Sprintf("Remove peer %s, discard its %s waiting articles and %s in transfer, and move peers/%s/ to peers/.removed/",
+			return fmt.Sprintf("Remove peer %s, discard its %d waiting articles and %d in transfer, and move peers/%s/ to peers/.removed/",
 				args[0], waiting, inTransfer, args[0]), err
 		}),
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
