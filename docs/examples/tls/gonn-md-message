@@ -22,7 +22,8 @@ tmp_dir=$(mktemp -d "$tls_dir/.rollover.XXXXXXXX")
 trap 'rm -f "$tmp_dir/cert.pem" "$tmp_dir/key.pem"; rmdir "$tmp_dir"' 0
 
 install -o root -g gonn -m 0640 "$source_dir/pubcert.pem" "$tmp_dir/cert.pem"
-install -o root -g gonn -m 0640 "$source_dir/privkey.pem" "$tmp_dir/key.pem"
+# gonn refuses a key that group or others can read.
+install -o gonn -g gonn -m 0600 "$source_dir/privkey.pem" "$tmp_dir/key.pem"
 mv -f "$tmp_dir/cert.pem" "$tls_dir/cert.pem"
 mv -f "$tmp_dir/key.pem" "$tls_dir/key.pem"
 

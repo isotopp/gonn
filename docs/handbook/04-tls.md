@@ -52,7 +52,7 @@ Relative paths are relative to the site directory.
 
 - The certificate file holds the server certificate first, followed by any intermediate certificates, all in PEM. Do not include the root.
 - The key file holds the matching private key in PEM. RSA and ECDSA keys both work.
-- The daemon user must be able to read both. Keep the key readable by nobody else: owner `root`, group `gonn`, mode `0640`, in a directory with mode `0750`, works well.
+- The daemon user must be able to read both. The key must be readable by nobody else: owner `gonn`, mode `0600`. gonn refuses to start or reload with a key that group or others can read ([site.yaml reference](../reference/site-yaml.md#secret-files)). The certificate may be owned by `root`, group `gonn`, mode `0640`, in a directory owned by `root`, group `gonn`, mode `0750`.
 
 ## Rotate the certificate
 
@@ -87,7 +87,7 @@ certbot keeps its files in `/etc/letsencrypt`, readable only by root. Rather tha
        /etc/letsencrypt/renewal-hooks/deploy/gonn
    ```
 
-   certbot runs it after each successful renewal. It copies `fullchain.pem` and `privkey.pem` to `/etc/gonn/tls`, readable by group `gonn`, and runs `gonn reload`.
+   certbot runs it after each successful renewal. It copies `fullchain.pem` to `/etc/gonn/tls`, readable by group `gonn`, and `privkey.pem`, owned by `gonn` with mode `0600`, and runs `gonn reload`.
 
 3. Run the hook once by hand to make the first copy:
 

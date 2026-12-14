@@ -204,3 +204,44 @@ func TestPublishReturnsAFailedDirectorySync(t *testing.T) {
 	}
 	assertOnlyEntries(t, dir, "site.yaml")
 }
+
+func TestCheckPrivateRefusesFilesOthersMayRead(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "key.pem")
+	if err := os.WriteFile(path, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "live.pem")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []os.FileMode{0o600, 0o400, 0o700} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := CheckPrivate(path); err != nil {
+			t.Errorf("mode %v: %v", mode, err)
+		}
+		// A link is judged by the file it names, as for certbot's live
+		// directory.
+		if err := CheckPrivate(link); err != nil {
+			t.Errorf("link to mode %v: %v", mode, err)
+		}
+	}
+	for _, mode := range []os.FileMode{0o640, 0o604, 0o610, 0o601, 0o644} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{path, link} {
+			if err := CheckPrivate(name); err == nil || err.Error() != name+" must be a private regular file" {
+				t.Errorf("%s at mode %v: %v; want the refusal", name, mode, err)
+			}
+		}
+	}
+	if err := CheckPrivate(dir); err == nil || err.Error() != dir+" must be a private regular file" {
+		t.Errorf("directory: %v; want the refusal", err)
+	}
+	if err := CheckPrivate(filepath.Join(dir, "missing")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing file: %v; want not exist", err)
+	}
+}

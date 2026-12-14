@@ -90,7 +90,8 @@ type siteChange struct {
 }
 
 // prepareSite requires the daemon's mutex. It checks that cfg can replace
-// the active configuration, loads its certificate and binds its listeners.
+// the active configuration and that its secret files are private, loads
+// its certificate and binds its listeners.
 // The caller commits the change with activate or discards it.
 func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
 	if cfg.Paths != s.cfg.Paths {
@@ -101,6 +102,9 @@ func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
 	}
 	certificate, err := cfg.LoadCertificate(s.site)
 	if err != nil {
+		return nil, err
+	}
+	if err := cfg.CheckTokenFile(s.site); err != nil {
 		return nil, err
 	}
 	prepared, err := s.prepareListeners(cfg)
