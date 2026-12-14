@@ -1,16 +1,50 @@
 # Environment variables
 
-`GONN_SITE` selects the site directory for every command; see [Site directory](#site-directory). The other variables tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. Each is one of the daemon's runtime settings, and each setting has three forms that take the same syntax: the variable, a key in [`site.yaml`](site-yaml.md#runtime-settings), and a `gonn serve` flag named like the key. For the sync interval these are `GONN_SYNC_INTERVAL=500ms`, `sync: {interval: 500ms}` and `gonn serve --sync.interval 500ms`.
+`GONN_SITE` selects the site directory for every command; see [Site directory](#site-directory). Every other variable is a daemon setting. Each setting has three forms that take the same syntax: the variable, a key in [`site.yaml`](site-yaml.md), and a `gonn serve` flag named like the key. For the sync interval these are `GONN_SYNC_INTERVAL=500ms`, `sync: {interval: 500ms}` and `gonn serve --sync.interval 500ms`; for the largest article, `GONN_ARTICLES_MAX_BYTES=1048576`, `articles: {max-bytes: 1048576}` and `--articles.max-bytes 1048576`. The variable is `GONN_` and the key in upper case, with `.` and `-` turned into `_`. Only the [`paths`](site-yaml.md#paths) keys have no variable or flag.
 
-The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run.
+The settings come in two groups:
 
-`gonn serve` reads them once at start; change them and restart to apply. `gonn reload` does not apply them. An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective values in its first log line:
+- The [site configuration](#site-configuration): the name, the listeners, the article limits and the TLS files, the `site.yaml` keys that `gonn reload` and `gonn config set` apply.
+- The runtime settings, which tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. They take effect at a restart.
+
+The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_READER_STARTTLS=` turns that listener off.
+
+`gonn serve` reads the variables and flags once at start. `gonn reload` reads `site.yaml` again, but a setting a variable or flag gives keeps that value: the changed key in `site.yaml` waits for a start without the variable. `gonn config set` of such a key saves it in `site.yaml`, says which variable or flag still sets the value in use, and changes nothing else; a variable's value is never written to `site.yaml`. `gonn config show` prints the effective values, from all sources. A changed runtime setting applies at the next start.
+
+An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective runtime settings in its first log line:
 
 ```text
 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
 Administrative commands ignore them.
+
+## Site configuration
+
+| Variable | Key and flag | Meaning |
+|---|---|---|
+| `GONN_PATH_IDENTITY` | `path-identity` | This site's name in `Path`, and the domain of generated Message-IDs. |
+| `GONN_MAIL_COMPLAINTS_TO` | `mail-complaints-to` | Abuse address added to `Injection-Info` on local posts. Empty for none. |
+| `GONN_TRANSIT_ENABLED` | `transit.enabled` | Accept peer connections. |
+| `GONN_TRANSIT_IMPLICIT_TLS` | `transit.implicit-tls` | Transit listener with implicit TLS. Empty for none. |
+| `GONN_TRANSIT_STARTTLS` | `transit.starttls` | Transit listener with mandatory STARTTLS. Empty for none. |
+| `GONN_READER_ENABLED` | `reader.enabled` | Accept newsreader connections. |
+| `GONN_READER_IMPLICIT_TLS` | `reader.implicit-tls` | Reader listener with implicit TLS. Empty for none. |
+| `GONN_READER_STARTTLS` | `reader.starttls` | Reader listener with mandatory STARTTLS. Empty for none. |
+| `GONN_MANAGEMENT_ENABLED` | `management.enabled` | Serve the management HTTPS endpoint. |
+| `GONN_MANAGEMENT_ADDRESS` | `management.address` | Management HTTPS listener. |
+| `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | File holding the bearer token for `/metrics` on the management listener. |
+| `GONN_METRICS_ENABLED` | `metrics.enabled` | Serve metrics over plain HTTP, without authentication. |
+| `GONN_METRICS_ADDRESS` | `metrics.address` | Plain HTTP metrics listener. |
+| `GONN_ARTICLES_MAX_BYTES` | `articles.max-bytes` | Largest article accepted, in bytes. |
+| `GONN_ARTICLES_HISTORY_WINDOW` | `articles.history-window` | How long history remembers a Message-ID, and the oldest `Date` accepted. |
+| `GONN_ARTICLES_EXPIRE_AT` | `articles.expire-at` | Daily expiry time, server-local, as `HH:MM`. |
+| `GONN_ARTICLES_CROSSPOST_LIMIT` | `articles.crosspost-limit` | Most distinct groups in a reader post. |
+| `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | How long a reader can cancel or supersede their own post. |
+| `GONN_TLS_CERTIFICATE` | `tls.certificate` | PEM certificate chain, leaf first. |
+| `GONN_TLS_KEY` | `tls.key` | PEM private key matching the certificate. |
+
+The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_MANAGEMENT_ENABLED=true` with no management address anywhere stops the daemon with `management.address is required when management is enabled`.
 
 ## Site directory
 

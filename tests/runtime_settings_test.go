@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -46,6 +47,60 @@ func TestRuntimeSettingFlagBeatsVariableBeatsSiteYAML(t *testing.T) {
 	output, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(output), `--sync.interval must be a positive duration such as 1s, not "soon"`) {
 		t.Fatalf("serve --sync.interval soon: %v\n%s; want it refused, naming the flag", err, output)
+	}
+}
+
+// A site.yaml key that a variable sets keeps the variable's value across a
+// reload that changes site.yaml, and config set saves site.yaml without the
+// variable's value (T-05 of the operator-interface epic). The precedence
+// of every key is tested in internal/site.
+func TestAVariableBeatsSiteYAMLAcrossReloadAndConfigSet(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	dir := shortControlTestDir(t)
+	initControlTestSite(t, binary, dir)
+	t.Setenv("GONN_ARTICLES_MAX_BYTES", "200000")
+	stop := startControlTestDaemon(t, binary, dir)
+	defer stop()
+
+	maxBytes := func(text string) string {
+		for line := range strings.SplitSeq(text, "\n") {
+			if value, ok := strings.CutPrefix(strings.TrimSpace(line), "max-bytes: "); ok {
+				return value
+			}
+		}
+		return ""
+	}
+	siteYAML := func() string {
+		data, err := os.ReadFile(filepath.Join(dir, site.File))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if got := maxBytes(controlTestCommand(t, binary, dir, true, "config", "show")); got != "200000" {
+		t.Fatalf("at start config show has max-bytes %q; want the variable's 200000", got)
+	}
+
+	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.Articles.MaxBytes = 300000 })
+	controlTestCommand(t, binary, dir, true, "reload")
+	if got := maxBytes(controlTestCommand(t, binary, dir, true, "config", "show")); got != "200000" {
+		t.Errorf("after a reload with max-bytes 300000 in site.yaml, config show has %q; want the variable's 200000", got)
+	}
+
+	controlTestCommand(t, binary, dir, true, "config", "set", "articles.crosspost-limit", "7")
+	if file := siteYAML(); maxBytes(file) != "300000" || !strings.Contains(file, "crosspost-limit: 7") {
+		t.Errorf("config set of another key saved\n%s\nwant max-bytes 300000, as site.yaml had it, and crosspost-limit 7", file)
+	}
+
+	out := controlTestCommand(t, binary, dir, true, "config", "set", "articles.max-bytes", "400000")
+	if !strings.Contains(out, "GONN_ARTICLES_MAX_BYTES") {
+		t.Errorf("config set of a key the variable sets printed %q; want it to name the variable", out)
+	}
+	if got := maxBytes(siteYAML()); got != "400000" {
+		t.Errorf("config set articles.max-bytes 400000 saved %q", got)
+	}
+	if got := maxBytes(controlTestCommand(t, binary, dir, true, "config", "show")); got != "200000" {
+		t.Errorf("after config set, config show has max-bytes %q; want the variable's 200000", got)
 	}
 }
 

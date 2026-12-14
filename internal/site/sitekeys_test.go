@@ -1,0 +1,289 @@
+package site
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// siteYAMLKeys is the variable of each site.yaml key that existed before the
+// settings table, by the naming rule of US-01: GONN_ and the key in upper
+// case, with . and - turned into _.
+var siteYAMLKeys = map[string]string{
+	"path-identity":                    "GONN_PATH_IDENTITY",
+	"mail-complaints-to":               "GONN_MAIL_COMPLAINTS_TO",
+	"transit.enabled":                  "GONN_TRANSIT_ENABLED",
+	"transit.implicit-tls":             "GONN_TRANSIT_IMPLICIT_TLS",
+	"transit.starttls":                 "GONN_TRANSIT_STARTTLS",
+	"reader.enabled":                   "GONN_READER_ENABLED",
+	"reader.implicit-tls":              "GONN_READER_IMPLICIT_TLS",
+	"reader.starttls":                  "GONN_READER_STARTTLS",
+	"management.enabled":               "GONN_MANAGEMENT_ENABLED",
+	"management.address":               "GONN_MANAGEMENT_ADDRESS",
+	"metrics.token-file":               "GONN_METRICS_TOKEN_FILE",
+	"metrics.enabled":                  "GONN_METRICS_ENABLED",
+	"metrics.address":                  "GONN_METRICS_ADDRESS",
+	"articles.max-bytes":               "GONN_ARTICLES_MAX_BYTES",
+	"articles.history-window":          "GONN_ARTICLES_HISTORY_WINDOW",
+	"articles.expire-at":               "GONN_ARTICLES_EXPIRE_AT",
+	"articles.crosspost-limit":         "GONN_ARTICLES_CROSSPOST_LIMIT",
+	"articles.owner-withdrawal-window": "GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW",
+	"tls.certificate":                  "GONN_TLS_CERTIFICATE",
+	"tls.key":                          "GONN_TLS_KEY",
+}
+
+// configKeys lists the dotted site.yaml key of every leaf of Config, read
+// from its YAML tags.
+func configKeys(prefix string, typ reflect.Type) []string {
+	var keys []string
+	for i := range typ.NumField() {
+		field := typ.Field(i)
+		name, options, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		if strings.Contains(options, "inline") {
+			keys = append(keys, configKeys(prefix, field.Type)...)
+			continue
+		}
+		key := prefix + name
+		if field.Type.Kind() == reflect.Struct && field.Type != reflect.TypeFor[Text]() {
+			keys = append(keys, configKeys(key+".", field.Type)...)
+			continue
+		}
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+func TestEverySiteYAMLKeyOutsidePathsIsInTheTable(t *testing.T) {
+	table := map[string]Setting{}
+	for _, setting := range Settings() {
+		table[setting.Key] = setting
+	}
+	keys := configKeys("", reflect.TypeFor[Config]())
+	if len(keys) != len(table)+3 {
+		t.Errorf("Config has %d keys; want the %d of the table and the 3 under paths", len(keys), len(table))
+	}
+	for _, key := range keys {
+		_, ok := table[key]
+		if strings.HasPrefix(key, "paths.") {
+			if ok {
+				t.Errorf("%s is in the table; paths stay in site.yaml only", key)
+			}
+			continue
+		}
+		if !ok {
+			t.Errorf("site.yaml key %s is not in the table", key)
+		}
+	}
+	for key, env := range siteYAMLKeys {
+		setting, ok := table[key]
+		if !ok {
+			continue
+		}
+		if setting.Env != env {
+			t.Errorf("%s has variable %s; want %s", key, setting.Env, env)
+		}
+		if setting.Flag() != "--"+key {
+			t.Errorf("%s has flag %s; want --%s", key, setting.Flag(), key)
+		}
+		if !setting.Reload {
+			t.Errorf("%s is restart-only; reload has always applied it", key)
+		}
+		if setting.Description == "" || strings.Contains(setting.Description, "\n") {
+			t.Errorf("%s needs a one-line description, has %q", key, setting.Description)
+		}
+	}
+}
+
+// siteKeyValues are three valid values of each older site.yaml key, for
+// site.yaml, the variable and the flag, as config show prints them.
+var siteKeyValues = map[string][3]string{
+	"path-identity":                    {"one.example", "two.example", "three.example"},
+	"mail-complaints-to":               {"a@example.net", "b@example.net", "c@example.net"},
+	"transit.enabled":                  {"false", "true", "false"},
+	"transit.implicit-tls":             {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"transit.starttls":                 {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"reader.enabled":                   {"true", "false", "true"},
+	"reader.implicit-tls":              {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"reader.starttls":                  {"localhost:1001", "[::1]:1002", "[::1]:1003"},
+	"management.enabled":               {"true", "false", "true"},
+	"management.address":               {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"metrics.token-file":               {"one", "two", "three"},
+	"metrics.enabled":                  {"true", "false", "true"},
+	"metrics.address":                  {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"articles.max-bytes":               {"1000", "2000", "3000"},
+	"articles.history-window":          {"1h0m0s", "2h0m0s", "3h0m0s"},
+	"articles.expire-at":               {"01:00", "02:00", "03:00"},
+	"articles.crosspost-limit":         {"7", "8", "9"},
+	"articles.owner-withdrawal-window": {"1h0m0s", "2h0m0s", "3h0m0s"},
+	"tls.certificate":                  {"one.pem", "two.pem", "three.pem"},
+	"tls.key":                          {"one.key", "two.key", "three.key"},
+}
+
+// shownValue is key's value in cfg as config show prints it.
+func shownValue(t *testing.T, cfg Config, key string) string {
+	t.Helper()
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree map[string]any
+	if err := yaml.Unmarshal(data, &tree); err != nil {
+		t.Fatal(err)
+	}
+	section, name, nested := strings.Cut(key, ".")
+	if !nested {
+		return fmt.Sprint(tree[section])
+	}
+	return fmt.Sprint(tree[section].(map[string]any)[name])
+}
+
+func TestAFlagOrVariableBeatsAnOlderSiteYAMLKey(t *testing.T) {
+	for key, env := range siteYAMLKeys {
+		values := siteKeyValues[key]
+		file := configWith(t, key, values[0])
+		before := file
+		variable := lookupFrom(map[string]string{env: values[1]})
+		flags := lookupFrom(map[string]string{key: values[2]})
+		for _, source := range []struct {
+			name       string
+			env, flags Lookup
+			want       string
+		}{
+			{"site.yaml", nil, nil, values[0]},
+			{"variable over site.yaml", variable, nil, values[1]},
+			{"flag over variable and site.yaml", variable, flags, values[2]},
+		} {
+			effective, err := Effective(file, source.flags, source.env)
+			if err != nil {
+				t.Fatalf("%s from %s: %v", key, source.name, err)
+			}
+			if got := shownValue(t, effective, key); got != source.want {
+				t.Errorf("%s from %s = %s; want %s", key, source.name, got, source.want)
+			}
+		}
+		if file != before || shownValue(t, file, key) != values[0] {
+			t.Errorf("Effective changed the site.yaml configuration of %s", key)
+		}
+	}
+}
+
+func TestAnEmptyVariableClearsAnOptionalKey(t *testing.T) {
+	file := configWith(t, "mail-complaints-to", "abuse@example.net")
+	effective, err := Effective(file, nil, lookupFrom(map[string]string{"GONN_MAIL_COMPLAINTS_TO": "", "GONN_READER_STARTTLS": ""}))
+	if err != nil || effective.MailComplaintsTo != "" || effective.Reader.StartTLS != "" {
+		t.Fatalf("empty variables gave %q, %q, %v; want both cleared", effective.MailComplaintsTo, effective.Reader.StartTLS, err)
+	}
+}
+
+func TestAnInvalidOlderKeyIsRefusedNamingItsSource(t *testing.T) {
+	for key, env := range siteYAMLKeys {
+		setting, _ := lookupSetting(key)
+		if setting.Kind == String && setting.check == nil {
+			continue // any text, such as a path
+		}
+		bad := lookupFrom(map[string]string{key: "bogus!", env: "bogus!"})
+		for _, source := range []struct {
+			flags, env Lookup
+			want       string
+		}{
+			{bad, nil, "--" + key + " must"},
+			{nil, bad, env + " must"},
+		} {
+			_, err := Effective(defaultConfig(), source.flags, source.env)
+			if err == nil || !strings.HasPrefix(err.Error(), source.want) || !strings.Contains(err.Error(), `"bogus!"`) {
+				t.Errorf("%s set to bogus!: %v; want an error naming %s and the value", key, err, source.want)
+			}
+		}
+	}
+}
+
+func TestTheDefaultOfAnOlderKeyIsWhatInitWrites(t *testing.T) {
+	for key, env := range siteYAMLKeys {
+		setting, _ := lookupSetting(key)
+		effective, err := Effective(defaultConfig(), nil, lookupFrom(map[string]string{env: setting.Default}))
+		if err != nil {
+			t.Fatalf("%s=%q: %v", env, setting.Default, err)
+		}
+		if effective != defaultConfig() {
+			t.Errorf("%s defaults to %q in the table; init writes %s", key, setting.Default, shownValue(t, defaultConfig(), key))
+		}
+	}
+}
+
+func TestEffectiveRefusesAnInvalidCombination(t *testing.T) {
+	_, err := Effective(defaultConfig(), nil, lookupFrom(map[string]string{"GONN_MANAGEMENT_ENABLED": "true", "GONN_MANAGEMENT_ADDRESS": ""}))
+	if err == nil || !strings.Contains(err.Error(), "management.address is required") {
+		t.Fatalf("management enabled without an address: %v", err)
+	}
+}
+
+func TestOverrideNamesTheSourceThatBeatsSiteYAML(t *testing.T) {
+	env := lookupFrom(map[string]string{"GONN_ARTICLES_MAX_BYTES": "1000"})
+	flags := lookupFrom(map[string]string{"sync.interval": "2s"})
+	for key, want := range map[string]string{
+		"articles.max-bytes":       "GONN_ARTICLES_MAX_BYTES",
+		"sync.interval":            "--sync.interval",
+		"articles.crosspost-limit": "",
+		"paths.storage":            "",
+	} {
+		if got := Override(key, flags, env); got != want {
+			t.Errorf("Override(%s) = %q; want %q", key, got, want)
+		}
+	}
+}
+
+func TestSetTakesEveryKeyThatReloadApplies(t *testing.T) {
+	for _, setting := range Settings() {
+		if !setting.Reload {
+			continue
+		}
+		cfg := defaultConfig()
+		value := siteKeyValues[setting.Key][1]
+		if err := cfg.Set(setting.Key, value); err != nil {
+			t.Errorf("Set(%s, %s): %v", setting.Key, value, err)
+			continue
+		}
+		if got := shownValue(t, cfg, setting.Key); got != value {
+			t.Errorf("after Set(%s, %s) the key is %s", setting.Key, value, got)
+		}
+	}
+}
+
+func TestSetRefusesKeysOutsideTheTableAndRestartOnlyKeys(t *testing.T) {
+	for key, want := range map[string]string{
+		"colour":                  `"colour" is not a setting`,
+		"articles.max-byte":       `"articles.max-byte" is not a setting`,
+		"paths.storage":           "paths.storage takes effect at a restart; edit site.yaml",
+		"sync.interval":           "sync.interval takes effect at a restart; edit site.yaml, or use GONN_SYNC_INTERVAL or --sync.interval",
+		"transit.outbound-window": "transit.outbound-window takes effect at a restart",
+	} {
+		cfg := defaultConfig()
+		if err := cfg.Set(key, "1s"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Set(%s) = %v; want it refused with %q", key, err, want)
+		}
+		if cfg != defaultConfig() {
+			t.Errorf("refused Set(%s) changed the configuration", key)
+		}
+	}
+}
+
+func TestSetRefusesAnInvalidValueNamingTheKey(t *testing.T) {
+	cfg := defaultConfig()
+	for key, want := range map[string]string{
+		"articles.max-bytes":      `articles.max-bytes must be a positive integer, not "big"`,
+		"articles.history-window": `articles.history-window must be a positive duration such as 2160h, not "30d"`,
+		"reader.enabled":          `reader.enabled must be true or false, not "yes"`,
+		"transit.implicit-tls":    `transit.implicit-tls must be host:port`,
+	} {
+		value := map[string]string{"articles.max-bytes": "big", "articles.history-window": "30d", "reader.enabled": "yes", "transit.implicit-tls": "invalid"}[key]
+		if err := cfg.Set(key, value); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("Set(%s, %s) = %v; want %q", key, value, err, want)
+		}
+	}
+	if err := cfg.Set("transit.implicit-tls", ""); err != nil || cfg.Transit.Implicit != "" {
+		t.Errorf("Set(transit.implicit-tls, \"\") = %v; want the listener turned off", err)
+	}
+}

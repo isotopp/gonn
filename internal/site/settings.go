@@ -2,114 +2,57 @@ package site
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
-	"time"
 )
 
-// Set changes the setting name, a top-level key or a dotted YAML key such
-// as transit.implicit-tls, to value. It checks only that value has the
-// setting's type; Validate checks the result.
+// Set changes the setting name, a key of the settings table that reload
+// applies, such as transit.implicit-tls, to value. It checks that value
+// has the setting's syntax; Validate checks the result. It refuses a key
+// that is not in the table and a key that takes effect only at a restart.
 func (cfg *Config) Set(name, value string) error {
-	switch name {
-	case "path-identity":
-		cfg.PathIdentity = value
-		return nil
-	case "mail-complaints-to":
-		cfg.MailComplaintsTo = value
-		return nil
+	setting, ok := lookupSetting(name)
+	if !ok {
+		if strings.HasPrefix(name, "paths.") {
+			return fmt.Errorf("%s takes effect at a restart; edit site.yaml", name)
+		}
+		return fmt.Errorf("%q is not a setting; gonn config set --help lists them", name)
 	}
-	service, setting, _ := strings.Cut(name, ".")
-	if service == "articles" {
-		return cfg.Articles.set(setting, value)
+	if !setting.Reload {
+		return fmt.Errorf("%s takes effect at a restart; edit site.yaml, or use %s or %s", name, setting.Env, setting.Flag())
 	}
-	var enabled *bool
-	var address *string
-
-	switch service {
-	case "transit", "reader":
-		settings := &cfg.Transit.NNTPSettings
-		if service == "reader" {
-			settings = &cfg.Reader
-		}
-		switch setting {
-		case "enabled":
-			enabled = &settings.Enabled
-		case "implicit-tls":
-			address = &settings.Implicit
-		case "starttls":
-			address = &settings.StartTLS
-		}
-	case "management":
-		switch setting {
-		case "enabled":
-			enabled = &cfg.Management.Enabled
-		case "address":
-			address = &cfg.Management.Address
-		}
-	case "metrics":
-		switch setting {
-		case "enabled":
-			enabled = &cfg.Metrics.Enabled
-		case "address":
-			address = &cfg.Metrics.Address
-		case "token-file":
-			address = &cfg.Metrics.TokenFile
-		}
-	case "tls":
-		switch setting {
-		case "certificate":
-			address = &cfg.TLS.Certificate
-		case "key":
-			address = &cfg.TLS.Key
-		}
+	parsed, err := setting.parse(name, value)
+	if err != nil {
+		return err
 	}
-
-	if enabled != nil {
-		flag, err := strconv.ParseBool(value)
-		if err != nil {
-			return fmt.Errorf("%s requires a boolean: %w", name, err)
-		}
-		*enabled = flag
-		return nil
-	}
-	if address != nil {
-		*address = value
-		return nil
-	}
-	return fmt.Errorf("unrecognized live site setting %q", name)
+	setting.store(cfg, value, parsed)
+	return nil
 }
 
-func (cfg *ArticleSettings) set(name, value string) error {
-	switch name {
-	case "max-bytes":
-		parsed, err := strconv.Atoi(value)
-		if err != nil {
-			return fmt.Errorf("articles.max-bytes requires a byte count: %w", err)
+// Section is a site.yaml section of settings that reload applies, as
+// gonn config set --help lists them. The top-level keys have the section
+// "".
+type Section struct {
+	Name string
+	Keys []string
+}
+
+// SettableSections lists the settings that config set takes, by section,
+// in the order of the settings table.
+func SettableSections() []Section {
+	var sections []Section
+	for _, setting := range settingsTable {
+		if !setting.Reload {
+			continue
 		}
-		cfg.MaxBytes = parsed
-	case "crosspost-limit":
-		parsed, err := strconv.Atoi(value)
-		if err != nil {
-			return fmt.Errorf("articles.crosspost-limit requires a group count: %w", err)
+		section, key, nested := strings.Cut(setting.Key, ".")
+		if !nested {
+			section, key = "", setting.Key
 		}
-		cfg.CrosspostLimit = parsed
-	case "history-window":
-		parsed, err := time.ParseDuration(value)
-		if err != nil {
-			return fmt.Errorf("articles.history-window requires a duration: %w", err)
+		if len(sections) == 0 || sections[len(sections)-1].Name != section {
+			sections = append(sections, Section{Name: section})
 		}
-		cfg.HistoryWindow = parsed
-	case "owner-withdrawal-window":
-		parsed, err := time.ParseDuration(value)
-		if err != nil {
-			return fmt.Errorf("articles.owner-withdrawal-window requires a duration: %w", err)
-		}
-		cfg.OwnerWithdrawalWindow = parsed
-	case "expire-at":
-		cfg.ExpireAt = value
-	default:
-		return fmt.Errorf("unrecognized live site setting %q", "articles."+name)
+		last := &sections[len(sections)-1]
+		last.Keys = append(last.Keys, key)
 	}
-	return nil
+	return sections
 }

@@ -40,7 +40,7 @@ const metadataFilename = "metadata.sqlite"
 //
 // # The daemon's mutex
 //
-// mu guards what the daemon owns: cfg, peers and readers, and the order of
+// mu guards what the daemon owns: cfg, file, peers and readers, and the order of
 // the steps that change them. It is held by reload, config set, the peer,
 // peer user, subscription and reader account commands, the management
 // callbacks (managementLocked) and the certificate refresh, and by stats
@@ -98,7 +98,17 @@ type daemon struct {
 	site        string
 	certificate atomic.Pointer[tls.Certificate]
 
-	mu      sync.Mutex
+	// flags and env are the serve flags and the variables, which beat
+	// site.yaml for each setting of the table.
+	flags, env site.Lookup
+
+	mu sync.Mutex
+	// file is the configuration as site.yaml holds it, which config set
+	// changes and saves. cfg is the effective configuration, file with
+	// the values of flags and env, which the daemon runs with and config
+	// show prints. Only file is ever saved, so a value from a flag or a
+	// variable never reaches site.yaml.
+	file    site.Config
 	cfg     site.Config
 	peers   peers.Registry
 	readers nntp.ReaderAccounts
@@ -124,11 +134,16 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	defer siteLock.Close()
-	cfg, err := site.Read(siteDir)
+	file, err := site.Read(siteDir)
 	if err != nil {
 		return err
 	}
-	settings, err := site.RuntimeFrom(cfg, flags, os.LookupEnv)
+	env := site.Lookup(os.LookupEnv)
+	settings, err := site.RuntimeFrom(file, flags, env)
+	if err != nil {
+		return err
+	}
+	cfg, err := site.Effective(file, flags, env)
 	if err != nil {
 		return err
 	}
@@ -206,7 +221,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
