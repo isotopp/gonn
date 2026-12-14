@@ -193,7 +193,14 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `login.lockout-after` | integer or `0` | `20` | restart | Failures of an address that lock it out. `0` turns the lockout off. |
 | `login.lockout` | duration | `15m` | restart | How long an address stays locked out. |
 
-Integers, sizes and durations must be positive, except where `0` is allowed. `config set` refuses these keys; edit the file and restart. A `reload` checks them and refuses an invalid value, but applies none.
+Integers, sizes and durations must be positive, except where `0` is allowed. `config set` refuses these keys; edit the file and restart. A `reload` checks them and refuses an invalid value, but applies none: each keeps its running value, and `reload` names in its output and in one log line every one whose value `site.yaml` now changes, for example
+
+```text
+reloaded site configuration
+restart-only settings kept at their running value until the next start: sync.interval
+```
+
+and `WARN reload kept restart-only settings until the next start settings=sync.interval` in the log. A key a flag or variable gives is not named, since that value stays in use. `config show` and `config show --sources` give the running value until the restart.
 
 ### Secret files
 
