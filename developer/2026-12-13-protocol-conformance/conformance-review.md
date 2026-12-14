@@ -144,6 +144,28 @@ Section 3.6 also excludes identities after `.POSTED` from the loop
 check, which `Enqueue` still counts (`internal/outbound/queue.go:157`).
 Both need the per-peer Path identities of C4.
 
+### C12. Relayed articles are served without gonn's Path identity (deviation)
+
+Found while planning T-10, 2026-12-14. gonn adds its identity to `Path`
+only when it sends an article out (`internal/outbound/article.go`). An
+article it accepts from a peer is stored, and served by the reader,
+with the `Path` it arrived with. On the test setup, gonn's reader
+served `Path: server.home.koehntopp.de!.POSTED.kk-monitor.home.koehntopp.de!not-for-mail`
+for an article relayed by INN, without `gonn-conformance.test`. RFC 5537
+section 3.2.1 says every relaying or serving agent that accepts an
+article MUST update `Path`. T-10 addresses this.
+
+### C13. Moderated groups: reader posts are refused, including approved ones (difference)
+
+Recorded 2026-12-14. gonn refuses any reader post to a moderated group
+(`internal/admission/post.go:75`). RFC 5537 section 3.5 step 7 requires
+an injecting agent to forward a post without `Approved` to the
+moderator, or to reject it if forwarding is not possible. So refusing
+conforms. But gonn also refuses posts that carry `Approved`, which step
+7 does not cover, so moderators cannot post through gonn. Forwarding by
+mail, approved posts and `LIST MODERATORS` are a later epic in the
+improvement plan. This epic documents the current behaviour (US-09).
+
 ### Group descriptions (handed over from the security-review epic, 2026-12-14)
 
 gonn keeps no group descriptions: `LIST NEWSGROUPS` answers with an empty list (`internal/nntp/reader.go:171`). This epic owns the whole path: descriptions from `newgroup` and `checkgroups` bodies, storing them, and serving `LIST NEWSGROUPS`. The security-review epic's `checkgroups` handling reads only the group names and the ` (Moderated)` suffix.
