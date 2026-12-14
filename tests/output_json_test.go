@@ -47,7 +47,8 @@ func maskStats(stats string) string {
 }
 
 // outputSite is a running site with an inbound peer, an outbound peer
-// whose feed is paused, and a peer with both directions.
+// whose feed is paused, and a peer with both directions; two carried
+// groups, one moderated; and two readers, one disabled.
 func outputSite(t *testing.T) (binary, site string) {
 	t.Helper()
 	binary = buildControlTestBinary(t)
@@ -67,16 +68,29 @@ func outputSite(t *testing.T) (binary, site string) {
 		controlTestCommand(t, binary, site, true, append(args, "--password-file", secret)...)
 	}
 	controlTestCommand(t, binary, site, true, "peer", "pause", "both", "inbound")
+	for _, args := range [][]string{
+		{"group", "add", "local.test"},
+		{"group", "add", "local.review", "--moderated"},
+		{"reader", "add", "bob", "--groups", "local.*,!local.review", "--password-file", secret},
+		{"reader", "add", "alice", "--password-file", secret},
+		{"reader", "disable", "bob"},
+	} {
+		controlTestCommand(t, binary, site, true, args...)
+	}
 	return binary, site
 }
 
 // The text form of the commands with JSON output is the same as before
-// they had it (US-09).
+// they had it (US-09). Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	binary, site := outputSite(t)
 	goldenOutput(t, "peer-list.txt", controlTestCommand(t, binary, site, true, "peer", "list"))
 	goldenOutput(t, "peer-status-both.txt", controlTestCommand(t, binary, site, true, "peer", "status", "both"))
 	goldenOutput(t, "peer-status-up.txt", controlTestCommand(t, binary, site, true, "peer", "status", "up"))
+	goldenOutput(t, "buffer-list.txt", controlTestCommand(t, binary, site, true, "storage", "buffer", "list"))
+	goldenOutput(t, "buffer-list-default.txt", controlTestCommand(t, binary, site, true, "storage", "buffer", "list", "default"))
+	goldenOutput(t, "reader-list.txt", controlTestCommand(t, binary, site, true, "reader", "list"))
+	goldenOutput(t, "group-list.txt", controlTestCommand(t, binary, site, true, "group", "list"))
 	stats := controlTestCommand(t, binary, site, true, "stats")
 	if !strings.HasPrefix(stats, "gonn is running\n") {
 		t.Fatalf("stats = %q", stats)
