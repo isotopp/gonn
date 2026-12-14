@@ -1,0 +1,443 @@
+package outbound_test
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"gonn/internal/counters"
+	"gonn/internal/metadata"
+	"gonn/internal/nntpwire"
+	"gonn/internal/outbound"
+	"gonn/internal/peerflow"
+	"gonn/internal/peers"
+	"gonn/internal/queue"
+	"gonn/internal/site"
+	"gonn/internal/spool"
+	"gonn/internal/storage"
+)
+
+// The delivery tests run a Service against a scripted fake downstream
+// over TLS on a local listener, through the package's exported API: they
+// file articles, queue them, run delivery with their own clock and ticks,
+// and read the queue and the peer's counters.
+
+const (
+	fakePeer      = "down"
+	fakeUser      = "remote-login"
+	fakePassword  = "fixture-outbound"
+	fakeIdentity  = "gonn.example"
+	fakeGroup     = "local.test"
+	fakeWait      = 10 * time.Second
+	articleLimit  = 128 << 10
+	retryAdvance  = 3 * time.Second // more than the delivery retry delay
+	streamDefault = 8
+)
+
+// script plays one downstream session after the greeting and login.
+type script func(*wire) error
+
+// wire is one authenticated session of the fake downstream.
+type wire struct {
+	conn   net.Conn
+	reader *bufio.Reader
+}
+
+// expect reads one command line and checks it.
+func (w *wire) expect(want string) error {
+	line, err := w.reader.ReadString('\n')
+	if err != nil {
+		return fmt.Errorf("read %q: %w", want, err)
+	}
+	if line != want+"\r\n" {
+		return fmt.Errorf("received %q, expected %q", line, want)
+	}
+	return nil
+}
+
+// expectArticle reads a TAKETHIS or IHAVE data block and checks it.
+func (w *wire) expectArticle(want string) error {
+	body, err := nntpwire.ReadArticle(w.reader, articleLimit)
+	if err != nil {
+		return err
+	}
+	if string(body) != want {
+		return fmt.Errorf("article bytes = %q, want %q", body, want)
+	}
+	return nil
+}
+
+// send writes reply lines, each without its CRLF, in one write.
+func (w *wire) send(lines ...string) error {
+	_, err := io.WriteString(w.conn, strings.Join(lines, "\r\n")+"\r\n")
+	return err
+}
+
+// quiet reports an error if the client sends anything within d.
+func (w *wire) quiet(d time.Duration) error {
+	if err := w.conn.SetReadDeadline(time.Now().Add(d)); err != nil {
+		return err
+	}
+	line, err := w.reader.ReadString('\n')
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		return w.conn.SetReadDeadline(time.Now().Add(fakeWait))
+	}
+	return fmt.Errorf("received %q, %v while the window is full", line, err)
+}
+
+// streamingCapabilities answers CAPABILITIES with STREAMING.
+func streamingCapabilities(w *wire) error {
+	if err := w.expect("CAPABILITIES"); err != nil {
+		return err
+	}
+	return w.send("101 Capabilities", "VERSION 2", "IHAVE", "streaming", ".")
+}
+
+// ihaveCapabilities answers CAPABILITIES without STREAMING.
+func ihaveCapabilities(w *wire) error {
+	if err := w.expect("CAPABILITIES"); err != nil {
+		return err
+	}
+	return w.send("101 Capabilities", "VERSION 2", "IHAVE", ".")
+}
+
+// downstream is the fake peer. Each accepted connection plays the next
+// queued script; one without a script is closed at once.
+type downstream struct {
+	t        *testing.T
+	listener net.Listener
+	scripts  chan script
+	results  chan error
+	sessions atomic.Int32
+	ended    atomic.Int32
+	handlers sync.WaitGroup
+}
+
+func newDownstream(t *testing.T, siteDir string) *downstream {
+	t.Helper()
+	files := site.TLSSettings{Certificate: "cert.pem", Key: "key.pem"}
+	if err := site.GenerateCertificate(siteDir, files); err != nil {
+		t.Fatal(err)
+	}
+	certificate, err := tls.LoadX509KeyPair(filepath.Join(siteDir, files.Certificate), filepath.Join(siteDir, files.Key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &downstream{t: t, listener: listener, scripts: make(chan script, 16), results: make(chan error, 16)}
+	config := &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
+	d.handlers.Go(func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			d.handlers.Go(func() { d.serve(tls.Server(conn, config)) })
+		}
+	})
+	return d
+}
+
+// play queues scripts for the next sessions, in order.
+func (d *downstream) play(scripts ...script) {
+	for _, s := range scripts {
+		d.scripts <- s
+	}
+}
+
+func (d *downstream) serve(conn net.Conn) {
+	defer d.ended.Add(1)
+	defer conn.Close()
+	d.sessions.Add(1)
+	var next script
+	select {
+	case next = <-d.scripts:
+	default:
+		return
+	}
+	_ = conn.SetDeadline(time.Now().Add(fakeWait))
+	w := &wire{conn: conn, reader: bufio.NewReader(conn)}
+	err := w.send("200 Fake downstream")
+	if err == nil {
+		err = w.expect("AUTHINFO USER " + fakeUser)
+	}
+	if err == nil {
+		err = w.send("381 Password required")
+	}
+	if err == nil {
+		err = w.expect("AUTHINFO PASS " + fakePassword)
+	}
+	if err == nil {
+		err = w.send("281 Authenticated")
+	}
+	if err == nil {
+		err = next(w)
+	}
+	d.results <- err
+	if err != nil {
+		return
+	}
+	// The session stays open until the client closes it, and nothing more
+	// may arrive on it.
+	_ = conn.SetDeadline(time.Time{})
+	if line, err := w.reader.ReadString('\n'); err == nil {
+		d.t.Errorf("unexpected command after the script: %q", line)
+	}
+}
+
+// wait waits for the next session's script to end, and fails the test if
+// the script failed.
+func (d *downstream) wait(t *testing.T, step string) {
+	t.Helper()
+	select {
+	case err := <-d.results:
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+	case <-time.After(fakeWait):
+		t.Fatalf("%s: the downstream session did not end", step)
+	}
+}
+
+// waitEnded waits until n sessions have ended, so the client closed them.
+func (d *downstream) waitEnded(t *testing.T, n int32) {
+	t.Helper()
+	deadline := time.Now().Add(fakeWait)
+	for d.ended.Load() < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of %d downstream sessions ended", d.ended.Load(), n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// harness is a Service delivering to one downstream, with a clock and
+// ticks the test controls.
+type harness struct {
+	t       *testing.T
+	site    string
+	service *outbound.Service
+	queue   *queue.Store
+	history *metadata.Store
+	buffer  *spool.Buffer
+	peer    *downstream
+	queued  time.Time
+	offset  atomic.Int64
+	ticks   chan time.Time
+	stop    func()
+}
+
+type harnessOptions struct {
+	window int
+}
+
+func newHarness(t *testing.T, o harnessOptions) *harness {
+	t.Helper()
+	ctx := t.Context()
+	dir := t.TempDir()
+	h := &harness{t: t, site: dir, queued: time.Now().Add(-time.Minute), ticks: make(chan time.Time)}
+	h.peer = newDownstream(t, dir)
+
+	path := filepath.Join(dir, "test.cycbuff")
+	if err := spool.Create(path, 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	buffer, err := spool.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.buffer = buffer
+	history, err := metadata.Open(ctx, filepath.Join(dir, metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.history = history
+
+	registry, err := peers.NewRegistry([]peers.Peer{{Name: fakePeer, Outbound: &peers.Outbound{
+		Address: h.peer.listener.Addr().String(), Username: fakeUser, Password: fakePassword, TLSCA: "cert.pem",
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	window := o.window
+	if window == 0 {
+		window = streamDefault
+	}
+	h.service = outbound.New(outbound.Options{
+		Site: dir, QueueRoot: filepath.Join(dir, "peers"), StreamWindow: window,
+		Flow: peerflow.New(registry), History: history,
+		Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"test": buffer}, history),
+		Settings: outbound.Settings{Registry: registry, TransitEnabled: true, PathIdentity: fakeIdentity},
+	})
+	// The daemon makes a peer's directory when it adds the peer.
+	if err := os.MkdirAll(filepath.Join(dir, "peers", fakePeer), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.queue, err = h.service.Queue(ctx, fakePeer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.close)
+	return h
+}
+
+func (h *harness) now() time.Time {
+	return time.Now().Add(time.Duration(h.offset.Load()))
+}
+
+// add files an article and queues it for the downstream. Each article is
+// queued after the previous one, so delivery offers the last one first.
+func (h *harness) add(id string) {
+	h.t.Helper()
+	ctx := h.t.Context()
+	h.queued = h.queued.Add(time.Millisecond)
+	token, err := h.buffer.Store([]byte(storedArticle(id)))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	entry := metadata.Article{
+		History: metadata.History{MessageID: id, PostedAt: h.queued, ArrivedAt: h.queued},
+		Body:    &metadata.BodyMetadata{Token: token, Newsgroups: []string{fakeGroup}, FiledGroups: []string{fakeGroup}},
+	}
+	if err := h.history.File(ctx, entry, ""); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := h.queue.Enqueue(ctx, id, h.queued, time.Time{}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// start runs delivery; it dispatches once at once.
+func (h *harness) start() {
+	ctx, cancel := context.WithCancel(h.t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.service.Run(ctx, h.now, h.ticks)
+	}()
+	h.stop = sync.OnceFunc(func() {
+		cancel()
+		<-done
+	})
+}
+
+// retry moves the clock past the retry delay and dispatches, so deferred
+// work and a peer that failed are offered again.
+func (h *harness) retry() {
+	h.t.Helper()
+	h.offset.Add(int64(retryAdvance))
+	select {
+	case h.ticks <- h.now():
+	case <-time.After(fakeWait):
+		h.t.Fatal("delivery did not take a tick")
+	}
+}
+
+// redial moves the clock and dispatches until the downstream sees session
+// n: a worker that failed may still be ending, and its retry delay starts
+// from the clock when it ends.
+func (h *harness) redial(n int32) {
+	h.t.Helper()
+	deadline := time.Now().Add(fakeWait)
+	for h.peer.sessions.Load() < n {
+		if time.Now().After(deadline) {
+			h.t.Fatalf("the downstream saw %d sessions, want %d", h.peer.sessions.Load(), n)
+		}
+		h.retry()
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func (h *harness) close() {
+	if h.stop != nil {
+		h.stop()
+	}
+	_ = h.peer.listener.Close()
+	h.peer.handlers.Wait()
+	_ = h.service.Close()
+	_ = h.history.Close()
+	_ = h.buffer.Close()
+}
+
+// queuedIDs returns the queued Message-IDs, newest first.
+func (h *harness) queuedIDs() []string {
+	h.t.Helper()
+	entries, err := h.queue.Newest(h.t.Context(), time.Time{}, 100)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	ids := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		ids = append(ids, entry.MessageID)
+	}
+	return ids
+}
+
+// waitQueue waits until exactly the given IDs, newest first, are queued.
+func (h *harness) waitQueue(want ...string) {
+	h.t.Helper()
+	deadline := time.Now().Add(fakeWait)
+	for {
+		got := h.queuedIDs()
+		if slices.Equal(got, want) {
+			return
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("queue = %q, want %q", got, want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// counts returns the downstream's reply counts.
+func (h *harness) counts() counters.Peer {
+	return h.service.PeerCounters(h.t.Context(), fakePeer)
+}
+
+func (h *harness) wantCounts(accepted, refused, deferred int64) {
+	h.t.Helper()
+	got := h.counts()
+	if got.Accepted != accepted || got.Refused != refused || got.Deferred != deferred {
+		h.t.Fatalf("counted accepted %d, refused %d, deferred %d; want %d, %d, %d",
+			got.Accepted, got.Refused, got.Deferred, accepted, refused, deferred)
+	}
+}
+
+func (h *harness) wantRoundTrips(command counters.Command, want int64) {
+	h.t.Helper()
+	if got := h.counts().RoundTrips[command].Count; got != want {
+		h.t.Fatalf("round trips of command %d = %d, want %d", command, got, want)
+	}
+}
+
+// storedArticle is an article as filed: it carries the upstream's Path and
+// an Xref, and a body line that needs dot-stuffing.
+func storedArticle(id string) string {
+	return "Path: upstream!not-for-mail\r\nFrom: poster@example.net\r\nNewsgroups: " + fakeGroup + "\r\n" +
+		"Subject: fixture\r\nMessage-ID: " + id + "\r\nXref: upstream " + fakeGroup + ":1\r\n\r\n" +
+		".leading dot\r\nbody\r\n"
+}
+
+// sentArticle is the article as delivered: our Path identity added, the
+// Xref dropped.
+func sentArticle(id string) string {
+	return "Path: " + fakeIdentity + "!upstream!not-for-mail\r\nFrom: poster@example.net\r\nNewsgroups: " + fakeGroup + "\r\n" +
+		"Subject: fixture\r\nMessage-ID: " + id + "\r\n\r\n" +
+		".leading dot\r\nbody\r\n"
+}
