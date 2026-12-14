@@ -143,6 +143,7 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
 | `peer purge <peer>` | Discard every article waiting for the peer. |
+| `peer remove <peer>` | Remove the peer: end its sessions, drop it from the registry, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/`. Refused while articles wait for the peer or are in transfer; purge first. The name can be used again. |
 | `peer subscription limit <peer> <patterns>` | Set the groups you allow the peer. |
 | `peer subscription request <peer> <patterns>` | Set the groups the peer wants. |
 | `peer subscription show <peer>` | Show limit, request, and the effective patterns. |
@@ -187,7 +188,7 @@ gonn: gonn operator group add is deprecated and goes in the next release; use go
 
 ## Not provided
 
-There is no `help` for configuration keys, `peer remove`, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
+There is no `help` for configuration keys, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
 
 ## See also
 

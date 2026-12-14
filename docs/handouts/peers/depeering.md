@@ -46,7 +46,7 @@ Keep this part. Do not send it.
 - [ ] Our readers and downstream peers will still get the groups from other feeds
 - [ ] Outbound stopped: `gonn peer pause <peer> outbound`, then `gonn peer purge <peer>` and `gonn peer outbound remove <peer>`
 - [ ] Inbound stopped: `gonn peer inbound remove <peer>`
-- [ ] Peer directory deleted and site reloaded, if the peer will not come back
+- [ ] Peer removed with `gonn peer remove <peer>`, if it will not come back
 - [ ] Peer's management logins removed (`gonn peer user list <peer>`)
 - [ ] Monitoring and alerts for the peer removed
 - [ ] Other side confirmed

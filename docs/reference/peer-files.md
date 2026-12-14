@@ -1,6 +1,6 @@
 # Peer files reference
 
-Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the daemon user. The directory name is the peer's name. gonn reads every subdirectory with a valid peer name and an `identity.yaml` on start and on `gonn reload`.
+Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the daemon user. The directory name is the peer's name. gonn reads every subdirectory with a valid peer name and an `identity.yaml` on start and on `gonn reload`. `gonn peer remove` moves a peer's directory to `peers/.removed/<peer>-<UTC time>/`; that name is not a valid peer name, so gonn does not load it.
 
 ## `identity.yaml`
 

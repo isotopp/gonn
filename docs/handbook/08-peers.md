@@ -327,15 +327,29 @@ gonn peer inbound remove --site /var/lib/gonn upstream.example.org
 
 Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that.
 
-A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the directory. To remove it completely, delete its directory and reload:
+A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the peer.
+
+Remove the whole peer with `peer remove`. It refuses while articles wait for the peer, so purge first:
+
+```console
+$ gonn peer remove --site /var/lib/gonn downstream.example.com
+gonn: peer "downstream.example.com" has outbound work: 12 waiting, 0 in transfer; run gonn peer purge downstream.example.com first, and wait for transfers to end
+$ gonn peer purge --site /var/lib/gonn downstream.example.com
+Purged 12 waiting deliveries
+$ gonn peer remove --site /var/lib/gonn downstream.example.com
+removed peer downstream.example.com; its directory is now /var/lib/gonn/peers/.removed/downstream.example.com-20261214T093000Z
+```
+
+The daemon ends the peer's sessions, rejects its inbound and management logins, and stops queuing for it. Nothing is deleted: the peer's directory, with its identity, subscription, and queue, moves to `peers/.removed/<peer>-<UTC time>/`, which gonn never loads. You can add a peer of the same name again at once; it starts with an empty queue and the default subscription.
+
+To undo a removal, move the directory back and reload:
 
 ```sh
-gonn peer purge --site /var/lib/gonn downstream.example.com
-gonn peer outbound remove --site /var/lib/gonn downstream.example.com
-gonn peer inbound remove --site /var/lib/gonn downstream.example.com
-rm -r /var/lib/gonn/peers/downstream.example.com
+mv /var/lib/gonn/peers/.removed/downstream.example.com-20261214T093000Z /var/lib/gonn/peers/downstream.example.com
 gonn reload --site /var/lib/gonn
 ```
+
+Delete old directories under `peers/.removed/` yourself once you are sure.
 
 [The depeering handout](../handouts/peers/depeering.md) describes the order of steps for both sites.
 

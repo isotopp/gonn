@@ -254,6 +254,8 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 		return s.peerStatus(ctx, req.Args)
 	case "peer.purge":
 		return s.purgePeer(ctx, req.Args)
+	case "peer.remove":
+		return s.removePeer(ctx, req.Args)
 	default:
 		return s.handleLocked(req)
 	}

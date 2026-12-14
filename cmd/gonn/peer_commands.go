@@ -42,6 +42,18 @@ func peerCommand(site *string) *cobra.Command {
 				return runControlCommand(cmd, *site, controlRequest{Action: "peer.purge", Args: args})
 			},
 		},
+		&cobra.Command{
+			Use:   "remove <peer>",
+			Short: "Remove a peer with no waiting outbound work, keeping its directory",
+			Long: "Remove a peer: end its sessions, drop it from the registry, and move\n" +
+				"peers/<peer>/ to peers/.removed/<peer>-<UTC time>/. It is refused while\n" +
+				"the peer has outbound work waiting; run gonn peer purge first. To undo,\n" +
+				"move the directory back and run gonn reload.",
+			Args: cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, controlRequest{Action: "peer.remove", Args: args})
+			},
+		},
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
 		peerDirectionCommand(site, "outbound", "set <peer> <host:port> <username>", 3),
 		subscriptionCommand(site),

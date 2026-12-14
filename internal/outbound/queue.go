@@ -199,12 +199,36 @@ func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Par
 
 // FailQueue stops queuing for the peer until a restart, after its queue
 // failed permanently: the sync round calls it when the queue's sync fails.
+// A peer whose queue was removed has no slot, and the failure of its
+// closed queue in a round that started before the removal is ignored.
 func (s *Service) FailQueue(peer string, err error) {
-	slot, slotErr := s.queues.slot(peer)
-	if slotErr != nil {
+	s.queues.mu.Lock()
+	slot := s.queues.slots[peer]
+	s.queues.mu.Unlock()
+	if slot == nil {
 		return
 	}
 	s.stopQueue(peer, slot, err)
+}
+
+// RemoveQueue forgets the named peer's queue database: it syncs and closes
+// it, so the peer's directory can be moved, and the next use of the name
+// opens a new database. The caller removes the peer from the published
+// registry first, so nothing queues for it meanwhile.
+func (s *Service) RemoveQueue(ctx context.Context, peer string) error {
+	s.queues.mu.Lock()
+	slot := s.queues.slots[peer]
+	delete(s.queues.slots, peer)
+	s.queues.mu.Unlock()
+	if slot == nil {
+		return nil
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	if slot.store == nil {
+		return nil
+	}
+	return errors.Join(slot.store.Sync(ctx), slot.store.Close())
 }
 
 // stopQueue stops queuing for the peer, logs it once, and reports it to

@@ -44,6 +44,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `storage/*.cycbuff` | `init` (`default`), `storage sync` | The daemon | Never. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). |
 | `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
+| `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers, kept so a removal can be undone: move one back to `peers/<peer>/` and reload. Delete them by hand when sure. |
 | `run/control.sock` | `serve` | | No. |
 | `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
 
