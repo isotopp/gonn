@@ -56,11 +56,6 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, 
 	if err != nil {
 		return InjectedPost{}, err
 	}
-	for name := range headers {
-		if strings.ContainsAny(name, " \t") {
-			return InjectedPost{}, errors.New("malformed article header name")
-		}
-	}
 	if len(headers.Values("Also-Control")) != 0 {
 		return InjectedPost{}, errors.New("unsupported reader Also-Control header")
 	}
