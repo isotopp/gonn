@@ -106,7 +106,13 @@ func addReloadedGroup(t *testing.T, s *syncRoundSite) func() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, path, string(data)+"    - name: local.reloaded\n      moderated: false\n")
+	// Indented as the file's entries are, which is how gonn last saved it.
+	indent, _, found := strings.Cut(string(data), "- name: ")
+	if !found {
+		t.Fatalf("groups.yaml has no entry to follow:\n%s", data)
+	}
+	indent = indent[strings.LastIndex(indent, "\n")+1:]
+	writeFile(t, path, string(data)+indent+"- name: local.reloaded\n"+indent+"  moderated: false\n")
 	return func() {
 		t.Helper()
 		if list := s.control("group", "list"); !strings.Contains(list, "local.reloaded") {
