@@ -20,7 +20,7 @@ import (
 func (s *syncRoundSite) storeFailedGauge() map[string]string {
 	s.t.Helper()
 	address := transitTestAddress(s.t, s.control("stats"), "metrics HTTP")
-	client := &http.Client{Timeout: daemonWait(5 * time.Second)}
+	client := &http.Client{Timeout: daemonGuard()}
 	resp, err := client.Get("http://" + address + "/metrics")
 	if err != nil {
 		s.t.Fatal(err)

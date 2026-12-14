@@ -28,7 +28,7 @@ func newPostSyncSite(t *testing.T, binary string) *syncRoundSite {
 func newPostFaultSite(t *testing.T) *syncRoundSite {
 	t.Helper()
 	s := newPostSyncSite(t, buildFaultsTestBinary(t))
-	if s.log.count("WARN fault hooks enabled") != 1 {
+	if len(waitLogLines(t, s.log, "WARN fault hooks enabled")) != 1 {
 		t.Fatalf("the gonnfaults build did not log its hooks:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 	// Lift any fault before the daemon stops, so that a test that fails
@@ -57,7 +57,7 @@ func startPost(t *testing.T, conn net.Conn, read *bufio.Reader, raw string) <-ch
 		wire.WriteString(line)
 	}
 	wire.WriteString(".\r\n")
-	if err := conn.SetDeadline(time.Now().Add(daemonWait(30 * time.Second))); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fmt.Fprint(conn, wire.String()); err != nil {
@@ -83,13 +83,15 @@ func awaitReply(t *testing.T, reply <-chan string, code string) string {
 			t.Fatalf("post reply %q; want %s", line, code)
 		}
 		return line
-	case <-time.After(daemonWait(10 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatalf("no reply to the post; want %s", code)
 		return ""
 	}
 }
 
-// expectNoReply checks that a post is not answered for a while.
+// expectNoReply checks that a post is not answered for a while. Nothing
+// marks a reply that does not come, so the callers watch for half a
+// second, stretched for a race-built daemon.
 func expectNoReply(t *testing.T, reply <-chan string, wait time.Duration) {
 	t.Helper()
 	select {
@@ -102,8 +104,7 @@ func expectNoReply(t *testing.T, reply <-chan string, wait time.Duration) {
 // waitFiled waits until the article is filed, as STAT on conn shows.
 func waitFiled(t *testing.T, conn net.Conn, read *bufio.Reader, id string) {
 	t.Helper()
-	deadline := time.Now().Add(daemonWait(5 * time.Second))
-	for {
+	waitUntil(t, id+" filed", func() (bool, any) {
 		if _, err := fmt.Fprintf(conn, "STAT %s\r\n", id); err != nil {
 			t.Fatal(err)
 		}
@@ -111,14 +112,8 @@ func waitFiled(t *testing.T, conn net.Conn, read *bufio.Reader, id string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.HasPrefix(line, "223 ") {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("STAT %s: %q; want the post filed", id, line)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		return strings.HasPrefix(line, "223 "), "STAT: " + line
+	})
 }
 
 func TestReaderPostIsAnsweredAfterASyncRound(t *testing.T) {
@@ -135,13 +130,13 @@ func TestReaderPostIsAnsweredAfterASyncRound(t *testing.T) {
 
 	const id = "<synced-post@submit.example.net>"
 	started := time.Now()
+	// Any reply short of the hour shows that the post started its own
+	// round, so awaitReply's guard is the bound; a busy machine can stall
+	// a sync for seconds.
 	awaitReply(t, startPost(t, conn, read, readerPostText(id, "", "on disk before 240")), "240")
 	took := time.Since(started)
 	got := s.counts().minus(before)
 	t.Logf("post answered in %s: %+v", took.Round(time.Millisecond), got)
-	if took > daemonWait(5*time.Second) {
-		t.Errorf("post took %s with an hour's sync interval", took)
-	}
 	if got.rounds < 1 || got.cycbuff < 1 || got.metadata < 1 || got.queue < 1 {
 		t.Errorf("no round synced the cycbuff, metadata and queue before the 240: %+v", got)
 	}
@@ -255,11 +250,10 @@ func TestConcurrentReaderPostsShareRounds(t *testing.T) {
 	replies = append(replies, startPost(t, posters[0].conn, posters[0].read, readerPostText(id(0), "", "first")))
 	waitFiled(t, watch, watchRead, id(0))
 	// The round has synced the cycbuff once it reached the held sync.
-	for deadline := time.Now().Add(daemonWait(5 * time.Second)); s.counts().cycbuff == 0; time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the first post started no round")
-		}
-	}
+	waitUntil(t, "the first post's round to reach the held sync", func() (bool, any) {
+		got := s.counts()
+		return got.cycbuff > 0, got
+	})
 	for i := 1; i < posts; i++ {
 		replies = append(replies, startPost(t, posters[i].conn, posters[i].read, readerPostText(id(i), "", "shares a round")))
 	}

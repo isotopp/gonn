@@ -11,7 +11,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 )
 
 func TestBootstrapExecutable(t *testing.T) {
@@ -23,7 +22,9 @@ func TestBootstrapExecutable(t *testing.T) {
 	site := filepath.Join(shortControlTestDir(t), "generated")
 	run := func(args ...string) string {
 		t.Helper()
-		output, err := exec.Command(binary, args...).CombinedOutput()
+		ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
+		defer cancel()
+		output, err := exec.CommandContext(ctx, binary, args...).CombinedOutput()
 		if err != nil {
 			t.Fatalf("gonn %v: %v\n%s", args, err, output)
 		}
@@ -82,7 +83,7 @@ func TestBootstrapExecutable(t *testing.T) {
 
 func checkServe(t *testing.T, binary, site string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "serve", "--site", site)
 	var output bytes.Buffer
@@ -111,7 +112,7 @@ func checkServe(t *testing.T, binary, site string) {
 
 func checkCommandFails(t *testing.T, binary string, args ...string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	output, err := exec.CommandContext(ctx, binary, args...).CombinedOutput()
 	if err == nil || ctx.Err() != nil || strings.Contains(string(output), "gonn ready") {

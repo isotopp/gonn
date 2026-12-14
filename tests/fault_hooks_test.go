@@ -69,7 +69,7 @@ func newFaultSite(t *testing.T) *syncRoundSite {
 	t.Setenv("GONN_SYNC_INTERVAL", "50ms")
 	t.Setenv("GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSiteWith(t, buildFaultsTestBinary(t))
-	if s.log.count("WARN fault hooks enabled") != 1 {
+	if len(waitLogLines(t, s.log, "WARN fault hooks enabled")) != 1 {
 		t.Fatalf("the gonnfaults build did not log its hooks:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 	s.feed("warm-up", 1, 0, 0, "opens the queue\r\n")
@@ -249,13 +249,20 @@ func matchingLines(l *daemonLog, message string) []string {
 // lines that do.
 func waitLogLines(t *testing.T, l *daemonLog, message string) []string {
 	t.Helper()
-	deadline := time.Now().Add(daemonWait(5 * time.Second))
-	for {
-		if lines := matchingLines(l, message); len(lines) > 0 || time.Now().After(deadline) {
-			return lines
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	return waitLogged(t, l, message, 1)
+}
+
+// waitLogged waits until at least n logged lines contain message, and
+// returns the lines that do. The log reaches the test through a pipe, so
+// a line can arrive after the reply to the request that caused it.
+func waitLogged(t *testing.T, l *daemonLog, message string, n int) []string {
+	t.Helper()
+	var lines []string
+	waitUntil(t, fmt.Sprintf("%d logged lines with %q", n, message), func() (bool, any) {
+		lines = matchingLines(l, message)
+		return len(lines) >= n, fmt.Sprintf("%d lines in\n%s", len(lines), strings.Join(l.lines(), "\n"))
+	})
+	return lines
 }
 
 // expectWaiting checks the downstream's queue length in gonn peer status.

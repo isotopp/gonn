@@ -45,7 +45,7 @@ func (s *syncRoundSite) admission() string {
 func (s *syncRoundSite) admissionGauge() map[string]string {
 	s.t.Helper()
 	address := transitTestAddress(s.t, s.control("stats"), "metrics HTTP")
-	client := &http.Client{Timeout: daemonWait(5 * time.Second)}
+	client := &http.Client{Timeout: daemonGuard()}
 	resp, err := client.Get("http://" + address + "/metrics")
 	if err != nil {
 		s.t.Fatal(err)
@@ -74,17 +74,12 @@ func isState(line, state string) bool {
 // returns the line.
 func waitAdmission(t *testing.T, s *syncRoundSite, state string) string {
 	t.Helper()
-	deadline := time.Now().Add(daemonWait(5 * time.Second))
-	for {
-		line := s.admission()
-		if isState(line, state) {
-			return line
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("admission: %s; want %s", line, state)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var line string
+	waitUntil(t, "admission state "+state, func() (bool, any) {
+		line = s.admission()
+		return isState(line, state), line
+	})
+	return line
 }
 
 // expectAdmission checks the admission line, which must name the state
@@ -116,9 +111,13 @@ func expectAdmission(t *testing.T, s *syncRoundSite, state string, parts ...stri
 	}
 }
 
-// expectLogged checks that exactly n logged lines contain message.
+// expectLogged checks that exactly n logged lines contain message, after
+// waiting for the n to arrive.
 func expectLogged(t *testing.T, s *syncRoundSite, message string, n int) {
 	t.Helper()
+	if n > 0 {
+		waitLogged(t, s.log, message, n)
+	}
 	if got := s.log.count(message); got != n {
 		t.Fatalf("logged %q %d times, want %d:\n%s", message, got, n, strings.Join(s.log.lines(), "\n"))
 	}
@@ -142,7 +141,7 @@ func (s *syncRoundSite) restart() {
 // waitDelivered waits until the downstream fixture received the article.
 func waitDelivered(t *testing.T, s *syncRoundSite, id string) {
 	t.Helper()
-	deadline := time.After(daemonWait(10 * time.Second))
+	deadline := time.After(daemonGuard())
 	for {
 		select {
 		case event := <-s.downstream.events:
@@ -211,7 +210,7 @@ func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
 			setFaults(t, s.site)
 			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", c.text)
 			failedLine := "ERROR admission state changed state=failed"
-			lines := matchingLines(s.log, failedLine)
+			lines := waitLogLines(t, s.log, failedLine)
 			if len(lines) != 1 || !strings.Contains(lines[0], "store=metadata") || !strings.Contains(lines[0], c.text) {
 				t.Fatalf("want one error for the failed state, with the store and error, got:\n%s", strings.Join(s.log.lines(), "\n"))
 			}
@@ -269,7 +268,7 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 			setFaults(t, s.site)
 			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", "injected "+errno)
 			failedLine := "ERROR admission state changed state=failed"
-			lines := matchingLines(s.log, failedLine)
+			lines := waitLogLines(t, s.log, failedLine)
 			if len(lines) != 1 || !strings.Contains(lines[0], "store=metadata") || !strings.Contains(lines[0], "injected "+errno) {
 				t.Fatalf("want one error for the failed state, with the store and error, got:\n%s", strings.Join(s.log.lines(), "\n"))
 			}
@@ -310,10 +309,10 @@ func TestFailedCycbuffShowsButDoesNotStopAdmission(t *testing.T) {
 	s.feed("failing", 1, 0, 0, "its sync fails\r\n")
 	waitLogLines(t, s.log, "ERROR sync failed store=cycbuff:default")
 	setFaults(t, s.site)
-	deadline := time.Now().Add(daemonWait(5 * time.Second))
-	for !strings.Contains(s.admission(), "cycbuff:default") && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitUntil(t, "the failed cycbuff in the admission line", func() (bool, any) {
+		line := s.admission()
+		return strings.Contains(line, "cycbuff:default"), line
+	})
 	expectAdmission(t, s, "running", "failed: cycbuff:default (", "input/output error")
 
 	// The buffer refuses appends, so a filing to it is deferred.
@@ -387,7 +386,7 @@ func TestQueueOutOfSpaceIsLoggedOnceWhileItLasts(t *testing.T) {
 		setFaults(t, s.site, "write queue:down "+errno)
 		s.feed("full-"+strings.ToLower(errno), 3, 0, 0, "accepted, not queued\r\n")
 		expectWaiting(t, s, waiting)
-		lines := matchingLines(s.log, "WARN append outbound queue after article acceptance peer=down")
+		lines := waitLogged(t, s.log, "WARN append outbound queue after article acceptance peer=down", run+1)
 		if len(lines) != run+1 || !strings.Contains(lines[run], "injected "+errno) {
 			t.Fatalf("want one warning per run of failed appends, got:\n%s", strings.Join(s.log.lines(), "\n"))
 		}

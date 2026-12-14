@@ -1,0 +1,65 @@
+package tests
+
+import (
+	"os"
+	"testing"
+	"time"
+)
+
+// Every deadline, timeout and wait on a test daemon goes through daemonWait,
+// so it stretches when the daemon is race-built. Two kinds of duration go
+// through it:
+//
+//   - A guard against a hang costs nothing when the test passes, so it is
+//     generous: daemonGuard, or a multiple of it for a wait that spans
+//     many daemon operations.
+//   - A duration the test asserts on, or waits out to see that nothing
+//     happens, is as short as the behaviour allows; its call site says why.
+
+// hangGuard is how long a wait on the daemon may take before the test calls
+// it a hang. A passing test never waits this long; on a busy machine a
+// single fsync has taken seconds, so the guard leaves room for several.
+const hangGuard = 30 * time.Second
+
+// pollInterval is how often waitUntil looks again.
+const pollInterval = 10 * time.Millisecond
+
+// daemonWait stretches a wait on a test daemon when it is race-built, since
+// the race detector slows it several times over.
+func daemonWait(d time.Duration) time.Duration {
+	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
+		return 6 * d
+	}
+	return d
+}
+
+// daemonGuard bounds a wait that only guards against a hang.
+func daemonGuard() time.Duration { return daemonWait(hangGuard) }
+
+// waitUntil calls check until it reports done, and fails the test with
+// what check last observed if daemonGuard passes first. It stops early,
+// without a message of its own, when another goroutine has failed the test.
+func waitUntil(t testing.TB, what string, check func() (done bool, observed any)) {
+	t.Helper()
+	waitUntilWithin(t, daemonGuard(), what, check)
+}
+
+// waitUntilWithin is waitUntil with its own deadline, for a wait the test
+// bounds more tightly than a hang.
+func waitUntilWithin(t testing.TB, wait time.Duration, what string, check func() (done bool, observed any)) {
+	t.Helper()
+	deadline := time.Now().Add(wait)
+	for {
+		done, observed := check()
+		if done {
+			return
+		}
+		if t.Failed() {
+			t.FailNow()
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("waited %s for %s; last observed: %+v", wait, what, observed)
+		}
+		time.Sleep(pollInterval)
+	}
+}

@@ -20,7 +20,7 @@ func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
 	_ = probe.Close()
 	t.Setenv("GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS", "3")
 	s := newSyncRoundSite(t)
-	if n := s.log.count("max-login-sessions-per-address=3"); n != 1 {
+	if n := len(waitLogLines(t, s.log, "max-login-sessions-per-address=3")); n != 1 {
 		t.Fatalf("the runtime settings line does not show the per-address limit:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 	// The reader's implicit TLS listener is on 127.0.0.1 and its STARTTLS

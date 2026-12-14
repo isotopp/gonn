@@ -87,8 +87,9 @@ func buildControlTestBinary(t *testing.T) string {
 			return
 		}
 		var flags []string
-		// Race-built daemons are too slow for the fixed client deadlines in
-		// several tests, so this is opt-in for checking the streaming paths.
+		// Race-built daemons are several times slower (daemonWait stretches
+		// every wait on them), so this is opt-in for checking the streaming
+		// paths.
 		if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
 			flags = append(flags, "-race")
 		}
@@ -102,7 +103,9 @@ func buildControlTestBinary(t *testing.T) string {
 
 func controlTestCommand(t *testing.T, binary, site string, wantSuccess bool, args ...string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// A command waits for the daemon and syncs to disk; the deadline only
+	// guards against a hang.
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
 	output, err := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...).CombinedOutput()
 	if ctx.Err() != nil || (err == nil) != wantSuccess {
@@ -223,7 +226,7 @@ func startControlTestDaemon(t *testing.T, binary, site string) func() {
 			if err != nil {
 				t.Errorf("stop gonn: %v", err)
 			}
-		case <-time.After(daemonWait(5 * time.Second)):
+		case <-time.After(daemonGuard()):
 			_ = process.Kill()
 			<-stopped
 			t.Error("daemon did not stop")
@@ -263,7 +266,7 @@ func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.
 			err := <-stopped
 			t.Fatalf("expected readiness, got %q (daemon exit %v)", line, err)
 		}
-	case <-time.After(daemonWait(5 * time.Second)):
+	case <-time.After(daemonGuard()):
 		_ = cmd.Process.Kill()
 		<-stopped
 		t.Fatal("daemon did not become ready")
@@ -296,13 +299,4 @@ func configureEphemeralTransit(t *testing.T, siteDir string) {
 func statsListeners(stats string) string {
 	listeners, _, _ := strings.Cut(stats, "uptime: ")
 	return listeners
-}
-
-// daemonWait stretches a wait on a test daemon when it is race-built, since
-// the race detector slows it several times over.
-func daemonWait(d time.Duration) time.Duration {
-	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
-		return 6 * d
-	}
-	return d
 }

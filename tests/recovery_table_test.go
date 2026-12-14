@@ -184,10 +184,11 @@ func (f *ringFixture) expectDelivered(ids ...int) {
 	if !slices.Equal(got, want) {
 		f.t.Errorf("downstream received %v; want %v", got, want)
 	}
+	// Nothing marks a delivery that does not happen: watch for a while.
 	select {
 	case extra := <-downstream.events:
 		f.t.Errorf("downstream received more: %+v", extra)
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(daemonWait(200 * time.Millisecond)):
 	}
 	setDownstream(f.t, f.binary, f.site, "127.0.0.1:1")
 }
@@ -376,7 +377,7 @@ func TestRecoveryClearsHistoryRowsWhoseBodyWasLost(t *testing.T) {
 	f.start()
 	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
 	f.expectRetrievable(0, 1, 2, 6, 7)
-	if n := log.count("cleared references to damaged cycbuff records"); n != 1 {
+	if n := len(waitLogLines(t, log, "cleared references to damaged cycbuff records")); n != 1 {
 		t.Errorf("expiry logged the damaged records %d times; want once", n)
 	}
 	log.expectNoRepeats(t)

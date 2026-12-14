@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -73,13 +74,10 @@ func TestRetiringMembersWhileFeedsFile(t *testing.T) {
 		})
 	}
 	waitAccepted := func(count int32) {
-		deadline := time.Now().Add(daemonWait(10 * time.Second))
-		for accepted.Load() < count && !t.Failed() {
-			if time.Now().After(deadline) {
-				t.Fatalf("feeds filed only %d articles; want %d", accepted.Load(), count)
-			}
-			time.Sleep(time.Millisecond)
-		}
+		waitUntil(t, fmt.Sprintf("%d articles filed by the feeds", count), func() (bool, any) {
+			n := accepted.Load()
+			return n >= count, fmt.Sprintf("%d filed", n)
+		})
 	}
 	// Retire the member before the current one, then the current one.
 	waitAccepted(8)

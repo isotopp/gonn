@@ -49,13 +49,26 @@ func skipWithoutIPv6Loopback(t *testing.T) {
 }
 
 // loginAttempt is the outcome of one login: the reply, how long gonn took
-// to answer it, and the password hashes it cost.
+// to answer it, and where to count the password hashes it cost.
 type loginAttempt struct {
-	reply  string
-	took   time.Duration
-	hashes int
+	reply string
+	took  time.Duration
 	// retryAfter is the Retry-After header of a management reply.
 	retryAfter string
+	// log is the daemon's log, which had hashesBefore hash lines when
+	// the login started.
+	log          *daemonLog
+	hashesBefore int
+}
+
+// hashes returns the password hashes the login cost, after waiting for
+// want of them: a hash's log line can arrive after the login's reply.
+func (a loginAttempt) hashes(t *testing.T, want int) int {
+	t.Helper()
+	if want > 0 {
+		waitLogged(t, a.log, hashStarted, a.hashesBefore+want)
+	}
+	return a.log.count(hashStarted) - a.hashesBefore
 }
 
 // timedNNTPLogin logs in with name and secret on an NNTP listener, implicit
@@ -64,7 +77,7 @@ func timedNNTPLogin(t *testing.T, s *syncRoundSite, address string, startTLS boo
 	t.Helper()
 	conn, reader := connectReaderFixture(t, s.site, address, startTLS)
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(daemonWait(20 * time.Second))); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		t.Fatal(err)
 	}
 	sendNNTPCommand(t, conn, reader, "AUTHINFO USER "+name, 381)
@@ -87,7 +100,7 @@ func timeLogin(t *testing.T, s *syncRoundSite, login func() (reply, retryAfter s
 	before := s.log.count(hashStarted)
 	started := time.Now()
 	reply, retryAfter := login()
-	return loginAttempt{reply: reply, took: time.Since(started), hashes: s.log.count(hashStarted) - before, retryAfter: retryAfter}
+	return loginAttempt{reply: reply, took: time.Since(started), retryAfter: retryAfter, log: s.log, hashesBefore: before}
 }
 
 // managementClient returns a function that logs in to the management API
@@ -99,7 +112,7 @@ func managementClient(t *testing.T, s *syncRoundSite) func(name, secret string) 
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: daemonWait(30 * time.Second)}
+	client := &http.Client{Transport: transport, Timeout: daemonGuard()}
 	return func(name, secret string) loginAttempt {
 		t.Helper()
 		return timeLogin(t, s, func() (string, string) {
@@ -125,8 +138,8 @@ func expectRejected(t *testing.T, label string, got loginAttempt, reply string, 
 	if !strings.HasPrefix(got.reply, reply) {
 		t.Fatalf("%s: answered %q; want %s", label, got.reply, reply)
 	}
-	if got.hashes != 1 {
-		t.Fatalf("%s: %d password hashes; want 1", label, got.hashes)
+	if n := got.hashes(t, 1); n != 1 {
+		t.Fatalf("%s: %d password hashes; want 1", label, n)
 	}
 	if got.took < delay-50*time.Millisecond {
 		t.Fatalf("%s: answered after %s; want a delay of %s", label, got.took, delay)
@@ -140,8 +153,8 @@ func expectRefusedWithoutHash(t *testing.T, label string, got loginAttempt, repl
 	if !strings.HasPrefix(got.reply, reply) {
 		t.Fatalf("%s: answered %q; want %s", label, got.reply, reply)
 	}
-	if got.hashes != 0 {
-		t.Fatalf("%s: %d password hashes; want none", label, got.hashes)
+	if n := got.hashes(t, 0); n != 0 {
+		t.Fatalf("%s: %d password hashes; want none", label, n)
 	}
 }
 
@@ -162,7 +175,7 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 	s := newLoginFaultSite(t)
 	want := fmt.Sprintf("login-window=1m0s login-delay-after=2 login-max-delay=2s login-lockout-after=5 login-lockout=%s",
 		loginThrottleLockout())
-	if n := s.log.count(want); n != 1 {
+	if n := len(waitLogLines(t, s.log, want)); n != 1 {
 		t.Fatalf("the runtime settings line does not show the login settings %q:\n%s", want, strings.Join(s.log.lines(), "\n"))
 	}
 	// The reader's STARTTLS listener is on ::1, a second source address.
@@ -183,7 +196,7 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 
 	// The address is locked out on every service, even with the right
 	// password, without a password check.
-	if n := s.log.count(loginLockoutStart + " addr=127.0.0.1"); n != 1 {
+	if n := len(waitLogLines(t, s.log, loginLockoutStart+" addr=127.0.0.1")); n != 1 {
 		t.Fatalf("%d lockout start lines for 127.0.0.1; want 1:\n%s", n, strings.Join(s.log.lines(), "\n"))
 	}
 	expectRefusedWithoutHash(t, "locked out, reader", timedNNTPLogin(t, s, reader, false, "reader-fixture", "fixture-reader"), "481 ")
@@ -200,12 +213,13 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 		t.Fatalf("a login from ::1 got %q; want 281", other.reply)
 	}
 
-	// The lockout ends after its time, once.
+	// The lockout ends after its time, once. A login during the lockout
+	// would count as a failure, so the test waits the lockout out.
 	time.Sleep(time.Until(lockedAt.Add(loginThrottleLockout() + 100*time.Millisecond)))
 	if got := timedNNTPLogin(t, s, reader, false, "reader-fixture", "fixture-reader"); !strings.HasPrefix(got.reply, "281 ") {
 		t.Fatalf("a login after the lockout got %q; want 281", got.reply)
 	}
-	if n := s.log.count(loginLockoutEnd + " addr=127.0.0.1"); n != 1 {
+	if n := len(waitLogLines(t, s.log, loginLockoutEnd+" addr=127.0.0.1")); n != 1 {
 		t.Fatalf("%d lockout end lines for 127.0.0.1; want 1:\n%s", n, strings.Join(s.log.lines(), "\n"))
 	}
 	if n := s.log.count(loginLockoutStart); n != 1 {
@@ -223,6 +237,7 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 		loginFailed + "service=transit user=feed-login addr=127.0.0.1",
 		loginFailed + "service=management user=feed-login addr=127.0.0.1",
 	}
+	waitLogged(t, s.log, loginFailed, len(wantLines))
 	if got := failureLines(s); strings.Join(got, "\n") != strings.Join(wantLines, "\n") {
 		t.Fatalf("login failure lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantLines, "\n"))
 	}
@@ -261,6 +276,7 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 	if got.took >= daemonWait(time.Second) {
 		t.Fatalf("a failure after the success waited %s; want no delay", got.took)
 	}
+	waitLogged(t, s.log, loginFailed, len(delays)+1)
 	if n := len(failureLines(s)); n != len(delays)+1 {
 		t.Fatalf("%d login failure lines; want %d", n, len(delays)+1)
 	}
@@ -277,6 +293,7 @@ func TestAHostileLoginNameIsLoggedOnOneLine(t *testing.T) {
 	defer conn.Close()
 	readerFixtureAuth(t, conn, reader, `quote"and=equals`, "wrong", 481)
 
+	waitLogged(t, s.log, loginFailed, 2)
 	lines := failureLines(s)
 	if len(lines) != 2 {
 		t.Fatalf("login failure lines:\n%s\nwant two", strings.Join(lines, "\n"))

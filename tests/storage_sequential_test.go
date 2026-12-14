@@ -150,7 +150,7 @@ func (f *ringFixture) wait(action string) {
 	f.running = false
 	select {
 	case <-f.stopped:
-	case <-time.After(daemonWait(5 * time.Second)):
+	case <-time.After(daemonGuard()):
 		_ = f.process.Kill()
 		<-f.stopped
 		f.t.Fatalf("daemon did not exit after %s", action)

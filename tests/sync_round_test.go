@@ -88,7 +88,7 @@ func (s *syncRoundSite) stop() {
 		if err != nil {
 			s.t.Errorf("stop gonn: %v", err)
 		}
-	case <-time.After(daemonWait(5 * time.Second)):
+	case <-time.After(daemonGuard()):
 		_ = s.process.Kill()
 		<-s.stopped
 		s.t.Error("daemon did not stop")
@@ -131,17 +131,12 @@ func (s *syncRoundSite) counts() syncCounts {
 func (s *syncRoundSite) waitRounds(n int) syncCounts {
 	s.t.Helper()
 	want := s.counts().rounds + n
-	deadline := time.Now().Add(daemonWait(10 * time.Second))
-	for {
-		counts := s.counts()
-		if counts.rounds >= want {
-			return counts
-		}
-		if time.Now().After(deadline) {
-			s.t.Fatalf("only %d of %d sync rounds ran", counts.rounds, want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var counts syncCounts
+	waitUntil(s.t, fmt.Sprintf("%d sync rounds", want), func() (bool, any) {
+		counts = s.counts()
+		return counts.rounds >= want, counts
+	})
+	return counts
 }
 
 // feed offers articles one at a time with IHAVE, each acknowledged with
@@ -164,6 +159,7 @@ func (s *syncRoundSite) timedFeed(prefix string, count int, duration, pause time
 		id := fmt.Sprintf("<%s-%04d@example.net>", prefix, i)
 		offerArticle(s.t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", body), 235)
 		ids = append(ids, id)
+		// Pacing: the caller spreads the articles over time.
 		time.Sleep(pause)
 	}
 	return ids, time.Since(started)

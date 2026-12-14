@@ -100,6 +100,8 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	var current atomic.Int64
 	current.Store(base.UnixNano())
 	now := func() time.Time { return time.Unix(0, current.Load()) }
+	// Pacing: the service looks at its queues on each tick, with the
+	// clock now gives it.
 	ticks := time.NewTicker(10 * time.Millisecond)
 	defer ticks.Stop()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -254,7 +256,7 @@ func expectRetryFixture(t *testing.T, result <-chan error, description string) {
 		if err != nil {
 			t.Fatalf("%s: %v", description, err)
 		}
-	case <-time.After(daemonWait(5 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatalf("no delivery result from %s", description)
 	}
 }
@@ -265,7 +267,7 @@ func waitRetryQueue(t *testing.T, server *retryTestDaemon, name string, now time
 	if err != nil || store == nil {
 		t.Fatalf("open queue for %s: %v", name, err)
 	}
-	for deadline := time.Now().Add(daemonWait(5 * time.Second)); time.Now().Before(deadline); {
+	waitUntil(t, fmt.Sprintf("queue %s to settle to %d pending and %d eligible entries", name, count, eligible), func() (bool, any) {
 		entries, err := store.Newest(t.Context(), time.Time{}, 10)
 		if err != nil {
 			t.Fatal(err)
@@ -274,10 +276,6 @@ func waitRetryQueue(t *testing.T, server *retryTestDaemon, name string, now time
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(entries) == count && len(ready) == eligible {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatalf("queue %s did not settle to %d pending and %d eligible entries", name, count, eligible)
+		return len(entries) == count && len(ready) == eligible, fmt.Sprintf("%d pending, %d eligible", len(entries), len(ready))
+	})
 }

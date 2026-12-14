@@ -22,7 +22,7 @@ import (
 const hashStarted = "password hash started"
 
 // nntpLoginDeadline is how long after accept an NNTP session may take to
-// log in.
+// log in. It is the daemon's fixed deadline, which the tests assert on.
 const nntpLoginDeadline = 20 * time.Second
 
 // newLoginFaultSite is the sync round site running the gonnfaults build. It
@@ -39,17 +39,12 @@ func newLoginFaultSite(t *testing.T) *syncRoundSite {
 // returns the count then.
 func waitHashes(t *testing.T, s *syncRoundSite, n int) int {
 	t.Helper()
-	deadline := time.Now().Add(daemonWait(10 * time.Second))
-	for {
-		got := s.log.count(hashStarted)
-		if got >= n {
-			return got
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d password hashes started; want %d", got, n)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var got int
+	waitUntil(t, fmt.Sprintf("%d password hashes", n), func() (bool, any) {
+		got = s.log.count(hashStarted)
+		return got >= n, fmt.Sprintf("%d started", got)
+	})
+	return got
 }
 
 // readerAddress is the address of the site's reader listener with label,
@@ -112,7 +107,7 @@ func waitingReader(t *testing.T, s *syncRoundSite) (net.Conn, *bufio.Reader) {
 func startReaderLogin(t *testing.T, s *syncRoundSite, secret string) (net.Conn, <-chan string) {
 	t.Helper()
 	conn, reader := waitingReader(t, s)
-	if err := conn.SetDeadline(time.Now().Add(nntpLoginDeadline + daemonWait(30*time.Second))); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(nntpLoginDeadline + daemonGuard())); err != nil {
 		t.Fatal(err)
 	}
 	sendNNTPCommand(t, conn, reader, "AUTHINFO USER reader-fixture", 381)
@@ -150,6 +145,7 @@ func TestLoginWaitsForAHashingSlot(t *testing.T) {
 	holders, hashing := holdHashingSlots(t, s)
 
 	_, reply := startReaderLogin(t, s, "fixture-reader")
+	// Nothing marks a login that is not answered: watch for a while.
 	select {
 	case line := <-reply:
 		t.Fatalf("a login with every hashing slot busy was answered %q", line)
@@ -176,7 +172,7 @@ func TestLoginWaitingForAHashingSlotGets400AtItsDeadline(t *testing.T) {
 
 	connected := time.Now()
 	conn, reply := startReaderLogin(t, s, "fixture-reader")
-	line := awaitLineWithin(t, reply, nntpLoginDeadline+daemonWait(10*time.Second))
+	line := awaitLineWithin(t, reply, nntpLoginDeadline+daemonGuard())
 	waited := time.Since(connected)
 	if line != "400 Authentication temporarily unavailable\r\n" {
 		t.Fatalf("the waiting login was answered %q; want 400 at its deadline", line)
@@ -196,7 +192,7 @@ func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: 2 * time.Minute}
+	client := &http.Client{Transport: transport, Timeout: nntpLoginDeadline + daemonGuard()}
 	get := func(secret string) <-chan string {
 		status := make(chan string, 1)
 		go func() {
@@ -231,6 +227,7 @@ func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 	// A login that finds the slots busy waits, and succeeds once one frees.
 	holders := hold()
 	waiting := get("fixture-secret")
+	// Nothing marks a login that is not answered: watch for a while.
 	select {
 	case status := <-waiting:
 		t.Fatalf("a management login with every hashing slot busy was answered %q", status)
@@ -249,7 +246,7 @@ func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 	// Past 20 s it gets 503.
 	hold()
 	started := time.Now()
-	status := awaitLineWithin(t, get("fixture-secret"), nntpLoginDeadline+daemonWait(10*time.Second))
+	status := awaitLineWithin(t, get("fixture-secret"), nntpLoginDeadline+daemonGuard())
 	waited := time.Since(started)
 	if status != "503 Service Unavailable" {
 		t.Fatalf("the waiting management login got %q; want 503 after 20 s", status)
@@ -262,7 +259,7 @@ func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 // awaitLine waits for a reply line from a channel.
 func awaitLine(t *testing.T, reply <-chan string) string {
 	t.Helper()
-	return awaitLineWithin(t, reply, daemonWait(10*time.Second))
+	return awaitLineWithin(t, reply, daemonGuard())
 }
 
 func awaitLineWithin(t *testing.T, reply <-chan string, wait time.Duration) string {

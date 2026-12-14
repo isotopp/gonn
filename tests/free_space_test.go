@@ -24,7 +24,7 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 	for _, store := range []string{"metadata", "queue:down"} {
 		t.Run(store, func(t *testing.T) {
 			s := newAdmissionSite(t)
-			if lines := matchingLines(s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=1073741824") {
+			if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=1073741824") {
 				t.Fatalf("want the default GONN_MIN_FREE in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
 			}
 			expectAdmission(t, s, "running")
@@ -34,7 +34,7 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 			s.waitRounds(3)
 			expectAdmission(t, s, "low_space", "reason: low free space", "1 MiB free, below 1 GiB")
 			paused := "WARN admission state changed state=low_space"
-			lines := matchingLines(s.log, paused)
+			lines := waitLogLines(t, s.log, paused)
 			if len(lines) != 1 || !strings.Contains(lines[0], s.site) || !strings.Contains(lines[0], "1 MiB free") {
 				t.Fatalf("want one warning naming the filesystem and its free space, got:\n%s", strings.Join(s.log.lines(), "\n"))
 			}
@@ -68,7 +68,7 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 			s.waitRounds(3)
 			expectAdmission(t, s, "running")
 			resumed := "INFO admission state changed state=running"
-			lines = matchingLines(s.log, resumed)
+			lines = waitLogLines(t, s.log, resumed)
 			if len(lines) != 1 || !strings.Contains(lines[0], "from=low_space") || !strings.Contains(lines[0], s.site) || !strings.Contains(lines[0], "2 GiB free") {
 				t.Fatalf("want one info line naming the filesystem and its free space, got:\n%s", strings.Join(s.log.lines(), "\n"))
 			}
@@ -98,7 +98,7 @@ func TestLowSpaceDoesNotEndFailed(t *testing.T) {
 func TestMinFreeZeroIgnoresTheSpaceHook(t *testing.T) {
 	t.Setenv("GONN_MIN_FREE", "0")
 	s := newAdmissionSite(t)
-	if lines := matchingLines(s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=0") {
+	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=0") {
 		t.Fatalf("want GONN_MIN_FREE=0 in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
 	}
 	setFaults(t, s.site, "space metadata 0", "space queue:down 0")

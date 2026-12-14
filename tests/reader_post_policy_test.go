@@ -61,13 +61,16 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 		}
 		reply <- line
 	}()
+	// Nothing marks a post that does not complete: watch for a while.
 	select {
 	case line := <-reply:
 		t.Fatalf("post completed while storage was locked: %s", line)
-	case <-time.After(300 * time.Millisecond):
+	case <-time.After(daemonWait(300 * time.Millisecond)):
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	// The control socket answers while the post waits; it would hang if
+	// the wait blocked it.
+	ctx, cancel := context.WithTimeout(t.Context(), daemonGuard())
 	status, err := controlsocket.Call(ctx, site, controlsocket.Request{Action: "stats"})
 	cancel()
 	if err != nil || !strings.Contains(status, "gonn is running") {
@@ -81,7 +84,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 		if !strings.HasPrefix(line, "240 ") {
 			t.Fatalf("post did not complete after storage became writable: %s", line)
 		}
-	case <-time.After(daemonWait(3 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatal("post remained blocked after releasing storage")
 	}
 }

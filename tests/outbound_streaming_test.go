@@ -64,7 +64,7 @@ func TestOutboundStreamingCorrelatesPipelineResponses(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", step, err)
 			}
-		case <-time.After(daemonWait(7 * time.Second)):
+		case <-time.After(daemonGuard()):
 			t.Fatalf("no downstream result for %s", step)
 		}
 	}
@@ -94,7 +94,7 @@ func TestOutboundStreamingUsesLegacyModeProbe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(daemonWait(7 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Fatal("legacy streaming did not complete")
 	}
 	waitDownstreamQueueEmpty(t, site)

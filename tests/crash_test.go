@@ -125,7 +125,7 @@ func feedUntilKilled(t *testing.T, binary, site string, limit, killAfter int, ki
 	defer conn.Close()
 	writeStreamingTestCommands(t, conn, "MODE STREAM\r\n")
 	expectNNTPResponse(t, reader, 203)
-	if err := conn.SetDeadline(time.Now().Add(daemonWait(30 * time.Second))); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		t.Fatal(err)
 	}
 
@@ -198,7 +198,7 @@ func killDaemon(t *testing.T, process *os.Process, stopped <-chan error) {
 		if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
 			t.Errorf("daemon exit = %v; want SIGKILL", err)
 		}
-	case <-time.After(daemonWait(5 * time.Second)):
+	case <-time.After(daemonGuard()):
 		t.Error("killed daemon did not exit")
 	}
 }
