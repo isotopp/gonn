@@ -104,7 +104,19 @@ Groups that exist only at your site, such as `local.*` or `example.*`, work like
 
 ## Control messages
 
-A `newgroup` or `rmgroup` control message asks every site to create or remove a group. gonn does not act on them automatically. It accepts and relays the control article under the ordinary rules, so it must be posted to a carried group, and adds it to a review list if it would change your catalogue. A `newgroup` for a group you already carry with the same moderation, or an `rmgroup` for a group you do not carry, is not listed.
+A `newgroup` or `rmgroup` control message asks every site to create or remove a group; a `checkgroups` lists every group of a hierarchy. gonn does not act on any of them by itself. It accepts and relays the control article under the ordinary rules, so it must be posted to a carried group, and puts it on a review list if it could change your catalogue. A `newgroup` for a group you already carry with the same moderation, or an `rmgroup` for a group you do not carry, is not listed.
+
+### The review list
+
+The list is kept in `metadata.sqlite`, not in `groups.yaml`; feeds never write your catalogue file. It holds at most one entry per command and group (`newgroup comp.lang.zig`), and one per scope for `checkgroups`. A newer message for the same key replaces the older entry, so a feed that repeats itself does not grow the list.
+
+The list holds at most `GONN_MAX_PENDING_CONTROLS` entries, 10,000 by default. Once it is full, a message for a new key is not listed, although the article is still filed and relayed, and gonn logs at most one warning a minute:
+
+```text
+WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
+```
+
+If you see it, look at the list for a flood from one sender, and ignore what you do not want. The [environment reference](../reference/environment.md#control-messages) has the setting.
 
 List what is waiting:
 
@@ -115,7 +127,7 @@ pending: 2 of at most 10000
 <rmgroup-alt.old@example.org>	rmgroup alt.old
 ```
 
-Apply one to your catalogue, by its exact Message-ID:
+The first line counts the entries; `--limit <n>` lists only the oldest `n`. Apply a `newgroup` or `rmgroup` to your catalogue, by its exact Message-ID:
 
 ```sh
 gonn operator controlmsg approve --site /var/lib/gonn '<newgroup-comp.lang.zig@example.org>'
@@ -131,7 +143,115 @@ Quote the Message-ID: the angle brackets mean something to the shell.
 
 Before approving, check that the message is genuine. Anyone can post a control message. For the Big-8 hierarchies, compare with the announcements in `news.announce.newgroups` and the hierarchy's official lists; for other hierarchies, with their maintainers' lists. gonn does not verify PGP signatures on control messages.
 
-Review the list weekly (chapter 12). It lives in `groups.yaml` alongside the catalogue.
+Review the list weekly (chapter 12).
+
+### `checkgroups`
+
+A `checkgroups` message (`Control: checkgroups de.comp #2026121401`) lists every group in its scope, here `de.comp` and the groups below it, with a serial number. gonn does not approve it as a whole. It writes a shell script that brings your catalogue in line with the message inside the scope, which you read, edit and run, as with INN's `docheckgroups`.
+
+- The scope is the hierarchies the Control header names, or, without them, the top-level hierarchies of the listed groups. Groups outside the scope are never touched.
+- A higher serial for the same scope replaces the pending entry; a lower or equal one is ignored. Without serials, the later `Date` wins.
+- A line ending in ` (Moderated)` lists a moderated group. Lines with an invalid group name, a repeated group or a group outside the scope are skipped and counted in the script.
+- A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, and nothing is logged. **An alt-wide `checkgroups`, about 20,500 lines and 1.07 MB, exceeds both on purpose.** Raise both settings if you want to review one. All pending group lists together are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB); past it, a `checkgroups` is not listed and gonn warns once a minute.
+
+An example. The site carries `de.comp.lang.c` and `de.comp.lang.go` (both unmoderated), `de.comp.os.os2`, and `de.rec.misc`, and gets this message in `de.admin.news.announce`:
+
+```text
+Control: checkgroups de.comp #2026121401
+Message-ID: <cg-de.comp-2026121401@example.org>
+
+de.comp.lang.c		Die Programmiersprache C. (Moderated)
+de.comp.lang.go		Die Programmiersprache Go.
+de.comp.os.linux	Linux.
+de.comp.os.unix		Unix.
+de.rec.misc		Outside the scope.
+de.comp..broken		An invalid name.
+```
+
+It is listed with its scope and serial. `approve` refuses it and names the command to use:
+
+```console
+$ gonn operator controlmsg list --site /var/lib/gonn
+pending: 1 of at most 10000
+<cg-de.comp-2026121401@example.org>	checkgroups de.comp #2026121401
+$ gonn operator controlmsg approve --site /var/lib/gonn '<cg-de.comp-2026121401@example.org>'
+gonn: a checkgroups is not approved; print its script with gonn operator controlmsg checkgroups <cg-de.comp-2026121401@example.org>, review it and run it
+```
+
+When the site carries no group in a scope hierarchy, the line ends in `(new to this site: <hierarchy>)`, and the script warns that it adds the whole hierarchy.
+
+Print the script to a file. This changes nothing:
+
+```console
+$ gonn operator controlmsg checkgroups --site /var/lib/gonn '<cg-de.comp-2026121401@example.org>' > de.comp.sh
+$ cat de.comp.sh
+set -eu
+SITE=${GONN_SITE:-'/var/lib/gonn'}
+GONN=${GONN:-'/usr/local/bin/gonn'}
+
+# gonn checkgroups script: brings the carried groups inside the scope in line
+# with the message. Edit the change lines between <<'EOF' and EOF as needed,
+# then run it with sh. The last command dismisses the pending entry.
+#
+# Scope: de.comp
+# Serial: 2026121401
+# Date: Mon, 14 Dec 2026 06:00:00 +0000
+# Sender: de.admin <moderator@example.org>
+# Message-ID: <cg-de.comp-2026121401@example.org>
+# Skipped lines: 2 (invalid group names, repeats, or groups outside the scope)
+# Changes: 2 to add, 1 to remove, 1 to re-moderate
+
+"$GONN" operator group apply --site "$SITE" <<'EOF'
+add de.comp.os.linux
+add de.comp.os.unix
+remove de.comp.os.os2
+moderate de.comp.lang.c true
+EOF
+"$GONN" operator controlmsg ignore --site "$SITE" '<cg-de.comp-2026121401@example.org>'
+```
+
+`de.rec.misc` and the invalid name are the two skipped lines. `de.comp.os.os2` is to be removed because the message no longer lists it; a script removes every carried group inside the scope that the message does not list, whether it has articles or not.
+
+Edit the lines between `<<'EOF'` and `EOF`. To keep `de.comp.os.os2`, delete its `remove` line. Then run the script as the daemon user:
+
+```console
+$ sed -i '/^remove de\.comp\.os\.os2$/d' de.comp.sh
+$ sh de.comp.sh
+applied 3 changes: 2 added, 0 removed, 1 moderation set
+<cg-de.comp-2026121401@example.org>
+$ gonn operator group list --site /var/lib/gonn
+de.admin.news.announce	unmoderated
+de.comp.lang.c	moderated
+de.comp.lang.go	unmoderated
+de.comp.os.linux	unmoderated
+de.comp.os.os2	unmoderated
+de.comp.os.unix	unmoderated
+de.rec.misc	unmoderated
+$ gonn operator controlmsg list --site /var/lib/gonn
+pending: 0 of at most 10000
+```
+
+The changes are applied together, with one write to `groups.yaml`. If any line is invalid, for example because the catalogue changed since the script was printed, nothing is applied, every failing line is named, and `set -e` stops the script before it dismisses the entry. Print the script again and start over. Every value in the script is quoted, so a hostile group name or Message-ID cannot run commands. To drop a `checkgroups` without running its script, `ignore` it.
+
+### Many changes at once
+
+`gonn operator group apply` is the command the script uses, and you can use it yourself. It reads one change per line from standard input, `add <name> [moderated]`, `remove <name>` or `moderate <name> true|false`, checks them all against the catalogue, and applies them with one write, or none of them:
+
+```console
+$ printf 'add de.comp.misc\nremove de.comp.os.os2\n' | gonn operator group apply --site /var/lib/gonn
+applied 2 changes: 1 added, 1 removed, 0 moderation set
+```
+
+Blank lines and text after `#` are ignored, and each group may appear on one line only.
+
+A batch with an invalid line changes nothing:
+
+```console
+$ printf 'add de.comp.misc\nmoderate de.rec.misc maybe\n' | gonn operator group apply --site /var/lib/gonn
+gonn: 2 invalid lines, nothing applied:
+line 1: group "de.comp.misc" is already carried
+line 2: want moderate <name> true|false
+```
 
 ## Group patterns
 
