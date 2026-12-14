@@ -11,15 +11,18 @@ import (
 
 // groupChange is one line of a group apply batch.
 type groupChange struct {
-	command   string // "add", "remove" or "moderate"
-	name      string
-	moderated bool
+	command     string // "add", "remove", "moderate" or "describe"
+	name        string
+	moderated   bool
+	description string // Of add and describe.
 }
 
 // ApplyGroups applies a batch of catalogue changes, the text of the group
-// apply command: one change per line, `add <name> [moderated]`,
-// `remove <name>` or `moderate <name> true|false`. Blank lines and text
-// from `#` to the end of a line are ignored. It checks every line against
+// apply command: one change per line, `add <name>
+// [moderated|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true|false` or
+// `describe <name> [<description>]`, which without a description clears
+// it. Blank lines and comments, as splitGroupChange reads them, are
+// ignored. It checks every line against
 // the catalogue first and changes nothing if any line fails, naming each
 // failing line. Otherwise it saves groups.yaml once and publishes the new
 // catalogue once, as the single group commands do for one change, and
@@ -43,15 +46,22 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 		carried[group.Name] = group
 	}
 	var added, removed []string
-	var moderated int
+	var moderated, described int
 	for _, change := range changes {
 		switch change.command {
 		case "add":
 			added = append(added, change.name)
-			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated}
+			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated, Description: change.description}
 		case "moderate":
 			moderated++
-			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated}
+			group := carried[change.name]
+			group.Moderated = change.moderated
+			carried[change.name] = group
+		case "describe":
+			described++
+			group := carried[change.name]
+			group.Description = change.description
+			carried[change.name] = group
 		case "remove":
 			removed = append(removed, change.name)
 			delete(carried, change.name)
@@ -71,8 +81,8 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 		return "", err
 	}
 	a.recordGroupChanges(added, removed, metadata.CreatorOperator)
-	return fmt.Sprintf("applied %d changes: %d added, %d removed, %d moderation set\n",
-		len(changes), len(added), len(removed), moderated), nil
+	return fmt.Sprintf("applied %d changes: %d added, %d removed, %d moderation set, %d descriptions set\n",
+		len(changes), len(added), len(removed), moderated, described), nil
 }
 
 // GroupsRemovedBy returns the groups the remove lines of a group apply
@@ -81,8 +91,7 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 func GroupsRemovedBy(text string) []string {
 	var removed []string
 	for line := range strings.Lines(text) {
-		line, _, _ = strings.Cut(line, "#")
-		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "remove" {
+		if fields, _ := splitGroupChange(strings.TrimSuffix(line, "\n")); len(fields) == 2 && fields[0] == "remove" {
 			removed = append(removed, fields[1])
 		}
 	}
@@ -100,18 +109,17 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 	firstLine := map[string]int{}
 	for i, line := range strings.Split(text, "\n") {
 		number := i + 1
-		line, _, _ = strings.Cut(line, "#")
-		fields := strings.Fields(line)
+		fields, description := splitGroupChange(line)
 		if len(fields) == 0 {
 			continue
 		}
-		change := groupChange{command: fields[0]}
+		change := groupChange{command: fields[0], description: description}
 		switch {
 		case fields[0] == "add" && len(fields) == 2:
-		case fields[0] == "add" && len(fields) == 3 && fields[2] == "moderated":
-			change.moderated = true
+		case fields[0] == "add" && len(fields) == 3 && (fields[2] == "moderated" || fields[2] == "unmoderated"):
+			change.moderated = fields[2] == "moderated"
 		case fields[0] == "add":
-			fail(number, "want add <name> [moderated]")
+			fail(number, "want add <name> [moderated|unmoderated] [<description>]")
 			continue
 		case fields[0] == "remove" && len(fields) == 2:
 		case fields[0] == "remove":
@@ -122,13 +130,21 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 		case fields[0] == "moderate":
 			fail(number, "want moderate <name> true|false")
 			continue
+		case fields[0] == "describe" && len(fields) == 2:
+		case fields[0] == "describe":
+			fail(number, "want describe <name> [<description>]")
+			continue
 		default:
-			fail(number, "unknown change %q, want add, remove or moderate", fields[0])
+			fail(number, "unknown change %q, want add, remove, moderate or describe", fields[0])
 			continue
 		}
 		change.name = fields[1]
 		if !groups.ValidName(change.name) {
 			fail(number, "invalid newsgroup name %q", change.name)
+			continue
+		}
+		if err := groups.CheckDescription(change.description); err != nil {
+			fail(number, "group %q: %v", change.name, err)
 			continue
 		}
 		if first, seen := firstLine[change.name]; seen {
@@ -147,4 +163,40 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 		}
 	}
 	return changes, problems
+}
+
+// splitGroupChange splits a group apply line into its words, separated by
+// spaces and TABs, and the description of an add or describe line. The
+// description is the rest of the line after the name and an add's
+// moderated or unmoderated flag, without the blanks around it; inside it, # is text, so
+// that "C# language" stays whole. Elsewhere, text from # to the end of
+// the line is a comment, and a description cannot start with #.
+func splitGroupChange(line string) (fields []string, description string) {
+	const blanks = " \t\r"
+	rest := line
+	for {
+		rest = strings.TrimLeft(rest, blanks)
+		if rest == "" || rest[0] == '#' {
+			return fields, ""
+		}
+		end := strings.IndexAny(rest, blanks)
+		if end < 0 {
+			end = len(rest)
+		}
+		word := rest[:end]
+		if len(fields) >= 2 && (fields[0] == "add" || fields[0] == "describe") {
+			flag, _, _ := strings.Cut(word, "#")
+			if fields[0] == "describe" || len(fields) == 3 || flag != "moderated" && flag != "unmoderated" {
+				return fields, strings.TrimRight(rest, blanks)
+			}
+		}
+		word, _, comment := strings.Cut(word, "#")
+		if word != "" {
+			fields = append(fields, word)
+		}
+		if comment {
+			return fields, ""
+		}
+		rest = rest[end:]
+	}
 }
