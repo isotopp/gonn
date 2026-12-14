@@ -2,22 +2,19 @@ package tests
 
 import (
 	"fmt"
-	"io"
-	"maps"
-	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
 // A login takes as long whether or not the name exists (US-01 of the
-// security-review epic). On transit, reader and management, a login with an
-// unknown name, a disabled name or a wrong password costs exactly one
-// password hash, counted through the gonnfaults hash log line, and gets the
-// same reply.
+// security-review epic). On transit and reader, a login with an unknown
+// name, a disabled name or a wrong password costs exactly one password
+// hash, counted through the gonnfaults hash log line, and gets the same
+// reply. The management API's logins are tested in internal/management
+// (TestAnUnknownNameGetsTheReplyOfAWrongSecret).
 
 // loginCase is one failing login: a name and a secret.
 type loginCase struct {
@@ -111,58 +108,4 @@ func TestTransitLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 	}, func(name, secret string) string {
 		return nntpFailedLogin(t, s, address, name, secret)
 	})
-}
-
-// Management has no disabled login either; a reader's name is unknown
-// there.
-func TestManagementLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
-	t.Parallel()
-	s := newLoginFaultSite(t)
-	addDisabledReader(t, s)
-	s.control("operator", "config", "set", "management.address", "127.0.0.1:0")
-	s.control("operator", "config", "set", "management.enabled", "true")
-	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
-	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
-	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: daemonGuard()}
-	expectOneHashAndSameReply(t, s, []loginCase{
-		{"wrong password", "feed-login", "wrong-password"},
-		{"unknown name", "no-such-login", "wrong-password"},
-		{"reader name", "reader-fixture", "fixture-reader"},
-		{"disabled reader name", "disabled-fixture", "fixture-reader"},
-	}, func(name, secret string) string {
-		req, err := http.NewRequest(http.MethodGet, "https://"+address+"/api/v1/peers/upstream/subscription", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.SetBasicAuth(name, secret)
-		resp, err := client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("management login %q got %s; want 401", name, resp.Status)
-		}
-		return describeReply(resp, body)
-	})
-}
-
-// describeReply writes an HTTP reply's status, headers other than Date,
-// and body as text for comparison.
-func describeReply(resp *http.Response, body []byte) string {
-	var reply strings.Builder
-	fmt.Fprintf(&reply, "%s\n", resp.Status)
-	for _, name := range slices.Sorted(maps.Keys(resp.Header)) {
-		if name == "Date" {
-			continue
-		}
-		fmt.Fprintf(&reply, "%s: %s\n", name, strings.Join(resp.Header.Values(name), ", "))
-	}
-	fmt.Fprintf(&reply, "\n%s", body)
-	return reply.String()
 }
