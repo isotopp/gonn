@@ -115,6 +115,10 @@ servers. See "Comparison plan" below.
   since the article that follows can't be skipped. That is correct. Make
   sure the handbook says so.
 
+### Group descriptions (handed over from the security-review epic, 2026-12-14)
+
+gonn keeps no group descriptions: `LIST NEWSGROUPS` answers with an empty list (`internal/nntp/reader.go:171`). This epic owns the whole path: descriptions from `newgroup` and `checkgroups` bodies, storing them, and serving `LIST NEWSGROUPS`. The security-review epic's `checkgroups` handling reads only the group names and the ` (Moderated)` suffix.
+
 ## Comparison plan
 
 Run once the setup in [`inn-setup.md`](inn-setup.md) is in place. A

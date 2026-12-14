@@ -99,3 +99,7 @@ Gonn operates a Usenet site. Its model distinguishes article identity, local ava
 **Cancel-Lock and Cancel-Key** — Article headers used to authorize withdrawal of a target under RFC 8315. Any one valid key and lock match satisfies the lock check.
 
 **Owned-post withdrawal metadata** — The retained association between gonn's injected article, its authenticated poster, and the information gonn needs to generate a matching Cancel-Key. Its lifetime is configurable separately from history.
+
+**Pending control** — A `newgroup`, `rmgroup` or `checkgroups` control message from a feed, waiting for the operator's review. At most one is pending per group, or per hierarchy scope for `checkgroups`; a newer one replaces it. [ADR](../2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md)
+
+**Checkgroups script** — The editable shell script that `gonn controlmsg checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
