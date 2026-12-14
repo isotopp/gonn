@@ -41,13 +41,72 @@ const (
 type Config struct {
 	PathIdentity     string          `yaml:"path-identity"`
 	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
-	Transit          NNTPSettings    `yaml:"transit"`
+	Transit          TransitSettings `yaml:"transit"`
 	Reader           NNTPSettings    `yaml:"reader"`
 	Management       Listener        `yaml:"management"`
 	Metrics          MetricsSettings `yaml:"metrics"`
 	Articles         ArticleSettings `yaml:"articles"`
 	TLS              TLSSettings     `yaml:"tls"`
 	Paths            DataPaths       `yaml:"paths"`
+
+	// The runtime settings of the settings table (table.go) that have
+	// their own sections. Each is read at start; a site without them keeps
+	// the defaults.
+	Concurrency ConcurrencySettings `yaml:"concurrency,omitempty"`
+	Sync        SyncSettings        `yaml:"sync,omitempty"`
+	Disk        DiskSettings        `yaml:"disk,omitempty"`
+	Controls    ControlSettings     `yaml:"controls,omitempty"`
+	Login       LoginSettings       `yaml:"login,omitempty"`
+}
+
+// TransitSettings are the transit listeners and the outbound window, a
+// runtime setting.
+type TransitSettings struct {
+	NNTPSettings   `yaml:",inline"`
+	OutboundWindow Text `yaml:"outbound-window,omitempty"`
+}
+
+// ConcurrencySettings are the runtime settings that size the daemon's
+// threads, sessions and database connections.
+type ConcurrencySettings struct {
+	Threads         Text `yaml:"threads,omitempty"`
+	IngestWorkers   Text `yaml:"ingest-workers,omitempty"`
+	MaxSessions     Text `yaml:"max-sessions,omitempty"`
+	MetadataReaders Text `yaml:"metadata-readers,omitempty"`
+	WriteBatch      Text `yaml:"write-batch,omitempty"`
+}
+
+// SyncSettings are the runtime settings of the sync rounds and the cycbuff
+// cursor reservation.
+type SyncSettings struct {
+	Interval     Text `yaml:"interval,omitempty"`
+	Bytes        Text `yaml:"bytes,omitempty"`
+	SpoolReserve Text `yaml:"spool-reserve,omitempty"`
+}
+
+// DiskSettings are the runtime settings of the free-space check.
+type DiskSettings struct {
+	MinFree Text `yaml:"min-free,omitempty"`
+}
+
+// ControlSettings are the runtime settings that bound the control messages
+// pending review.
+type ControlSettings struct {
+	MaxPending                 Text `yaml:"max-pending,omitempty"`
+	CheckgroupsMaxBytes        Text `yaml:"checkgroups-max-bytes,omitempty"`
+	CheckgroupsMaxLines        Text `yaml:"checkgroups-max-lines,omitempty"`
+	MaxPendingCheckgroupsBytes Text `yaml:"max-pending-checkgroups-bytes,omitempty"`
+}
+
+// LoginSettings are the runtime settings of the login failure counter and
+// the sessions that have not logged in.
+type LoginSettings struct {
+	MaxSessionsPerAddress Text `yaml:"max-sessions-per-address,omitempty"`
+	Window                Text `yaml:"window,omitempty"`
+	DelayAfter            Text `yaml:"delay-after,omitempty"`
+	MaxDelay              Text `yaml:"max-delay,omitempty"`
+	LockoutAfter          Text `yaml:"lockout-after,omitempty"`
+	Lockout               Text `yaml:"lockout,omitempty"`
 }
 
 // NNTPSettings are the listeners of the transit or reader NNTP service.
@@ -90,6 +149,8 @@ type MetricsSettings struct {
 	TokenFile string `yaml:"token-file,omitempty"`
 	Enabled   bool   `yaml:"enabled"`
 	Address   string `yaml:"address"`
+	// StorageInterval is a runtime setting (metrics.storage-interval).
+	StorageInterval Text `yaml:"storage-interval,omitempty"`
 }
 
 // TLSSettings name the site certificate and key files, relative to the site.
@@ -110,7 +171,7 @@ type DataPaths struct {
 func defaultConfig() Config {
 	return Config{
 		PathIdentity: "gonn",
-		Transit:      NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"},
+		Transit:      TransitSettings{NNTPSettings: NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"}},
 		Reader:       NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 		Management:   Listener{Address: "127.0.0.1:8443"},
 		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
@@ -261,6 +322,9 @@ func (cfg Config) Validate() error {
 	if _, err := sitefile.ParseExpiryTime(cfg.Articles.ExpireAt); err != nil {
 		return err
 	}
+	if err := cfg.validateRuntime(); err != nil {
+		return err
+	}
 	fields := []struct{ name, value string }{
 		{"tls.certificate", cfg.TLS.Certificate},
 		{"tls.key", cfg.TLS.Key},
@@ -276,7 +340,7 @@ func (cfg Config) Validate() error {
 	for _, service := range []struct {
 		name string
 		NNTPSettings
-	}{{"transit", cfg.Transit}, {"reader", cfg.Reader}} {
+	}{{"transit", cfg.Transit.NNTPSettings}, {"reader", cfg.Reader}} {
 		if service.Enabled && service.Implicit == "" && service.StartTLS == "" {
 			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
 		}

@@ -28,7 +28,7 @@ func (cfg *Config) Set(name, value string) error {
 
 	switch service {
 	case "transit", "reader":
-		settings := &cfg.Transit
+		settings := &cfg.Transit.NNTPSettings
 		if service == "reader" {
 			settings = &cfg.Reader
 		}

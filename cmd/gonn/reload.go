@@ -46,7 +46,7 @@ type listeners []listenerChange
 // names; on error, it discards those it already prepared.
 func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
 	var prepared listeners
-	transit, err := s.transit.Prepare(cfg.Transit)
+	transit, err := s.transit.Prepare(cfg.Transit.NNTPSettings)
 	if err != nil {
 		return nil, err
 	}
