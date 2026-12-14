@@ -23,7 +23,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 
 ## Order
 
-1. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13, updated 2026-12-14; user stories and tickets approved 2026-12-14; implementation next.
+1. **Epic: operator interface** (`developer/done/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Done 2026-12-14: sixteen tickets, final review and demo; merged into `main`.
 2. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
 3. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
 

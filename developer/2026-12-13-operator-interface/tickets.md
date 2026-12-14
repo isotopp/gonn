@@ -70,6 +70,7 @@ flowchart TB
 | T-08 | merged, verified (its daemon test made parallel at merge; see reports/T-08.md) | `8addb5e` |
 | T-16 | merged, verified (see reports/T-16.md) | `2346f5b` |
 | race | `make test-race` passed on `7f53892` (after the T-04 merge of main): 5 min, daemon suite 287 s | |
+| review | Final review in code-review.md, findings fixed or recorded; demo.md run; final make check passed on `c2949b3` | |
 
 ## Shared definition of done
 
