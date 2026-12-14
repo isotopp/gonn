@@ -248,7 +248,7 @@ Stories: US-10. Prerequisites: none (merge after T-16 for `reader.go`, after T-1
 
 ## Implementation
 
-The integration branch `epic/protocol-conformance` starts from the commit that approves this plan. That commit is recorded here when the branch is made. Ready at the start: T-01, T-04, T-05, T-07, T-08, T-09, T-12, T-16, T-17. Of these, T-07 and T-04 share `reader.go` and merge in that order, and so do T-07 and T-08.
+The integration branch `epic/protocol-conformance` starts at `d2911a5` (the approved plan `5b0f915` with `main` at `254d5a0` merged in), made 2026-12-14. Ready at the start: T-01, T-04, T-05, T-07, T-08, T-09, T-12, T-16, T-17. Of these, T-07 and T-04 share `reader.go` and merge in that order, and so do T-07 and T-08.
 
 ## Notes
 
@@ -260,3 +260,25 @@ The integration branch `epic/protocol-conformance` starts from the commit that a
 - Moderated groups by mail are a later epic in the improvement plan. In this epic, T-15 documents what readers see, and C13 in the review records that `Approved` posts are refused too.
 - The harness tickets (T-01 to T-03) can run beside the gonn tickets. T-03 records missing gonn commands as differences, so its report before T-14 is expected to show them.
 - C12 in the review records that relayed articles are served without gonn's identity in `Path`. It was found while planning T-10 and checked on the test setup.
+
+## Status
+
+| Ticket | Status | Branch | Merge commit |
+|---|---|---|---|
+| T-01 | pending | | |
+| T-02 | pending | | |
+| T-03 | pending | | |
+| T-04 | pending | | |
+| T-05 | pending | | |
+| T-06 | pending | | |
+| T-07 | pending | | |
+| T-08 | pending | | |
+| T-09 | pending | | |
+| T-10 | pending | | |
+| T-11 | pending | | |
+| T-12 | pending | | |
+| T-13 | pending | | |
+| T-14 | pending | | |
+| T-15 | pending | | |
+| T-16 | pending | | |
+| T-17 | pending | | |
