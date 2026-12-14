@@ -43,7 +43,7 @@ func TestParseBody(t *testing.T) {
 		"news.admin\tOutside the scope",
 		".comp\tLeading dot",
 		"\tNo name",
-	))
+	), checkgroups.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestParseBody(t *testing.T) {
 
 // Bare LF line ends are accepted, as is a last line without one.
 func TestParseLineEnds(t *testing.T) {
-	message, err := checkgroups.Parse("checkgroups", []byte("a.one\tx\na.two\tmod (Moderated)"))
+	message, err := checkgroups.Parse("checkgroups", []byte("a.one\tx\na.two\tmod (Moderated)"), checkgroups.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestScope(t *testing.T) {
 			[]string{"news.admin", "comp.x"}, []string{"misc"}},
 		{"checkgroups #9999999999", body("a.b\tx"), "a", 9999999999, []string{"a.b"}, []string{"b"}},
 	} {
-		message, err := checkgroups.Parse(test.control, test.body)
+		message, err := checkgroups.Parse(test.control, test.body, checkgroups.Limits{})
 		if err != nil {
 			t.Errorf("%q: %v", test.control, err)
 			continue
@@ -137,7 +137,7 @@ func TestParseRefuses(t *testing.T) {
 		"checkgroups !comp.x",
 		"checkgroups",
 	} {
-		if _, err := checkgroups.Parse(control, body("$bad", "")); err == nil {
+		if _, err := checkgroups.Parse(control, body("$bad", ""), checkgroups.Limits{}); err == nil {
 			t.Errorf("%q was accepted", control)
 		}
 	}
@@ -146,32 +146,48 @@ func TestParseRefuses(t *testing.T) {
 	}
 }
 
-// A body over 1 MiB or over 20,000 lines is refused; at the limits it is
-// accepted.
+// By default a body over 1 MiB or over 20,000 lines is refused; at the
+// limits it is accepted. Set limits replace the defaults.
 func TestLimits(t *testing.T) {
 	var lines []string
-	for i := range checkgroups.MaxBodyLines {
+	for i := range checkgroups.DefaultMaxBodyLines {
 		lines = append(lines, fmt.Sprintf("a.g%d\tx", i))
 	}
-	if message, err := checkgroups.Parse("checkgroups", body(lines...)); err != nil || len(message.Groups) != checkgroups.MaxBodyLines {
+	if message, err := checkgroups.Parse("checkgroups", body(lines...), checkgroups.Limits{}); err != nil || len(message.Groups) != checkgroups.DefaultMaxBodyLines {
 		t.Fatalf("20,000 lines: %d groups, %v", len(message.Groups), err)
 	}
-	if _, err := checkgroups.Parse("checkgroups", body(append(lines, "a.more\tx")...)); !errors.Is(err, checkgroups.ErrTooLarge) {
+	if _, err := checkgroups.Parse("checkgroups", body(append(lines, "a.more\tx")...), checkgroups.Limits{}); !errors.Is(err, checkgroups.ErrTooLarge) {
 		t.Fatalf("20,001 lines: %v", err)
 	}
-	if _, err := checkgroups.Parse("checkgroups", body(append(lines[:1], "", "")...)); err != nil {
+	if _, err := checkgroups.Parse("checkgroups", body(append(lines[:1], "", "")...), checkgroups.Limits{}); err != nil {
 		t.Fatalf("blank lines: %v", err)
 	}
 
-	big := []byte("a.b\t" + strings.Repeat("x", checkgroups.MaxBodyBytes-len("a.b\t\r\n")) + "\r\n")
-	if len(big) != checkgroups.MaxBodyBytes {
+	big := []byte("a.b\t" + strings.Repeat("x", checkgroups.DefaultMaxBodyBytes-len("a.b\t\r\n")) + "\r\n")
+	if len(big) != checkgroups.DefaultMaxBodyBytes {
 		t.Fatalf("fixture is %d bytes", len(big))
 	}
-	if _, err := checkgroups.Parse("checkgroups", big); err != nil {
+	if _, err := checkgroups.Parse("checkgroups", big, checkgroups.Limits{}); err != nil {
 		t.Fatalf("1 MiB: %v", err)
 	}
-	if _, err := checkgroups.Parse("checkgroups", append(big, 'x')); !errors.Is(err, checkgroups.ErrTooLarge) {
+	if _, err := checkgroups.Parse("checkgroups", append(big, 'x'), checkgroups.Limits{}); !errors.Is(err, checkgroups.ErrTooLarge) {
 		t.Fatalf("1 MiB and a byte: %v", err)
+	}
+
+	small := checkgroups.Limits{Bytes: 22, Lines: 2}
+	for _, test := range []struct {
+		body string
+		ok   bool
+	}{
+		{"a.b\tx\r\na.c\tx\r\n", true},                      // 2 lines, 14 bytes
+		{"a.b\tx\r\na.c\tx\r\na.d\tx\r\n", false},           // 3 lines, 21 bytes
+		{"a.b\t" + strings.Repeat("x", 16) + "\r\n", true},  // 22 bytes
+		{"a.b\t" + strings.Repeat("x", 17) + "\r\n", false}, // 23 bytes
+	} {
+		_, err := checkgroups.Parse("checkgroups", []byte(test.body), small)
+		if test.ok && err != nil || !test.ok && !errors.Is(err, checkgroups.ErrTooLarge) {
+			t.Errorf("%q within %+v: %v", test.body, small, err)
+		}
 	}
 }
 
@@ -181,7 +197,7 @@ func TestLimits(t *testing.T) {
 // scope are never named.
 func TestChanges(t *testing.T) {
 	message, err := checkgroups.Parse("checkgroups de !de.alt", body(
-		"de.comp.lang.go\tx", "de.comp.os\tx (Moderated)", "de.new\tx (Moderated)", "de.same\tx", "de.alt.ignored\tx"))
+		"de.comp.lang.go\tx", "de.comp.os\tx (Moderated)", "de.new\tx (Moderated)", "de.same\tx", "de.alt.ignored\tx"), checkgroups.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
