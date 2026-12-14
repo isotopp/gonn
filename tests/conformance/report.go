@@ -54,14 +54,33 @@ type report struct {
 type reportRow struct {
 	test   string
 	check  string
-	pass   bool
+	result string
 	detail string
 }
 
+// The results of a row. A check passes or fails; a comparison of the two
+// sites is the same or differs; an RFC check of a site's reply deviates or
+// not. Only a failed check fails the run.
+const (
+	resultPass     = "pass"
+	resultFail     = "FAIL"
+	resultSame     = "same"
+	resultDiff     = "DIFF"
+	resultDeviates = "DEVIATES"
+)
+
 func (r *report) add(test, check string, pass bool, detail string) {
+	result := resultPass
+	if !pass {
+		result = resultFail
+	}
+	r.addResult(test, check, result, detail)
+}
+
+func (r *report) addResult(test, check, result, detail string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rows = append(r.rows, reportRow{test, check, pass, detail})
+	r.rows = append(r.rows, reportRow{test, check, result, detail})
 }
 
 func (r *report) markdown(revision, run string, at time.Time) string {
@@ -70,22 +89,20 @@ func (r *report) markdown(revision, run string, at time.Time) string {
 	// Parallel tests add rows as they go; the report keeps each test's rows
 	// together, in the order the test added them.
 	slices.SortStableFunc(r.rows, func(a, b reportRow) int { return strings.Compare(a.test, b.test) })
-	passed := 0
+	count := make(map[string]int)
 	for _, row := range r.rows {
-		if row.pass {
-			passed++
-		}
+		count[row.result]++
+	}
+	summary := fmt.Sprintf("%d passed, %d failed", count[resultPass], count[resultFail])
+	if compared := count[resultSame] + count[resultDiff] + count[resultDeviates]; compared > 0 {
+		summary += fmt.Sprintf(", %d same, %d differ, %d deviate", count[resultSame], count[resultDiff], count[resultDeviates])
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Conformance run %s\n\n", run)
-	fmt.Fprintf(&b, "Revision `%s`, run id `%s`, %s. %d passed, %d failed.\n\n", revision, run, at.UTC().Format(time.RFC3339), passed, len(r.rows)-passed)
+	fmt.Fprintf(&b, "Revision `%s`, run id `%s`, %s. %s.\n\n", revision, run, at.UTC().Format(time.RFC3339), summary)
 	b.WriteString("| Check | Result | Detail |\n|---|---|---|\n")
 	for _, row := range r.rows {
-		result := "pass"
-		if !row.pass {
-			result = "FAIL"
-		}
-		fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(row.check), result, cell(row.detail))
+		fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(row.check), row.result, cell(row.detail))
 	}
 	return b.String()
 }
@@ -103,6 +120,16 @@ func check(t *testing.T, name string, pass bool, detail string) {
 	runReport.add(t.Name(), name, pass, detail)
 	if !pass {
 		t.Errorf("%s: %s", name, detail)
+	}
+}
+
+// record adds a comparison or RFC row to the run's report. It never fails
+// the test: a difference between the sites is a finding, not an error.
+func record(t *testing.T, name, result, detail string) {
+	t.Helper()
+	runReport.addResult(t.Name(), name, result, detail)
+	if result == resultDiff || result == resultDeviates {
+		t.Logf("%s: %s: %s", name, result, detail)
 	}
 }
 
