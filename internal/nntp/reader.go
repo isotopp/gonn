@@ -114,6 +114,7 @@ type listKeyword struct {
 var listKeywords = []listKeyword{
 	{"ACTIVE", " [wildmat]", (*nntpSession).listActive},
 	{"ACTIVE.TIMES", " [wildmat]", (*nntpSession).listActiveTimes},
+	{"COUNTS", " [wildmat]", (*nntpSession).listCounts},
 	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
 	{"HEADERS", " [MSGID|RANGE]", (*nntpSession).listHeaders},
 	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
@@ -198,11 +199,43 @@ func (s *nntpSession) writeActive(ctx context.Context, view readerView, include 
 		if err != nil {
 			return err
 		}
-		posting := "y"
-		if group.Moderated {
-			posting = "n"
+		if _, err := fmt.Fprintf(output, "%s %d %d %s\r\n", group.Name, stats.High, stats.Low(), activeStatus(group)); err != nil {
+			return err
 		}
-		if _, err := fmt.Fprintf(output, "%s %d %d %s\r\n", group.Name, stats.High, stats.Low(), posting); err != nil {
+	}
+	return finishReaderBlock(output)
+}
+
+// activeStatus is a group's status field in LIST ACTIVE (RFC 3977
+// §7.6.3): y, or n for a moderated group, to which readers cannot post.
+func activeStatus(group groups.Group) string {
+	if group.Moderated {
+		return "n"
+	}
+	return "y"
+}
+
+// listCounts answers LIST COUNTS (RFC 6048 §2.2): for each visible group
+// the wildmat selects, the high and low water marks and the count that
+// GROUP reports, and the status of LIST ACTIVE.
+func (s *nntpSession) listCounts(ctx context.Context, view readerView, args string) error {
+	wildmat, ok := parseReaderWildmat(args)
+	if !ok {
+		return s.reply(501, "Invalid wildmat")
+	}
+	if err := s.reply(215, "List of newsgroups follows"); err != nil {
+		return err
+	}
+	output := bufio.NewWriter(s.conn)
+	for _, group := range view.catalogue.Entries() {
+		if !wildmat.match(group.Name) || !view.policy.Match(group.Name) {
+			continue
+		}
+		stats, err := s.service.history.GroupSummary(ctx, group.Name)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(output, "%s %d %d %d %s\r\n", group.Name, stats.High, stats.Low(), stats.Count, activeStatus(group)); err != nil {
 			return err
 		}
 	}
