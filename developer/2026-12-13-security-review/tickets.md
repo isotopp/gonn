@@ -44,6 +44,7 @@ flowchart TB
 | T-08 | merged, verified (TLS key must now be 0600; T-12 upgrade note; see reports/T-08.md) | `44ef354` |
 | T-11 | merged, verified (two called stdlib findings fixed in Go 1.27.5; upgrade proposed; see reports/T-11.md) | `ec8a91b` |
 | T-10 | merged, verified (fixed bare-LF parsing and blank-before-colon fields; see reports/T-10.md) | `8c0b562` |
+| T-05 | merged, verified (`make test-race` pass; conflicts with T-01 and T-06 resolved at merge; see reports/T-05.md) | `1739284` |
 
 ## Shared definition of done
 
