@@ -54,6 +54,7 @@ flowchart TB
 |---|---|---|
 | T-01 | merged, verified (see reports/T-01.md) | `e47ae46` |
 | T-09 | merged, verified (T-01's checkgroups test moved to the new path at merge, `517b691`; see reports/T-09.md) | `0e77bd1` |
+| T-02 | merged, verified (cli.md conflict and two old command paths fixed at merge; see reports/T-02.md) | `8437ffc` |
 
 ## Shared definition of done
 
