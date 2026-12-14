@@ -16,6 +16,7 @@ flowchart TB
   T10["T-10 Header tests"]
   T11["T-11 make vulncheck"]
   T12["T-12 Docs and demo"]
+  T10B["T-10B Refuse a blank before the colon"]
   T02 --> T03
   T01 --> T04
   T03 --> T04
@@ -25,7 +26,8 @@ flowchart TB
   T07 --> T12
   T08 --> T12
   T09 --> T12
-  T10 --> T12
+  T10 --> T10B
+  T10B --> T12
   T11 --> T12
 ```
 
@@ -201,6 +203,20 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 
 **Evidence.** The tests pass; the report lists each case. `make check`.
 
+## T-10B · Refuse a blank before the colon
+
+**Stories** US-07. **Prerequisites** T-10. Added 2026-12-14 by the operator after T-10: RFC 5536 §2.1 makes an article with RFC 5322's obsolete syntax non-conformant, and a field name followed by blanks before the colon (`Path : x`) is that syntax (RFC 5322 §4.5.8). T-10 read such a field as the field it names, to keep the transit exception for `Xref :` decided in the first epic (`2fd4a83`). The operator decided to refuse it instead and drop the exception.
+
+**Outcome.** A header field with any blank between its name and the colon is refused, on transit and on posts.
+
+**Acceptance criteria.**
+- `Path : x`, `Control : x`, `Xref : x` and any other field with a blank before the colon makes the article malformed: `437` for IHAVE, `439` for TAKETHIS, `441` for POST. Nothing is filed or relayed.
+- The `Xref :` transit exception and the handling T-10 added for `Path :` in `EncodedHeader` are removed.
+- The two daemon tests that pinned the exception (`TestOutboundIHAVEVerifiesTLSAndPreservesMIME`, `TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle`) and `TestEncodedHeader` change to the new rule; the first epic's code review records that the decision was reversed, and why.
+- `nntp-responses.md` names the blank before the colon among the malformed-header reasons.
+
+**Evidence.** Package tests through `Parse` and `InjectPost`; daemon tests showing `437`, `439` and `441` with no history entry. `make check`.
+
 ## T-11 · `make vulncheck`
 
 **Stories** US-08. **Prerequisites** none.
@@ -213,7 +229,7 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 
 ## T-12 · Docs and demo
 
-**Stories** US-09. **Prerequisites** T-04, T-07, T-08, T-09, T-10, T-11.
+**Stories** US-09. **Prerequisites** T-04, T-07, T-08, T-09, T-10B, T-11.
 
 **Outcome.** The handbook describes the defences and their limits, and `demo.md` walks through them. Documentation only: no tests.
 
