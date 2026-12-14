@@ -256,7 +256,31 @@ func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.
 		t.Fatal(err)
 	}
 	stopped := make(chan error, 1)
-	go func() { stopped <- cmd.Wait() }()
+	exited := make(chan struct{})
+	go func() {
+		err := cmd.Wait()
+		close(exited)
+		stopped <- err
+	}()
+	// A test that fails before it stops its daemon would leave the daemon
+	// running after the test binary exits, so the end of the test stops
+	// any daemon still running. It stops it as a caller would, so that a
+	// caller's own stop that runs after this cleanup (one registered
+	// before a restart) still reads a clean exit from stopped.
+	t.Cleanup(func() {
+		select {
+		case <-exited:
+			return
+		default:
+		}
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-exited:
+		case <-time.After(daemonGuard()):
+			_ = cmd.Process.Kill()
+			<-exited
+		}
+	})
 	ready := make(chan string, 1)
 	go func() {
 		line, _ := bufio.NewReader(stdout).ReadString('\n')
