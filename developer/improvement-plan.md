@@ -16,7 +16,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 
 ## Decisions
 
-- **No cgo.** gonn stays on `modernc.org/sqlite`, although SQLite is the ingest bottleneck and `mattn/go-sqlite3` would be faster (2026-12-11).
+- **No cgo.** gonn stays on `modernc.org/sqlite`, although SQLite is the ingest bottleneck and `mattn/go-sqlite3` would be faster (2026-12-11). The one exception is `make test-race` on Linux, where Go's race detector needs cgo and a C compiler; the binary and every other target stay `CGO_ENABLED=0` (2026-12-14, test review T-13).
 - **Load check before an ingest change.** Before merging a change that touches the ingest path (NNTP transit, admission, filing, the spool, the metadata writes or the sync round), run `make load` and `make relay-load` and compare with the baseline in `developer/done/2026-12-13-latency-percentiles/baseline.md` on the same machine; record the numbers in the epic (decided 2026-12-14 in the test review).
 - **No CI for now.** The `Makefile` holds the checks: `make check` before a merge, `make test-race`, `make load` and `make relay-load` (2026-12-11), and `make vulncheck` by hand before a release and after a dependency or Go update, since it needs network access (2026-12-14; see the README).
 - **No `src/` tree.** Unit tests stay next to their code; black-box tests that build and run the daemon live in `tests/` (2026-12-11).
