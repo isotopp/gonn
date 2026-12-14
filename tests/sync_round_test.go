@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -12,6 +13,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	// The fixture's command helper is named control.
+	controlsocket "gonn/internal/control"
 )
 
 // The daemon runs one sync round over the cycbuffs, the metadata database
@@ -105,9 +109,17 @@ func (c syncCounts) minus(o syncCounts) syncCounts {
 	return syncCounts{c.rounds - o.rounds, c.cycbuff - o.cycbuff, c.metadata - o.metadata, c.queue - o.queue}
 }
 
+// counts reads the counters over the control socket, from the test
+// process: a gonn command would add its start, a second or more for a
+// race-built one on a busy machine, to the time between two readings.
 func (s *syncRoundSite) counts() syncCounts {
 	s.t.Helper()
-	stats := s.control("stats")
+	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
+	defer cancel()
+	stats, err := controlsocket.Call(ctx, s.site, controlsocket.Request{Action: "stats"})
+	if err != nil {
+		s.t.Fatalf("stats: %v", err)
+	}
 	number := func(name string) int {
 		s.t.Helper()
 		n, err := strconv.Atoi(statsLine(s.t, stats, name))
@@ -185,6 +197,12 @@ func (s *syncRoundSite) timedFeed(prefix string, count int, duration, pause time
 	s.t.Helper()
 	conn, reader := dialIHAVEPeer(s.t, s.binary, s.site)
 	defer conn.Close()
+	return s.timedFeedOn(conn, reader, prefix, count, duration, pause, body)
+}
+
+// timedFeedOn is timedFeed on a connection the caller has opened.
+func (s *syncRoundSite) timedFeedOn(conn net.Conn, reader *bufio.Reader, prefix string, count int, duration, pause time.Duration, body string) ([]string, time.Duration) {
+	s.t.Helper()
 	var ids []string
 	started := time.Now()
 	for i := 0; (count == 0 || i < count) && (duration == 0 || time.Since(started) < duration); i++ {
@@ -212,26 +230,37 @@ func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 	s.feed("warm-up", 1, 0, 0, "opens the queue\r\n")
 	s.waitRounds(2)
 
-	// The counts are read before and after the feed. Reading them and
-	// connecting take time, more so in a race-built daemon, so the rounds
-	// are bounded by the window between the readings, and the syncs by
-	// the time the articles were written.
-	outerStart := time.Now()
+	// The rounds are counted between a reading just before the first
+	// article and one just after the last, with the connection set up
+	// before, so the window is the feed's own. Counted over a window that
+	// also held the connection's setup and the gonn commands, as before,
+	// the rounds of several seconds without articles were set against the
+	// articles of two: on a busy machine, where the feed slowed to a few
+	// dozen articles, that failed "far fewer rounds than articles".
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	windowStart := time.Now()
 	before := s.counts()
-	ids, writing := s.timedFeed("steady", 0, 2*time.Second, 2*time.Millisecond, "steady feed\r\n")
+	ids, writing := s.timedFeedOn(conn, reader, "steady", 0, 2*time.Second, 2*time.Millisecond, "steady feed\r\n")
+	rounds := s.counts().rounds - before.rounds
+	window := time.Since(windowStart)
+	// The syncs are compared with finished rounds only.
 	got := s.finishedSince(before)
-	outer := time.Since(outerStart)
 	// Rounds come no more often than the interval, and no less often than
 	// the round time allows: on a slow machine a round can outlast the
 	// interval, and the lower bounds count in periods of the longest one.
 	period := s.roundPeriod(interval)
-	t.Logf("%d articles written in %s, counts read %s apart, rounds at most %s apart: %+v", len(ids), writing.Round(time.Millisecond), outer.Round(time.Millisecond), period, got)
+	t.Logf("%d articles written in %s, %d rounds in the %s between the readings, rounds at most %s apart; finished: %+v", len(ids), writing.Round(time.Millisecond), rounds, window.Round(time.Millisecond), period, got)
 
-	if most, least := int(outer/interval)+2, int(writing/period)/2; got.rounds < least || got.rounds > most {
-		t.Errorf("%d rounds while articles were written for %s and in %s overall; want about one per %s, at least one per %s", got.rounds, writing, outer, interval, period)
-	}
-	if got.rounds*5 > len(ids) {
-		t.Errorf("%d rounds for %d articles; want far fewer rounds than articles", got.rounds, len(ids))
+	// Nothing but the ticker starts a round here: the sync bytes are out
+	// of reach and nothing waits for a round. A round per article would
+	// exceed the upper bound as soon as the feed writes more articles
+	// than the interval allows rounds, and TestCleanStopSyncsEveryStoreInAFinalRound
+	// shows 20 articles start no round at all with an hour's interval.
+	// A fixed ratio of articles to rounds is not checked: the articles
+	// per interval depend on the machine, not on the rounds.
+	if most, least := int(window/interval)+2, int(writing/period)/2; rounds < least || rounds > most {
+		t.Errorf("%d rounds in the %s between the readings, articles written for %s; want about one per %s, at least one per %s (%d articles)", rounds, window, writing, interval, period, len(ids))
 	}
 	// Each round while articles were written synced every store, and no
 	// store was synced outside a round. The round syncs them in group
