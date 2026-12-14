@@ -89,6 +89,14 @@ groups:
         annotations:
           summary: "nothing delivered to peer {{ $labels.peer }} for 30 minutes while articles wait"
 
+      - alert: GonnArticlesNotQueued
+        expr: increase(gonn_outbound_not_queued_total[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "accepted articles were not queued for peer {{ $labels.peer }}, so it will not get them"
+          description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines."
+
       - alert: GonnPeerRefusesEverything
         expr: |
           sum without (result) (rate(gonn_outbound_replies_total{result="refused"}[1h])) > 0

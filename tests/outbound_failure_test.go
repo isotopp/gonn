@@ -17,7 +17,8 @@ import (
 // gonn_store_failed series, and TestQueueOutOfSpaceIsLoggedOnceWhileItLasts),
 // and TestRetainedArrivalsQueueMatchingDownstreams a queue that cannot be
 // created, which the other peers' queues do not notice. Here the queue
-// database is corrupt when the daemon starts.
+// database is corrupt when the daemon starts: the first article for the
+// peer finds it, and the queue fails as one whose write fails does.
 
 func TestCorruptQueueDatabaseLeavesArticlesAccepted(t *testing.T) {
 	t.Parallel()
@@ -41,31 +42,32 @@ func TestCorruptQueueDatabaseLeavesArticlesAccepted(t *testing.T) {
 		t.Fatalf("outbound down waiting: %s; want unknown with the reason", waiting)
 	}
 	ids := s.feed("not-queued", 3, 0, 0, "accepted without a queue\r\n")
-	lines := waitLogged(t, s.log, "WARN open outbound queue after article acceptance peer=down", len(ids))
-	for i, id := range ids {
-		if !strings.Contains(lines[i], "message-id="+id) || !strings.Contains(lines[i], "file is not a database") {
-			t.Fatalf("want a warning with the reason for each article, got:\n%s", strings.Join(lines, "\n"))
-		}
+	stopped := "ERROR outbound queue failed, queuing stopped until a restart peer=down"
+	lines := waitLogLines(t, s.log, stopped)
+	if len(lines) != 1 || !strings.Contains(lines[0], "file is not a database") {
+		t.Fatalf("want one error for the failed queue, with its reason, got:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 	for _, id := range ids {
 		expectRetrievable(t, s, id)
 	}
-	if line := statsLine(t, s.control("stats"), "admission"); line != "running" {
-		t.Fatalf("admission: %s; want running", line)
+	stats := s.control("stats")
+	if line := statsLine(t, stats, "admission"); !strings.HasPrefix(line, "running; failed: queue:down (") || !strings.Contains(line, "file is not a database") {
+		t.Fatalf("admission: %s; want running with queue:down failed", line)
 	}
+	if line := statsLine(t, stats, "outbound down not queued"); line != "3" {
+		t.Fatalf("outbound down not queued: %s; want 3", line)
+	}
+	expectLogged(t, s, "WARN open outbound queue after article acceptance", 0)
 	s.stop()
 	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, corrupt) {
 		t.Fatalf("the corrupt queue database changed: %v", err)
 	}
 }
 
-// gonn logs each article it could not queue for a peer, but counts none of
-// them, so a monitor sees neither a queue that cannot open nor the
-// articles a full disk kept out of a queue. A failed queue shows only as
-// gonn_store_failed.
+// The articles a full disk kept out of a peer's queue are counted, though
+// the failure is logged only once while it lasts.
 func TestArticlesNotQueuedForAPeerAreCounted(t *testing.T) {
 	t.Parallel()
-	t.Skip("articles not queued for a peer are not counted: developer/improvement-plan.md, small open items, \"Articles not queued for a peer\"")
 	s := newAdmissionSite(t)
 	setFaults(t, s.site, "write queue:down ENOSPC")
 	s.feed("not-queued", 3, 0, 0, "accepted, not queued\r\n")

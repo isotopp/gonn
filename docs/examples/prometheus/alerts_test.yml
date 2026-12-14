@@ -120,7 +120,18 @@ tests:
         values: '0+50x180'
       - series: 'gonn_outbound_replies_total{job="gonn",instance="h",peer="healthy",result="refused"}'
         values: '0+5x180'
+      - series: 'gonn_outbound_not_queued_total{job="gonn",instance="h",peer="stuck"}'
+        values: '0+1x180'
+      - series: 'gonn_outbound_not_queued_total{job="gonn",instance="h",peer="healthy"}'
+        values: '0x180'
     alert_rule_test:
+      - eval_time: 90m
+        alertname: GonnArticlesNotQueued
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h, peer: stuck}
+            exp_annotations:
+              summary: "accepted articles were not queued for peer stuck, so it will not get them"
+              description: "The peer's queue is out of space, failed, or cannot be opened. Look at the admission line of gonn stats and the outbound queue log lines."
       - eval_time: 90m
         alertname: GonnOutboundStuck
         exp_alerts:

@@ -39,6 +39,7 @@ database metadata sync p99: *
 outbound both accepted: 0
 outbound both refused: 0
 outbound both deferred: 0
+outbound both not queued: 0
 outbound both waiting: 0
 outbound both ihave round trip p50: *
 outbound both ihave round trip p99: *
@@ -49,6 +50,7 @@ outbound both takethis round trip p99: *
 outbound down accepted: 0
 outbound down refused: 0
 outbound down deferred: 0
+outbound down not queued: 0
 outbound down waiting: 0
 outbound down ihave round trip p50: *
 outbound down ihave round trip p99: *

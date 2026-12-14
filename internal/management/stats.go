@@ -103,6 +103,7 @@ type OutboundCounters struct {
 	Accepted     int64            `json:"accepted"`
 	Refused      int64            `json:"refused"`
 	Deferred     int64            `json:"deferred"`
+	NotQueued    int64            `json:"not_queued"`
 	Waiting      *int64           `json:"waiting"`
 	WaitingError string           `json:"waiting_error,omitempty"`
 	RoundTrips   CommandLatencies `json:"round_trips"`
@@ -153,6 +154,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	for _, peer := range c.Peers {
 		outbound := OutboundCounters{
 			Name: peer.Name, Accepted: peer.Accepted, Refused: peer.Refused, Deferred: peer.Deferred,
+			NotQueued:  peer.NotQueued,
 			RoundTrips: commandLatencies(peer.RoundTrips),
 		}
 		if peer.WaitingErr != nil {
@@ -240,6 +242,7 @@ func (c Counters) Text() string {
 	for _, peer := range c.Outbound {
 		fmt.Fprintf(&out, "outbound %s accepted: %d\noutbound %s refused: %d\noutbound %s deferred: %d\n",
 			peer.Name, peer.Accepted, peer.Name, peer.Refused, peer.Name, peer.Deferred)
+		fmt.Fprintf(&out, "outbound %s not queued: %d\n", peer.Name, peer.NotQueued)
 		if peer.Waiting == nil {
 			fmt.Fprintf(&out, "outbound %s waiting: unknown (%s)\n", peer.Name, peer.WaitingError)
 		} else {

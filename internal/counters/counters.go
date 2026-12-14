@@ -113,7 +113,16 @@ func (c *Inbound) Snapshot() Snapshot {
 // times its round trips.
 type Delivery struct {
 	accepted, refused, deferred atomic.Int64
-	roundTrips                  [commands]latency.Histogram
+	// notQueued counts the accepted articles the peer's subscription
+	// matched that its queue did not take.
+	notQueued  atomic.Int64
+	roundTrips [commands]latency.Histogram
+}
+
+// NotQueued counts one accepted article that the peer's queue did not
+// take: the queue could not be opened, had failed, or the append failed.
+func (c *Delivery) NotQueued() {
+	c.notQueued.Add(1)
 }
 
 // RoundTrip records the time from sending a command to the downstream's
@@ -137,7 +146,7 @@ func (c *Delivery) Record(result DeliveryResult) {
 // Peer reads the counters as the named peer's snapshot. The caller fills in
 // the waiting deliveries.
 func (c *Delivery) Peer(name string) Peer {
-	p := Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load()}
+	p := Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load(), NotQueued: c.notQueued.Load()}
 	for _, command := range Commands {
 		p.RoundTrips[command] = c.roundTrips[command].Snapshot()
 	}
@@ -209,8 +218,11 @@ type Spool struct {
 type Peer struct {
 	Name                        string
 	Accepted, Refused, Deferred int64
-	Waiting                     int64
-	WaitingErr                  error
+	// NotQueued counts the accepted articles for the peer that its queue
+	// did not take.
+	NotQueued  int64
+	Waiting    int64
+	WaitingErr error
 	// RoundTrips holds the round-trip times, indexed by Command.
 	RoundTrips [commands]latency.Snapshot
 }

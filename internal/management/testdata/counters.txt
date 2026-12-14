@@ -35,6 +35,7 @@ database queue down.example sync p99: 995µs
 outbound down.example accepted: 7
 outbound down.example refused: 1
 outbound down.example deferred: 2
+outbound down.example not queued: 0
 outbound down.example waiting: 5
 outbound down.example ihave round trip p50: none
 outbound down.example ihave round trip p99: none
@@ -45,6 +46,7 @@ outbound down.example takethis round trip p99: none
 outbound stuck.example accepted: 0
 outbound stuck.example refused: 0
 outbound stuck.example deferred: 0
+outbound stuck.example not queued: 0
 outbound stuck.example waiting: unknown (open queue:
 locked)
 outbound stuck.example ihave round trip p50: 1.5s
