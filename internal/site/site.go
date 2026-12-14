@@ -197,12 +197,9 @@ func Init(site, cert, key string) (err error) {
 	if err != nil {
 		return err
 	}
-	draft := filepath.Join(lock, File)
-	if err := os.WriteFile(draft, data, 0600); err != nil {
-		return err
-	}
-	defer os.Remove(draft)
-	return os.Rename(draft, filename)
+	// ReplaceFile also syncs the site directory, so site.yaml is there after
+	// a power loss.
+	return sitefile.ReplaceFile(filename, data)
 }
 
 // Read loads and validates site.yaml from the site directory. Unknown keys
