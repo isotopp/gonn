@@ -13,6 +13,7 @@ import (
 )
 
 func TestRetireDrainAndRemoveCycbuffs(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -87,6 +88,7 @@ func TestRetireDrainAndRemoveCycbuffs(t *testing.T) {
 }
 
 func TestDrainedCycbuffIsReadyForRemovalAndKeepsHistoryWindow(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

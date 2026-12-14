@@ -19,6 +19,7 @@ import (
 )
 
 func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -65,6 +66,7 @@ func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {
 }
 
 func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	siteDir := shortControlTestDir(t)
 	initControlTestSite(t, binary, siteDir)

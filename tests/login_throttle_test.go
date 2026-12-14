@@ -31,11 +31,11 @@ func loginThrottleLockout() time.Duration { return daemonWait(5 * time.Second) }
 // tests.
 func setLoginThrottleSettings(t *testing.T) {
 	t.Helper()
-	t.Setenv("GONN_LOGIN_WINDOW", "1m")
-	t.Setenv("GONN_LOGIN_DELAY_AFTER", "2")
-	t.Setenv("GONN_LOGIN_MAX_DELAY", "2s")
-	t.Setenv("GONN_LOGIN_LOCKOUT_AFTER", "5")
-	t.Setenv("GONN_LOGIN_LOCKOUT", loginThrottleLockout().String())
+	setDaemonEnv(t, "GONN_LOGIN_WINDOW", "1m")
+	setDaemonEnv(t, "GONN_LOGIN_DELAY_AFTER", "2")
+	setDaemonEnv(t, "GONN_LOGIN_MAX_DELAY", "2s")
+	setDaemonEnv(t, "GONN_LOGIN_LOCKOUT_AFTER", "5")
+	setDaemonEnv(t, "GONN_LOGIN_LOCKOUT", loginThrottleLockout().String())
 }
 
 // skipWithoutIPv6Loopback skips a test that needs a second source address.
@@ -170,6 +170,7 @@ func failureLines(s *syncRoundSite) []string {
 }
 
 func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
+	t.Parallel()
 	skipWithoutIPv6Loopback(t)
 	setLoginThrottleSettings(t)
 	s := newLoginFaultSite(t)
@@ -244,6 +245,7 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 }
 
 func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *testing.T) {
+	t.Parallel()
 	skipWithoutIPv6Loopback(t)
 	setLoginThrottleSettings(t)
 	s := newLoginFaultSite(t)
@@ -271,6 +273,9 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 	if !strings.HasPrefix(got.reply, "281 ") || got.took < 2*time.Second-50*time.Millisecond {
 		t.Fatalf("the right password got %q after %s; want 281 after 2 s", got.reply, got.took)
 	}
+	// Its hash line can reach the log after the reply; wait for it, so
+	// that the next attempt counts only its own.
+	got.hashes(t, 1)
 	got = timedNNTPLogin(t, s, addresses[1].address, true, "reader-fixture", "wrong")
 	expectRejected(t, "after a success", got, "481 ", 0)
 	if got.took >= daemonWait(time.Second) {
@@ -283,6 +288,7 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 }
 
 func TestAHostileLoginNameIsLoggedOnOneLine(t *testing.T) {
+	t.Parallel()
 	s := newSyncRoundSite(t)
 	management := managementClient(t, s)
 	hostile := "evil\"name\nWARN login failed service=reader user=forged addr=192.0.2.1 " + strings.Repeat("x", 64)

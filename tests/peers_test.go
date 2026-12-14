@@ -13,6 +13,7 @@ import (
 )
 
 func TestConfigureFeedDirections(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -45,6 +46,7 @@ func TestConfigureFeedDirections(t *testing.T) {
 }
 
 func TestRotatePeerCredentials(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -95,6 +97,7 @@ func TestRotatePeerCredentials(t *testing.T) {
 }
 
 func TestRejectedPeerChangesLeaveActiveAgreement(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

@@ -20,6 +20,7 @@ import (
 )
 
 func TestIHAVEAdmission(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -113,6 +114,7 @@ func TestIHAVEAdmission(t *testing.T) {
 }
 
 func TestIHAVEConcurrentOfferCanRetry(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -136,6 +138,7 @@ func TestIHAVEConcurrentOfferCanRetry(t *testing.T) {
 }
 
 func TestIHAVEStorageFailureCanRetry(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

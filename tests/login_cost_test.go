@@ -83,6 +83,7 @@ func addDisabledReader(t *testing.T, s *syncRoundSite) {
 }
 
 func TestReaderLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
+	t.Parallel()
 	s := newLoginFaultSite(t)
 	addDisabledReader(t, s)
 	address := s.readerAddress("implicit TLS")
@@ -100,6 +101,7 @@ func TestReaderLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 // Transit has no disabled peer login: a paused inbound feed is refused only
 // after a right password. A reader's name is unknown on transit.
 func TestTransitLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
+	t.Parallel()
 	s := newLoginFaultSite(t)
 	address := transitTestAddress(t, s.control("stats"), "transit implicit TLS")
 	expectOneHashAndSameReply(t, s, []loginCase{
@@ -114,6 +116,7 @@ func TestTransitLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 // Management has no disabled login either; a reader's name is unknown
 // there.
 func TestManagementLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
+	t.Parallel()
 	s := newLoginFaultSite(t)
 	addDisabledReader(t, s)
 	s.control("config", "set", "management.address", "127.0.0.1:0")

@@ -29,6 +29,7 @@ func pipedCommand(t *testing.T, binary, site, input string, args ...string) stri
 // ahead without asking (US-08): a "n" on stdin is not an answer, and
 // group apply, whose stdin is its batch, removes without asking.
 func TestDestructiveCommandsGoAheadWithPipedInput(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

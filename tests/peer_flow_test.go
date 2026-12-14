@@ -18,6 +18,7 @@ import (
 )
 
 func TestPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T) {
+	t.Parallel()
 	t.Run("IHAVE", func(t *testing.T) { testPeerPauseOutboundAndPurgeOnlyWaiting(t, false) })
 	t.Run("streaming", func(t *testing.T) { testPeerPauseOutboundAndPurgeOnlyWaiting(t, true) })
 }
@@ -160,6 +161,7 @@ func peerFlowStreamingSession(conn net.Conn, reader *bufio.Reader, active string
 }
 
 func TestPeerPauseInboundLetsActiveArticleFinish(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

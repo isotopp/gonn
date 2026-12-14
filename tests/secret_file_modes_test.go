@@ -16,6 +16,7 @@ import (
 // others may read them, at start, on reload and by config set, with the
 // rule and message peer files have (S7 of the security review, US-06).
 func TestSecretFilesReadableByOthersAreRefused(t *testing.T) {
+	t.Parallel()
 	for _, secret := range []struct {
 		name  string
 		file  string
@@ -70,6 +71,7 @@ func TestSecretFilesReadableByOthersAreRefused(t *testing.T) {
 // config set refuses a token file that others may read, since the key is
 // live and takes effect without a reload.
 func TestConfigSetRefusesAReadableTokenFile(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	siteDir := shortControlTestDir(t)
 	initControlTestSite(t, binary, siteDir)

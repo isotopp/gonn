@@ -49,6 +49,7 @@ func offerOnce(t *testing.T, s *syncRoundSite, id string, code int) {
 }
 
 func TestFailedCycbuffWriteFailsTheBufferUntilRestart(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ errno, text string }{
 		{"EIO", "input/output error"},
 		{"EROFS", "read-only file system"},
@@ -94,7 +95,8 @@ func TestFailedCycbuffWriteFailsTheBufferUntilRestart(t *testing.T) {
 // the round report it (P2 of the durability review). A reservation of
 // 1 KiB makes the 2 KiB article below write and sync the cursor first.
 func TestFailedReservationSyncIsReportedOnAQuietSite(t *testing.T) {
-	t.Setenv("GONN_SPOOL_RESERVE", "1KiB")
+	t.Parallel()
+	setDaemonEnv(t, "GONN_SPOOL_RESERVE", "1KiB")
 	s := newAdmissionSite(t)
 	s.waitRounds(2)
 	setFaults(t, s.site, "sync cycbuff:default fail")
@@ -127,6 +129,7 @@ func TestFailedReservationSyncIsReportedOnAQuietSite(t *testing.T) {
 }
 
 func TestCycbuffOutOfSpaceDefersOnlyThatFiling(t *testing.T) {
+	t.Parallel()
 	s := newAdmissionSite(t)
 	for _, errno := range []string{"ENOSPC", "EDQUOT"} {
 		id := fmt.Sprintf("<cycbuff-%s@example.net>", strings.ToLower(errno))

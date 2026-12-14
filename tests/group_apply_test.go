@@ -92,6 +92,7 @@ func (w *groupsFileWatch) finish() {
 // group commands and once as one batch on a second site, and compares the
 // catalogues and files.
 func TestGroupApplyMatchesSingleCommands(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	single := shortControlTestDir(t)
 	batch := shortControlTestDir(t)
@@ -168,6 +169,7 @@ func assertOneGroupsWrite(t *testing.T, watch *groupsFileWatch, before, after []
 // each kind of invalid line, and checks that every invalid line is named and
 // nothing changed.
 func TestGroupApplyRejectsWholeBatch(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -216,6 +218,7 @@ func TestGroupApplyRejectsWholeBatch(t *testing.T) {
 // TestGroupApplyLargeBatch adds and then removes 30,000 groups, a batch far
 // larger than one control request held before, with one write each.
 func TestGroupApplyLargeBatch(t *testing.T) {
+	t.Parallel()
 	const count = 30000
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
@@ -256,6 +259,7 @@ func TestGroupApplyLargeBatch(t *testing.T) {
 // TestGroupApplyRefusesOversizedBatch checks that the client refuses a batch
 // larger than one control request before sending it.
 func TestGroupApplyRefusesOversizedBatch(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

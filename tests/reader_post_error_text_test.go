@@ -11,6 +11,7 @@ import (
 // the reply comes from the storage path and not from a failed admission
 // state.
 func TestReaderPostStorageFailureRevealsNoDetail(t *testing.T) {
+	t.Parallel()
 	for _, store := range []string{"cycbuff:default", "metadata"} {
 		t.Run(store, func(t *testing.T) {
 			s := newPostFaultSite(t)

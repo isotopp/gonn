@@ -16,6 +16,7 @@ import (
 )
 
 func TestOutboundStreamingCorrelatesPipelineResponses(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -71,6 +72,7 @@ func TestOutboundStreamingCorrelatesPipelineResponses(t *testing.T) {
 }
 
 func TestOutboundStreamingUsesLegacyModeProbe(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -203,6 +205,7 @@ func expectStreamingFixtureCommand(reader *bufio.Reader, want string) error {
 }
 
 func TestOutboundStreamingKeepsConnectionOpen(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

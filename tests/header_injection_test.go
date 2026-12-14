@@ -74,6 +74,7 @@ var refusedHeaderFields = map[string]string{
 }
 
 func TestReaderPostHeaderBytesAndContinuationLines(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -117,6 +118,7 @@ func TestReaderPostHeaderBytesAndContinuationLines(t *testing.T) {
 }
 
 func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

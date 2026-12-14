@@ -42,7 +42,7 @@ var testBinary struct {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	for _, dir := range []string{testBinary.dir, faultsBinary.dir} {
+	for _, dir := range []string{testBinary.dir, faultsBinary.dir, templateSite.dir} {
 		if dir != "" {
 			_ = os.RemoveAll(dir)
 		}
@@ -108,7 +108,9 @@ func controlTestCommand(t *testing.T, binary, site string, wantSuccess bool, arg
 	// guards against a hang.
 	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
-	output, err := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...)
+	cmd.Env = daemonEnviron(t)
+	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil || (err == nil) != wantSuccess {
 		t.Fatalf("gonn %v: %v\n%s", args, err, output)
 	}
@@ -116,6 +118,7 @@ func controlTestCommand(t *testing.T, binary, site string, wantSuccess bool, arg
 }
 
 func TestLocalControlStats(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	if err := os.Chmod(site, 0755); err != nil {
@@ -147,6 +150,7 @@ func TestLocalControlStats(t *testing.T) {
 }
 
 func TestLocalControlReload(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -185,6 +189,7 @@ func TestLocalControlReload(t *testing.T) {
 }
 
 func TestLocalControlOperatorConfig(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -220,6 +225,7 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 // config set changes one value in site.yaml and keeps the operator's
 // comments before, beside and after it, and everywhere else (US-04).
 func TestLocalControlConfigSetKeepsComments(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -260,6 +266,7 @@ func TestLocalControlConfigSetKeepsComments(t *testing.T) {
 // commented-out defaults; config set of one of them keeps the others
 // (T-06 of the operator-interface epic).
 func TestConfigSetKeepsTheCommentedDefaultsOfInit(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	dir := shortControlTestDir(t)
 	controlTestCommand(t, binary, dir, true, "init")
@@ -336,6 +343,7 @@ func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-
 func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer, flags ...string) (*os.Process, <-chan error) {
 	t.Helper()
 	cmd := exec.Command(binary, append([]string{"--site", site, "serve"}, flags...)...)
+	cmd.Env = daemonEnviron(t)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -345,7 +353,31 @@ func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.
 		t.Fatal(err)
 	}
 	stopped := make(chan error, 1)
-	go func() { stopped <- cmd.Wait() }()
+	exited := make(chan struct{})
+	go func() {
+		err := cmd.Wait()
+		close(exited)
+		stopped <- err
+	}()
+	// A test that fails before it stops its daemon would leave the daemon
+	// running after the test binary exits, so the end of the test stops
+	// any daemon still running. It stops it as a caller would, so that a
+	// caller's own stop that runs after this cleanup (one registered
+	// before a restart) still reads a clean exit from stopped.
+	t.Cleanup(func() {
+		select {
+		case <-exited:
+			return
+		default:
+		}
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-exited:
+		case <-time.After(daemonGuard()):
+			_ = cmd.Process.Kill()
+			<-exited
+		}
+	})
 	ready := make(chan string, 1)
 	go func() {
 		line, _ := bufio.NewReader(stdout).ReadString('\n')
@@ -366,9 +398,56 @@ func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.
 	return cmd.Process, stopped
 }
 
+// daemonEnv holds the environment each test gives the gonn processes it
+// starts, on top of the test process's own. It replaces t.Setenv, which
+// changes the environment of every test running at the time and so cannot
+// be used in a parallel test.
+var daemonEnv struct {
+	sync.Mutex
+	byTest map[testing.TB][]string
+}
+
+// setDaemonEnv sets an environment variable for the daemons and commands
+// that t starts through controlTestCommand and startLoggedControlTestProcess
+// from now on, restarts included. Like t.Setenv, it lasts until t ends; a
+// later value of the same name wins. It does not reach t's subtests.
+func setDaemonEnv(t testing.TB, name, value string) {
+	t.Helper()
+	daemonEnv.Lock()
+	defer daemonEnv.Unlock()
+	if daemonEnv.byTest == nil {
+		daemonEnv.byTest = make(map[testing.TB][]string)
+	}
+	if _, ok := daemonEnv.byTest[t]; !ok {
+		t.Cleanup(func() {
+			daemonEnv.Lock()
+			defer daemonEnv.Unlock()
+			delete(daemonEnv.byTest, t)
+		})
+	}
+	daemonEnv.byTest[t] = append(daemonEnv.byTest[t], name+"="+value)
+}
+
+// daemonEnviron returns the environment for a gonn process that t starts:
+// nil, which exec.Cmd reads as the test process's own, when t set nothing
+// with setDaemonEnv. exec.Cmd keeps the last of repeated names.
+func daemonEnviron(t testing.TB) []string {
+	daemonEnv.Lock()
+	defer daemonEnv.Unlock()
+	env := daemonEnv.byTest[t]
+	if len(env) == 0 {
+		return nil
+	}
+	return append(os.Environ(), env...)
+}
+
+// initControlTestSite makes site a new site, as gonn init does, with its
+// transit and reader STARTTLS listeners on port 0.
 func initControlTestSite(t *testing.T, binary, site string) {
 	t.Helper()
-	controlTestCommand(t, binary, site, true, "init")
+	if !cloneTemplateSite(t, binary, site) {
+		controlTestCommand(t, binary, site, true, "init")
+	}
 	configureEphemeralTransit(t, site)
 }
 

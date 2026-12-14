@@ -98,6 +98,7 @@ func (f *ringFixture) expectListed(member, want string) {
 // the ring horizon is left, and the drain does not move the horizon. A
 // member marked for automatic removal goes once the drain empties it.
 func TestWrapSweepDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
+	t.Parallel()
 	f := newRingFixtureOf(t, drainMembers, "ring fixture\r\n")
 	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
 	ids := make(map[int]int64)
@@ -145,6 +146,7 @@ func TestWrapSweepDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
 // reach in the same run, although the retired member comes first in the
 // configuration. The drain does not move the horizon.
 func TestExpiryDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
+	t.Parallel()
 	f := newRingFixtureOf(t, drainMembers, "ring fixture\r\n")
 	ids := make(map[int]int64)
 	f.file(0, 16)
@@ -168,6 +170,7 @@ func TestExpiryDrainsRetiredMembersAtTheRingHorizon(t *testing.T) {
 // expire at the posting cutoff, and each member is ready for removal once
 // they are gone.
 func TestRetiredLastMemberExpiresAtThePostingCutoff(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
 	control("config", "set", "articles.history-window", "2400h")

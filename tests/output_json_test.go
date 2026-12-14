@@ -83,6 +83,7 @@ func outputSite(t *testing.T) (binary, site string) {
 // The text form of the commands with JSON output is the same as before
 // they had it (US-09). Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
+	t.Parallel()
 	binary, site := outputSite(t)
 	goldenOutput(t, "peer-list.txt", controlTestCommand(t, binary, site, true, "peer", "list"))
 	goldenOutput(t, "peer-status-both.txt", controlTestCommand(t, binary, site, true, "peer", "status", "both"))
@@ -127,6 +128,7 @@ type peerDirectionsJSON struct {
 // stats --output json, peer list --output json and peer status --output
 // json print one JSON document each that describes the site (US-09).
 func TestJSONOutput(t *testing.T) {
+	t.Parallel()
 	binary, site := outputSite(t)
 
 	var list struct {
@@ -204,6 +206,7 @@ func TestJSONOutput(t *testing.T) {
 // document each that describes the site, and reader list holds no
 // verifier or password (US-09).
 func TestListJSONOutput(t *testing.T) {
+	t.Parallel()
 	binary, site := outputSite(t)
 	info, err := os.Stat(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
@@ -310,6 +313,7 @@ type statsJSON struct {
 	Filing      json.RawMessage `json:"filing"`
 	Spools      json.RawMessage `json:"spools"`
 	SyncRounds  int64           `json:"sync_rounds"`
+	SyncWaiting int             `json:"sync_round_waiting"`
 	SyncRound   json.RawMessage `json:"sync_round"`
 	Databases   json.RawMessage `json:"databases"`
 	Outbound    []struct {
@@ -352,6 +356,7 @@ type statsJSON struct {
 // before it looks for the running site, and --output takes only text and
 // json (US-09).
 func TestOutputJSONIsRefusedByOtherCommands(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	for _, tc := range []struct {

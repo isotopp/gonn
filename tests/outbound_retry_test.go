@@ -27,6 +27,7 @@ import (
 )
 
 func TestOutboundRetryIsolationAndRetention(t *testing.T) {
+	t.Parallel()
 	for _, slowStreams := range []bool{true, false} {
 		label := "deferred IHAVE"
 		if slowStreams {

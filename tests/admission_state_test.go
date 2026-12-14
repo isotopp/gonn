@@ -158,6 +158,7 @@ func waitDelivered(t *testing.T, s *syncRoundSite, id string) {
 }
 
 func TestDiskFullDefersArticlesUntilACommitSucceeds(t *testing.T) {
+	t.Parallel()
 	s := newAdmissionSite(t)
 	expectAdmission(t, s, "running")
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
@@ -189,6 +190,7 @@ func TestDiskFullDefersArticlesUntilACommitSucceeds(t *testing.T) {
 }
 
 func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, fault, text string
 		// fail makes the fault take effect.
@@ -251,6 +253,7 @@ func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
 // of the durability review). A reader post whose ownership expires at once
 // gives expiry a row to delete.
 func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
+	t.Parallel()
 	for _, errno := range []string{"EIO", "EROFS"} {
 		t.Run(errno, func(t *testing.T) {
 			s := newAdmissionSite(t)
@@ -304,6 +307,7 @@ func offerDeferred(t *testing.T, s *syncRoundSite) {
 }
 
 func TestFailedCycbuffShowsButDoesNotStopAdmission(t *testing.T) {
+	t.Parallel()
 	s := newAdmissionSite(t)
 	setFaults(t, s.site, "sync cycbuff:default fail")
 	s.feed("failing", 1, 0, 0, "its sync fails\r\n")
@@ -333,6 +337,7 @@ func TestFailedCycbuffShowsButDoesNotStopAdmission(t *testing.T) {
 }
 
 func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, fault, text string
 		// queued is whether the article that makes the fault take
@@ -380,6 +385,7 @@ func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
 }
 
 func TestQueueOutOfSpaceIsLoggedOnceWhileItLasts(t *testing.T) {
+	t.Parallel()
 	s := newAdmissionSite(t)
 	waiting := 1
 	for run, errno := range []string{"ENOSPC", "EDQUOT"} {

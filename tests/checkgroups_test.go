@@ -79,6 +79,7 @@ const localCheckgroups = "local.admin\tAdministration\r\n" +
 // serial replaces it, an older one is ignored; a hierarchy without a
 // carried group is marked new; approve refuses and names the command.
 func TestCheckgroupsFromFeedIsListed(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, nil)
 	s.feedCheckgroups("<cg2@example.net>", "checkgroups local #2", "admin@example.net", localCheckgroups)
 	s.feedCheckgroups("<cg1@example.net>", "checkgroups local #1", "admin@example.net", "local.admin\tx\r\n")
@@ -122,6 +123,7 @@ func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 // removing carried groups it no longer lists, leaves groups outside the
 // scope alone, and removes the entry. Printing it changes nothing.
 func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, nil)
 	s.carry("add local.old", "add local.mod moderated", "add other.kept", "add localx.kept")
 	s.feedCheckgroups("<cg@example.net>", "checkgroups local #7", "Hierarchy Admin <admin@example.net>", localCheckgroups)
@@ -161,6 +163,7 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 
 // An edited script applies only the change lines left in it.
 func TestEditedCheckgroupsScriptAppliesItsLines(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, nil)
 	s.carry("add local.old", "add local.mod moderated")
 	s.feedCheckgroups("<cg@example.net>", "checkgroups local", "admin@example.net", localCheckgroups)
@@ -184,6 +187,7 @@ func TestEditedCheckgroupsScriptAppliesItsLines(t *testing.T) {
 // run shell commands: names that break the rules are skipped, the sender
 // only appears in a comment, and the Message-ID is quoted.
 func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, nil)
 	const id = "<x'`touch${IFS}owned`'|touch${IFS}owned|'$IFS@example.net>"
 	body := "local.admin\tx\r\n" +
@@ -216,9 +220,10 @@ func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 // checkgroups body (T-07B): one at a limit is listed, one past it is not.
 // The runtime-settings line shows the three checkgroups settings.
 func TestCheckgroupsLimitsAreSettable(t *testing.T) {
-	t.Setenv("GONN_CHECKGROUPS_MAX_BYTES", "1KiB")
-	t.Setenv("GONN_CHECKGROUPS_MAX_LINES", "5")
-	t.Setenv("GONN_MAX_PENDING_CHECKGROUPS_BYTES", "2MiB")
+	t.Parallel()
+	setDaemonEnv(t, "GONN_CHECKGROUPS_MAX_BYTES", "1KiB")
+	setDaemonEnv(t, "GONN_CHECKGROUPS_MAX_LINES", "5")
+	setDaemonEnv(t, "GONN_MAX_PENDING_CHECKGROUPS_BYTES", "2MiB")
 	s := startControlSite(t, nil)
 	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 ||
 		!strings.Contains(lines[0], "checkgroups-max-bytes=1024 checkgroups-max-lines=5 max-pending-checkgroups-bytes=2097152") {
@@ -252,6 +257,7 @@ func TestCheckgroupsLimitsAreSettable(t *testing.T) {
 // applies to that site rather than the one it names (US-05 of the operator
 // interface).
 func TestCheckgroupsScriptFollowsGONNSite(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, nil)
 	s.carry("add local.old")
 	s.feedCheckgroups("<cg@example.net>", "checkgroups local", "admin@example.net", localCheckgroups)

@@ -13,6 +13,7 @@ import (
 // automatic removal, it stays until the expiry run that empties it, even
 // across a restart, and the mark survives a sync of a pending proposal.
 func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -80,6 +81,7 @@ func TestAutomaticRemovalWaitsForTheExpiryThatEmptiesTheCycbuff(t *testing.T) {
 // A ready cycbuff goes at once. A marked one goes with the drain that
 // clears its last reference.
 func TestAutomaticRemovalOfReadyAndDrainedCycbuffs(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -114,6 +116,7 @@ func TestAutomaticRemovalOfReadyAndDrainedCycbuffs(t *testing.T) {
 // Cleanup removes exactly the retired cycbuffs that are ready for removal
 // and says why it keeps the other retired ones.
 func TestCleanupRemovesReadyCycbuffsAndReportsTheRest(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

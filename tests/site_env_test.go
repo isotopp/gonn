@@ -39,6 +39,7 @@ func siteEnvCommand(t *testing.T, binary, dir, siteEnv string, wantSuccess bool,
 // GONN_SITE alone selects the site for init and for a control command run
 // from another directory, and --site beats it.
 func TestGONNSiteSelectsTheSite(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	elsewhere := t.TempDir()
@@ -63,6 +64,7 @@ func TestGONNSiteSelectsTheSite(t *testing.T) {
 // A command that cannot find the running site names the directory it
 // tried and where that came from.
 func TestMissingSiteNamesDirectoryAndSource(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	cwd, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

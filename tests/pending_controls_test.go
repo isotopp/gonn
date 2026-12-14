@@ -94,6 +94,11 @@ func (s *controlSite) feed(controls map[string]string, order []string) {
 	conn, reader := dialIHAVEPeer(s.t, s.binary, s.site)
 	defer conn.Close()
 	for _, id := range order {
+		// A feed of hundreds of controls takes longer than one guard;
+		// each control gets its own.
+		if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
+			s.t.Fatal(err)
+		}
 		raw := ihaveArticle(id, "local.admin", time.Now(), "Approved: admin@example.net\r\nControl: "+controls[id]+"\r\n", "control\r\n")
 		offerArticle(s.t, conn, reader, id, raw, 235)
 	}
@@ -146,6 +151,7 @@ func numberedControls(prefix, command string, n int) (map[string]string, []strin
 }
 
 func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, nil)
 	before, modified := s.groupFile()
 
@@ -184,7 +190,8 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 }
 
 func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
-	t.Setenv("GONN_MAX_PENDING_CONTROLS", "3")
+	t.Parallel()
+	setDaemonEnv(t, "GONN_MAX_PENDING_CONTROLS", "3")
 	s := startControlSite(t, nil)
 	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "max-pending-controls=3") {
 		t.Fatalf("want max-pending-controls=3 in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
@@ -244,6 +251,7 @@ pending:
 `
 
 func TestOldGroupFileMovesItsPendingListOnStart(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, func(site string) {
 		if err := os.WriteFile(filepath.Join(site, "groups.yaml"), []byte(oldGroupFile), 0600); err != nil {
 			t.Fatal(err)

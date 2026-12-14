@@ -23,6 +23,7 @@ import (
 )
 
 func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	siteDir := shortControlTestDir(t)
 	initControlTestSite(t, binary, siteDir)
@@ -108,6 +109,7 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 }
 
 func TestCancelBeforeDownstreamBodyRequestCompletes(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

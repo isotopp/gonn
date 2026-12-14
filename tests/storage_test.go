@@ -14,6 +14,7 @@ import (
 )
 
 func TestStorageRulesActivateOnlyAfterSync(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -106,6 +107,7 @@ func assertBufferHasArticle(t *testing.T, db *metadata.Store, path string, ids .
 }
 
 func TestFailedStorageSyncPreservesActiveRulesAndRollsBackBuffers(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

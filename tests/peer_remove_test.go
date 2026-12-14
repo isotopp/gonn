@@ -15,6 +15,7 @@ import (
 // discards its waiting work and moves its directory to peers/.removed/
 // (decision 3 of the operator interface, as revised on 2026-12-14).
 func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -89,6 +90,7 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 }
 
 func TestPeerRemoveUnknownPeer(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

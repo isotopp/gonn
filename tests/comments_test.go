@@ -14,6 +14,7 @@ import (
 // changes, runs that command, and checks the file is the annotated file
 // with only the command's change.
 func TestCommandsKeepTheOperatorsComments(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

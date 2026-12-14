@@ -17,6 +17,7 @@ import (
 )
 
 func TestStreamingCheckPipeline(t *testing.T) {
+	t.Parallel()
 	binary, site, stop := startStreamingTestSite(t)
 	defer stop()
 	first, firstReader := dialIHAVEPeer(t, binary, site)
@@ -66,6 +67,7 @@ func TestStreamingCheckPipeline(t *testing.T) {
 }
 
 func TestStreamingTakeThisPipeline(t *testing.T) {
+	t.Parallel()
 	binary, site, stop := startStreamingTestSite(t)
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()

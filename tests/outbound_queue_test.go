@@ -16,6 +16,7 @@ import (
 )
 
 func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -102,6 +103,7 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 }
 
 func TestConfiguredOutboundQueueWindow(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

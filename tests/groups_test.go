@@ -14,6 +14,7 @@ import (
 // An old command path still changes the running site, and says on
 // standard error, apart from its output, where the command moved (US-06).
 func TestOldCommandPathStillWorks(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -38,6 +39,7 @@ func TestOldCommandPathStillWorks(t *testing.T) {
 }
 
 func TestManageCarriedGroups(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -72,6 +74,7 @@ func TestManageCarriedGroups(t *testing.T) {
 }
 
 func TestReloadCarriedGroups(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

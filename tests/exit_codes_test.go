@@ -13,6 +13,7 @@ import (
 // and 3 for a site whose daemon is not running (US-07 of the operator
 // interface).
 func TestExitCodesAgainstTheDaemon(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

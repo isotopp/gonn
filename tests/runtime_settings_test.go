@@ -21,6 +21,7 @@ import (
 // naming the flag. The precedence of every setting is tested in
 // internal/site.
 func TestRuntimeSettingFlagBeatsVariableBeatsSiteYAML(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	dir := shortControlTestDir(t)
 	initControlTestSite(t, binary, dir)
@@ -56,10 +57,11 @@ func TestRuntimeSettingFlagBeatsVariableBeatsSiteYAML(t *testing.T) {
 // variable's value (T-05 of the operator-interface epic). The precedence
 // of every key is tested in internal/site.
 func TestAVariableBeatsSiteYAMLAcrossReloadAndConfigSet(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	dir := shortControlTestDir(t)
 	initControlTestSite(t, binary, dir)
-	t.Setenv("GONN_ARTICLES_MAX_BYTES", "200000")
+	setDaemonEnv(t, "GONN_ARTICLES_MAX_BYTES", "200000")
 	stop := startControlTestDaemon(t, binary, dir)
 	defer stop()
 
@@ -160,13 +162,13 @@ func runtimeSettingsLine(t *testing.T, binary, dir string, env []string, flags .
 // each source: a flag, a variable, site.yaml at its default value, and
 // the default. The source of every key is tested in internal/site.
 func TestTheSourceOfEachSettingIsLoggedAndShown(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	dir := shortControlTestDir(t)
 	initControlTestSite(t, binary, dir)
 	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.Articles.CrosspostLimit = 5; cfg.MailComplaintsTo = "" })
-	t.Setenv("GONN_ARTICLES_MAX_BYTES", "200000")
-	t.Setenv("GONN_SYNC_INTERVAL", "")
-	os.Unsetenv("GONN_SYNC_INTERVAL")
+	setDaemonEnv(t, "GONN_ARTICLES_MAX_BYTES", "200000")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "")
 	log := &daemonLog{}
 	process, stopped := startLoggedControlTestProcess(t, binary, dir, io.MultiWriter(os.Stderr, log), "--sync.interval", "5s")
 	defer func() {
