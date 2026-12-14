@@ -4,7 +4,16 @@ gonn is one executable. Upgrading means replacing it and restarting the daemon. 
 
 ## Before you upgrade
 
-**Find out what is running.** **(gap: gonn has no `version` command.)** If the binary was built from a git checkout, the Go toolchain can read the commit it was built from:
+**Find out what is running.** `gonn version` prints the version, the commit, and the Go version it was built with. It needs no site or running daemon:
+
+```console
+$ gonn version
+gonn ad6166d
+commit ad6166d24f6ef5d49bbc6b48ea9a8557086ee5bd
+go1.27.5
+```
+
+`make build` sets the version from `git describe`; a binary built with plain `go build` says `devel`. A commit followed by `(modified)` means the build had uncommitted changes. The Go toolchain reads the same build information:
 
 ```console
 $ go version -m /usr/local/bin/gonn | grep vcs

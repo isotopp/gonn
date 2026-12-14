@@ -54,7 +54,7 @@ func command() *cobra.Command {
 		},
 	}
 	addSettingFlags(serve)
-	root.AddCommand(init, serve)
+	root.AddCommand(init, serve, versionCommand())
 	root.AddCommand(controlCommands(&siteDir)...)
 	markUsageErrors(root)
 	return root

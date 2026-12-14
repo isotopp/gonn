@@ -1,8 +1,9 @@
 // Package peerflow tracks the transit links of each peer: the inbound
 // sessions a peer has open and the outbound delivery worker for it, with the
 // article transfers in progress on each. Pausing, resuming or removing a peer
-// in the published registry fences its links, and a purge keeps a peer's
-// outbound worker away while waiting deliveries are removed.
+// in the published registry fences its links, a purge keeps a peer's
+// outbound worker away while waiting deliveries are removed, and Remove
+// ends a removed peer's links without waiting for their transfers.
 //
 // # Locks
 //
@@ -48,6 +49,7 @@ type InboundLink struct {
 type OutboundLink struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
+	done     chan struct{} // Closed by DetachOutbound.
 	inFlight map[int64]bool
 	retiring bool
 }
@@ -121,7 +123,7 @@ func (f *Flow) AttachOutbound(ctx context.Context, name string) *OutboundLink {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	link := &OutboundLink{ctx: ctx, cancel: cancel, inFlight: make(map[int64]bool)}
+	link := &OutboundLink{ctx: ctx, cancel: cancel, done: make(chan struct{}), inFlight: make(map[int64]bool)}
 	if f.outbound == nil {
 		f.outbound = make(map[string]*OutboundLink)
 	}
@@ -136,6 +138,7 @@ func (f *Flow) DetachOutbound(name string, link *OutboundLink) {
 	defer f.mu.Unlock()
 	delete(f.outbound, name)
 	link.cancel()
+	close(link.done)
 }
 
 // BeginOutbound reports whether the worker may start a transaction. A
@@ -207,6 +210,31 @@ func (f *Flow) Publish(next peers.Registry) {
 			link.retire()
 		}
 	}
+}
+
+// Remove ends the named peer's links at once, transfers in progress
+// included: it closes the peer's inbound sessions and cancels its delivery
+// worker. Call it after publishing a registry without the peer, so no link
+// attaches again. The returned channel is closed once the worker has
+// detached, at once when the peer has none.
+func (f *Flow) Remove(name string) <-chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for link := range f.inbound {
+		if link.peer == name {
+			link.retiring = true
+			link.close()
+		}
+	}
+	link := f.outbound[name]
+	if link == nil {
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	link.retiring = true
+	link.cancel()
+	return link.done
 }
 
 // Pause returns the peer named by args with its pause state set for the

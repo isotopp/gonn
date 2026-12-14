@@ -156,6 +156,17 @@ func (r Registry) WithPeer(peer Peer) (Registry, error) {
 	return NewRegistry(append(next, peer))
 }
 
+// WithoutPeer returns the registry without the named peer.
+func (r Registry) WithoutPeer(name string) (Registry, error) {
+	next := make([]Peer, 0, len(r.peers))
+	for entry, peer := range r.peers {
+		if entry != name {
+			next = append(next, peer)
+		}
+	}
+	return NewRegistry(next)
+}
+
 // AuthenticateInbound checks an inbound peer login. An unknown username
 // costs a hash too; see password.CheckLogin.
 func (r Registry) AuthenticateInbound(username, secret string) (FeedIdentity, bool) {

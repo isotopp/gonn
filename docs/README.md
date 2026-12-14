@@ -359,7 +359,6 @@ Order follows what a new operator needs first, then what a running site needs.
 Operators will ask about these. The handbook documents the workaround; each is a candidate for `developer/` follow-up.
 
 - No container image.
-- No `gonn version` command, so an operator cannot tell which build is running (`go version -m` works for builds from git; chapter 16).
 - No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
 - No way to place individual buffers on different filesystems; all live in `paths.storage`.
 - No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.

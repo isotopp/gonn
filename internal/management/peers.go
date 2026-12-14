@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -194,6 +195,46 @@ func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Regi
 		return peers.Registry{}, err
 	}
 	return next, nil
+}
+
+// RemovedPeersDir is the directory, under the peer root, that removed
+// peers' directories move to. Its name is not a valid peer name, so the
+// registry never loads it.
+const RemovedPeersDir = ".removed"
+
+// MovePeerAside moves the named peer's directory to
+// .removed/<name>-<UTC time>/ under root and returns the new path. The
+// directory is kept, not deleted, so a removal can be undone by moving it
+// back and reloading.
+func MovePeerAside(root, name string, now time.Time) (string, error) {
+	if !peers.ValidName(name) {
+		return "", fmt.Errorf("invalid peer name %q", name)
+	}
+	removed := filepath.Join(root, RemovedPeersDir)
+	if err := os.MkdirAll(removed, 0700); err != nil {
+		return "", err
+	}
+	target := filepath.Join(removed, name+"-"+now.UTC().Format("20060102T150405Z"))
+	if _, err := os.Lstat(target); err == nil {
+		return "", fmt.Errorf("%s already exists; try again in a second", target)
+	}
+	if err := os.Rename(filepath.Join(root, name), target); err != nil {
+		return "", err
+	}
+	for _, dir := range []string{removed, root} {
+		if err := syncDir(dir); err != nil {
+			return target, fmt.Errorf("sync directory %s: %w", dir, err)
+		}
+	}
+	return target, nil
+}
+
+func syncDir(dir string) error {
+	file, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Sync(), file.Close())
 }
 
 // PeerWithUser returns the peer args name with a dedicated subscription

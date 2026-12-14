@@ -39,6 +39,10 @@ type queueSlot struct {
 	// space. Enqueue reads both without the lock.
 	stopped atomic.Pointer[error]
 	full    atomic.Bool
+	// discarded is set, under mu, while the peer is being removed: the
+	// queue is closed and its files deleted, and it does not open again
+	// until ForgetQueue drops the slot.
+	discarded bool
 }
 
 func newQueues(root string, options queue.Options, perPeer func(string, queue.Options) queue.Options) *queues {
@@ -87,6 +91,9 @@ func (q *queues) openPeer(ctx context.Context, peer string, create bool) (*queue
 	}
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
+	if slot.discarded {
+		return nil, errors.New("outbound queue is discarded: its peer is being removed")
+	}
 	if slot.store != nil {
 		return slot, nil
 	}
@@ -199,12 +206,57 @@ func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Par
 
 // FailQueue stops queuing for the peer until a restart, after its queue
 // failed permanently: the sync round calls it when the queue's sync fails.
+// The failure of a queue discarded with its peer, in a round that started
+// before, is ignored: it must not stop queuing for a later peer of the
+// same name.
 func (s *Service) FailQueue(peer string, err error) {
-	slot, slotErr := s.queues.slot(peer)
-	if slotErr != nil {
+	s.queues.mu.Lock()
+	slot := s.queues.slots[peer]
+	s.queues.mu.Unlock()
+	if slot == nil {
+		return
+	}
+	slot.mu.Lock()
+	discarded := slot.discarded
+	slot.mu.Unlock()
+	if discarded {
 		return
 	}
 	s.stopQueue(peer, slot, err)
+}
+
+// DiscardQueue closes the named peer's queue database, if open, deletes
+// its files, and keeps it from opening again until ForgetQueue. The caller
+// removes the peer from the published registry and stops its delivery
+// worker first, so nothing else uses the queue.
+func (s *Service) DiscardQueue(peer string) error {
+	slot, err := s.queues.slot(peer)
+	if err != nil {
+		return err
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	slot.discarded = true
+	if slot.store != nil {
+		err = slot.store.Close()
+		slot.store, slot.path = nil, ""
+	}
+	path := filepath.Join(s.queues.root, peer, QueueFile)
+	for _, file := range []string{path + "-wal", path + "-shm", path} {
+		if removeErr := os.Remove(file); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			err = errors.Join(err, removeErr)
+		}
+	}
+	return err
+}
+
+// ForgetQueue drops the named peer's queue slot after DiscardQueue, once
+// the peer's directory is gone or restored, so the next use of the name
+// opens its queue afresh, empty after a removal.
+func (s *Service) ForgetQueue(peer string) {
+	s.queues.mu.Lock()
+	defer s.queues.mu.Unlock()
+	delete(s.queues.slots, peer)
 }
 
 // stopQueue stops queuing for the peer, logs it once, and reports it to
