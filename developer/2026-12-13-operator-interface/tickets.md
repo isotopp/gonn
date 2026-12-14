@@ -59,6 +59,7 @@ flowchart TB
 | T-03 | merged, verified (two-space YAML everywhere; readers matched by username; see reports/T-03.md) | `7278785` |
 | T-04 | merged, verified (two doc conflicts with T-01 and T-09 resolved at merge; full make test-race left to the integration branch after T-05; see reports/T-04.md) | `c18de93` |
 | T-11 | merged, verified (doc conflicts resolved and two T-04 descriptions reworded at merge; upgrade note added; see reports/T-11.md) | `74268f6` |
+| T-10 | merged, verified (peer remove reworked to purge itself per revised decision 3; main.go conflict with T-04 resolved at merge; see reports/T-10.md) | `990e51d` |
 
 ## Shared definition of done
 
