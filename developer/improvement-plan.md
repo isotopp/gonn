@@ -32,7 +32,6 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 - From the package split's code review: a shared control-protocol package for `cmd/gonn` and `tests/` instead of copies in `tests/cmd_copies_test.go`, and package tests for `internal/peerflow`. Both are findings of the test review and are done there (decided 2026-12-13).
 - More than one outbound connection per peer. A deep `GONN_OUTBOUND_WINDOW` gives most of the benefit; a downstream that handles each connection on one thread would still gain.
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
-- Go 1.27.5: `make vulncheck` in the security-review epic (T-11) found GO-2026-7052 (HTTP/2 trailers) and GO-2026-7038 (`encoding/json`) on gonn's code paths; both are fixed in Go 1.27.5. Proposed 2026-12-14, awaiting the operator.
 - Mutual TLS for peers: a client certificate per peer, as a stronger peer identity than a login where addresses say nothing (cloud hosting). Low priority, no deadline (decided 2026-12-14 in the security-review grilling, which rejected address allowlists).
 
 ## Epics
