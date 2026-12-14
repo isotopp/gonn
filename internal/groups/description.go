@@ -59,3 +59,26 @@ func (g Group) check() error {
 	}
 	return nil
 }
+
+// ParseNewsgroupsLine reads a newsgroups line (RFC 5537 §4.2
+// newsgroups-line), as in a newgroup's application/news-groupinfo and a
+// checkgroups body: a group name, blanks, the description, and
+// " (Moderated)" at its end for a moderated group. The RFC asks for TABs
+// after the name; spaces are taken too, as older software sent them. The
+// flag must follow a blank or stand alone. A trailing CR and the blanks
+// around the description are dropped. Neither the name nor the
+// description is checked.
+func ParseNewsgroupsLine(line string) (name, description string, moderated bool) {
+	line = strings.TrimSuffix(line, "\r")
+	name, rest, _ := strings.Cut(line, "\t")
+	if i := strings.IndexByte(name, ' '); i >= 0 {
+		name, rest = line[:i], line[i:]
+	}
+	rest = strings.Trim(rest, " \t")
+	flag := strings.TrimPrefix(moderatedFlag, " ")
+	if before, found := strings.CutSuffix(rest, flag); found &&
+		(before == "" || strings.HasSuffix(before, " ") || strings.HasSuffix(before, "\t")) {
+		return name, strings.TrimRight(before, " \t"), true
+	}
+	return name, rest, false
+}

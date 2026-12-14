@@ -76,3 +76,32 @@ func TestNewsgroupsDescription(t *testing.T) {
 		}
 	}
 }
+
+// A newsgroups line (RFC 5537 §4.2 newsgroups-line) is a group name,
+// blanks, the description, and " (Moderated)" at the end for a moderated
+// group. The description is returned unchecked, without blanks around it.
+func TestParseNewsgroupsLine(t *testing.T) {
+	for _, test := range []struct {
+		line, name, description string
+		moderated               bool
+	}{
+		{"comp.lang.go\tThe Go language.", "comp.lang.go", "The Go language.", false},
+		{"comp.lang.c\t\tThe C language. (Moderated)", "comp.lang.c", "The C language.", true},
+		{"comp.std.c\t(Moderated)", "comp.std.c", "", true},
+		{"comp.os.linux   Spaces as separator  \r", "comp.os.linux", "Spaces as separator", false},
+		{"comp.bare", "comp.bare", "", false},
+		{"comp.bare\t \t", "comp.bare", "", false},
+		{"comp.mod\tNot moderated (moderated)", "comp.mod", "Not moderated (moderated)", false},
+		{"comp.glued\tFlag glued on(Moderated)", "comp.glued", "Flag glued on(Moderated)", false},
+		{"comp.inner\t(Moderated) in front", "comp.inner", "(Moderated) in front", false},
+		{"comp.tab\tFlag after a TAB\t(Moderated)", "comp.tab", "Flag after a TAB", true},
+		{"comp.latin\tCaf\xe9 \xff (Moderated)", "comp.latin", "Caf\xe9 \xff", true},
+		{"", "", "", false},
+	} {
+		name, description, moderated := groups.ParseNewsgroupsLine(test.line)
+		if name != test.name || description != test.description || moderated != test.moderated {
+			t.Errorf("ParseNewsgroupsLine(%q) = %q, %q, %v; want %q, %q, %v", test.line,
+				name, description, moderated, test.name, test.description, test.moderated)
+		}
+	}
+}
