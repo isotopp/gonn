@@ -53,6 +53,7 @@ A `checkgroups` control message (RFC 5537 Â§5.2.4, `Control: checkgroups [scopeâ
 - A body over 1 MiB or 20,000 lines is not listed, nor is a Control header with an invalid scope or serial, nor one that leaves no scope.
 - Each body line is a group name, blanks and a description. A line ending in ` (Moderated)` lists a moderated group; the rest of the description is not used or stored. Lines whose name breaks the group-name rules, that repeat a group, or whose group is outside the scope are skipped and counted. A MIME body is not decoded.
 - It is listed even when it would change nothing; the script then holds no change lines.
+- The stored group lists of all pending `checkgroups` are capped at 64 MiB together. Past it, a `checkgroups` is not listed, as with a full list ([environment](environment.md#control-messages)).
 
 ### The checkgroups script
 
