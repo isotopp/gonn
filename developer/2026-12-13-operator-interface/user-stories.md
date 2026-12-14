@@ -308,14 +308,14 @@ Approved with the stories on 2026-12-14.
    the rule visible; reloadable login limits can be a later item.
 
 3. **What `peer remove` does.** Decided, revised by the operator on
-   2026-12-14 after T-10 was built: news is bulk traffic, so removal is
-   forced and keeps nothing. It first takes the peer out of the registry,
-   so no new work is queued for it and its logins are refused, then ends
-   its sessions and any transfer in flight, discards its queue, and
-   deletes `peers/<name>/`. It never refuses because work is waiting and
-   makes no backup. US-08's confirmation names the articles discarded.
-   (First decided: refuse while work waits and move the directory to
-   `peers/.removed/`.)
+   2026-12-14 after T-10 was built: news is bulk traffic, so removal
+   purges by itself. It first takes the peer out of the registry, so no
+   new work is queued for it and its logins are refused, then ends its
+   sessions and any transfer in flight, discards its queue, and moves
+   `peers/<name>/` to `peers/.removed/<name>-<UTC time>/` as a backup. It
+   never refuses because work is waiting. `peer purge` stays, for
+   emptying a queue while keeping the peer. US-08's confirmation names
+   the articles discarded. (First decided: refuse while work waits.)
 
 4. **How long the deprecated paths live.** Decided: until the release
    after the one that ships this epic; the notice says so. gonn has no
