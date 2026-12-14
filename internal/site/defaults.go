@@ -18,6 +18,10 @@ const (
 	// DefaultMaxSessions is the default GONN_MAX_SESSIONS: NNTP sessions
 	// served at once by each service.
 	DefaultMaxSessions = 128
+	// DefaultMaxLoginSessionsPerAddress is the default
+	// GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS: sessions that have not logged in
+	// from one address (IPv6 by /64) on each service.
+	DefaultMaxLoginSessionsPerAddress = 8
 	// DefaultOutboundWindow is the default GONN_OUTBOUND_WINDOW: at most
 	// this many articles per round trip to each downstream.
 	DefaultOutboundWindow = 256

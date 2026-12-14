@@ -30,7 +30,7 @@ HTTP Basic, with either:
 - the peer's inbound feed username and password, or
 - a dedicated management user created with `gonn peer user add <peer> <username>`.
 
-Usernames are unique across all peers. A login can access only the peer it belongs to. At most four password checks run at once; more get `503` with `Retry-After: 1`.
+Usernames are unique across all peers. A login can access only the peer it belongs to. At most four password checks run at once. A further login waits up to 20 seconds for one to finish, and then gets `503` with `Retry-After: 1`.
 
 Every subscription response carries `Cache-Control: no-store`. A `401` carries `WWW-Authenticate: Basic realm="gonn peer subscriptions", charset="UTF-8"`.
 
@@ -93,7 +93,7 @@ On success, the request is saved to `requested.yaml` and `effective.yaml`, appli
 | `415` | `Content-Type must be application/json` | Wrong or missing content type |
 | `428` | `If-Match is required` | `PUT` without `If-Match` |
 | `500` | `Could not process peer subscription` | Server error; logged as `manage peer subscription` |
-| `503` | `Authentication temporarily unavailable` | Too many concurrent logins |
+| `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole 20 seconds the login waited |
 | `503` | `Management service stopping` | Daemon shutting down |
 
 ## Examples

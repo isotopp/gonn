@@ -21,6 +21,10 @@ const (
 	nntpIdleTime         = 3 * time.Minute
 	nntpTLSHandshakeTime = 10 * time.Second
 	maxFailedLogins      = 3
+
+	// nntpLoginReplyTime bounds the reply to AUTHINFO PASS, which may come
+	// after the login deadline (see loginReply).
+	nntpLoginReplyTime = 10 * time.Second
 )
 
 type nntpSession struct {
@@ -39,9 +43,12 @@ type nntpSession struct {
 	pipe           *replyPipeline
 	failed         int
 	loginBy        time.Time
+	// loggedIn stops the session from counting as one that has not
+	// logged in.
+	loggedIn func()
 }
 
-func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool) {
+func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool, loggedIn func()) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -52,6 +59,7 @@ func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool
 		reader:    bufio.NewReaderSize(conn, s.readBufferSize()),
 		loginBy:   time.Now().Add(nntpLoginTime),
 		interrupt: func() { _ = conn.Close() },
+		loggedIn:  loggedIn,
 	}
 	if err := conn.SetDeadline(session.loginBy); err != nil {
 		return
@@ -194,12 +202,13 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 		if argument == "" {
 			return false, s.reply(501, "Expected an authentication password")
 		}
-		select {
-		case s.service.auth <- struct{}{}:
-			defer func() { <-s.service.auth }()
-		default:
-			return true, s.reply(400, "Authentication temporarily unavailable")
+		// A login that finds every hashing slot busy waits for one until
+		// its login deadline, so a few connections cannot lock out logins.
+		free, ok := s.waitForHashSlot()
+		if !ok {
+			return true, s.loginReply(400, "Authentication temporarily unavailable")
 		}
+		defer free()
 		if s.service.role == ReaderRole {
 			identity, ok := s.service.access.authenticateReader(login, argument)
 			if !ok {
@@ -213,13 +222,36 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 			}
 			s.inbound = s.service.flow.AttachInbound(identity.Peer, s.interrupt)
 			if s.inbound == nil {
-				return true, s.reply(400, "Inbound feed temporarily unavailable")
+				return true, s.loginReply(400, "Inbound feed temporarily unavailable")
 			}
 			s.identity = identity
 		}
-		return false, s.reply(281, "Authentication accepted")
+		s.loggedIn()
+		return false, s.loginReply(281, "Authentication accepted")
 	default:
 		return false, s.reply(501, "Expected AUTHINFO USER or PASS")
+	}
+}
+
+// waitForHashSlot waits for one of the service's hashing slots until the
+// session's login deadline. It returns the function that frees the slot, or
+// false if the deadline passed or the session ended first.
+func (s *nntpSession) waitForHashSlot() (func(), bool) {
+	free := func() { <-s.service.auth }
+	select {
+	case s.service.auth <- struct{}{}:
+		return free, true
+	default:
+	}
+	deadline := time.NewTimer(time.Until(s.loginBy))
+	defer deadline.Stop()
+	select {
+	case s.service.auth <- struct{}{}:
+		return free, true
+	case <-deadline.C:
+		return nil, false
+	case <-s.ctx.Done():
+		return nil, false
 	}
 }
 
@@ -229,7 +261,17 @@ func (s *nntpSession) authenticated() bool {
 
 func (s *nntpSession) rejectLogin() (bool, error) {
 	s.failed++
-	return s.failed >= maxFailedLogins, s.reply(481, "Authentication rejected")
+	return s.failed >= maxFailedLogins, s.loginReply(481, "Authentication rejected")
+}
+
+// loginReply answers AUTHINFO PASS. The answer may come after the login
+// deadline, once the login has waited for a hashing slot and hashed, so it
+// gets a write deadline of its own.
+func (s *nntpSession) loginReply(code int, text string) error {
+	if err := s.conn.SetWriteDeadline(time.Now().Add(nntpLoginReplyTime)); err != nil {
+		return err
+	}
+	return s.reply(code, text)
 }
 
 func (s *nntpSession) capabilities() error {

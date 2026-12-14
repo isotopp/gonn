@@ -69,6 +69,8 @@ type Service struct {
 	storage   *storage.Manager
 	bindings  map[nntpListenerKey]activeNNTPListener
 	sessions  chan struct{}
+	logins    *waitingLogins // Sessions that have not logged in.
+	refusals  chan struct{}  // Refused connections being greeted.
 	auth      chan struct{}
 	ingest    chan struct{} // Limits concurrent article filings.
 	syncNow   func(context.Context) error
@@ -87,9 +89,12 @@ type Options struct {
 	History   *metadata.Store
 	Storage   *storage.Manager
 	// SessionLimit bounds the open sessions, IngestLimit the concurrent
-	// article filings.
-	SessionLimit int
-	IngestLimit  int
+	// article filings. Sessions that have not logged in may use half of
+	// SessionLimit, and LoginSessionsPerAddress of them may come from one
+	// address (see AddressGroup).
+	SessionLimit            int
+	LoginSessionsPerAddress int
+	IngestLimit             int
 	// SyncNow, when set, waits for a sync round that starts after the
 	// call. A reader post is answered with 240 only once it returns nil,
 	// so the post is on disk when the reader sees the 240. It returns only
@@ -116,6 +121,8 @@ func New(ctx context.Context, options Options) *Service {
 		history:   options.History,
 		storage:   options.Storage,
 		sessions:  make(chan struct{}, options.SessionLimit),
+		logins:    newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
+		refusals:  make(chan struct{}, maxRefusals),
 		auth:      make(chan struct{}, maxNNTPAuth),
 		ingest:    make(chan struct{}, options.IngestLimit),
 		syncNow:   options.SyncNow,
@@ -240,14 +247,6 @@ func (s *Service) accept(endpoint *nntpListener) {
 		if s.role == ReaderRole {
 			ctx = endpoint.ctx
 		}
-		select {
-		case s.sessions <- struct{}{}:
-			s.workers.Go(func() {
-				defer func() { <-s.sessions }()
-				s.serveSession(ctx, conn, implicit)
-			})
-		default:
-			_ = conn.Close()
-		}
+		s.admit(ctx, conn, implicit)
 	}
 }

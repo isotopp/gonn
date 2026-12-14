@@ -4,6 +4,7 @@ import (
 	"gonn/internal/admissionstate"
 	"gonn/internal/faults"
 	"gonn/internal/metadata"
+	"gonn/internal/password"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
@@ -43,5 +44,13 @@ func queueWithFaults(hooks *faults.Set) func(string, queue.Options) queue.Option
 			options.Connector = connector
 		}
 		return options
+	}
+}
+
+// hashWithFaults lets the hooks count and slow the password hashes of
+// logins on every service.
+func hashWithFaults(hooks *faults.Set) {
+	if hash := hooks.PasswordHash(); hash != nil {
+		password.SetVerifyHook(hash)
 	}
 }

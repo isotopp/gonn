@@ -28,7 +28,7 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		t.Fatalf("defaults = %+v, %v; want %+v", got, err, defaults)
 	}
 	got, err := RuntimeFromEnv(lookupFrom(map[string]string{
-		threadsEnv: "6", ingestWorkersEnv: "40", maxSessionsEnv: "512", metadataReadersEnv: "3", writeBatchEnv: "64",
+		threadsEnv: "6", ingestWorkersEnv: "40", maxSessionsEnv: "512", maxLoginSessionsPerAddressEnv: "16", metadataReadersEnv: "3", writeBatchEnv: "64",
 		outboundWindowEnv: "1024", syncIntervalEnv: "250ms", syncBytesEnv: "16MiB", spoolReserveEnv: "1GiB",
 		StorageMetricsIntervalEnv: "30s", minFreeEnv: "512MiB",
 	}))
@@ -38,12 +38,14 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		StorageMetricsInterval: 30 * time.Second,
 		MinFree:                512 << 20,
 		Login:                  loginguard.DefaultOptions(),
+
+		MaxLoginSessionsPerAddress: 16,
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)
 	}
 	for _, bad := range []map[string]string{
-		{threadsEnv: "0"}, {threadsEnv: "many"}, {ingestWorkersEnv: "0"}, {maxSessionsEnv: "-1"}, {metadataReadersEnv: ""},
+		{threadsEnv: "0"}, {threadsEnv: "many"}, {ingestWorkersEnv: "0"}, {maxSessionsEnv: "-1"}, {maxLoginSessionsPerAddressEnv: "0"}, {maxLoginSessionsPerAddressEnv: "eight"}, {metadataReadersEnv: ""},
 		{writeBatchEnv: "1.5"}, {outboundWindowEnv: "0"}, {syncIntervalEnv: "0s"}, {syncIntervalEnv: "-1s"}, {syncIntervalEnv: "soon"},
 		{syncBytesEnv: "0MiB"}, {syncBytesEnv: "64"}, {spoolReserveEnv: "lots"},
 		{StorageMetricsIntervalEnv: "0s"}, {StorageMetricsIntervalEnv: "often"},
@@ -164,5 +166,12 @@ func TestCheckgroupsLimits(t *testing.T) {
 				t.Errorf("%s=%q accepted", name, bad)
 			}
 		}
+	}
+}
+
+func TestLoginSessionsPerAddressDefaultsToEight(t *testing.T) {
+	settings, err := RuntimeFromEnv(lookupFrom(nil))
+	if err != nil || settings.LoginSessionsPerAddress() != 8 {
+		t.Fatalf("LoginSessionsPerAddress() = %d, %v; want 8", settings.LoginSessionsPerAddress(), err)
 	}
 }

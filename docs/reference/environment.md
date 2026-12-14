@@ -3,7 +3,7 @@
 These variables tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000
 ```
 
 Administrative commands ignore them.
@@ -14,7 +14,8 @@ Administrative commands ignore them.
 |---|---|---|
 | `GONN_THREADS` | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
 | `GONN_INGEST_WORKERS` | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Further connections are closed at once. |
+| `GONN_MAX_SESSIONS` | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets a `400` greeting and is closed. |
+| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_METADATA_READERS` | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
 | `GONN_WRITE_BATCH` | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
 | `GONN_OUTBOUND_WINDOW` | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
