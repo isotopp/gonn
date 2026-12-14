@@ -77,7 +77,7 @@ type ConcurrencySettings struct {
 	WriteBatch      Text `yaml:"write-batch,omitempty"`
 }
 
-// SyncSettings are the runtime settings of the sync rounds and the cycbuff
+// SyncSettings are the runtime settings of the sync rounds and the buffer
 // cursor reservation.
 type SyncSettings struct {
 	Interval     Text `yaml:"interval,omitempty"`

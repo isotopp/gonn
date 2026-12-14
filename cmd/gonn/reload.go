@@ -99,12 +99,12 @@ type siteChange struct {
 }
 
 // prepareSite requires the daemon's mutex. file is the configuration as
-// site.yaml holds it, and keys the keys the file holds. prepareSite puts the serve flags and variables over
-// it, keeps the running value of each restart-only setting, checks that
-// the effective configuration can replace the active one and that its
-// secret files are private, loads its certificate and binds
-// its listeners. The caller commits the change with activate or discards
-// it.
+// site.yaml holds it, and keys the keys the file holds. prepareSite puts
+// the serve flags and variables over it, keeps the running value of each
+// restart-only setting, checks that the effective configuration can
+// replace the active one and that its secret files are private, loads its
+// certificate and binds its listeners. The caller commits the change with
+// activate or discards it.
 func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, error) {
 	if file.Paths != s.cfg.Paths {
 		return nil, errors.New("changes to site data paths require a daemon restart")

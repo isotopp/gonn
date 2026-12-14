@@ -36,7 +36,7 @@ func golden(t *testing.T, name, got string) {
 }
 
 // goldenStatsManager opens a site with a metabuf of an active and a
-// retired member, a cycbuff in a metabuf of its own name, an empty
+// retired member, a buffer in a metabuf of its own name, an empty
 // metabuf, and one stored article.
 func goldenStatsManager(t *testing.T) *Manager {
 	t.Helper()

@@ -100,8 +100,8 @@ func (m *Manager) countReferences(ctx context.Context) error {
 type Stats struct {
 	// Metabufs are in configuration order.
 	Metabufs []MetabufStats `json:"metabufs"`
-	// Buffers holds each cycbuff once: the members of each metabuf in
-	// member order, then the cycbuffs no metabuf lists, sorted by name.
+	// Buffers holds each buffer once: the members of each metabuf in
+	// member order, then the buffers no metabuf lists, sorted by name.
 	Buffers []BufferStats `json:"buffers"`
 }
 
@@ -132,10 +132,10 @@ type MetabufStats struct {
 	HorizonArrivedError string     `json:"horizon_arrived_error,omitempty"`
 }
 
-// BufferStats is one cycbuff's figures.
+// BufferStats is one buffer's figures.
 type BufferStats struct {
 	Name string `json:"name"`
-	// Metabuf is the metabuf the cycbuff is a member of, or empty.
+	// Metabuf is the metabuf the buffer is a member of, or empty.
 	Metabuf string `json:"metabuf"`
 	// State is active or retired.
 	State string `json:"state"`
@@ -196,7 +196,7 @@ func (m *Manager) Stats(ctx context.Context) Stats {
 
 // Text reports the statistics as stable "name: value" lines. Each
 // metabuf has a block of "storage metabuf <name> ..." lines followed by a
-// block of "storage <cycbuff> ..." lines for each member in member order.
+// block of "storage <buffer> ..." lines for each member in member order.
 // Cycbuffs that no metabuf lists follow.
 func (s Stats) Text() string {
 	var out strings.Builder

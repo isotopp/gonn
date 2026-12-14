@@ -79,7 +79,7 @@ type Filing struct {
 	Batch       Latency `json:"batch"`
 }
 
-// SpoolSyncs is one cycbuff's data syncs.
+// SpoolSyncs is one buffer's data syncs.
 type SpoolSyncs struct {
 	Name        string  `json:"name"`
 	Syncs       int64   `json:"syncs"`

@@ -42,7 +42,7 @@ func latencyFixture() counters.Snapshot {
 	return c
 }
 
-func TestCountersTextReportsPercentiles(t *testing.T) {
+func TestCountersReportPercentiles(t *testing.T) {
 	text := textOf(latencyFixture())
 	for _, want := range []string{
 		"transit ihave reply p50: none\n",
@@ -147,7 +147,7 @@ func admissionFixture() counters.Snapshot {
 	return c
 }
 
-func TestCountersTextReportsTheAdmissionState(t *testing.T) {
+func TestCountersReportTheAdmissionState(t *testing.T) {
 	if text := textOf(latencyFixture()); !strings.Contains(text, "\nadmission: running\n") {
 		t.Errorf("stats lack the running admission line:\n%s", text)
 	}

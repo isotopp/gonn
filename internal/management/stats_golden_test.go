@@ -64,7 +64,7 @@ func roundTrip(t *testing.T, c Counters) Counters {
 	return decoded
 }
 
-func TestCountersTextMatchesTheGoldenCopy(t *testing.T) {
+func TestCountersMatchTheGoldenCopy(t *testing.T) {
 	golden(t, "counters.txt", roundTrip(t, countersOf(goldenCountersFixture(), time.Now())).Text())
 }
 
