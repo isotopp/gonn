@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/loginguard"
 	"gonn/internal/spool"
 )
 
@@ -21,6 +22,7 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		MaxSessions: 128, WriteBatch: 256, OutboundWindow: 256,
 		Spool:   spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
 		MinFree: 1 << 30,
+		Login:   loginguard.DefaultOptions(),
 	}
 	if got, err := RuntimeFromEnv(lookupFrom(nil)); err != nil || !reflect.DeepEqual(got, defaults) {
 		t.Fatalf("defaults = %+v, %v; want %+v", got, err, defaults)
@@ -35,6 +37,7 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		Spool:                  spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
 		StorageMetricsInterval: 30 * time.Second,
 		MinFree:                512 << 20,
+		Login:                  loginguard.DefaultOptions(),
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)
@@ -45,6 +48,39 @@ func TestRuntimeSettingsFromEnv(t *testing.T) {
 		{syncBytesEnv: "0MiB"}, {syncBytesEnv: "64"}, {spoolReserveEnv: "lots"},
 		{StorageMetricsIntervalEnv: "0s"}, {StorageMetricsIntervalEnv: "often"},
 		{minFreeEnv: "lots"}, {minFreeEnv: "64"}, {minFreeEnv: "-1"}, {minFreeEnv: "0MiB"}, {minFreeEnv: ""},
+	} {
+		if _, err := RuntimeFromEnv(lookupFrom(bad)); err == nil {
+			t.Errorf("RuntimeFromEnv(%v) accepted an invalid value", bad)
+		}
+	}
+}
+
+func TestLoginSettingsFromEnv(t *testing.T) {
+	got, err := RuntimeFromEnv(lookupFrom(nil))
+	want := loginguard.Options{
+		Window: 10 * time.Minute, DelayAfter: 5, MaxDelay: 30 * time.Second, LockoutAfter: 20, Lockout: 15 * time.Minute,
+	}
+	if err != nil || got.Login != want {
+		t.Fatalf("default login settings = %+v, %v; want %+v", got.Login, err, want)
+	}
+	got, err = RuntimeFromEnv(lookupFrom(map[string]string{
+		"GONN_LOGIN_WINDOW": "1h", "GONN_LOGIN_DELAY_AFTER": "3", "GONN_LOGIN_MAX_DELAY": "1m",
+		"GONN_LOGIN_LOCKOUT_AFTER": "50", "GONN_LOGIN_LOCKOUT": "2h",
+	}))
+	want = loginguard.Options{Window: time.Hour, DelayAfter: 3, MaxDelay: time.Minute, LockoutAfter: 50, Lockout: 2 * time.Hour}
+	if err != nil || got.Login != want {
+		t.Fatalf("configured login settings = %+v, %v; want %+v", got.Login, err, want)
+	}
+	got, err = RuntimeFromEnv(lookupFrom(map[string]string{"GONN_LOGIN_LOCKOUT_AFTER": "0"}))
+	if err != nil || got.Login.LockoutAfter != 0 {
+		t.Fatalf("GONN_LOGIN_LOCKOUT_AFTER=0 gives %+v, %v; want the lockout off", got.Login, err)
+	}
+	for _, bad := range []map[string]string{
+		{"GONN_LOGIN_WINDOW": "0s"}, {"GONN_LOGIN_WINDOW": "-1m"}, {"GONN_LOGIN_WINDOW": "long"},
+		{"GONN_LOGIN_DELAY_AFTER": "0"}, {"GONN_LOGIN_DELAY_AFTER": "five"}, {"GONN_LOGIN_DELAY_AFTER": ""},
+		{"GONN_LOGIN_MAX_DELAY": "0s"}, {"GONN_LOGIN_MAX_DELAY": "30"},
+		{"GONN_LOGIN_LOCKOUT_AFTER": "-1"}, {"GONN_LOGIN_LOCKOUT_AFTER": "off"},
+		{"GONN_LOGIN_LOCKOUT": "0s"}, {"GONN_LOGIN_LOCKOUT": "forever"},
 	} {
 		if _, err := RuntimeFromEnv(lookupFrom(bad)); err == nil {
 			t.Errorf("RuntimeFromEnv(%v) accepted an invalid value", bad)

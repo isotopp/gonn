@@ -128,7 +128,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
 		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
-		"min-free", settings.MinFree)
+		"min-free", settings.MinFree, "login-window", settings.Login.Window, "login-delay-after", settings.Login.DelayAfter,
+		"login-max-delay", settings.Login.MaxDelay, "login-lockout-after", settings.Login.LockoutAfter,
+		"login-lockout", settings.Login.Lockout)
 	cfg, err := site.Read(siteDir)
 	if err != nil {
 		return err
