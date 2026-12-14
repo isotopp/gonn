@@ -85,9 +85,9 @@ When enabled, at least one address is required.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `metrics.enabled` | boolean | `false` | live | Serve metrics over plain HTTP, without authentication. |
-| `metrics.address` | address | `127.0.0.1:9564` | live | Plain HTTP listener. Required when enabled. |
-| `metrics.token-file` | path | none | live | File holding the bearer token for `/metrics` on the management listener. Without it, that endpoint does not exist. The file is read on each request. |
+| `metrics.enabled` | boolean | `false` | live | Serve metrics over plain HTTP, without authentication. The output names every peer; see the [metrics reference](metrics.md#endpoints) for what it reveals. |
+| `metrics.address` | address | `127.0.0.1:9564` | live | Plain HTTP listener. Required when enabled. gonn logs a warning at start, on `reload` and on `config set` while the listener is bound to an address other than loopback. |
+| `metrics.token-file` | path | none | live | File holding the bearer token for `/metrics` on the management listener. Without it, that endpoint does not exist. The file is read on each request. It must be a regular file that group and others cannot read; see [below](#secret-files). |
 
 ### Articles
 
@@ -106,9 +106,20 @@ All values must be positive.
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
 | `tls.certificate` | path | `tls/cert.pem` | reload | PEM certificate chain, leaf first. |
-| `tls.key` | path | `tls/key.pem` | reload | PEM private key matching the certificate. |
+| `tls.key` | path | `tls/key.pem` | reload | PEM private key matching the certificate. It must be a regular file that group and others cannot read; see [below](#secret-files). |
 
 `config set` accepts these keys, but changing one alone fails because the pair no longer matches. Edit both in the file and reload. gonn re-reads the files on `reload` and every 12 hours.
+
+### Secret files
+
+`tls.key` and `metrics.token-file` name files that hold secrets. Like the peer files and `readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
+
+- `gonn serve` does not start;
+- `gonn reload` and `config set` fail and keep the running configuration;
+- the 12-hour certificate check keeps the certificate in use and logs `TLS certificate refresh failed` with the same error at each check until the key is private again;
+- a token file that becomes readable while gonn runs makes `/metrics` on the management listener answer `503` (see the [metrics reference](metrics.md#endpoints)).
+
+A missing token file is not refused; the endpoint answers `503` until it exists. The `tls-ca` files of outbound peers hold public certificates and are not checked.
 
 ### Paths
 

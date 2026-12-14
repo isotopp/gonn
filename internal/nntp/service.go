@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/peerflow"
 	"gonn/internal/site"
@@ -69,10 +70,14 @@ type Service struct {
 	storage   *storage.Manager
 	bindings  map[nntpListenerKey]activeNNTPListener
 	sessions  chan struct{}
+	logins    *waitingLogins // Sessions that have not logged in.
+	refusals  chan struct{}  // Refused connections being greeted.
 	auth      chan struct{}
 	ingest    chan struct{} // Limits concurrent article filings.
 	syncNow   func(context.Context) error
 	workers   sync.WaitGroup
+
+	failures *loginguard.Counter // Failed logins, shared with the other services.
 }
 
 // Options are what a Service needs from the daemon.
@@ -87,21 +92,33 @@ type Options struct {
 	History   *metadata.Store
 	Storage   *storage.Manager
 	// SessionLimit bounds the open sessions, IngestLimit the concurrent
-	// article filings.
-	SessionLimit int
-	IngestLimit  int
+	// article filings. Sessions that have not logged in may use half of
+	// SessionLimit, and LoginSessionsPerAddress of them may come from one
+	// address, IPv6 grouped by /64.
+	SessionLimit            int
+	LoginSessionsPerAddress int
+	IngestLimit             int
 	// SyncNow, when set, waits for a sync round that starts after the
 	// call. A reader post is answered with 240 only once it returns nil,
 	// so the post is on disk when the reader sees the 240. It returns only
 	// the errors that leave the post itself not durable: the daemon's
 	// leaves out those of peer queues.
 	SyncNow func(context.Context) error
+
+	// LoginFailures counts failed logins. The daemon shares one between
+	// transit, reader and management. Nil selects a counter of the
+	// service's own with the default thresholds.
+	LoginFailures *loginguard.Counter
 }
 
 // New returns a service with no listeners. Prepare and commit a Change to
 // open them; Close ends the service and its sessions.
 func New(ctx context.Context, options Options) *Service {
 	ctx, cancel := context.WithCancel(ctx)
+	failures := options.LoginFailures
+	if failures == nil {
+		failures = loginguard.New(loginguard.DefaultOptions(), nil, nil)
+	}
 	return &Service{
 		role:   options.Role,
 		ctx:    ctx,
@@ -116,6 +133,9 @@ func New(ctx context.Context, options Options) *Service {
 		history:   options.History,
 		storage:   options.Storage,
 		sessions:  make(chan struct{}, options.SessionLimit),
+		logins:    newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
+		failures:  failures,
+		refusals:  make(chan struct{}, maxRefusals),
 		auth:      make(chan struct{}, maxNNTPAuth),
 		ingest:    make(chan struct{}, options.IngestLimit),
 		syncNow:   options.SyncNow,
@@ -240,14 +260,6 @@ func (s *Service) accept(endpoint *nntpListener) {
 		if s.role == ReaderRole {
 			ctx = endpoint.ctx
 		}
-		select {
-		case s.sessions <- struct{}{}:
-			s.workers.Go(func() {
-				defer func() { <-s.sessions }()
-				s.serveSession(ctx, conn, implicit)
-			})
-		default:
-			_ = conn.Close()
-		}
+		s.admit(ctx, conn, implicit)
 	}
 }

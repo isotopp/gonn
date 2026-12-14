@@ -1,0 +1,243 @@
+package tests
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A checkgroups from a feed becomes one pending entry per scope (T-07 of
+// the security review). `controlmsg checkgroups` prints a script that,
+// run with sh, brings the catalogue in line with the message inside the
+// scope and dismisses the entry.
+
+// feedCheckgroups offers a checkgroups in local.admin with the Control
+// header value and body given, expecting 235.
+func (s *controlSite) feedCheckgroups(id, control, from, body string) {
+	s.t.Helper()
+	conn, reader := dialIHAVEPeer(s.t, s.binary, s.site)
+	defer conn.Close()
+	raw := ihaveArticle(id, "local.admin", time.Now(),
+		"Approved: admin@example.net\r\nSender: "+from+"\r\nControl: "+control+"\r\n", body)
+	offerArticle(s.t, conn, reader, id, raw, 235)
+	sendNNTPCommand(s.t, conn, reader, "QUIT", 205)
+}
+
+// carry sets the catalogue to the groups given, local.admin included,
+// through one group apply.
+func (s *controlSite) carry(lines ...string) {
+	s.t.Helper()
+	groupApplyCommand(s.t, s.binary, s.site, strings.Join(lines, "\n")+"\n", true)
+}
+
+func (s *controlSite) groups() string {
+	s.t.Helper()
+	return s.command("operator", "group", "list")
+}
+
+// runScript runs a checkgroups script with sh in a fresh directory, with
+// GONN and GONN_SITE unset, and returns that directory.
+func (s *controlSite) runScript(script string) string {
+	s.t.Helper()
+	dir := s.t.TempDir()
+	path := filepath.Join(dir, "checkgroups.sh")
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+		s.t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", path)
+	cmd.Dir = dir
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "GONN=") && !strings.HasPrefix(entry, "GONN_SITE=") {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	if output, err := cmd.CombinedOutput(); err != nil {
+		s.t.Fatalf("sh checkgroups.sh: %v\n%s\nscript:\n%s", err, output, script)
+	}
+	return dir
+}
+
+const localCheckgroups = "local.admin\tAdministration\r\n" +
+	"local.mod\tNo longer moderated\r\n" +
+	"local.new\tA new group (Moderated)\r\n" +
+	"local.bad..name\tSkipped\r\n" +
+	"other.listed\tOutside the scope\r\n"
+
+// A checkgroups from a feed is listed with its scope and serial; a newer
+// serial replaces it, an older one is ignored; a hierarchy without a
+// carried group is marked new; approve refuses and names the command.
+func TestCheckgroupsFromFeedIsListed(t *testing.T) {
+	s := startControlSite(t, nil)
+	s.feedCheckgroups("<cg2@example.net>", "checkgroups local #2", "admin@example.net", localCheckgroups)
+	s.feedCheckgroups("<cg1@example.net>", "checkgroups local #1", "admin@example.net", "local.admin\tx\r\n")
+	s.feedCheckgroups("<fresh@example.net>", "checkgroups", "admin@example.net", "fresh.group\tx\r\n")
+	want := "pending: 2 of at most 10000\n" +
+		"<cg2@example.net>\tcheckgroups local #2\n" +
+		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\n"
+	if got := s.pending(); got != want {
+		t.Fatalf("pending = %q, want %q", got, want)
+	}
+	s.feedCheckgroups("<cg3@example.net>", "checkgroups local #3", "admin@example.net", "local.admin\tx\r\n")
+	want = "pending: 2 of at most 10000\n" +
+		"<fresh@example.net>\tcheckgroups fresh (new to this site: fresh)\n" +
+		"<cg3@example.net>\tcheckgroups local #3\n"
+	if got := s.pending(); got != want {
+		t.Fatalf("pending after a newer serial = %q, want %q", got, want)
+	}
+	script := s.command("operator", "controlmsg", "checkgroups", "<fresh@example.net>")
+	if !strings.Contains(script, "# WARNING: this site carries no group in fresh;") {
+		t.Errorf("script lacks the new-hierarchy warning:\n%s", script)
+	}
+
+	before, _ := s.groupFile()
+	refused := controlTestCommand(t, s.binary, s.site, false, "operator", "controlmsg", "approve", "<cg3@example.net>")
+	if !strings.Contains(refused, "gonn operator controlmsg checkgroups <cg3@example.net>") {
+		t.Fatalf("approve did not name the checkgroups command: %q", refused)
+	}
+	if after, _ := s.groupFile(); after != before || !strings.Contains(s.pending(), "<cg3@example.net>") {
+		t.Fatal("a refused approve changed the site")
+	}
+
+	// The entry survives a restart.
+	s.stopDaemon()
+	s.start()
+	if got := s.pending(); got != want {
+		t.Fatalf("pending after restart = %q, want %q", got, want)
+	}
+}
+
+// The script makes the catalogue match the message inside the scope,
+// removing carried groups it no longer lists, leaves groups outside the
+// scope alone, and removes the entry. Printing it changes nothing.
+func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
+	s := startControlSite(t, nil)
+	s.carry("add local.old", "add local.mod moderated", "add other.kept", "add localx.kept")
+	s.feedCheckgroups("<cg@example.net>", "checkgroups local #7", "Hierarchy Admin <admin@example.net>", localCheckgroups)
+
+	beforeGroups := s.groups()
+	beforeFile, _ := s.groupFile()
+	script := s.command("operator", "controlmsg", "checkgroups", "<cg@example.net>")
+	for _, want := range []string{
+		"set -eu\nSITE=${GONN_SITE:-'",
+		"# Scope: local\n", "# Serial: 7\n", "# Sender: Hierarchy Admin <admin@example.net>\n",
+		"# Message-ID: <cg@example.net>\n", "# Skipped lines: 2 ",
+		"# Changes: 1 to add, 1 to remove, 1 to re-moderate\n",
+		"\"$GONN\" operator group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated\nremove local.old\nmoderate local.mod false\nEOF\n",
+		"\"$GONN\" operator controlmsg ignore --site \"$SITE\" '<cg@example.net>'\n",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("script lacks %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "WARNING") {
+		t.Errorf("script warns of a new hierarchy:\n%s", script)
+	}
+	if afterFile, _ := s.groupFile(); s.groups() != beforeGroups || afterFile != beforeFile ||
+		!strings.Contains(s.pending(), "<cg@example.net>") {
+		t.Fatal("printing the script changed the site")
+	}
+
+	s.runScript(script)
+	want := "local.admin\tunmoderated\nlocal.mod\tunmoderated\nlocal.new\tmoderated\nlocalx.kept\tunmoderated\nother.kept\tunmoderated\n"
+	if got := s.groups(); got != want {
+		t.Fatalf("catalogue after the script = %q, want %q", got, want)
+	}
+	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
+		t.Fatalf("entry still pending: %q", got)
+	}
+}
+
+// An edited script applies only the change lines left in it.
+func TestEditedCheckgroupsScriptAppliesItsLines(t *testing.T) {
+	s := startControlSite(t, nil)
+	s.carry("add local.old", "add local.mod moderated")
+	s.feedCheckgroups("<cg@example.net>", "checkgroups local", "admin@example.net", localCheckgroups)
+	script := s.command("operator", "controlmsg", "checkgroups", "<cg@example.net>")
+	edited := strings.Replace(script, "remove local.old\n", "# kept: remove local.old\n", 1)
+	edited = strings.Replace(edited, "moderate local.mod false\n", "", 1)
+	if edited == script || strings.Contains(edited, "moderate local.mod") {
+		t.Fatalf("script lacks the lines to edit:\n%s", script)
+	}
+	s.runScript(edited)
+	want := "local.admin\tunmoderated\nlocal.mod\tmoderated\nlocal.new\tmoderated\nlocal.old\tunmoderated\n"
+	if got := s.groups(); got != want {
+		t.Fatalf("catalogue after the edited script = %q, want %q", got, want)
+	}
+	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
+		t.Fatalf("entry still pending: %q", got)
+	}
+}
+
+// Crafted group names, a crafted sender and a crafted Message-ID cannot
+// run shell commands: names that break the rules are skipped, the sender
+// only appears in a comment, and the Message-ID is quoted.
+func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
+	s := startControlSite(t, nil)
+	const id = "<x'`touch${IFS}owned`'|touch${IFS}owned|'$IFS@example.net>"
+	body := "local.admin\tx\r\n" +
+		"local.a$(touch owned)\tx\r\n" +
+		"local.b;touch owned\tx\r\n" +
+		"local.c`touch owned`\tx\r\n" +
+		"EOF\tx\r\n" +
+		"local.d\t$(touch owned) `touch owned` (Moderated)\r\n"
+	s.feedCheckgroups(id, "checkgroups local", "$(touch owned) `touch owned`", body)
+	if got := s.pending(); !strings.Contains(got, id+"\tcheckgroups local\n") {
+		t.Fatalf("crafted checkgroups not listed: %q", got)
+	}
+	script := s.command("operator", "controlmsg", "checkgroups", id)
+	if !strings.Contains(script, "# Skipped lines: 4 ") || !strings.Contains(script, "<<'EOF'\nadd local.d moderated\nEOF\n") {
+		t.Fatalf("crafted lines reached the change lines:\n%s", script)
+	}
+	dir := s.runScript(script)
+	if _, err := os.Stat(filepath.Join(dir, "owned")); err == nil {
+		t.Fatalf("the script ran an injected command:\n%s", script)
+	}
+	if got := s.groups(); got != "local.admin\tunmoderated\nlocal.d\tmoderated\n" {
+		t.Fatalf("catalogue = %q", got)
+	}
+	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
+		t.Fatalf("crafted Message-ID not ignored: %q", got)
+	}
+}
+
+// GONN_CHECKGROUPS_MAX_BYTES and GONN_CHECKGROUPS_MAX_LINES bound one
+// checkgroups body (T-07B): one at a limit is listed, one past it is not.
+// The runtime-settings line shows the three checkgroups settings.
+func TestCheckgroupsLimitsAreSettable(t *testing.T) {
+	t.Setenv("GONN_CHECKGROUPS_MAX_BYTES", "1KiB")
+	t.Setenv("GONN_CHECKGROUPS_MAX_LINES", "5")
+	t.Setenv("GONN_MAX_PENDING_CHECKGROUPS_BYTES", "2MiB")
+	s := startControlSite(t, nil)
+	if lines := matchingLines(s.log, "INFO runtime settings"); len(lines) != 1 ||
+		!strings.Contains(lines[0], "checkgroups-max-bytes=1024 checkgroups-max-lines=5 max-pending-checkgroups-bytes=2097152") {
+		t.Fatalf("want the checkgroups limits in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
+	}
+	linesBody := func(scope string, n int) string {
+		var body strings.Builder
+		for i := range n {
+			body.WriteString(scope + ".g" + string(rune('a'+i)) + "\tx\r\n")
+		}
+		return body.String()
+	}
+	// sizedBody is one line of exactly size bytes, line end included.
+	sizedBody := func(scope string, size int) string {
+		name := scope + ".g\t"
+		return name + strings.Repeat("x", size-len(name)-2) + "\r\n"
+	}
+	s.feedCheckgroups("<lines5@example.net>", "checkgroups local.five", "admin@example.net", linesBody("local.five", 5))
+	s.feedCheckgroups("<lines6@example.net>", "checkgroups local.six", "admin@example.net", linesBody("local.six", 6))
+	s.feedCheckgroups("<bytes1024@example.net>", "checkgroups local.fits", "admin@example.net", sizedBody("local.fits", 1024))
+	s.feedCheckgroups("<bytes1025@example.net>", "checkgroups local.over", "admin@example.net", sizedBody("local.over", 1025))
+	listed := s.pending()
+	if !strings.HasPrefix(listed, "pending: 2 of at most 10000\n") ||
+		!strings.Contains(listed, "<lines5@example.net>\tcheckgroups local.five") ||
+		!strings.Contains(listed, "<bytes1024@example.net>\tcheckgroups local.fits") {
+		t.Fatalf("want the two checkgroups within the limits listed, got:\n%s", listed)
+	}
+}

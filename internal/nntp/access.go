@@ -74,7 +74,7 @@ func (a *Access) authenticateReader(username, secret string) (readerIdentity, bo
 	enabled := a.settings.ReaderEnabled && exists && !account.Disabled
 	a.mu.Unlock()
 
-	if !enabled || !password.Verify(account.Verifier, secret) {
+	if !password.CheckLogin(account.Verifier, enabled, secret) {
 		return readerIdentity{}, false
 	}
 	identity := readerIdentity{username: account.Username, verifier: account.Verifier, accountID: account.AccountID}

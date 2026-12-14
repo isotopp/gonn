@@ -37,7 +37,7 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 | `invalid group pattern`, `has invalid group patterns` | A pattern in `readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file. Valid forms: chapter 7. |
 | `private key does not match public key`, `failed to find any PEM data` | The certificate or key file is wrong or half-written (chapter 4). |
 | `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP service. |
-| `must be a private regular file` | A peer's `identity.yaml` or `readers.yaml` is readable by group or others. `chmod 0600` it. |
+| `must be a private regular file` | A peer's `identity.yaml`, `readers.yaml`, the TLS key or the metrics token file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
 
 ## The incoming feed stops
 
@@ -47,7 +47,8 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 2. **Is its inbound direction active?** `gonn peer status <peer>` shows `inbound: paused` or `disabled`. A paused peer gets `400 Inbound feed temporarily unavailable` after logging in. Resume it.
 3. **Does its login work?** A wrong password gets `481 Authentication rejected`; the peer's logs show it. Reset it with `gonn peer inbound set` and send the new one.
 4. **TLS.** A peer connecting in plain text to the STARTTLS port without sending `STARTTLS` gets `483 Encryption required`. A peer using implicit TLS on the STARTTLS port, or the reverse, fails the handshake. Confirm which port expects which (`gonn stats`).
-5. **Session limit.** If `GONN_MAX_SESSIONS` transit sessions are open, new ones are closed at once.
+5. **Session limit.** The peer gets `400 Too many sessions` when `GONN_MAX_SESSIONS` transit sessions are open, and `400 Too many sessions waiting for login` or `... from your address` when too many connections have not logged in yet. Each is closed after the greeting. See [Logins are refused or slow](#logins-are-refused-or-slow).
+6. **Lockout.** If the peer's address failed too many logins, every login from it gets `481` for `GONN_LOGIN_LOCKOUT`, even with the right password. The journal shows `login lockout started addr=<address>`.
 
 ## Articles arrive but are not accepted
 
@@ -62,7 +63,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
-| `invalid ... header`, `article Message-ID differs from offer` | Malformed article from the peer. Tell its administrator. |
+| `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
 **`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers, and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. Common causes: no storage rule matches (the last rule must be `*`), or a failed cycbuff (`failed: cycbuff:<name>` in the `admission:` line).
 
@@ -91,7 +92,7 @@ After fixing a stuck peer, gonn retries within two seconds and sends the newest 
 | `411 No such newsgroup` | Same as above: hidden or not carried. |
 | The group is listed but empty | Articles have not arrived since the group was added, or the buffer has wrapped past them. Check retention (chapter 12). |
 | `430` for an article listed earlier | It has been overwritten or cancelled since. |
-| `481 Authentication rejected` | Wrong password, account disabled, or `reader.enabled` off. |
+| `481 Authentication rejected` | Wrong password, account disabled, `reader.enabled` off, or the reader's address is locked out after repeated failures ([Logins are refused or slow](#logins-are-refused-or-slow)). |
 | `480 Authentication required` in the middle of a session | The account was disabled, rotated, or removed. |
 | Connection refused | The reader service is off or on another address: `gonn stats` lists its addresses. |
 | Errors when checking for new groups | The newsreader uses `NEWGROUPS`, which gonn does not support (chapter 10). |
@@ -107,6 +108,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `set path-identity to a fully qualified site name ...` | `path-identity` is still the placeholder `gonn` (chapter 5) |
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
 | `target has no active ownership for this account` | A cancel or supersede from another account, or after the ownership window |
+| `malformed article headers`, `malformed article header name` | The newsreader sent a control byte, an 8-bit byte or a blank in a field name, or a blank before a colon (`Subject : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)) |
 | `post contains an existing injection trace` | The client sent `Injection-Info`, `Xref`, or a `.POSTED` path; usually a re-posted article |
 | `Posting temporarily unavailable` | Admission is paused or stopped (the `admission:` line of `gonn stats`), a storage error (`local post deferred` in the journal), or the sync round that the post waited for failed to sync a cycbuff or `metadata.sqlite` (`local post not synced`). In the last case the post was filed but not confirmed, and a retry gets `441 Posting failed: Message-ID is already known`. |
 
@@ -117,10 +119,30 @@ The reader sees `441 Posting failed: <reason>`:
 | Connection refused | `management.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
 | `400 HTTPS required` or "Client sent an HTTP request to an HTTPS server" | The client used `http://`. |
 | `401` | Wrong login, the login was removed, or a reader login was used. |
+| `429` | The client's address is locked out after repeated failed logins; `Retry-After` gives the lockout time in seconds. |
+| `503` | Four password checks were busy for 20 seconds, or the service is stopping. Retry. |
 | `403` | The login belongs to another peer. |
 | `412` | Read the subscription again before saving. |
 
 See the [management API reference](../reference/management-api.md) for all codes.
+
+## Logins are refused or slow
+
+Peers or readers report `481` with the right password, logins that take seconds, or `400` greetings. Look in the journal:
+
+```sh
+journalctl -u gonn --since '1 hour ago' | grep -E 'login (failed|lockout)'
+```
+
+| What you see | Cause and fix |
+|---|---|
+| `login lockout started addr=<address>` | The address failed `GONN_LOGIN_LOCKOUT_AFTER` logins within `GONN_LOGIN_WINDOW`. Every login from it, on every service, gets `481` (management `429`) until `login lockout ended`, after `GONN_LOGIN_LOCKOUT`. gonn has no command to lift it early; a restart clears all counts. Find the client with the wrong password, often one newsreader behind a shared NAT, and fix it. |
+| Many `login failed` lines for one `user=` from many addresses | Someone is guessing that name. Its logins wait up to `GONN_LOGIN_MAX_DELAY`, but are never refused. The real owner's next success clears the count. |
+| Logins answered after a few seconds | The address or the name has more than `GONN_LOGIN_DELAY_AFTER` recent failures. |
+| `400 Authentication temporarily unavailable` | All four password checks were busy until the session's login deadline. Many logins at once, or a guessing attack. |
+| `400 Too many sessions waiting for login from your address` | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` connections from that address (IPv6: its /64) have not logged in. Many clients behind one address may need a higher value. |
+
+The settings are in chapter 15 and the [environment reference](../reference/environment.md#login-failures).
 
 ## Slow filing or syncs
 

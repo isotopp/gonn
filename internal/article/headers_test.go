@@ -17,11 +17,12 @@ func TestEncodedHeader(t *testing.T) {
 		{"\tfolded: value", article.HeaderContinuation, 0},
 		{"Path: a!b", article.HeaderPath, 5},
 		{"PATH:a!b", article.HeaderPath, 5},
+		// The obsolete blank before the colon (RFC 5322 section 4.5.8) is
+		// refused on receipt, so such a line never names Path or Xref.
 		{"Path : a!b", article.HeaderOther, 6},
+		{"Xref \t: host group:1", article.HeaderOther, 7},
 		{"Xref: host group:1", article.HeaderXref, 5},
 		{"xref: host group:1", article.HeaderXref, 5},
-		// Legacy transit headers can contain spaces before the colon.
-		{"Xref \t: host group:1", article.HeaderXref, 7},
 		{"Subject: Path: x", article.HeaderOther, 8},
 		{"Xref-Extra: x", article.HeaderOther, 11},
 		{"no colon here", article.HeaderOther, 0},

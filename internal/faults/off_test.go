@@ -17,6 +17,7 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 		"write metadata ENOSPC",
 		"write cycbuff:default EIO",
 		"space metadata 1",
+		"hash hold",
 	)
 	set := faults.Open(dir)
 	if set.FileSync("metadata") != nil {
@@ -30,6 +31,9 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 	}
 	if set.Connector("metadata") != nil {
 		t.Error("Connector returned a hook")
+	}
+	if set.PasswordHash() != nil {
+		t.Error("PasswordHash returned a hook")
 	}
 	got, err := set.FreeSpace("metadata", filepath.Join(dir, faults.FileName))
 	if err != nil {

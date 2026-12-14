@@ -1,0 +1,43 @@
+package loginguard
+
+import (
+	"log/slog"
+	"net/netip"
+	"unicode/utf8"
+)
+
+// maxLoggedName is the most of a login name a failure line shows.
+const maxLoggedName = 64
+
+// LogFailure logs a failed login, one line for each, so an operator's
+// fail2ban can act on it:
+//
+//	WARN login failed service=<service> user=<name> addr=<ip>
+//
+// The name is cut to 64 bytes, at a rune boundary, and is quoted when it
+// holds a blank, a quote, an equals sign or a control character, so a name
+// with a line break cannot forge a log line.
+func LogFailure(service, name string, addr netip.Addr) {
+	if len(name) > maxLoggedName {
+		cut := maxLoggedName
+		for cut > 0 && !utf8.RuneStart(name[cut]) {
+			cut--
+		}
+		name = name[:cut]
+	}
+	slog.Warn("login failed", "service", service, "user", name, "addr", addr.Unmap().String())
+}
+
+// LogEvent logs the start or end of an address lockout. A daemon passes it
+// to New as the report function.
+func LogEvent(ev Event) {
+	if ev.Locked {
+		slog.Warn("login lockout started", "addr", ev.Address, "until", ev.Until)
+		return
+	}
+	slog.Info("login lockout ended", "addr", ev.Address)
+}
+
+// Options returns the thresholds the counter uses, with the defaults New
+// filled in.
+func (c *Counter) Options() Options { return c.opts }

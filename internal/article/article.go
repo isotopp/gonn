@@ -39,10 +39,27 @@ func readHeaders(raw []byte) (textproto.MIMEHeader, int, error) {
 	if end < 0 {
 		return nil, 0, errors.New("missing header and body separator")
 	}
+	// textproto also ends a line at a bare LF, which would let one wire line
+	// carry a second field. NNTP framing refuses bare CR and LF already; the
+	// parser refuses them too so that it does not rely on its caller.
+	block := raw[:end+2]
+	lineEnds := bytes.Count(block, []byte("\r\n"))
+	if bytes.Count(block, []byte("\r")) != lineEnds || bytes.Count(block, []byte("\n")) != lineEnds {
+		return nil, 0, errors.New("malformed article headers")
+	}
 	reader := textproto.NewReader(bufio.NewReader(bytes.NewReader(raw[:end+4])))
 	headers, err := reader.ReadMIMEHeader()
 	if err != nil {
 		return nil, 0, errors.New("malformed article headers")
+	}
+	// textproto keeps spaces in names. A blank before the colon is RFC 5322
+	// obsolete syntax (section 4.5.8), which RFC 5536 does not allow in an
+	// article, and other servers may read "Path : x" as Path. Blanks inside a
+	// name are not valid in any syntax.
+	for name := range headers {
+		if strings.ContainsAny(name, " \t") {
+			return nil, 0, errors.New("malformed article header name")
+		}
 	}
 	return headers, end, nil
 }

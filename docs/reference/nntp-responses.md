@@ -7,6 +7,9 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | Code | Text | When |
 |---|---|---|
 | `201` | `gonn transit ready`, `gonn reader ready` | Greeting |
+| `400` | `Too many sessions` | Greeting: the service already has `GONN_MAX_SESSIONS` sessions; the connection closes |
+| `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
+| `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
 | `205` | `Connection closing` | `QUIT` |
 | `382` | `Continue with TLS negotiation` | `STARTTLS` accepted |
@@ -15,13 +18,17 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | `483` | `Encryption required` | Any other command before TLS |
 | `381` | `Password required` | `AUTHINFO USER` |
 | `281` | `Authentication accepted` | `AUTHINFO PASS` succeeded |
-| `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or reader service off. The third failure closes the connection. |
+| `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or reader service off. Each costs one password check, so the reply and its timing do not tell whether a user exists. Also, at once and without a password check, any login from an address that is locked out after repeated failures; the reply does not tell a lockout from a wrong password. The third failure closes the connection. |
 | `482` | `Send AUTHINFO USER first` | `AUTHINFO PASS` without `USER` |
 | `502` | `Already authenticated` | `AUTHINFO` after logging in |
-| `400` | `Authentication temporarily unavailable` | Four password checks already running on this service; the connection closes |
+| `400` | `Authentication temporarily unavailable` | Four password checks were running on this service until the session's login deadline, 20 seconds after connecting; the login waited for one to finish until then. The connection closes. |
 | `480` | `Authentication required` | Command needs a login; also when a reader's login stops being valid mid-session (the session then closes) |
 | `500` | `Command unavailable` | Command not supported on this service |
 | `501` | various | Syntax errors: `Command too long` (over 512 bytes), `Invalid command line`, and command-specific texts |
+
+After repeated failed logins from an address or for a name, `AUTHINFO PASS` is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`; after more, the address is locked out and gets `481` for `GONN_LOGIN_LOCKOUT`. Transit, reader and management count failures together. The wait takes no password check slot, and runs in full even past the 20-second login deadline; a session that waited past its deadline is closed after the reply unless it logged in. Each failure, refused ones included, is logged. See [login failures](environment.md#login-failures).
+
+A refused connection gets its `400` greeting after the TLS handshake on an implicit TLS listener, and in plain text on a STARTTLS listener. While 16 refused connections are already being greeted on a service, further refused connections are closed without a greeting. See [environment variables](environment.md#concurrency).
 
 Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO USER` after TLS and before login; `IHAVE` and `STREAMING` on transit after login; `READER`, `OVER`, `LIST ACTIVE NEWSGROUPS OVERVIEW.FMT` on the reader service after TLS, and `POST` once a reader with access has logged in.
 
@@ -35,15 +42,25 @@ Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO US
 | `435` | `Article not wanted` | `IHAVE` for an article already in history |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored |
-| `437` | `Article rejected: <reason>` | Not stored: `article has no carried newsgroup`, `article is older than the posting cutoff`, `article exceeds the size limit`, a malformed header, or `article Message-ID differs from offer` |
+| `437` | `Article rejected: <reason>` | Not stored: `article has no carried newsgroup`, `article is older than the posting cutoff`, `article exceeds the size limit`, a [malformed header](#malformed-headers), or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored |
-| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, rejected, or in transfer from another peer at that moment) |
+| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, rejected for a `437` reason such as a [malformed header](#malformed-headers), or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
 
 Rejected articles are not remembered: the same article offered again is transferred again.
+
+### Malformed headers
+
+`IHAVE` (`437`), `TAKETHIS` (`439`) and `POST` (`441`) refuse an article whose header block has:
+
+- a NUL, a bare CR or a bare LF anywhere, or another control byte or DEL in a field;
+- a field name with a byte that is not printable ASCII, or with a blank (space or tab) inside it or between it and the colon, such as `Path : x` or `Xref\t: x`. A blank before the colon is RFC 5322 obsolete syntax, which RFC 5536 does not allow in an article;
+- a continuation line as its first line, or a line without a colon.
+
+The reason reads `malformed article headers` or `malformed article header name`. Nothing is filed or relayed.
 
 ## Reader
 
@@ -63,7 +80,7 @@ Rejected articles are not remembered: the same article offered again is transfer
 | `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Overview temporarily unavailable` | A local error while reading; try again |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
-| `441` | `Posting failed: <reason>` | Post refused; see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
+| `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a cycbuff or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, ... | Syntax errors |
 

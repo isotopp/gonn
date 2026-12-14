@@ -1,6 +1,7 @@
 package sitefile
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -76,10 +77,27 @@ func (f StagedFile) Discard() {
 	_ = os.Remove(f.temp)
 }
 
-// Publish renames the temporary file over the destination.
+// Publish renames the temporary file over the destination and syncs the
+// directory, so the new file, and not the old one, is there after a power
+// loss. If the directory sync fails, the new file is in place but may not
+// survive a crash, and Publish returns the error.
 func (f StagedFile) Publish() error {
 	if err := os.Rename(f.temp, f.path); err != nil {
 		return &fs.PathError{Op: "publish", Path: f.path, Err: err}
 	}
+	dir := filepath.Dir(f.path)
+	if err := syncDirectory(dir); err != nil {
+		return &fs.PathError{Op: "sync directory", Path: dir, Err: err}
+	}
 	return nil
+}
+
+// syncDirectory syncs the directory dir. Package tests replace it to see
+// when the directory is synced.
+var syncDirectory = func(dir string) error {
+	file, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Sync(), file.Close())
 }

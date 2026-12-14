@@ -26,6 +26,9 @@ func (*Set) CycbuffWrite(string) func(*os.File, []byte, int64) (int, error) { re
 // Connector returns nil: the store opens its database directly.
 func (*Set) Connector(string) func(driver.Connector) driver.Connector { return nil }
 
+// PasswordHash returns nil: password hashes are neither counted nor slowed.
+func (*Set) PasswordHash() func() { return nil }
+
 // FreeSpace returns the bytes an unprivileged user may still write on the
 // filesystem holding path, which belongs to store.
 func (*Set) FreeSpace(_, path string) (uint64, error) { return available(path) }

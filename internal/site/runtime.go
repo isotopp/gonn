@@ -2,11 +2,14 @@ package site
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
+	"gonn/internal/checkgroups"
+	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/queue"
 	"gonn/internal/sitefile"
@@ -27,9 +30,30 @@ const (
 	spoolReserveEnv    = "GONN_SPOOL_RESERVE"
 	outboundWindowEnv  = "GONN_OUTBOUND_WINDOW"
 	minFreeEnv         = "GONN_MIN_FREE"
+	// maxPendingControlsEnv limits the control messages pending review.
+	maxPendingControlsEnv = "GONN_MAX_PENDING_CONTROLS"
+	// checkgroupsMaxBytesEnv and checkgroupsMaxLinesEnv bound the body of
+	// a checkgroups that is listed, and maxPendingCheckgroupsBytesEnv the
+	// group lists of all pending checkgroups.
+	checkgroupsMaxBytesEnv        = "GONN_CHECKGROUPS_MAX_BYTES"
+	checkgroupsMaxLinesEnv        = "GONN_CHECKGROUPS_MAX_LINES"
+	maxPendingCheckgroupsBytesEnv = "GONN_MAX_PENDING_CHECKGROUPS_BYTES"
 	// StorageMetricsIntervalEnv sets how often the storage section of
 	// gonn stats recounts each cycbuff's references.
 	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
+
+	// maxLoginSessionsPerAddressEnv bounds the sessions from one address
+	// that have not logged in, on each NNTP service.
+	maxLoginSessionsPerAddressEnv = "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS"
+)
+
+// Environment variables that set the login failure counter.
+const (
+	loginWindowEnv       = "GONN_LOGIN_WINDOW"
+	loginDelayAfterEnv   = "GONN_LOGIN_DELAY_AFTER"
+	loginMaxDelayEnv     = "GONN_LOGIN_MAX_DELAY"
+	loginLockoutAfterEnv = "GONN_LOGIN_LOCKOUT_AFTER"
+	loginLockoutEnv      = "GONN_LOGIN_LOCKOUT"
 )
 
 // Runtime holds the effective runtime settings, from the environment. A
@@ -59,18 +83,39 @@ type Runtime struct {
 	// check off; RuntimeFromEnv sets DefaultMinFree unless GONN_MIN_FREE
 	// says otherwise.
 	MinFree int64
+	// Login sets the login failure counter. RuntimeFromEnv starts from
+	// loginguard.DefaultOptions; a zero LockoutAfter turns the address
+	// lockout off.
+	Login loginguard.Options
+	// MaxPendingControls is the number of control messages pending review
+	// beyond which new ones are not listed. Zero selects
+	// DefaultMaxPendingControls.
+	MaxPendingControls int
+	// CheckgroupsMaxBytes and CheckgroupsMaxLines bound the body of a
+	// checkgroups that is listed, and MaxPendingCheckgroupsBytes the
+	// stored group lists of all pending checkgroups. Zero selects the
+	// default.
+	CheckgroupsMaxBytes        int64
+	CheckgroupsMaxLines        int
+	MaxPendingCheckgroupsBytes int64
+
+	// MaxLoginSessionsPerAddress bounds the sessions of each NNTP service
+	// from one address, IPv6 by /64, that have not logged in. Zero selects
+	// DefaultMaxLoginSessionsPerAddress.
+	MaxLoginSessionsPerAddress int
 }
 
 // RuntimeFromEnv returns the effective settings, with defaults for
 // unset variables. Counts must be positive integers, an interval is a Go
 // duration such as 500ms, and a size uses KiB, MiB, or GiB. GONN_MIN_FREE
-// is a size, or 0.
+// is a size, or 0, and GONN_LOGIN_LOCKOUT_AFTER a count, or 0.
 func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 	settings := Runtime{
 		MaxSessions:    DefaultMaxSessions,
 		WriteBatch:     sqlbatch.DefaultSize,
 		OutboundWindow: DefaultOutboundWindow,
 		MinFree:        DefaultMinFree,
+		Login:          loginguard.DefaultOptions(),
 		Spool: spool.Options{
 			SyncInterval: spool.DefaultSyncInterval,
 			SyncBytes:    spool.DefaultSyncBytes,
@@ -84,9 +129,13 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 		{threadsEnv, &settings.Threads},
 		{ingestWorkersEnv, &settings.IngestWorkers},
 		{maxSessionsEnv, &settings.MaxSessions},
+		{maxLoginSessionsPerAddressEnv, &settings.MaxLoginSessionsPerAddress},
 		{metadataReadersEnv, &settings.MetadataReaders},
 		{writeBatchEnv, &settings.WriteBatch},
 		{outboundWindowEnv, &settings.OutboundWindow},
+		{loginDelayAfterEnv, &settings.Login.DelayAfter},
+		{maxPendingControlsEnv, &settings.MaxPendingControls},
+		{checkgroupsMaxLinesEnv, &settings.CheckgroupsMaxLines},
 	} {
 		value, set := lookup(count.name)
 		if !set {
@@ -112,10 +161,39 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 		}
 		settings.StorageMetricsInterval = interval
 	}
+	for _, interval := range []struct {
+		name   string
+		target *time.Duration
+	}{
+		{loginWindowEnv, &settings.Login.Window},
+		{loginMaxDelayEnv, &settings.Login.MaxDelay},
+		{loginLockoutEnv, &settings.Login.Lockout},
+	} {
+		value, set := lookup(interval.name)
+		if !set {
+			continue
+		}
+		d, err := time.ParseDuration(value)
+		if err != nil || d <= 0 {
+			return Runtime{}, fmt.Errorf("%s must be a positive duration such as 10m, not %q", interval.name, value)
+		}
+		*interval.target = d
+	}
+	if value, set := lookup(loginLockoutAfterEnv); set {
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return Runtime{}, fmt.Errorf("%s must be a positive integer, or 0 to turn the lockout off, not %q", loginLockoutAfterEnv, value)
+		}
+		settings.Login.LockoutAfter = n
+	}
 	for _, size := range []struct {
 		name   string
 		target *int64
-	}{{syncBytesEnv, &settings.Spool.SyncBytes}, {spoolReserveEnv, &settings.Spool.Reserve}} {
+	}{
+		{syncBytesEnv, &settings.Spool.SyncBytes}, {spoolReserveEnv, &settings.Spool.Reserve},
+		{checkgroupsMaxBytesEnv, &settings.CheckgroupsMaxBytes},
+		{maxPendingCheckgroupsBytesEnv, &settings.MaxPendingCheckgroupsBytes},
+	} {
 		value, set := lookup(size.name)
 		if !set {
 			continue
@@ -191,10 +269,49 @@ func (s Runtime) SessionLimit() int {
 	return s.MaxSessions
 }
 
+// LoginSessionsPerAddress is the number of sessions from one address, IPv6
+// by /64, that each NNTP service serves at once before they log in.
+func (s Runtime) LoginSessionsPerAddress() int {
+	if s.MaxLoginSessionsPerAddress <= 0 {
+		return DefaultMaxLoginSessionsPerAddress
+	}
+	return s.MaxLoginSessionsPerAddress
+}
+
 // StorageMetricsPeriod is how often each cycbuff's references are recounted.
 func (s Runtime) StorageMetricsPeriod() time.Duration {
 	if s.StorageMetricsInterval > 0 {
 		return s.StorageMetricsInterval
 	}
 	return DefaultStorageMetricsInterval
+}
+
+// PendingControlLimit is the number of control messages pending review
+// beyond which new ones are not listed.
+func (s Runtime) PendingControlLimit() int {
+	if s.MaxPendingControls > 0 {
+		return s.MaxPendingControls
+	}
+	return DefaultMaxPendingControls
+}
+
+// CheckgroupsLimits bound the body of a checkgroups that is listed.
+func (s Runtime) CheckgroupsLimits() checkgroups.Limits {
+	limits := checkgroups.Limits{Bytes: checkgroups.DefaultMaxBodyBytes, Lines: checkgroups.DefaultMaxBodyLines}
+	if s.CheckgroupsMaxBytes > 0 {
+		limits.Bytes = int(min(s.CheckgroupsMaxBytes, math.MaxInt))
+	}
+	if s.CheckgroupsMaxLines > 0 {
+		limits.Lines = s.CheckgroupsMaxLines
+	}
+	return limits
+}
+
+// PendingCheckgroupsLimit bounds the stored group lists of all pending
+// checkgroups together, in bytes.
+func (s Runtime) PendingCheckgroupsLimit() int64 {
+	if s.MaxPendingCheckgroupsBytes > 0 {
+		return s.MaxPendingCheckgroupsBytes
+	}
+	return metadata.DefaultMaxPendingCheckgroupsBytes
 }

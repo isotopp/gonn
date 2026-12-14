@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/mail"
 	"os"
@@ -196,12 +197,9 @@ func Init(site, cert, key string) (err error) {
 	if err != nil {
 		return err
 	}
-	draft := filepath.Join(lock, File)
-	if err := os.WriteFile(draft, data, 0600); err != nil {
-		return err
-	}
-	defer os.Remove(draft)
-	return os.Rename(draft, filename)
+	// ReplaceFile also syncs the site directory, so site.yaml is there after
+	// a power loss.
+	return sitefile.ReplaceFile(filename, data)
 }
 
 // Read loads and validates site.yaml from the site directory. Unknown keys
@@ -313,11 +311,16 @@ func (cfg Config) Validate() error {
 }
 
 // LoadCertificate loads the configured certificate and key, and refuses a
-// certificate outside its validity period or with an unparsable chain.
+// key that group or others may read, and a certificate outside its
+// validity period or with an unparsable chain.
 func (cfg Config) LoadCertificate(site string) (tls.Certificate, error) {
-	cert, err := tls.LoadX509KeyPair(sitefile.Path(site, cfg.TLS.Certificate), sitefile.Path(site, cfg.TLS.Key))
+	keyFile := sitefile.Path(site, cfg.TLS.Key)
+	cert, err := tls.LoadX509KeyPair(sitefile.Path(site, cfg.TLS.Certificate), keyFile)
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("load site TLS certificate: %w", err)
+	}
+	if err := sitefile.CheckPrivate(keyFile); err != nil {
+		return tls.Certificate{}, err
 	}
 	leaf := cert.Leaf
 	if leaf == nil {
@@ -337,6 +340,20 @@ func (cfg Config) LoadCertificate(site string) (tls.Certificate, error) {
 	}
 	cert.Leaf = leaf
 	return cert, nil
+}
+
+// CheckTokenFile refuses a metrics token file that group or others may
+// read. A missing file is not refused: the endpoint then answers 503 until
+// the file appears.
+func (cfg Config) CheckTokenFile(site string) error {
+	if cfg.Metrics.TokenFile == "" {
+		return nil
+	}
+	err := sitefile.CheckPrivate(sitefile.Path(site, cfg.Metrics.TokenFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // GenerateCertificate writes a self-signed certificate for localhost, valid

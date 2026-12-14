@@ -15,7 +15,7 @@ export CGO_ENABLED = 0
 ARTICLES  ?= 20000
 CONNS     ?= 4
 
-.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load vet fmt fmt-check check clean
+.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load vet fmt fmt-check check vulncheck clean
 
 all: check build ## Format check, vet, test and build
 
@@ -68,6 +68,16 @@ fmt-check: ## Fail if any Go source needs formatting
 	@out=$$(gofmt -l cmd internal tests web); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 check: fmt-check vet test ## Everything to run before a merge
+
+# govulncheck runs as a module at a fixed version, and `go run pkg@version`
+# refuses -mod=vendor, so GOFLAGS is cleared for it. The scan still loads
+# gonn's packages from vendor/, Go's default when vendor/modules.txt is there.
+# It scans the default build, as shipped; the gonnfaults tag only adds test
+# hooks. It needs network access to vuln.go.dev, so it is not part of check.
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.1.4
+
+vulncheck: ## Check dependencies and Go against vuln.go.dev (needs network)
+	GOFLAGS= $(GO) run $(GOVULNCHECK) ./...
 
 clean: ## Remove the binary and test output
 	rm -f $(BINARY) coverage.out coverage.html

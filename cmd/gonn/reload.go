@@ -4,6 +4,8 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/netip"
 
 	"gonn/internal/management"
 	"gonn/internal/nntp"
@@ -90,7 +92,8 @@ type siteChange struct {
 }
 
 // prepareSite requires the daemon's mutex. It checks that cfg can replace
-// the active configuration, loads its certificate and binds its listeners.
+// the active configuration and that its secret files are private, loads
+// its certificate and binds its listeners.
 // The caller commits the change with activate or discards it.
 func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
 	if cfg.Paths != s.cfg.Paths {
@@ -101,6 +104,9 @@ func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
 	}
 	certificate, err := cfg.LoadCertificate(s.site)
 	if err != nil {
+		return nil, err
+	}
+	if err := cfg.CheckTokenFile(s.site); err != nil {
 		return nil, err
 	}
 	prepared, err := s.prepareListeners(cfg)
@@ -123,14 +129,31 @@ func (c *siteChange) Discard() {
 // activate requires the daemon's mutex. It makes the prepared configuration
 // active: the certificate, the configuration and admission's article
 // settings (which reschedule expiry when its time changed), then the
-// listeners. The caller then publishes the settings outbound delivery and
-// the NNTP sessions read, with publishPeerRegistry or publishSettings.
+// listeners, warning about an exposed metrics listener. The caller then
+// publishes the settings outbound delivery and the NNTP sessions read,
+// with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
 	change.done = true
 	s.certificate.Store(&change.certificate)
 	s.cfg = change.cfg
 	s.admission.PublishArticles(change.cfg.Articles)
 	change.listeners.commit()
+	s.warnExposedMetrics()
+}
+
+// warnExposedMetrics requires the daemon's mutex. It warns when the plain
+// metrics listener, which has no authentication, is bound to an address
+// other than loopback. The bound address is checked, so a host name counts
+// as what it resolved to, and an unspecified address as exposed.
+func (s *daemon) warnExposedMetrics() {
+	bound := s.management.MetricsAddress()
+	if bound == "" {
+		return
+	}
+	if address, err := netip.ParseAddrPort(bound); err == nil && address.Addr().IsLoopback() {
+		return
+	}
+	slog.Warn("plain metrics listener is not on loopback; it serves peer names and traffic without authentication", "address", bound)
 }
 
 // setConfig changes one setting: prepare, write site.yaml, commit.

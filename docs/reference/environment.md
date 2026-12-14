@@ -1,9 +1,9 @@
 # Environment variables
 
-These variables tune concurrency, syncing to disk, and the free-space check. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
+These variables tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
 Administrative commands ignore them.
@@ -14,7 +14,8 @@ Administrative commands ignore them.
 |---|---|---|
 | `GONN_THREADS` | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
 | `GONN_INGEST_WORKERS` | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Further connections are closed at once. |
+| `GONN_MAX_SESSIONS` | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets a `400` greeting and is closed. |
+| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_METADATA_READERS` | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
 | `GONN_WRITE_BATCH` | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
 | `GONN_OUTBOUND_WINDOW` | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
@@ -61,3 +62,56 @@ INFO admission state changed state=running reason="enough free space: /srv/news/
 ```
 
 The cycbuffs are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
+
+## Login failures
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GONN_LOGIN_WINDOW` | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
+| `GONN_LOGIN_DELAY_AFTER` | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
+| `GONN_LOGIN_MAX_DELAY` | `30s` | Longest wait. A Go duration. |
+| `GONN_LOGIN_LOCKOUT_AFTER` | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
+| `GONN_LOGIN_LOCKOUT` | `15m` | How long an address stays locked out. A Go duration. |
+
+gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
+
+Transit, reader and management share the counts. An attempt that must wait does so before its password is checked and without taking one of the service's password check slots; on NNTP the wait runs in full even past the session's 20-second login deadline. A locked-out address gets `481` on NNTP and `429` on management, without a password check ([NNTP responses](nntp-responses.md), [management API](management-api.md#authentication-for-subscription-endpoints)).
+
+Each failed login, a locked-out one included, logs one line, for tools such as fail2ban. The name is cut to 64 bytes, and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a log line:
+
+```
+WARN login failed service=reader user=alice addr=192.0.2.7
+WARN login failed service=management user="a b" addr=2001:db8::7
+```
+
+`addr` is the client's address, not its /64. Each lockout logs its start and its end once, with the address as counted. The daemon checks for lockouts that have ended once a minute, so an end is logged within a minute even if the address does not come back:
+
+```
+WARN login lockout started addr=2001:db8:1:2::/64 until=2026-12-14T12:15:00.000+01:00
+INFO login lockout ended addr=2001:db8:1:2::/64
+```
+
+## Control messages
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GONN_MAX_PENDING_CONTROLS` | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
+| `GONN_CHECKGROUPS_MAX_BYTES` | `1MiB` | Largest `checkgroups` body that is listed. A size. |
+| `GONN_CHECKGROUPS_MAX_LINES` | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
+| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
+
+A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date` ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+
+```text
+WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
+```
+
+A `checkgroups` whose body exceeds `GONN_CHECKGROUPS_MAX_BYTES` or `GONN_CHECKGROUPS_MAX_LINES` is not listed, and nothing is logged. The article is filed and relayed. An alt-wide `checkgroups` (about 20,500 lines and 1.07 MB in the ISC newsgroups list) exceeds the defaults, so it is not listed; this is intended. Raise both limits to review one.
+
+The group lists of all pending `checkgroups` together are also capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES`. A `checkgroups` that would take them past it is not listed, even in place of a pending one; a replacement counts its own size in place of the old one's. The article is filed and relayed either way, and gonn logs at most one warning a minute:
+
+```text
+WARN pending checkgroups exceed their size cap, checkgroups are not listed cap-bytes=67108864 message-id=<cg@example.net> scope=de.comp
+```
+
+`gonn operator controlmsg list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.

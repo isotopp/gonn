@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -23,6 +26,27 @@ func groupCommand(site *string) *cobra.Command {
 	add.Flags().BoolVar(&moderated, "moderated", false, "mark the newsgroup as moderated")
 	group.AddCommand(
 		add,
+		&cobra.Command{
+			Use:   "apply",
+			Short: "Apply add, remove and moderate lines from stdin in one change",
+			Long: `Apply catalogue changes read from stdin, one per line:
+
+  add <name> [moderated]
+  remove <name>
+  moderate <name> true|false
+
+Blank lines and text from # to the end of a line are ignored. Every line is
+checked first; if any fails, nothing changes and each failing line is named.
+Otherwise groups.yaml is written once.`,
+			Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				req, err := groupApplyRequest(cmd.InOrStdin())
+				if err != nil {
+					return err
+				}
+				return runControlCommand(cmd, *site, req)
+			},
+		},
 		&cobra.Command{
 			Use:   "list",
 			Short: "List carried groups and their moderation state",
@@ -53,22 +77,69 @@ func groupCommand(site *string) *cobra.Command {
 
 func groupControlCommand(site *string) *cobra.Command {
 	command := &cobra.Command{Use: "controlmsg", Short: "Review pending group control messages"}
+	var limit int
+	list := &cobra.Command{
+		Use:   "list",
+		Short: "Count and list pending group control messages, oldest first",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			req := controlRequest{Action: "controlmsg.list"}
+			if cmd.Flags().Changed("limit") {
+				req.Args = []string{strconv.Itoa(limit)}
+			}
+			return runControlCommand(cmd, *site, req)
+		},
+	}
+	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
+	command.AddCommand(list)
 	for _, action := range []struct {
 		name, usage, short string
-		args               cobra.PositionalArgs
 	}{
-		{"list", "list", "List pending group control messages", cobra.NoArgs},
-		{"approve", "approve <message-id>", "Apply a pending proposal to the local catalogue", cobra.ExactArgs(1)},
-		{"ignore", "ignore <message-id>", "Dismiss a pending proposal", cobra.ExactArgs(1)},
+		{"approve", "approve <message-id>", "Apply a pending proposal to the local catalogue"},
+		{"ignore", "ignore <message-id>", "Dismiss a pending proposal"},
 	} {
 		command.AddCommand(&cobra.Command{
 			Use:   action.usage,
 			Short: action.short,
-			Args:  action.args,
+			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, controlRequest{Action: "controlmsg." + action.name, Args: args})
 			},
 		})
 	}
+	command.AddCommand(&cobra.Command{
+		Use:   "checkgroups <message-id>",
+		Short: "Print the shell script that applies a pending checkgroups",
+		Long: `Print a POSIX shell script that brings the carried groups inside the scope
+of a pending checkgroups in line with it, and changes nothing. The script
+applies every change with one "operator group apply" command, fed by a
+heredoc with one line per change, and then ignores the pending entry.
+Review and edit it, then run it with sh. GONN_SITE and GONN, when set,
+replace the site directory and the gonn binary the script uses.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "controlmsg.checkgroups", Args: args})
+		},
+	})
 	return command
+}
+
+// groupApplyRequest reads a group apply batch and sends it whole, as one
+// argument, so the daemon numbers the lines as the operator wrote them and
+// checks them all before changing anything. A batch too large for one
+// control request is refused here rather than cut off at the socket.
+func groupApplyRequest(input io.Reader) (controlRequest, error) {
+	text, err := io.ReadAll(io.LimitReader(input, controlRequestSize+1))
+	if err != nil {
+		return controlRequest{}, fmt.Errorf("read the change lines: %w", err)
+	}
+	req := controlRequest{Action: "group.apply", Args: []string{string(text)}}
+	encoded, err := json.Marshal(req)
+	if err != nil {
+		return controlRequest{}, err
+	}
+	if len(encoded) >= controlRequestSize {
+		return controlRequest{}, fmt.Errorf("change lines exceed the control request limit of %d MiB; split them into several batches", controlRequestSize>>20)
+	}
+	return req, nil
 }

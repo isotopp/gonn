@@ -22,32 +22,47 @@
 // Admission reads the article settings, which the daemon owns and hands
 // over with PublishArticles whenever its configuration changes; a change
 // of the expiry time reschedules the daily run. The Service owns the
-// carried catalogue and the pending control messages, with the group file
-// they are saved in: accepting a control message adds to the pending list
-// without the daemon, and the daemon changes the catalogue through
-// SetGroup, RemoveGroup, ReviewControl and a groups reload. Each checks
-// and saves under the groups lock in one step. So admission never takes
-// the daemon's mutex.
+// carried catalogue, with the group file it is saved in, and the pending
+// control messages, which the metadata store keeps: accepting a control
+// message makes it pending without the daemon, with one write to the
+// store and none to the group file, and the daemon changes the catalogue
+// through SetGroup, RemoveGroup, ReviewControl and a groups reload. Each
+// checks and saves under the groups lock in one step. So admission never
+// takes the daemon's mutex.
+//
+// # Pending control messages
+//
+// One newgroup and one rmgroup are pending per group: a newer one replaces
+// the older. Beyond the limit (GONN_MAX_PENDING_CONTROLS) a control for a
+// new group is not listed, and a warning is logged at most once a minute;
+// the article is filed and relayed all the same. A write error is logged
+// and leaves the article accepted. It does not change the admission state,
+// which only filing commits update; a failing disk shows in the next sync
+// round. An older group file lists pending messages itself:
+// MovePendingControls moves them to the store at start, and a groups
+// reload moves any it finds again.
 //
 // # Locks
 //
-// The groups lock guards the catalogue and the pending control messages.
-// It is held while the group file is written, and from
+// The groups lock guards the catalogue. It is held while the group file
+// is written, while a control message is made pending or reviewed, so
+// that it is judged against the catalogue it would change, and from
 // PrepareGroupsReload to the reload's Commit or Discard, so that a control
-// message accepted during a reload is not lost, as the daemon's mutex
-// ensured before the package split. The settings lock guards the article
-// settings. State reads the catalogue and the settings under both, as one
-// snapshot. No other lock is taken while the settings lock is held. The
-// reservation lock guards the Message-IDs being transferred, and is never
-// held with another lock.
+// message accepted during a reload is judged against the reloaded
+// catalogue, as the daemon's mutex ensured before the package split. The
+// settings lock guards the article settings. State reads the catalogue
+// and the settings under both, as one snapshot. No other lock is taken
+// while the settings lock is held. The reservation lock guards the
+// Message-IDs being transferred, and is never held with another lock.
 //
 // Lock order: the daemon's mutex (when a caller holds it: PublishArticles
 // and the groups reload), the groups lock, then storage's lock (a reload
 // prepares the groups before storage, and publishes the article settings
 // while it holds both). The settings lock comes after all of these.
 // Storage and the metadata store are otherwise called with no lock of the
-// Service held. The group and control message commands run without the
-// daemon's mutex. Nothing in this package takes the daemon's mutex.
+// Service held, apart from the pending control messages, which are
+// written and read in the store under the groups lock. The group and
+// control message commands run without the daemon's mutex. Nothing in this package takes the daemon's mutex.
 //
 // One exception, during a reload only: after the groups commit, the
 // daemon reads the catalogue (Groups) to publish the session settings

@@ -16,18 +16,54 @@ flowchart TB
   T10["T-10 Header tests"]
   T11["T-11 make vulncheck"]
   T12["T-12 Docs and demo"]
+  T10B["T-10B Refuse a blank before the colon"]
+  T07B["T-07B Configurable checkgroups limits"]
   T02 --> T03
   T01 --> T04
   T03 --> T04
   T05 --> T07
   T06 --> T07
   T04 --> T12
-  T07 --> T12
+  T07 --> T07B
+  T07B --> T12
   T08 --> T12
   T09 --> T12
-  T10 --> T12
+  T10 --> T10B
+  T10B --> T12
   T11 --> T12
 ```
+
+## Integration
+
+**Epic complete** (2026-12-14): every ticket merged and verified, the final review resolved ([code-review.md](code-review.md)) with its fixes in R-01, the [demo](demo.md) run on this machine except `fail2ban-regex` and the `chown` upgrade step, which await the operator.
+
+- Integration branch: `epic/security-review`.
+- Starting commit: `bd27b8f` (main, 2026-12-14).
+
+| Ticket | Status | Merge commit |
+|---|---|---|
+| T-06 | merged, verified (see reports/T-06.md) | `4644ffd` |
+| T-01 | merged, verified (see reports/T-01.md) | `b5332c7` |
+| T-09 | merged, verified (no production change; see reports/T-09.md) | `ed1a79d` |
+| T-08 | merged, verified (TLS key must now be 0600; T-12 upgrade note; see reports/T-08.md) | `44ef354` |
+| T-11 | merged, verified (two called stdlib findings fixed in Go 1.27.5; upgrade proposed; see reports/T-11.md) | `ec8a91b` |
+| T-10 | merged, verified (fixed bare-LF parsing and blank-before-colon fields; see reports/T-10.md) | `8c0b562` |
+| T-05 | merged, verified (`make test-race` pass; conflicts with T-01 and T-06 resolved at merge; see reports/T-05.md) | `1739284` |
+| T-10B | merged, verified (see reports/T-10B.md; chapter 17 reasons left for T-12) | `f044af9` |
+| T-07 | merged, verified (64 MiB cap on pending checkgroups; see reports/T-07.md) | `953d95e` |
+| T-07B | merged, verified (see reports/T-07B.md) | `228c066` |
+| T-02 | merged, verified (`make test-race` pass; load on the merged result below; see reports/T-02.md) | `6323f2e` |
+| T-03 | merged, verified (make test-race pass; see reports/T-03.md) | `497b151` |
+| T-04 | merged, verified (make test-race pass; NNTP delay runs past the login deadline, see reports/T-04.md) | `b930f48` |
+| R-01 | merged, verified (see code-review.md) | `7cad758` |
+| T-12 | merged, verified (demo run on this machine; fail2ban-regex and chown await the operator) | `02e8073` |
+
+Load runs for T-02 and T-05, taken on the merged result `69450ed` against the starting commit `bd27b8f`, because the ticket agents shared the machine. Three rounds alternated, `CONNS=4`, Apple M5 Max, articles/s:
+
+| Run | `bd27b8f` median (runs) | `69450ed` median (runs) | Change |
+|---|---|---|---|
+| `make load` | 27,721 (27,721 / 27,994 / 27,588) | 27,437 (27,437 / 27,028 / 27,578) | −1.0 % |
+| `make relay-load` | 10,619 (10,764 / 10,619 / 10,610) | 10,563 (10,563 / 10,677 / 10,538) | −0.5 % |
 
 ## Shared definition of done
 
@@ -44,7 +80,7 @@ Every ticket meets the [shared acceptance criteria and definition of done](user-
 These are not dependencies, but the tickets edit the same code, so they merge one after another:
 
 - The NNTP login and session code (`internal/nntp/access.go`, `session.go`, `service.go`) and the management login (`internal/management/management.go`), and `internal/peers/registry.go`: T-02, T-03, T-04, in that order (already forced by the dependencies).
-- `internal/site/runtime.go` and `docs/reference/environment.md`, for new settings: T-01, T-02, T-05.
+- `internal/site/runtime.go` and `docs/reference/environment.md`, for new settings: T-01, T-02, T-05, T-07B.
 - `internal/admission/control_message.go`: T-05, T-07.
 - `cmd/gonn/groups.go` and the control-socket actions in `cmd/gonn/control.go`: T-05, T-06, T-07.
 - Certificate loading and `reload` (`cmd/gonn/certificate.go`, `reload.go`): T-08 (key-file mode), T-09 (reload test; changes only if it finds a fault).
@@ -157,6 +193,16 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 
 **Evidence.** Package tests: body parsing, scope rules, serial and `Date` rules, limits, invalid names. Daemon tests: a `checkgroups` from a feed is listed; a newer serial replaces it, an older is ignored; the script, run with `sh` against the test site, makes the catalogue match the message inside the scope, leaves groups outside it alone and removes the entry; an edited script applies only its remaining lines; a crafted group name or Message-ID cannot inject shell commands; `approve` refuses. `make check`.
 
+## T-07B · Configurable checkgroups limits
+
+**Stories** US-05. **Prerequisites** T-07. Added 2026-12-14 by the operator: the limits stay at their defaults, but an operator can change them. With the defaults an alt-wide `checkgroups` (about 20,500 lines and 1.07 MB in the ISC list) is not listed, which is intended.
+
+**Acceptance criteria.**
+- `GONN_CHECKGROUPS_MAX_BYTES` (default `1MiB`, size syntax) and `GONN_CHECKGROUPS_MAX_LINES` (default `20000`) bound one `checkgroups` body. `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (default `64MiB`, size syntax) bounds the stored group lists of all pending `checkgroups`.
+- Each is parsed with the existing runtime-setting rules, shown in the runtime-settings log line and listed in `environment.md`, which also says that an alt-wide `checkgroups` exceeds the defaults.
+
+**Evidence.** A package test parses the settings. A daemon test with small values shows a `checkgroups` over each per-message limit is not listed and one under it is. `make check`.
+
 ## T-08 · Error text, metrics exposure, file modes and directory syncs
 
 **Stories** US-06. **Prerequisites** none.
@@ -187,6 +233,20 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 
 **Evidence.** The tests pass; the report lists each case. `make check`.
 
+## T-10B · Refuse a blank before the colon
+
+**Stories** US-07. **Prerequisites** T-10. Added 2026-12-14 by the operator after T-10: RFC 5536 §2.1 makes an article with RFC 5322's obsolete syntax non-conformant, and a field name followed by blanks before the colon (`Path : x`) is that syntax (RFC 5322 §4.5.8). T-10 read such a field as the field it names, to keep the transit exception for `Xref :` decided in the first epic (`2fd4a83`). The operator decided to refuse it instead and drop the exception.
+
+**Outcome.** A header field with any blank between its name and the colon is refused, on transit and on posts.
+
+**Acceptance criteria.**
+- `Path : x`, `Control : x`, `Xref : x` and any other field with a blank before the colon makes the article malformed: `437` for IHAVE, `439` for TAKETHIS, `441` for POST. Nothing is filed or relayed.
+- The `Xref :` transit exception and the handling T-10 added for `Path :` in `EncodedHeader` are removed.
+- The two daemon tests that pinned the exception (`TestOutboundIHAVEVerifiesTLSAndPreservesMIME`, `TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle`) and `TestEncodedHeader` change to the new rule; the first epic's code review records that the decision was reversed, and why.
+- `nntp-responses.md` names the blank before the colon among the malformed-header reasons.
+
+**Evidence.** Package tests through `Parse` and `InjectPost`; daemon tests showing `437`, `439` and `441` with no history entry. `make check`.
+
 ## T-11 · `make vulncheck`
 
 **Stories** US-08. **Prerequisites** none.
@@ -199,7 +259,7 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 
 ## T-12 · Docs and demo
 
-**Stories** US-09. **Prerequisites** T-04, T-07, T-08, T-09, T-10, T-11.
+**Stories** US-09. **Prerequisites** T-04, T-07B, T-08, T-09, T-10B, T-11.
 
 **Outcome.** The handbook describes the defences and their limits, and `demo.md` walks through them. Documentation only: no tests.
 
@@ -212,4 +272,5 @@ T-01, T-02, T-05, T-06, T-08, T-09, T-10 and T-11 can start at once. T-01 and T-
 - **S1 waits for S3.** T-03 depends on T-02 because uniform hash cost lets unknown names hold slots; merging it first would make the slot lockout easier.
 - **The hash seam.** T-02 adds a `gonnfaults` fault that slows the password hash. T-03 and T-04 reuse it to count and time hashes. Without the tag it compiles to nothing, as the durability fault hooks do.
 - **Pending controls and the durability ADR.** The table lives in `metadata.sqlite`, so it is synced by the sync round, and a metadata database restored from an older moment can bring back controls the operator already handled. That is accepted (ADR 0001, Consequences).
+- **Pending checkgroups have a byte cap (decided 2026-12-14 during T-07).** Each pending `checkgroups` stores up to about 1 MiB of group names, so 10,000 entries with distinct scopes could grow `metadata.sqlite` by about 10 GB. T-07 caps the total stored group lists at 64 MiB; beyond it a `checkgroups` is not listed, as when the list is full. This keeps US-04's bound.
 - **Load runs on T-05.** The load tests send no control messages, so T-05's runs only show that the schema change costs nothing on the filing path.

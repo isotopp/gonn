@@ -24,7 +24,10 @@ import (
 const (
 	controlAddressFile = ".control-address"
 	controlTimeout     = 5 * time.Second
-	controlRequestSize = 64 << 10
+	// controlRequestSize bounds one request. It holds a group apply batch
+	// of a few hundred thousand lines; the socket admits only the daemon's
+	// user, so the bound limits memory, not trust.
+	controlRequestSize = 8 << 20
 )
 
 type controlRequest struct {
@@ -158,7 +161,7 @@ func longStorageAction(action string) bool {
 // publishes the session settings after each of them.
 func changesReaderPostPolicy(action string) bool {
 	switch action {
-	case "reload", "config.set", "group.add", "group.moderate", "group.remove",
+	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply",
 		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
 		"user.enable", "user.disable", "user.remove":
 		return true
@@ -231,12 +234,22 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 		return s.admission.SetGroup(req.Args, false)
 	case "group.remove":
 		return s.admission.RemoveGroup(req.Args)
+	case "group.apply":
+		return s.admission.ApplyGroups(req.Args)
 	case "controlmsg.list":
-		return s.admission.ListControls(), nil
+		return s.admission.ListControls(ctx, req.Args)
 	case "controlmsg.approve":
-		return s.admission.ReviewControl(req.Args, true)
+		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.ignore":
-		return s.admission.ReviewControl(req.Args, false)
+		return s.admission.ReviewControl(ctx, req.Args, false)
+	case "controlmsg.checkgroups":
+		// The script runs the binary of this daemon, by its absolute path,
+		// so it does not depend on the operator's PATH.
+		binary, err := os.Executable()
+		if err != nil {
+			binary = "gonn"
+		}
+		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
 	case "peer.status":
 		return s.peerStatus(ctx, req.Args)
 	case "peer.purge":

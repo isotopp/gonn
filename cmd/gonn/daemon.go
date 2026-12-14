@@ -17,6 +17,7 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/faults"
+	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
 	"gonn/internal/nntp"
@@ -71,8 +72,9 @@ const metadataFilename = "metadata.sqlite"
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
 //     (the map of open queues, then one slot), management's request
-//     tracker, and the admission state's lock (admissionstate.Tracker),
-//     which is taken last of all.
+//     tracker, the login failure counter's lock (loginguard.Counter), and
+//     the admission state's lock (admissionstate.Tracker), which is taken
+//     last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the session settings it publishes read the catalogue
@@ -111,6 +113,9 @@ type daemon struct {
 	management *management.Service
 	flow       *peerflow.Flow
 	rounds     *syncround.Runner
+
+	// logins counts failed logins for transit, reader and management.
+	logins *loginguard.Counter
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -124,17 +129,26 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	settings = settings.Apply()
+	checkgroupsLimits := settings.CheckgroupsLimits()
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
+		"max-login-sessions-per-address", settings.LoginSessionsPerAddress(),
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
 		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
-		"min-free", settings.MinFree)
+		"min-free", settings.MinFree, "login-window", settings.Login.Window, "login-delay-after", settings.Login.DelayAfter,
+		"login-max-delay", settings.Login.MaxDelay, "login-lockout-after", settings.Login.LockoutAfter,
+		"login-lockout", settings.Login.Lockout, "max-pending-controls", settings.PendingControlLimit(),
+		"checkgroups-max-bytes", checkgroupsLimits.Bytes, "checkgroups-max-lines", checkgroupsLimits.Lines,
+		"max-pending-checkgroups-bytes", settings.PendingCheckgroupsLimit())
 	cfg, err := site.Read(siteDir)
 	if err != nil {
 		return err
 	}
 	certificate, err := cfg.LoadCertificate(siteDir)
 	if err != nil {
+		return err
+	}
+	if err := cfg.CheckTokenFile(siteDir); err != nil {
 		return err
 	}
 	catalogue, groupControls, err := admission.ReadGroups(siteDir)
@@ -150,11 +164,17 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	hooks := faults.Open(siteDir)
+	hashWithFaults(hooks)
 	history, err := openMetadata(ctx, siteDir, cfg, metadataWithFaults(hooks, settings.MetadataOptions()))
 	if err != nil {
 		return err
 	}
 	defer history.Close()
+	// Control messages an older group file lists pending move to the
+	// metadata store before the sync round and the services start.
+	if err := admission.MovePendingControls(ctx, siteDir, history, catalogue, groupControls); err != nil {
+		return err
+	}
 	var round siteRound
 	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
 	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)
@@ -215,10 +235,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	defer round.stop()
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
-		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls, State: state,
+		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
+		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
+	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
+	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
+	defer stopLoginSweep()
 	server.transit = server.newNNTPService(ctx, nntp.TransitRole)
 	defer server.transit.Close()
 	server.reader = server.newNNTPService(ctx, nntp.ReaderRole)
@@ -226,7 +250,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
-		SyncRounds: server.rounds,
+		SyncRounds: server.rounds, LoginFailures: server.logins,
 	})
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
@@ -234,6 +258,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	listeners.commit()
 	defer server.management.Close()
+	server.warnExposedMetrics()
 	stopOutbound := server.outbound.Start(ctx)
 	defer stopOutbound()
 	stopCertificateChecks := server.watchCertificate(ctx, certificateChecks)
@@ -259,9 +284,40 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 	return nntp.New(ctx, nntp.Options{
 		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
 		Flow: s.flow, History: s.history, Storage: s.storage,
-		SessionLimit: s.runtime.SessionLimit(), IngestLimit: s.runtime.IngestLimit(),
-		SyncNow: postSync(s.rounds),
+		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
+		IngestLimit: s.runtime.IngestLimit(),
+		SyncNow:     postSync(s.rounds), LoginFailures: s.logins,
 	})
+}
+
+// loginSweepInterval is how often the daemon sweeps its login failure
+// counter.
+const loginSweepInterval = time.Minute
+
+// sweepLoginFailures sweeps the login failure counter every
+// loginSweepInterval until ctx ends or the returned function is called, so
+// the end of a lockout is logged even if its address does not come back,
+// and expired counts are freed.
+func sweepLoginFailures(ctx context.Context, counter *loginguard.Counter) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(loginSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				counter.Sweep()
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // config returns a copy of the active configuration.

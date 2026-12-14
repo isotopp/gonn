@@ -42,7 +42,10 @@ func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
 		}
 		kind, offset := article.EncodedHeader(line)
 		if kind != article.HeaderContinuation {
-			if offset == 0 {
+			// An article filed before gonn refused the obsolete blank before
+			// the colon may still carry "Xref :" or "Path :", which other
+			// servers can read as fields that relay would have to rewrite.
+			if offset == 0 || bytes.ContainsAny(line[:offset-1], " \t") {
 				return nil, errors.New("retained article contains a malformed header")
 			}
 			skip = kind == article.HeaderXref

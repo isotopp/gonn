@@ -94,6 +94,7 @@ A successful save returns `200`, the new subscription, and a new ETag. Other rep
 | `412` | The subscription changed since you read it, or the ETag is wrong. | Read it again, then retry. |
 | `415` | `Content-Type` is not `application/json`. | Add the header. |
 | `428` | No `If-Match` header. | Send the ETag. |
+| `429` | Too many failed logins from your address. | Wait the seconds in `Retry-After`, then check the login before you retry. |
 | `503` | Too many logins at once. | Retry after a second. |
 
 The body must be a JSON object with only the `requested` field.

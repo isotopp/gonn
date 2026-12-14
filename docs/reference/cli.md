@@ -25,7 +25,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` directory. Refuses an existing site. |
 | `gonn serve` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. |
 | `gonn stats` | Listener addresses and counters ([metrics reference](metrics.md)). |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. |
 
 ## `gonn operator`
 
@@ -38,9 +38,64 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `operator group list` | List carried groups: name, then `moderated` or `unmoderated`. |
 | `operator group moderate <name> <true\|false>` | Change a group's moderation state. |
 | `operator group remove <name>` | Stop carrying a group. |
-| `operator controlmsg list` | List pending `newgroup` and `rmgroup` proposals. Prints nothing when there are none. |
-| `operator controlmsg approve <message-id>` | Apply a proposal to the catalogue. |
+| `operator group apply` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). |
+| `operator controlmsg list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
+| `operator controlmsg approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. Refused for a `checkgroups`, with a message naming `operator controlmsg checkgroups`. |
 | `operator controlmsg ignore <message-id>` | Dismiss a proposal. |
+| `operator controlmsg checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
+
+### Pending `checkgroups`
+
+A `checkgroups` control message (RFC 5537 §5.2.4, `Control: checkgroups [scope…] [#serial]`) from a feed is admitted like a `newgroup`: it must be in a carried group. It becomes pending for its scope:
+
+- The scope is the hierarchies the Control header names, with `!<hierarchy>` excluding one. Without them, it is the top-level hierarchies of the listed groups. A group is inside the scope if its name equals a scope hierarchy or starts with it followed by a dot, and is not inside an excluded one. One entry is pending per scope; a header naming several hierarchies makes one entry for that set.
+- A higher serial replaces the pending entry for the scope; an equal or lower one is ignored. When either has no serial, a later `Date` replaces it and an equal or earlier one is ignored.
+- A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, nor is a Control header with an invalid scope or serial, nor one that leaves no scope.
+- Each body line is a group name, blanks and a description. A line ending in ` (Moderated)` lists a moderated group; the rest of the description is not used or stored. Lines whose name breaks the group-name rules, that repeat a group, or whose group is outside the scope are skipped and counted. A MIME body is not decoded.
+- It is listed even when it would change nothing; the script then holds no change lines.
+- The stored group lists of all pending `checkgroups` are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB) together. Past it, a `checkgroups` is not listed, as with a full list ([environment](environment.md#control-messages)).
+
+### The checkgroups script
+
+`operator controlmsg checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:
+
+```sh
+gonn --site /var/lib/gonn operator controlmsg checkgroups '<cg-de.comp-2026120101@example.org>' > de.comp.sh
+sh de.comp.sh
+```
+
+The script, for a site that carries `de.comp.lang.go`, `de.comp.lang.c` (unmoderated), `de.comp.os.os2` and `de.rec.misc`:
+
+```sh
+set -eu
+SITE=${GONN_SITE:-'/var/lib/gonn'}
+GONN=${GONN:-'/usr/local/bin/gonn'}
+
+# gonn checkgroups script: brings the carried groups inside the scope in line
+# with the message. Edit the change lines between <<'EOF' and EOF as needed,
+# then run it with sh. The last command dismisses the pending entry.
+#
+# Scope: de.comp
+# Serial: 2026120101
+# Date: Tue, 01 Dec 2026 06:00:00 +0000
+# Sender: de.admin <moderator@example.org>
+# Message-ID: <cg-de.comp-2026120101@example.org>
+# Skipped lines: 1 (invalid group names, repeats, or groups outside the scope)
+# Changes: 1 to add, 1 to remove, 1 to re-moderate
+
+"$GONN" operator group apply --site "$SITE" <<'EOF'
+add de.comp.os.linux
+remove de.comp.os.os2
+moderate de.comp.lang.c true
+EOF
+"$GONN" operator controlmsg ignore --site "$SITE" '<cg-de.comp-2026120101@example.org>'
+```
+
+- `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
+- The header gives the scope, the serial (`none` without one), the article's `Date`, the sender (`Sender`, else `From`), the Message-ID, the number of skipped lines, and the counts to add, remove and re-moderate. When the site carries no group in a scope hierarchy, a `# WARNING: this site carries no group in <hierarchies>` line says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
+- The heredoc holds one [`operator group apply`](#gonn-operator) line per difference inside the scope: `add` for a listed group not carried, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), and `moderate` where the moderation differs. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules enter it.
+- Every value on a command line is single-quoted. With `set -eu`, a failing `group apply` (for example because the catalogue changed since the script was printed) stops the script before the entry is dismissed, and nothing is applied.
+- The last command dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.
 
 ## `gonn storage`
 

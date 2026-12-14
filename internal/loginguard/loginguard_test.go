@@ -1,0 +1,376 @@
+package loginguard_test
+
+import (
+	"fmt"
+	"net/netip"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"gonn/internal/loginguard"
+)
+
+// clock is a fake clock that moves only when a test advances it.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newClock() *clock { return &clock{now: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)} }
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// events collects the lockout reports of a counter.
+type events struct {
+	mu   sync.Mutex
+	list []loginguard.Event
+}
+
+func (e *events) report(ev loginguard.Event) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.list = append(e.list, ev)
+}
+
+func (e *events) take() []loginguard.Event {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	list := e.list
+	e.list = nil
+	return list
+}
+
+var testOptions = loginguard.Options{
+	Window:       10 * time.Minute,
+	DelayAfter:   5,
+	MaxDelay:     30 * time.Second,
+	LockoutAfter: 20,
+	Lockout:      15 * time.Minute,
+}
+
+func newCounter(opts loginguard.Options) (*loginguard.Counter, *clock, *events) {
+	clk := newClock()
+	evs := &events{}
+	return loginguard.New(opts, clk.Now, evs.report), clk, evs
+}
+
+func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
+
+func check(t *testing.T, c *loginguard.Counter, a netip.Addr, name string, wantDelay time.Duration, wantLocked bool) {
+	t.Helper()
+	delay, locked := c.Check(a, name)
+	if delay != wantDelay || locked != wantLocked {
+		t.Fatalf("Check(%s, %.40q) = %s, %t; want %s, %t", a, name, delay, locked, wantDelay, wantLocked)
+	}
+}
+
+func TestNoDelayBelowTheThresholdThenOneSecondDoublingToTheCap(t *testing.T) {
+	opts := testOptions
+	opts.LockoutAfter = 0
+	c, clk, _ := newCounter(opts)
+	a := addr("192.0.2.1")
+	want := []time.Duration{
+		0, 0, 0, 0, 0, // before failures 1..5
+		time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second,
+		30 * time.Second, 30 * time.Second, 30 * time.Second,
+	}
+	for _, w := range want {
+		check(t, c, a, "alice", w, false)
+		c.Fail(a, "alice")
+		clk.Advance(time.Second)
+	}
+}
+
+func TestTheLargerOfAddressAndNameDelayApplies(t *testing.T) {
+	c, _, _ := newCounter(testOptions)
+	a, b, fresh := addr("192.0.2.1"), addr("192.0.2.2"), addr("192.0.2.3")
+	for i := range 7 { // address a: 7 failures, each for another name: 4s
+		c.Fail(a, fmt.Sprintf("name%d", i))
+	}
+	for range 5 { // name bob: 5 failures from b: 1s
+		c.Fail(b, "bob")
+	}
+	check(t, c, fresh, "bob", time.Second, false)
+	check(t, c, a, "nobody", 4*time.Second, false)
+	check(t, c, a, "bob", 4*time.Second, false)
+	for range 4 { // name bob: 9 failures: 16s
+		c.Fail(b, "bob")
+	}
+	check(t, c, a, "bob", 16*time.Second, false)
+}
+
+func TestAddressIsLockedOutAtTheThresholdUntilTheLockoutEnds(t *testing.T) {
+	c, clk, evs := newCounter(testOptions)
+	a := addr("192.0.2.7")
+	for i := range 19 {
+		c.Fail(a, fmt.Sprintf("user%d", i))
+		clk.Advance(time.Second)
+	}
+	if _, locked := c.Check(a, "x"); locked {
+		t.Fatal("locked out after 19 failures, threshold is 20")
+	}
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("reports before the threshold: %v", got)
+	}
+	c.Fail(a, "user19")
+	start := clk.Now()
+	if _, locked := c.Check(a, "x"); !locked {
+		t.Fatal("not locked out after 20 failures")
+	}
+	got := evs.take()
+	if len(got) != 1 || !got[0].Locked || got[0].Address != "192.0.2.7" || !got[0].At.Equal(start) ||
+		!got[0].Until.Equal(start.Add(15*time.Minute)) {
+		t.Fatalf("reports at the threshold = %+v, want one lockout start for 192.0.2.7 until +15m", got)
+	}
+	// Another address is not affected.
+	check(t, c, addr("192.0.2.8"), "x", 0, false)
+
+	clk.Advance(15*time.Minute - time.Second)
+	if _, locked := c.Check(a, "x"); !locked {
+		t.Fatal("lockout ended early")
+	}
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("reports during the lockout: %v", got)
+	}
+	clk.Advance(time.Second)
+	check(t, c, a, "x", 0, false)
+	got = evs.take()
+	if len(got) != 1 || got[0].Locked || got[0].Address != "192.0.2.7" || !got[0].At.Equal(start.Add(15*time.Minute)) {
+		t.Fatalf("reports at the end = %+v, want one lockout end for 192.0.2.7 at +15m", got)
+	}
+	// Each transition is reported once.
+	c.Check(a, "x")
+	c.Sweep()
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("reports repeated: %v", got)
+	}
+}
+
+func TestSweepReportsTheEndOfALockoutWithoutAFurtherAttempt(t *testing.T) {
+	c, clk, evs := newCounter(testOptions)
+	a := addr("198.51.100.1")
+	for range 20 {
+		c.Fail(a, "x")
+	}
+	evs.take()
+	c.Sweep()
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("sweep during the lockout reported %v", got)
+	}
+	clk.Advance(20 * time.Minute)
+	c.Sweep()
+	got := evs.take()
+	if len(got) != 1 || got[0].Locked || got[0].Address != "198.51.100.1" {
+		t.Fatalf("sweep after the lockout reported %+v, want one end", got)
+	}
+}
+
+func TestLockoutAfterZeroTurnsTheLockoutOff(t *testing.T) {
+	opts := testOptions
+	opts.LockoutAfter = 0
+	c, _, evs := newCounter(opts)
+	a := addr("192.0.2.9")
+	for range 100 {
+		c.Fail(a, "x")
+	}
+	if _, locked := c.Check(a, "y"); locked {
+		t.Fatal("locked out with LockoutAfter = 0")
+	}
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("reports with LockoutAfter = 0: %v", got)
+	}
+}
+
+func TestSuccessClearsTheAddressAndTheNameCounts(t *testing.T) {
+	c, _, _ := newCounter(testOptions)
+	a, other := addr("192.0.2.10"), addr("192.0.2.11")
+	for range 6 {
+		c.Fail(a, "carol")
+	}
+	check(t, c, a, "nobody", 2*time.Second, false)
+	check(t, c, other, "carol", 2*time.Second, false)
+	c.Succeed(a, "carol")
+	check(t, c, a, "nobody", 0, false)
+	check(t, c, other, "carol", 0, false)
+	// Counting starts again from nothing.
+	for range 5 {
+		c.Fail(a, "carol")
+	}
+	check(t, c, a, "carol", time.Second, false)
+}
+
+func TestNameFailingFromManyAddressesIsDelayedButNeverLockedOut(t *testing.T) {
+	c, _, evs := newCounter(testOptions)
+	for i := range 200 {
+		c.Fail(addr(fmt.Sprintf("10.0.%d.%d", i/250, i%250+1)), "dave")
+	}
+	fresh := addr("203.0.113.5")
+	check(t, c, fresh, "dave", 30*time.Second, false)
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("a name failing from many addresses caused reports: %v", got)
+	}
+}
+
+func TestIPv6IsGroupedBy64AndIPv4KeptWhole(t *testing.T) {
+	for in, want := range map[string]string{
+		"192.0.2.1":                   "192.0.2.1",
+		"::ffff:192.0.2.1":            "192.0.2.1",
+		"2001:db8:1:2:3:4:5:6":        "2001:db8:1:2::/64",
+		"2001:db8:1:2:ffff::1":        "2001:db8:1:2::/64",
+		"fe80::1%eth0":                "fe80::/64",
+		"2001:db8:1:3:0:0:0:1":        "2001:db8:1:3::/64",
+		"2001:0db8:0001:0002:0:0:0:1": "2001:db8:1:2::/64",
+	} {
+		if got := loginguard.AddressKey(addr(in)); got != want {
+			t.Errorf("AddressKey(%s) = %q, want %q", in, got, want)
+		}
+	}
+
+	c, _, evs := newCounter(testOptions)
+	for i := range 20 {
+		c.Fail(addr(fmt.Sprintf("2001:db8:1:2::%x", i+1)), fmt.Sprintf("u%d", i))
+	}
+	if _, locked := c.Check(addr("2001:db8:1:2:aaaa::1"), "z"); !locked {
+		t.Fatal("another address in the same /64 is not locked out")
+	}
+	if got := evs.take(); len(got) != 1 || got[0].Address != "2001:db8:1:2::/64" {
+		t.Fatalf("reports = %+v, want one for 2001:db8:1:2::/64", got)
+	}
+	check(t, c, addr("2001:db8:1:3::1"), "z", 0, false)
+
+	for i := range 20 {
+		c.Fail(addr(fmt.Sprintf("192.0.2.%d", i+1)), fmt.Sprintf("v%d", i))
+	}
+	check(t, c, addr("192.0.2.100"), "z", 0, false)
+}
+
+func TestCountsExpireAfterTheWindow(t *testing.T) {
+	c, clk, _ := newCounter(testOptions)
+	a := addr("192.0.2.20")
+	for range 6 {
+		c.Fail(a, "erin")
+	}
+	clk.Advance(10*time.Minute - time.Second)
+	check(t, c, a, "erin", 2*time.Second, false)
+	// A failure within the window keeps the count; the window runs from
+	// the latest failure.
+	c.Fail(a, "erin")
+	clk.Advance(10*time.Minute - time.Second)
+	check(t, c, a, "erin", 4*time.Second, false)
+	clk.Advance(time.Second)
+	check(t, c, a, "erin", 0, false)
+	// Counting starts again from nothing.
+	c.Fail(a, "erin")
+	check(t, c, a, "erin", 0, false)
+
+	// Sweep drops expired entries too, with the same result.
+	for range 6 {
+		c.Fail(a, "erin")
+	}
+	clk.Advance(10 * time.Minute)
+	c.Sweep()
+	check(t, c, a, "erin", 0, false)
+}
+
+func TestEachTableDropsTheOldestEntryWhenFull(t *testing.T) {
+	opts := testOptions
+	opts.DelayAfter = 1
+	opts.LockoutAfter = 1
+	c, clk, evs := newCounter(opts)
+	first := addr("10.0.0.1")
+	c.Fail(first, "first")
+	clk.Advance(time.Second)
+	c.Fail(addr("10.0.0.2"), "second")
+	clk.Advance(time.Second)
+	evs.take()
+
+	// MaxEntries - 1 further addresses and names fill both tables.
+	for i := range loginguard.MaxEntries - 2 {
+		c.Fail(addr(fmt.Sprintf("10.%d.%d.%d", 1+i>>16, i>>8&0xff, i&0xff)), fmt.Sprintf("n%d", i))
+	}
+	evs.take()
+	check(t, c, addr("10.0.0.1"), "first", time.Second, true)
+
+	// One more address and name drops the oldest of each, "first" and
+	// 10.0.0.1, whose lockout is reported as ended.
+	c.Fail(addr("172.16.0.1"), "newest")
+	got := evs.take()
+	var ended []string
+	for _, ev := range got {
+		if !ev.Locked {
+			ended = append(ended, ev.Address)
+		}
+	}
+	if len(ended) != 1 || ended[0] != "10.0.0.1" {
+		t.Fatalf("ended lockouts = %v, want [10.0.0.1]", ended)
+	}
+	check(t, c, addr("10.0.0.1"), "first", 0, false)
+	check(t, c, addr("10.0.0.2"), "second", time.Second, true)
+	check(t, c, addr("172.16.0.1"), "newest", time.Second, true)
+}
+
+func TestLongNamesAreCountedApart(t *testing.T) {
+	c, _, _ := newCounter(testOptions)
+	long := strings.Repeat("n", 10000)
+	for range 5 {
+		c.Fail(addr("192.0.2.30"), long+"a")
+	}
+	check(t, c, addr("192.0.2.31"), long+"a", time.Second, false)
+	check(t, c, addr("192.0.2.31"), long+"b", 0, false)
+}
+
+func TestZeroOptionsTakeTheDefaultsWithoutLockout(t *testing.T) {
+	c, clk, evs := newCounter(loginguard.Options{})
+	a := addr("192.0.2.40")
+	for range 4 {
+		c.Fail(a, "f")
+	}
+	check(t, c, a, "f", 0, false)
+	for range 100 {
+		c.Fail(a, "f")
+	}
+	check(t, c, a, "f", loginguard.DefaultMaxDelay, false)
+	if got := evs.take(); len(got) != 0 {
+		t.Fatalf("zero options locked out: %v", got)
+	}
+	clk.Advance(loginguard.DefaultWindow)
+	check(t, c, a, "f", 0, false)
+
+	d := loginguard.DefaultOptions()
+	if d != (loginguard.Options{Window: 10 * time.Minute, DelayAfter: 5, MaxDelay: 30 * time.Second,
+		LockoutAfter: 20, Lockout: 15 * time.Minute}) {
+		t.Fatalf("DefaultOptions() = %+v", d)
+	}
+}
+
+func TestConcurrentUse(t *testing.T) {
+	c, _, _ := newCounter(testOptions)
+	var wg sync.WaitGroup
+	for g := range 8 {
+		wg.Go(func() {
+			for i := range 500 {
+				a := addr(fmt.Sprintf("10.%d.%d.%d", g, i>>8, i&0xff))
+				c.Check(a, "shared")
+				c.Fail(a, "shared")
+				if i%7 == 0 {
+					c.Succeed(a, fmt.Sprintf("u%d", i))
+				}
+				if i%50 == 0 {
+					c.Sweep()
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
