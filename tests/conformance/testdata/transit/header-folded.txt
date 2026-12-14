@@ -1,0 +1,14 @@
+# case: Folded Subject and References, with spaces and tabs
+# rfc: RFC 5536 section 2.2
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+ folded once
+	and again with a tab
+Message-ID: {{ID}}
+Date: {{DATE}}
+References: <one.{{RUN}}@conformance.test>
+ <two.{{RUN}}@conformance.test>
+
+Transit corpus case {{TAG}}, run {{RUN}}.

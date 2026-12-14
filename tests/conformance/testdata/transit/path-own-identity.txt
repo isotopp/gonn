@@ -1,0 +1,10 @@
+# case: The receiving site's own identity in Path
+# rfc: RFC 5537 sections 3.3 and 3.6
+Path: relay.conformance.test!{{SELF}}!origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

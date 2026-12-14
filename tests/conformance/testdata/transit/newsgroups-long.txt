@@ -1,0 +1,10 @@
+# case: A Newsgroups line of about 1300 octets, 80 groups
+# rfc: RFC 5536 sections 2.2 and 3.1.4
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: {{GROUPS 80}}
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

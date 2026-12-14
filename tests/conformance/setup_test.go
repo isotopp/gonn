@@ -41,7 +41,7 @@ func TestLoadSetupReadsSecretsAndCertificates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if setup.HarnessPassword != "secret-harness.secret" || setup.CompareGonnPassword != "secret-compare-gonn.secret" || setup.CompareINNPassword != "secret-compare-inn.secret" {
+	if setup.HarnessPassword != "secret-harness.secret" || setup.CompareGonnPassword != "secret-compare-gonn.secret" || setup.CompareINNPassword != "secret-compare-inn.secret" || setup.GonnToINNPassword != "secret-gonn-to-inn.secret" {
 		t.Fatal("secrets not read, or not trimmed")
 	}
 	if setup.GonnTLS.RootCAs == nil || setup.INNTLS.RootCAs == nil {

@@ -1,0 +1,10 @@
+# case: A .MISMATCH. diagnostic in Path
+# rfc: RFC 5537 section 3.2.1
+Path: relay.conformance.test!.MISMATCH.origin.example!origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

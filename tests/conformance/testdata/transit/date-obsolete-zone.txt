@@ -1,0 +1,10 @@
+# case: Date with the obsolete zone EST
+# rfc: RFC 5536 section 3.1.1 (obs-zone, RFC 5322 section 4.3)
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE EST}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

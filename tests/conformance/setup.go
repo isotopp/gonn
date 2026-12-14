@@ -53,6 +53,7 @@ type Setup struct {
 	HarnessPassword     string
 	CompareGonnPassword string
 	CompareINNPassword  string
+	GonnToINNPassword   string // gonn's peer login at innd
 	GonnTLS             *tls.Config
 	INNTLS              *tls.Config
 	INN                 *INN
@@ -102,6 +103,7 @@ func loadSetup(dir string) (*Setup, error) {
 		HarnessPassword:     secrets["harness.secret"],
 		CompareGonnPassword: secrets["compare-gonn.secret"],
 		CompareINNPassword:  secrets["compare-inn.secret"],
+		GonnToINNPassword:   secrets["gonn-to-inn.secret"],
 		GonnTLS:             &tls.Config{RootCAs: pools[gonnCertificate], ServerName: gonnTLSName, MinVersion: tls.VersionTLS12},
 		INNTLS:              &tls.Config{RootCAs: pools[innCertificate], ServerName: innTLSName, MinVersion: tls.VersionTLS12},
 		INN:                 &INN{},

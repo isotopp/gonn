@@ -1,0 +1,10 @@
+# case: The receiving site's identity after a POSTED diagnostic
+# rfc: RFC 5537 sections 3.2.1 and 3.6
+Path: relay.conformance.test!.POSTED.{{SELF}}!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.
