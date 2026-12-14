@@ -24,12 +24,11 @@ import (
 // so a space fault on one store makes its filesystem look low. Only the
 // round's goroutine runs it.
 type freeSpaceCheck struct {
-	min       uint64
-	hooks     *faults.Set
-	metadata  string // path of metadata.sqlite
-	queueRoot string // directory with one directory per peer
-	queues    *outbound.Service
-	state     *admissionstate.Tracker
+	min      uint64
+	hooks    *faults.Set
+	metadata string // path of metadata.sqlite
+	queues   *outbound.Service
+	state    *admissionstate.Tracker
 
 	// unknown holds the stores whose last reading failed, so that a
 	// failing reading is logged once until it succeeds again.
@@ -44,9 +43,9 @@ type filesystemSpace struct {
 	free   uint64
 }
 
-func newFreeSpaceCheck(min int64, hooks *faults.Set, metadataPath, queueRoot string, queues *outbound.Service, state *admissionstate.Tracker) *freeSpaceCheck {
+func newFreeSpaceCheck(min int64, hooks *faults.Set, metadataPath string, queues *outbound.Service, state *admissionstate.Tracker) *freeSpaceCheck {
 	return &freeSpaceCheck{
-		min: uint64(min), hooks: hooks, metadata: metadataPath, queueRoot: queueRoot,
+		min: uint64(min), hooks: hooks, metadata: metadataPath,
 		queues: queues, state: state, unknown: map[string]bool{},
 	}
 }
@@ -55,9 +54,9 @@ func newFreeSpaceCheck(min int64, hooks *faults.Set, metadataPath, queueRoot str
 func (c *freeSpaceCheck) run() {
 	filesystems := c.read()
 	var low []filesystemSpace
-	for _, fs := range filesystems {
-		if fs.free < c.min {
-			low = append(low, fs)
+	for _, space := range filesystems {
+		if space.free < c.min {
+			low = append(low, space)
 		}
 	}
 	if len(low) > 0 {
@@ -74,7 +73,7 @@ func (c *freeSpaceCheck) run() {
 func (c *freeSpaceCheck) read() []filesystemSpace {
 	stores := []struct{ name, path string }{{admissionstate.MetadataStore, c.metadata}}
 	for _, q := range c.queues.OpenQueues() {
-		stores = append(stores, struct{ name, path string }{"queue:" + q.Peer, filepath.Join(c.queueRoot, q.Peer, outbound.QueueFile)})
+		stores = append(stores, struct{ name, path string }{admissionstate.QueueStore(q.Peer), q.Path})
 	}
 	var filesystems []filesystemSpace
 	for _, store := range stores {
@@ -119,8 +118,8 @@ func (c *freeSpaceCheck) reading(store, path string) (device, free uint64, err e
 // for the log and the admission line.
 func (c *freeSpaceCheck) describe(filesystems []filesystemSpace, below bool) string {
 	parts := make([]string, len(filesystems))
-	for i, fs := range filesystems {
-		parts[i] = fs.dir + " has " + formatBytes(fs.free) + " free"
+	for i, space := range filesystems {
+		parts[i] = space.dir + " has " + formatBytes(space.free) + " free"
 	}
 	relation := "minimum"
 	if below {

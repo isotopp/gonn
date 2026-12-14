@@ -117,10 +117,11 @@ func (s *Service) ExistingQueue(ctx context.Context, peer string) (*queue.Store,
 	return s.queues.existingForPeer(ctx, peer)
 }
 
-// OpenQueue is one peer's open queue database.
+// OpenQueue is one peer's open queue database, and the path of its file.
 type OpenQueue struct {
 	Peer  string
 	Store *queue.Store
+	Path  string
 }
 
 // OpenQueues returns the queue databases opened so far, sorted by peer. A

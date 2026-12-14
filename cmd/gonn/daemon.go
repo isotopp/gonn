@@ -209,7 +209,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	var checkFreeSpace func()
 	if settings.MinFree > 0 {
 		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadataFilename),
-			sitefile.Path(siteDir, cfg.Paths.Peers), server.outbound, state).run
+			server.outbound, state).run
 	}
 	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state, checkFreeSpace)
 	defer round.stop()
