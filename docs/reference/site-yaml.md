@@ -191,7 +191,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 |---|---|---|---|---|
 | `concurrency.threads` | integer | CPU count | restart | OS threads running Go code (`GOMAXPROCS`). |
 | `concurrency.ingest-workers` | integer | 8 × threads | restart | Articles being filed at once, across all transit sessions. |
-| `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. |
+| `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. A further connection gets `400 Too many connections` and is closed. |
 | `concurrency.metadata-readers` | integer | threads | restart | Metadata database connections for queries, beside the writer. |
 | `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one database transaction. |
 | `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming downstream. |

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"sync"
@@ -17,14 +18,22 @@ const (
 	// at once. Beyond it a refused connection is closed without a greeting,
 	// so a flood of connections cannot make gonn handshake without bound.
 	maxRefusals = 16
-	// nntpRefusalTime bounds the TLS handshake and the 400 greeting of a
-	// refused connection.
-	nntpRefusalTime = 5 * time.Second
+	// nntpRefusalWriteTime bounds the 400 greeting of a refused
+	// connection. On an implicit TLS listener the handshake before it has
+	// nntpTLSHandshakeTime, as for any session.
+	nntpRefusalWriteTime = 5 * time.Second
+	// refusalLogInterval is how often a refusal from one address is
+	// logged at most, and maxRefusalLogAddresses how many addresses the
+	// log remembers. Past that, refusals from new addresses go unlogged
+	// until remembered ones are older than the interval, so a flood from
+	// many addresses can neither fill the log nor memory.
+	refusalLogInterval     = time.Minute
+	maxRefusalLogAddresses = 1024
 )
 
 // The reasons in the 400 greeting of a refused connection.
 const (
-	refusedSessions        = "Too many sessions"
+	refusedSessions        = "Too many connections"
 	refusedWaiting         = "Too many sessions waiting for login"
 	refusedWaitingFromAddr = "Too many sessions waiting for login from your address"
 )
@@ -83,6 +92,47 @@ func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal string)
 	}), ""
 }
 
+// refusalLog logs a service's refused connections at INFO, at most once
+// per address per refusalLogInterval:
+//
+//	INFO connection refused service=<service> addr=<ip> reason=<reason>
+type refusalLog struct {
+	role Role
+	now  func() time.Time
+	mu   sync.Mutex
+	last map[netip.Addr]time.Time // When each address was last logged.
+}
+
+func newRefusalLog(role Role, now func() time.Time) *refusalLog {
+	return &refusalLog{role: role, now: now, last: make(map[netip.Addr]time.Time)}
+}
+
+// refused logs the refusal of a connection from remote, unless one from
+// its address was logged within refusalLogInterval.
+func (l *refusalLog) refused(remote net.Addr, reason string) {
+	addr := remoteAddr(remote).Unmap()
+	now := l.now()
+	l.mu.Lock()
+	if last, ok := l.last[addr]; ok && now.Sub(last) < refusalLogInterval {
+		l.mu.Unlock()
+		return
+	}
+	if _, ok := l.last[addr]; !ok && len(l.last) >= maxRefusalLogAddresses {
+		for known, last := range l.last {
+			if now.Sub(last) >= refusalLogInterval {
+				delete(l.last, known)
+			}
+		}
+		if len(l.last) >= maxRefusalLogAddresses {
+			l.mu.Unlock()
+			return
+		}
+	}
+	l.last[addr] = now
+	l.mu.Unlock()
+	slog.Info("connection refused", "service", string(l.role), "addr", addr.String(), "reason", reason)
+}
+
 // admit starts a session for conn, or refuses it with a 400 greeting when
 // the service has GONN_MAX_SESSIONS sessions, or too many sessions that have
 // not logged in, in all or from conn's address.
@@ -107,8 +157,10 @@ func (s *Service) admit(ctx context.Context, conn net.Conn, implicit bool) {
 }
 
 // refuse greets conn with 400 and the reason, after the TLS handshake on an
-// implicit TLS listener, and closes it.
+// implicit TLS listener, and closes it. The connection holds no session
+// slot meanwhile, only one of the maxRefusals greeting slots.
 func (s *Service) refuse(conn net.Conn, implicit bool, reason string) {
+	s.refusalLog.refused(conn.RemoteAddr(), reason)
 	select {
 	case s.refusals <- struct{}{}:
 	default:
@@ -120,16 +172,19 @@ func (s *Service) refuse(conn net.Conn, implicit bool, reason string) {
 		defer conn.Close()
 		stop := context.AfterFunc(s.ctx, func() { _ = conn.Close() })
 		defer stop()
-		if err := conn.SetDeadline(time.Now().Add(nntpRefusalTime)); err != nil {
-			return
-		}
 		greeted := conn
 		if implicit {
+			if err := conn.SetDeadline(time.Now().Add(nntpTLSHandshakeTime)); err != nil {
+				return
+			}
 			secured := tls.Server(conn, s.tls)
 			if err := secured.Handshake(); err != nil {
 				return
 			}
 			greeted = secured
+		}
+		if err := conn.SetDeadline(time.Now().Add(nntpRefusalWriteTime)); err != nil {
+			return
 		}
 		if _, err := fmt.Fprintf(greeted, "400 %s\r\n", reason); err != nil {
 			return
