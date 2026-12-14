@@ -270,6 +270,7 @@ Wave 2 merges, 2026-12-14. The harness tickets' reports name the differences T-1
 - T-02 sends its corpus to innd through the existing tunnel, logged in as gonn's peer, because nnrpd refuses IHAVE and POST would inject rather than relay. Nothing on the server changes; accepted for the scratch INN.
 - T-02 and T-03 each widened the report row from pass/fail to a result. The merge keeps T-03's results (`pass`, `FAIL`, `same`, `DIFF`, `DEVIATES`) and T-02's `compared` helper, which now records `same` or `DIFF`. T-06's harness helpers were renamed `isActiveLine` and `isActiveTimesLine` where they clashed with T-03's normalisers.
 - T-10 changed `admission.File` to take a `Transfer`; T-04's and T-11's test helpers were moved to it after the merge (`a25167b`). T-16's harness helper was renamed `isCountsLine`, as T-06's were.
+- T-13 also fixes finding C10 (checkgroups serials of any length compared as numbers, a later checkgroups without a serial no longer replaces one with a serial, MIME bodies decoded), which no ticket named. It shares T-13's code and its schema 13 migration, so it was done there rather than in a ticket of its own. T-13 also lets one `group apply` batch name a group on one `moderate` and one `describe` line.
 - Differences found so far that no ticket covers, for T-14: the `201` greeting and `MODE READER` answer (C7), status `n` instead of `m` for moderated groups in `LIST ACTIVE`, `XOVER` of a missing number (INN 224 empty, gonn 423), `TAKETHIS` with a Message-ID without `@` (gonn 501, RFC 4644 allows only 239/439/400), an article dated 48 hours ahead (gonn accepts, RFC 5537 §3.6 says reject), a moderated group without `Approved` on transit (gonn accepts, a MAY), and `501` instead of `503` for known but unkept `LIST` keywords (US-08).
 
 | Ticket | Status | Branch | Merge commit |
@@ -286,8 +287,8 @@ Wave 2 merges, 2026-12-14. The harness tickets' reports name the differences T-1
 | T-10 | merged | ticket/T-10 (deleted) | 2149c91 |
 | T-11 | merged | ticket/T-11 (deleted) | 7970aab |
 | T-12 | merged | ticket/T-12 (deleted) | d73a1e3 |
-| T-13 | in progress | ticket/T-13 |  |
-| T-14 | pending | | |
+| T-13 | merged | ticket/T-13 (deleted) | 5e0fc9d |
+| T-14 | in progress | ticket/T-14 |  |
 | T-15 | pending | | |
 | T-16 | merged | ticket/T-16 (deleted) | ea166d0 |
 | T-17 | merged | ticket/T-17 (deleted) | 0202dff |
