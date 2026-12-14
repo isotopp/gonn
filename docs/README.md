@@ -161,6 +161,7 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 - Group pattern syntax (exact, `hier.*`, `*`, `!`), precedence and ties. Used by groups, storage rules, subscriptions, and reader accounts, so this chapter is the canonical explanation and others link here.
 - Bootstrapping a catalogue from an upstream's active list. **(gap: no import command; document a scripted approach.)**
 - Reviewing `newgroup` and `rmgroup`: `operator controlmsg list`, `approve`, `ignore`. How often to review (see 12).
+- Pending controls in `metadata.sqlite`, `GONN_MAX_PENDING_CONTROLS`, and the `checkgroups` script workflow (`controlmsg checkgroups`, `group apply`) with an example.
 - Moderated groups and what gonn does with posts to them today.
 - Local hierarchies (`local.*`) and keeping them from leaking to peers.
 
@@ -271,6 +272,8 @@ A schedule an operator can copy, and what each job does.
 - Exposing the management HTTPS listener and the web app.
 - Systemd hardening options (from 03).
 - Cancel-Lock and withdrawal: what gonn honours and why.
+- Login defences: uniform cost, slot wait, session limits, delay and lockout, the `GONN_LOGIN_*` settings, a fail2ban filter, and the shared-NAT risk.
+- Argon2id parameters and why; identity by login, not address; no PGP; no transit crosspost limit.
 
 ### 16 Upgrading
 
@@ -359,7 +362,7 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No `gonn version` command, so an operator cannot tell which build is running (`go version -m` works for builds from git; chapter 16).
 - No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
 - No way to place individual cycbuffs on different filesystems; all live in `paths.storage`.
-- No PGP verification of `newgroup` and `rmgroup` control messages.
+- No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.
 - No forwarding of reader posts to moderators of moderated groups.
 - No bulk reader provisioning (chapter 10 shows a shell loop).
 - The reader service lacks `NEXT`, `LAST`, `HDR`/`XHDR`, `NEWGROUPS`, `NEWNEWS`, and `DATE`, and has no group descriptions for `LIST NEWSGROUPS`.
@@ -369,7 +372,6 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - Metadata schema upgrades are one-way; going back needs the database copy taken before the upgrade.
 - No log level or format setting.
 - The opt-in load test always creates its site under `/tmp`, so it cannot measure another disk without remounting.
-- No log line for rejected logins on any service, and no lockout or address blocking (chapter 15).
 - No log line when an outbound connection or login fails. A stuck outbound feed shows only as a growing waiting count (chapter 8).
 - No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
 - `storage buffer drain` accepts an active cycbuff and empties it without confirmation; chapter 6 warns about it.

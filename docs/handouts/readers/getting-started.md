@@ -51,6 +51,10 @@ tin -r -g <host name> -p <563> -T -A
 
 Look for settings named "NNTP server", "SSL" or "TLS", and "authentication" or "login". Use port `<563>` with SSL/TLS. If your newsreader only offers STARTTLS, use port `<119>`.
 
+### If your login is refused
+
+Check the username and password. After several wrong passwords, the server answers more slowly, and after many it refuses every login from your address for a while, even with the right password. Wait a quarter of an hour, or ask `<contact>`. Everyone who shares your internet address, for example on the same office or mobile network, is refused too, so fix a newsreader that keeps trying a wrong password.
+
 ## Finding groups
 
 Your newsreader shows the groups you can read when you subscribe. You see only groups that this server carries **and** that your account allows. If a group you expect is missing, the server may not carry it, or your account may not include it; ask `<contact>`.

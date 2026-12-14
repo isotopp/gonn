@@ -22,6 +22,8 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Reader account.** A login for the reader service, with group patterns that decide which groups it can see and post to.
 
+**Lockout.** A time, `GONN_LOGIN_LOCKOUT`, during which every login from an address that failed too often is refused. Names are never locked out.
+
 ## Services
 
 **Transit.** The server-to-server service: receiving articles from upstream peers and sending them to downstream peers over NNTP.
@@ -59,6 +61,10 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 **Injection.** Accepting a reader's post as a new article. The injecting site adds `Injection-Info` and, if needed, a Message-ID.
 
 **Control article.** An article that asks sites to act, such as `newgroup`, `rmgroup`, or `cancel`.
+
+**Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
+
+**Checkgroups script.** The shell script that `gonn operator controlmsg checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
 
 **Cancel and supersede.** Requests to withdraw an article, or to withdraw it and replace it with a new one.
 

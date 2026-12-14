@@ -71,6 +71,33 @@ The new version may:
 
 Read the commit log for anything else.
 
+## Notes for particular upgrades
+
+### Secret file modes, login limits and pending controls (2026-12-14)
+
+**The TLS key and the metrics token file must be private.** From this release on, gonn refuses a `tls.key` or `metrics.token-file` that group or others can read, with `<path> must be a private regular file`: `gonn serve` does not start, `reload` and `config set` fail, and the 12-hour certificate check keeps the old certificate. Earlier versions of chapter 4 and of the hooks in `docs/examples/tls/` installed the key as `root:gonn`, mode `0640`. Before you restart on the new binary, find the two files:
+
+```sh
+gonn operator config show --site /var/lib/gonn | grep -E '^ *(key|token-file):'
+```
+
+Relative paths are relative to the site directory. Then, as root, make each the daemon user's own:
+
+```sh
+chown gonn:gonn /etc/gonn/tls/key.pem /var/lib/gonn/metrics.token
+chmod 0600 /etc/gonn/tls/key.pem /var/lib/gonn/metrics.token
+```
+
+The key must belong to `gonn`: with mode `0600`, nobody else may read it, and the daemon must. Reinstall the certbot or `mod_md` hook from `docs/examples/tls/`, or the next renewal writes the key as `0640` again and gonn keeps serving the old certificate until it expires (chapter 4). The certificate file may stay `root:gonn 0640`.
+
+**New warnings.** gonn now logs `plain metrics listener is not on loopback` when `metrics.address` is not a loopback address (chapter 15), and `login failed` for every failed login.
+
+**Logins are throttled.** Failed logins are delayed and repeated failures lock out the address (chapter 15). If many readers share one address, review the `GONN_LOGIN_*` settings before the upgrade. A burst of logins now waits for a password-check slot instead of failing at once, and connections refused for too many sessions get a `400` greeting instead of a bare close.
+
+**Pending control messages move.** The first start moves the `newgroup` and `rmgroup` entries waiting in `groups.yaml` into `metadata.sqlite`, rewrites `groups.yaml` once without them, and logs `moved pending control messages from groups.yaml to metadata.sqlite count=<n>`. The metadata schema changes too, so an older binary refuses the database afterwards (see [Going back](#going-back)).
+
+**Header fields with a blank before the colon are refused** (`Path : x`), on transit and on posts. Articles filed before the upgrade that have such a field are not relayed; they stay readable until they expire.
+
 ## Going back
 
 An older binary refuses a database that a newer one has upgraded:
