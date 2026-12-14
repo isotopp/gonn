@@ -55,7 +55,7 @@ flowchart TB
 | T-01 | merged, verified (see reports/T-01.md) | `e47ae46` |
 | T-09 | merged, verified (T-01's checkgroups test moved to the new path at merge, `517b691`; see reports/T-09.md) | `0e77bd1` |
 | T-02 | merged, verified (cli.md conflict and two old command paths fixed at merge; see reports/T-02.md) | `8437ffc` |
-| T-12 | merged; first check failed when outside processes killed gonn daemons mid-run, rerun pending | `e463dab` |
+| T-12 | merged; two checks timed out while five daemon-test runs shared the machine (test-context kills, 10-minute package timeout), rerun pending on a quiet machine | `e463dab` |
 
 ## Shared definition of done
 
