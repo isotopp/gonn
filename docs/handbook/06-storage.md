@@ -70,13 +70,31 @@ Split that into members of a convenient size, for example four of 54 GiB or one 
 
 ### Disk space
 
-Cycbuffs are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast and the disk cannot run out later. Leave room for:
+Cycbuffs are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast, and on ext4 and XFS a cycbuff never needs more space later. ZFS and Btrfs are different; see [Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs). Leave room for:
 
 - the metadata database and its write-ahead log,
 - outbound queues under `peers/`,
-- the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)).
+- the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
+- the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
-All cycbuffs live in the storage directory (`paths.storage`, default `storage` in the site directory). To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. **(gap: gonn cannot place individual cycbuffs on different filesystems.)**
+All cycbuffs live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. **(gap: gonn cannot place individual cycbuffs on different filesystems.)**
+
+### Copy-on-write filesystems: ZFS and Btrfs
+
+On a copy-on-write filesystem, preallocating a file does not set its blocks aside for good, because every overwrite goes to new blocks. A cycbuff is a ring that overwrites itself all the time, so on these filesystems it keeps needing free space after its creation:
+
+- **ZFS.** OpenZFS on Linux answers `fallocate` by checking that enough space is free at that moment and making a sparse file of the requested size; it reserves nothing. Releases without `fallocate` support make gonn write zeroes instead, which compression stores as almost nothing. Either way, a new cycbuff takes space only as articles fill it, and a cycbuff that has wrapped needs fresh blocks for each overwrite until the old ones are freed.
+- **Btrfs.** `fallocate` reserves extents, but only for the first write to each block. Once the ring wraps, every overwrite is written to new space.
+- **Snapshots**, on either filesystem, keep the blocks that the ring has overwritten, so the storage grows by everything written between a snapshot and its deletion.
+
+So on ZFS or Btrfs, a successful `storage sync` does not mean the space is there. If the filesystem fills later, a cycbuff write fails with `ENOSPC` (or `EDQUOT` under a quota). gonn treats that as temporary: that filing is deferred, the peer offers the article again later, and the next filing tries again. The buffer is not marked failed. Because `metadata.sqlite` is on the same filesystem as the cycbuffs, the free-space check usually pauses admission first, once less than `GONN_MIN_FREE` is left (see [Durability](#durability)). That pause protects the database, but while the cycbuffs are still growing into the free space, it lasts until you make room.
+
+Give the storage a guarantee instead:
+
+- On ZFS, put the storage directory in its own dataset and give it a reservation of at least the total size of its cycbuffs, plus the database and the margin: `zfs set reservation=250G tank/gonn`. Do not keep snapshots of it longer than you need them.
+- On Btrfs, which has no reservations, put the storage directory on its own filesystem, or limit the other subvolumes on the filesystem with quota groups. Alternatively, mark the empty storage directory no-copy-on-write before creating any cycbuff (`chattr +C /var/lib/gonn/storage`). Files created in it afterwards are overwritten in place, without Btrfs checksums or compression; gonn checks its own records. The attribute has no effect on files that already have data.
+
+A quota on the site's own dataset limits gonn rather than protecting it. gonn reads free space the way `df` reports it, so a quota that `df` shows on the storage directory, such as a ZFS dataset quota, counts in the free-space check. User and group quotas do not show there, and gonn cannot see them. A database write that runs into such a quota stops admission until a restart, as described under [Durability](#durability).
 
 ## Storage rules
 
@@ -346,27 +364,67 @@ Times are RFC 3339 UTC, or `none` without articles. The figures are approximate.
 
 ## Durability
 
-gonn does not flush a buffer to disk after every article. A background flush makes stored articles durable every second, or after 64 MiB written to a buffer, whichever comes first. This is the same trade-off INN makes, and it is what lets gonn accept more than ten thousand articles a second.
+An accepted article lives in three stores: its body in a cycbuff, its history entry, group numbers and overview in `metadata.sqlite`, and a delivery entry for each downstream peer in that peer's `outbound.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept more than ten thousand articles a second.
 
-What a crash or power loss costs:
+### The sync round
 
-- **Articles accepted since the last flush can be lost.** gonn has already told the sender it has them, so the sender will not resend. Their Message-IDs may also be missing from history, in which case a later offer of the same article is accepted again.
-- **A reserved stretch of each cycbuff is skipped.** gonn records each cycbuff's write position ahead of where it actually writes, by up to 64 MiB or a sixteenth of the buffer, whichever is smaller. After a crash, writing resumes at the recorded position, and the oldest articles in the skipped stretch become unavailable.
-- **Articles written since the last flush are checked before gonn serves them.** Until the ring overwrites them, gonn verifies each one's checksum, across any number of later restarts. Daily expiry clears the references to those that fail, and logs `cleared references to damaged cycbuff records`. A damaged article never counts as overwritten, so it does not shorten how long other members of its metabuf keep their articles.
+Each round syncs, in this order:
 
-A clean shutdown (`SIGTERM`, `systemctl stop`) records the exact positions and loses nothing.
+1. every cycbuff written to since the last round, active and retired,
+2. `metadata.sqlite`,
+3. every peer queue with changes since the last round.
+
+A store without writes is skipped, so an idle site syncs nothing. A round runs every `GONN_SYNC_INTERVAL` (1 second), and early when one cycbuff has taken `GONN_SYNC_BYTES` (64 MiB) since its last sync; an early round syncs every store, not only that cycbuff. A clean shutdown ends with a final round.
+
+Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round.
+
+`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), and each database sync (`database metadata sync p50`, …); the cycbuffs' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
+
+### What a crash or power loss costs
+
+**A process crash loses nothing gonn has acknowledged.** When gonn itself dies, through `kill -9`, the OOM killer, or a panic, the kernel keeps running. Everything gonn wrote is in the kernel's page cache, synced or not, and reaches the disk as usual. After a restart, every article acknowledged with `235`, `239` or `240` is retrievable, with its group numbers, and is still queued for delivery. The one cost is the reserved stretch below.
+
+**An OS crash or a power loss can cost the last moments.** It takes the page cache with it, so each store can lose what was written to it since the last round, at most about one `GONN_SYNC_INTERVAL`:
+
+- **Articles accepted since the last round can be lost.** gonn has already told the sender it has them, so the sender will not resend. Usenet is redundant: readers and downstream peers get them from other feeds. If an article's history entry was lost too, a later offer of it is accepted again.
+- **Reader posts answered with `240` are not lost.** Their round finished before the reply.
+- **The stores may disagree about the last moments**, for example a body whose history entry was lost, or a history entry whose body was lost. gonn recovers from each case without a repair command. Chapter 13 lists them in [Crash recovery](13-backup-and-recovery.md#crash-recovery).
+
+After either kind of crash:
+
+- **A reserved stretch of each cycbuff is skipped.** gonn records each cycbuff's write position ahead of where it writes, by up to 64 MiB or a sixteenth of the buffer, whichever is smaller, and syncs that record before it writes beneath it. After an unclean stop, writing resumes at the recorded position, and the oldest articles in the skipped stretch become unavailable.
+- **Articles written since the last round are checked before gonn serves them.** Until the ring overwrites them, gonn verifies each one's checksum, across any number of later restarts. Daily expiry clears the references to those that fail, and logs `cleared references to damaged cycbuff records`. A damaged article never counts as overwritten, so it does not shorten how long other members of its metabuf keep their articles.
+
+A clean shutdown (`SIGTERM`, `systemctl stop`) runs a final round, records the exact positions, and loses nothing.
+
+### The settings
 
 Three environment variables change these limits. Set them for `gonn serve` and restart:
 
 | Variable | Default | Effect of a smaller value | Effect of a larger value |
 |---|---|---|---|
-| `GONN_SYNC_INTERVAL` | `1s` | Less to lose in a crash, more flushes | Fewer flushes, more to lose |
-| `GONN_SYNC_BYTES` | `64MiB` | Flushes sooner on a busy buffer | Fewer, larger flushes |
-| `GONN_SPOOL_RESERVE` | `64MiB` | Less skipped after a crash, more position updates | Fewer position updates, more skipped |
+| `GONN_SYNC_INTERVAL` | `1s` | Less to lose in a power loss, more syncs | Fewer syncs, more to lose |
+| `GONN_SYNC_BYTES` | `64MiB` | Rounds start sooner on a busy buffer | Fewer, larger syncs |
+| `GONN_SPOOL_RESERVE` | `64MiB` | Less skipped after an unclean stop, more position updates | Fewer position updates, more skipped |
 
-The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch the flush time in `gonn stats` (`spool <name> sync time`) after any change: if flushes take most of the interval, the disk cannot keep up.
+The interval covers all three stores: the databases have the same bound as the cycbuffs. The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch `sync round p99` in `gonn stats` after any change: if rounds take most of the interval, the disk cannot keep up. A shorter interval does not slow reader posts, which start their own rounds.
 
-On Linux a flush is `fdatasync`. On macOS it is `F_FULLFSYNC`, which is much slower; macOS figures say little about Linux performance.
+On Linux a sync is `fdatasync`. On macOS the cycbuffs use `F_FULLFSYNC`, and the databases SQLite's `fullfsync` and `checkpoint_fullfsync`, which flush the drive's cache too and are much slower; macOS figures say little about Linux performance.
+
+### Full and failing disks
+
+gonn keeps an **admission state**, shown in the `admission:` line of `gonn stats` and as `gonn_admission_state`. In `low_space` and `failed`, gonn defers offers (`436` for `IHAVE`, `431` for `CHECK`) and refuses posts with `441 Posting temporarily unavailable`, so peers and readers try again later. In `disk_full`, each article still tries its commit and is deferred in the same way if the commit fails. Readers, delivery of queued articles, and `gonn stats` keep working in every state.
+
+| State | Cause | gonn's reaction | What to do |
+|---|---|---|---|
+| `running` | Normal | | |
+| `low_space` | A filesystem holding `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` (default `1GiB`) free | Pauses admission; expiry keeps running | Free space or add it. Admission resumes by itself within a round. |
+| `disk_full` | Filing an article in `metadata.sqlite` failed for lack of space | Defers each article whose commit fails | As for `low_space`. The first commit that succeeds ends it. |
+| `failed` | `metadata.sqlite` could not be synced, or a write to it failed with an I/O error or on a read-only filesystem | Stops admission; expiry writes nothing | Check the disk and the kernel log, fix the cause, and restart gonn. Only a restart ends it. |
+
+A full disk loses nothing: the failed commit rolls back, and the article is deferred. A failed sync or an I/O error may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed cycbuff takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
+
+`GONN_MIN_FREE` takes a size like `GONN_SYNC_BYTES`, and `0` turns the check off. The cycbuffs are not checked on their own, because they are preallocated; on ZFS and Btrfs, where they still take space, the check of the storage directory's filesystem sees it ([Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs)). **The check does not see quotas that `df` does not show**, such as user and group quotas. SQLite cannot tell an exhausted quota from an I/O error, so a database write that runs into one sets `failed`, and admission stays stopped until a restart. Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), goes through each case.
 
 ## Checklist
 

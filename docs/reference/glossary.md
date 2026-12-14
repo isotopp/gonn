@@ -110,4 +110,8 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Expiry.** Removing stale references: history past its window, overview for overwritten articles, and old queue work. gonn runs it daily.
 
-**Flush.** Writing buffered article data to disk. gonn flushes each cycbuff every second or every 64 MiB, whichever comes first.
+**Flush.** Writing buffered data to disk. gonn does it in sync rounds.
+
+**Sync round.** One pass that syncs every cycbuff written to since the last round, then the metadata database, then every changed peer queue. It runs every second, early after 64 MiB written to one cycbuff, and at once for a reader post, which is confirmed only after its round. A power loss leaves the stores agreeing up to the last finished round.
+
+**Admission state.** Whether the site takes new articles and posts: `running`, paused for low free space (`low_space`) or a full disk (`disk_full`), or `failed` after the metadata database could no longer be trusted. Readers are served in every state.

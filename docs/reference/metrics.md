@@ -135,8 +135,8 @@ transit check reply p50: none
 transit check reply p99: none
 transit takethis reply p50: none
 transit takethis reply p99: none
-reader post p50: 9.5ms
-reader post p99: 19.8ms
+reader post p50: 35ms
+reader post p99: 49.7ms
 filing batches: 11
 filing batch items: 11
 filing busy: 3ms

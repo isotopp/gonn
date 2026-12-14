@@ -41,7 +41,9 @@ Arguments for:
 
 A common compromise: keep local groups in their own small metabuf (chapter 6) and back up that buffer and the metadata database together, from a snapshot. Treat the large feed buffers as replaceable.
 
-**`metadata.sqlite` and the cycbuffs belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. Restore both from the same moment, or neither.
+**`metadata.sqlite` and the cycbuffs belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **Restore both from the same moment, or neither.**
+
+The reason is how articles are found. The database records, for each article, its cycbuff and its position there. A cycbuff restored from an earlier moment than the database has its write position rolled back with it. gonn then writes new articles at positions that the database still records for older ones, and an older Message-ID can return a newer article: a reader asking for one article gets another. gonn does not detect this at start. A power loss cannot cause it, because gonn syncs each write position before it writes beneath it; only a restore can.
 
 ## Taking backups
 
@@ -74,7 +76,7 @@ A database copy taken this way is consistent in itself, but the cycbuffs keep ch
 
 ### Everything, consistently: a filesystem snapshot
 
-If the site directory is on LVM, ZFS, Btrfs, or a cloud volume with snapshots, take one snapshot of the whole directory while gonn runs. The snapshot looks to gonn like a crash at that instant, from which it recovers as described below. Then copy from the snapshot at leisure.
+If the site directory is on LVM, ZFS, Btrfs, or a cloud volume with snapshots, take one snapshot of the whole directory while gonn runs. The snapshot looks to gonn like a power loss at that instant, from which it recovers as described below: it may lack the last moments before the snapshot, but its stores come from one moment. Then copy from the snapshot at leisure.
 
 The site directory, including `storage/`, must be on one volume for the snapshot to be consistent.
 
@@ -86,16 +88,35 @@ tar --create --file /backup/gonn-site-$(date +%F).tar -C /var/lib gonn
 systemctl start gonn
 ```
 
-A clean stop records exact buffer positions, so nothing is lost. While gonn is down, peers retry and readers cannot connect. Copying large buffers takes time; a snapshot avoids the wait.
+A clean stop runs a final sync round and records exact buffer positions, so nothing is lost. While gonn is down, peers retry and readers cannot connect. Copying large buffers takes time; a snapshot avoids the wait.
 
 ## Crash recovery
 
-After a crash, power loss, or `kill -9`, start gonn as usual. It needs no repair command:
+After a crash, start gonn as usual. It needs no repair command. What the crash cost depends on its kind:
+
+- **A process crash** (`kill -9`, the OOM killer, a panic) loses no article gonn acknowledged. The kernel still writes out everything gonn wrote.
+- **An OS crash or a power loss** can lose what each store took since the last sync round, about the last second (`GONN_SYNC_INTERVAL`), as with INN. Reader posts answered with `240` are not lost. The stores were synced together, so they agree up to the last round and can disagree only about the writes since. See chapter 6, [Durability](06-storage.md#durability).
+
+On start:
 
 - It removes the stale control socket and takes the site lock.
-- The metadata database recovers from its write-ahead log.
-- Each cycbuff resumes writing at the position its last cursor update reserved. Articles accepted since the last flush (at most `GONN_SYNC_INTERVAL`, default 1 second, or `GONN_SYNC_BYTES`) can be lost, as with INN. The oldest retained articles covered by the reservation (`GONN_SPOOL_RESERVE`, default 64 MiB per buffer) become unavailable. See chapter 6, [Durability](06-storage.md#durability).
+- The databases recover from their write-ahead logs.
+- Each cycbuff resumes writing at the position its last cursor update reserved. The oldest retained articles covered by the reservation (`GONN_SPOOL_RESERVE`, default 64 MiB per buffer) become unavailable. This happens after a process crash too.
 - Peers resend articles whose transfer did not finish, because gonn had not acknowledged them.
+
+After an OS crash or a power loss, the stores may disagree in these ways, and gonn handles each one:
+
+| Disagreement | What gonn does |
+|---|---|
+| A history entry whose body is missing or damaged | The checksum check makes the article unavailable: readers get `430`, and delivery skips it. Daily expiry clears the reference and logs `cleared references to damaged cycbuff records` once. History still knows the Message-ID, so a peer's new offer of it is refused until the history window ends. |
+| A queue entry whose article is missing or unavailable | Delivery settles the entry without offering the article, and the queue empties. |
+| A body without a history entry | Harmless. Readers cannot reach it, the ring overwrites it in time, and a peer's later offer of the article is accepted and filed again. |
+| A history entry without its delivery entries | Accepted. The downstream peer gets the article from another feed. |
+| The metadata database lost commits that the cycbuffs kept | Filing continues. Article numbers can be handed out again, so a newsreader that saw the old number of a group's article may skip the new article with that number. Accepted, not prevented. |
+| A metabuf's current member, turn or ring horizon older than its cycbuffs | A stale current member hands off safely to the next member, and a lost ring horizon starts again at zero. Every article the database knows stays retrievable. |
+| The ownership record of a reader post lost | Cannot happen for a post answered with `240`. An unconfirmed post may be lost entirely; its reader did not see it confirmed. |
+
+A restart starts with the [admission state](06-storage.md#full-and-failing-disks) `running`, also if a store had failed before it. If the cause remains, the state changes again within a round or at the next write.
 
 After the restart, check:
 
@@ -105,7 +126,7 @@ gonn storage buffer list --site /var/lib/gonn
 gonn peer list --site /var/lib/gonn
 ```
 
-and that `articles accepted` rises again.
+that the `admission:` line reads `running`, and that `articles accepted` rises again.
 
 ## Restoring
 
@@ -133,7 +154,7 @@ Everything else is back: groups, accounts, peers, subscriptions. History is empt
 
 ### Everything, from a snapshot or a stopped copy
 
-Stop gonn, put the whole site directory back as it was, fix ownership, and start. gonn recovers as after a crash. Articles accepted after the backup are gone; peers may offer them again.
+Stop gonn, put the whole site directory back as it was, fix ownership, and start. gonn recovers as after a power loss. Articles accepted after the backup are gone; peers may offer them again.
 
 ### Moving a site to a new host
 

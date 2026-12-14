@@ -151,7 +151,8 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 - Growing a metabuf by adding a member at the write point.
 - Retiring a member, the ring horizon, `drain`, and removal (`remove`, `remove --automatic`, `cleanup`); moving groups to another metabuf and removing an empty one.
 - The storage section of `gonn stats`.
-- Durability: the background flush, what a crash can lose, `GONN_SYNC_INTERVAL`, `GONN_SYNC_BYTES`, `GONN_SPOOL_RESERVE`, and the trade-offs.
+- Durability: the sync round, what a process crash and an OS crash or power loss can lose, synced reader posts, `GONN_SYNC_INTERVAL`, `GONN_SYNC_BYTES`, `GONN_SPOOL_RESERVE`, and the trade-offs.
+- Full and failing disks: `GONN_MIN_FREE`, the admission states and what to do in each, preallocation on ZFS and Btrfs, and quotas.
 - The metadata database (`storage/metadata.sqlite`): what it holds, how it grows, where to put it.
 
 ### 07 Newsgroups and control messages
@@ -248,13 +249,14 @@ A schedule an operator can copy, and what each job does.
 - What must be backed up: `site.yaml`, `storage.yaml`, `readers.yaml`, the peers directory (credentials, subscriptions, queues), TLS material, `metadata.sqlite`.
 - What is usually not worth backing up: cycbuffs (large, refilled by the feed), with the trade-off spelled out.
 - Taking a consistent SQLite copy while the daemon runs. **(gap: no built-in backup command; document the SQLite online backup with `sqlite3 .backup` or a brief stop.)**
-- Crash recovery: what gonn does on restart after a crash, what can be lost (flush window, reservation), and how to verify the site afterwards.
+- Crash recovery: what gonn does on restart after a crash, what a process crash and a power loss can lose (sync round, reservation), the disagreements between the stores a power loss can leave and how each is handled, why cycbuffs and `metadata.sqlite` must be restored from the same moment, and how to verify the site afterwards.
 - Disk loss: rebuilding a site from backup, re-creating buffers, catching up from peers.
 - Moving a site to a new host.
 
 ### 14 Performance tuning
 
-- Where time goes: filing writer, spool syncs, outbound windows.
+- Where time goes: filing writer, sync rounds, outbound windows.
+- What the sync round costs: throughput against the commit before it, round and database sync times, and reader post latency under load.
 - `GONN_THREADS`, `GONN_INGEST_WORKERS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS`, `GONN_WRITE_BATCH`, `GONN_OUTBOUND_WINDOW`: when to change each, and the metric that tells you.
 - The opt-in load test (`GONN_LOAD_ARTICLES`) as a capacity check on new hardware.
 - Linux versus macOS sync behaviour.
@@ -287,7 +289,8 @@ Symptom-first entries, each with how to confirm it and how to fix it.
 - Readers see empty groups (empty group policy, group not carried, buffer wrapped).
 - Posts are rejected (moderated group, crosspost limit, not allowed).
 - The control socket refuses commands (wrong user, permissions).
-- High filing time or slow syncs.
+- High filing time, slow syncs or slow reader posts.
+- Admission paused or stopped (`low_space`, `disk_full`, `failed`), and a failed cycbuff or peer queue.
 
 ## Handouts
 
