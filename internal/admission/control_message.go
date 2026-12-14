@@ -1,28 +1,31 @@
 package admission
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/article"
 	"gonn/internal/groups"
+	"gonn/internal/metadata"
 	"gonn/internal/sitefile"
 )
 
-// groupFile holds the carried catalogue and the pending group control
-// messages, relative to the site directory.
+// groupFile holds the carried catalogue, relative to the site directory.
+// Before pending control messages moved to the metadata store, it held
+// them too, under pending.
 const groupFile = "groups.yaml"
 
-// ControlMessage is a pending newgroup or rmgroup control message, waiting
-// for the operator's review.
+// ControlMessage is a newgroup or rmgroup control message, as an older
+// group file lists it pending.
 type ControlMessage struct {
 	MessageID string `yaml:"message-id"`
 	Command   string `yaml:"command"`
@@ -35,8 +38,9 @@ type groupFileContents struct {
 	Pending []ControlMessage `yaml:"pending,omitempty"`
 }
 
-// ReadGroups reads the site's carried catalogue and pending group control
-// messages. A missing group file is an empty catalogue.
+// ReadGroups reads the site's carried catalogue, and the group control
+// messages the file still lists pending, which MovePendingControls moves
+// to the metadata store. A missing group file is an empty catalogue.
 func ReadGroups(site string) (groups.Catalogue, []ControlMessage, error) {
 	filename := sitefile.Path(site, groupFile)
 	f, err := os.Open(filename)
@@ -120,35 +124,36 @@ func (a *Service) Groups() groups.Catalogue {
 // GroupsReload is a reload of the group file, prepared but not yet
 // published.
 type GroupsReload struct {
-	service  *Service
-	groups   groups.Catalogue
-	controls []ControlMessage
-	done     bool
+	service *Service
+	groups  groups.Catalogue
+	done    bool
 }
 
-// PrepareGroupsReload reads the group file again. On success it returns
-// with the groups lock held, so no control message is remembered between
-// the read and the publication; the caller commits or discards the
-// reload.
+// PrepareGroupsReload reads the group file again, and moves the control
+// messages it lists pending to the metadata store, as at start. On
+// success it returns with the groups lock held, so no control message is
+// judged against the old catalogue between the read and the publication;
+// the caller commits or discards the reload.
 func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
 	catalogue, pending, err := ReadGroups(a.site)
+	if err == nil {
+		err = movePendingControls(context.Background(), a.site, a.history, catalogue, pending, a.now())
+	}
 	if err != nil {
 		a.groupsMu.Unlock()
 		return nil, err
 	}
-	return &GroupsReload{service: a, groups: catalogue, controls: pending}, nil
+	return &GroupsReload{service: a, groups: catalogue}, nil
 }
 
-// Commit publishes the reloaded catalogue and pending control messages and
-// releases the lock.
+// Commit publishes the reloaded catalogue and releases the lock.
 func (r *GroupsReload) Commit() {
 	if r.done {
 		return
 	}
 	r.done = true
 	r.service.groups = r.groups
-	r.service.controls = r.controls
 	r.service.groupsMu.Unlock()
 }
 
@@ -160,6 +165,42 @@ func (r *GroupsReload) Discard() {
 	}
 	r.done = true
 	r.service.groupsMu.Unlock()
+}
+
+// MovePendingControls moves the control messages pending lists, which an
+// older group file kept, to the metadata store, in their order and
+// without the limit. Once the store has synced them, it rewrites the group
+// file once with catalogue alone. With nothing pending it does nothing.
+// If it stops before the rewrite, the next start moves the same messages
+// again, which changes nothing in the store.
+func MovePendingControls(ctx context.Context, site string, history *metadata.Store, catalogue groups.Catalogue, pending []ControlMessage) error {
+	return movePendingControls(ctx, site, history, catalogue, pending, time.Now())
+}
+
+func movePendingControls(ctx context.Context, site string, history *metadata.Store, catalogue groups.Catalogue,
+	pending []ControlMessage, now time.Time) error {
+	if len(pending) == 0 {
+		return nil
+	}
+	controls := make([]metadata.PendingControl, len(pending))
+	for i, message := range pending {
+		controls[i] = metadata.PendingControl{
+			Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,
+			// A nanosecond apart keeps the file's order.
+			Received: now.Add(time.Duration(i)),
+		}
+	}
+	if err := history.ImportPendingControls(ctx, controls); err != nil {
+		return fmt.Errorf("move pending control messages to the metadata database: %w", err)
+	}
+	if err := history.Sync(ctx); err != nil {
+		return fmt.Errorf("move pending control messages to the metadata database: %w", err)
+	}
+	if err := writeGroups(site, catalogue); err != nil {
+		return err
+	}
+	slog.Info("moved pending control messages from groups.yaml to metadata.sqlite", "count", len(pending))
+	return nil
 }
 
 // ListGroups lists the carried groups and their moderation state, one per
@@ -202,7 +243,7 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := a.saveGroupReview(next, a.controls); err != nil {
+	if err := a.saveGroups(next); err != nil {
 		return "", err
 	}
 	return name + "\n", nil
@@ -220,15 +261,18 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 	if _, found := a.groups.Lookup(name); !found {
 		return "", fmt.Errorf("group %q is not carried", name)
 	}
-	if err := a.saveGroupReview(a.groups.WithoutGroup(name), a.controls); err != nil {
+	if err := a.saveGroups(a.groups.WithoutGroup(name)); err != nil {
 		return "", err
 	}
 	return name + "\n", nil
 }
 
-// rememberGroupControl runs only after ordinary admission has succeeded. A
-// review-store write error leaves acceptance and downstream relay intact.
-func (a *Service) rememberGroupControl(parsed article.Parsed) {
+// rememberGroupControl runs only after ordinary admission has succeeded.
+// A control that would change the catalogue becomes pending, in place of
+// a pending control of the same command for the same group, while the
+// list has room. A write error leaves acceptance and downstream relay
+// intact, and is logged.
+func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed) {
 	message, ok := groupControlFromArticle(parsed)
 	if !ok {
 		return
@@ -237,77 +281,123 @@ func (a *Service) rememberGroupControl(parsed article.Parsed) {
 	defer a.groupsMu.Unlock()
 	current, exists := a.groups.Lookup(message.Group)
 	if message.Command == "newgroup" && exists && current.Moderated == message.Moderated ||
-		message.Command == "rmgroup" && !exists ||
-		slices.ContainsFunc(a.controls, func(pending ControlMessage) bool {
-			return pending.MessageID == message.MessageID
-		}) {
+		message.Command == "rmgroup" && !exists {
 		return
 	}
-	pending := append(slices.Clone(a.controls), message)
-	if err := a.saveGroupReview(a.groups, pending); err != nil {
+	if !a.state.WritesMetadata() {
+		slog.Warn("save pending group control after article acceptance", "message-id", message.MessageID,
+			"error", "the metadata database failed")
+		return
+	}
+	now := a.now()
+	// The session may end before the write; the article is already filed.
+	result, err := a.history.PutPendingControl(context.WithoutCancel(ctx), metadata.PendingControl{
+		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated, Received: now,
+	}, a.maxPending)
+	if err != nil {
 		slog.Warn("save pending group control after article acceptance", "message-id", message.MessageID, "error", err)
+		return
+	}
+	if result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute) {
+		a.fullWarned = now
+		slog.Warn("pending control list full, control messages are not listed", "limit", a.maxPending,
+			"message-id", message.MessageID, "command", message.Command, "group", message.Group)
 	}
 }
 
-// saveGroupReview publishes the catalogue and pending approvals in a single
-// atomic replacement. The caller holds groupsMu.
-func (a *Service) saveGroupReview(catalogue groups.Catalogue, pending []ControlMessage) error {
-	contents := groupFileContents{Groups: catalogue.Entries(), Pending: pending}
-	if err := sitefile.ReplaceYAML(sitefile.Path(a.site, groupFile), contents); err != nil {
+// saveGroups publishes the catalogue in a single atomic replacement of the
+// group file. The caller holds groupsMu.
+func (a *Service) saveGroups(catalogue groups.Catalogue) error {
+	if err := writeGroups(a.site, catalogue); err != nil {
 		return err
 	}
 	a.groups = catalogue
-	a.controls = pending
 	return nil
 }
 
-// ListControls lists the pending group control messages, one per line.
-func (a *Service) ListControls() string {
-	a.groupsMu.Lock()
-	defer a.groupsMu.Unlock()
+func writeGroups(site string, catalogue groups.Catalogue) error {
+	return sitefile.ReplaceYAML(sitefile.Path(site, groupFile), groupFileContents{Groups: catalogue.Entries()})
+}
+
+// ListControls lists the pending group control messages, oldest first,
+// after a line with their number and the limit. args may hold a positive
+// number of messages to list.
+func (a *Service) ListControls(ctx context.Context, args []string) (string, error) {
+	limit := 0
+	switch len(args) {
+	case 0:
+	case 1:
+		n, err := strconv.Atoi(args[0])
+		if err != nil || n <= 0 {
+			return "", fmt.Errorf("the limit must be a positive number, not %q", args[0])
+		}
+		limit = n
+	default:
+		return "", errors.New("expected at most a limit")
+	}
+	count, err := a.history.CountPendingControls(ctx)
+	if err != nil {
+		return "", err
+	}
+	controls, err := a.history.PendingControls(ctx, limit)
+	if err != nil {
+		return "", err
+	}
 	var output strings.Builder
-	for _, message := range a.controls {
-		fmt.Fprintf(&output, "%s\t%s %s", message.MessageID, message.Command, message.Group)
-		if message.Moderated {
+	fmt.Fprintf(&output, "pending: %d of at most %d", count, a.maxPending)
+	if len(controls) < count {
+		fmt.Fprintf(&output, ", listing the oldest %d", len(controls))
+	}
+	output.WriteByte('\n')
+	for _, control := range controls {
+		fmt.Fprintf(&output, "%s\t%s %s", control.MessageID, control.Kind, control.Scope)
+		if control.Moderated {
 			output.WriteString(" moderated")
 		}
 		output.WriteByte('\n')
 	}
-	return output.String()
+	return output.String(), nil
 }
 
 // ReviewControl approves or ignores the pending control message args
 // names. Approving applies it to the catalogue; either way it is no longer
-// pending.
-func (a *Service) ReviewControl(args []string, approve bool) (string, error) {
+// pending. The catalogue is saved first, so an approval that fails to
+// remove the entry leaves it pending, to be approved again with the same
+// effect.
+func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected one pending control Message-ID")
 	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	id := args[0]
-	index := slices.IndexFunc(a.controls, func(message ControlMessage) bool {
-		return message.MessageID == id
-	})
-	if index < 0 {
+	control, found, err := a.history.PendingControl(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if !found {
 		return "", fmt.Errorf("no pending group control message %q", id)
 	}
 
-	catalogue := a.groups
-	message := a.controls[index]
 	if approve {
-		if message.Command == "newgroup" {
-			next, err := catalogue.WithGroup(groups.Group{Name: message.Group, Moderated: message.Moderated})
+		catalogue := a.groups
+		switch control.Kind {
+		case "newgroup":
+			next, err := catalogue.WithGroup(groups.Group{Name: control.Scope, Moderated: control.Moderated})
 			if err != nil {
 				return "", err
 			}
 			catalogue = next
-		} else {
-			catalogue = catalogue.WithoutGroup(message.Group)
+		case "rmgroup":
+			catalogue = catalogue.WithoutGroup(control.Scope)
+		default:
+			return "", fmt.Errorf("cannot approve a pending %s control message", control.Kind)
+		}
+		if err := a.saveGroups(catalogue); err != nil {
+			return "", err
 		}
 	}
-	pending := slices.Delete(slices.Clone(a.controls), index, index+1)
-	if err := a.saveGroupReview(catalogue, pending); err != nil {
+	if _, err := a.history.DeletePendingControl(ctx, id); err != nil {
 		return "", err
 	}
 	return id + "\n", nil

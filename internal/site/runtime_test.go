@@ -112,3 +112,19 @@ func TestRuntimeSettingsApplySetsThreads(t *testing.T) {
 		t.Fatalf("unset threads applied as %+v; want the current GOMAXPROCS and 2 readers", applied)
 	}
 }
+
+func TestMaxPendingControls(t *testing.T) {
+	settings, err := RuntimeFromEnv(lookupFrom(nil))
+	if err != nil || settings.PendingControlLimit() != 10000 {
+		t.Fatalf("default limit = %d, %v; want 10000", settings.PendingControlLimit(), err)
+	}
+	settings, err = RuntimeFromEnv(lookupFrom(map[string]string{"GONN_MAX_PENDING_CONTROLS": "25"}))
+	if err != nil || settings.MaxPendingControls != 25 || settings.PendingControlLimit() != 25 {
+		t.Fatalf("configured limit = %+v, %v; want 25", settings, err)
+	}
+	for _, bad := range []string{"0", "-1", "many", ""} {
+		if _, err := RuntimeFromEnv(lookupFrom(map[string]string{"GONN_MAX_PENDING_CONTROLS": bad})); err == nil {
+			t.Errorf("GONN_MAX_PENDING_CONTROLS=%q accepted", bad)
+		}
+	}
+}

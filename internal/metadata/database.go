@@ -16,7 +16,7 @@ import (
 	"gonn/internal/walsync"
 )
 
-const schemaVersion = 9
+const schemaVersion = 10
 
 const initialSchema = `
 CREATE TABLE IF NOT EXISTS history (
@@ -210,6 +210,11 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 		fallthrough
 	case 8:
 		if _, err := tx.ExecContext(ctx, metabufStateMigration); err != nil {
+			return err
+		}
+		fallthrough
+	case 9:
+		if _, err := tx.ExecContext(ctx, pendingControlMigration); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {

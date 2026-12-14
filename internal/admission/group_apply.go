@@ -64,7 +64,7 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := a.saveGroupReview(next, a.controls); err != nil {
+	if err := a.saveGroups(next); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("applied %d changes: %d added, %d removed, %d moderation set\n",

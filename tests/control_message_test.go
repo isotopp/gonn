@@ -69,7 +69,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	}
 	controlTestCommand(t, binary, site, true, "operator", "controlmsg", "approve", create)
 	controlTestCommand(t, binary, site, true, "operator", "controlmsg", "ignore", ignore)
-	if listed := pending(); listed != "" {
+	if listed := pending(); listed != "pending: 0 of at most 10000\n" {
 		t.Fatalf("reviewed proposals remain pending: %q", listed)
 	}
 	if listed := controlTestCommand(t, binary, site, true, "operator", "group", "list"); listed != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
@@ -84,7 +84,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	offerArticle(t, next, nextReader, beforeRemoval, ordinaryArticle, 235)
 	offerArticle(t, next, nextReader, noop, makeControl(noop, "newgroup local.review moderated"), 235)
 	offerArticle(t, next, nextReader, remove, makeControl(remove, "rmgroup local.review"), 235)
-	if listed := pending(); listed != remove+"\trmgroup local.review\n" {
+	if listed := pending(); listed != "pending: 1 of at most 10000\n"+remove+"\trmgroup local.review\n" {
 		t.Fatalf("expected only the removal proposal: %q", listed)
 	}
 	controlTestCommand(t, binary, site, true, "operator", "controlmsg", "approve", remove)

@@ -130,7 +130,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
 		"min-free", settings.MinFree, "login-window", settings.Login.Window, "login-delay-after", settings.Login.DelayAfter,
 		"login-max-delay", settings.Login.MaxDelay, "login-lockout-after", settings.Login.LockoutAfter,
-		"login-lockout", settings.Login.Lockout)
+		"login-lockout", settings.Login.Lockout, "max-pending-controls", settings.PendingControlLimit())
 	cfg, err := site.Read(siteDir)
 	if err != nil {
 		return err
@@ -160,6 +160,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	defer history.Close()
+	// Control messages an older group file lists pending move to the
+	// metadata store before the sync round and the services start.
+	if err := admission.MovePendingControls(ctx, siteDir, history, catalogue, groupControls); err != nil {
+		return err
+	}
 	var round siteRound
 	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
 	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)
@@ -220,7 +225,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	defer round.stop()
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
-		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls, State: state,
+		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())

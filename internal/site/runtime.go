@@ -28,6 +28,8 @@ const (
 	spoolReserveEnv    = "GONN_SPOOL_RESERVE"
 	outboundWindowEnv  = "GONN_OUTBOUND_WINDOW"
 	minFreeEnv         = "GONN_MIN_FREE"
+	// maxPendingControlsEnv limits the control messages pending review.
+	maxPendingControlsEnv = "GONN_MAX_PENDING_CONTROLS"
 	// StorageMetricsIntervalEnv sets how often the storage section of
 	// gonn stats recounts each cycbuff's references.
 	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
@@ -73,6 +75,10 @@ type Runtime struct {
 	// loginguard.DefaultOptions; a zero LockoutAfter turns the address
 	// lockout off.
 	Login loginguard.Options
+	// MaxPendingControls is the number of control messages pending review
+	// beyond which new ones are not listed. Zero selects
+	// DefaultMaxPendingControls.
+	MaxPendingControls int
 }
 
 // RuntimeFromEnv returns the effective settings, with defaults for
@@ -103,6 +109,7 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 		{writeBatchEnv, &settings.WriteBatch},
 		{outboundWindowEnv, &settings.OutboundWindow},
 		{loginDelayAfterEnv, &settings.Login.DelayAfter},
+		{maxPendingControlsEnv, &settings.MaxPendingControls},
 	} {
 		value, set := lookup(count.name)
 		if !set {
@@ -238,4 +245,13 @@ func (s Runtime) StorageMetricsPeriod() time.Duration {
 		return s.StorageMetricsInterval
 	}
 	return DefaultStorageMetricsInterval
+}
+
+// PendingControlLimit is the number of control messages pending review
+// beyond which new ones are not listed.
+func (s Runtime) PendingControlLimit() int {
+	if s.MaxPendingControls > 0 {
+		return s.MaxPendingControls
+	}
+	return DefaultMaxPendingControls
 }

@@ -81,7 +81,7 @@ gonn reload --site /var/lib/gonn
 gonn operator group list --site /var/lib/gonn | wc -l
 ```
 
-This replaces the whole catalogue, including the list of control messages waiting for review. Review those first (`gonn operator controlmsg list`), or copy the `pending:` section from the old file into the new one.
+This replaces the whole catalogue. The control messages waiting for review are kept in `metadata.sqlite`, so they stay pending.
 
 Check that `reload` succeeds before relying on the new catalogue: an invalid name in the file makes it fail, and the daemon keeps the old catalogue.
 
@@ -110,6 +110,7 @@ List what is waiting:
 
 ```console
 $ gonn operator controlmsg list --site /var/lib/gonn
+pending: 2 of at most 10000
 <newgroup-comp.lang.zig@example.org>	newgroup comp.lang.zig
 <rmgroup-alt.old@example.org>	rmgroup alt.old
 ```

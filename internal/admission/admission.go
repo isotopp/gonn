@@ -34,12 +34,18 @@ type Options struct {
 	History  *metadata.Store
 	Storage  *storage.Manager
 	Delivery Delivery
-	// Articles, Groups and Controls are the first published settings, the
-	// carried catalogue and the pending group control messages, as read
-	// from the site.
+	// Articles and Groups are the first published settings and the
+	// carried catalogue, as read from the site.
 	Articles site.ArticleSettings
 	Groups   groups.Catalogue
-	Controls []ControlMessage
+	// MaxPendingControls is the number of group control messages pending
+	// review beyond which new ones are not listed. Zero selects
+	// site.DefaultMaxPendingControls.
+	MaxPendingControls int
+	// Now, if set, replaces the service's clock, so tests can set it. It
+	// orders pending control messages and spaces the warnings of a full
+	// list.
+	Now func() time.Time
 	// State is the site's admission state, which offers, posts and
 	// expiry consult and filing commits update. New makes one when it is
 	// nil.
@@ -60,11 +66,14 @@ type Service struct {
 	mu      sync.Mutex
 	pending map[string]struct{}
 
-	// groupsMu guards the catalogue and the pending control messages, and
-	// is held while the group file is written and through a groups reload.
+	// groupsMu guards the catalogue, and is held while the group file or a
+	// pending control message is written and through a groups reload.
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
-	controls []ControlMessage
+	// maxPending limits the pending control messages. fullWarned is when a
+	// full list was last logged; groupsMu guards it.
+	maxPending int
+	fullWarned time.Time
 
 	// settingsMu guards the published article settings.
 	settingsMu sync.Mutex
@@ -83,12 +92,20 @@ func New(options Options) *Service {
 	if state == nil {
 		state = admissionstate.New(nil)
 	}
+	now := options.Now
+	if now == nil {
+		now = time.Now
+	}
+	maxPending := options.MaxPendingControls
+	if maxPending <= 0 {
+		maxPending = site.DefaultMaxPendingControls
+	}
 	return &Service{
 		site: options.Site, history: options.History, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending:  make(map[string]struct{}),
-		articles: options.Articles, groups: options.Groups, controls: options.Controls,
+		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
 		expiryChanged: make(chan struct{}, 1),
-		now:           time.Now,
+		now:           now,
 	}
 }
 
@@ -349,7 +366,7 @@ func (a *Service) Finish(ctx context.Context, incoming Article, committed Commit
 		// offer and each body, so a withdrawn article is dropped there.
 		a.delivery.Enqueue(ctx, incoming.Source, incoming.Parsed, incoming.Arrived)
 	}
-	a.rememberGroupControl(incoming.Parsed)
+	a.rememberGroupControl(ctx, incoming.Parsed)
 }
 
 func filingResult(err error) (counters.TransferDisposition, error) {
