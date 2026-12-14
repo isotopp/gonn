@@ -174,7 +174,7 @@ Each has three forms, which take the same syntax: a key in `site.yaml`, a variab
 
 ```yaml
 sync:
-    interval: 500ms
+  interval: 500ms
 ```
 
 ```sh
@@ -182,7 +182,15 @@ GONN_SYNC_INTERVAL=500ms gonn serve
 gonn serve --sync.interval 500ms
 ```
 
-`site.yaml` keeps them with the rest of the configuration. With systemd you can also set variables in a drop-in:
+`site.yaml` keeps them with the rest of the configuration. The file `gonn init` writes lists every runtime setting commented out, with its default and a line describing it, so you can see what exists:
+
+```yaml
+# sync:
+#   # Time between sync rounds.
+#   interval: 1s
+```
+
+To change one, remove the `# ` before the section and the key, set the value, and restart. `config set` keeps these commented lines when it saves the file. With systemd you can also set variables in a drop-in:
 
 ```sh
 systemctl edit gonn

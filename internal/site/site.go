@@ -183,7 +183,8 @@ func defaultConfig() Config {
 
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
-// cycbuff, the peers directory, and site.yaml last. It fails if the site
+// cycbuff, the peers directory, and site.yaml last, which shows the
+// settings it leaves out as commented-out defaults. It fails if the site
 // already exists, and removes what it created when it fails.
 func Init(site, cert, key string) (err error) {
 	if (cert == "") != (key == "") {
@@ -254,7 +255,7 @@ func Init(site, cert, key string) (err error) {
 	}
 
 	// Publish the configuration last so serve sees only a complete site.
-	data, err := sitefile.MarshalYAML(cfg)
+	data, err := initYAML(cfg)
 	if err != nil {
 		return err
 	}

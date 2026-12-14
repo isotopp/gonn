@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -249,6 +250,58 @@ func TestLocalControlConfigSetKeepsComments(t *testing.T) {
 	want := strings.Replace(commented, "  enabled: false # beside the setting\n", "  enabled: true # beside the setting\n", 1)
 	if string(data) != want {
 		t.Fatalf("config set rewrote site.yaml as\n%s\nwant\n%s", data, want)
+	}
+}
+
+// The site.yaml that init writes shows the settings it leaves out as
+// commented-out defaults; config set of one of them keeps the others
+// (T-06 of the operator-interface epic).
+func TestConfigSetKeepsTheCommentedDefaultsOfInit(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	dir := shortControlTestDir(t)
+	controlTestCommand(t, binary, dir, true, "init")
+	config := filepath.Join(dir, site.File)
+	cfg, err := site.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Transit.Implicit, cfg.Transit.StartTLS, cfg.Reader.StartTLS = "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"
+	if err := sitefile.UpdateYAML(config, cfg); err != nil {
+		t.Fatal(err)
+	}
+	commentLines := func() []string {
+		t.Helper()
+		data, err := os.ReadFile(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var comments []string
+		for line := range strings.SplitSeq(string(data), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "#") {
+				comments = append(comments, line)
+			}
+		}
+		return comments
+	}
+	before := commentLines()
+	for _, want := range []string{`# mail-complaints-to: ""`, `  # token-file: ""`, "# login:", "#   window: 10m"} {
+		if !slices.Contains(before, want) {
+			t.Fatalf("init wrote no %q in site.yaml; comments:\n%s", want, strings.Join(before, "\n"))
+		}
+	}
+	stop := startControlTestDaemon(t, binary, dir)
+	defer stop()
+
+	controlTestCommand(t, binary, dir, true, "config", "set", "mail-complaints-to", "abuse@example.net")
+	if after := commentLines(); !slices.Equal(after, before) {
+		t.Errorf("config set changed the comments of site.yaml to\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
+	}
+	saved, err := site.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.MailComplaintsTo != "abuse@example.net" {
+		t.Errorf("config set saved mail-complaints-to %q; want abuse@example.net", saved.MailComplaintsTo)
 	}
 }
 

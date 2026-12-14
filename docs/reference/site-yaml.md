@@ -10,18 +10,22 @@ and take effect at once; `gonn config set --help` lists them. The others are cha
 
 Every key outside [`paths`](#paths) also has a variable and a `gonn serve` flag, named like the key: `articles.max-bytes` has `GONN_ARTICLES_MAX_BYTES` and `--articles.max-bytes`. The flag beats the variable, which beats `site.yaml`, also after a `reload`; `gonn config show` prints the effective values, and `config set` saves the key to the file without making it the value in use while a flag or variable sets it. The [environment variable reference](environment.md) lists the variables.
 
-The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order, writing two-space indentation; it refuses to save over a file that does not parse. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
+The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order, writing two-space indentation; it refuses to save over a file that does not parse. A key it adds goes at the end of its section, after the commented-out defaults `init` wrote, which stay. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
 
 ## Example
 
-The file `gonn init` writes, with every default apart from the [runtime settings](#runtime-settings):
+The file `gonn init` writes. Every setting it does not set appears as a commented-out key with its default, after a line describing it, under its section; a section it leaves out, such as `login`, is commented out as a whole. To set one, remove the `# ` before its key, and before its section line if the section is commented out:
 
 ```yaml
 path-identity: gonn
+# Abuse address added to Injection-Info on local posts; empty for none.
+# mail-complaints-to: ""
 transit:
   enabled: true
   implicit-tls: 127.0.0.1:1564
   starttls: 127.0.0.1:1118
+  # Most CHECK commands awaiting a reply on each streaming downstream.
+  # outbound-window: 256
 reader:
   enabled: false
   implicit-tls: 127.0.0.1:1563
@@ -30,8 +34,12 @@ management:
   enabled: false
   address: 127.0.0.1:8443
 metrics:
+  # File holding the bearer token for /metrics on the management listener; empty for none.
+  # token-file: ""
   enabled: false
   address: 127.0.0.1:9564
+  # How often the article count of each buffer in gonn stats is refreshed.
+  # storage-interval: 1m
 articles:
   max-bytes: 131072
   history-window: 2160h0m0s
@@ -45,6 +53,49 @@ paths:
   storage: storage
   peers: peers
   control-socket: run/control.sock
+# concurrency:
+#   # OS threads running Go code (GOMAXPROCS); defaults to the CPU count or the container's CPU limit.
+#   threads:
+#   # Articles being filed at once across all transit sessions; defaults to 8 per thread.
+#   ingest-workers:
+#   # Concurrent NNTP sessions per service.
+#   max-sessions: 128
+#   # Metadata database connections for queries beside the writer; defaults to the thread count.
+#   metadata-readers:
+#   # Most article filings, or queue appends for one peer, that share one database transaction.
+#   write-batch: 256
+# sync:
+#   # Time between sync rounds.
+#   interval: 1s
+#   # Bytes written to one buffer since its last sync that start a round early.
+#   bytes: 64MiB
+#   # Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer.
+#   spool-reserve: 64MiB
+# disk:
+#   # Free space below which admission pauses; 0 turns the check off.
+#   min-free: 1GiB
+# controls:
+#   # Most newgroup, rmgroup and checkgroups control messages pending review.
+#   max-pending: 10000
+#   # Largest checkgroups body that is listed.
+#   checkgroups-max-bytes: 1MiB
+#   # Most lines in a checkgroups body that is listed.
+#   checkgroups-max-lines: 20000
+#   # Most bytes of group lists stored for all pending checkgroups together.
+#   max-pending-checkgroups-bytes: 64MiB
+# login:
+#   # Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in.
+#   max-sessions-per-address: 8
+#   # How long a login failure count lasts after its latest failure.
+#   window: 10m
+#   # Failures of an address or a name after which each further login attempt waits.
+#   delay-after: 5
+#   # Longest wait before a login attempt.
+#   max-delay: 30s
+#   # Failures of an address that lock it out; 0 turns the lockout off.
+#   lockout-after: 20
+#   # How long an address stays locked out.
+#   lockout: 15m
 ```
 
 ## Keys
@@ -116,7 +167,7 @@ All values must be positive.
 
 ### Runtime settings
 
-These keys tune the daemon. `gonn init` does not write them, and a site without them uses the defaults. Like the other keys, each has a variable and a `gonn serve` flag named like the key (`--sync.interval`), but the variables keep their older names, such as `GONN_THREADS` for `concurrency.threads`. The [environment variable reference](environment.md) gives the variables and explains each setting.
+These keys tune the daemon. `gonn init` writes them commented out, with their defaults, and a site without them uses the defaults. Like the other keys, each has a variable and a `gonn serve` flag named like the key (`--sync.interval`), but the variables keep their older names, such as `GONN_THREADS` for `concurrency.threads`. The [environment variable reference](environment.md) gives the variables and explains each setting.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
