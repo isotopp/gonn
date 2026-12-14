@@ -1,6 +1,6 @@
 # gonn improvement plan
 
-This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/2026-12-11-package-split/`, and the latency percentiles and the load baseline after the split are in `developer/2026-12-13-latency-percentiles/`.
+This plan lists the open work. Finished work is in the git history: the throughput plan of 2026-12-10 (spool group commit, batched SQLite writes, pipelined ingest and delivery, runtime settings, expiry and wrap sweep under load) is in this file as of `0593e98`, the package split is in `developer/2026-12-11-package-split/`, the latency percentiles and the load baseline after the split are in `developer/2026-12-13-latency-percentiles/`, and the durability epic (one sync round for all stores, synced reader posts, admission states for full and failing disks) is in `developer/2026-12-13-durability/`, merged 2026-12-14.
 
 ## What gonn is
 
@@ -23,11 +23,10 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 
 ## Order
 
-1. **Epic: durability** (`developer/2026-12-13-durability/`). Write the cycbuffs, the metadata database and the queues out together in one sync round a second, sync reader posts before `240`, recover from what a power loss leaves, and handle full and failing disks. No group-commit mode (ADR 0001 there). User stories written 2026-12-13.
-2. **Epic: security review** (`developer/2026-12-13-security-review/`). Review written 2026-12-13; awaiting the operator's pick of findings.
-3. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13; awaiting the operator's pick of findings.
-4. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
-5. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
+1. **Epic: security review** (`developer/2026-12-13-security-review/`). Review written 2026-12-13; awaiting the operator's pick of findings.
+2. **Epic: operator interface** (`developer/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Review written 2026-12-13; awaiting the operator's pick of findings.
+3. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
+4. **Epic: test review** (`developer/2026-12-13-test-review/`). Last, because the epics before it change the tests. Review written 2026-12-13; awaiting the operator's pick of findings.
 
 ## Small open items
 
