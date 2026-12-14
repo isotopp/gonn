@@ -30,6 +30,10 @@ const (
 	// StorageMetricsIntervalEnv sets how often the storage section of
 	// gonn stats recounts each cycbuff's references.
 	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
+
+	// maxLoginSessionsPerAddressEnv bounds the sessions from one address
+	// that have not logged in, on each NNTP service.
+	maxLoginSessionsPerAddressEnv = "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS"
 )
 
 // Runtime holds the effective runtime settings, from the environment. A
@@ -59,6 +63,11 @@ type Runtime struct {
 	// check off; RuntimeFromEnv sets DefaultMinFree unless GONN_MIN_FREE
 	// says otherwise.
 	MinFree int64
+
+	// MaxLoginSessionsPerAddress bounds the sessions of each NNTP service
+	// from one address, IPv6 by /64, that have not logged in. Zero selects
+	// DefaultMaxLoginSessionsPerAddress.
+	MaxLoginSessionsPerAddress int
 }
 
 // RuntimeFromEnv returns the effective settings, with defaults for
@@ -84,6 +93,7 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 		{threadsEnv, &settings.Threads},
 		{ingestWorkersEnv, &settings.IngestWorkers},
 		{maxSessionsEnv, &settings.MaxSessions},
+		{maxLoginSessionsPerAddressEnv, &settings.MaxLoginSessionsPerAddress},
 		{metadataReadersEnv, &settings.MetadataReaders},
 		{writeBatchEnv, &settings.WriteBatch},
 		{outboundWindowEnv, &settings.OutboundWindow},
@@ -189,6 +199,15 @@ func (s Runtime) SessionLimit() int {
 		return DefaultMaxSessions
 	}
 	return s.MaxSessions
+}
+
+// LoginSessionsPerAddress is the number of sessions from one address, IPv6
+// by /64, that each NNTP service serves at once before they log in.
+func (s Runtime) LoginSessionsPerAddress() int {
+	if s.MaxLoginSessionsPerAddress <= 0 {
+		return DefaultMaxLoginSessionsPerAddress
+	}
+	return s.MaxLoginSessionsPerAddress
 }
 
 // StorageMetricsPeriod is how often each cycbuff's references are recounted.

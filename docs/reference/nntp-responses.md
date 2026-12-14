@@ -7,6 +7,9 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | Code | Text | When |
 |---|---|---|
 | `201` | `gonn transit ready`, `gonn reader ready` | Greeting |
+| `400` | `Too many sessions` | Greeting: the service already has `GONN_MAX_SESSIONS` sessions; the connection closes |
+| `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
+| `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
 | `205` | `Connection closing` | `QUIT` |
 | `382` | `Continue with TLS negotiation` | `STARTTLS` accepted |
@@ -22,6 +25,8 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | `480` | `Authentication required` | Command needs a login; also when a reader's login stops being valid mid-session (the session then closes) |
 | `500` | `Command unavailable` | Command not supported on this service |
 | `501` | various | Syntax errors: `Command too long` (over 512 bytes), `Invalid command line`, and command-specific texts |
+
+A refused connection gets its `400` greeting after the TLS handshake on an implicit TLS listener, and in plain text on a STARTTLS listener. While 16 refused connections are already being greeted on a service, further refused connections are closed without a greeting. See [environment variables](environment.md#concurrency).
 
 Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO USER` after TLS and before login; `IHAVE` and `STREAMING` on transit after login; `READER`, `OVER`, `LIST ACTIVE NEWSGROUPS OVERVIEW.FMT` on the reader service after TLS, and `POST` once a reader with access has logged in.
 

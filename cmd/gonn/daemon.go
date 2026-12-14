@@ -125,6 +125,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	settings = settings.Apply()
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
+		"max-login-sessions-per-address", settings.LoginSessionsPerAddress(),
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
 		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
@@ -260,8 +261,9 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 	return nntp.New(ctx, nntp.Options{
 		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
 		Flow: s.flow, History: s.history, Storage: s.storage,
-		SessionLimit: s.runtime.SessionLimit(), IngestLimit: s.runtime.IngestLimit(),
-		SyncNow: postSync(s.rounds),
+		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
+		IngestLimit: s.runtime.IngestLimit(),
+		SyncNow:     postSync(s.rounds),
 	})
 }
 

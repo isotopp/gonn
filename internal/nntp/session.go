@@ -43,9 +43,12 @@ type nntpSession struct {
 	pipe           *replyPipeline
 	failed         int
 	loginBy        time.Time
+	// loggedIn stops the session from counting as one that has not
+	// logged in.
+	loggedIn func()
 }
 
-func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool) {
+func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool, loggedIn func()) {
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
@@ -56,6 +59,7 @@ func (s *Service) serveSession(ctx context.Context, conn net.Conn, implicit bool
 		reader:    bufio.NewReaderSize(conn, s.readBufferSize()),
 		loginBy:   time.Now().Add(nntpLoginTime),
 		interrupt: func() { _ = conn.Close() },
+		loggedIn:  loggedIn,
 	}
 	if err := conn.SetDeadline(session.loginBy); err != nil {
 		return
@@ -228,6 +232,7 @@ func (s *nntpSession) authInfo(args string) (bool, error) {
 			}
 			s.identity = identity
 		}
+		s.loggedIn()
 		return false, s.reply(281, "Authentication accepted")
 	default:
 		return false, s.reply(501, "Expected AUTHINFO USER or PASS")
