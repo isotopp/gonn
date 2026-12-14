@@ -1,0 +1,144 @@
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"gonn/internal/admissionstate"
+	"gonn/internal/faults"
+	"gonn/internal/outbound"
+)
+
+// freeSpaceCheck pauses admission while a filesystem holding the metadata
+// database or a peer queue has less than the minimum free (GONN_MIN_FREE).
+// The sync round runs it after every round, also an idle one, so a paused
+// site resumes on the first round that finds enough space everywhere.
+//
+// Each round it reads, for every store, the filesystem's device id and its
+// free space through the fault hooks' FreeSpace, and keeps the lowest
+// reading per device. A store's reading stands for its whole filesystem,
+// so a space fault on one store makes its filesystem look low. Only the
+// round's goroutine runs it.
+type freeSpaceCheck struct {
+	min      uint64
+	hooks    *faults.Set
+	metadata string // path of metadata.sqlite
+	queues   *outbound.Service
+	state    *admissionstate.Tracker
+
+	// unknown holds the stores whose last reading failed, so that a
+	// failing reading is logged once until it succeeds again.
+	unknown map[string]bool
+}
+
+// filesystemSpace is the lowest free space read on one filesystem. dir
+// names it: the directory of the first store found on it.
+type filesystemSpace struct {
+	device uint64
+	dir    string
+	free   uint64
+}
+
+func newFreeSpaceCheck(min int64, hooks *faults.Set, metadataPath string, queues *outbound.Service, state *admissionstate.Tracker) *freeSpaceCheck {
+	return &freeSpaceCheck{
+		min: uint64(min), hooks: hooks, metadata: metadataPath,
+		queues: queues, state: state, unknown: map[string]bool{},
+	}
+}
+
+// run checks every filesystem once and sets or clears low_space.
+func (c *freeSpaceCheck) run() {
+	filesystems := c.read()
+	var low []filesystemSpace
+	for _, space := range filesystems {
+		if space.free < c.min {
+			low = append(low, space)
+		}
+	}
+	if len(low) > 0 {
+		c.state.SetLowSpace("low free space: " + c.describe(low, true))
+		return
+	}
+	if c.state.State() == admissionstate.LowSpace {
+		c.state.ClearLowSpace("enough free space: " + c.describe(filesystems, false))
+	}
+}
+
+// read returns the free space of every distinct filesystem holding a
+// store. A store whose reading fails is left out and logged once.
+func (c *freeSpaceCheck) read() []filesystemSpace {
+	stores := []struct{ name, path string }{{admissionstate.MetadataStore, c.metadata}}
+	for _, q := range c.queues.OpenQueues() {
+		stores = append(stores, struct{ name, path string }{admissionstate.QueueStore(q.Peer), q.Path})
+	}
+	var filesystems []filesystemSpace
+	for _, store := range stores {
+		device, free, err := c.reading(store.name, store.path)
+		if err != nil {
+			if !c.unknown[store.name] {
+				c.unknown[store.name] = true
+				slog.Warn("free space unknown", "store", store.name, "path", store.path, "error", err)
+			}
+			continue
+		}
+		delete(c.unknown, store.name)
+		found := false
+		for i := range filesystems {
+			if filesystems[i].device == device {
+				filesystems[i].free = min(filesystems[i].free, free)
+				found = true
+				break
+			}
+		}
+		if !found {
+			filesystems = append(filesystems, filesystemSpace{device: device, dir: filepath.Dir(store.path), free: free})
+		}
+	}
+	return filesystems
+}
+
+func (c *freeSpaceCheck) reading(store, path string) (device, free uint64, err error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, 0, err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, 0, fmt.Errorf("no device id for %s", path)
+	}
+	free, err = c.hooks.FreeSpace(store, path)
+	return uint64(st.Dev), free, err // Dev is an int32 on Darwin.
+}
+
+// describe lists the filesystems with their free space and the minimum,
+// for the log and the admission line.
+func (c *freeSpaceCheck) describe(filesystems []filesystemSpace, below bool) string {
+	parts := make([]string, len(filesystems))
+	for i, space := range filesystems {
+		parts[i] = space.dir + " has " + formatBytes(space.free) + " free"
+	}
+	relation := "minimum"
+	if below {
+		relation = "below"
+	}
+	return strings.Join(parts, ", ") + ", " + relation + " " + formatBytes(c.min)
+}
+
+// formatBytes writes a size in the largest binary unit it reaches, with
+// at most one decimal.
+func formatBytes(bytes uint64) string {
+	for _, unit := range []struct {
+		size uint64
+		name string
+	}{{1 << 40, "TiB"}, {1 << 30, "GiB"}, {1 << 20, "MiB"}, {1 << 10, "KiB"}} {
+		if bytes >= unit.size {
+			value := fmt.Sprintf("%.1f", float64(bytes)/float64(unit.size))
+			return strings.TrimSuffix(value, ".0") + " " + unit.name
+		}
+	}
+	return fmt.Sprintf("%d bytes", bytes)
+}

@@ -4,6 +4,7 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"math"
 	"net/url"
@@ -12,9 +13,10 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 
 	"gonn/internal/sqlbatch"
+	"gonn/internal/walsync"
 )
 
 const (
@@ -40,18 +42,38 @@ type Entry struct {
 	QueuedAt  time.Time
 }
 
-// Store owns one peer's queue. A single connection permits frequent WAL
-// checkpoints without long-running read transactions retaining the old WAL.
+// Store owns one peer's queue. A single connection for reads and writes
+// permits frequent WAL checkpoints without long-running read transactions
+// retaining the old WAL. A second connection, which holds no transaction
+// between calls, watches for commits to sync.
 type Store struct {
 	db      *sql.DB
 	appends *sqlbatch.Batcher[appendRequest]
+	syncer  *walsync.Syncer
 }
 
-// Options size the append batches. A zero BatchSize selects
-// sqlbatch.DefaultSize.
+// Options size the append batches and replace the file sync for tests.
 type Options struct {
+	// BatchSize limits how many concurrent appends share one transaction.
+	// Zero selects sqlbatch.DefaultSize.
 	BatchSize int
+	// FileSync, if set, replaces the system call with which Sync flushes a
+	// file, so tests can count and fail syncs.
+	FileSync func(*os.File) error
+	// Connector, if set, wraps the connector the database opens through,
+	// so tests can fail writes.
+	Connector func(driver.Connector) driver.Connector
+	// CheckpointPages is the size of the log, in pages, at which a commit
+	// checkpoints because Sync has not. Zero selects DefaultCheckpointPages.
+	CheckpointPages int
 }
+
+// DefaultCheckpointPages is Options.CheckpointPages when zero: 16 times the
+// 64 pages a queue used to checkpoint at, about 4 MiB. A downstream fed at
+// full load takes about 85 pages a second, so only a sync round that stalls
+// for many seconds lets an append checkpoint. journal_size_limit still
+// trims the log after each checkpoint.
+const DefaultCheckpointPages = 1024
 
 // Open creates or recovers one queue. SQLite applies only committed WAL frames
 // and leaves the indexed backlog in the database rather than scanning it.
@@ -80,19 +102,31 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	// Savepoint and statement journals stay in memory instead of a temporary
 	// file, which otherwise costs a write system call for every page changed.
 	params.Add("_pragma", "temp_store(MEMORY)")
-	params.Add("_pragma", "wal_autocheckpoint(64)")
 	params.Add("_pragma", "journal_size_limit(524288)")
+	if options.CheckpointPages <= 0 {
+		options.CheckpointPages = DefaultCheckpointPages
+	}
+	walsync.AddPragmas(params, options.CheckpointPages)
 	uri.RawQuery = params.Encode()
-	db, err := sql.Open("sqlite", uri.String())
+	db, err := openDB(uri.String(), options.Connector)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	if err := openSchema(ctx, db); err != nil {
+	// The Syncer takes one connection for good, the store uses the other.
+	db.SetMaxOpenConns(2)
+	db.SetMaxIdleConns(2)
+	// Watch before the schema is written, so the first Sync covers it.
+	syncer, err := walsync.Open(ctx, db, path, options.FileSync)
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open outbound queue %q: %w", path, err)
 	}
-	store := &Store{db: db}
+	if err := openSchema(ctx, db); err != nil {
+		_ = syncer.Close()
+		_ = db.Close()
+		return nil, fmt.Errorf("open outbound queue %q: %w", path, err)
+	}
+	store := &Store{db: db, syncer: syncer}
 	store.appends = sqlbatch.New(options.BatchSize, store.appendBatch)
 	return store, nil
 }
@@ -135,9 +169,37 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
-// Close finishes the append batch in progress and closes the database.
+// Sync makes every transaction committed before the call durable. Commits
+// do not wait for it. It syncs no file when nothing was committed since the
+// last successful Sync, and after a failed sync it returns that failure
+// again.
+func (s *Store) Sync(ctx context.Context) error {
+	return s.syncer.Sync(ctx)
+}
+
+// Changed reports whether anything was committed since the last successful
+// Sync.
+func (s *Store) Changed() bool {
+	return s.syncer.Changed()
+}
+
+// CheckpointPending reports whether the last Sync could not copy the whole
+// log into the database, because a reader held it back. The next Sync
+// tries again, even if nothing was committed meanwhile.
+func (s *Store) CheckpointPending() bool {
+	return s.syncer.CheckpointPending()
+}
+
+// SyncStats reports the database syncs since Open.
+func (s *Store) SyncStats() walsync.Stats {
+	return s.syncer.Stats()
+}
+
+// Close finishes the append batch in progress and closes the database. It
+// does not sync.
 func (s *Store) Close() error {
 	s.appends.Close()
+	_ = s.syncer.Close()
 	return s.db.Close()
 }
 
@@ -348,4 +410,16 @@ func (s *Store) PurgeWaiting(ctx context.Context, cutoff time.Time, inFlight []i
 			return total, err
 		}
 	}
+}
+
+// openDB opens the database at uri, through wrap's connector if wrap is set.
+func openDB(uri string, wrap func(driver.Connector) driver.Connector) (*sql.DB, error) {
+	if wrap == nil {
+		return sql.Open("sqlite", uri)
+	}
+	connector, err := sqlite.NewConnector(uri)
+	if err != nil {
+		return nil, err
+	}
+	return sql.OpenDB(wrap(connector)), nil
 }

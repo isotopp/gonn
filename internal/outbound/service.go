@@ -29,6 +29,13 @@ type Options struct {
 	// the peer's queue database lives.
 	QueueRoot    string
 	QueueOptions queue.Options
+	// PeerQueueOptions, if set, returns the options a peer's queue opens
+	// with, given QueueOptions. The daemon sets the fault hooks of a
+	// gonnfaults build through it.
+	PeerQueueOptions func(peer string, options queue.Options) queue.Options
+	// OnQueueFailure, if set, is told once of each peer whose queue failed
+	// permanently, after queuing for it stopped.
+	OnQueueFailure func(peer string, err error)
 	// StreamWindow is the number of CHECKs outstanding on each streaming
 	// connection.
 	StreamWindow int
@@ -49,6 +56,8 @@ type Service struct {
 	flow         *peerflow.Flow
 	history      *metadata.Store
 	storage      *storage.Manager
+	// onQueueFailure is Options.OnQueueFailure.
+	onQueueFailure func(peer string, err error)
 
 	mu       sync.Mutex
 	settings Settings
@@ -58,8 +67,8 @@ type Service struct {
 // databases open on first use; Close closes them.
 func New(o Options) *Service {
 	return &Service{
-		site: o.Site, streamWindow: o.StreamWindow, queues: newQueues(o.QueueRoot, o.QueueOptions),
-		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings,
+		site: o.Site, streamWindow: o.StreamWindow, queues: newQueues(o.QueueRoot, o.QueueOptions, o.PeerQueueOptions),
+		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings, onQueueFailure: o.OnQueueFailure,
 	}
 }
 
@@ -106,6 +115,20 @@ func (s *Service) Queue(ctx context.Context, peer string) (*queue.Store, error) 
 // peer has none yet.
 func (s *Service) ExistingQueue(ctx context.Context, peer string) (*queue.Store, error) {
 	return s.queues.existingForPeer(ctx, peer)
+}
+
+// OpenQueue is one peer's open queue database, and the path of its file.
+type OpenQueue struct {
+	Peer  string
+	Store *queue.Store
+	Path  string
+}
+
+// OpenQueues returns the queue databases opened so far, sorted by peer. A
+// queue stays open until Close, also after its peer is removed. The
+// daemon's sync round reads them at the start of each round.
+func (s *Service) OpenQueues() []OpenQueue {
+	return s.queues.open()
 }
 
 // PeerCounters returns the named downstream's reply counts and its waiting

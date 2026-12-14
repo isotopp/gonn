@@ -62,7 +62,7 @@ Disk is the main cost. Plan for:
 - **Metadata.** `metadata.sqlite` grows with the number of articles in history (90 days by default), and needs fast random I/O.
 - **Headroom** for one more buffer while you replace another (chapter 6).
 
-Use SSD or NVMe. gonn flushes each buffer about once a second and writes the metadata database constantly; spinning disks work for small feeds but limit the filing rate. All buffers live in one directory, `paths.storage`. **(gap: individual buffers cannot be placed on different filesystems.)** Use one large volume, or a RAID or LVM volume across disks.
+Use SSD or NVMe. gonn writes the metadata database constantly and syncs it, the buffers and the peer queues about once a second; spinning disks work for small feeds but limit the filing rate. All buffers live in one directory, `paths.storage`. **(gap: individual buffers cannot be placed on different filesystems.)** Use one large volume, or a RAID or LVM volume across disks.
 
 ### CPU and memory
 

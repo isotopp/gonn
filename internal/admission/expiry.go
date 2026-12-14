@@ -9,6 +9,10 @@ import (
 	"gonn/internal/site"
 )
 
+// errMetadataFailed is the error of an expiry run after the metadata
+// database failed.
+var errMetadataFailed = errors.New("metadata database failed: expiry skips its writes until a restart")
+
 // ExpiryResult counts what an expiry run removed.
 type ExpiryResult struct {
 	Bodies, History, Queues, Ownership int64
@@ -23,9 +27,22 @@ func (r ExpiryResult) String() string {
 // post ownership, expires the delivery queues, and removes the buffers
 // marked for removal. It goes on after an error and returns what it
 // removed with the joined errors.
+//
+// After the metadata database failed, expiry skips every step that writes
+// it, and expires only the delivery queues, which are stores of their own.
+// A write to it that fails permanently during the run fails the database,
+// as a filing's commit does: expiry runs daily without an operator to see
+// its error.
 func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, error) {
 	end := a.storage.BeginExpiry()
 	defer end()
+
+	if !a.state.WritesMetadata() {
+		var result ExpiryResult
+		removed, err := a.delivery.ExpireQueues(ctx, now)
+		result.Queues += removed
+		return result, errors.Join(errMetadataFailed, err)
+	}
 
 	a.settingsMu.Lock()
 	cutoff := now.Add(-a.articles.HistoryWindow)
@@ -61,6 +78,10 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 			break
 		}
 	}
+
+	// The errors so far are the metadata database's and the cycbuffs';
+	// the queues are stores of their own.
+	a.state.ExpiryWrite(errors.Join(errs...))
 
 	removed, err := a.delivery.ExpireQueues(ctx, now)
 	result.Queues += removed

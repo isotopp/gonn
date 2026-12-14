@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/admissionstate"
+	"gonn/internal/faults"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
 	"gonn/internal/nntp"
@@ -24,6 +26,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/storage"
+	"gonn/internal/syncround"
 )
 
 const metadataFilename = "metadata.sqlite"
@@ -62,12 +65,14 @@ const metadataFilename = "metadata.sqlite"
 //  4. admission's groups lock, held by a reload from PrepareGroupsReload
 //     to its commit;
 //  5. storage's Manager lock, held by a reload from PrepareReload to its
-//     commit, then its turn locks, gates and the spool writer;
+//     commit, then its turn locks, gates, and a cycbuff's sync lock and
+//     then its writer lock (spool.Buffer.Close takes both);
 //  6. outbound's Service lock, then the peer flow's lock;
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
-//     (the map of open queues, then one slot) and management's request
-//     tracker.
+//     (the map of open queues, then one slot), management's request
+//     tracker, and the admission state's lock (admissionstate.Tracker),
+//     which is taken last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the session settings it publishes read the catalogue
@@ -76,6 +81,14 @@ const metadataFilename = "metadata.sqlite"
 // one at a time under the daemon's mutex, so this cannot deadlock.
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
+//
+// The sync round (sync_round.go) runs in its own goroutine and takes no
+// lock of its own that others wait for. It reads its groups through
+// storage.Manager.Active and outbound.Service.OpenQueues, which take the
+// Manager lock and the queue locks briefly, and then syncs each store
+// under that store's own sync lock. After each round the free-space check
+// (free_space.go) reads OpenQueues again and may change the admission
+// state, under that state's lock.
 type daemon struct {
 	runtime     site.Runtime
 	started     time.Time
@@ -97,6 +110,7 @@ type daemon struct {
 	outbound   *outbound.Service
 	management *management.Service
 	flow       *peerflow.Flow
+	rounds     *syncround.Runner
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -113,7 +127,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	slog.Info("runtime settings", "threads", settings.Threads, "ingest-workers", settings.IngestWorkers, "max-sessions", settings.MaxSessions,
 		"metadata-readers", settings.MetadataReaders, "write-batch", settings.WriteBatch, "outbound-window", settings.OutboundWindow,
 		"sync-interval", settings.Spool.SyncInterval, "sync-bytes", settings.Spool.SyncBytes,
-		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod())
+		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
+		"min-free", settings.MinFree)
 	cfg, err := site.Read(siteDir)
 	if err != nil {
 		return err
@@ -134,12 +149,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	if err != nil {
 		return err
 	}
-	history, err := openMetadata(ctx, siteDir, cfg, settings.MetadataOptions())
+	hooks := faults.Open(siteDir)
+	history, err := openMetadata(ctx, siteDir, cfg, metadataWithFaults(hooks, settings.MetadataOptions()))
 	if err != nil {
 		return err
 	}
 	defer history.Close()
-	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), settings.Spool, history)
+	var round siteRound
+	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
+	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)
 	if err != nil {
 		return err
 	}
@@ -174,16 +192,30 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	}
 	defer os.Remove(addressFile)
 
+	// The admission state: filing, posting and expiry consult it, and the
+	// sync round and the queues report permanent failures to it.
+	state := admissionstate.New(nil)
 	server := &daemon{socket: socket, site: siteDir, cfg: cfg, peers: registry, flow: peerflow.New(registry), readers: readers, history: history, storage: storageManager, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
-		Settings: server.outboundSettings(),
+		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
+		OnQueueFailure: func(peer string, err error) { state.StoreFailed(admissionstate.QueueStore(peer), err) },
 	})
 	defer server.outbound.Close()
+	// The final round runs once the services and workers that write have
+	// stopped, and before the stores close: the deferred calls run in
+	// reverse order.
+	var checkFreeSpace func()
+	if settings.MinFree > 0 {
+		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadataFilename),
+			server.outbound, state).run
+	}
+	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state, checkFreeSpace)
+	defer round.stop()
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
-		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls,
+		Articles: cfg.Articles, Groups: catalogue, Controls: groupControls, State: state,
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
@@ -194,6 +226,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
+		SyncRounds: server.rounds,
 	})
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
@@ -227,6 +260,7 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
 		Flow: s.flow, History: s.history, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), IngestLimit: s.runtime.IngestLimit(),
+		SyncNow: postSync(s.rounds),
 	})
 }
 

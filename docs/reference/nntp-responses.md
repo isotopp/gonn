@@ -33,12 +33,12 @@ Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO US
 | `400` | `Inbound feed temporarily unavailable` | After login, the peer's inbound direction is paused or removed; also mid-session when it becomes so. The connection closes. |
 | `335` | `Send article` | `IHAVE` for an unknown article |
 | `435` | `Article not wanted` | `IHAVE` for an article already in history |
-| `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, or after the transfer when it could not be filed |
+| `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored |
 | `437` | `Article rejected: <reason>` | Not stored: `article has no carried newsgroup`, `article is older than the posting cutoff`, `article exceeds the size limit`, a malformed header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it |
-| `431` | `<message-id>` | `CHECK`: in transfer from another peer, or history lookup failed; try later |
+| `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored |
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, rejected, or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
@@ -64,7 +64,7 @@ Rejected articles are not remembered: the same article offered again is transfer
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `441` | `Posting failed: <reason>` | Post refused; see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
-| `441` | `Posting temporarily unavailable` | A local error while filing; try again |
+| `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a cycbuff or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, ... | Syntax errors |
 
 Not supported on the reader service: `NEXT`, `LAST`, `HDR`, `XHDR`, `NEWGROUPS`, `NEWNEWS`, `DATE`, `HELP`. They get `500`.

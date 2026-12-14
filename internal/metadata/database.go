@@ -4,14 +4,16 @@ package metadata
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 
 	"gonn/internal/sqlbatch"
+	"gonn/internal/walsync"
 )
 
 const schemaVersion = 9
@@ -68,6 +70,7 @@ type Store struct {
 	db         *sql.DB
 	filings    *sqlbatch.Batcher[*recordRequest]
 	statements statementCache
+	syncer     *walsync.Syncer
 }
 
 // Options size the connection pool and the filing batches.
@@ -78,7 +81,22 @@ type Options struct {
 	// BatchSize limits how many concurrent filings share one transaction.
 	// Zero selects sqlbatch.DefaultSize.
 	BatchSize int
+	// FileSync, if set, replaces the system call with which Sync flushes a
+	// file, so tests can count and fail syncs.
+	FileSync func(*os.File) error
+	// Connector, if set, wraps the connector the database opens through,
+	// so tests can fail writes.
+	Connector func(driver.Connector) driver.Connector
+	// CheckpointPages is the size of the log, in pages, at which a commit
+	// checkpoints because Sync has not. Zero selects DefaultCheckpointPages.
+	CheckpointPages int
 }
+
+// DefaultCheckpointPages is Options.CheckpointPages when zero: 16 times
+// SQLite's own default of 1,000 pages, about 64 MiB. A relay at full load
+// writes about 1,100 pages a second, so only a sync round that stalls for
+// many seconds lets a commit checkpoint.
+const DefaultCheckpointPages = 16000
 
 // Open opens or initializes the SQLite metadata file at path with default
 // Options.
@@ -111,18 +129,30 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	// Savepoint and statement journals stay in memory instead of a temporary
 	// file, which otherwise costs a write system call for every page changed.
 	params.Add("_pragma", "temp_store(MEMORY)")
+	if options.CheckpointPages <= 0 {
+		options.CheckpointPages = DefaultCheckpointPages
+	}
+	walsync.AddPragmas(params, options.CheckpointPages)
 	uri.RawQuery = params.Encode()
-	db, err := sql.Open("sqlite", uri.String())
+	db, err := openDB(uri.String(), options.Connector)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(options.Readers + 1)
-	db.SetMaxIdleConns(options.Readers + 1)
-	if err := openSchema(ctx, db); err != nil {
+	// The readers, the writer, and the Syncer's own connection.
+	db.SetMaxOpenConns(options.Readers + 2)
+	db.SetMaxIdleConns(options.Readers + 2)
+	// Watch before the schema is written, so the first Sync covers it.
+	syncer, err := walsync.Open(ctx, db, path, options.FileSync)
+	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open metadata database %q: %w", path, err)
 	}
-	store := &Store{db: db, statements: statementCache{db: db}}
+	if err := openSchema(ctx, db); err != nil {
+		_ = syncer.Close()
+		_ = db.Close()
+		return nil, fmt.Errorf("open metadata database %q: %w", path, err)
+	}
+	store := &Store{db: db, statements: statementCache{db: db}, syncer: syncer}
 	store.filings = sqlbatch.New(options.BatchSize, store.recordBatch)
 	return store, nil
 }
@@ -192,14 +222,54 @@ func openSchema(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
-// Close finishes the filing batch in progress and closes the database.
 // FilingStats reports the batched filing writer's work since Open.
 func (s *Store) FilingStats() sqlbatch.Stats {
 	return s.filings.Stats()
 }
 
+// Sync makes every transaction committed before the call durable. Commits
+// do not wait for it. It syncs no file when nothing was committed since the
+// last successful Sync, and after a failed sync it returns that failure
+// again.
+func (s *Store) Sync(ctx context.Context) error {
+	return s.syncer.Sync(ctx)
+}
+
+// Changed reports whether anything was committed since the last successful
+// Sync.
+func (s *Store) Changed() bool {
+	return s.syncer.Changed()
+}
+
+// CheckpointPending reports whether the last Sync could not copy the whole
+// log into the database, because a reader held it back. The next Sync
+// tries again, even if nothing was committed meanwhile.
+func (s *Store) CheckpointPending() bool {
+	return s.syncer.CheckpointPending()
+}
+
+// SyncStats reports the database syncs since Open.
+func (s *Store) SyncStats() walsync.Stats {
+	return s.syncer.Stats()
+}
+
+// Close finishes the filing batch in progress and closes the database. It
+// does not sync.
 func (s *Store) Close() error {
 	s.filings.Close()
 	s.statements.close()
+	_ = s.syncer.Close()
 	return s.db.Close()
+}
+
+// openDB opens the database at uri, through wrap's connector if wrap is set.
+func openDB(uri string, wrap func(driver.Connector) driver.Connector) (*sql.DB, error) {
+	if wrap == nil {
+		return sql.Open("sqlite", uri)
+	}
+	connector, err := sqlite.NewConnector(uri)
+	if err != nil {
+		return nil, err
+	}
+	return sql.OpenDB(wrap(connector)), nil
 }

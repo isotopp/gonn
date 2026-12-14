@@ -1,0 +1,268 @@
+package tests
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// The fault hooks of a gonnfaults build (T-04 of the durability epic) are
+// driven through the file "gonnfaults" in the site directory, which the
+// daemon rereads whenever it changes. These tests show that each kind of
+// fault takes effect and clears. How gonn reacts to a fault is tested
+// where that reaction is built, not here.
+
+// faultsBinary is the gonn binary built with the gonnfaults tag. It is
+// built once per test process, in a directory TestMain removes.
+var faultsBinary struct {
+	once sync.Once
+	dir  string
+	path string
+	err  error
+}
+
+func buildFaultsTestBinary(t *testing.T) string {
+	t.Helper()
+	faultsBinary.once.Do(func() {
+		faultsBinary.dir, faultsBinary.err = os.MkdirTemp("", "gonn-test-faults-binary-")
+		if faultsBinary.err != nil {
+			return
+		}
+		flags := []string{"-tags", "gonnfaults"}
+		if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
+			flags = append(flags, "-race")
+		}
+		faultsBinary.path, faultsBinary.err = buildGonn(faultsBinary.dir, flags...)
+	})
+	if faultsBinary.err != nil {
+		t.Fatalf("build gonn with gonnfaults: %v", faultsBinary.err)
+	}
+	return faultsBinary.path
+}
+
+// setFaults replaces the site's fault file with the given lines. It writes
+// a new file and renames it into place, so the daemon never reads half a
+// file and always sees a changed file.
+func setFaults(t *testing.T, site string, lines ...string) {
+	t.Helper()
+	staged := filepath.Join(site, "gonnfaults.tmp")
+	content := strings.Join(lines, "\n")
+	if content != "" {
+		content += "\n"
+	}
+	if err := os.WriteFile(staged, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(staged, filepath.Join(site, "gonnfaults")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newFaultSite is a sync round site running the gonnfaults build, with its
+// queue for the downstream open and every store synced.
+func newFaultSite(t *testing.T) *syncRoundSite {
+	t.Helper()
+	t.Setenv("GONN_SYNC_INTERVAL", "50ms")
+	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	s := newSyncRoundSiteWith(t, buildFaultsTestBinary(t))
+	if s.log.count("WARN fault hooks enabled") != 1 {
+		t.Fatalf("the gonnfaults build did not log its hooks:\n%s", strings.Join(s.log.lines(), "\n"))
+	}
+	s.feed("warm-up", 1, 0, 0, "opens the queue\r\n")
+	s.waitRounds(2)
+	return s
+}
+
+// syncsOf returns the sync count of the named store in counts.
+func syncsOf(c syncCounts, store string) int {
+	switch store {
+	case "cycbuff:default":
+		return c.cycbuff
+	case "metadata":
+		return c.metadata
+	case "queue:down":
+		return c.queue
+	}
+	panic("unknown store " + store)
+}
+
+// faultStores are the stores of the sync round site, one of each kind.
+var faultStores = []string{"cycbuff:default", "metadata", "queue:down"}
+
+func TestFaultHoldsAStoreSync(t *testing.T) {
+	for _, store := range faultStores {
+		t.Run(store, func(t *testing.T) {
+			s := newFaultSite(t)
+			setFaults(t, s.site, "sync "+store+" hold")
+			s.feed("held", 1, 0, 0, "waits for its sync\r\n")
+			// The next round finds the store changed and stops in its sync.
+			time.Sleep(daemonWait(200 * time.Millisecond))
+			held := s.counts()
+			time.Sleep(daemonWait(500 * time.Millisecond))
+			still := s.counts().minus(held)
+			if still.rounds != 0 || syncsOf(still, store) != 0 {
+				t.Fatalf("rounds went on while the sync of %s was held: %+v", store, still)
+			}
+
+			setFaults(t, s.site)
+			released := s.waitRounds(2).minus(held)
+			if syncsOf(released, store) == 0 {
+				t.Fatalf("%s was not synced once the hold was lifted: %+v", store, released)
+			}
+			if n := s.log.count("sync failed"); n != 0 {
+				t.Fatalf("a held sync failed:\n%s", strings.Join(s.log.lines(), "\n"))
+			}
+		})
+	}
+}
+
+func TestFaultFailsAStoreSync(t *testing.T) {
+	for _, store := range faultStores {
+		t.Run(store, func(t *testing.T) {
+			s := newFaultSite(t)
+			failed := "ERROR sync failed store=" + store
+
+			// The stores keep a failed sync for good, so the fault is first
+			// set and lifted while nothing needs a sync: the write after it
+			// syncs.
+			setFaults(t, s.site, "sync "+store+" fail")
+			before := s.waitRounds(3)
+			setFaults(t, s.site)
+			s.feed("after-lifted", 1, 0, 0, "synced once the fault is gone\r\n")
+			if got := s.waitRounds(2).minus(before); syncsOf(got, store) == 0 {
+				t.Fatalf("%s was not synced after the fault was lifted: %+v", store, got)
+			}
+			if n := s.log.count(failed); n != 0 {
+				t.Fatalf("%s failed while the fault was set but nothing to sync, or after it was lifted:\n%s", store, strings.Join(s.log.lines(), "\n"))
+			}
+
+			setFaults(t, s.site, "sync "+store+" fail")
+			s.feed("failing", 1, 0, 0, "its sync fails\r\n")
+			lines := waitLogLines(t, s.log, failed)
+			s.waitRounds(2)
+			lines = matchingLines(s.log, failed)
+			if len(lines) != 1 || !strings.Contains(lines[0], "input/output error") {
+				t.Fatalf("want one failed sync of %s with an I/O error, got:\n%s", store, strings.Join(s.log.lines(), "\n"))
+			}
+		})
+	}
+}
+
+// writeErrors are the temporary errors a write fault can inject, with the
+// text the injected error carries. The store recovers from them once the
+// fault is lifted. EIO and EROFS fail a store until a restart
+// (admission_state_test.go shows them).
+var writeErrors = []struct{ name, text string }{
+	{"ENOSPC", "database or disk is full (13)"},
+	{"EDQUOT", "disk I/O error (778)"},
+}
+
+func TestFaultFailsMetadataWrites(t *testing.T) {
+	s := newFaultSite(t)
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	for _, e := range writeErrors {
+		id := fmt.Sprintf("<write-%s@example.net>", strings.ToLower(e.name))
+		raw := ihaveArticle(id, "local.carried", time.Now(), "", "filed once the write fault is gone\r\n")
+
+		setFaults(t, s.site, "write metadata "+e.name)
+		offerArticle(t, conn, reader, id, raw, 436)
+		lines := waitLogLines(t, s.log, "article transfer deferred message-id="+id)
+		if len(lines) != 1 || !strings.Contains(lines[0], e.text) || !strings.Contains(lines[0], "injected "+e.name) {
+			t.Fatalf("%s: want one deferral carrying the injected error, got:\n%s", e.name, strings.Join(s.log.lines(), "\n"))
+		}
+
+		// The failed commit wrote nothing, so the same article is filed
+		// once the fault is lifted.
+		setFaults(t, s.site)
+		offerArticle(t, conn, reader, id, raw, 235)
+	}
+}
+
+func TestFaultFailsQueueWrites(t *testing.T) {
+	s := newFaultSite(t)
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	waiting := 1 // The warm-up article.
+	for _, e := range writeErrors {
+		id := fmt.Sprintf("<queue-%s@example.net>", strings.ToLower(e.name))
+		setFaults(t, s.site, "write queue:down "+e.name)
+		offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "not queued\r\n"), 235)
+		lines := waitLogLines(t, s.log, "append outbound queue after article acceptance peer=down message-id="+id)
+		if len(lines) != 1 || !strings.Contains(lines[0], e.text) || !strings.Contains(lines[0], "injected "+e.name) {
+			t.Fatalf("%s: want one failed append carrying the injected error, got:\n%s", e.name, strings.Join(s.log.lines(), "\n"))
+		}
+		expectWaiting(t, s, waiting)
+
+		setFaults(t, s.site)
+		id = fmt.Sprintf("<queued-%s@example.net>", strings.ToLower(e.name))
+		offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "queued\r\n"), 235)
+		waiting++
+		expectWaiting(t, s, waiting)
+	}
+}
+
+func TestNormalBuildIgnoresTheFaultFile(t *testing.T) {
+	t.Setenv("GONN_SYNC_INTERVAL", "50ms")
+	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	s := newSyncRoundSite(t)
+	setFaults(t, s.site,
+		"sync cycbuff:default fail",
+		"sync metadata fail",
+		"sync queue:down fail",
+		"write metadata ENOSPC",
+		"write queue:down EIO",
+		"space metadata 0",
+	)
+	before := s.counts()
+	s.feed("ignored", 5, 0, 0, "the normal build has no fault hooks\r\n")
+	got := s.waitRounds(2).minus(before)
+	for _, store := range faultStores {
+		if syncsOf(got, store) == 0 {
+			t.Errorf("%s was not synced: %+v", store, got)
+		}
+	}
+	expectWaiting(t, s, 5)
+	for _, message := range []string{"fault hooks enabled", "sync failed", "deferred", "append outbound queue"} {
+		if s.log.count(message) != 0 {
+			t.Fatalf("the normal build logged %q:\n%s", message, strings.Join(s.log.lines(), "\n"))
+		}
+	}
+}
+
+// matchingLines returns the logged lines that contain message.
+func matchingLines(l *daemonLog, message string) []string {
+	var lines []string
+	for _, line := range l.lines() {
+		if strings.Contains(line, message) {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// waitLogLines waits until a logged line contains message, and returns the
+// lines that do.
+func waitLogLines(t *testing.T, l *daemonLog, message string) []string {
+	t.Helper()
+	deadline := time.Now().Add(daemonWait(5 * time.Second))
+	for {
+		if lines := matchingLines(l, message); len(lines) > 0 || time.Now().After(deadline) {
+			return lines
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// expectWaiting checks the downstream's queue length in gonn peer status.
+func expectWaiting(t *testing.T, s *syncRoundSite, n int) {
+	t.Helper()
+	status := s.control("peer", "status", "down")
+	if !strings.Contains(status, fmt.Sprintf("outbound queue: %d waiting", n)) {
+		t.Fatalf("downstream status %q; want %d waiting", status, n)
+	}
+}

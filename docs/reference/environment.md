@@ -1,9 +1,9 @@
 # Environment variables
 
-These variables tune concurrency and disk flushing. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
+These variables tune concurrency, syncing to disk, and the free-space check. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824
 ```
 
 Administrative commands ignore them.
@@ -27,14 +27,37 @@ All are positive integers.
 |---|---|---|
 | `GONN_STORAGE_METRICS_INTERVAL` | `1m` | How often the article count of each cycbuff in `gonn stats` is refreshed. A Go duration. |
 
-## Flushing article storage
+## Syncing the stores
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GONN_SYNC_INTERVAL` | `1s` | Longest time between flushes of each cycbuff. A Go duration such as `500ms`. |
-| `GONN_SYNC_BYTES` | `64MiB` | Bytes written to one buffer that trigger an early flush. |
+| `GONN_SYNC_INTERVAL` | `1s` | Time between sync rounds. A Go duration such as `500ms`. |
+| `GONN_SYNC_BYTES` | `64MiB` | Bytes written to one cycbuff since its last sync that start a round early. |
 | `GONN_SPOOL_RESERVE` | `64MiB` | Positions reserved ahead of the write position by each cursor update. Capped at a sixteenth of each buffer. |
 
 Sizes take a number and a unit: `KiB`, `MiB`, or `GiB` (`K`, `KB`, `M`, `MB`, `G`, and `GB` mean the same binary units).
 
-A crash can lose articles accepted since the last flush. After a crash, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. A clean shutdown loses nothing. See [Setting up storage](../handbook/06-storage.md#durability).
+The daemon writes its stores out together in one sync round. Each round syncs, in this order, every cycbuff written to since the last round (active and retired ones), then `metadata.sqlite`, then every peer queue (`outbound.sqlite`) with commits since the last round. A store without writes is skipped, so an idle site syncs no file. A round runs every `GONN_SYNC_INTERVAL`, and early when one cycbuff has taken `GONN_SYNC_BYTES` since its last sync; an early round syncs every store, not only that cycbuff. Replies to peers do not wait for a round. A reader post does: once it is filed and queued for delivery, it starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives a power loss. Posts that arrive while a round runs share the next one. If the round fails to sync a cycbuff or `metadata.sqlite`, the post gets `441 Posting temporarily unavailable` and is not confirmed, although it stays filed and a later round may still write it out. A failed peer queue does not refuse the post: the post is durable without its delivery entries, and that peer gets it from another feed. This holds for cancels and supersedes sent with `POST` too. A clean shutdown ends with a final round. `gonn stats` counts the rounds and times them and each database sync; see the [metrics reference](metrics.md).
+
+A database sync in a round also copies the database's write-ahead log into the database file (a checkpoint), so commits never wait for one. If rounds stall, a commit checkpoints itself once the log of `metadata.sqlite` reaches about 64 MiB, or a peer queue's about 4 MiB.
+
+Apart from the rounds, each cycbuff syncs itself whenever it writes a new cursor reservation, before it writes beneath it.
+
+A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowledged, because the kernel still writes out what gonn wrote. An OS crash or a power loss can lose what was written since the last round, in each store, apart from reader posts already answered with `240`. After an unclean stop, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. See [Setting up storage](../handbook/06-storage.md#durability).
+
+## Free space
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GONN_MIN_FREE` | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
+
+After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
+
+Entering and leaving the pause are each logged once, naming each filesystem by the directory of a store on it, with its free space:
+
+```text
+WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 812 MiB free, below 1 GiB" from=running
+INFO admission state changed state=running reason="enough free space: /srv/news/storage has 1.4 GiB free, minimum 1 GiB" from=low_space
+```
+
+The cycbuffs are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.

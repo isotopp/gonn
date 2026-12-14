@@ -14,6 +14,8 @@ flowchart TB
   T08["T-08 Admission state and failing disks"]
   T09["T-09 Free-space pause"]
   T10["T-10 Docs and measurements"]
+  T08B["T-08B Failed cycbuff writes"]
+  R01["R-01 Final review fixes"]
   T01 --> T03
   T02 --> T03
   T03 --> T04
@@ -23,6 +25,9 @@ flowchart TB
   T04 --> T08
   T05 --> T08
   T08 --> T09
+  T08 --> T08B
+  T08B --> T10
+  T10 --> R01
   T03 --> T10
   T05 --> T10
   T06 --> T10
@@ -33,10 +38,24 @@ flowchart TB
 ## Integration
 
 - Integration branch: `epic/durability`.
-- Starting commit: recorded here when the branch is cut from `main` after this plan is approved.
+- Starting commit: `4243636` (main, 2026-12-13).
 
 | Ticket | Status | Merge commit |
 |---|---|---|
+| T-01 | merged, verified (WAL file sync; see reports/T-01.md) | `1856f75` |
+| T-02 | merged, verified (package race tests only; full `make test-race` runs on T-03) | `d39dd82` |
+| T-06 | merged, verified | `c6389ba` |
+| T-07 | merged, verified (no gonn change needed; one finding outside the table, see reports/T-07.md) | `a073420` |
+| T-03 | merged, verified (`make test-race` pass; load −1.5 %, relay-load −5.8 % after moving checkpoints into the round; see reports/T-03.md) | `33193e9` |
+| T-04 | merged, verified (fault file `<site>/gonnfaults`; see reports/T-04.md) | `fe8259b` |
+| T-05 | merged, verified (`make test-race` pass; load +0.4 %, relay-load −4.9 %; see reports/T-05.md) | `398ccf8` |
+| T-08 | merged, verified (`make test-race` pass; cycbuff write failures split out as T-08B; see reports/T-08.md) | `2eda74a` |
+| T-09 | merged, verified (see reports/T-09.md) | `72f8be8` |
+| T-08B | merged, verified (see reports/T-08B.md) | `5adc698` |
+| T-10 | merged, verified (docs and demo; VM hard reset awaiting operator; see reports/T-10.md) | `3db2129` |
+| R-01 | merged, verified (`make test-race` pass on the merged tree; see reports/R-01.md) | `ed9d529` |
+
+**Epic complete** (2026-12-14): every ticket merged and verified, the final review resolved ([code-review.md](code-review.md)), the [demo](demo.md) run except the VM hard reset, which awaits the operator.
 
 ## Shared definition of done
 
@@ -54,6 +73,7 @@ These are not dependencies, but the tickets edit the same code, so they merge on
 
 - `internal/management/metrics.go` and `metrics_test.go`: T-03, T-05, T-08, T-09.
 - `internal/nntp/post.go` and the admission post path: T-05, T-08, T-09.
+- `internal/faults` and `docs/reference/metrics.md`: T-08B and T-09 both touch them; they may run in parallel, merging one after the other.
 - `cmd/gonn` daemon wiring: T-03, T-04, T-08, T-09.
 - `tests/layering_test.go`: T-02 adds the new package; T-08 adds one if it introduces one.
 
@@ -193,6 +213,20 @@ If a row's behaviour differs from the table, fix gonn to match. If gonn cannot s
 
 **Evidence.** Package tests for the classification. Daemon tests with the T-04 hooks, one per row above: the stated writes stop or continue, readers keep working, the log has one line per change, the `admission:` line and the gauge are right, and a restart with the fault cleared returns to `running`. `make test-race`.
 
+## T-08B · Failed cycbuff writes
+
+**Stories** US-06. **Prerequisites** T-08. Added 2026-12-13 after T-08: US-06 asks that a cycbuff write failing with `EIO` or `EROFS` mark the buffer failed, but T-08's criterion only kept today's reaction, so a failed write still only deferred that one filing.
+
+**Outcome.** A cycbuff write that fails with a permanent error marks the buffer failed, exactly as a failed sync does.
+
+**Acceptance criteria.**
+- A write to a cycbuff that fails with an error `admissionstate.Classify` calls permanent marks that buffer failed. Later filings to it are deferred, it shows as a failed store in the `admission:` line and in `gonn_store_failed`, and the admission state is unchanged. Only a restart clears it.
+- A temporary write error (`ENOSPC`, `EDQUOT`) defers that filing and does not mark the buffer failed.
+- `internal/faults` gains a cycbuff write fault (`write cycbuff:<name> <errno>`), compiled only with `gonnfaults`.
+- `docs/reference/metrics.md` says what a failed cycbuff write does.
+
+**Evidence.** A spool package test through a write seam, and a daemon test with the new fault: after an `EIO` write the buffer is failed and later filings are deferred while readers still retrieve earlier articles; after an `ENOSPC` write the next filing succeeds once the fault is lifted. A restart with the fault lifted returns the buffer to service. `make check`.
+
 ## T-09 · Free-space pause
 
 **Stories** US-05, US-07. **Prerequisites** T-08.
@@ -209,19 +243,36 @@ If a row's behaviour differs from the table, fix gonn to match. If gonn cannot s
 
 ## T-10 · Docs and measurements
 
-**Stories** US-08. **Prerequisites** T-03, T-05, T-06, T-07, T-09.
+**Stories** US-08. **Prerequisites** T-03, T-05, T-06, T-07, T-08B, T-09.
 
 **Outcome.** The handbook states the consistency model, the recovery table, the admission states and the measured cost. `demo.md` walks an operator through the behaviour. This is documentation and measurement: no tests.
 
 **Acceptance criteria.**
-- Handbook chapters 6, 13, 14 and 17 updated as US-08 lists. The process-crash wording is corrected everywhere it appears, found by searching the docs for `crash`, `kill` and `flush`. ZFS and Btrfs preallocation is documented.
+- Handbook chapters 6, 13, 14 and 17 updated as US-08 lists. Chapter 13 states plainly, with the reason, that cycbuffs and `metadata.sqlite` must be restored from the same moment: a cycbuff older than the metadata makes old Message-IDs return newer articles (T-07 finding; the operator decided on 2026-12-13 to document it rather than add a startup guard). The process-crash wording is corrected everywhere it appears, found by searching the docs for `crash`, `kill` and `flush`. ZFS and Btrfs preallocation is documented.
 - Measurements on the integrated branch: `make load` (`CONNS=1` and `4`) and `make relay-load`, five rounds alternated against the starting commit, medians and ranges. The p50 and p99 of post latency, round duration and database sync time come from a relay run. All are recorded in `reports/T-10.md` with the machine and revision, and the figures in chapter 14 are taken from them.
 - `demo.md` covers: watching rounds in `gonn stats` under a feed, a synced post with a long interval, the free-space pause through `GONN_MIN_FREE`, and a simulated failed sync with a `gonnfaults` build. It also includes the manual VM hard reset under load from the INN fixture, marked as awaiting operator verification if the VM is not available.
 
 **Verification.** Every behavioural statement is checked against the merged code and its tests. Commands and outputs in the docs and the demo come from real runs on the integrated branch.
 
+## R-01 · Final review fixes
+
+**Prerequisites** T-10. Added 2026-12-14 from [code-review.md](code-review.md); fixes P1, P2, P3, S2, S3, S5 and S6 there.
+
+**Acceptance criteria.**
+- **P1:** a reader post's wait on the round fails only on errors of stores that make the post not durable (cycbuffs and metadata). A failed queue does not make later posts get `441`. A daemon test posts after a failed queue sync and gets `240`.
+- **P2:** a failed cursor-reservation sync is reported through the round like a failed write: logged once, in the `admission:` line and `gonn_store_failed`. Tested through the spool seam and, if the fault hooks can reach it, the daemon.
+- **P3:** an expiry metadata write failing with a permanent error sets `failed`. Daemon test with the T-04 write fault.
+- **S2, S6:** outbound reports its queues' paths; `cmd/gonn/free_space.go` no longer builds them.
+- **S3:** the package-layering ADR's leaf list matches `tests/layering_test.go`.
+- **S5:** store names are built and parsed by one set of helpers.
+- Docs that describe these behaviours stay correct.
+
+**Checks.** `make check` and `make test-race`.
+
 ## Notes
 
 - **T-06 and T-07 run against today's code.** Neither depends on the round. Their tests then guard T-03 and later tickets from regressing.
 - **T-01's technique decides how cheap a database sync is.** If no technique covers commits while readers hold snapshots, short of `synchronous=FULL`, T-01 stops and reports, because the ADR's cost assumption would no longer hold.
+- **Checkpoints move into the round (decided 2026-12-13 during T-03).** With `checkpoint_fullfsync` on macOS, SQLite's automatic checkpoint made the committing writer wait for a full drive flush, against T-01's criterion that commits never wait for a sync; `make load` lost 13 % and `relay-load` 27 %. T-03 therefore turns the automatic checkpoint off and checkpoints in each store's `Sync`, keeping the WAL bounded. ADR 0001 decision 5 is unchanged in substance and notes this.
+- **A real `EDQUOT` from SQLite counts as permanent (decided 2026-12-13 after T-04).** modernc.org/sqlite reports a failed write as an SQLite code without the errno: `ENOSPC` becomes `SQLITE_FULL`, but `EDQUOT`, `EIO` and `EROFS` all become `SQLITE_IOERR_WRITE`, and `sqlite3_system_errno` is not exposed. T-08 classifies by errno where one is present (cycbuff writes, injected faults) and otherwise by code: `SQLITE_FULL` is temporary, the `SQLITE_IOERR` family and `SQLITE_READONLY` are permanent. Treating `SQLITE_IOERR_WRITE` as temporary would keep gonn writing to a failing disk, so a quota exhausted under the databases stops admission until a restart instead of pausing it. `GONN_MIN_FREE` does not see quotas. T-10 documents this.
 - **Unused per-buffer flusher.** T-03 keeps it only for buffers opened without a round. If nothing but tests opens buffers that way, a later cleanup can remove it; this epic does not.

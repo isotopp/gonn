@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/peers"
@@ -29,6 +30,14 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 			continue
 		}
 		snapshot.Peers = append(snapshot.Peers, s.outbound.PeerCounters(ctx, peer.Name))
+	}
+	if s.syncRounds != nil {
+		rounds := s.syncRounds.Stats()
+		snapshot.SyncRounds, snapshot.SyncRoundDurations = rounds.Rounds, rounds.Durations
+	}
+	snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "metadata", Syncs: s.history.SyncStats()})
+	for _, open := range s.outbound.OpenQueues() {
+		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: open.Store.SyncStats()})
 	}
 	return snapshot
 }
@@ -55,17 +64,29 @@ func countersText(c counters.Snapshot) string {
 		}
 	}
 	fmt.Fprintf(&out, "uptime: %s\n", time.Since(c.Started).Round(time.Second))
+	fmt.Fprintf(&out, "admission: %s\n", admissionText(c.Admission))
 	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
 		c.Accepted, c.AcceptedBytes, c.Refused, c.Rejected, c.Deferred)
 	for _, command := range counters.Commands {
 		percentiles("transit "+command.String()+" reply", c.Replies[command])
 	}
+	percentiles("reader post", c.ReaderPosts)
 	fmt.Fprintf(&out, "filing batches: %d\nfiling batch items: %d\nfiling busy: %s\n",
 		c.Filings.Batches, c.Filings.Items, c.Filings.Busy.Round(time.Millisecond))
 	percentiles("filing batch", c.Filings.Durations)
 	for _, spool := range c.Spools {
 		fmt.Fprintf(&out, "spool %s syncs: %d\nspool %s sync time: %s\n", spool.Name, spool.Syncs.Syncs, spool.Name, spool.Syncs.Time.Round(time.Millisecond))
 		percentiles("spool "+spool.Name+" sync", spool.Syncs.Durations)
+	}
+	fmt.Fprintf(&out, "sync rounds: %d\n", c.SyncRounds)
+	percentiles("sync round", c.SyncRoundDurations)
+	for _, database := range c.Databases {
+		name := "database " + database.Database
+		if database.Peer != "" {
+			name += " " + database.Peer
+		}
+		fmt.Fprintf(&out, "%s syncs: %d\n", name, database.Syncs.Syncs)
+		percentiles(name+" sync", database.Syncs.Durations)
 	}
 	for _, peer := range c.Peers {
 		fmt.Fprintf(&out, "outbound %s accepted: %d\noutbound %s refused: %d\noutbound %s deferred: %d\n",
@@ -80,6 +101,28 @@ func countersText(c counters.Snapshot) string {
 		}
 	}
 	return out.String()
+}
+
+// admissionText is the admission line: the state, the reason, and each
+// failed store with its first error.
+func admissionText(a admissionstate.Snapshot) string {
+	line := a.State.String()
+	if a.Reason != "" {
+		line += "; reason: " + oneLine(a.Reason)
+	}
+	if len(a.Failed) > 0 {
+		stores := make([]string, 0, len(a.Failed))
+		for _, failed := range a.Failed {
+			stores = append(stores, failed.Store+" ("+oneLine(failed.Err.Error())+")")
+		}
+		line += "; failed: " + strings.Join(stores, ", ")
+	}
+	return line
+}
+
+// oneLine keeps an error on its stats line.
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }
 
 // significant rounds a duration to three significant digits.
@@ -120,6 +163,18 @@ func prometheusText(c counters.Snapshot) string {
 	}
 	metric("gonn_start_time_seconds", "gauge", "Start time of the daemon since the Unix epoch.")
 	fmt.Fprintf(&out, "gonn_start_time_seconds %d\n", c.Started.Unix())
+	metric("gonn_admission_state", "gauge", "Admission state: the series of the current state is 1, the others 0.")
+	for _, state := range admissionstate.States {
+		value := 0
+		if state == c.Admission.State {
+			value = 1
+		}
+		fmt.Fprintf(&out, "gonn_admission_state{state=%q} %d\n", state.String(), value)
+	}
+	metric("gonn_store_failed", "gauge", "Stores that failed permanently since the start, each at 1. Only a restart clears them.")
+	for _, failed := range c.Admission.Failed {
+		fmt.Fprintf(&out, "gonn_store_failed{store=%s} 1\n", promLabel(failed.Store))
+	}
 	metric("gonn_articles_total", "counter", "Articles offered or posted, by the decision made for them.")
 	for _, d := range []struct {
 		name  string
@@ -133,6 +188,8 @@ func prometheusText(c counters.Snapshot) string {
 	for _, command := range counters.Commands {
 		histogram("gonn_transit_reply_duration_seconds", fmt.Sprintf("command=%q", command.String()), c.Replies[command])
 	}
+	metric("gonn_reader_post_duration_seconds", "histogram", "Time from the end of a reader post's article to its reply, including the sync round a 240 waits for.")
+	histogram("gonn_reader_post_duration_seconds", "", c.ReaderPosts)
 	metric("gonn_filing_batches_total", "counter", "Transactions run by the batched filing writer.")
 	fmt.Fprintf(&out, "gonn_filing_batches_total %d\n", c.Filings.Batches)
 	metric("gonn_filing_items_total", "counter", "Filings committed through the batched writer.")
@@ -152,6 +209,18 @@ func prometheusText(c counters.Snapshot) string {
 	metric("gonn_spool_sync_duration_seconds", "histogram", "Time each data sync of a cycbuff took.")
 	for _, spool := range c.Spools {
 		histogram("gonn_spool_sync_duration_seconds", "buffer="+promLabel(spool.Name), spool.Syncs.Durations)
+	}
+	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed cycbuffs, then the metadata database, then the changed peer queues.")
+	fmt.Fprintf(&out, "gonn_sync_rounds_total %d\n", c.SyncRounds)
+	metric("gonn_sync_round_duration_seconds", "histogram", "Time each whole sync round took.")
+	histogram("gonn_sync_round_duration_seconds", "", c.SyncRoundDurations)
+	metric("gonn_database_sync_duration_seconds", "histogram", "Time each sync of the metadata database or of a peer queue took. Rounds skip a database without commits.")
+	for _, database := range c.Databases {
+		labels := "database=" + promLabel(database.Database)
+		if database.Peer != "" {
+			labels += ",peer=" + promLabel(database.Peer)
+		}
+		histogram("gonn_database_sync_duration_seconds", labels, database.Syncs.Durations)
 	}
 	metric("gonn_outbound_replies_total", "counter", "Downstream replies to offered articles, by peer and result.")
 	for _, peer := range c.Peers {

@@ -1,14 +1,18 @@
 package management
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
+	"gonn/internal/walsync"
 )
 
 func observed(durations ...time.Duration) latency.Snapshot {
@@ -27,6 +31,13 @@ func latencyFixture() counters.Snapshot {
 	peer := counters.Peer{Name: "down.example"}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer}
+	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
+	c.SyncRounds = 3
+	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
+	c.Databases = []counters.Database{
+		{Database: "metadata", Syncs: walsync.Stats{Syncs: 2, Time: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}},
+		{Database: "queue", Peer: "down.example", Syncs: walsync.Stats{Syncs: 1, Time: 600 * time.Microsecond, Durations: observed(600 * time.Microsecond)}},
+	}
 	return c
 }
 
@@ -37,11 +48,21 @@ func TestCountersTextReportsPercentiles(t *testing.T) {
 		"transit ihave reply p99: none\n",
 		"transit takethis reply p50: 175µs\n",
 		"transit takethis reply p99: 49.1ms\n",
+		"reader post p50: 4.25ms\n",
+		"reader post p99: 491ms\n",
 		"filing batch p50: 1.5ms\n",
 		"filing batch p99: 1.99ms\n",
 		"spool default sync p50: 3.5ms\n",
 		"outbound down.example check round trip p50: 750µs\n",
 		"outbound down.example takethis round trip p99: none\n",
+		"sync rounds: 3\n",
+		"sync round p50: 1.75ms\n",
+		"sync round p99: 49.1ms\n",
+		"database metadata syncs: 2\n",
+		"database metadata sync p50: 1.5ms\n",
+		"database metadata sync p99: 1.99ms\n",
+		"database queue down.example syncs: 1\n",
+		"database queue down.example sync p50: 750µs\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -59,12 +80,27 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_transit_reply_duration_seconds_sum{command="takethis"} 0.0303` + "\n",
 		`gonn_transit_reply_duration_seconds_count{command="takethis"} 3` + "\n",
 		`gonn_transit_reply_duration_seconds_count{command="ihave"} 0` + "\n",
+		"# TYPE gonn_reader_post_duration_seconds histogram\n",
+		`gonn_reader_post_duration_seconds_bucket{le="0.005"} 2` + "\n",
+		`gonn_reader_post_duration_seconds_bucket{le="+Inf"} 3` + "\n",
+		"gonn_reader_post_duration_seconds_sum 0.306\n",
+		"gonn_reader_post_duration_seconds_count 3\n",
 		"# TYPE gonn_filing_batch_duration_seconds histogram\n",
 		`gonn_filing_batch_duration_seconds_bucket{le="0.002"} 2` + "\n",
 		"gonn_filing_batch_duration_seconds_count 2\n",
 		`gonn_spool_sync_duration_seconds_bucket{buffer="default",le="0.005"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_bucket{peer="down.example",command="check",le="0.001"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_count{peer="down.example",command="takethis"} 0` + "\n",
+		"# TYPE gonn_sync_rounds_total counter\n",
+		"gonn_sync_rounds_total 3\n",
+		"# TYPE gonn_sync_round_duration_seconds histogram\n",
+		`gonn_sync_round_duration_seconds_bucket{le="0.005"} 2` + "\n",
+		"gonn_sync_round_duration_seconds_count 3\n",
+		"# TYPE gonn_database_sync_duration_seconds histogram\n",
+		`gonn_database_sync_duration_seconds_bucket{database="metadata",le="0.002"} 2` + "\n",
+		`gonn_database_sync_duration_seconds_count{database="metadata"} 2` + "\n",
+		`gonn_database_sync_duration_seconds_bucket{database="queue",peer="down.example",le="0.001"} 1` + "\n",
+		`gonn_database_sync_duration_seconds_sum{database="queue",peer="down.example"} 0.0006` + "\n",
 		// The existing series stay.
 		"gonn_spool_sync_seconds_total{buffer=\"default\"} 0.004\n",
 	} {
@@ -90,6 +126,64 @@ func TestSignificantDuration(t *testing.T) {
 	} {
 		if got := significant(c.in).String(); got != c.want {
 			t.Errorf("significant(%s) = %s, want %s", c.in, got, c.want)
+		}
+	}
+}
+
+func admissionFixture() counters.Snapshot {
+	c := latencyFixture()
+	c.Admission = admissionstate.Snapshot{
+		State:  admissionstate.Failed,
+		Reason: "metadata database failed",
+		Failed: []admissionstate.FailedStore{
+			{Store: "cycbuff:default", Err: errors.New("cycbuff sync failed: input/output error")},
+			{Store: "metadata", Err: errors.New("database sync failed: sync metadata.sqlite-wal:\ninput/output error")},
+		},
+	}
+	return c
+}
+
+func TestCountersTextReportsTheAdmissionState(t *testing.T) {
+	if text := countersText(latencyFixture()); !strings.Contains(text, "\nadmission: running\n") {
+		t.Errorf("stats lack the running admission line:\n%s", text)
+	}
+	text := countersText(admissionFixture())
+	want := "\nadmission: failed; reason: metadata database failed; failed: cycbuff:default (cycbuff sync failed: input/output error), " +
+		"metadata (database sync failed: sync metadata.sqlite-wal: input/output error)\n"
+	if !strings.Contains(text, want) {
+		t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
+	}
+}
+
+func TestPrometheusTextHasTheAdmissionGauge(t *testing.T) {
+	for _, c := range []struct {
+		snapshot counters.Snapshot
+		at       string
+		failed   []string
+	}{
+		{latencyFixture(), "running", nil},
+		{admissionFixture(), "failed", []string{"cycbuff:default", "metadata"}},
+	} {
+		text := prometheusText(c.snapshot)
+		if !strings.Contains(text, "# TYPE gonn_admission_state gauge\n") || !strings.Contains(text, "# TYPE gonn_store_failed gauge\n") {
+			t.Errorf("metrics lack the type lines:\n%s", text)
+		}
+		for _, state := range admissionstate.States {
+			value := 0
+			if state.String() == c.at {
+				value = 1
+			}
+			if want := fmt.Sprintf("gonn_admission_state{state=%q} %d\n", state, value); !strings.Contains(text, want) {
+				t.Errorf("metrics lack %q", strings.TrimSpace(want))
+			}
+		}
+		if n := strings.Count(text, "gonn_store_failed{"); n != len(c.failed) {
+			t.Errorf("%d gonn_store_failed series, want %d", n, len(c.failed))
+		}
+		for _, store := range c.failed {
+			if want := fmt.Sprintf("gonn_store_failed{store=%q} 1\n", store); !strings.Contains(text, want) {
+				t.Errorf("metrics lack %q", strings.TrimSpace(want))
+			}
 		}
 	}
 }

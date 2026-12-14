@@ -31,17 +31,25 @@ web: ## Rebuild the embedded web app in web/dist
 web-test: ## Run the web app's tests
 	cd web && npm ci && npm test
 
+# The fault hooks of the daemon tests compile only with this tag. The daemon
+# tests build their own gonnfaults binary; the hooks' package tests and vet
+# need the tag here.
+FAULTS    := -tags gonnfaults
+
 test: ## Run all Go tests (the daemon tests take several minutes)
 	$(GO) test $(GOFLAGS) ./...
+	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
 
 test-internal: ## Run only the internal package tests (fast)
 	$(GO) test $(GOFLAGS) ./internal/...
+	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
 
 test-daemon: ## Run only the tests in tests/, which build and run the binary (several minutes)
 	$(GO) test $(GOFLAGS) $(TESTS)/...
 
 test-race: ## Run all tests with the race detector, daemons race-built too (about 15 minutes)
 	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -timeout 60m ./...
+	$(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
 load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)
 	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
@@ -49,8 +57,9 @@ load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)
 relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS)
 	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
 
-vet: ## Run go vet
+vet: ## Run go vet, also on the gonnfaults build
 	$(GO) vet $(GOFLAGS) ./...
+	$(GO) vet $(GOFLAGS) $(FAULTS) ./...
 
 fmt: ## Format the Go sources
 	gofmt -w cmd internal tests web

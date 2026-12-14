@@ -1,10 +1,13 @@
 package outbound
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
+	"gonn/internal/queue"
 )
 
 // TestPublishGatesWorkerAttach checks that a delivery worker attaches only
@@ -38,5 +41,45 @@ func TestPublishGatesWorkerAttach(t *testing.T) {
 	}
 	if link := s.attach(t.Context(), "down"); link != nil {
 		t.Fatal("a worker attached after transit was disabled")
+	}
+}
+
+// TestOpenQueuesListsOpenedQueuesByPeer checks that only queues opened so
+// far are listed, sorted by peer, so the sync round reads them each round,
+// each with its database file, whose filesystem the free-space check reads.
+func TestOpenQueuesListsOpenedQueuesByPeer(t *testing.T) {
+	root := t.TempDir()
+	for _, peer := range []string{"alpha", "zulu"} {
+		if err := os.Mkdir(filepath.Join(root, peer), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(Options{QueueRoot: root, Flow: peerflow.New(peers.Registry{})})
+	t.Cleanup(func() { _ = s.Close() })
+	if open := s.OpenQueues(); len(open) != 0 {
+		t.Fatalf("OpenQueues before any open = %v", open)
+	}
+	if missing, err := s.ExistingQueue(t.Context(), "absent"); err != nil || missing != nil {
+		t.Fatalf("ExistingQueue(absent) = %v, %v", missing, err)
+	}
+	opened := map[string]*queue.Store{}
+	for _, peer := range []string{"zulu", "alpha"} {
+		store, err := s.Queue(t.Context(), peer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened[peer] = store
+	}
+	open := s.OpenQueues()
+	if len(open) != 2 || open[0].Peer != "alpha" || open[1].Peer != "zulu" {
+		t.Fatalf("OpenQueues = %+v; want alpha and zulu in order", open)
+	}
+	for _, q := range open {
+		if q.Store != opened[q.Peer] {
+			t.Fatalf("OpenQueues gives another store for %s", q.Peer)
+		}
+		if want := filepath.Join(root, q.Peer, QueueFile); q.Path != want {
+			t.Fatalf("OpenQueues gives %s the path %q; want %q", q.Peer, q.Path, want)
+		}
 	}
 }

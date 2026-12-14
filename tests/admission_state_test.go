@@ -1,0 +1,405 @@
+package tests
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+// gonn keeps one admission state (T-08 of the durability epic). A write
+// that fails for lack of space defers its article and sets disk_full until
+// a commit succeeds again. A permanent failure of the metadata database
+// sets failed, which only a restart clears. A failed cycbuff or peer queue
+// shows in the admission line but leaves admission alone. These tests use
+// the fault hooks of a gonnfaults build on the sync round site, whose
+// downstream "down" is paused and queues every article.
+
+// warmUp is the article newFaultSite files before each test.
+const warmUp = "<warm-up-0000@example.net>"
+
+// admissionStates are the values of the admission gauge's state label.
+var admissionStates = []string{"running", "disk_full", "low_space", "failed"}
+
+// newAdmissionSite is the fault site with the plain metrics listener. Every
+// fault is lifted before the daemon stops, so that a test that fails while
+// a fault is set does not fail the final round too.
+func newAdmissionSite(t *testing.T) *syncRoundSite {
+	t.Helper()
+	s := newFaultSite(t)
+	t.Cleanup(func() { setFaults(t, s.site) })
+	s.control("operator", "config", "set", "metrics.address", "127.0.0.1:0")
+	s.control("operator", "config", "set", "metrics.enabled", "true")
+	return s
+}
+
+// admission returns the admission line of gonn stats.
+func (s *syncRoundSite) admission() string {
+	s.t.Helper()
+	return statsLine(s.t, s.control("stats"), "admission")
+}
+
+// admissionGauge returns the value of each gonn_admission_state series.
+func (s *syncRoundSite) admissionGauge() map[string]string {
+	s.t.Helper()
+	address := transitTestAddress(s.t, s.control("stats"), "metrics HTTP")
+	client := &http.Client{Timeout: daemonWait(5 * time.Second)}
+	resp, err := client.Get("http://" + address + "/metrics")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	gauge := map[string]string{}
+	for line := range strings.SplitSeq(string(body), "\n") {
+		if rest, ok := strings.CutPrefix(line, `gonn_admission_state{state="`); ok {
+			state, value, _ := strings.Cut(rest, `"} `)
+			gauge[state] = value
+		}
+	}
+	return gauge
+}
+
+// isState reports whether an admission line names the state.
+func isState(line, state string) bool {
+	return line == state || strings.HasPrefix(line, state+";")
+}
+
+// waitAdmission waits until the admission line names the state, and
+// returns the line.
+func waitAdmission(t *testing.T, s *syncRoundSite, state string) string {
+	t.Helper()
+	deadline := time.Now().Add(daemonWait(5 * time.Second))
+	for {
+		line := s.admission()
+		if isState(line, state) {
+			return line
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("admission: %s; want %s", line, state)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// expectAdmission checks the admission line, which must name the state
+// and contain each of parts, and that the gauge has the state at 1 and
+// every other state at 0.
+func expectAdmission(t *testing.T, s *syncRoundSite, state string, parts ...string) {
+	t.Helper()
+	line := s.admission()
+	if !isState(line, state) {
+		t.Fatalf("admission: %s; want %s", line, state)
+	}
+	for _, part := range parts {
+		if !strings.Contains(line, part) {
+			t.Fatalf("admission: %s; want it to contain %q", line, part)
+		}
+	}
+	gauge := s.admissionGauge()
+	for _, name := range admissionStates {
+		want := "0"
+		if name == state {
+			want = "1"
+		}
+		if gauge[name] != want {
+			t.Fatalf("gonn_admission_state %v; want %s at 1 and the others at 0", gauge, state)
+		}
+	}
+	if len(gauge) != len(admissionStates) {
+		t.Fatalf("gonn_admission_state %v; want one series per state", gauge)
+	}
+}
+
+// expectLogged checks that exactly n logged lines contain message.
+func expectLogged(t *testing.T, s *syncRoundSite, message string, n int) {
+	t.Helper()
+	if got := s.log.count(message); got != n {
+		t.Fatalf("logged %q %d times, want %d:\n%s", message, got, n, strings.Join(s.log.lines(), "\n"))
+	}
+}
+
+// expectRetrievable checks that a reader can still read the article.
+func expectRetrievable(t *testing.T, s *syncRoundSite, id string) {
+	t.Helper()
+	conn, read := s.newsreader()
+	defer conn.Close()
+	browseLines(t, conn, read, "ARTICLE "+id, "220")
+}
+
+// restart stops the daemon cleanly and starts it again.
+func (s *syncRoundSite) restart() {
+	s.t.Helper()
+	s.stop()
+	s.start()
+}
+
+// waitDelivered waits until the downstream fixture received the article.
+func waitDelivered(t *testing.T, s *syncRoundSite, id string) {
+	t.Helper()
+	deadline := time.After(daemonWait(10 * time.Second))
+	for {
+		select {
+		case event := <-s.downstream.events:
+			if event.kind == "article" && event.id == id {
+				return
+			}
+			if event.err != nil {
+				t.Fatalf("downstream %s: %v", event.kind, event.err)
+			}
+		case <-deadline:
+			t.Fatalf("%s was not delivered", id)
+		}
+	}
+}
+
+func TestDiskFullDefersArticlesUntilACommitSucceeds(t *testing.T) {
+	s := newAdmissionSite(t)
+	expectAdmission(t, s, "running")
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	for run, errno := range []string{"ENOSPC", "EDQUOT"} {
+		setFaults(t, s.site, "write metadata "+errno)
+		// Each article tries its own commit and is deferred.
+		var ids []string
+		for i := range 3 {
+			id := fmt.Sprintf("<full-%s-%d@example.net>", strings.ToLower(errno), i)
+			offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "deferred while the disk is full\r\n"), 436)
+			ids = append(ids, id)
+		}
+		expectAdmission(t, s, "disk_full", "reason: metadata database out of space", "injected "+errno)
+		expectLogged(t, s, "WARN admission state changed state=disk_full", run+1)
+		expectRetrievable(t, s, warmUp)
+
+		// The first commit that finds space again ends the state.
+		setFaults(t, s.site)
+		for _, id := range ids {
+			offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "filed once there is space\r\n"), 235)
+		}
+		expectAdmission(t, s, "running")
+		expectLogged(t, s, "INFO admission state changed state=running", run+1)
+	}
+	if line := s.admission(); line != "running" {
+		t.Fatalf("admission: %s; want running without failed stores", line)
+	}
+}
+
+func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
+	for _, c := range []struct {
+		name, fault, text string
+		// fail makes the fault take effect.
+		fail func(t *testing.T, s *syncRoundSite)
+	}{
+		{"sync", "sync metadata fail", "input/output error", func(t *testing.T, s *syncRoundSite) {
+			s.feed("failing", 1, 0, 0, "its sync fails\r\n")
+			waitLogLines(t, s.log, "ERROR sync failed store=metadata")
+		}},
+		{"write EIO", "write metadata EIO", "injected EIO", offerDeferred},
+		{"write EROFS", "write metadata EROFS", "injected EROFS", offerDeferred},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newAdmissionSite(t)
+			setFaults(t, s.site, c.fault)
+			c.fail(t, s)
+			waitAdmission(t, s, "failed")
+			// Only a restart clears the state, so lift the fault now.
+			setFaults(t, s.site)
+			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", c.text)
+			failedLine := "ERROR admission state changed state=failed"
+			lines := matchingLines(s.log, failedLine)
+			if len(lines) != 1 || !strings.Contains(lines[0], "store=metadata") || !strings.Contains(lines[0], c.text) {
+				t.Fatalf("want one error for the failed state, with the store and error, got:\n%s", strings.Join(s.log.lines(), "\n"))
+			}
+
+			// Offers are deferred and posts refused.
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			sendNNTPCommand(t, conn, reader, "IHAVE <while-failed@example.net>", 436)
+			sendNNTPCommand(t, conn, reader, "CHECK <while-failed@example.net>", 431)
+			news, read := s.newsreader()
+			defer news.Close()
+			awaitReply(t, startPost(t, news, read, readerPostText("<post-while-failed@submit.example.net>", "", "refused")), "441")
+			// Expiry does not write the metadata database.
+			if out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire"); !strings.Contains(out, "metadata database failed") {
+				t.Fatalf("operator expire while failed: %s", out)
+			}
+
+			// Readers and the delivery of queued articles keep working.
+			browseLines(t, news, read, "ARTICLE "+warmUp, "220")
+			s.control("peer", "resume", "down", "outbound")
+			waitDelivered(t, s, warmUp)
+
+			expectAdmission(t, s, "failed")
+			expectLogged(t, s, failedLine, 1)
+
+			s.restart()
+			expectAdmission(t, s, "running")
+			if line := s.admission(); line != "running" {
+				t.Fatalf("admission after the restart: %s; want running without failed stores", line)
+			}
+			s.feed("after-restart", 1, 0, 0, "admitted again\r\n")
+		})
+	}
+}
+
+// Expiry writes the metadata database without an operator watching, so a
+// permanent failure of its writes stops admission as a filing's does (P3
+// of the durability review). A reader post whose ownership expires at once
+// gives expiry a row to delete.
+func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
+	for _, errno := range []string{"EIO", "EROFS"} {
+		t.Run(errno, func(t *testing.T) {
+			s := newAdmissionSite(t)
+			s.control("operator", "config", "set", "articles.owner-withdrawal-window", "1ns")
+			news, read := s.newsreader()
+			defer news.Close()
+			const post = "<ownership-expires@submit.example.net>"
+			awaitReply(t, startPost(t, news, read, readerPostText(post, "", "its ownership expires at once")), "240")
+
+			setFaults(t, s.site, "write metadata "+errno)
+			out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire")
+			if !strings.Contains(out, "prune post ownership") || !strings.Contains(out, "injected "+errno) {
+				t.Fatalf("operator expire with failing metadata writes: %s", out)
+			}
+			setFaults(t, s.site)
+			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", "injected "+errno)
+			failedLine := "ERROR admission state changed state=failed"
+			lines := matchingLines(s.log, failedLine)
+			if len(lines) != 1 || !strings.Contains(lines[0], "store=metadata") || !strings.Contains(lines[0], "injected "+errno) {
+				t.Fatalf("want one error for the failed state, with the store and error, got:\n%s", strings.Join(s.log.lines(), "\n"))
+			}
+
+			// Offers are deferred, and expiry skips its writes.
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			sendNNTPCommand(t, conn, reader, "IHAVE <after-expiry-failed@example.net>", 436)
+			if out := controlTestCommand(t, s.binary, s.site, false, "operator", "expire"); !strings.Contains(out, "metadata database failed") {
+				t.Fatalf("operator expire while failed: %s", out)
+			}
+			browseLines(t, news, read, "ARTICLE "+post, "220")
+			expectLogged(t, s, failedLine, 1)
+
+			s.restart()
+			if line := s.admission(); line != "running" {
+				t.Fatalf("admission after the restart: %s; want running without failed stores", line)
+			}
+			if out := s.control("operator", "expire"); !strings.HasPrefix(out, "cleared ") || !strings.Contains(out, "1 ownership records") {
+				t.Fatalf("operator expire after the restart: %s", out)
+			}
+		})
+	}
+}
+
+// offerDeferred offers an article that the metadata write fault defers.
+func offerDeferred(t *testing.T, s *syncRoundSite) {
+	t.Helper()
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	const id = "<write-fails@example.net>"
+	offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "deferred\r\n"), 436)
+}
+
+func TestFailedCycbuffShowsButDoesNotStopAdmission(t *testing.T) {
+	s := newAdmissionSite(t)
+	setFaults(t, s.site, "sync cycbuff:default fail")
+	s.feed("failing", 1, 0, 0, "its sync fails\r\n")
+	waitLogLines(t, s.log, "ERROR sync failed store=cycbuff:default")
+	setFaults(t, s.site)
+	deadline := time.Now().Add(daemonWait(5 * time.Second))
+	for !strings.Contains(s.admission(), "cycbuff:default") && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	expectAdmission(t, s, "running", "failed: cycbuff:default (", "input/output error")
+
+	// The buffer refuses appends, so a filing to it is deferred.
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	const id = "<to-failed-buffer@example.net>"
+	offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "deferred\r\n"), 436)
+	expectRetrievable(t, s, warmUp)
+	expectAdmission(t, s, "running", "cycbuff:default")
+	expectLogged(t, s, "admission state changed", 0)
+	expectLogged(t, s, "ERROR sync failed store=cycbuff:default", 1)
+
+	s.restart()
+	if line := s.admission(); line != "running" {
+		t.Fatalf("admission after the restart: %s; want running without failed stores", line)
+	}
+	s.feed("after-restart", 1, 0, 0, "filed again\r\n")
+}
+
+func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
+	for _, c := range []struct {
+		name, fault, text string
+		// queued is whether the article that makes the fault take
+		// effect is queued: a sync fails after the append.
+		queued bool
+	}{
+		{"sync", "sync queue:down fail", "input/output error", true},
+		{"write EIO", "write queue:down EIO", "injected EIO", false},
+		{"write EROFS", "write queue:down EROFS", "injected EROFS", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newAdmissionSite(t)
+			setFaults(t, s.site, c.fault)
+			s.feed("failing", 1, 0, 0, "makes the queue fail\r\n")
+			stopped := "ERROR outbound queue failed, queuing stopped until a restart peer=down"
+			lines := waitLogLines(t, s.log, stopped)
+			if len(lines) != 1 || !strings.Contains(lines[0], c.text) {
+				t.Fatalf("want one error for the stopped queue, with its error, got:\n%s", strings.Join(s.log.lines(), "\n"))
+			}
+			waiting := 1
+			if c.queued {
+				waiting++
+			}
+			expectWaiting(t, s, waiting)
+
+			// Articles are still accepted, but no longer queued for the
+			// peer, also once the fault is lifted.
+			s.feed("not-queued", 3, 0, 0, "accepted, not queued\r\n")
+			setFaults(t, s.site)
+			s.feed("still-not-queued", 2, 0, 0, "accepted, not queued\r\n")
+			expectWaiting(t, s, waiting)
+			expectAdmission(t, s, "running", "failed: queue:down (", c.text)
+			expectLogged(t, s, stopped, 1)
+			expectLogged(t, s, "admission state changed", 0)
+			expectRetrievable(t, s, warmUp)
+
+			s.restart()
+			if line := s.admission(); line != "running" {
+				t.Fatalf("admission after the restart: %s; want running without failed stores", line)
+			}
+			s.feed("after-restart", 1, 0, 0, "queued again\r\n")
+			expectWaiting(t, s, waiting+1)
+		})
+	}
+}
+
+func TestQueueOutOfSpaceIsLoggedOnceWhileItLasts(t *testing.T) {
+	s := newAdmissionSite(t)
+	waiting := 1
+	for run, errno := range []string{"ENOSPC", "EDQUOT"} {
+		setFaults(t, s.site, "write queue:down "+errno)
+		s.feed("full-"+strings.ToLower(errno), 3, 0, 0, "accepted, not queued\r\n")
+		expectWaiting(t, s, waiting)
+		lines := matchingLines(s.log, "WARN append outbound queue after article acceptance peer=down")
+		if len(lines) != run+1 || !strings.Contains(lines[run], "injected "+errno) {
+			t.Fatalf("want one warning per run of failed appends, got:\n%s", strings.Join(s.log.lines(), "\n"))
+		}
+		expectAdmission(t, s, "running")
+
+		setFaults(t, s.site)
+		s.feed("resumed-"+strings.ToLower(errno), 1, 0, 0, "queued again\r\n")
+		waiting++
+		expectWaiting(t, s, waiting)
+		expectLogged(t, s, "INFO outbound queue appends resumed peer=down", run+1)
+	}
+	if line := s.admission(); line != "running" {
+		t.Fatalf("admission: %s; want running without failed stores", line)
+	}
+}

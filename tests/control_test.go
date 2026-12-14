@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -40,8 +41,10 @@ var testBinary struct {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if testBinary.dir != "" {
-		_ = os.RemoveAll(testBinary.dir)
+	for _, dir := range []string{testBinary.dir, faultsBinary.dir} {
+		if dir != "" {
+			_ = os.RemoveAll(dir)
+		}
 	}
 	os.Exit(code)
 }
@@ -230,12 +233,19 @@ func startControlTestDaemon(t *testing.T, binary, site string) func() {
 
 func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-chan error) {
 	t.Helper()
+	return startLoggedControlTestProcess(t, binary, site, os.Stderr)
+}
+
+// startLoggedControlTestProcess starts the daemon with its log written to
+// stderr.
+func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer) (*os.Process, <-chan error) {
+	t.Helper()
 	cmd := exec.Command(binary, "--site", site, "serve")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
