@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -23,6 +26,27 @@ func groupCommand(site *string) *cobra.Command {
 	add.Flags().BoolVar(&moderated, "moderated", false, "mark the newsgroup as moderated")
 	group.AddCommand(
 		add,
+		&cobra.Command{
+			Use:   "apply",
+			Short: "Apply add, remove and moderate lines from stdin in one change",
+			Long: `Apply catalogue changes read from stdin, one per line:
+
+  add <name> [moderated]
+  remove <name>
+  moderate <name> true|false
+
+Blank lines and text from # to the end of a line are ignored. Every line is
+checked first; if any fails, nothing changes and each failing line is named.
+Otherwise groups.yaml is written once.`,
+			Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				req, err := groupApplyRequest(cmd.InOrStdin())
+				if err != nil {
+					return err
+				}
+				return runControlCommand(cmd, *site, req)
+			},
+		},
 		&cobra.Command{
 			Use:   "list",
 			Short: "List carried groups and their moderation state",
@@ -71,4 +95,24 @@ func groupControlCommand(site *string) *cobra.Command {
 		})
 	}
 	return command
+}
+
+// groupApplyRequest reads a group apply batch and sends it whole, as one
+// argument, so the daemon numbers the lines as the operator wrote them and
+// checks them all before changing anything. A batch too large for one
+// control request is refused here rather than cut off at the socket.
+func groupApplyRequest(input io.Reader) (controlRequest, error) {
+	text, err := io.ReadAll(io.LimitReader(input, controlRequestSize+1))
+	if err != nil {
+		return controlRequest{}, fmt.Errorf("read the change lines: %w", err)
+	}
+	req := controlRequest{Action: "group.apply", Args: []string{string(text)}}
+	encoded, err := json.Marshal(req)
+	if err != nil {
+		return controlRequest{}, err
+	}
+	if len(encoded) >= controlRequestSize {
+		return controlRequest{}, fmt.Errorf("change lines exceed the control request limit of %d MiB; split them into several batches", controlRequestSize>>20)
+	}
+	return req, nil
 }
