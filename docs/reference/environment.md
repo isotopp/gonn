@@ -1,6 +1,6 @@
 # Environment variables
 
-These variables tune concurrency and disk flushing. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
+These variables tune concurrency, syncing to disk, and the free-space check. `gonn serve` reads them once at start; change them and restart to apply. An invalid value stops the daemon at start with an error naming the variable. The daemon logs the effective values in its first log line:
 
 ```text
 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824
@@ -43,7 +43,7 @@ A database sync in a round also copies the database's write-ahead log into the d
 
 Apart from the rounds, each cycbuff syncs itself whenever it writes a new cursor reservation, before it writes beneath it.
 
-An OS crash or a power loss can lose what was written since the last round, in each store, apart from reader posts already answered with `240`. After an unclean stop, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. See [Setting up storage](../handbook/06-storage.md#durability).
+A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowledged, because the kernel still writes out what gonn wrote. An OS crash or a power loss can lose what was written since the last round, in each store, apart from reader posts already answered with `240`. After an unclean stop, writing resumes at the reserved position, and the oldest articles in the reserved stretch become unavailable. See [Setting up storage](../handbook/06-storage.md#durability).
 
 ## Free space
 
@@ -60,4 +60,4 @@ WARN admission state changed state=low_space reason="low free space: /srv/news/s
 INFO admission state changed state=running reason="enough free space: /srv/news/storage has 1.4 GiB free, minimum 1 GiB" from=low_space
 ```
 
-The cycbuffs are not checked: they are preallocated, so they do not grow. Disk quotas are not seen either; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
+The cycbuffs are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with `metadata.sqlite`, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.

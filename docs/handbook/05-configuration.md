@@ -13,7 +13,7 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn user ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
-| Environment variables `GONN_*` | Concurrency and flush tuning | The service manager; read at start |
+| Environment variables `GONN_*` | Concurrency, sync and free-space tuning | The service manager; read at start |
 
 `init` writes only `site.yaml`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers, no peers, and one storage rule that sends everything to the `default` buffer.
 
@@ -166,7 +166,7 @@ Relative paths are relative to the site directory. Changing a path does not move
 
 ## Runtime tuning
 
-Environment variables set concurrency and how often article data is flushed to disk. The defaults suit most sites; change them only when monitoring shows a reason. The [environment variable reference](../reference/environment.md) lists them all. Chapter 6 explains the flush settings and chapter 14 the concurrency settings.
+Environment variables set concurrency, how often the stores are synced to disk, and the free space below which gonn stops taking articles. The defaults suit most sites; change them only when monitoring shows a reason. The [environment variable reference](../reference/environment.md) lists them all. Chapter 6 explains the sync and free-space settings and chapter 14 the concurrency settings.
 
 With systemd, set them in a drop-in:
 
