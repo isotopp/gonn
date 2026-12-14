@@ -251,7 +251,7 @@ func TestCheckgroupsScriptFollowsGONNSite(t *testing.T) {
 	s := startControlSite(t, nil)
 	s.carry("add local.old")
 	s.feedCheckgroups("<cg@example.net>", "checkgroups local", "admin@example.net", localCheckgroups)
-	script := s.command("operator", "controlmsg", "checkgroups", "<cg@example.net>")
+	script := s.command("group", "control", "checkgroups", "<cg@example.net>")
 	named := "SITE=${GONN_SITE:-" + shellQuote(s.site) + "}\n"
 	if !strings.Contains(script, named) {
 		t.Fatalf("script lacks %q:\n%s", named, script)
