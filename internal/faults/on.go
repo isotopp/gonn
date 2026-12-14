@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -28,6 +29,8 @@ type Set struct {
 	mu     sync.Mutex
 	info   os.FileInfo // of the file last read; nil if it was missing
 	faults *faults
+
+	hashes atomic.Int64 // password hashes started
 }
 
 // faults is one reading of the fault file.
@@ -35,6 +38,13 @@ type faults struct {
 	syncs  map[string]syncFault
 	writes map[string]syscall.Errno
 	space  map[string]uint64
+	hash   hashFault
+}
+
+// hashFault holds or slows each password hash.
+type hashFault struct {
+	hold bool
+	slow time.Duration
 }
 
 // syncFault holds a store's syncs, or fails them with errno.
@@ -114,6 +124,9 @@ func parse(path, text string) *faults {
 }
 
 func (f *faults) add(fields []string) error {
+	if fields[0] == "hash" {
+		return f.addHash(fields[1:])
+	}
 	if len(fields) < 3 {
 		return fmt.Errorf("%q: want a kind, a store and a value", strings.Join(fields, " "))
 	}
@@ -146,6 +159,22 @@ func (f *faults) add(fields []string) error {
 		f.space[store] = bytes
 	default:
 		return fmt.Errorf("unknown fault %q", kind)
+	}
+	return nil
+}
+
+func (f *faults) addHash(args []string) error {
+	switch {
+	case len(args) == 1 && args[0] == "hold":
+		f.hash = hashFault{hold: true}
+	case len(args) == 2 && args[0] == "slow":
+		slow, err := time.ParseDuration(args[1])
+		if err != nil || slow <= 0 {
+			return fmt.Errorf("hash slow: want a positive duration, not %q", args[1])
+		}
+		f.hash = hashFault{slow: slow}
+	default:
+		return fmt.Errorf("hash: want hold, or slow with a duration")
 	}
 	return nil
 }
@@ -254,4 +283,26 @@ func (s *Set) FreeSpace(store, path string) (uint64, error) {
 		return bytes, nil
 	}
 	return available(path)
+}
+
+// PasswordHash returns the hook that password.Verify calls before each
+// hash. It counts the hash and logs "password hash started count=<n>", so
+// tests can count hashes and see that one is running. Then it waits while a
+// "hash hold" fault is set, or sleeps for a "hash slow" fault's duration.
+func (s *Set) PasswordHash() func() {
+	return func() {
+		slog.Info("password hash started", "count", s.hashes.Add(1))
+		for {
+			fault := s.current().hash
+			switch {
+			case fault.hold:
+				time.Sleep(holdPoll)
+			case fault.slow > 0:
+				time.Sleep(fault.slow)
+				return
+			default:
+				return
+			}
+		}
+	}
 }

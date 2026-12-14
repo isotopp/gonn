@@ -20,6 +20,11 @@
 //	write <store> <errno>      commits to metadata or queue:<peer>, or article
 //	                           writes to cycbuff:<name>, fail
 //	space <store> <bytes>      FreeSpace for the store reports bytes
+//	hash hold                  password hashes wait until the line goes
+//	hash slow <duration>       each password hash first sleeps for duration
+//
+// Every password hash, faulted or not, is counted and logged as "password
+// hash started count=<n>" (see Set.PasswordHash).
 //
 // The errno is one of ENOSPC, EDQUOT, EIO and EROFS.
 package faults

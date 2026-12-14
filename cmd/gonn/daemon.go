@@ -150,6 +150,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		return err
 	}
 	hooks := faults.Open(siteDir)
+	hashWithFaults(hooks)
 	history, err := openMetadata(ctx, siteDir, cfg, metadataWithFaults(hooks, settings.MetadataOptions()))
 	if err != nil {
 		return err

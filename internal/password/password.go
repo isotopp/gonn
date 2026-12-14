@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -48,6 +49,21 @@ func ValidateVerifier(verifier string) error {
 	return err
 }
 
+// verifyHook is called by Verify before each hash; see SetVerifyHook.
+var verifyHook atomic.Pointer[func()]
+
+// SetVerifyHook makes Verify call hook before each hash it computes, and
+// nil removes it. It is a test seam: the daemon sets it only in a build with
+// the gonnfaults tag, whose fault hooks count and slow the hashes. Verify
+// calls the hook from many goroutines at once.
+func SetVerifyHook(hook func()) {
+	if hook == nil {
+		verifyHook.Store(nil)
+		return
+	}
+	verifyHook.Store(&hook)
+}
+
 func Verify(verifier, secret string) bool {
 	if ValidateSecret(secret) != nil {
 		return false
@@ -55,6 +71,9 @@ func Verify(verifier, secret string) bool {
 	salt, hash, err := parse(verifier)
 	if err != nil {
 		return false
+	}
+	if hook := verifyHook.Load(); hook != nil {
+		(*hook)()
 	}
 	key := argon2.IDKey([]byte(secret), salt, iterations, memoryKiB, threads, keySize)
 	return subtle.ConstantTimeCompare(key, hash) == 1
