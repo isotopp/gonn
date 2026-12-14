@@ -72,7 +72,7 @@ gonn operator config set --site /var/lib/gonn metrics.address 127.0.0.1:9564
 gonn operator config set --site /var/lib/gonn metrics.enabled true
 ```
 
-It serves `GET /metrics` over plain HTTP **without authentication**. Anyone who can reach it can read your peer names and traffic. Keep it on loopback, a private address, or behind a firewall.
+It serves `GET /metrics` over plain HTTP **without authentication**. Anyone who can reach it can read your peer names and traffic ([what it reveals](../reference/metrics.md#what-the-plain-listener-reveals)). Keep it on loopback, a private address, or behind a firewall. On any address but loopback, gonn logs `WARN plain metrics listener is not on loopback` at start, on `reload` and on `config set`.
 
 ### The authenticated HTTPS endpoint
 
@@ -167,10 +167,10 @@ journalctl -u gonn --since today
 At startup gonn logs its runtime settings:
 
 ```text
-2026/12/11 00:30:01 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864
+2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=18 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
-Everything else is a warning about something that went wrong. Messages worth an alert or a look:
+Apart from a few state changes, everything else is a warning about something that went wrong. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -181,11 +181,15 @@ Everything else is a warning about something that went wrong. Messages worth an 
 | `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
-| `metrics token unavailable` | The token file is missing or empty. |
+| `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |
+| `login failed` | A failed login, with the service, the name and the client's address; also a login refused by a lockout. Feed these to fail2ban (chapter 15). |
+| `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
+| `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
+| `pending control list full`, `pending checkgroups exceed their size cap` | New control messages are not being listed for review, at most once a minute (chapter 7). |
 | `management listener stopped` | The HTTPS listener failed. |
 | `http: TLS handshake error from ...` | A client spoke plain HTTP or bad TLS to the management listener. Usually harmless. |
 
-**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log logins, rejected logins, outbound connection failures, or successful expiry runs. Monitor the counters instead.
+**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log successful logins, outbound connection failures, or successful expiry runs. Monitor the counters instead.
 
 ## Dashboards
 

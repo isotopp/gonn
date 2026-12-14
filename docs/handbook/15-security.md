@@ -48,16 +48,116 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 
 - **Transit**: open to your peers' addresses only, if you can. Firewall rules by peer address add a layer the login alone does not.
 - **Reader**: open to your readers. If they are on known networks, restrict it to those.
-- **Management HTTPS**: open to peers who manage their subscriptions, and to Prometheus if it uses the token endpoint. Nothing else is served there except the subscription app and `/metrics`.
-- **Metrics HTTP**: loopback or a private network only. It has no authentication and reveals peer names and traffic volumes.
+- **Management HTTPS**: open to peers who manage their subscriptions, and to Prometheus if it uses the token endpoint. Nothing else is served there except the subscription app and `/metrics`. The app is served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and it loads nothing from other sites: one script and one stylesheet from the listener itself, and its API calls go to the same listener.
+- **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the cycbuff names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
-Limits that slow down password guessing:
+  ```text
+  WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=[::]:23565
+  ```
 
-- NNTP: a session must log in within 20 seconds; three failed logins close it; at most four password checks run at once per service, and further logins get `400 Authentication temporarily unavailable`.
-- Management: at most four password checks at once; more get `503`.
-- Each password check takes deliberate CPU time (Argon2id, 64 MiB).
+  For a Prometheus on another host, use the token endpoint on the management listener (chapter 11).
 
-gonn does not log failed logins and has no lockout or address blocking. **(gap.)** If you see guessing, block addresses in the firewall.
+Peers are identified by their login, not by their address. gonn has no list of addresses to admit or refuse, as INN's `incoming.conf` has: in the cloud, peers share egress addresses, move between them, and sit behind NAT, so an address says little about who connects. A firewall rule by address is still a useful extra layer where your peers' addresses are stable. Client certificates for peers (mutual TLS) would be a stronger check; gonn does not have them yet.
+
+## Logins
+
+Transit, reader and management logins are defended in the same way.
+
+**Every login costs the same.** Each attempt runs one Argon2id password check, also when the name is unknown or the reader is disabled; those are checked against a dummy verifier made at start. The reply is the same in each case (`481 Authentication rejected` on NNTP, `401` on management), so neither the reply nor its timing tells an attacker whether a name exists.
+
+**Password checks wait for a slot.** At most four checks run at once per service, because each takes 64 MiB of memory. A login that finds all four busy waits:
+
+- On NNTP, until the session's login deadline, 20 seconds after it connected. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes.
+- On management, up to 20 seconds, then `503` with `Retry-After: 1`.
+
+**Sessions that have not logged in are limited.** On each NNTP service:
+
+| Limit | Default | A further connection gets |
+|---|---|---|
+| All sessions | `GONN_MAX_SESSIONS`, 128 | `400 Too many sessions` |
+| Sessions that have not logged in | half of `GONN_MAX_SESSIONS` | `400 Too many sessions waiting for login` |
+| Sessions that have not logged in, from one address (IPv6: one /64) | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`, 8 | `400 Too many sessions waiting for login from your address` |
+
+The connection is closed after the greeting. A session stops counting against the two login limits once it logs in, so a few idle connections cannot fill a service, and peers that log in still find room. A session that has not logged in is closed after 20 seconds, and after three failed logins.
+
+**Repeated failures are slowed, then shut out.** gonn counts failed logins in memory, per source address (IPv6 by /64) and per login name, for all three services together:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `GONN_LOGIN_DELAY_AFTER` | `5` | After this many failures, each further attempt from that address or for that name waits before its password is checked: 1 second, doubling with each failure |
+| `GONN_LOGIN_MAX_DELAY` | `30s` | The longest wait |
+| `GONN_LOGIN_LOCKOUT_AFTER` | `20` | After this many failures, the address is locked out; `0` turns the lockout off |
+| `GONN_LOGIN_LOCKOUT` | `15m` | How long the lockout lasts |
+| `GONN_LOGIN_WINDOW` | `10m` | How long a count lasts after its latest failure |
+
+- A locked-out address gets `481` on NNTP, the same reply as a wrong password, and `429` with `Retry-After` on management. No password is checked.
+- A successful login clears the counts of its address and its name.
+- **Names are never locked out.** Anyone who knows a reader's or a peer's login name could otherwise keep that account locked out for good. A name only gets the growing wait, which slows a guess spread over many addresses to one attempt per `GONN_LOGIN_MAX_DELAY`, but never refuses the real owner.
+- The wait takes no password-check slot. On NNTP it runs in full, even past the 20-second login deadline. Cutting it at the deadline would let a client skip the wait by sending its password just before the deadline; refusing a login whose wait does not fit would refuse every login for a name with ten or more failures, which is the name lockout gonn avoids. A session that waited past its deadline is closed after the reply unless it logged in, and it counts against the login limits above while it waits.
+- The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted.
+
+**Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One of them guessing, or a misconfigured newsreader retrying a wrong password, can lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.
+
+The settings are environment variables of `gonn serve` (chapter 5, the [environment reference](../reference/environment.md#login-failures)). Set them in the systemd unit, and restart.
+
+### The log lines
+
+Each failed login, a refused one included, logs one line:
+
+```text
+2026/12/14 15:06:33 WARN login failed service=reader user=mallory addr=127.0.0.1
+2026/12/14 15:07:41 WARN login failed service=reader user=alice addr=::1
+2026/12/14 15:07:23 WARN login failed service=management user="evil addr=192.0.2.1 \"x" addr=127.0.0.1
+```
+
+`service` is `transit`, `reader` or `management`, and `addr` is the client's address. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
+
+```text
+2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
+2026/12/14 15:07:23 INFO login lockout ended addr=127.0.0.1
+```
+
+gonn looks for ended lockouts once a minute, so the end is logged within a minute even if the address does not come back.
+
+### fail2ban
+
+gonn's own lockout lasts minutes and is forgotten on restart. To block an address in the firewall for longer, let fail2ban read the `login failed` lines. Save this filter as `/etc/fail2ban/filter.d/gonn.conf`:
+
+```ini
+[Definition]
+failregex = WARN login failed service=(?:transit|reader|management) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
+datepattern = ^%%Y/%%m/%%d %%H:%%M:%%S
+journalmatch = _SYSTEMD_UNIT=gonn.service
+```
+
+The `user` part matches a plain name and a quoted one. `addr` is the last field of the line and a name cannot contain a line break, so the address fail2ban takes is always the client's, even when a hostile name contains `addr=`.
+
+Then add a jail in `/etc/fail2ban/jail.d/gonn.local`, with the ports of your listeners:
+
+```ini
+[gonn]
+enabled  = true
+backend  = systemd
+filter   = gonn
+port     = 563,119,8443
+maxretry = 10
+findtime = 10m
+bantime  = 1h
+```
+
+Check the filter against the journal before you enable the jail:
+
+```sh
+fail2ban-regex systemd-journal /etc/fail2ban/filter.d/gonn.conf
+```
+
+The same advice about shared addresses applies: a ban from fail2ban shuts out everyone behind the address. Add known NAT addresses to `ignoreip`.
+
+## Passwords
+
+Peers' inbound logins, management logins and readers' passwords are stored as Argon2id verifiers, with m = 64 MiB, t = 3, p = 1, a 16-byte salt and a 32-byte key. That is RFC 9106's second recommended option, except one lane instead of four; one lane is fine for a server and keeps the memory per login at 64 MiB. Four checks at once per service therefore take 256 MiB, which is why there are four slots.
+
+The parameters are part of each verifier, and gonn accepts only verifiers with these exact parameters. Changing them would need gonn to accept the old verifiers and rehash each password at its next successful login. gonn does not do that, so the parameters stay as they are.
 
 ## Credentials
 
@@ -93,13 +193,25 @@ Anyone can send a cancel message. gonn decides whether to honour one as INN does
 
 ## Control messages
 
-`newgroup` and `rmgroup` never change the catalogue by themselves; they wait for your review (chapter 7). **(gap: gonn does not check PGP signatures on control messages.)** Verify the sender by other means before approving.
+`newgroup`, `rmgroup` and `checkgroups` never change the catalogue by themselves; they wait for your review (chapter 7). **(gap: gonn does not check PGP signatures on control messages.)** Anyone can send one, with any sender. Verify it by other means before you approve it or run its script.
+
+A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Feeds never write `groups.yaml`.
+
+## Crossposts on transit
+
+`articles.crosspost-limit` applies only to reader posts. An article from a peer may name any number of groups, as in INN, which has no default limit either. The article was accepted upstream, and refusing it here would only make your site miss what the rest of the network carries. It costs one index row per group you carry, not per group it names, so the catalogue bounds the cost.
+
+## Articles
+
+gonn refuses articles whose header block could be read in two ways (the [malformed headers](../reference/nntp-responses.md#malformed-headers) list): NUL, bare CR or LF, control bytes, 8-bit bytes or blanks in field names, and a blank before the colon (`Path : x`). A continuation line cannot start a new `Path`, `Xref` or `Control` field. A reader's post may not carry `Xref` or `Injection-Info`; gonn adds its own. A post that fails for a local reason, such as a storage error, gets the fixed `441 Posting temporarily unavailable`, and the details go only to the journal.
 
 ## Checklist
 
 - [ ] Site directory `0700`, owned by the daemon user; nobody else in its group needs access
 - [ ] Administrators run `gonn` through `sudo -u gonn` or `runuser`
-- [ ] Metrics HTTP on loopback or a private address
+- [ ] Metrics HTTP on loopback or a private address; no `not on loopback` warning in the journal
+- [ ] TLS key and metrics token file mode `0600`, owned by the daemon user
+- [ ] fail2ban watching the `login failed` lines, with shared NAT addresses in `ignoreip`
 - [ ] Firewall: transit limited to peers where possible
 - [ ] Every peer and person has an own login
 - [ ] Backups encrypted
