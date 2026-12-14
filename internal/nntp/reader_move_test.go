@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/counters"
 	"gonn/internal/nntp"
 )
@@ -28,7 +29,7 @@ func TestReaderDATE(t *testing.T) {
 func (s *testSite) fileSuperseding(id, target, newsgroups string) {
 	s.t.Helper()
 	raw := "Supersedes: " + target + "\r\n" + feedArticle(id, newsgroups, "replacement\r\n")
-	disposition, err := s.admission.File(context.Background(), feedPeer, id, []byte(raw))
+	disposition, err := s.admission.File(context.Background(), admission.Transfer{Peer: feedPeer, Identities: []string{feedIdentity}, PathIdentity: pathIdentity}, id, []byte(raw))
 	if disposition != counters.TransferAccepted {
 		s.t.Fatalf("file %s: %v, %v", id, disposition, err)
 	}

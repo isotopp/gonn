@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"gonn/internal/admission"
 	"gonn/internal/counters"
 	"gonn/internal/nntp"
 )
@@ -14,7 +15,7 @@ import (
 func (s *testSite) fileWithHeaders(id, newsgroups, extra, body string) {
 	s.t.Helper()
 	raw := strings.Replace(feedArticle(id, newsgroups, body), "\r\n\r\n", "\r\n"+extra+"\r\n\r\n", 1)
-	disposition, err := s.admission.File(context.Background(), feedPeer, id, []byte(raw))
+	disposition, err := s.admission.File(context.Background(), admission.Transfer{Peer: feedPeer, Identities: []string{feedIdentity}, PathIdentity: pathIdentity}, id, []byte(raw))
 	if disposition != counters.TransferAccepted {
 		s.t.Fatalf("file %s: %v, %v", id, disposition, err)
 	}
