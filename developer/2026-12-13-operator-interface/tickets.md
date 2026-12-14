@@ -55,14 +55,15 @@ flowchart TB
 | T-01 | merged, verified (see reports/T-01.md) | `e47ae46` |
 | T-09 | merged, verified (T-01's checkgroups test moved to the new path at merge, `517b691`; see reports/T-09.md) | `0e77bd1` |
 | T-02 | merged, verified (cli.md conflict and two old command paths fixed at merge; see reports/T-02.md) | `8437ffc` |
-| T-12 | merged; two checks timed out while five daemon-test runs shared the machine (test-context kills, 10-minute package timeout), rerun pending on a quiet machine | `e463dab` |
+| T-12 | merged; two checks failed while six daemon suites shared the machine and another session killed daemons it did not own; rerun pending | `e463dab` |
 
 ## Shared definition of done
 
 Every ticket meets the [shared definition of done](user-stories.md#shared-definition-of-done). In particular:
 
 - **Test first** with the project's TDD skill, through the public surface the ticket names: exported package APIs for package tests, or the `gonn` binary through the `tests/` helpers for daemon tests. Prefer package tests where the behaviour lives in a package (the settings table, the YAML merge, the exit-code mapping), because the test review that follows this epic aims to make the daemon tests ten times faster.
-- **Checks on the ticket branch:** `make check`. Also `make test-race` on T-04, T-05 and T-14, which change daemon start or the control protocol.
+- **Checks on the ticket branch:** `make fmt-check` (or `gofmt -l`), `go vet`, the tests of every package the ticket changes, and the daemon tests in `tests/` the ticket adds or changes (`go test ./tests -run '…'`). Not the whole daemon suite. T-04, T-05 and T-14, which change daemon start or the control protocol, also run their own package and daemon tests with `-race`.
+- **Checks on the integration branch:** the full `make check` after each merge, one run at a time, before dependents start. `make test-race` on the integration branch after T-05 and after T-14, and before the final review. Changed by the operator on 2026-12-14: up to six full daemon suites ran at once (this epic's agents and the test review), timed out at the 10-minute package limit, and another session killed daemons it did not own, so no ticket-branch run could pass.
 - **Report:** each ticket commits `reports/T-NN.md` in the epic directory: what was built, the evidence, the check results and any decision taken. It merges with the work.
 - **Docs:** the reference docs (`cli.md`, `environment.md`, `site-yaml.md`) and the handbook chapters that show the changed commands or settings change in the same ticket.
 - **Merged** into the integration branch one ticket at a time, and the merged result passes `make check` before dependents start.
