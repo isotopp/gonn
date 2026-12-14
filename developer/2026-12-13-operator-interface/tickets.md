@@ -61,6 +61,7 @@ flowchart TB
 | T-11 | merged, verified (doc conflicts resolved and two T-04 descriptions reworded at merge; upgrade note added; see reports/T-11.md) | `74268f6` |
 | T-10 | merged, verified (peer remove reworked to purge itself per revised decision 3; main.go conflict with T-04 resolved at merge; see reports/T-10.md) | `990e51d` |
 | T-14 | merged, verified (conflicts with T-04, T-10 and T-11 resolved at merge, including T-11's wording in T-14's goldens; second make check passed; see reports/T-14.md) | `aef2c53` |
+| T-05 | merged, verified (table and cli.md conflicts with T-11 and T-14 resolved at merge; see reports/T-05.md) | `e2736cf` |
 
 ## Shared definition of done
 
