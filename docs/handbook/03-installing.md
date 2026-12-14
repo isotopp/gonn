@@ -78,7 +78,7 @@ The daemon user must be able to read both files. Chapter 4 shows how to keep the
 
 | Path | Contents |
 |---|---|
-| `site.yaml` | Site settings, all at their defaults |
+| `site.yaml` | Site settings, all at their defaults; the settings it leaves out appear as commented-out lines with their defaults |
 | `tls/cert.pem`, `tls/key.pem` | Self-signed certificate and key, valid for one year (only without `--tls-cert`) |
 | `storage/default.cycbuff` | A 1 GiB article buffer, allocated in full |
 | `peers/` | Empty; one directory per peer will appear here |
