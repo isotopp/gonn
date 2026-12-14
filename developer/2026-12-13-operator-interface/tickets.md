@@ -68,6 +68,8 @@ flowchart TB
 | T-15 | merged, verified (merged T-13 into its branch and moved the drain prompt to the structured buffer list; see reports/T-15.md) | `6c7a26e` |
 | main | merged twice, verified: the test review's first phases (`b3c309c`; control protocol now in internal/control, with Data and Exchange) and its T-04 parallel daemon tests (`270feed`; the epic's 18 daemon tests made parallel). make check 55 s, daemon suite 51 s, down from about 260 s | `270feed` |
 | T-08 | merged, verified (its daemon test made parallel at merge; see reports/T-08.md) | `8addb5e` |
+| T-16 | merged, verified (see reports/T-16.md) | `2346f5b` |
+| race | `make test-race` passed on `7f53892` (after the T-04 merge of main): 5 min, daemon suite 287 s | |
 
 ## Shared definition of done
 
