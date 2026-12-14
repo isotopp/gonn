@@ -168,7 +168,6 @@ func TestTheSourceOfEachSettingIsLoggedAndShown(t *testing.T) {
 	initControlTestSite(t, binary, dir)
 	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.Articles.CrosspostLimit = 5; cfg.MailComplaintsTo = "" })
 	setDaemonEnv(t, "GONN_ARTICLES_MAX_BYTES", "200000")
-	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "")
 	log := &daemonLog{}
 	process, stopped := startLoggedControlTestProcess(t, binary, dir, io.MultiWriter(os.Stderr, log), "--sync.interval", "5s")
 	defer func() {
@@ -240,12 +239,11 @@ func TestTheSourceOfEachSettingIsLoggedAndShown(t *testing.T) {
 // operator-interface epic). config show and --sources still give the value
 // in use.
 func TestReloadNamesTheRestartOnlySettingsItKeeps(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	dir := shortControlTestDir(t)
 	initControlTestSite(t, binary, dir)
-	t.Setenv("GONN_SYNC_INTERVAL", "")
-	os.Unsetenv("GONN_SYNC_INTERVAL")
-	t.Setenv("GONN_SYNC_BYTES", "32MiB")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "32MiB")
 	log := &daemonLog{}
 	process, stopped := startLoggedControlTestProcess(t, binary, dir, io.MultiWriter(os.Stderr, log))
 	defer func() {
