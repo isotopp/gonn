@@ -45,7 +45,8 @@
 // # Pending control messages
 //
 // One newgroup and one rmgroup are pending per group: a newer one replaces
-// the older. Beyond the limit (GONN_MAX_PENDING_CONTROLS) a control for a
+// the older. A newgroup keeps the description its body gives, if valid
+// (newgroupDescription), and approving it sets that description. Beyond the limit (GONN_MAX_PENDING_CONTROLS) a control for a
 // new group is not listed, and a warning is logged at most once a minute;
 // the article is filed and relayed all the same. A write error is logged
 // and leaves the article accepted. It does not change the admission state,

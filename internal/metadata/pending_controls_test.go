@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -278,7 +279,7 @@ func (s *countingStmt) QueryContext(ctx context.Context, args []driver.NamedValu
 	return s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, args)
 }
 
-func checkgroupsControl(scope, id string, serial int64, posted time.Time, received time.Time) PendingControl {
+func checkgroupsControl(scope, id, serial string, posted time.Time, received time.Time) PendingControl {
 	return PendingControl{Kind: "checkgroups", Scope: scope, MessageID: id, Received: received, Sender: "admin@example.net",
 		Checkgroups: &PendingCheckgroups{
 			Serial: serial, Posted: posted, Skipped: 2,
@@ -317,7 +318,7 @@ VALUES ('newgroup', 'local.old', '<old@example.net>', 1, 1740123000000000005);
 	if got, found, err := db.PendingControl(ctx, old.MessageID); err != nil || !found || got != old {
 		t.Fatalf("old entry after upgrade = %+v, %v, %v", got, found, err)
 	}
-	control := checkgroupsControl("comp", "<cg@example.net>", 7, time.Unix(1740000000, 0), time.Unix(1740123001, 0))
+	control := checkgroupsControl("comp", "<cg@example.net>", "7", time.Unix(1740000000, 0), time.Unix(1740123001, 0))
 	if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("put = %v, %v", result, err)
 	}
@@ -335,7 +336,7 @@ func TestPendingCheckgroupsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	control := checkgroupsControl("comp news", "<cg@example.net>", -1, time.Unix(1740000000, 9), time.Unix(1740123000, 0))
+	control := checkgroupsControl("comp news", "<cg@example.net>", "", time.Unix(1740000000, 9), time.Unix(1740123000, 0))
 	control.Checkgroups.Groups = nil
 	if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("put = %v, %v", result, err)
@@ -358,8 +359,9 @@ func TestPendingCheckgroupsStored(t *testing.T) {
 }
 
 // For one scope, a newer serial replaces the pending checkgroups, and an
-// older or equal one is not stored. When either lacks a serial, the newer
-// Date wins and an equal or older Date is not stored. Other scopes are
+// older or equal one is not stored. One without a serial never replaces
+// one with a serial (RFC 5537 §5.2.3). Otherwise, when either lacks a
+// serial, the newer Date wins and an equal or older Date is not stored. Other scopes are
 // separate entries, and newgroup replacement is unchanged.
 func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 	ctx := t.Context()
@@ -371,12 +373,12 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 	day := time.Unix(1740000000, 0)
 	at := time.Unix(1740123000, 0)
 	n := 0
-	put := func(scope string, serial int64, posted time.Time, want PendingResult) PendingControl {
+	put := func(scope, serial string, posted time.Time, want PendingResult) PendingControl {
 		t.Helper()
 		n++
 		control := checkgroupsControl(scope, fmt.Sprintf("<cg%d@example.net>", n), serial, posted, at.Add(time.Duration(n)))
 		if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != want {
-			t.Fatalf("put %s serial %d posted %v = %v, %v; want %v", scope, serial, posted, result, err, want)
+			t.Fatalf("put %s serial %q posted %v = %v, %v; want %v", scope, serial, posted, result, err, want)
 		}
 		return control
 	}
@@ -394,30 +396,38 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 		return ""
 	}
 
-	first := put("comp", 10, day, PendingStored)
-	put("comp", 10, day.Add(time.Hour), PendingSuperseded) // equal serial, newer Date
-	put("comp", 9, day.Add(time.Hour), PendingSuperseded)  // older serial
+	first := put("comp", "10", day, PendingStored)
+	put("comp", "10", day.Add(time.Hour), PendingSuperseded) // equal serial, newer Date
+	put("comp", "9", day.Add(time.Hour), PendingSuperseded)  // older serial
 	if got := pendingFor("comp"); got != first.MessageID {
 		t.Fatalf("pending for comp = %s, want %s", got, first.MessageID)
 	}
-	newer := put("comp", 11, day.Add(-time.Hour), PendingStored) // newer serial, older Date
+	newer := put("comp", "11", day.Add(-time.Hour), PendingStored) // newer serial, older Date
 	if got := pendingFor("comp"); got != newer.MessageID {
 		t.Fatalf("pending for comp = %s, want %s", got, newer.MessageID)
 	}
-	put("comp", -1, day.Add(-2*time.Hour), PendingSuperseded) // no serial, older Date
-	put("comp", -1, day.Add(-time.Hour), PendingSuperseded)   // no serial, equal Date
-	dated := put("comp", -1, day, PendingStored)              // no serial, newer Date
-	if got := pendingFor("comp"); got != dated.MessageID {
-		t.Fatalf("pending for comp = %s, want %s", got, dated.MessageID)
+	// RFC 5537 §5.2.3: none replaces one with a serial, whatever its Date.
+	put("comp", "", day.Add(-2*time.Hour), PendingSuperseded) // no serial, older Date
+	put("comp", "", day.Add(time.Hour), PendingSuperseded)    // no serial, newer Date
+	if got := pendingFor("comp"); got != newer.MessageID {
+		t.Fatalf("pending for comp = %s, want %s", got, newer.MessageID)
 	}
-	put("comp", 1, day, PendingSuperseded) // a serial against none: equal Date
-	put("comp", 1, day.Add(time.Second), PendingStored)
 
-	other := put("comp news", 1, day, PendingStored)
+	unnumbered := put("unnumbered", "", day, PendingStored)
+	put("unnumbered", "", day.Add(-time.Hour), PendingSuperseded) // no serial, older Date
+	put("unnumbered", "", day, PendingSuperseded)                 // no serial, equal Date
+	dated := put("unnumbered", "", day.Add(time.Hour), PendingStored)
+	if got := pendingFor("unnumbered"); got != dated.MessageID || got == unnumbered.MessageID {
+		t.Fatalf("pending for unnumbered = %s, want %s", got, dated.MessageID)
+	}
+	put("unnumbered", "1", day.Add(time.Hour), PendingSuperseded) // a serial against none: equal Date
+	put("unnumbered", "1", day.Add(2*time.Hour), PendingStored)
+
+	other := put("comp news", "1", day, PendingStored)
 	if got := pendingFor("comp news"); got != other.MessageID {
 		t.Fatalf("pending for comp news = %s", got)
 	}
-	if count, err := db.CountPendingControls(ctx); err != nil || count != 2 {
+	if count, err := db.CountPendingControls(ctx); err != nil || count != 3 {
 		t.Fatalf("count = %d, %v", count, err)
 	}
 	// newgroup entries are still replaced whatever their Date.
@@ -432,7 +442,7 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 // sizedCheckgroups is a checkgroups for scope whose stored group list is
 // size bytes: one name and its line end.
 func sizedCheckgroups(scope, id string, serial int64, size int) PendingControl {
-	control := checkgroupsControl(scope, id, serial, time.Unix(1740000000, 0), time.Unix(1740123000, serial))
+	control := checkgroupsControl(scope, id, strconv.FormatInt(serial, 10), time.Unix(1740000000, 0), time.Unix(1740123000, serial))
 	control.Checkgroups.Groups = []groups.Group{{Name: scope + "." + strings.Repeat("x", size-len(scope)-2)}}
 	return control
 }
