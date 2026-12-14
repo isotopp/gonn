@@ -56,8 +56,11 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, 
 	if err != nil {
 		return InjectedPost{}, err
 	}
-	for name := range headers {
-		if strings.ContainsAny(name, " \t") {
+	// The obsolete blank before the colon is tolerated only in transit. A
+	// new post must use the current syntax, which the rewrite below expects.
+	for line := range bytes.SplitSeq(raw[:end], []byte("\r\n")) {
+		if name, _, _ := bytes.Cut(line, []byte(":")); len(line) > 0 && line[0] != ' ' && line[0] != '\t' &&
+			bytes.ContainsAny(name, " \t") {
 			return InjectedPost{}, errors.New("malformed article header name")
 		}
 	}
