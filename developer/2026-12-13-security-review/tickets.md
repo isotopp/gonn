@@ -38,6 +38,7 @@ flowchart TB
 |---|---|---|
 | T-06 | merged, verified (see reports/T-06.md) | `4644ffd` |
 | T-01 | merged, verified (see reports/T-01.md) | `b5332c7` |
+| T-09 | merged, verified (no production change; see reports/T-09.md) | `ed1a79d` |
 
 ## Shared definition of done
 
