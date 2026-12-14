@@ -15,6 +15,7 @@ flowchart TB
   T09["T-09 Free-space pause"]
   T10["T-10 Docs and measurements"]
   T08B["T-08B Failed cycbuff writes"]
+  R01["R-01 Final review fixes"]
   T01 --> T03
   T02 --> T03
   T03 --> T04
@@ -26,6 +27,7 @@ flowchart TB
   T08 --> T09
   T08 --> T08B
   T08B --> T10
+  T10 --> R01
   T03 --> T10
   T05 --> T10
   T06 --> T10
@@ -248,6 +250,21 @@ If a row's behaviour differs from the table, fix gonn to match. If gonn cannot s
 - `demo.md` covers: watching rounds in `gonn stats` under a feed, a synced post with a long interval, the free-space pause through `GONN_MIN_FREE`, and a simulated failed sync with a `gonnfaults` build. It also includes the manual VM hard reset under load from the INN fixture, marked as awaiting operator verification if the VM is not available.
 
 **Verification.** Every behavioural statement is checked against the merged code and its tests. Commands and outputs in the docs and the demo come from real runs on the integrated branch.
+
+## R-01 · Final review fixes
+
+**Prerequisites** T-10. Added 2026-12-14 from [code-review.md](code-review.md); fixes P1, P2, P3, S2, S3, S5 and S6 there.
+
+**Acceptance criteria.**
+- **P1:** a reader post's wait on the round fails only on errors of stores that make the post not durable (cycbuffs and metadata). A failed queue does not make later posts get `441`. A daemon test posts after a failed queue sync and gets `240`.
+- **P2:** a failed cursor-reservation sync is reported through the round like a failed write: logged once, in the `admission:` line and `gonn_store_failed`. Tested through the spool seam and, if the fault hooks can reach it, the daemon.
+- **P3:** an expiry metadata write failing with a permanent error sets `failed`. Daemon test with the T-04 write fault.
+- **S2, S6:** outbound reports its queues' paths; `cmd/gonn/free_space.go` no longer builds them.
+- **S3:** the package-layering ADR's leaf list matches `tests/layering_test.go`.
+- **S5:** store names are built and parsed by one set of helpers.
+- Docs that describe these behaviours stay correct.
+
+**Checks.** `make check` and `make test-race`.
 
 ## Notes
 

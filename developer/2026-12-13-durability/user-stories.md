@@ -99,7 +99,7 @@ As a site operator, I can see whether the one-second target holds, how long a sy
   - `gonn_sync_round_duration_seconds`: one whole round.
   - `gonn_database_sync_duration_seconds{database="metadata"}` and `{database="queue",peer="…"}`.
   - `gonn_reader_post_duration_seconds`: from the end of a post's article to its reply.
-- A counter `gonn_sync_rounds_total`, and a gauge `gonn_admission_state` with a `reason` label: `running`, `low_space`, `disk_full` or `failed`, one series at 1 at a time.
+- A counter `gonn_sync_rounds_total`, and a gauge `gonn_admission_state` with a `reason` label: `running`, `low_space`, `disk_full` or `failed`, one series at 1 at a time. (Settled in the final review, P4: the label is `state`, as T-08 specified, and all four series are exported with exactly one at 1; the reason is in the `admission:` line.)
 - `gonn stats` gets p50 and p99 lines for each new histogram, the round count, and an `admission:` line giving the state, the reason and, when failed, the store and its error.
 - The metrics reference documents every new series and line.
 
