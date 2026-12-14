@@ -310,7 +310,7 @@ Ready at once: T-01, T-02, T-04, T-09.
 
 ## Notes
 
-- `TestVersionWithAndWithoutLinkerValue` (T-10) compares the binary's commit with `git rev-parse HEAD` read during the test, so a commit made while the suite runs fails it. Found 2026-12-14 when a plan commit landed mid-run. For the final review or the test review: read HEAD once before building.
+- `TestVersionWithAndWithoutLinkerValue` (T-10) compared the binary's commit with `git rev-parse HEAD` read during the run, so a commit made while the suite ran failed it, and it built two extra binaries to check constants the Go toolchain writes. Replaced on 2026-12-14, by the operator's decision, with the package test `TestVersionNeedsNoSite`: `gonn --site /nonexistent/site version` exits 0 and prints three lines. The commit, Go-version and stamping checks are dropped; a build that stops stamping the version shows `devel`.
 - After T-16 the epic ends with the final code review and `demo.md`, which covers precedence and sources, a restart-only reload, a commented file surviving a command, an old command path, a refused and a confirmed removal, `--output json` and the exit codes.
 - T-11 changes log text. The handbook's fail2ban chapter matches login log lines, which T-11 does not touch; the report confirms that.
 - Deprecated aliases are removed in a later release. That is not a ticket here; the next epic after a release picks it up from `cli.md`'s deprecated table.
