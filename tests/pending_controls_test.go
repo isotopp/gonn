@@ -151,6 +151,7 @@ func numberedControls(prefix, command string, n int) (map[string]string, []strin
 }
 
 func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, nil)
 	before, modified := s.groupFile()
 
@@ -189,6 +190,7 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 }
 
 func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_MAX_PENDING_CONTROLS", "3")
 	s := startControlSite(t, nil)
 	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "max-pending-controls=3") {
@@ -249,6 +251,7 @@ pending:
 `
 
 func TestOldGroupFileMovesItsPendingListOnStart(t *testing.T) {
+	t.Parallel()
 	s := startControlSite(t, func(site string) {
 		if err := os.WriteFile(filepath.Join(site, "groups.yaml"), []byte(oldGroupFile), 0600); err != nil {
 			t.Fatal(err)

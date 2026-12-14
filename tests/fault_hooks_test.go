@@ -94,6 +94,7 @@ func syncsOf(c syncCounts, store string) int {
 var faultStores = []string{"cycbuff:default", "metadata", "queue:down"}
 
 func TestFaultHoldsAStoreSync(t *testing.T) {
+	t.Parallel()
 	for _, store := range faultStores {
 		t.Run(store, func(t *testing.T) {
 			s := newFaultSite(t)
@@ -123,6 +124,7 @@ func TestFaultHoldsAStoreSync(t *testing.T) {
 }
 
 func TestFaultFailsAStoreSync(t *testing.T) {
+	t.Parallel()
 	for _, store := range faultStores {
 		t.Run(store, func(t *testing.T) {
 			s := newFaultSite(t)
@@ -164,6 +166,7 @@ var writeErrors = []struct{ name, text string }{
 }
 
 func TestFaultFailsMetadataWrites(t *testing.T) {
+	t.Parallel()
 	s := newFaultSite(t)
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 	defer conn.Close()
@@ -186,6 +189,7 @@ func TestFaultFailsMetadataWrites(t *testing.T) {
 }
 
 func TestFaultFailsQueueWrites(t *testing.T) {
+	t.Parallel()
 	s := newFaultSite(t)
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 	defer conn.Close()
@@ -209,6 +213,7 @@ func TestFaultFailsQueueWrites(t *testing.T) {
 }
 
 func TestNormalBuildIgnoresTheFaultFile(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)

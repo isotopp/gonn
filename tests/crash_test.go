@@ -22,6 +22,7 @@ import (
 // survivors sit in the page cache rather than on disk. An OS crash is not
 // covered here.
 func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	binary := buildControlTestBinary(t)

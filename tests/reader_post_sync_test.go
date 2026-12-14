@@ -118,6 +118,7 @@ func waitFiled(t *testing.T, conn net.Conn, read *bufio.Reader, id string) {
 }
 
 func TestReaderPostIsAnsweredAfterASyncRound(t *testing.T) {
+	t.Parallel()
 	s := newPostSyncSite(t, buildControlTestBinary(t))
 	conn, read := s.newsreader()
 	defer conn.Close()
@@ -151,6 +152,7 @@ func TestReaderPostIsAnsweredAfterASyncRound(t *testing.T) {
 }
 
 func TestReaderPostWaitsForAHeldSync(t *testing.T) {
+	t.Parallel()
 	s := newPostFaultSite(t)
 	conn, read := s.newsreader()
 	defer conn.Close()
@@ -174,6 +176,7 @@ func TestReaderPostWaitsForAHeldSync(t *testing.T) {
 }
 
 func TestReaderPostFailsWhenTheSyncFails(t *testing.T) {
+	t.Parallel()
 	s := newPostFaultSite(t)
 	conn, read := s.newsreader()
 	defer conn.Close()
@@ -200,6 +203,7 @@ func TestReaderPostFailsWhenTheSyncFails(t *testing.T) {
 // durable without its delivery entries (US-04 and US-06 of the durability
 // epic), so the round's queue error is not the post's.
 func TestReaderPostIsConfirmedAfterAFailedQueueSync(t *testing.T) {
+	t.Parallel()
 	s := newPostFaultSite(t)
 	conn, read := s.newsreader()
 	defer conn.Close()
@@ -227,6 +231,7 @@ func TestReaderPostIsConfirmedAfterAFailedQueueSync(t *testing.T) {
 }
 
 func TestConcurrentReaderPostsShareRounds(t *testing.T) {
+	t.Parallel()
 	const posts = 8
 	s := newPostFaultSite(t)
 	watch, watchRead := s.newsreader()
@@ -280,6 +285,7 @@ func TestConcurrentReaderPostsShareRounds(t *testing.T) {
 }
 
 func TestReaderCancelWaitsForASyncRound(t *testing.T) {
+	t.Parallel()
 	s := newPostFaultSite(t)
 	conn, read := s.newsreader()
 	defer conn.Close()

@@ -20,6 +20,7 @@ import (
 )
 
 func TestOutboundIHAVEVerifiesTLSAndPreservesMIME(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -64,6 +65,7 @@ func TestOutboundIHAVEVerifiesTLSAndPreservesMIME(t *testing.T) {
 }
 
 func TestOutboundIHAVESkipsWrappedBody(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -103,6 +105,7 @@ func TestOutboundIHAVESkipsWrappedBody(t *testing.T) {
 }
 
 func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

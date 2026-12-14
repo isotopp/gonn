@@ -18,6 +18,7 @@ import (
 )
 
 func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	siteDir := shortControlTestDir(t)
 	initControlTestSite(t, binary, siteDir)

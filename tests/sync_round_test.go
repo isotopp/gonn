@@ -247,6 +247,7 @@ func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 }
 
 func TestIdleSiteSyncsNoFile(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
@@ -263,6 +264,7 @@ func TestIdleSiteSyncsNoFile(t *testing.T) {
 }
 
 func TestSyncBytesStartRoundsThatSyncTheDatabases(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "16KiB")
 	s := newSyncRoundSite(t)
@@ -297,6 +299,7 @@ func TestSyncBytesStartRoundsThatSyncTheDatabases(t *testing.T) {
 }
 
 func TestCleanStopSyncsEveryStoreInAFinalRound(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)

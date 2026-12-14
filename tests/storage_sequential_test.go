@@ -286,6 +286,7 @@ func turnPlaces(member string, first, last int64) []ringPlace {
 // later turns wrap physically inside the file. No turn overwrites its own
 // articles, and the ring loses its articles strictly oldest first.
 func TestMetabufWritesMembersInTurnsOfOneCapacity(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	// First round: small 0-3, large 4-9, medium 10-12.
 	f.file(0, 12)
@@ -316,6 +317,7 @@ func TestMetabufWritesMembersInTurnsOfOneCapacity(t *testing.T) {
 // retirement would have. A missing or invalid recorded turn starts over
 // with the first member, for one capacity from its write position.
 func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []struct {
 		name      string
 		filed     int
@@ -410,6 +412,7 @@ func (f *ringFixture) changeState(change func(*metadata.Store) error) {
 // Concurrent filings never write past the end of a turn: the ring holds
 // exactly the records a serial feed would leave.
 func TestConcurrentFilingsKeepTurnsAtTheWrap(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	const feeds, perFeed = 3, 6
 	type feed struct {

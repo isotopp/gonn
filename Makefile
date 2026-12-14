@@ -36,8 +36,13 @@ web-test: ## Run the web app's tests
 # need the tag here.
 FAULTS    := -tags gonnfaults
 
+# The daemon tests run in parallel. They wait on disk syncs more than they
+# use the CPU; on the 18-core M5 Max 18 at a time was fastest, and 54 or
+# more made the daemons' control commands time out. Override with PARALLEL=n.
+PARALLEL  ?= 18
+
 test: ## Run all Go tests (the daemon tests take several minutes)
-	$(GO) test $(GOFLAGS) ./...
+	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) ./...
 	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
 
 test-internal: ## Run only the internal package tests (fast)
@@ -45,10 +50,10 @@ test-internal: ## Run only the internal package tests (fast)
 	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
 
 test-daemon: ## Run only the tests in tests/, which build and run the binary (several minutes)
-	$(GO) test $(GOFLAGS) $(TESTS)/...
+	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) $(TESTS)/...
 
 test-race: ## Run all tests with the race detector, daemons race-built too (about 50 minutes)
-	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -timeout 60m ./...
+	GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
 	$(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
 load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)

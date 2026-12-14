@@ -22,6 +22,7 @@ import (
 // stays available until the new member has been filled once. The rotation
 // then continues with the member that followed the one current at the add.
 func TestAddedMemberBecomesCurrentAtTheWritePoint(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	// small 0-3, large 4-5: large is current with four slots left.
 	f.file(0, 5)
@@ -123,6 +124,7 @@ func TestAddedMemberBecomesCurrentAtTheWritePoint(t *testing.T) {
 // are filed under the new configuration. They are not deferred, and they do
 // not move the metabuf away from the new member.
 func TestFilingsRacingAnAddKeepTheNewMemberCurrent(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	const feeds = 8
 	type feed struct {

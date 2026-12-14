@@ -166,6 +166,7 @@ func suiteNames(ids []uint16) []string {
 // rather than by naming suites, so it follows Go's defaults as they change
 // and still fails if gonn ever configures its own list.
 func TestListenerTLSVersionsAndSuites(t *testing.T) {
+	t.Parallel()
 	_, site, addresses := startAllTLSListeners(t)
 	cert := readTLSFixture(t, filepath.Join(site, "tls", "cert.pem"))
 	key := readTLSFixture(t, filepath.Join(site, "tls", "key.pem"))
@@ -229,6 +230,7 @@ func TestListenerTLSVersionsAndSuites(t *testing.T) {
 // on disk and checks that after reload every listener's next handshake
 // presents the new certificate (S8).
 func TestReloadServesReplacedCertificate(t *testing.T) {
+	t.Parallel()
 	binary, site, addresses := startAllTLSListeners(t)
 	original := readTLSFixture(t, filepath.Join(site, "tls", "cert.pem"))
 	cert, key := newCertificateFixture(t)
@@ -272,6 +274,7 @@ func TestReloadServesReplacedCertificate(t *testing.T) {
 // changes the name verified (S8). Each case uses its own downstream fixture,
 // so its events belong to that case alone.
 func TestOutboundTLSVerification(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

@@ -13,6 +13,7 @@ import (
 // connection gets a 400 greeting with the reason.
 
 func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
+	t.Parallel()
 	probe, err := net.Listen("tcp", "[::1]:0")
 	if err != nil {
 		t.Skipf("no IPv6 loopback: %v", err)
@@ -49,6 +50,7 @@ func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
 }
 
 func TestSessionsThatHaveNotLoggedInUseAtMostHalfTheSessions(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_MAX_SESSIONS", "4")
 	s := newSyncRoundSite(t)
 	implicit, startTLS := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")

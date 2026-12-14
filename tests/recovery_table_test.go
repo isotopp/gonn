@@ -349,6 +349,7 @@ func (f *ringFixture) recordLog() *daemonLog {
 // knows the Message-ID, and expiry clears the references once, as damaged
 // records that move no ring horizon.
 func TestRecoveryClearsHistoryRowsWhoseBodyWasLost(t *testing.T) {
+	t.Parallel()
 	f := newRecoveryFixture(t)
 	f.file(0, 2)
 	f.stop()
@@ -387,6 +388,7 @@ func TestRecoveryClearsHistoryRowsWhoseBodyWasLost(t *testing.T) {
 // the downstream's queue keeps their delivery entries. Delivery settles
 // those entries without offering them, and the queue empties.
 func TestRecoverySettlesQueueEntriesWhoseArticleIsMissing(t *testing.T) {
+	t.Parallel()
 	f := newRecoveryFixture(t)
 	f.file(0, 2)
 	f.stop()
@@ -411,6 +413,7 @@ func TestRecoverySettlesQueueEntriesWhoseArticleIsMissing(t *testing.T) {
 // new offer of article 3 is accepted and filed after them, and a
 // newsreader gets the new copy.
 func TestRecoveryAcceptsAnArticleWhoseBodyOutlivedItsHistory(t *testing.T) {
+	t.Parallel()
 	f := newRecoveryFixture(t)
 	f.file(0, 2)
 	f.stop()
@@ -445,6 +448,7 @@ func TestRecoveryAcceptsAnArticleWhoseBodyOutlivedItsHistory(t *testing.T) {
 // again, as the handbook documents, and every store stays usable through
 // delivery, expiry and a restart.
 func TestRecoveryReusesArticleNumbersAfterMetadataRollback(t *testing.T) {
+	t.Parallel()
 	f := newRecoveryFixture(t)
 	f.file(0, 2)
 	f.stop()
@@ -500,6 +504,7 @@ func TestRecoveryReusesArticleNumbersAfterMetadataRollback(t *testing.T) {
 // metadata knows becomes unavailable. A clean stop reserves nothing, so
 // no reservation is lost either.
 func TestRecoveryResumesFilingWithMetabufStateOlderThanCycbuffs(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	f.enableDownstreamAndReader()
 	f.file(0, 2)
@@ -531,6 +536,7 @@ func TestRecoveryResumesFilingWithMetabufStateOlderThanCycbuffs(t *testing.T) {
 // expiry clears them as damaged and leaves the ring horizon alone. No other
 // article becomes unavailable.
 func TestRecoveryResumesFilingWithMetabufStateNewerThanCycbuffs(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	f.enableDownstreamAndReader()
 	f.file(0, 2)

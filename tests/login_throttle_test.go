@@ -170,6 +170,7 @@ func failureLines(s *syncRoundSite) []string {
 }
 
 func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
+	t.Parallel()
 	skipWithoutIPv6Loopback(t)
 	setLoginThrottleSettings(t)
 	s := newLoginFaultSite(t)
@@ -244,6 +245,7 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 }
 
 func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *testing.T) {
+	t.Parallel()
 	skipWithoutIPv6Loopback(t)
 	setLoginThrottleSettings(t)
 	s := newLoginFaultSite(t)
@@ -286,6 +288,7 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 }
 
 func TestAHostileLoginNameIsLoggedOnOneLine(t *testing.T) {
+	t.Parallel()
 	s := newSyncRoundSite(t)
 	management := managementClient(t, s)
 	hostile := "evil\"name\nWARN login failed service=reader user=forged addr=192.0.2.1 " + strings.Repeat("x", 64)

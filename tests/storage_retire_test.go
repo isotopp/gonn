@@ -21,6 +21,7 @@ import (
 // it, and its last active member cannot be retired while a rule names the
 // metabuf.
 func TestRetiringTheCurrentMemberSwitchesToTheNextAtOnce(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	// small 0-3, then large holds 4 and 5 and is current.
 	f.file(0, 5)
@@ -50,6 +51,7 @@ func TestRetiringTheCurrentMemberSwitchesToTheNextAtOnce(t *testing.T) {
 // metabuf's next current member instead of being deferred, and once the
 // retirements are done every new article lands in the remaining member.
 func TestRetiringMembersWhileFeedsFile(t *testing.T) {
+	t.Parallel()
 	// The members hold every article of this test, so nothing is
 	// overwritten and every article must stay readable.
 	f := newRingFixtureOf(t, []ringMember{{"first", 6, 0}, {"second", 120, 0}, {"third", 120, 0}}, "ring fixture\r\n")

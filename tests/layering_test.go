@@ -77,6 +77,7 @@ type listedPackage struct {
 // TestLayering checks every import between packages of the module against
 // the layer table. Test-only imports are not checked.
 func TestLayering(t *testing.T) {
+	t.Parallel()
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatalf("find the go command: %v", err)

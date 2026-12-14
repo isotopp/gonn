@@ -117,6 +117,7 @@ func controlTestCommand(t *testing.T, binary, site string, wantSuccess bool, arg
 }
 
 func TestLocalControlStats(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	if err := os.Chmod(site, 0755); err != nil {
@@ -148,6 +149,7 @@ func TestLocalControlStats(t *testing.T) {
 }
 
 func TestLocalControlReload(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -186,6 +188,7 @@ func TestLocalControlReload(t *testing.T) {
 }
 
 func TestLocalControlOperatorConfig(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

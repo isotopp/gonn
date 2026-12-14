@@ -61,6 +61,7 @@ func expectHorizon(t *testing.T, db *metadata.Store, want int64) {
 // overwritten, and it survives a restart. The ring loses articles 0 to 17
 // to articles 13 to 30 (see TestMetabufWritesMembersInTurnsOfOneCapacity).
 func TestExpiryRaisesRingHorizonToNewestOverwrittenArticle(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	f.expectHorizon(0)
 	f.file(0, 12)
@@ -80,6 +81,7 @@ func TestExpiryRaisesRingHorizonToNewestOverwrittenArticle(t *testing.T) {
 
 // A wrap-sweep pass raises the ring horizon as expiry does.
 func TestWrapSweepRaisesRingHorizon(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	f.file(0, 29)
 	newest := f.historyID(17)
@@ -98,6 +100,7 @@ func TestWrapSweepRaisesRingHorizon(t *testing.T) {
 // horizon: nothing has been overwritten. The ring files articles 0 to 3 in
 // small and 4 and 5 in large.
 func TestWithdrawalsAndDrainsKeepRingHorizon(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	f.file(0, 5)
 	const cancel = "<ring-cancel@example.net>"
@@ -137,6 +140,7 @@ func (f *ringFixture) expectCleared(articles ...int) {
 // is 16, in small. A member retired right after overwriting 17 raises the
 // horizon to 17 at the next expiry or wrap-sweep pass.
 func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
+	t.Parallel()
 	for name, clear := range map[string]func(*ringFixture){
 		"expiry": func(f *ringFixture) {
 			controlTestCommand(f.t, f.binary, f.site, true, "operator", "expire")
@@ -168,6 +172,7 @@ func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
 // its articles. The ring files articles 0 to 3 in small and 4 and 5 in
 // large; small is retired, and the daemon crashes before it syncs large.
 func TestTornRecordKeepsRingHorizon(t *testing.T) {
+	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	f := newRingFixture(t)
