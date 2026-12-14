@@ -12,7 +12,7 @@ Administrative commands ignore them.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GONN_SITE` | `.` | The site directory, for every command, when `--site` is not given. `--site` beats it; empty counts as unset. An error that cannot find the running site names the directory and whether it came from `--site`, `GONN_SITE`, or the default. The script `gonn operator controlmsg checkgroups` prints uses it too. |
+| `GONN_SITE` | `.` | The site directory, for every command, when `--site` is not given. `--site` beats it; empty counts as unset. An error that cannot find the running site names the directory and whether it came from `--site`, `GONN_SITE`, or the default. The script `gonn group control checkgroups` prints uses it too. |
 
 ## Concurrency
 
