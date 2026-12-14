@@ -235,5 +235,8 @@ Verification: the runs themselves; report in `reports/T-13.md` with kernel, dist
 | T-10 | merged, verified (failure-path tests; two gaps recorded in the improvement plan with skipped tests; make check 47 s on the merged result; race flakes handed to T-11; see reports/T-10.md) | `e4356f8` |
 | T-11 | merged, verified (`make test-race` 257 s and `make check` 39 s on a quiet machine, against 3,436 s and about 240 s at T-01; three test races fixed; test-list-after.txt accounts for every removed name; see reports/T-11.md) | `b0e8c59` |
 | T-12 | done on the integration branch (Makefile times, load check decision, small items, outcome; merged main and fixed the stats reading; see reports/T-12.md) | `c98ed84` |
+| T-13 | done, verified (Linux, Ubuntu 26.04 in Lima: `make check` and `make test-race` pass on ext4 and on XFS with reflink; four Linux problems fixed; see reports/T-13.md) | `05fb952` |
 
 Merged into `main` on 2026-12-14 at the operator's request, before the epic is complete: T-01, T-02, T-03, T-05, T-06 and phase 1 of T-07, T-08 and T-09, with `make check` passing on the merged result (5 min 50 s, shared machine). The race run of the merged result is still T-04's. The remaining tickets continue on `epic/test-review` and merge into `main` as they finish.
+
+The epic is complete (2026-12-14): every ticket is merged and verified, the final review's findings are resolved (`code-review.md`), and the epic changes no operator-visible behaviour beyond the `sync round waiting` line and gauge, which `docs/reference/metrics.md` documents, so no `demo.md`.
