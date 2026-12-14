@@ -233,3 +233,4 @@ Merged into `main` on 2026-12-14 at the operator's request, before the epic is c
 | T-04 | merged, verified (`make test-race` 269 s on the ticket, 302 s on the merged result at load 7.7, against 3,436 s at T-01; `make check` 58 s; `-parallel 18`; covers the deferred race runs of T-02 and T-03; see reports/T-04.md) | `302d421` |
 | T-08 | merged, verified (phase 2: management daemon-test moves; make check 68 s on the merged result; see reports/T-08.md) | `d56013f` |
 | T-09 | merged, verified (phase 2: outbound daemon-test moves; make check 58 s on the merged result; see reports/T-09.md) | `3462594` |
+| T-07 | merged, verified (phase 2: nntp daemon-test moves; make check 47 s on the merged result; see reports/T-07.md) | `54b08b8` |
