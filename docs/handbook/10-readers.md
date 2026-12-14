@@ -89,7 +89,7 @@ The reader service supports what common newsreaders need to browse and post:
 | Command | Notes |
 |---|---|
 | `CAPABILITIES`, `MODE READER`, `STARTTLS`, `AUTHINFO USER/PASS`, `QUIT` | |
-| `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST NEWSGROUPS`, `LIST OVERVIEW.FMT` | Visible groups only. Moderated groups have status `n`. There are no group descriptions. |
+| `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST NEWSGROUPS`, `LIST OVERVIEW.FMT` | Visible groups only. Moderated groups have status `n`. `LIST NEWSGROUPS` gives the descriptions set with `gonn group describe` (chapter 7), with ` (Moderated)` for a moderated group, and leaves out groups without one. |
 | `NEWGROUPS` | Visible groups created since a date and time, with or without `GMT` |
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
 | `OVER`, `XOVER` | Overview in article-number order |
