@@ -131,12 +131,12 @@ func TestConfiguredOutboundQueueWindow(t *testing.T) {
 	const id = "<eligible@example.net>"
 	const expired = "<expired@example.net>"
 	path := filepath.Join(peerDir, "outbound.sqlite")
-	store, err := queue.Open(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The daemon holds the queue open.
+	store := openDaemonQueue(t, path)
 	now := time.Now()
-	if err := store.Enqueue(t.Context(), expired, now.Add(-2*time.Hour), time.Time{}); err != nil {
+	if err := retryBusy(t, "enqueue "+expired, func() error {
+		return store.Enqueue(t.Context(), expired, now.Add(-2*time.Hour), time.Time{})
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {

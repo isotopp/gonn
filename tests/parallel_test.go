@@ -28,11 +28,6 @@ var serialTests = map[string]string{
 	// would lower. They are skipped unless GONN_LOAD_ARTICLES is set.
 	"TestTransitLoad": "measures throughput",
 	"TestRelayLoad":   "measures throughput",
-	// The test feeds articles for two seconds and asserts that rounds
-	// came about once per interval and far less often than articles.
-	// Under other tests' disk syncs the feed slows to a few articles per
-	// interval, and the ratio no longer says anything about the rounds.
-	"TestSyncRoundsFollowTheIntervalUnderASteadyFeed": "asserts on articles and rounds per wall time",
 	// Linux only. The test counts the bytes a child reads under strace;
 	// the child is this test binary rerun with GONN_RECOVERY_PROBE_*,
 	// which TestRecoveryOpenSubprocess reads from the test process's own

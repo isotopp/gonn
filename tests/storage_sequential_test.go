@@ -441,20 +441,20 @@ func TestConcurrentFilingsKeepTurnsAtTheWrap(t *testing.T) {
 		t.FailNow()
 	}
 	last := feeds*perFeed - 1
-	db := f.openMetadata()
-	var places []string
-	for i := 0; i <= last; i++ {
-		place, _ := f.place(db, i)
-		places = append(places, place.String())
-	}
-	_ = db.Close()
+	// The places are read once the daemon has stopped. While it runs, its
+	// wrap sweep (every 10 s) clears the references of overwritten
+	// articles, and an overwritten article then has no place; a race-built
+	// daemon on a busy machine reaches the first sweep during the feed.
 	lost := f.unavailable(last)
+	db := f.openMetadata()
 	var kept []string
-	for i, place := range places {
+	for i := 0; i <= last; i++ {
 		if !slices.Contains(lost, i) {
-			kept = append(kept, place)
+			place, _ := f.place(db, i)
+			kept = append(kept, place.String())
 		}
 	}
+	_ = db.Close()
 	var want []string
 	for _, place := range slices.Concat(turnPlaces("small", 4, 7), turnPlaces("large", 1, 6), turnPlaces("medium", 0, 2)) {
 		want = append(want, place.String())
