@@ -17,6 +17,7 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/faults"
+	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
 	"gonn/internal/nntp"
@@ -71,8 +72,9 @@ const metadataFilename = "metadata.sqlite"
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
 //     (the map of open queues, then one slot), management's request
-//     tracker, and the admission state's lock (admissionstate.Tracker),
-//     which is taken last of all.
+//     tracker, the login failure counter's lock (loginguard.Counter), and
+//     the admission state's lock (admissionstate.Tracker), which is taken
+//     last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the session settings it publishes read the catalogue
@@ -111,6 +113,9 @@ type daemon struct {
 	management *management.Service
 	flow       *peerflow.Flow
 	rounds     *syncround.Runner
+
+	// logins counts failed logins for transit, reader and management.
+	logins *loginguard.Counter
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -234,6 +239,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
+	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
+	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
+	defer stopLoginSweep()
 	server.transit = server.newNNTPService(ctx, nntp.TransitRole)
 	defer server.transit.Close()
 	server.reader = server.newNNTPService(ctx, nntp.ReaderRole)
@@ -241,7 +249,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
-		SyncRounds: server.rounds,
+		SyncRounds: server.rounds, LoginFailures: server.logins,
 	})
 	listeners, err := server.prepareListeners(cfg)
 	if err != nil {
@@ -277,8 +285,38 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 		Flow: s.flow, History: s.history, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
 		IngestLimit: s.runtime.IngestLimit(),
-		SyncNow:     postSync(s.rounds),
+		SyncNow:     postSync(s.rounds), LoginFailures: s.logins,
 	})
+}
+
+// loginSweepInterval is how often the daemon sweeps its login failure
+// counter.
+const loginSweepInterval = time.Minute
+
+// sweepLoginFailures sweeps the login failure counter every
+// loginSweepInterval until ctx ends or the returned function is called, so
+// the end of a lockout is logged even if its address does not come back,
+// and expired counts are freed.
+func sweepLoginFailures(ctx context.Context, counter *loginguard.Counter) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(loginSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				counter.Sweep()
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // config returns a copy of the active configuration.

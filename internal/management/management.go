@@ -7,10 +7,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"sync"
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
@@ -30,6 +33,8 @@ const (
 	// the reply after a login waited for its slot, as the server's
 	// ReadTimeout and WriteTimeout allow without a wait.
 	managementReplyTime = 15 * time.Second
+	// managementService names the management API in login failure lines.
+	managementService = "management"
 )
 
 // Options are what New needs: the site directory, the TLS certificate
@@ -49,6 +54,10 @@ type Options struct {
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
+	// LoginFailures counts failed logins, shared with the NNTP services.
+	// Nil selects a counter of the service's own with the default
+	// thresholds.
+	LoginFailures *loginguard.Counter
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -83,16 +92,22 @@ type Service struct {
 	managementWork  managementRequests
 	// stopping is closed by Close, and ends the waits for a hashing slot.
 	stopping chan struct{}
+	failures *loginguard.Counter
 }
 
 // New returns a Service with no listener open.
 func New(options Options) *Service {
+	failures := options.LoginFailures
+	if failures == nil {
+		failures = loginguard.New(loginguard.DefaultOptions(), nil, nil)
+	}
 	return &Service{
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
 		admission: options.Admission, history: options.History, storage: options.Storage, outbound: options.Outbound,
 		syncRounds:     options.SyncRounds,
 		managementAuth: make(chan struct{}, maxManagementAuth),
 		stopping:       make(chan struct{}),
+		failures:       failures,
 	}
 }
 
@@ -259,6 +274,25 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 		rejectManagementCredential(w)
 		return peers.ManagementCredential{}, false
 	}
+	// The login failure counter may delay the attempt, without a hashing
+	// slot, or refuse a locked-out address without a password check.
+	var addr netip.Addr
+	if remote, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		addr = remote.Addr()
+	}
+	delay, lockedOut := s.failures.Check(addr, username)
+	if lockedOut {
+		loginguard.LogFailure(managementService, username, addr)
+		lockout := s.failures.Options().Lockout
+		w.Header().Set("Retry-After", strconv.Itoa(int((lockout+time.Second-1)/time.Second)))
+		http.Error(w, "Too many failed logins", http.StatusTooManyRequests)
+		return peers.ManagementCredential{}, false
+	}
+	if !s.waitLoginDelay(w, r, delay) {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "Authentication temporarily unavailable", http.StatusServiceUnavailable)
+		return peers.ManagementCredential{}, false
+	}
 	// The slot comes before the lookup, so an unknown name waits and hashes
 	// as a known one does and its reply does not tell it apart.
 	free, ok := s.waitForHashSlot(w, r)
@@ -271,9 +305,12 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 	var credential peers.ManagementCredential
 	s.locked(func(d Daemon) { credential, _ = d.Registry.ManagementCredential(username) })
 	if !credential.Verify(secret) {
+		loginguard.LogFailure(managementService, username, addr)
+		s.failures.Fail(addr, username)
 		rejectManagementCredential(w)
 		return peers.ManagementCredential{}, false
 	}
+	s.failures.Succeed(addr, username)
 	if credential.Peer != peer {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return peers.ManagementCredential{}, false
@@ -305,14 +342,41 @@ func (s *Service) waitForHashSlot(w http.ResponseWriter, r *http.Request) (func(
 	case <-s.stopping:
 		return nil, false
 	}
-	controller := http.NewResponseController(w)
-	deadline := time.Now().Add(managementReplyTime)
-	_ = controller.SetReadDeadline(deadline)
-	_ = controller.SetWriteDeadline(deadline)
+	extendRequestDeadlines(w)
 	if !acquired {
 		return nil, false
 	}
 	return free, true
+}
+
+// waitLoginDelay waits the delay the login failure counter asks for before
+// a login is checked. It returns false if the request ended or the service
+// stopped first. A wait moves the request's read and write deadlines on,
+// as a wait for a hashing slot does.
+func (s *Service) waitLoginDelay(w http.ResponseWriter, r *http.Request, delay time.Duration) bool {
+	if delay <= 0 {
+		return true
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-r.Context().Done():
+		return false
+	case <-s.stopping:
+		return false
+	}
+	extendRequestDeadlines(w)
+	return true
+}
+
+// extendRequestDeadlines gives a request that waited the time to read its
+// body and write its reply that the server's timeouts allow without a wait.
+func extendRequestDeadlines(w http.ResponseWriter) {
+	controller := http.NewResponseController(w)
+	deadline := time.Now().Add(managementReplyTime)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline)
 }
 
 func (d Daemon) managementCredentialCurrent(credential peers.ManagementCredential) bool {
