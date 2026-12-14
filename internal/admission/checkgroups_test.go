@@ -69,12 +69,37 @@ func TestCheckgroupsNotListed(t *testing.T) {
 	s := newReviewSite(t, 100)
 	s.carry("comp.lang.go")
 	day := time.Unix(1740000000, 0)
-	huge := strings.Repeat("comp.lang.go\tGo\r\n", checkgroups.MaxBodyLines+1)
+	huge := strings.Repeat("comp.lang.go\tGo\r\n", checkgroups.DefaultMaxBodyLines+1)
 	s.acceptCheckgroups("<huge@example.net>", "checkgroups comp", day, huge)
 	s.acceptCheckgroups("<bad@example.net>", "checkgroups comp #x", day, "comp.lang.go\tGo\r\n")
 	s.acceptCheckgroups("<empty@example.net>", "checkgroups", day, "$bad\r\n")
 	if got := s.list(); got != "pending: 0 of at most 100\n" {
 		t.Fatalf("list = %q", got)
+	}
+}
+
+// The checkgroups limits of Options replace the defaults: a body over
+// the line limit is not listed, and the group lists of all pending
+// checkgroups stay within the size cap, which the warning names.
+func TestCheckgroupsLimitsFromOptions(t *testing.T) {
+	logged := captureLog(t)
+	s := newReviewSite(t, 100)
+	s.checkgroups = checkgroups.Limits{Lines: 2}
+	s.checkgroupsCap = 30
+	s.start(100)
+	day := time.Unix(1740000000, 0)
+	// Stored as 18 bytes, within the cap, but 3 lines.
+	s.acceptCheckgroups("<three@example.net>", "checkgroups d", day, "d.one\tx\r\nd.two\tx\r\nd.six\tx\r\n")
+	s.acceptCheckgroups("<a@example.net>", "checkgroups a", day, "a.one\tx\r\na.two\tx\r\n")   // 12 bytes stored
+	s.acceptCheckgroups("<b@example.net>", "checkgroups b", day, "b.one\tx\r\nb.three\tx\r\n") // 14 bytes, 26 in all
+	s.acceptCheckgroups("<c@example.net>", "checkgroups c", day, "c.one\tx\r\n")               // 6 bytes, 32 in all
+	if got := s.list(); got != "pending: 2 of at most 100\n"+
+		"<a@example.net>\tcheckgroups a (new to this site: a)\n"+
+		"<b@example.net>\tcheckgroups b (new to this site: b)\n" {
+		t.Fatalf("list = %q", got)
+	}
+	if logged.count("pending checkgroups exceed their size cap") != 1 || logged.count(" cap-bytes=30 ") != 1 {
+		t.Fatal("want one size warning naming cap-bytes=30")
 	}
 }
 

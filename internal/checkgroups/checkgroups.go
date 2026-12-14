@@ -20,15 +20,35 @@ import (
 )
 
 const (
-	// MaxBodyBytes and MaxBodyLines bound a body that is listed.
-	MaxBodyBytes = 1 << 20
-	MaxBodyLines = 20000
+	// DefaultMaxBodyBytes and DefaultMaxBodyLines are the default limits
+	// of a body that is listed, GONN_CHECKGROUPS_MAX_BYTES and
+	// GONN_CHECKGROUPS_MAX_LINES. An alt-wide checkgroups exceeds them.
+	DefaultMaxBodyBytes = 1 << 20
+	DefaultMaxBodyLines = 20000
 	// maxSerialDigits is the longest serial number RFC 5537 allows.
 	maxSerialDigits = 10
 )
 
-// ErrTooLarge is returned for a body over MaxBodyBytes or MaxBodyLines.
-var ErrTooLarge = errors.New("checkgroups body exceeds 1 MiB or 20,000 lines")
+// ErrTooLarge is returned for a body over the limits.
+var ErrTooLarge = errors.New("checkgroups body exceeds its byte or line limit")
+
+// Limits bound a body that is listed: its bytes and its lines. A zero
+// field selects its default.
+type Limits struct {
+	Bytes int
+	Lines int
+}
+
+// orDefaults returns the limits with each zero field set to its default.
+func (l Limits) orDefaults() Limits {
+	if l.Bytes <= 0 {
+		l.Bytes = DefaultMaxBodyBytes
+	}
+	if l.Lines <= 0 {
+		l.Lines = DefaultMaxBodyLines
+	}
+	return l
+}
 
 // Scope is the set of hierarchies a checkgroups applies to: the included
 // hierarchies, less the excluded ones (written with a leading "!").
@@ -111,9 +131,10 @@ type Message struct {
 // marks a moderated group; the rest of the description is not used. Lines
 // whose name breaks the group-name rules, that repeat an earlier group, or
 // whose group lies outside the scope are skipped and counted. Blank lines
-// are ignored. A body over MaxBodyBytes or MaxBodyLines is ErrTooLarge.
+// are ignored. A body over the limits is ErrTooLarge.
 // A MIME body is not decoded: its structure lines are skipped too.
-func Parse(control string, body []byte) (Message, error) {
+func Parse(control string, body []byte, limits Limits) (Message, error) {
+	limits = limits.orDefaults()
 	fields := strings.Fields(control)
 	if len(fields) == 0 || !strings.EqualFold(fields[0], "checkgroups") {
 		return Message{}, errors.New("not a checkgroups control message")
@@ -129,11 +150,11 @@ func Parse(control string, body []byte) (Message, error) {
 		message.Serial = serial
 		args = args[:n-1]
 	}
-	if len(body) > MaxBodyBytes {
+	if len(body) > limits.Bytes {
 		return Message{}, ErrTooLarge
 	}
 	text := strings.TrimSuffix(string(body), "\n")
-	if text != "" && strings.Count(text, "\n")+1 > MaxBodyLines {
+	if text != "" && strings.Count(text, "\n")+1 > limits.Lines {
 		return Message{}, ErrTooLarge
 	}
 

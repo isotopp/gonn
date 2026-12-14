@@ -15,6 +15,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/article"
+	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/metadata"
 )
@@ -26,6 +27,10 @@ type reviewSite struct {
 	dir     string
 	history *metadata.Store
 	service *admission.Service
+	// checkgroups and checkgroupsCap are the checkgroups limits start
+	// passes; zero selects the defaults.
+	checkgroups    checkgroups.Limits
+	checkgroupsCap int64
 
 	mu  sync.Mutex
 	now time.Time
@@ -56,6 +61,7 @@ func (s *reviewSite) start(limit int) {
 	}
 	s.service = admission.New(admission.Options{
 		Site: s.dir, History: s.history, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
+		Checkgroups: s.checkgroups, MaxPendingCheckgroupsBytes: s.checkgroupsCap,
 	})
 }
 

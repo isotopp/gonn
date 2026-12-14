@@ -308,7 +308,7 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 	now := a.now()
 	control.Received = now
 	// The session may end before the write; the article is already filed.
-	result, err := a.history.PutPendingControl(context.WithoutCancel(ctx), control, a.maxPending)
+	result, err := a.history.PutPendingControl(context.WithoutCancel(ctx), control, a.maxPending, a.maxCheckgroupsBytes)
 	if err != nil {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID, "error", err)
 		return
@@ -321,7 +321,7 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
 		a.sizeWarned = now
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
-			"cap-bytes", metadata.MaxPendingCheckgroupsBytes, "message-id", control.MessageID, scopeKey, scope)
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, scopeKey, scope)
 	}
 }
 

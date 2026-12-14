@@ -128,3 +128,41 @@ func TestMaxPendingControls(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckgroupsLimits(t *testing.T) {
+	settings, err := RuntimeFromEnv(lookupFrom(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limits := settings.CheckgroupsLimits(); limits.Bytes != 1<<20 || limits.Lines != 20000 {
+		t.Fatalf("default checkgroups limits = %+v; want 1 MiB and 20000 lines", limits)
+	}
+	if limit := settings.PendingCheckgroupsLimit(); limit != 64<<20 {
+		t.Fatalf("default pending checkgroups limit = %d; want 64 MiB", limit)
+	}
+	settings, err = RuntimeFromEnv(lookupFrom(map[string]string{
+		"GONN_CHECKGROUPS_MAX_BYTES":         "2MiB",
+		"GONN_CHECKGROUPS_MAX_LINES":         "30000",
+		"GONN_MAX_PENDING_CHECKGROUPS_BYTES": "1GiB",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limits := settings.CheckgroupsLimits(); limits.Bytes != 2<<20 || limits.Lines != 30000 {
+		t.Fatalf("configured checkgroups limits = %+v; want 2 MiB and 30000 lines", limits)
+	}
+	if limit := settings.PendingCheckgroupsLimit(); limit != 1<<30 {
+		t.Fatalf("configured pending checkgroups limit = %d; want 1 GiB", limit)
+	}
+	for name, bads := range map[string][]string{
+		"GONN_CHECKGROUPS_MAX_BYTES":         {"0", "-1KiB", "1024", "big", ""},
+		"GONN_CHECKGROUPS_MAX_LINES":         {"0", "-1", "many", ""},
+		"GONN_MAX_PENDING_CHECKGROUPS_BYTES": {"0", "-1KiB", "1024", "big", ""},
+	} {
+		for _, bad := range bads {
+			if _, err := RuntimeFromEnv(lookupFrom(map[string]string{name: bad})); err == nil {
+				t.Errorf("%s=%q accepted", name, bad)
+			}
+		}
+	}
+}

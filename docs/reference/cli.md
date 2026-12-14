@@ -50,10 +50,10 @@ A `checkgroups` control message (RFC 5537 Â§5.2.4, `Control: checkgroups [scopeâ
 
 - The scope is the hierarchies the Control header names, with `!<hierarchy>` excluding one. Without them, it is the top-level hierarchies of the listed groups. A group is inside the scope if its name equals a scope hierarchy or starts with it followed by a dot, and is not inside an excluded one. One entry is pending per scope; a header naming several hierarchies makes one entry for that set.
 - A higher serial replaces the pending entry for the scope; an equal or lower one is ignored. When either has no serial, a later `Date` replaces it and an equal or earlier one is ignored.
-- A body over 1 MiB or 20,000 lines is not listed, nor is a Control header with an invalid scope or serial, nor one that leaves no scope.
+- A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, nor is a Control header with an invalid scope or serial, nor one that leaves no scope.
 - Each body line is a group name, blanks and a description. A line ending in ` (Moderated)` lists a moderated group; the rest of the description is not used or stored. Lines whose name breaks the group-name rules, that repeat a group, or whose group is outside the scope are skipped and counted. A MIME body is not decoded.
 - It is listed even when it would change nothing; the script then holds no change lines.
-- The stored group lists of all pending `checkgroups` are capped at 64 MiB together. Past it, a `checkgroups` is not listed, as with a full list ([environment](environment.md#control-messages)).
+- The stored group lists of all pending `checkgroups` are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB) together. Past it, a `checkgroups` is not listed, as with a full list ([environment](environment.md#control-messages)).
 
 ### The checkgroups script
 

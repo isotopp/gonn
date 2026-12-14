@@ -41,7 +41,7 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 	if end := bytes.Index(raw, []byte("\r\n\r\n")); end >= 0 {
 		body = raw[end+4:]
 	}
-	message, err := checkgroups.Parse(parsed.Headers.Get("Control"), body)
+	message, err := checkgroups.Parse(parsed.Headers.Get("Control"), body, a.checkgroupsLimits)
 	if err != nil {
 		return
 	}

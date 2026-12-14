@@ -44,10 +44,12 @@ ALTER TABLE pending_controls ADD COLUMN groups TEXT;
 ALTER TABLE pending_controls ADD COLUMN groups_size INTEGER NOT NULL DEFAULT 0;
 `
 
-// MaxPendingCheckgroupsBytes bounds the stored group lists of all pending
-// checkgroups together, so a feed cannot grow the metadata database
-// without bound through checkgroups with distinct scopes.
-const MaxPendingCheckgroupsBytes = 64 << 20
+// DefaultMaxPendingCheckgroupsBytes is the default bound on the stored
+// group lists of all pending checkgroups together,
+// GONN_MAX_PENDING_CHECKGROUPS_BYTES. The bound keeps a feed from growing
+// the metadata database without bound through checkgroups with distinct
+// scopes.
+const DefaultMaxPendingCheckgroupsBytes = 64 << 20
 
 // PendingControl is a control message waiting for the operator's review.
 type PendingControl struct {
@@ -96,8 +98,8 @@ const (
 	// new or newer, so the control is not stored.
 	PendingSuperseded
 	// PendingSizeFull: storing the checkgroups would take the group lists
-	// of all pending checkgroups past MaxPendingCheckgroupsBytes, so it is
-	// not stored, even in place of an entry.
+	// of all pending checkgroups past their cap, so it is not stored, even
+	// in place of an entry.
 	PendingSizeFull
 )
 
@@ -124,9 +126,9 @@ WHERE excluded.groups IS NULL OR CASE
 	ELSE excluded.posted > pending_controls.posted END
 ON CONFLICT DO NOTHING`
 
-func pendingControlArgs(control PendingControl, limit int64) []any {
+func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64) []any {
 	args := []any{control.Kind, control.Scope, control.MessageID, control.Moderated, control.Received.UnixNano(), limit,
-		nil, int64(0), "", 0, nil, 0, int64(MaxPendingCheckgroupsBytes)}
+		nil, int64(0), "", 0, nil, 0, maxCheckgroupsBytes}
 	if cg := control.Checkgroups; cg != nil {
 		if cg.Serial >= 0 {
 			args[6] = cg.Serial
@@ -149,11 +151,11 @@ func pendingControlArgs(control PendingControl, limit int64) []any {
 // newer (a higher serial when both have one, otherwise a later Date).
 // Without one, it is stored only while fewer than limit entries are
 // pending. A checkgroups is stored only while the group lists of all
-// pending checkgroups stay within MaxPendingCheckgroupsBytes. It is one
+// pending checkgroups stay within maxCheckgroupsBytes. It is one
 // statement, whatever the number pending: an indexed upsert, whose limit
 // checks count the entries and sum their list sizes.
-func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, limit int) (PendingResult, error) {
-	args := pendingControlArgs(control, int64(limit))
+func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, limit int, maxCheckgroupsBytes int64) (PendingResult, error) {
+	args := pendingControlArgs(control, int64(limit), maxCheckgroupsBytes)
 	result, err := s.db.ExecContext(ctx, putPendingControl, args...)
 	if err != nil {
 		return 0, err
@@ -174,7 +176,7 @@ func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, l
 			"WHERE groups_size > 0 AND NOT (kind = ? AND scope = ?)", control.Kind, control.Scope).Scan(&others); err != nil {
 			return 0, err
 		}
-		if others+int64(args[11].(int)) > MaxPendingCheckgroupsBytes {
+		if others+int64(args[11].(int)) > maxCheckgroupsBytes {
 			return PendingSizeFull, nil
 		}
 	}
@@ -199,7 +201,7 @@ func (s *Store) ImportPendingControls(ctx context.Context, controls []PendingCon
 	}
 	defer tx.Rollback()
 	for _, control := range controls {
-		if _, err := tx.ExecContext(ctx, putPendingControl, pendingControlArgs(control, math.MaxInt64)...); err != nil {
+		if _, err := tx.ExecContext(ctx, putPendingControl, pendingControlArgs(control, math.MaxInt64, math.MaxInt64)...); err != nil {
 			return err
 		}
 	}

@@ -205,3 +205,39 @@ func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 		t.Fatalf("crafted Message-ID not ignored: %q", got)
 	}
 }
+
+// GONN_CHECKGROUPS_MAX_BYTES and GONN_CHECKGROUPS_MAX_LINES bound one
+// checkgroups body (T-07B): one at a limit is listed, one past it is not.
+// The runtime-settings line shows the three checkgroups settings.
+func TestCheckgroupsLimitsAreSettable(t *testing.T) {
+	t.Setenv("GONN_CHECKGROUPS_MAX_BYTES", "1KiB")
+	t.Setenv("GONN_CHECKGROUPS_MAX_LINES", "5")
+	t.Setenv("GONN_MAX_PENDING_CHECKGROUPS_BYTES", "2MiB")
+	s := startControlSite(t, nil)
+	if lines := matchingLines(s.log, "INFO runtime settings"); len(lines) != 1 ||
+		!strings.Contains(lines[0], "checkgroups-max-bytes=1024 checkgroups-max-lines=5 max-pending-checkgroups-bytes=2097152") {
+		t.Fatalf("want the checkgroups limits in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
+	}
+	linesBody := func(scope string, n int) string {
+		var body strings.Builder
+		for i := range n {
+			body.WriteString(scope + ".g" + string(rune('a'+i)) + "\tx\r\n")
+		}
+		return body.String()
+	}
+	// sizedBody is one line of exactly size bytes, line end included.
+	sizedBody := func(scope string, size int) string {
+		name := scope + ".g\t"
+		return name + strings.Repeat("x", size-len(name)-2) + "\r\n"
+	}
+	s.feedCheckgroups("<lines5@example.net>", "checkgroups local.five", "admin@example.net", linesBody("local.five", 5))
+	s.feedCheckgroups("<lines6@example.net>", "checkgroups local.six", "admin@example.net", linesBody("local.six", 6))
+	s.feedCheckgroups("<bytes1024@example.net>", "checkgroups local.fits", "admin@example.net", sizedBody("local.fits", 1024))
+	s.feedCheckgroups("<bytes1025@example.net>", "checkgroups local.over", "admin@example.net", sizedBody("local.over", 1025))
+	listed := s.pending()
+	if !strings.HasPrefix(listed, "pending: 2 of at most 10000\n") ||
+		!strings.Contains(listed, "<lines5@example.net>\tcheckgroups local.five") ||
+		!strings.Contains(listed, "<bytes1024@example.net>\tcheckgroups local.fits") {
+		t.Fatalf("want the two checkgroups within the limits listed, got:\n%s", listed)
+	}
+}

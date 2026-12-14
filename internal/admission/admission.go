@@ -8,6 +8,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/article"
+	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
@@ -42,6 +43,13 @@ type Options struct {
 	// review beyond which new ones are not listed. Zero selects
 	// site.DefaultMaxPendingControls.
 	MaxPendingControls int
+	// Checkgroups bounds the body of a checkgroups that is listed; a zero
+	// field selects its default.
+	Checkgroups checkgroups.Limits
+	// MaxPendingCheckgroupsBytes bounds the stored group lists of all
+	// pending checkgroups together. Zero selects
+	// metadata.DefaultMaxPendingCheckgroupsBytes.
+	MaxPendingCheckgroupsBytes int64
 	// Now, if set, replaces the service's clock, so tests can set it. It
 	// orders pending control messages and spaces the warnings of a full
 	// list.
@@ -70,12 +78,16 @@ type Service struct {
 	// pending control message is written and through a groups reload.
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
-	// maxPending limits the pending control messages. fullWarned is when a
-	// full list was last logged, and sizeWarned when the checkgroups size
-	// cap was; groupsMu guards both.
-	maxPending int
-	fullWarned time.Time
-	sizeWarned time.Time
+	// maxPending limits the pending control messages, checkgroupsLimits
+	// the body of a checkgroups listed, and maxCheckgroupsBytes the group
+	// lists of all pending checkgroups. fullWarned is when a full list was
+	// last logged, and sizeWarned when the checkgroups size cap was;
+	// groupsMu guards both.
+	maxPending          int
+	checkgroupsLimits   checkgroups.Limits
+	maxCheckgroupsBytes int64
+	fullWarned          time.Time
+	sizeWarned          time.Time
 
 	// settingsMu guards the published article settings.
 	settingsMu sync.Mutex
@@ -102,10 +114,15 @@ func New(options Options) *Service {
 	if maxPending <= 0 {
 		maxPending = site.DefaultMaxPendingControls
 	}
+	maxCheckgroupsBytes := options.MaxPendingCheckgroupsBytes
+	if maxCheckgroupsBytes <= 0 {
+		maxCheckgroupsBytes = metadata.DefaultMaxPendingCheckgroupsBytes
+	}
 	return &Service{
 		site: options.Site, history: options.History, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending:  make(map[string]struct{}),
 		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
+		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		expiryChanged: make(chan struct{}, 1),
 		now:           now,
 	}

@@ -52,7 +52,7 @@ VALUES ('<legacy@example.net>', 1740123000, 0, 1740123001, 0);
 	}
 	control := PendingControl{Kind: "newgroup", Scope: "local.review", MessageID: "<new@example.net>", Moderated: true,
 		Received: time.Unix(1740123002, 5)}
-	if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != PendingStored {
+	if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("put = %v, %v", result, err)
 	}
 	if err := db.Close(); err != nil {
@@ -83,7 +83,7 @@ func TestPendingControlNewerReplacesOlder(t *testing.T) {
 	at := time.Unix(1740123000, 0)
 	put := func(control PendingControl) {
 		t.Helper()
-		if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != PendingStored {
+		if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 			t.Fatalf("put %+v = %v, %v", control, result, err)
 		}
 	}
@@ -138,16 +138,16 @@ func TestPendingControlLimit(t *testing.T) {
 	at := time.Unix(1740123000, 0)
 	for i, want := range []PendingResult{PendingStored, PendingStored, PendingFull, PendingFull} {
 		control := pendingControl("newgroup", fmt.Sprintf("local.g%d", i), fmt.Sprintf("<g%d@example.net>", i), at)
-		if result, err := db.PutPendingControl(ctx, control, 2); err != nil || result != want {
+		if result, err := db.PutPendingControl(ctx, control, 2, DefaultMaxPendingCheckgroupsBytes); err != nil || result != want {
 			t.Fatalf("put %d = %v, %v; want %v", i, result, err, want)
 		}
 	}
 	replacement := pendingControl("newgroup", "local.g1", "<g1-again@example.net>", at.Add(time.Second))
-	if result, err := db.PutPendingControl(ctx, replacement, 2); err != nil || result != PendingStored {
+	if result, err := db.PutPendingControl(ctx, replacement, 2, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("replacement while full = %v, %v", result, err)
 	}
 	duplicate := pendingControl("rmgroup", "local.g9", "<g0@example.net>", at)
-	if result, err := db.PutPendingControl(ctx, duplicate, 10); err != nil || result != PendingDuplicate {
+	if result, err := db.PutPendingControl(ctx, duplicate, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingDuplicate {
 		t.Fatalf("duplicate Message-ID = %v, %v", result, err)
 	}
 	want := []PendingControl{pendingControl("newgroup", "local.g0", "<g0@example.net>", at), replacement}
@@ -212,7 +212,7 @@ func TestPendingControlCostsOneWrite(t *testing.T) {
 			pendingControl("newgroup", fmt.Sprintf("local.new%d", target), fmt.Sprintf("<again%d@example.net>", target), at),
 		} {
 			before := writes.Load()
-			if result, err := db.PutPendingControl(ctx, control, 10000); err != nil || result != PendingStored {
+			if result, err := db.PutPendingControl(ctx, control, 10000, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 				t.Fatalf("put with %d pending = %v, %v", pending, result, err)
 			}
 			if n := writes.Load() - before; n != 1 {
@@ -318,7 +318,7 @@ VALUES ('newgroup', 'local.old', '<old@example.net>', 1, 1740123000000000005);
 		t.Fatalf("old entry after upgrade = %+v, %v, %v", got, found, err)
 	}
 	control := checkgroupsControl("comp", "<cg@example.net>", 7, time.Unix(1740000000, 0), time.Unix(1740123001, 0))
-	if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != PendingStored {
+	if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("put = %v, %v", result, err)
 	}
 	if got, found, err := db.PendingControl(ctx, control.MessageID); err != nil || !found || !reflect.DeepEqual(got, control) {
@@ -337,7 +337,7 @@ func TestPendingCheckgroupsStored(t *testing.T) {
 	defer db.Close()
 	control := checkgroupsControl("comp news", "<cg@example.net>", -1, time.Unix(1740000000, 9), time.Unix(1740123000, 0))
 	control.Checkgroups.Groups = nil
-	if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != PendingStored {
+	if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("put = %v, %v", result, err)
 	}
 	got, found, err := db.PendingControl(ctx, control.MessageID)
@@ -375,7 +375,7 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 		t.Helper()
 		n++
 		control := checkgroupsControl(scope, fmt.Sprintf("<cg%d@example.net>", n), serial, posted, at.Add(time.Duration(n)))
-		if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != want {
+		if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != want {
 			t.Fatalf("put %s serial %d posted %v = %v, %v; want %v", scope, serial, posted, result, err, want)
 		}
 		return control
@@ -421,10 +421,10 @@ func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
 		t.Fatalf("count = %d, %v", count, err)
 	}
 	// newgroup entries are still replaced whatever their Date.
-	if result, err := db.PutPendingControl(ctx, pendingControl("newgroup", "comp", "<ng1@example.net>", at), 10); err != nil || result != PendingStored {
+	if result, err := db.PutPendingControl(ctx, pendingControl("newgroup", "comp", "<ng1@example.net>", at), 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("newgroup = %v, %v", result, err)
 	}
-	if result, err := db.PutPendingControl(ctx, pendingControl("newgroup", "comp", "<ng2@example.net>", at.Add(-time.Hour)), 10); err != nil || result != PendingStored {
+	if result, err := db.PutPendingControl(ctx, pendingControl("newgroup", "comp", "<ng2@example.net>", at.Add(-time.Hour)), 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
 		t.Fatalf("newgroup replacement = %v, %v", result, err)
 	}
 }
@@ -437,8 +437,8 @@ func sizedCheckgroups(scope, id string, serial int64, size int) PendingControl {
 	return control
 }
 
-// The group lists of all pending checkgroups are stored in at most
-// MaxPendingCheckgroupsBytes. A checkgroups that would pass it is not
+// The group lists of all pending checkgroups are stored in at most the
+// cap PutPendingControl is given, here 64 KiB. A checkgroups that would pass it is not
 // stored, as for a full list, even when it would replace an entry; a
 // replacement counts only its own size in place of the old one.
 func TestPendingCheckgroupsSizeCap(t *testing.T) {
@@ -448,22 +448,19 @@ func TestPendingCheckgroupsSizeCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	const mib = 1 << 20
+	const kib = 1 << 10
 	put := func(control PendingControl, want PendingResult) {
 		t.Helper()
-		if result, err := db.PutPendingControl(ctx, control, 100); err != nil || result != want {
+		if result, err := db.PutPendingControl(ctx, control, 100, 64*kib); err != nil || result != want {
 			t.Fatalf("put %s %s = %v, %v; want %v", control.Scope, control.MessageID, result, err, want)
 		}
 	}
-	if MaxPendingCheckgroupsBytes != 64*mib {
-		t.Fatalf("cap = %d", MaxPendingCheckgroupsBytes)
-	}
-	put(sizedCheckgroups("a", "<a1@example.net>", 1, 40*mib), PendingStored)
-	put(sizedCheckgroups("b", "<b1@example.net>", 1, 30*mib), PendingSizeFull)
-	put(sizedCheckgroups("b", "<b2@example.net>", 1, 20*mib), PendingStored)
-	put(sizedCheckgroups("a", "<a2@example.net>", 2, 44*mib), PendingStored) // exactly at the cap
-	put(sizedCheckgroups("a", "<a3@example.net>", 3, 44*mib+1), PendingSizeFull)
-	put(sizedCheckgroups("a", "<a4@example.net>", 1, mib), PendingSuperseded) // older serial, fits
+	put(sizedCheckgroups("a", "<a1@example.net>", 1, 40*kib), PendingStored)
+	put(sizedCheckgroups("b", "<b1@example.net>", 1, 30*kib), PendingSizeFull)
+	put(sizedCheckgroups("b", "<b2@example.net>", 1, 20*kib), PendingStored)
+	put(sizedCheckgroups("a", "<a2@example.net>", 2, 44*kib), PendingStored) // exactly at the cap
+	put(sizedCheckgroups("a", "<a3@example.net>", 3, 44*kib+1), PendingSizeFull)
+	put(sizedCheckgroups("a", "<a4@example.net>", 1, kib), PendingSuperseded) // older serial, fits
 	put(sizedCheckgroups("c", "<c1@example.net>", 1, 4), PendingSizeFull)
 	put(pendingControl("newgroup", "local.a", "<ng@example.net>", time.Unix(1740123000, 0)), PendingStored)
 	listed, err := db.PendingControls(ctx, 0)
@@ -481,5 +478,5 @@ func TestPendingCheckgroupsSizeCap(t *testing.T) {
 	if _, err := db.DeletePendingControl(ctx, "<b2@example.net>"); err != nil {
 		t.Fatal(err)
 	}
-	put(sizedCheckgroups("c", "<c2@example.net>", 1, 20*mib), PendingStored)
+	put(sizedCheckgroups("c", "<c2@example.net>", 1, 20*kib), PendingStored)
 }

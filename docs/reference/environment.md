@@ -81,6 +81,9 @@ The daemon reads these settings but does not yet count logins.
 | Variable | Default | Meaning |
 |---|---|---|
 | `GONN_MAX_PENDING_CONTROLS` | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
+| `GONN_CHECKGROUPS_MAX_BYTES` | `1MiB` | Largest `checkgroups` body that is listed. A size. |
+| `GONN_CHECKGROUPS_MAX_LINES` | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
+| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
 
 A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date` ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
@@ -88,7 +91,9 @@ A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
 ```
 
-The group lists of all pending `checkgroups` together are also capped at 64 MiB, a fixed limit with no setting. A `checkgroups` that would take them past it is not listed, even in place of a pending one; a replacement counts its own size in place of the old one's. The article is filed and relayed either way, and gonn logs at most one warning a minute:
+A `checkgroups` whose body exceeds `GONN_CHECKGROUPS_MAX_BYTES` or `GONN_CHECKGROUPS_MAX_LINES` is not listed, and nothing is logged. The article is filed and relayed. An alt-wide `checkgroups` (about 20,500 lines and 1.07 MB in the ISC newsgroups list) exceeds the defaults, so it is not listed; this is intended. Raise both limits to review one.
+
+The group lists of all pending `checkgroups` together are also capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES`. A `checkgroups` that would take them past it is not listed, even in place of a pending one; a replacement counts its own size in place of the old one's. The article is filed and relayed either way, and gonn logs at most one warning a minute:
 
 ```text
 WARN pending checkgroups exceed their size cap, checkgroups are not listed cap-bytes=67108864 message-id=<cg@example.net> scope=de.comp
