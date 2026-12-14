@@ -53,6 +53,7 @@ flowchart TB
 | T-09 | merged, verified (see reports/T-09.md) | `72f8be8` |
 | T-08B | merged, verified (see reports/T-08B.md) | `5adc698` |
 | T-10 | merged, verified (docs and demo; VM hard reset awaiting operator; see reports/T-10.md) | `3db2129` |
+| R-01 | merged, verified (`make test-race` pass on the merged tree; see reports/R-01.md) | `ed9d529` |
 
 ## Shared definition of done
 

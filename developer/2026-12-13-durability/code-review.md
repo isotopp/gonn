@@ -30,3 +30,9 @@ No significant scope creep. `gonn_store_failed` comes from T-08B; the checkpoint
 ## Summary
 
 Standards: six findings, none a defect; the worst is S2, domain logic in `cmd/gonn`. Spec: five findings; the worst is P1, posts refused after one queue failure.
+
+## Resolution
+
+R-01 fixed P1, P2, P3, S2, S3, S5 and S6, merged as `ed9d529` ([report](reports/R-01.md)). `make check` and `make test-race` pass on the merged tree, which is identical to the R-01 branch. The full race run also passed on `b41cc41`, before the fixes. S1 and S4 are accepted as recorded above; P4 is settled in US-07; P5 awaits the operator.
+
+The demo was run at `14e892b`. R-01 changes no behaviour the demo exercises: queue sync failures, reservation sync failures and expiry write failures are not demo steps.
