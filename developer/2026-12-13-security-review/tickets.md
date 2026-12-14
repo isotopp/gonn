@@ -36,6 +36,7 @@ flowchart TB
 
 | Ticket | Status | Merge commit |
 |---|---|---|
+| T-06 | merged, verified (see reports/T-06.md) | `4644ffd` |
 
 ## Shared definition of done
 
