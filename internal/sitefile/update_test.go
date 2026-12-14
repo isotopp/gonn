@@ -40,14 +40,14 @@ func TestUpdateYAMLKeepsCommentsAroundAChangedKey(t *testing.T) {
 path-identity: news.example.net # set at install
 # Peers connect here.
 transit:
-    # Before the address.
-    address: 127.0.0.1:119 # beside the address
-    # After the address.
-    enabled: true
+  # Before the address.
+  address: 127.0.0.1:119 # beside the address
+  # After the address.
+  enabled: true
 # Before metrics.
 metrics:
-    address: 127.0.0.1:9100
-    enabled: false
+  address: 127.0.0.1:9100
+  enabled: false
 # The end of the file.
 `
 	path := updateFile(t, before, updateSite{
@@ -61,25 +61,25 @@ metrics:
 path-identity: news.example.org # set at install
 # Peers connect here.
 transit:
-    # Before the address.
-    address: 0.0.0.0:119 # beside the address
-    # After the address.
-    enabled: true
+  # Before the address.
+  address: 0.0.0.0:119 # beside the address
+  # After the address.
+  enabled: true
 # Before metrics.
 metrics:
-    address: 127.0.0.1:9100
-    enabled: true
+  address: 127.0.0.1:9100
+  enabled: true
 # The end of the file.
 `)
 }
 
 func TestUpdateYAMLKeepsTheFilesKeyOrder(t *testing.T) {
 	before := `metrics:
-    enabled: false
-    address: 127.0.0.1:9100
+  enabled: false
+  address: 127.0.0.1:9100
 transit:
-    address: 127.0.0.1:119
-    enabled: true
+  address: 127.0.0.1:119
+  enabled: true
 path-identity: news.example.net
 `
 	path := updateFile(t, before, updateSite{
@@ -88,11 +88,11 @@ path-identity: news.example.net
 		Metrics:      updateListener{Address: "127.0.0.1:9100", Enabled: true},
 	})
 	assertContent(t, path, `metrics:
-    enabled: true
-    address: 127.0.0.1:9100
+  enabled: true
+  address: 127.0.0.1:9100
 transit:
-    address: 127.0.0.1:119
-    enabled: true
+  address: 127.0.0.1:119
+  enabled: true
 path-identity: news.example.net
 `)
 }
@@ -103,7 +103,7 @@ path-identity: news.example.net # kept beside
 # Removed with its key.
 retired: yes # removed beside
 transit:
-    address: 127.0.0.1:119
+  address: 127.0.0.1:119
 `
 	path := updateFile(t, before, map[string]any{
 		"path-identity": "news.example.net",
@@ -113,10 +113,10 @@ transit:
 	assertContent(t, path, `# Kept.
 path-identity: news.example.net # kept beside
 transit:
-    address: 127.0.0.1:119
-    enabled: true
+  address: 127.0.0.1:119
+  enabled: true
 metrics:
-    enabled: false
+  enabled: false
 `)
 }
 
@@ -131,15 +131,15 @@ type updateRules struct {
 
 func TestUpdateYAMLMatchesListItemsByName(t *testing.T) {
 	before := `buffers:
-    # The first buffer.
-    - name: one
-      size: 1 GiB # grown later
-    # Removed with its item.
-    - name: two
-      size: 2 GiB
-    # The third buffer.
-    - name: three
-      size: 3 GiB # beside three
+  # The first buffer.
+  - name: one
+    size: 1 GiB # grown later
+  # Removed with its item.
+  - name: two
+    size: 2 GiB
+  # The third buffer.
+  - name: three
+    size: 3 GiB # beside three
 `
 	path := updateFile(t, before, updateRules{Buffers: []updateRule{
 		{Name: "three", Size: "3 GiB"},
@@ -147,29 +147,29 @@ func TestUpdateYAMLMatchesListItemsByName(t *testing.T) {
 		{Name: "four", Size: "4 GiB"},
 	}})
 	assertContent(t, path, `buffers:
-    # The third buffer.
-    - name: three
-      size: 3 GiB # beside three
-    # The first buffer.
-    - name: one
-      size: 4 GiB # grown later
-    - name: four
-      size: 4 GiB
+  # The third buffer.
+  - name: three
+    size: 3 GiB # beside three
+  # The first buffer.
+  - name: one
+    size: 4 GiB # grown later
+  - name: four
+    size: 4 GiB
 `)
 }
 
 func TestUpdateYAMLMatchesListItemsWithoutNamesByPosition(t *testing.T) {
 	before := `groups:
-    - comp.lang.go # first
-    - news.software.nntp # second
-    - alt.test # dropped
+  - comp.lang.go # first
+  - news.software.nntp # second
+  - alt.test # dropped
 `
 	path := updateFile(t, before, map[string][]string{
 		"groups": {"comp.lang.go", "news.admin.peering"},
 	})
 	assertContent(t, path, `groups:
-    - comp.lang.go # first
-    - news.admin.peering # second
+  - comp.lang.go # first
+  - news.admin.peering # second
 `)
 }
 
@@ -218,7 +218,7 @@ func TestUpdateYAMLRefusesAFileThatDoesNotParse(t *testing.T) {
 func TestStageUpdateYAMLChangesNothingUntilPublished(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "allowed.yaml")
-	before := "# Allowed groups.\ngroups:\n    - comp.* # all of comp\n"
+	before := "# Allowed groups.\ngroups:\n  - comp.* # all of comp\n"
 	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -240,6 +240,67 @@ func TestStageUpdateYAMLChangesNothingUntilPublished(t *testing.T) {
 	if err := staged.Publish(); err != nil {
 		t.Fatal(err)
 	}
-	assertContent(t, path, "# Allowed groups.\ngroups:\n    - news.* # all of comp\n")
+	assertContent(t, path, "# Allowed groups.\ngroups:\n  - news.* # all of comp\n")
 	assertOnlyEntries(t, dir, "allowed.yaml")
+}
+
+// TestUpdateYAMLWritesTwoSpaceIndentation re-indents a four-space file
+// and keeps its comments.
+func TestUpdateYAMLWritesTwoSpaceIndentation(t *testing.T) {
+	before := `metrics:
+    address: 127.0.0.1:9100 # local only
+    enabled: false
+buffers:
+    # The first buffer.
+    - name: one
+      size: 1 GiB
+`
+	path := updateFile(t, before, struct {
+		Metrics updateListener `yaml:"metrics"`
+		Buffers []updateRule   `yaml:"buffers"`
+	}{
+		Metrics: updateListener{Address: "127.0.0.1:9100", Enabled: true},
+		Buffers: []updateRule{{Name: "one", Size: "2 GiB"}, {Name: "two", Size: "1 GiB"}},
+	})
+	assertContent(t, path, `metrics:
+  address: 127.0.0.1:9100 # local only
+  enabled: true
+buffers:
+  # The first buffer.
+  - name: one
+    size: 2 GiB
+  - name: two
+    size: 1 GiB
+`)
+}
+
+type updateAccount struct {
+	Username string `yaml:"username"`
+	Verifier string `yaml:"verifier"`
+}
+
+type updateAccounts struct {
+	Users []updateAccount `yaml:"users"`
+}
+
+// TestUpdateYAMLMatchesListItemsByUsername keeps each account's comments
+// with the account when one is added before it, and replaces a changed
+// verifier rather than keeping the old one.
+func TestUpdateYAMLMatchesListItemsByUsername(t *testing.T) {
+	before := `users:
+  # Bob reads at home.
+  - username: bob
+    verifier: old-hash # rotated yearly
+`
+	path := updateFile(t, before, updateAccounts{Users: []updateAccount{
+		{Username: "alice", Verifier: "alice-hash"},
+		{Username: "bob", Verifier: "new-hash"},
+	}})
+	assertContent(t, path, `users:
+  - username: alice
+    verifier: alice-hash
+  # Bob reads at home.
+  - username: bob
+    verifier: new-hash # rotated yearly
+`)
 }

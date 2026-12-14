@@ -1,8 +1,9 @@
 package main
 
 import (
+	"gonn/internal/sitefile"
+
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
 )
 
 func configCommand(site *string) *cobra.Command {
@@ -32,6 +33,6 @@ func configCommand(site *string) *cobra.Command {
 }
 
 func (s *daemon) showConfig() (string, error) {
-	data, err := yaml.Marshal(s.cfg)
+	data, err := sitefile.MarshalYAML(s.cfg)
 	return string(data), err
 }

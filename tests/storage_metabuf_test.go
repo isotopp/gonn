@@ -53,7 +53,7 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 		t.Fatalf("reload rewrote storage.yaml: %q, %v", raw, err)
 	}
 
-	const migrated = "metabufs:\n    - name: default\n      members:\n        - default\n"
+	const migrated = "metabufs:\n  - name: default\n    members:\n      - default\n"
 	control("storage", "rule", "set", "local", "--groups", "local.*", "--to", "default")
 	if raw, err := os.ReadFile(filepath.Join(site, "storage-proposed.yaml")); err != nil || !strings.Contains(string(raw), migrated) {
 		t.Fatalf("proposal lacks the migrated metabufs section: %q, %v", raw, err)
@@ -207,10 +207,10 @@ func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
 
 	control("storage", "sync")
 	const staged = "metabufs:\n" +
-		"    - name: default\n      members:\n        - default\n" +
-		"    - name: zeta\n      members:\n        - zb\n        - za\n" +
-		"    - name: alpha\n      members:\n        - alpha\n" +
-		"    - name: spare\n      members: []\n"
+		"  - name: default\n    members:\n      - default\n" +
+		"  - name: zeta\n    members:\n      - zb\n      - za\n" +
+		"  - name: alpha\n    members:\n      - alpha\n" +
+		"  - name: spare\n    members: []\n"
 	if raw, err := os.ReadFile(filepath.Join(site, "storage.yaml")); err != nil || !strings.Contains(string(raw), staged) {
 		t.Fatalf("storage.yaml lacks the staged metabufs:\n%s\n%v", raw, err)
 	}

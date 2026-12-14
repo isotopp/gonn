@@ -193,7 +193,7 @@ func Init(site, cert, key string) (err error) {
 	}
 
 	// Publish the configuration last so serve sees only a complete site.
-	data, err := yaml.Marshal(cfg)
+	data, err := sitefile.MarshalYAML(cfg)
 	if err != nil {
 		return err
 	}

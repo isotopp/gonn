@@ -36,8 +36,8 @@ Either replace the files at the paths the site already uses (`tls/cert.pem` and 
 
 ```yaml
 tls:
-    certificate: /etc/gonn/tls/cert.pem
-    key: /etc/gonn/tls/key.pem
+  certificate: /etc/gonn/tls/cert.pem
+  key: /etc/gonn/tls/key.pem
 ```
 
 then apply the change:

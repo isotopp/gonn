@@ -336,7 +336,7 @@ func (a *Service) saveGroups(catalogue groups.Catalogue) error {
 }
 
 func writeGroups(site string, catalogue groups.Catalogue) error {
-	return sitefile.ReplaceYAML(sitefile.Path(site, groupFile), groupFileContents{Groups: catalogue.Entries()})
+	return sitefile.UpdateYAML(sitefile.Path(site, groupFile), groupFileContents{Groups: catalogue.Entries()})
 }
 
 // ListControls lists the pending group control messages, oldest first,

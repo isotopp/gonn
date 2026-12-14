@@ -219,5 +219,5 @@ func writeReaderAccounts(site string, accounts ReaderAccounts) error {
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		entries.Users = append(entries.Users, accounts[name])
 	}
-	return sitefile.ReplaceYAML(sitefile.Path(site, ReaderAccountsFile), entries)
+	return sitefile.UpdateYAML(sitefile.Path(site, ReaderAccountsFile), entries)
 }

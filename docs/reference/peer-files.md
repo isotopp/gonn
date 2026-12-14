@@ -8,21 +8,21 @@ The peer's agreements and logins. Written by `gonn peer inbound|outbound set|rem
 
 ```yaml
 inbound:
-    username: upstream-feed
-    verifier: $argon2id$v=19$m=65536,t=3,p=1$...
+  username: upstream-feed
+  verifier: $argon2id$v=19$m=65536,t=3,p=1$...
 outbound:
-    address: downstream.example.com:563
-    username: news-example-net
-    password: the-password-in-plain-text
-    tls-mode: starttls
-    tls-ca: peers/downstream-ca.pem
-    tls-name: news.downstream.example.com
-    queue-window: 48h
+  address: downstream.example.com:563
+  username: news-example-net
+  password: the-password-in-plain-text
+  tls-mode: starttls
+  tls-ca: peers/downstream-ca.pem
+  tls-name: news.downstream.example.com
+  queue-window: 48h
 inbound-paused: true
 outbound-paused: true
 management-users:
-    - username: downstream-admin
-      verifier: $argon2id$v=19$m=65536,t=3,p=1$...
+  - username: downstream-admin
+    verifier: $argon2id$v=19$m=65536,t=3,p=1$...
 ```
 
 | Key | Meaning | Set by |

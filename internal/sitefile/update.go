@@ -35,15 +35,17 @@ func UpdateYAML(path string, value any) error {
 //     changed scalar takes the new value, tag and style and keeps its
 //     comments.
 //   - A sequence whose items are all mappings with a scalar name key, in
-//     the file and in value, matches items by name; otherwise items match
-//     by position. The result has value's items in value's order; a
-//     matched item is merged and keeps its comments.
+//     the file and in value, matches items by name; failing that, by a
+//     scalar username key on every item (reader and management logins);
+//     otherwise items match by position. The result has value's items in
+//     value's order; a matched item is merged and keeps its comments.
 //   - A node whose kind changed (a scalar became a mapping, say) is
 //     replaced and keeps the old node's comments.
 //
-// A missing file, or one with no document, is staged as StageYAML stages
-// it. A file that does not parse, or holds more than one document, is
-// refused and left as it is.
+// The output is laid out as MarshalYAML lays it out, so a file indented
+// otherwise is re-indented to two spaces. A missing file, or one with no
+// document, is staged as StageYAML stages it. A file that does not parse,
+// or holds more than one document, is refused and left as it is.
 func StageUpdateYAML(path string, value any) (StagedFile, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -65,7 +67,7 @@ func mergeYAML(data []byte, value any) ([]byte, error) {
 	var document yaml.Node
 	if err := decoder.Decode(&document); errors.Is(err, io.EOF) {
 		// The file is empty or holds only comments; keep them on top.
-		encoded, err := yaml.Marshal(value)
+		encoded, err := MarshalYAML(value)
 		if err != nil {
 			return nil, err
 		}
@@ -94,16 +96,7 @@ func mergeYAML(data []byte, value any) ([]byte, error) {
 	} else {
 		document.Content[0] = mergeNode(document.Content[0], &next)
 	}
-	var out bytes.Buffer
-	encoder := yaml.NewEncoder(&out)
-	encoder.SetIndent(4)
-	if err := encoder.Encode(&document); err != nil {
-		return nil, err
-	}
-	if err := encoder.Close(); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return MarshalYAML(&document)
 }
 
 // mergeNode returns next merged into old, reusing old's nodes where it can.
@@ -153,21 +146,21 @@ func mergeMapping(old, next []*yaml.Node) []*yaml.Node {
 	return merged
 }
 
-// mergeSequence merges the items of next into old: by name when every item
-// has one, otherwise by position.
+// mergeSequence merges the items of next into old: by name or username
+// when every item has one, otherwise by position.
 func mergeSequence(old, next []*yaml.Node) []*yaml.Node {
 	merged := make([]*yaml.Node, len(next))
-	if names(old) && names(next) {
-		byName := make(map[string][]*yaml.Node)
+	if key := identityKey(old, next); key != "" {
+		byKey := make(map[string][]*yaml.Node)
 		for _, item := range old {
-			name := itemName(item)
-			byName[name] = append(byName[name], item)
+			id := itemKey(item, key)
+			byKey[id] = append(byKey[id], item)
 		}
 		for i, item := range next {
-			name := itemName(item)
-			if candidates := byName[name]; len(candidates) > 0 {
+			id := itemKey(item, key)
+			if candidates := byKey[id]; len(candidates) > 0 {
 				merged[i] = mergeNode(candidates[0], item)
-				byName[name] = candidates[1:]
+				byKey[id] = candidates[1:]
 			} else {
 				merged[i] = item
 			}
@@ -184,25 +177,36 @@ func mergeSequence(old, next []*yaml.Node) []*yaml.Node {
 	return merged
 }
 
-// names reports whether every item is a mapping with a scalar name key.
-func names(items []*yaml.Node) bool {
+// identityKey returns the first of name and username that every item of
+// old and next has, or "" when neither does.
+func identityKey(old, next []*yaml.Node) string {
+	for _, key := range []string{"name", "username"} {
+		if allHave(old, key) && allHave(next, key) {
+			return key
+		}
+	}
+	return ""
+}
+
+// allHave reports whether every item is a mapping with a scalar key.
+func allHave(items []*yaml.Node, key string) bool {
 	for _, item := range items {
-		if itemName(item) == "" {
+		if itemKey(item, key) == "" {
 			return false
 		}
 	}
 	return true
 }
 
-// itemName returns the value of item's name key, or "" when item is not a
-// mapping with a non-empty scalar name.
-func itemName(item *yaml.Node) string {
+// itemKey returns the value of item's key, or "" when item is not a
+// mapping with a non-empty scalar value for key.
+func itemKey(item *yaml.Node, key string) string {
 	if item.Kind != yaml.MappingNode {
 		return ""
 	}
 	for i := 0; i+1 < len(item.Content); i += 2 {
-		key, value := item.Content[i], item.Content[i+1]
-		if key.Kind == yaml.ScalarNode && key.Value == "name" && value.Kind == yaml.ScalarNode {
+		k, value := item.Content[i], item.Content[i+1]
+		if k.Kind == yaml.ScalarNode && k.Value == key && value.Kind == yaml.ScalarNode {
 			return value.Value
 		}
 	}

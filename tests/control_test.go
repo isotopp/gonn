@@ -227,7 +227,7 @@ func TestLocalControlConfigSetKeepsComments(t *testing.T) {
 	commented := "# Operator notes for this site.\n\n" + string(original)
 	for _, edit := range [][2]string{
 		{"path-identity: gonn\n", "path-identity: gonn # the Path name\n"},
-		{"metrics:\n    enabled: false\n", "# Metrics for the dashboard.\nmetrics:\n    # Before the setting.\n    enabled: false # beside the setting\n    # After the setting.\n"},
+		{"metrics:\n  enabled: false\n", "# Metrics for the dashboard.\nmetrics:\n  # Before the setting.\n  enabled: false # beside the setting\n  # After the setting.\n"},
 	} {
 		if !strings.Contains(commented, edit[0]) {
 			t.Fatalf("site.yaml lacks %q:\n%s", edit[0], commented)
@@ -246,7 +246,7 @@ func TestLocalControlConfigSetKeepsComments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Replace(commented, "    enabled: false # beside the setting\n", "    enabled: true # beside the setting\n", 1)
+	want := strings.Replace(commented, "  enabled: false # beside the setting\n", "  enabled: true # beside the setting\n", 1)
 	if string(data) != want {
 		t.Fatalf("config set rewrote site.yaml as\n%s\nwant\n%s", data, want)
 	}

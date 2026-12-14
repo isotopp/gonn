@@ -190,7 +190,7 @@ func SavePeer(root string, registry peers.Registry, peer peers.Peer) (peers.Regi
 	if err := ensureSubscriptionFiles(dir); err != nil {
 		return peers.Registry{}, err
 	}
-	if err := sitefile.ReplaceYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
+	if err := sitefile.UpdateYAML(filepath.Join(dir, peerIdentityFile), peer); err != nil {
 		return peers.Registry{}, err
 	}
 	return next, nil

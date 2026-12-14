@@ -41,7 +41,7 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(shortIdentity, append(doc, []byte("    queue-window: 1h\n")...), 0600); err != nil {
+	if err := os.WriteFile(shortIdentity, append(doc, []byte("  queue-window: 1h\n")...), 0600); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true, "reload")
