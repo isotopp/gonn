@@ -16,4 +16,12 @@ func TestForwardedArticleTrace(t *testing.T) {
 	if err != nil || !bytes.Equal(encoded, []byte(want)) {
 		t.Fatalf("outbound article = %q, %v; want %q", encoded, err, want)
 	}
+
+	// The obsolete blank before the colon still names the Path field.
+	original = "Path : upstream!not-for-mail\r\nXref : old.site group:1\r\n" + preserved + "\r\n" + body
+	want = "Path : gonn.example!upstream!not-for-mail\r\n" + preserved + "\r\n" + body
+	encoded, err = outboundArticleBytes([]byte(original), "gonn.example")
+	if err != nil || !bytes.Equal(encoded, []byte(want)) {
+		t.Fatalf("outbound article = %q, %v; want %q", encoded, err, want)
+	}
 }

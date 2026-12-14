@@ -17,7 +17,7 @@ func TestEncodedHeader(t *testing.T) {
 		{"\tfolded: value", article.HeaderContinuation, 0},
 		{"Path: a!b", article.HeaderPath, 5},
 		{"PATH:a!b", article.HeaderPath, 5},
-		{"Path : a!b", article.HeaderOther, 6},
+		{"Path : a!b", article.HeaderPath, 6},
 		{"Xref: host group:1", article.HeaderXref, 5},
 		{"xref: host group:1", article.HeaderXref, 5},
 		// Legacy transit headers can contain spaces before the colon.

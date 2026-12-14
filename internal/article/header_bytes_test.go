@@ -37,7 +37,7 @@ func injectHeaders(raw []byte) (article.InjectedPost, error) {
 	return article.InjectPost(raw, headerSite, now, article.PostingTrace{}, "fixture-account", nil)
 }
 
-func TestHeaderNameRefusesNULEightBitControlAndWhitespace(t *testing.T) {
+func TestHeaderNameRefusesNULEightBitControlAndBlanks(t *testing.T) {
 	for _, test := range []struct{ name, field string }{
 		{"NUL", "X-A\x00b: v\r\n"},
 		{"8-bit", "X-\xe9: v\r\n"},
@@ -47,7 +47,7 @@ func TestHeaderNameRefusesNULEightBitControlAndWhitespace(t *testing.T) {
 		{"DEL", "X-\x7f: v\r\n"},
 		{"tab inside", "X\tA: v\r\n"},
 		{"space inside", "X A: v\r\n"},
-		{"space before colon", "Path : evil!not-for-mail\r\n"},
+		{"space before colon, second Path", "Path : evil!not-for-mail\r\n"},
 		{"tab before colon", "Control\t: cancel <victim@example.net>\r\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -58,6 +58,40 @@ func TestHeaderNameRefusesNULEightBitControlAndWhitespace(t *testing.T) {
 				t.Errorf("InjectPost accepted %q: %q", test.field, post.Raw)
 			}
 		})
+	}
+}
+
+// RFC 5322 obsolete syntax allows blanks before the colon, and old transit
+// articles use it. Parse reads such a field under its name, so it counts
+// against the one-field limits and is seen as Path or Control. Posts must use
+// the current syntax.
+func TestBlankBeforeColonNamesTheField(t *testing.T) {
+	for _, test := range []struct{ name, field, key, want string }{
+		{"Xref", "xReF : old.example local.test:1\r\n", "Xref", "old.example local.test:1"},
+		{"Control", "Control : cancel <victim@example.net>\r\n", "Control", "cancel <victim@example.net>"},
+		{"two blanks", "X-Note  : v\r\n", "X-Note", "v"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			parsed, err := article.Parse(transitHeaders(test.field))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := parsed.Headers.Values(test.key); len(got) != 1 || got[0] != test.want {
+				t.Errorf("Parse %s = %q, want [%q]", test.key, got, test.want)
+			}
+			if post, err := injectHeaders(readerHeaders(test.field)); err == nil {
+				t.Errorf("InjectPost accepted %q: %q", test.field, post.Raw)
+			}
+		})
+	}
+	for _, field := range []string{"Path : evil.example!not-for-mail\r\n", "subject : Second\r\n"} {
+		if parsed, err := article.Parse(transitHeaders(field)); err == nil {
+			t.Errorf("Parse accepted a second field %q: %q", field, parsed.Headers)
+		}
+	}
+	parsed, err := article.Parse([]byte(strings.Replace(string(transitHeaders("")), "Path:", "Path :", 1)))
+	if err != nil || len(parsed.Path) != 1 || parsed.Path[0] != "source.example" {
+		t.Errorf("Parse of a blank-before-colon Path = %q, %v", parsed.Path, err)
 	}
 }
 

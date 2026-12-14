@@ -46,8 +46,9 @@ func checkSmuggledFold(t *testing.T, raw []byte, path, xref string) {
 	}
 }
 
-// NUL and bare CR are refused by NNTP framing, other control bytes and a
-// space before the colon by the header parser. Both give the command's
+// NUL and bare CR are refused by NNTP framing, other control bytes and
+// blanks in names by the header parser. "Path :" is a second Path in
+// transit (obsolete syntax) and malformed in a post. Both give the command's
 // normal rejection and keep the session in step.
 var refusedHeaderFields = map[string]string{
 	"nul":            "X-Note: a\x00b\r\n",
@@ -55,7 +56,8 @@ var refusedHeaderFields = map[string]string{
 	"control":        "X-Note: a\x01b\r\n",
 	"escape":         "X-Note: a\x1b[2Jb\r\n",
 	"name-8bit":      "X-\xe9: v\r\n",
-	"space-in-name":  "Control : cancel <victim@example.net>\r\n",
+	"space-in-name":  "X A: v\r\n",
+	"space-colon":    "Path : evil.example!not-for-mail\r\n",
 	"fold-control":   "X-Note: a\r\n \x01b\r\n",
 	"fold-nul":       "X-Note: a\r\n \x00b\r\n",
 	"name-control":   "X-\x01: v\r\n",

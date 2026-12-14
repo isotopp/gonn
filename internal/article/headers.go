@@ -23,9 +23,11 @@ func EncodedHeader(line []byte) (HeaderKind, int) {
 	if found {
 		offset = len(name) + 1
 	}
+	// Legacy transit headers can contain blanks before the colon. Parse
+	// reads such a field under its name, so it is classified the same here.
+	name = bytes.TrimRight(name, " \t")
 	switch {
-	case bytes.EqualFold(bytes.TrimRight(name, " \t"), []byte("Xref")):
-		// Legacy transit headers can contain spaces before the colon.
+	case bytes.EqualFold(name, []byte("Xref")):
 		return HeaderXref, offset
 	case bytes.EqualFold(name, []byte("Path")):
 		return HeaderPath, offset
