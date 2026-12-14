@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"gonn/internal/groups"
 )
 
 func pendingControl(kind, scope, id string, received time.Time) PendingControl {
@@ -273,4 +276,210 @@ func (s *countingStmt) ExecContext(ctx context.Context, args []driver.NamedValue
 
 func (s *countingStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	return s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, args)
+}
+
+func checkgroupsControl(scope, id string, serial int64, posted time.Time, received time.Time) PendingControl {
+	return PendingControl{Kind: "checkgroups", Scope: scope, MessageID: id, Received: received,
+		Checkgroups: &PendingCheckgroups{
+			Serial: serial, Posted: posted, Sender: "admin@example.net", Skipped: 2,
+			Groups: []groups.Group{{Name: scope + ".a"}, {Name: scope + ".b", Moderated: true}},
+		}}
+}
+
+// A schema 10 database gains the checkgroups columns and keeps its
+// pending newgroup and rmgroup entries.
+func TestPendingControlsUpgradeFromSchemaTen(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "version-ten.sqlite")
+	legacy, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacy.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+groupNumberMigration+
+		ownershipMigration+metabufStateMigration+pendingControlMigration+`
+PRAGMA user_version = 10;
+INSERT INTO pending_controls (kind, scope, message_id, moderated, received)
+VALUES ('newgroup', 'local.old', '<old@example.net>', 1, 1740123000000000005);
+`); err != nil {
+		_ = legacy.Close()
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	old := PendingControl{Kind: "newgroup", Scope: "local.old", MessageID: "<old@example.net>", Moderated: true,
+		Received: time.Unix(1740123000, 5)}
+	if got, found, err := db.PendingControl(ctx, old.MessageID); err != nil || !found || got != old {
+		t.Fatalf("old entry after upgrade = %+v, %v, %v", got, found, err)
+	}
+	control := checkgroupsControl("comp", "<cg@example.net>", 7, time.Unix(1740000000, 0), time.Unix(1740123001, 0))
+	if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != PendingStored {
+		t.Fatalf("put = %v, %v", result, err)
+	}
+	if got, found, err := db.PendingControl(ctx, control.MessageID); err != nil || !found || !reflect.DeepEqual(got, control) {
+		t.Fatalf("checkgroups after upgrade = %+v, %v, %v", got, found, err)
+	}
+}
+
+// A checkgroups entry keeps its serial, Date, sender, skipped count and
+// groups. The list leaves out the groups, which only the lookup returns.
+func TestPendingCheckgroupsStored(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	control := checkgroupsControl("comp news", "<cg@example.net>", -1, time.Unix(1740000000, 9), time.Unix(1740123000, 0))
+	control.Checkgroups.Groups = nil
+	if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != PendingStored {
+		t.Fatalf("put = %v, %v", result, err)
+	}
+	got, found, err := db.PendingControl(ctx, control.MessageID)
+	if err != nil || !found || got.Checkgroups == nil || len(got.Checkgroups.Groups) != 0 {
+		t.Fatalf("lookup = %+v, %v, %v", got, found, err)
+	}
+	got.Checkgroups.Groups = nil
+	if !reflect.DeepEqual(got, control) {
+		t.Fatalf("lookup = %+v, want %+v", got, control)
+	}
+	listed, err := db.PendingControls(ctx, 0)
+	if err != nil || len(listed) != 1 || listed[0].Checkgroups == nil || listed[0].Checkgroups.Groups != nil {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+	if !reflect.DeepEqual(listed[0], control) {
+		t.Fatalf("listed = %+v, want %+v", listed[0], control)
+	}
+}
+
+// For one scope, a newer serial replaces the pending checkgroups, and an
+// older or equal one is not stored. When either lacks a serial, the newer
+// Date wins and an equal or older Date is not stored. Other scopes are
+// separate entries, and newgroup replacement is unchanged.
+func TestPendingCheckgroupsSerialAndDate(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	day := time.Unix(1740000000, 0)
+	at := time.Unix(1740123000, 0)
+	n := 0
+	put := func(scope string, serial int64, posted time.Time, want PendingResult) PendingControl {
+		t.Helper()
+		n++
+		control := checkgroupsControl(scope, fmt.Sprintf("<cg%d@example.net>", n), serial, posted, at.Add(time.Duration(n)))
+		if result, err := db.PutPendingControl(ctx, control, 10); err != nil || result != want {
+			t.Fatalf("put %s serial %d posted %v = %v, %v; want %v", scope, serial, posted, result, err, want)
+		}
+		return control
+	}
+	pendingFor := func(scope string) string {
+		t.Helper()
+		listed, err := db.PendingControls(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, control := range listed {
+			if control.Kind == "checkgroups" && control.Scope == scope {
+				return control.MessageID
+			}
+		}
+		return ""
+	}
+
+	first := put("comp", 10, day, PendingStored)
+	put("comp", 10, day.Add(time.Hour), PendingSuperseded) // equal serial, newer Date
+	put("comp", 9, day.Add(time.Hour), PendingSuperseded)  // older serial
+	if got := pendingFor("comp"); got != first.MessageID {
+		t.Fatalf("pending for comp = %s, want %s", got, first.MessageID)
+	}
+	newer := put("comp", 11, day.Add(-time.Hour), PendingStored) // newer serial, older Date
+	if got := pendingFor("comp"); got != newer.MessageID {
+		t.Fatalf("pending for comp = %s, want %s", got, newer.MessageID)
+	}
+	put("comp", -1, day.Add(-2*time.Hour), PendingSuperseded) // no serial, older Date
+	put("comp", -1, day.Add(-time.Hour), PendingSuperseded)   // no serial, equal Date
+	dated := put("comp", -1, day, PendingStored)              // no serial, newer Date
+	if got := pendingFor("comp"); got != dated.MessageID {
+		t.Fatalf("pending for comp = %s, want %s", got, dated.MessageID)
+	}
+	put("comp", 1, day, PendingSuperseded) // a serial against none: equal Date
+	put("comp", 1, day.Add(time.Second), PendingStored)
+
+	other := put("comp news", 1, day, PendingStored)
+	if got := pendingFor("comp news"); got != other.MessageID {
+		t.Fatalf("pending for comp news = %s", got)
+	}
+	if count, err := db.CountPendingControls(ctx); err != nil || count != 2 {
+		t.Fatalf("count = %d, %v", count, err)
+	}
+	// newgroup entries are still replaced whatever their Date.
+	if result, err := db.PutPendingControl(ctx, pendingControl("newgroup", "comp", "<ng1@example.net>", at), 10); err != nil || result != PendingStored {
+		t.Fatalf("newgroup = %v, %v", result, err)
+	}
+	if result, err := db.PutPendingControl(ctx, pendingControl("newgroup", "comp", "<ng2@example.net>", at.Add(-time.Hour)), 10); err != nil || result != PendingStored {
+		t.Fatalf("newgroup replacement = %v, %v", result, err)
+	}
+}
+
+// sizedCheckgroups is a checkgroups for scope whose stored group list is
+// size bytes: one name and its line end.
+func sizedCheckgroups(scope, id string, serial int64, size int) PendingControl {
+	control := checkgroupsControl(scope, id, serial, time.Unix(1740000000, 0), time.Unix(1740123000, serial))
+	control.Checkgroups.Groups = []groups.Group{{Name: scope + "." + strings.Repeat("x", size-len(scope)-2)}}
+	return control
+}
+
+// The group lists of all pending checkgroups are stored in at most
+// MaxPendingCheckgroupsBytes. A checkgroups that would pass it is not
+// stored, as for a full list, even when it would replace an entry; a
+// replacement counts only its own size in place of the old one.
+func TestPendingCheckgroupsSizeCap(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const mib = 1 << 20
+	put := func(control PendingControl, want PendingResult) {
+		t.Helper()
+		if result, err := db.PutPendingControl(ctx, control, 100); err != nil || result != want {
+			t.Fatalf("put %s %s = %v, %v; want %v", control.Scope, control.MessageID, result, err, want)
+		}
+	}
+	if MaxPendingCheckgroupsBytes != 64*mib {
+		t.Fatalf("cap = %d", MaxPendingCheckgroupsBytes)
+	}
+	put(sizedCheckgroups("a", "<a1@example.net>", 1, 40*mib), PendingStored)
+	put(sizedCheckgroups("b", "<b1@example.net>", 1, 30*mib), PendingSizeFull)
+	put(sizedCheckgroups("b", "<b2@example.net>", 1, 20*mib), PendingStored)
+	put(sizedCheckgroups("a", "<a2@example.net>", 2, 44*mib), PendingStored) // exactly at the cap
+	put(sizedCheckgroups("a", "<a3@example.net>", 3, 44*mib+1), PendingSizeFull)
+	put(sizedCheckgroups("a", "<a4@example.net>", 1, mib), PendingSuperseded) // older serial, fits
+	put(sizedCheckgroups("c", "<c1@example.net>", 1, 4), PendingSizeFull)
+	put(pendingControl("newgroup", "local.a", "<ng@example.net>", time.Unix(1740123000, 0)), PendingStored)
+	listed, err := db.PendingControls(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, control := range listed {
+		ids = append(ids, control.MessageID)
+	}
+	if want := []string{"<ng@example.net>", "<b2@example.net>", "<a2@example.net>"}; !reflect.DeepEqual(ids, want) {
+		t.Fatalf("pending = %v, want %v", ids, want)
+	}
+	// Room again after an entry is gone.
+	if _, err := db.DeletePendingControl(ctx, "<b2@example.net>"); err != nil {
+		t.Fatal(err)
+	}
+	put(sizedCheckgroups("c", "<c2@example.net>", 1, 20*mib), PendingStored)
 }

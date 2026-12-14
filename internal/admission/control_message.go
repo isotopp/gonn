@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/article"
+	"gonn/internal/checkgroups"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/sitefile"
@@ -270,9 +271,14 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 // rememberGroupControl runs only after ordinary admission has succeeded.
 // A control that would change the catalogue becomes pending, in place of
 // a pending control of the same command for the same group, while the
-// list has room. A write error leaves acceptance and downstream relay
-// intact, and is logged.
-func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed) {
+// list has room. A checkgroups becomes pending for its scope, as
+// rememberCheckgroups decides. A write error leaves acceptance and
+// downstream relay intact, and is logged.
+func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
+	if isCheckgroups(parsed) {
+		a.rememberCheckgroups(ctx, parsed, raw)
+		return
+	}
 	message, ok := groupControlFromArticle(parsed)
 	if !ok {
 		return
@@ -284,24 +290,38 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 		message.Command == "rmgroup" && !exists {
 		return
 	}
+	a.putPendingControl(ctx, metadata.PendingControl{
+		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,
+	}, "group", message.Group)
+}
+
+// putPendingControl stores a pending control, received now, and logs a
+// failed write and, at most once a minute each, a full list and a full
+// checkgroups size cap. scopeKey and
+// scope name the control's scope in the log. The caller holds groupsMu.
+func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, scopeKey, scope string) {
 	if !a.state.WritesMetadata() {
-		slog.Warn("save pending group control after article acceptance", "message-id", message.MessageID,
+		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
 			"error", "the metadata database failed")
 		return
 	}
 	now := a.now()
+	control.Received = now
 	// The session may end before the write; the article is already filed.
-	result, err := a.history.PutPendingControl(context.WithoutCancel(ctx), metadata.PendingControl{
-		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated, Received: now,
-	}, a.maxPending)
+	result, err := a.history.PutPendingControl(context.WithoutCancel(ctx), control, a.maxPending)
 	if err != nil {
-		slog.Warn("save pending group control after article acceptance", "message-id", message.MessageID, "error", err)
+		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID, "error", err)
 		return
 	}
-	if result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute) {
+	switch {
+	case result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
 		a.fullWarned = now
 		slog.Warn("pending control list full, control messages are not listed", "limit", a.maxPending,
-			"message-id", message.MessageID, "command", message.Command, "group", message.Group)
+			"message-id", control.MessageID, "command", control.Kind, scopeKey, scope)
+	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
+		a.sizeWarned = now
+		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
+			"cap-bytes", metadata.MaxPendingCheckgroupsBytes, "message-id", control.MessageID, scopeKey, scope)
 	}
 }
 
@@ -349,10 +369,18 @@ func (a *Service) ListControls(ctx context.Context, args []string) (string, erro
 		fmt.Fprintf(&output, ", listing the oldest %d", len(controls))
 	}
 	output.WriteByte('\n')
+	var carried *checkgroups.CarriedSet
 	for _, control := range controls {
 		fmt.Fprintf(&output, "%s\t%s %s", control.MessageID, control.Kind, control.Scope)
 		if control.Moderated {
 			output.WriteString(" moderated")
+		}
+		if cg := control.Checkgroups; cg != nil {
+			if carried == nil {
+				set := checkgroups.NewCarriedSet(a.Groups())
+				carried = &set
+			}
+			writeCheckgroupsListing(&output, *carried, control)
 		}
 		output.WriteByte('\n')
 	}
@@ -390,6 +418,9 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 			catalogue = next
 		case "rmgroup":
 			catalogue = catalogue.WithoutGroup(control.Scope)
+		case "checkgroups":
+			return "", fmt.Errorf("a checkgroups is not approved; print its script with "+
+				"gonn operator controlmsg checkgroups %s, review it and run it", id)
 		default:
 			return "", fmt.Errorf("cannot approve a pending %s control message", control.Kind)
 		}

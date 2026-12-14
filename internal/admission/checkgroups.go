@@ -1,0 +1,117 @@
+package admission
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"gonn/internal/article"
+	"gonn/internal/checkgroups"
+	"gonn/internal/groups"
+	"gonn/internal/metadata"
+)
+
+// isCheckgroups reports whether the article's one Control header is a
+// checkgroups.
+func isCheckgroups(parsed article.Parsed) bool {
+	values := parsed.Headers.Values("Control")
+	if len(values) != 1 {
+		return false
+	}
+	command, _, _ := strings.Cut(strings.TrimLeft(values[0], " \t"), " ")
+	command, _, _ = strings.Cut(command, "\t")
+	return strings.EqualFold(command, "checkgroups")
+}
+
+// rememberCheckgroups makes an accepted checkgroups pending for its scope,
+// in place of a pending checkgroups for the same scope that is older: a
+// lower serial when both have one, otherwise an earlier Date. One that is
+// not valid, has no scope, or whose body exceeds the limits is not listed.
+// It is listed even when it would change nothing, so the operator sees
+// each one; the script then holds no change lines.
+func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed, raw []byte) {
+	if !article.ValidMessageID(parsed.MessageID) {
+		return
+	}
+	var body []byte
+	if end := bytes.Index(raw, []byte("\r\n\r\n")); end >= 0 {
+		body = raw[end+4:]
+	}
+	message, err := checkgroups.Parse(parsed.Headers.Get("Control"), body)
+	if err != nil {
+		return
+	}
+	sender := parsed.Headers.Get("Sender")
+	if sender == "" {
+		sender = parsed.Headers.Get("From")
+	}
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	a.putPendingControl(ctx, metadata.PendingControl{
+		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID,
+		Checkgroups: &metadata.PendingCheckgroups{
+			Serial: message.Serial, Posted: parsed.PostedAt, Sender: sender, Skipped: message.Skipped, Groups: message.Groups,
+		},
+	}, "scope", message.Scope.String())
+}
+
+// writeCheckgroupsListing ends a list line for a checkgroups with its
+// serial and the scope hierarchies new to the site.
+func writeCheckgroupsListing(output *strings.Builder, carried checkgroups.CarriedSet, control metadata.PendingControl) {
+	if serial := control.Checkgroups.Serial; serial >= 0 {
+		output.WriteString(" #" + strconv.FormatInt(serial, 10))
+	}
+	scope, err := checkgroups.ParseScope(control.Scope)
+	if err != nil {
+		return
+	}
+	if fresh := carried.NewHierarchies(scope); len(fresh) > 0 {
+		output.WriteString(" (new to this site: " + strings.Join(fresh, " ") + ")")
+	}
+}
+
+// CheckgroupsScript prints the shell script that applies the pending
+// checkgroups args names to the catalogue inside its scope, and then
+// dismisses it. binary is the gonn the script runs unless GONN is set. It
+// changes nothing.
+func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary string) (string, error) {
+	if len(args) != 1 {
+		return "", errors.New("expected one pending control Message-ID")
+	}
+	id := args[0]
+	control, found, err := a.history.PendingControl(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("no pending group control message %q", id)
+	}
+	cg := control.Checkgroups
+	if cg == nil {
+		return "", fmt.Errorf("%q is a pending %s, not a checkgroups", id, control.Kind)
+	}
+	scope, err := checkgroups.ParseScope(control.Scope)
+	if err != nil {
+		return "", err
+	}
+	// Only validated names may enter the script's change lines.
+	for _, group := range cg.Groups {
+		if !groups.ValidName(group.Name) || !scope.Contains(group.Name) {
+			return "", fmt.Errorf("pending checkgroups %q lists an invalid group %q", id, group.Name)
+		}
+	}
+	site, err := filepath.Abs(a.site)
+	if err != nil {
+		return "", err
+	}
+	catalogue := a.Groups()
+	return checkgroups.Script(checkgroups.ScriptInput{
+		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: cg.Posted,
+		Sender: cg.Sender, Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
+		Changes: checkgroups.Changes(catalogue, scope, cg.Groups),
+	}), nil
+}

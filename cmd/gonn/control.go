@@ -242,6 +242,14 @@ func (s *daemon) handle(ctx context.Context, req controlRequest) (string, error)
 		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.ignore":
 		return s.admission.ReviewControl(ctx, req.Args, false)
+	case "controlmsg.checkgroups":
+		// The script runs the binary of this daemon, by its absolute path,
+		// so it does not depend on the operator's PATH.
+		binary, err := os.Executable()
+		if err != nil {
+			binary = "gonn"
+		}
+		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
 	case "peer.status":
 		return s.peerStatus(ctx, req.Args)
 	case "peer.purge":

@@ -71,9 +71,11 @@ type Service struct {
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
 	// maxPending limits the pending control messages. fullWarned is when a
-	// full list was last logged; groupsMu guards it.
+	// full list was last logged, and sizeWarned when the checkgroups size
+	// cap was; groupsMu guards both.
 	maxPending int
 	fullWarned time.Time
+	sizeWarned time.Time
 
 	// settingsMu guards the published article settings.
 	settingsMu sync.Mutex
@@ -366,7 +368,7 @@ func (a *Service) Finish(ctx context.Context, incoming Article, committed Commit
 		// offer and each body, so a withdrawn article is dropped there.
 		a.delivery.Enqueue(ctx, incoming.Source, incoming.Parsed, incoming.Arrived)
 	}
-	a.rememberGroupControl(ctx, incoming.Parsed)
+	a.rememberGroupControl(ctx, incoming.Parsed, incoming.Raw)
 }
 
 func filingResult(err error) (counters.TransferDisposition, error) {

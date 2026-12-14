@@ -80,12 +80,18 @@ The daemon reads these settings but does not yet count logins.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GONN_MAX_PENDING_CONTROLS` | `10000` | Most `newgroup` and `rmgroup` control messages pending review. A positive integer. |
+| `GONN_MAX_PENDING_CONTROLS` | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
 
-A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date` ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood
+```
+
+The group lists of all pending `checkgroups` together are also capped at 64 MiB, a fixed limit with no setting. A `checkgroups` that would take them past it is not listed, even in place of a pending one; a replacement counts its own size in place of the old one's. The article is filed and relayed either way, and gonn logs at most one warning a minute:
+
+```text
+WARN pending checkgroups exceed their size cap, checkgroups are not listed cap-bytes=67108864 message-id=<cg@example.net> scope=de.comp
 ```
 
 `gonn operator controlmsg list` shows the number pending and the limit ([CLI reference](cli.md)). Entries moved from an older `groups.yaml` at the upgrade are kept even beyond the limit.
