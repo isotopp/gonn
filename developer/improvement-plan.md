@@ -34,6 +34,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
 - Go 1.27.5: `make vulncheck` in the security-review epic (T-11) found GO-2026-7052 (HTTP/2 trailers) and GO-2026-7038 (`encoding/json`) on gonn's code paths; both are fixed in Go 1.27.5. Proposed 2026-12-14, awaiting the operator.
 - Mutual TLS for peers: a client certificate per peer, as a stronger peer identity than a login where addresses say nothing (cloud hosting). Low priority, no deadline (decided 2026-12-14 in the security-review grilling, which rejected address allowlists).
+- Mutation testing with [Gremlins](https://github.com/go-gremlins/gremlins). The test-review agents checked their new package tests with 5 to 30 hand mutations each; a tool would try every mutation its operators allow and list the survivors. Run it once on `internal/peerflow` (installed with `go install`, not vendored; `GOFLAGS=-mod=vendor`; package tests only, never `tests/`), record the score and the run time, then decide on a `make mutate PKG=...` target (decided 2026-12-14).
 
 ## Epics
 
