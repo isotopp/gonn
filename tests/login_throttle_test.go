@@ -271,6 +271,9 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 	if !strings.HasPrefix(got.reply, "281 ") || got.took < 2*time.Second-50*time.Millisecond {
 		t.Fatalf("the right password got %q after %s; want 281 after 2 s", got.reply, got.took)
 	}
+	// Its hash line can reach the log after the reply; wait for it, so
+	// that the next attempt counts only its own.
+	got.hashes(t, 1)
 	got = timedNNTPLogin(t, s, addresses[1].address, true, "reader-fixture", "wrong")
 	expectRejected(t, "after a success", got, "481 ", 0)
 	if got.took >= daemonWait(time.Second) {

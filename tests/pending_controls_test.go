@@ -94,6 +94,11 @@ func (s *controlSite) feed(controls map[string]string, order []string) {
 	conn, reader := dialIHAVEPeer(s.t, s.binary, s.site)
 	defer conn.Close()
 	for _, id := range order {
+		// A feed of hundreds of controls takes longer than one guard;
+		// each control gets its own.
+		if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
+			s.t.Fatal(err)
+		}
 		raw := ihaveArticle(id, "local.admin", time.Now(), "Approved: admin@example.net\r\nControl: "+controls[id]+"\r\n", "control\r\n")
 		offerArticle(s.t, conn, reader, id, raw, 235)
 	}
