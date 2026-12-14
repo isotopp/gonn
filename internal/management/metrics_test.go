@@ -33,6 +33,7 @@ func latencyFixture() counters.Snapshot {
 	c.Peers = []counters.Peer{peer}
 	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
 	c.SyncRounds = 3
+	c.SyncRoundWaiting = 2
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
 	c.Databases = []counters.Database{
 		{Database: "metadata", Syncs: walsync.Stats{Syncs: 2, Time: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}},
@@ -56,6 +57,7 @@ func TestCountersTextReportsPercentiles(t *testing.T) {
 		"outbound down.example check round trip p50: 750µs\n",
 		"outbound down.example takethis round trip p99: none\n",
 		"sync rounds: 3\n",
+		"sync round waiting: 2\n",
 		"sync round p50: 1.75ms\n",
 		"sync round p99: 49.1ms\n",
 		"database metadata syncs: 2\n",

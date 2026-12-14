@@ -33,7 +33,7 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 	}
 	if s.syncRounds != nil {
 		rounds := s.syncRounds.Stats()
-		snapshot.SyncRounds, snapshot.SyncRoundDurations = rounds.Rounds, rounds.Durations
+		snapshot.SyncRounds, snapshot.SyncRoundDurations, snapshot.SyncRoundWaiting = rounds.Rounds, rounds.Durations, rounds.Waiting
 	}
 	snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "metadata", Syncs: s.history.SyncStats()})
 	for _, open := range s.outbound.OpenQueues() {
@@ -78,7 +78,7 @@ func countersText(c counters.Snapshot) string {
 		fmt.Fprintf(&out, "spool %s syncs: %d\nspool %s sync time: %s\n", spool.Name, spool.Syncs.Syncs, spool.Name, spool.Syncs.Time.Round(time.Millisecond))
 		percentiles("spool "+spool.Name+" sync", spool.Syncs.Durations)
 	}
-	fmt.Fprintf(&out, "sync rounds: %d\n", c.SyncRounds)
+	fmt.Fprintf(&out, "sync rounds: %d\nsync round waiting: %d\n", c.SyncRounds, c.SyncRoundWaiting)
 	percentiles("sync round", c.SyncRoundDurations)
 	for _, database := range c.Databases {
 		name := "database " + database.Database
