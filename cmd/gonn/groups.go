@@ -7,6 +7,8 @@ import (
 	"strconv"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
 )
 
 func groupCommand(site *string) *cobra.Command {
@@ -17,7 +19,7 @@ func groupCommand(site *string) *cobra.Command {
 		Short: "Carry a newsgroup",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{
+			return runControlCommand(cmd, *site, control.Request{
 				Action: "group.add",
 				Args:   []string{args[0], strconv.FormatBool(moderated)},
 			})
@@ -52,7 +54,7 @@ Otherwise groups.yaml is written once.`,
 			Short: "List carried groups and their moderation state",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "group.list"})
+				return runControlCommand(cmd, *site, control.Request{Action: "group.list"})
 			},
 		},
 		&cobra.Command{
@@ -60,7 +62,7 @@ Otherwise groups.yaml is written once.`,
 			Short: "Change the moderation state of a carried group",
 			Args:  cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "group.moderate", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "group.moderate", Args: args})
 			},
 		},
 		&cobra.Command{
@@ -68,7 +70,7 @@ Otherwise groups.yaml is written once.`,
 			Short: "Stop carrying a newsgroup",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "group.remove", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "group.remove", Args: args})
 			},
 		},
 	)
@@ -83,7 +85,7 @@ func groupControlCommand(site *string) *cobra.Command {
 		Short: "Count and list pending group control messages, oldest first",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			req := controlRequest{Action: "controlmsg.list"}
+			req := control.Request{Action: "controlmsg.list"}
 			if cmd.Flags().Changed("limit") {
 				req.Args = []string{strconv.Itoa(limit)}
 			}
@@ -103,7 +105,7 @@ func groupControlCommand(site *string) *cobra.Command {
 			Short: action.short,
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "controlmsg." + action.name, Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "controlmsg." + action.name, Args: args})
 			},
 		})
 	}
@@ -118,7 +120,7 @@ Review and edit it, then run it with sh. GONN_SITE and GONN, when set,
 replace the site directory and the gonn binary the script uses.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "controlmsg.checkgroups", Args: args})
+			return runControlCommand(cmd, *site, control.Request{Action: "controlmsg.checkgroups", Args: args})
 		},
 	})
 	return command
@@ -128,18 +130,18 @@ replace the site directory and the gonn binary the script uses.`,
 // argument, so the daemon numbers the lines as the operator wrote them and
 // checks them all before changing anything. A batch too large for one
 // control request is refused here rather than cut off at the socket.
-func groupApplyRequest(input io.Reader) (controlRequest, error) {
-	text, err := io.ReadAll(io.LimitReader(input, controlRequestSize+1))
+func groupApplyRequest(input io.Reader) (control.Request, error) {
+	text, err := io.ReadAll(io.LimitReader(input, control.RequestSize+1))
 	if err != nil {
-		return controlRequest{}, fmt.Errorf("read the change lines: %w", err)
+		return control.Request{}, fmt.Errorf("read the change lines: %w", err)
 	}
-	req := controlRequest{Action: "group.apply", Args: []string{string(text)}}
+	req := control.Request{Action: "group.apply", Args: []string{string(text)}}
 	encoded, err := json.Marshal(req)
 	if err != nil {
-		return controlRequest{}, err
+		return control.Request{}, err
 	}
-	if len(encoded) >= controlRequestSize {
-		return controlRequest{}, fmt.Errorf("change lines exceed the control request limit of %d MiB; split them into several batches", controlRequestSize>>20)
+	if len(encoded) >= control.RequestSize {
+		return control.Request{}, fmt.Errorf("change lines exceed the control request limit of %d MiB; split them into several batches", control.RequestSize>>20)
 	}
 	return req, nil
 }

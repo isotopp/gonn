@@ -12,6 +12,10 @@ import (
 	"gonn/internal/sqlbatch"
 )
 
+// Filename is the name of a site's metadata store in its storage
+// directory.
+const Filename = "metadata.sqlite"
+
 // ErrKnown means an article with the exact Message-ID already has history or live post ownership.
 var ErrKnown = errors.New("message ID already in history")
 

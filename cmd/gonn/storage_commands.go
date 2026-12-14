@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
 )
 
 func storageCommand(site *string) *cobra.Command {
@@ -26,7 +28,7 @@ func storageCommand(site *string) *cobra.Command {
 			"overwritten until the new member has been filled once.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer.add", Args: []string{args[0], capacity, member}})
+			return runControlCommand(cmd, *site, control.Request{Action: "storage.buffer.add", Args: []string{args[0], capacity, member}})
 		},
 	}
 	add.Flags().StringVar(&capacity, "size", "", "preallocated capacity in KiB, MiB, or GiB")
@@ -53,7 +55,7 @@ func storageCommand(site *string) *cobra.Command {
 				"is each retired cycbuff left in place, with the reason.",
 			Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer.cleanup"})
+				return runControlCommand(cmd, *site, control.Request{Action: "storage.buffer.cleanup"})
 			},
 		},
 	)
@@ -64,7 +66,7 @@ func storageCommand(site *string) *cobra.Command {
 			Short: "Stage an empty metabuf",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "storage.metabuf.add", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "storage.metabuf.add", Args: args})
 			},
 		},
 		&cobra.Command{
@@ -72,7 +74,7 @@ func storageCommand(site *string) *cobra.Command {
 			Short: "Stage the removal of a metabuf without members or rules",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "storage.metabuf.remove", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "storage.metabuf.remove", Args: args})
 			},
 		},
 	)
@@ -83,7 +85,7 @@ func storageCommand(site *string) *cobra.Command {
 		Short: "Stage a storage rule",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			req := controlRequest{Action: "storage.rule.set", Args: []string{args[0], patterns, destination, before}}
+			req := control.Request{Action: "storage.rule.set", Args: []string{args[0], patterns, destination, before}}
 			return runControlCommand(cmd, *site, req)
 		},
 	}
@@ -99,7 +101,7 @@ func storageCommand(site *string) *cobra.Command {
 			Short: "List active storage rules and staged changes",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "storage.rule.list"})
+				return runControlCommand(cmd, *site, control.Request{Action: "storage.rule.list"})
 			},
 		},
 		&cobra.Command{
@@ -107,7 +109,7 @@ func storageCommand(site *string) *cobra.Command {
 			Short: "Stage the removal of a rule",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "storage.rule.remove", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "storage.rule.remove", Args: args})
 			},
 		},
 	)
@@ -120,7 +122,7 @@ func storageCommand(site *string) *cobra.Command {
 			"capacity without deferring articles.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "storage.sync"})
+			return runControlCommand(cmd, *site, control.Request{Action: "storage.sync"})
 		},
 	})
 	return storage
@@ -136,7 +138,7 @@ func bufferLifecycleCommand(site *string, action, description string, validate c
 		Short: description,
 		Args:  validate,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "storage.buffer." + action, Args: args})
+			return runControlCommand(cmd, *site, control.Request{Action: "storage.buffer." + action, Args: args})
 		},
 	}
 }
@@ -163,7 +165,7 @@ func bufferRemoveCommand(site *string) *cobra.Command {
 			if automatic {
 				action = "storage.buffer.autoremove"
 			}
-			return runControlCommand(cmd, *site, controlRequest{Action: action, Args: args})
+			return runControlCommand(cmd, *site, control.Request{Action: action, Args: args})
 		},
 	}
 	remove.Flags().BoolVar(&automatic, "automatic", false, "if the cycbuff still holds articles, remove it once it is empty")

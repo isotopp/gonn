@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"gonn/internal/control"
 	"gonn/internal/password"
 )
 
@@ -21,7 +22,7 @@ func peerCommand(site *string) *cobra.Command {
 			Short: "List peers and their configured feed directions",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.list"})
+				return runControlCommand(cmd, *site, control.Request{Action: "peer.list"})
 			},
 		},
 		&cobra.Command{
@@ -29,7 +30,7 @@ func peerCommand(site *string) *cobra.Command {
 			Short: "Show the configured feed directions for a peer",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.status", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "peer.status", Args: args})
 			},
 		},
 		peerFlowCommand(site, "pause", "Pause a peer's transit traffic"),
@@ -39,7 +40,7 @@ func peerCommand(site *string) *cobra.Command {
 			Short: "Discard a peer's waiting outbound work",
 			Args:  cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "peer.purge", Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "peer.purge", Args: args})
 			},
 		},
 		peerDirectionCommand(site, "inbound", "set <peer> <username>", 2),
@@ -56,7 +57,7 @@ func peerFlowCommand(site *string, name, description string) *cobra.Command {
 		Short: description,
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "peer." + name, Args: args})
+			return runControlCommand(cmd, *site, control.Request{Action: "peer." + name, Args: args})
 		},
 	}
 }
@@ -81,7 +82,7 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 					args = append(args, option.name, option.value)
 				}
 			}
-			return runControlCommand(cmd, *site, controlRequest{
+			return runControlCommand(cmd, *site, control.Request{
 				Action: "peer." + direction + ".set",
 				Args:   args,
 			})
@@ -98,7 +99,7 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 		Short: "Remove the " + direction + " agreement",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "peer." + direction + ".remove", Args: args})
+			return runControlCommand(cmd, *site, control.Request{Action: "peer." + direction + ".remove", Args: args})
 		},
 	})
 	return cmd

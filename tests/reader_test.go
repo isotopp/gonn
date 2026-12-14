@@ -144,7 +144,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if accounts["reader-fixture"].AccountID != accountID {
 		t.Fatal("password rotation or restart changed persisted account identity")
 	}
-	ownership, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", metadataFilename))
+	ownership, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,10 @@
 package main
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
+)
 
 func readerUserCommand(site *string) *cobra.Command {
 	user := &cobra.Command{Use: "user", Short: "Manage reader accounts and group access"}
@@ -21,7 +25,7 @@ func readerUserCommand(site *string) *cobra.Command {
 			Short: operation.short,
 			Args:  cobra.ExactArgs(operation.count),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, controlRequest{Action: "user." + operation.name, Args: args})
+				return runControlCommand(cmd, *site, control.Request{Action: "user." + operation.name, Args: args})
 			},
 		})
 	}
@@ -46,7 +50,7 @@ func readerPasswordCommand(site *string, action, description string) *cobra.Comm
 			if action == "add" {
 				args = append(args, patterns)
 			}
-			return runControlCommand(cmd, *site, controlRequest{Action: "user." + action, Args: append(args, secret)})
+			return runControlCommand(cmd, *site, control.Request{Action: "user." + action, Args: append(args, secret)})
 		},
 	}
 	cmd.Flags().StringVar(&passwordFile, "password-file", "", "read the password from a file, or use - for standard input")
