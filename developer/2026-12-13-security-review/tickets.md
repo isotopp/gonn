@@ -46,6 +46,7 @@ flowchart TB
 | T-10 | merged, verified (fixed bare-LF parsing and blank-before-colon fields; see reports/T-10.md) | `8c0b562` |
 | T-05 | merged, verified (`make test-race` pass; conflicts with T-01 and T-06 resolved at merge; see reports/T-05.md) | `1739284` |
 | T-10B | merged, verified (see reports/T-10B.md; chapter 17 reasons left for T-12) | `f044af9` |
+| T-07 | merged, verified (64 MiB cap on pending checkgroups; see reports/T-07.md) | `953d95e` |
 
 ## Shared definition of done
 
