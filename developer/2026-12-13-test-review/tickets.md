@@ -200,3 +200,4 @@ Acceptance criteria:
 
 | Ticket | Status | Merge commit |
 |---|---|---|
+| T-01 | merged (research; see reports/T-01.md) | `4f235c0` |
