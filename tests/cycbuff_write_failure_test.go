@@ -94,7 +94,7 @@ func TestFailedCycbuffWriteFailsTheBufferUntilRestart(t *testing.T) {
 // the round report it (P2 of the durability review). A reservation of
 // 1 KiB makes the 2 KiB article below write and sync the cursor first.
 func TestFailedReservationSyncIsReportedOnAQuietSite(t *testing.T) {
-	t.Setenv("GONN_SPOOL_RESERVE", "1KiB")
+	setDaemonEnv(t, "GONN_SPOOL_RESERVE", "1KiB")
 	s := newAdmissionSite(t)
 	s.waitRounds(2)
 	setFaults(t, s.site, "sync cycbuff:default fail")

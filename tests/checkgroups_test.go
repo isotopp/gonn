@@ -210,9 +210,9 @@ func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 // checkgroups body (T-07B): one at a limit is listed, one past it is not.
 // The runtime-settings line shows the three checkgroups settings.
 func TestCheckgroupsLimitsAreSettable(t *testing.T) {
-	t.Setenv("GONN_CHECKGROUPS_MAX_BYTES", "1KiB")
-	t.Setenv("GONN_CHECKGROUPS_MAX_LINES", "5")
-	t.Setenv("GONN_MAX_PENDING_CHECKGROUPS_BYTES", "2MiB")
+	setDaemonEnv(t, "GONN_CHECKGROUPS_MAX_BYTES", "1KiB")
+	setDaemonEnv(t, "GONN_CHECKGROUPS_MAX_LINES", "5")
+	setDaemonEnv(t, "GONN_MAX_PENDING_CHECKGROUPS_BYTES", "2MiB")
 	s := startControlSite(t, nil)
 	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 ||
 		!strings.Contains(lines[0], "checkgroups-max-bytes=1024 checkgroups-max-lines=5 max-pending-checkgroups-bytes=2097152") {

@@ -184,7 +184,7 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 }
 
 func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
-	t.Setenv("GONN_MAX_PENDING_CONTROLS", "3")
+	setDaemonEnv(t, "GONN_MAX_PENDING_CONTROLS", "3")
 	s := startControlSite(t, nil)
 	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "max-pending-controls=3") {
 		t.Fatalf("want max-pending-controls=3 in the runtime settings, got:\n%s", strings.Join(lines, "\n"))

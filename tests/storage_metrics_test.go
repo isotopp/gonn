@@ -38,7 +38,7 @@ func waitStatsLine(t *testing.T, binary, site, name, want string) string {
 }
 
 func TestStatsDescribeEmptyAndRetiredCycbuffs(t *testing.T) {
-	t.Setenv(site.StorageMetricsIntervalEnv, "50ms")
+	setDaemonEnv(t, site.StorageMetricsIntervalEnv, "50ms")
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -71,7 +71,7 @@ func TestStatsDescribeEmptyAndRetiredCycbuffs(t *testing.T) {
 // which runs only after ten seconds. The cancelled article stays referenced
 // until expiry.
 func TestStatsCountReferencesAndSkipOverwrittenOldest(t *testing.T) {
-	t.Setenv(site.StorageMetricsIntervalEnv, "50ms")
+	setDaemonEnv(t, site.StorageMetricsIntervalEnv, "50ms")
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -133,7 +133,7 @@ func TestStatsCountReferencesAndSkipOverwrittenOldest(t *testing.T) {
 // and marked for automatic removal, holds 23 to 25. The default cycbuff is
 // retired and empty, so it is ready for removal.
 func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
-	t.Setenv(site.StorageMetricsIntervalEnv, "50ms")
+	setDaemonEnv(t, site.StorageMetricsIntervalEnv, "50ms")
 	f := newRingFixture(t)
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 	posted := func(i int) time.Time { return base.Add(time.Duration(i) * time.Minute) }

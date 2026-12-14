@@ -107,7 +107,9 @@ func controlTestCommand(t *testing.T, binary, site string, wantSuccess bool, arg
 	// guards against a hang.
 	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
-	output, err := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, binary, append([]string{"--site", site}, args...)...)
+	cmd.Env = daemonEnviron(t)
+	output, err := cmd.CombinedOutput()
 	if ctx.Err() != nil || (err == nil) != wantSuccess {
 		t.Fatalf("gonn %v: %v\n%s", args, err, output)
 	}
@@ -244,6 +246,7 @@ func startControlTestProcess(t *testing.T, binary, site string) (*os.Process, <-
 func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.Writer) (*os.Process, <-chan error) {
 	t.Helper()
 	cmd := exec.Command(binary, "--site", site, "serve")
+	cmd.Env = daemonEnviron(t)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -272,6 +275,49 @@ func startLoggedControlTestProcess(t *testing.T, binary, site string, stderr io.
 		t.Fatal("daemon did not become ready")
 	}
 	return cmd.Process, stopped
+}
+
+// daemonEnv holds the environment each test gives the gonn processes it
+// starts, on top of the test process's own. It replaces t.Setenv, which
+// changes the environment of every test running at the time and so cannot
+// be used in a parallel test.
+var daemonEnv struct {
+	sync.Mutex
+	byTest map[testing.TB][]string
+}
+
+// setDaemonEnv sets an environment variable for the daemons and commands
+// that t starts through controlTestCommand and startLoggedControlTestProcess
+// from now on, restarts included. Like t.Setenv, it lasts until t ends; a
+// later value of the same name wins. It does not reach t's subtests.
+func setDaemonEnv(t testing.TB, name, value string) {
+	t.Helper()
+	daemonEnv.Lock()
+	defer daemonEnv.Unlock()
+	if daemonEnv.byTest == nil {
+		daemonEnv.byTest = make(map[testing.TB][]string)
+	}
+	if _, ok := daemonEnv.byTest[t]; !ok {
+		t.Cleanup(func() {
+			daemonEnv.Lock()
+			defer daemonEnv.Unlock()
+			delete(daemonEnv.byTest, t)
+		})
+	}
+	daemonEnv.byTest[t] = append(daemonEnv.byTest[t], name+"="+value)
+}
+
+// daemonEnviron returns the environment for a gonn process that t starts:
+// nil, which exec.Cmd reads as the test process's own, when t set nothing
+// with setDaemonEnv. exec.Cmd keeps the last of repeated names.
+func daemonEnviron(t testing.TB) []string {
+	daemonEnv.Lock()
+	defer daemonEnv.Unlock()
+	env := daemonEnv.byTest[t]
+	if len(env) == 0 {
+		return nil
+	}
+	return append(os.Environ(), env...)
 }
 
 func initControlTestSite(t *testing.T, binary, site string) {

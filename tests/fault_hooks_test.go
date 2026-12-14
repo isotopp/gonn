@@ -66,8 +66,8 @@ func setFaults(t *testing.T, site string, lines ...string) {
 // queue for the downstream open and every store synced.
 func newFaultSite(t *testing.T) *syncRoundSite {
 	t.Helper()
-	t.Setenv("GONN_SYNC_INTERVAL", "50ms")
-	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSiteWith(t, buildFaultsTestBinary(t))
 	if len(waitLogLines(t, s.log, "WARN fault hooks enabled")) != 1 {
 		t.Fatalf("the gonnfaults build did not log its hooks:\n%s", strings.Join(s.log.lines(), "\n"))
@@ -209,8 +209,8 @@ func TestFaultFailsQueueWrites(t *testing.T) {
 }
 
 func TestNormalBuildIgnoresTheFaultFile(t *testing.T) {
-	t.Setenv("GONN_SYNC_INTERVAL", "50ms")
-	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
 	setFaults(t, s.site,
 		"sync cycbuff:default fail",

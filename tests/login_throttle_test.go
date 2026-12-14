@@ -31,11 +31,11 @@ func loginThrottleLockout() time.Duration { return daemonWait(5 * time.Second) }
 // tests.
 func setLoginThrottleSettings(t *testing.T) {
 	t.Helper()
-	t.Setenv("GONN_LOGIN_WINDOW", "1m")
-	t.Setenv("GONN_LOGIN_DELAY_AFTER", "2")
-	t.Setenv("GONN_LOGIN_MAX_DELAY", "2s")
-	t.Setenv("GONN_LOGIN_LOCKOUT_AFTER", "5")
-	t.Setenv("GONN_LOGIN_LOCKOUT", loginThrottleLockout().String())
+	setDaemonEnv(t, "GONN_LOGIN_WINDOW", "1m")
+	setDaemonEnv(t, "GONN_LOGIN_DELAY_AFTER", "2")
+	setDaemonEnv(t, "GONN_LOGIN_MAX_DELAY", "2s")
+	setDaemonEnv(t, "GONN_LOGIN_LOCKOUT_AFTER", "5")
+	setDaemonEnv(t, "GONN_LOGIN_LOCKOUT", loginThrottleLockout().String())
 }
 
 // skipWithoutIPv6Loopback skips a test that needs a second source address.

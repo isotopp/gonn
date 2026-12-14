@@ -168,8 +168,8 @@ func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
 // its articles. The ring files articles 0 to 3 in small and 4 and 5 in
 // large; small is retired, and the daemon crashes before it syncs large.
 func TestTornRecordKeepsRingHorizon(t *testing.T) {
-	t.Setenv("GONN_SYNC_INTERVAL", "1h")
-	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	f := newRingFixture(t)
 	f.file(0, 5)
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "small")

@@ -206,8 +206,8 @@ func (s *syncRoundSite) newsreader() (net.Conn, *bufio.Reader) {
 
 func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 	const interval = 200 * time.Millisecond
-	t.Setenv("GONN_SYNC_INTERVAL", interval.String())
-	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", interval.String())
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
 	s.feed("warm-up", 1, 0, 0, "opens the queue\r\n")
 	s.waitRounds(2)
@@ -247,8 +247,8 @@ func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 }
 
 func TestIdleSiteSyncsNoFile(t *testing.T) {
-	t.Setenv("GONN_SYNC_INTERVAL", "50ms")
-	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
 	s.feed("before-idle", 3, 0, 0, "written before the site idles\r\n")
 	// Wait for the round that covers the feed.
@@ -263,8 +263,8 @@ func TestIdleSiteSyncsNoFile(t *testing.T) {
 }
 
 func TestSyncBytesStartRoundsThatSyncTheDatabases(t *testing.T) {
-	t.Setenv("GONN_SYNC_INTERVAL", "1h")
-	t.Setenv("GONN_SYNC_BYTES", "16KiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "16KiB")
 	s := newSyncRoundSite(t)
 	before := s.counts()
 	body := strings.Repeat("sixty-four bytes of article body to pass the sync bytes soon\r\n", 32)
@@ -297,8 +297,8 @@ func TestSyncBytesStartRoundsThatSyncTheDatabases(t *testing.T) {
 }
 
 func TestCleanStopSyncsEveryStoreInAFinalRound(t *testing.T) {
-	t.Setenv("GONN_SYNC_INTERVAL", "1h")
-	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
 	ids := s.feed("final", 20, 0, 0, "synced by the final round\r\n")
 	if got := s.counts(); got.rounds != 0 || got.cycbuff != 0 || got.metadata != 0 || got.queue != 0 {
@@ -309,7 +309,7 @@ func TestCleanStopSyncsEveryStoreInAFinalRound(t *testing.T) {
 		t.Fatalf("the clean stop did not log one final round:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 
-	t.Setenv("GONN_SYNC_INTERVAL", "50ms")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	s.start()
 	after := s.waitRounds(5)
 	if after.cycbuff != 0 || after.metadata != 0 || after.queue != 0 {

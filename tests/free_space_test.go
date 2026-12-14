@@ -96,7 +96,7 @@ func TestLowSpaceDoesNotEndFailed(t *testing.T) {
 }
 
 func TestMinFreeZeroIgnoresTheSpaceHook(t *testing.T) {
-	t.Setenv("GONN_MIN_FREE", "0")
+	setDaemonEnv(t, "GONN_MIN_FREE", "0")
 	s := newAdmissionSite(t)
 	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=0") {
 		t.Fatalf("want GONN_MIN_FREE=0 in the runtime settings, got:\n%s", strings.Join(lines, "\n"))

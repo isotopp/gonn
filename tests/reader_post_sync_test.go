@@ -20,8 +20,8 @@ import (
 // sync bytes that are never reached, running the given binary.
 func newPostSyncSite(t *testing.T, binary string) *syncRoundSite {
 	t.Helper()
-	t.Setenv("GONN_SYNC_INTERVAL", "1h")
-	t.Setenv("GONN_SYNC_BYTES", "1GiB")
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
+	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	return newSyncRoundSiteWith(t, binary)
 }
 

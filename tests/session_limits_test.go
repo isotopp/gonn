@@ -18,7 +18,7 @@ func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
 		t.Skipf("no IPv6 loopback: %v", err)
 	}
 	_ = probe.Close()
-	t.Setenv("GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS", "3")
+	setDaemonEnv(t, "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS", "3")
 	s := newSyncRoundSite(t)
 	if n := len(waitLogLines(t, s.log, "max-login-sessions-per-address=3")); n != 1 {
 		t.Fatalf("the runtime settings line does not show the per-address limit:\n%s", strings.Join(s.log.lines(), "\n"))
@@ -49,7 +49,7 @@ func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
 }
 
 func TestSessionsThatHaveNotLoggedInUseAtMostHalfTheSessions(t *testing.T) {
-	t.Setenv("GONN_MAX_SESSIONS", "4")
+	setDaemonEnv(t, "GONN_MAX_SESSIONS", "4")
 	s := newSyncRoundSite(t)
 	implicit, startTLS := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")
 	const half, full = "Too many sessions waiting for login", "Too many sessions"
