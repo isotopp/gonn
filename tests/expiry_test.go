@@ -14,6 +14,7 @@ import (
 )
 
 func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)

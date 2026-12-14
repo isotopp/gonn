@@ -141,6 +141,7 @@ func holdHashingSlots(t *testing.T, s *syncRoundSite) ([]<-chan string, int) {
 }
 
 func TestLoginWaitsForAHashingSlot(t *testing.T) {
+	t.Parallel()
 	s := newLoginFaultSite(t)
 	holders, hashing := holdHashingSlots(t, s)
 
@@ -167,6 +168,7 @@ func TestLoginWaitsForAHashingSlot(t *testing.T) {
 }
 
 func TestLoginWaitingForAHashingSlotGets400AtItsDeadline(t *testing.T) {
+	t.Parallel()
 	s := newLoginFaultSite(t)
 	holdHashingSlots(t, s)
 
@@ -186,6 +188,7 @@ func TestLoginWaitingForAHashingSlotGets400AtItsDeadline(t *testing.T) {
 }
 
 func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
+	t.Parallel()
 	s := newLoginFaultSite(t)
 	s.control("operator", "config", "set", "management.address", "127.0.0.1:0")
 	s.control("operator", "config", "set", "management.enabled", "true")

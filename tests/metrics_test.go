@@ -11,6 +11,7 @@ import (
 )
 
 func TestPrometheusMetricsEndpoints(t *testing.T) {
+	t.Parallel()
 	binary, site, stop := startStreamingTestSite(t)
 	defer stop()
 	conn, reader := dialIHAVEPeer(t, binary, site)

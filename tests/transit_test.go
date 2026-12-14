@@ -17,6 +17,7 @@ import (
 )
 
 func TestTransitTLSAuthentication(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -159,6 +160,7 @@ func getTransitCapabilities(t *testing.T, conn net.Conn, reader *bufio.Reader) s
 }
 
 func TestTransitListenerReload(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	siteDir := shortControlTestDir(t)
 	initControlTestSite(t, binary, siteDir)

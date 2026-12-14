@@ -13,6 +13,7 @@ import (
 // US-06). The check is made on the address the listener is bound to, so
 // a host name counts as what it resolves to.
 func TestExposedMetricsListenerIsWarnedAbout(t *testing.T) {
+	t.Parallel()
 	const warning = "WARN plain metrics listener is not on loopback"
 	for _, address := range []struct {
 		bind    string

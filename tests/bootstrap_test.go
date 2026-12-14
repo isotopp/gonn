@@ -14,6 +14,7 @@ import (
 )
 
 func TestBootstrapExecutable(t *testing.T) {
+	t.Parallel()
 	binary, err := buildGonn(t.TempDir())
 	if err != nil {
 		t.Fatalf("build gonn: %v", err)

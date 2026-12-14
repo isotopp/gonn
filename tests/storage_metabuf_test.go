@@ -14,6 +14,7 @@ import (
 // has no metabufs section. It keeps working, and its next saved storage
 // configuration spells out the implicit same-named metabufs.
 func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -80,6 +81,7 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 // first active member. The metabuf "news" shares its name with its first
 // member, so the rule names the metabuf, not the cycbuff.
 func TestArticleFiledThroughMetabufLandsInFirstActiveMember(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -124,6 +126,7 @@ func writeStorageProposal(t *testing.T, site, proposal string) {
 // Sync and reload refuse storage configurations whose rules or metabufs do
 // not resolve, and keep the active configuration.
 func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -180,6 +183,7 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 // Nothing changes until sync. Afterwards the buffer list groups the cycbuffs
 // by metabuf, in configuration order, and an empty metabuf still appears.
 func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -234,6 +238,7 @@ func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
 // A metabuf can be removed only once it has no members and no rule names
 // it, and the removal takes effect on sync.
 func TestMetabufRemovalRequiresNoMembersAndNoRules(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -283,6 +288,7 @@ func TestMetabufRemovalRequiresNoMembersAndNoRules(t *testing.T) {
 // --metabuf, a cycbuff joins an existing metabuf of its own name as its last
 // member instead of creating a second one.
 func TestBufferAddChoosesItsMetabuf(t *testing.T) {
+	t.Parallel()
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -315,6 +321,7 @@ func TestBufferAddChoosesItsMetabuf(t *testing.T) {
 // new member and a horizon of zero, so the old horizon cannot drain the new
 // members' articles.
 func TestRemovedMetabufStartsAfreshWhenAddedAgain(t *testing.T) {
+	t.Parallel()
 	f := newRingFixture(t)
 	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
 	f.file(0, 30)

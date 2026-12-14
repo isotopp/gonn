@@ -21,6 +21,7 @@ const (
 )
 
 func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
+	t.Parallel()
 	for _, store := range []string{"metadata", "queue:down"} {
 		t.Run(store, func(t *testing.T) {
 			s := newAdmissionSite(t)
@@ -82,6 +83,7 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 }
 
 func TestLowSpaceDoesNotEndFailed(t *testing.T) {
+	t.Parallel()
 	s := newAdmissionSite(t)
 	setFaults(t, s.site, "sync metadata fail")
 	s.feed("failing", 1, 0, 0, "its sync fails\r\n")
@@ -96,7 +98,8 @@ func TestLowSpaceDoesNotEndFailed(t *testing.T) {
 }
 
 func TestMinFreeZeroIgnoresTheSpaceHook(t *testing.T) {
-	t.Setenv("GONN_MIN_FREE", "0")
+	t.Parallel()
+	setDaemonEnv(t, "GONN_MIN_FREE", "0")
 	s := newAdmissionSite(t)
 	if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=0") {
 		t.Fatalf("want GONN_MIN_FREE=0 in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
