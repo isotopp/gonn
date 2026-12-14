@@ -208,3 +208,8 @@ Acceptance criteria:
 | T-05 | merged, verified (password 76.8% → 98.2%, peers 9.5% → 100%; daemon tests failed only on known load flakes; see reports/T-05.md) | `c01cbdf` |
 | T-02 | merged, verified (internal/control; touched daemon tests pass on the merged result; race run moved to T-04; see reports/T-02.md) | `efdef63` |
 | T-03 | merged, verified (make check 4 min 6 s on the merged result; `sync round waiting` kept as a feature by operator decision, with gauge and docs; race run moved to T-04; see reports/T-03.md) | `45c9627` |
+| T-07 | phase 1 merged (nntp package tests, 14.5% → 77.9%); phase 2, the daemon-test moves, waits for T-04 | `79fa562` |
+| T-08 | phase 1 merged (management package tests, 18.6% → 55.3%; seam `Options.VerifyLogin`); phase 2 waits for T-04 | `ce1e6d0` |
+| T-09 | phase 1 merged (outbound package tests, 14.8% → 69.4%); phase 2 waits for T-04 | `8622b9f` |
+
+Merged into `main` on 2026-12-14 at the operator's request, before the epic is complete: T-01, T-02, T-03, T-05, T-06 and phase 1 of T-07, T-08 and T-09, with `make check` passing on the merged result (5 min 50 s, shared machine). The race run of the merged result is still T-04's. The remaining tickets continue on `epic/test-review` and merge into `main` as they finish.
