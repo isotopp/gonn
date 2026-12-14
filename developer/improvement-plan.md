@@ -88,6 +88,15 @@ Done means a measured run of at most about 5 minutes with no test dropped, and t
 
 Outcome (2026-12-14, `developer/done/2026-12-13-test-review/`): `make test-race` takes 257–269 s and `make check` about 40–55 s on the Apple M5 Max, against 3,436 s and about 240 s at the start. The daemon tests run 18 at a time (`PARALLEL` in the `Makefile`), each test configures its daemon's environment directly, and sites are cloned from a template instead of running `gonn init` (and writing a 1 GiB buffer) per test. Every wait on a daemon goes through one stretched guard or waits on a condition. `nntp`, `management`, `outbound`, `peers`, `password` and `peerflow` have package tests (coverage 55–100%), and the detailed daemon tests they cover moved there; five daemon test names went, each accounted for in `test-list-after.txt`. Failure paths now tested: a metadata batch failing midway, a corrupt queue database, a damaged `site.yaml` or peer file on reload, a corrupt metadata database at start. Two gaps found are in the small items above.
 
+### Moderated groups and mail
+
+Recorded 2026-12-14 in the protocol-conformance epic (finding C13). gonn refuses every reader post to a moderated group, including posts that carry `Approved`. RFC 5537 section 3.5 step 7 allows the refusal only because gonn cannot forward. To do:
+
+- Forward a post without `Approved` to the moderator of the leftmost moderated group by mail (RFC 5537 section 3.5.1), with the submission address from a moderators list (INN's `moderators` file, with a default such as `%s@moderators.isc.org`).
+- Accept `Approved` posts from accounts allowed to approve for the group.
+- `LIST MODERATORS` (RFC 6048 section 2.4).
+- Questions: how gonn sends mail (SMTP relay settings, or a sendmail command), what is logged and retried when mail fails, and the abuse risk of a server that sends mail for its readers.
+
 ### Further reviews to consider later
 
 - Failure and operations: disk full, a corrupt SQLite file, backup and restore, and upgrades across schema and cursor versions. The handbook now has chapters on these; the review would check that the code does what they say.
