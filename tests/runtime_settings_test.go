@@ -233,3 +233,57 @@ func TestTheSourceOfEachSettingIsLoggedAndShown(t *testing.T) {
 		"mail-complaints-to":       {"abuse@example.net", "site.yaml"},
 	})
 }
+
+// reload applies a reloadable change silently, keeps the running value of
+// a restart-only setting that site.yaml changes and names it in its output
+// and in one log line, and does not name one a variable gives (T-08 of the
+// operator-interface epic). config show and --sources still give the value
+// in use.
+func TestReloadNamesTheRestartOnlySettingsItKeeps(t *testing.T) {
+	binary := buildControlTestBinary(t)
+	dir := shortControlTestDir(t)
+	initControlTestSite(t, binary, dir)
+	t.Setenv("GONN_SYNC_INTERVAL", "")
+	os.Unsetenv("GONN_SYNC_INTERVAL")
+	t.Setenv("GONN_SYNC_BYTES", "32MiB")
+	log := &daemonLog{}
+	process, stopped := startLoggedControlTestProcess(t, binary, dir, io.MultiWriter(os.Stderr, log))
+	defer func() {
+		_ = process.Signal(syscall.SIGTERM)
+		<-stopped
+	}()
+	const reloaded = "reloaded site configuration\n"
+
+	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.MailComplaintsTo = "abuse@example.net" })
+	if out := controlTestCommand(t, binary, dir, true, "reload"); out != reloaded {
+		t.Errorf("reload of a reloadable change printed %q; want %q", out, reloaded)
+	}
+	if show := controlTestCommand(t, binary, dir, true, "config", "show"); !strings.Contains(show, "abuse@example.net") {
+		t.Errorf("after reload, config show lacks the new mail-complaints-to:\n%s", show)
+	}
+
+	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.Sync.Bytes = "16MiB" })
+	if out := controlTestCommand(t, binary, dir, true, "reload"); out != reloaded {
+		t.Errorf("reload of sync.bytes, which GONN_SYNC_BYTES gives, printed %q; want %q", out, reloaded)
+	}
+
+	editSiteConfig(t, dir, func(cfg *site.Config) { cfg.Sync.Interval = "3s" })
+	out := controlTestCommand(t, binary, dir, true, "reload")
+	if !strings.HasPrefix(out, reloaded) || !strings.Contains(out, "sync.interval") || strings.Contains(out, "sync.bytes") {
+		t.Errorf("reload of sync.interval printed %q; want it to name sync.interval only", out)
+	}
+	lines := waitLogLines(t, log, "reload kept restart-only settings")
+	if len(lines) != 1 || !strings.Contains(lines[0], "WARN ") || !strings.Contains(lines[0], "sync.interval") || strings.Contains(lines[0], "sync.bytes") {
+		t.Errorf("kept-settings log lines %q; want one warning naming sync.interval only", lines)
+	}
+	if show := controlTestCommand(t, binary, dir, true, "config", "show"); strings.Contains(show, "interval: 3s") || !strings.Contains(show, "bytes: 32MiB") {
+		t.Errorf("after reload, config show claims a value not in use:\n%s", show)
+	}
+	if sources := controlTestCommand(t, binary, dir, true, "config", "show", "--sources"); !strings.Contains(sources, "sync.interval") ||
+		strings.Contains(sources, "3s") {
+		t.Errorf("after reload, config show --sources claims the kept value is in use:\n%s", sources)
+	}
+	if file, err := os.ReadFile(filepath.Join(dir, site.File)); err != nil || !strings.Contains(string(file), "interval: 3s") {
+		t.Errorf("site.yaml lost the operator's sync.interval: %v\n%s", err, file)
+	}
+}

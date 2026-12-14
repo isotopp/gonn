@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"strings"
 
 	"gonn/internal/management"
 	"gonn/internal/nntp"
@@ -86,9 +87,12 @@ func (l listeners) discard() {
 // siteChange is a site configuration prepared for activation: the
 // configuration as site.yaml holds it and the effective one.
 type siteChange struct {
-	file        site.Config
-	keys        site.Keys
-	cfg         site.Config
+	file site.Config
+	keys site.Keys
+	cfg  site.Config
+	// kept names the restart-only settings whose running value cfg keeps
+	// although file changes it.
+	kept        []string
 	certificate tls.Certificate
 	listeners   listeners
 	done        bool
@@ -96,8 +100,9 @@ type siteChange struct {
 
 // prepareSite requires the daemon's mutex. file is the configuration as
 // site.yaml holds it, and keys the keys the file holds. prepareSite puts the serve flags and variables over
-// it, checks that the effective configuration can replace the active one
-// and that its secret files are private, loads its certificate and binds
+// it, keeps the running value of each restart-only setting, checks that
+// the effective configuration can replace the active one and that its
+// secret files are private, loads its certificate and binds
 // its listeners. The caller commits the change with activate or discards
 // it.
 func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, error) {
@@ -105,6 +110,10 @@ func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, err
 		return nil, errors.New("changes to site data paths require a daemon restart")
 	}
 	cfg, err := site.Effective(file, s.flags, s.env)
+	if err != nil {
+		return nil, err
+	}
+	cfg, kept, err := site.KeepRestartOnly(s.cfg, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +128,7 @@ func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, err
 	if err != nil {
 		return nil, err
 	}
-	return &siteChange{file: file, keys: keys, cfg: cfg, certificate: certificate, listeners: prepared}, nil
+	return &siteChange{file: file, keys: keys, cfg: cfg, kept: kept, certificate: certificate, listeners: prepared}, nil
 }
 
 // Discard closes the listeners the change bound. It does nothing after
@@ -200,7 +209,9 @@ func (s *daemon) setConfig(args []string) (string, error) {
 
 // reload requires the daemon's mutex. It reads the site's configuration,
 // group file, reader accounts, storage rules and peers again, and
-// activates them all or, on any error, none.
+// activates them all or, on any error, none. A restart-only setting that
+// site.yaml changes keeps its running value; the output and one log line
+// name each.
 func (s *daemon) reload() (string, error) {
 	cfg, keys, err := site.ReadKeys(s.site)
 	if err != nil {
@@ -244,7 +255,12 @@ func (s *daemon) reload() (string, error) {
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
-	return "reloaded site configuration\n", nil
+	if len(change.kept) == 0 {
+		return "reloaded site configuration\n", nil
+	}
+	kept := strings.Join(change.kept, ", ")
+	slog.Warn("reload kept restart-only settings until the next start", "settings", strings.Join(change.kept, ","))
+	return "reloaded site configuration\nrestart-only settings kept at their running value until the next start: " + kept + "\n", nil
 }
 
 // publishPeerRegistry requires the daemon's mutex. It makes next the

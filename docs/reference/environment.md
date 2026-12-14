@@ -7,9 +7,11 @@ The settings come in two groups:
 - The [site configuration](#site-configuration): the name, the listeners, the article limits and the TLS files, the `site.yaml` keys that `gonn reload` and `gonn config set` apply.
 - The runtime settings, which tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. They take effect at a restart.
 
+The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case.
+
 The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_READER_STARTTLS=` turns that listener off.
 
-`gonn serve` reads the variables and flags once at start. `gonn reload` reads `site.yaml` again, but a setting a variable or flag gives keeps that value: the changed key in `site.yaml` waits for a start without the variable. `gonn config set` of such a key saves it in `site.yaml`, says which variable or flag still sets the value in use, and changes nothing else; a variable's value is never written to `site.yaml`. `gonn config show` prints the effective values, from all sources, and `gonn config show --sources` gives each setting's value with its source: `flag`, `env`, `site.yaml` or `default`. A key `site.yaml` holds counts as `site.yaml` even at its default value; `default` means no source sets it, and the value shown is the one in use. A changed runtime setting applies at the next start.
+`gonn serve` reads the variables and flags once at start. `gonn reload` reads `site.yaml` again, but a setting a variable or flag gives keeps that value: the changed key in `site.yaml` waits for a start without the variable. `gonn config set` of such a key saves it in `site.yaml`, says which variable or flag still sets the value in use, and changes nothing else; a variable's value is never written to `site.yaml`. `gonn config show` prints the effective values, from all sources, and `gonn config show --sources` gives each setting's value with its source: `flag`, `env`, `site.yaml` or `default`. A key `site.yaml` holds counts as `site.yaml` even at its default value; `default` means no source sets it, and the value shown is the one in use. A changed runtime setting applies at the next start: `reload` keeps its running value and names it in its output and in one `WARN reload kept restart-only settings` log line, unless a variable or flag gives it, whose value stays in use anyway.
 
 An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective runtime settings in its first log line:
 
@@ -27,28 +29,28 @@ Administrative commands ignore them.
 
 ## Site configuration
 
-| Variable | Key and flag | Meaning |
-|---|---|---|
-| `GONN_PATH_IDENTITY` | `path-identity` | This site's name in `Path`, and the domain of generated Message-IDs. |
-| `GONN_MAIL_COMPLAINTS_TO` | `mail-complaints-to` | Abuse address added to `Injection-Info` on local posts. Empty for none. |
-| `GONN_TRANSIT_ENABLED` | `transit.enabled` | Accept peer connections. |
-| `GONN_TRANSIT_IMPLICIT_TLS` | `transit.implicit-tls` | Transit listener with implicit TLS. Empty for none. |
-| `GONN_TRANSIT_STARTTLS` | `transit.starttls` | Transit listener with mandatory STARTTLS. Empty for none. |
-| `GONN_READER_ENABLED` | `reader.enabled` | Accept newsreader connections. |
-| `GONN_READER_IMPLICIT_TLS` | `reader.implicit-tls` | Reader listener with implicit TLS. Empty for none. |
-| `GONN_READER_STARTTLS` | `reader.starttls` | Reader listener with mandatory STARTTLS. Empty for none. |
-| `GONN_MANAGEMENT_ENABLED` | `management.enabled` | Serve the management HTTPS endpoint. |
-| `GONN_MANAGEMENT_ADDRESS` | `management.address` | Management HTTPS listener. |
-| `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | File holding the bearer token for `/metrics` on the management listener. |
-| `GONN_METRICS_ENABLED` | `metrics.enabled` | Serve metrics over plain HTTP, without authentication. |
-| `GONN_METRICS_ADDRESS` | `metrics.address` | Plain HTTP metrics listener. |
-| `GONN_ARTICLES_MAX_BYTES` | `articles.max-bytes` | Largest article accepted, in bytes. |
-| `GONN_ARTICLES_HISTORY_WINDOW` | `articles.history-window` | How long history remembers a Message-ID, and the oldest `Date` accepted. |
-| `GONN_ARTICLES_EXPIRE_AT` | `articles.expire-at` | Daily expiry time, server-local, as `HH:MM`. |
-| `GONN_ARTICLES_CROSSPOST_LIMIT` | `articles.crosspost-limit` | Most distinct groups in a reader post. |
-| `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | How long a reader can cancel or supersede their own post. |
-| `GONN_TLS_CERTIFICATE` | `tls.certificate` | PEM certificate chain, leaf first. |
-| `GONN_TLS_KEY` | `tls.key` | PEM private key matching the certificate. |
+| Variable | Key and flag | Change | Meaning |
+|---|---|---|---|
+| `GONN_PATH_IDENTITY` | `path-identity` | live | This site's name in `Path`, and the domain of generated Message-IDs. |
+| `GONN_MAIL_COMPLAINTS_TO` | `mail-complaints-to` | live | Abuse address added to `Injection-Info` on local posts. Empty for none. |
+| `GONN_TRANSIT_ENABLED` | `transit.enabled` | live | Accept peer connections. |
+| `GONN_TRANSIT_IMPLICIT_TLS` | `transit.implicit-tls` | live | Transit listener with implicit TLS. Empty for none. |
+| `GONN_TRANSIT_STARTTLS` | `transit.starttls` | live | Transit listener with mandatory STARTTLS. Empty for none. |
+| `GONN_READER_ENABLED` | `reader.enabled` | live | Accept newsreader connections. |
+| `GONN_READER_IMPLICIT_TLS` | `reader.implicit-tls` | live | Reader listener with implicit TLS. Empty for none. |
+| `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
+| `GONN_MANAGEMENT_ENABLED` | `management.enabled` | live | Serve the management HTTPS endpoint. |
+| `GONN_MANAGEMENT_ADDRESS` | `management.address` | live | Management HTTPS listener. |
+| `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |
+| `GONN_METRICS_ENABLED` | `metrics.enabled` | live | Serve metrics over plain HTTP, without authentication. |
+| `GONN_METRICS_ADDRESS` | `metrics.address` | live | Plain HTTP metrics listener. |
+| `GONN_ARTICLES_MAX_BYTES` | `articles.max-bytes` | live | Largest article accepted, in bytes. |
+| `GONN_ARTICLES_HISTORY_WINDOW` | `articles.history-window` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. |
+| `GONN_ARTICLES_EXPIRE_AT` | `articles.expire-at` | live | Daily expiry time, server-local, as `HH:MM`. |
+| `GONN_ARTICLES_CROSSPOST_LIMIT` | `articles.crosspost-limit` | live | Most distinct groups in a reader post. |
+| `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | live | How long a reader can cancel or supersede their own post. |
+| `GONN_TLS_CERTIFICATE` | `tls.certificate` | reload | PEM certificate chain, leaf first. |
+| `GONN_TLS_KEY` | `tls.key` | reload | PEM private key matching the certificate. |
 
 The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_MANAGEMENT_ENABLED=true` with no management address anywhere stops the daemon with `management.address is required when management is enabled`.
 
@@ -60,31 +62,31 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 
 ## Concurrency
 
-| Variable | Key and flag | Default | Meaning |
-|---|---|---|---|
-| `GONN_THREADS` | `concurrency.threads` | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
-| `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets a `400` greeting and is closed. |
-| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
-| `GONN_METADATA_READERS` | `concurrency.metadata-readers` | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
-| `GONN_WRITE_BATCH` | `concurrency.write-batch` | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
-| `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_THREADS` | `concurrency.threads` | restart | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
+| `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | restart | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
+| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets a `400` greeting and is closed. |
+| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
+| `GONN_METADATA_READERS` | `concurrency.metadata-readers` | restart | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
+| `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
+| `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
 
 All are positive integers.
 
 ## Storage figures
 
-| Variable | Key and flag | Default | Meaning |
-|---|---|---|---|
-| `GONN_STORAGE_METRICS_INTERVAL` | `metrics.storage-interval` | `1m` | How often the article count of each buffer in `gonn stats` is refreshed. A Go duration. |
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_STORAGE_METRICS_INTERVAL` | `metrics.storage-interval` | restart | `1m` | How often the article count of each buffer in `gonn stats` is refreshed. A Go duration. |
 
 ## Syncing the stores
 
-| Variable | Key and flag | Default | Meaning |
-|---|---|---|---|
-| `GONN_SYNC_INTERVAL` | `sync.interval` | `1s` | Time between sync rounds. A Go duration such as `500ms`. |
-| `GONN_SYNC_BYTES` | `sync.bytes` | `64MiB` | Bytes written to one buffer since its last sync that start a round early. |
-| `GONN_SPOOL_RESERVE` | `sync.spool-reserve` | `64MiB` | Positions reserved ahead of the write position by each cursor update. Capped at a sixteenth of each buffer. |
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_SYNC_INTERVAL` | `sync.interval` | restart | `1s` | Time between sync rounds. A Go duration such as `500ms`. |
+| `GONN_SYNC_BYTES` | `sync.bytes` | restart | `64MiB` | Bytes written to one buffer since its last sync that start a round early. |
+| `GONN_SPOOL_RESERVE` | `sync.spool-reserve` | restart | `64MiB` | Positions reserved ahead of the write position by each cursor update. Capped at a sixteenth of each buffer. |
 
 Sizes take a number and a unit: `KiB`, `MiB`, or `GiB` (`K`, `KB`, `M`, `MB`, `G`, and `GB` mean the same binary units).
 
@@ -98,9 +100,9 @@ A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowle
 
 ## Free space
 
-| Variable | Key and flag | Default | Meaning |
-|---|---|---|---|
-| `GONN_MIN_FREE` | `disk.min-free` | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_MIN_FREE` | `disk.min-free` | restart | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
 
 After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
 
@@ -115,13 +117,13 @@ The buffers are not checked on their own: they are preallocated, so on most file
 
 ## Login failures
 
-| Variable | Key and flag | Default | Meaning |
-|---|---|---|---|
-| `GONN_LOGIN_WINDOW` | `login.window` | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
-| `GONN_LOGIN_DELAY_AFTER` | `login.delay-after` | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
-| `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | `30s` | Longest wait. A Go duration. |
-| `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
-| `GONN_LOGIN_LOCKOUT` | `login.lockout` | `15m` | How long an address stays locked out. A Go duration. |
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_LOGIN_WINDOW` | `login.window` | restart | `10m` | How long a failure count lasts after its latest failure. A Go duration. |
+| `GONN_LOGIN_DELAY_AFTER` | `login.delay-after` | restart | `5` | Failures of an address or a name after which each further attempt waits. A positive integer. |
+| `GONN_LOGIN_MAX_DELAY` | `login.max-delay` | restart | `30s` | Longest wait. A Go duration. |
+| `GONN_LOGIN_LOCKOUT_AFTER` | `login.lockout-after` | restart | `20` | Failures of an address that lock it out. A positive integer, or `0` to turn the lockout off. |
+| `GONN_LOGIN_LOCKOUT` | `login.lockout` | restart | `15m` | How long an address stays locked out. A Go duration. |
 
 gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
 
@@ -143,12 +145,12 @@ INFO login lockout ended addr=2001:db8:1:2::/64
 
 ## Control messages
 
-| Variable | Key and flag | Default | Meaning |
-|---|---|---|---|
-| `GONN_MAX_PENDING_CONTROLS` | `controls.max-pending` | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
-| `GONN_CHECKGROUPS_MAX_BYTES` | `controls.checkgroups-max-bytes` | `1MiB` | Largest `checkgroups` body that is listed. A size. |
-| `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
-| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_MAX_PENDING_CONTROLS` | `controls.max-pending` | restart | `10000` | Most `newgroup`, `rmgroup` and `checkgroups` control messages pending review. A positive integer. |
+| `GONN_CHECKGROUPS_MAX_BYTES` | `controls.checkgroups-max-bytes` | restart | `1MiB` | Largest `checkgroups` body that is listed. A size. |
+| `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | restart | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
+| `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
 
 A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date` ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
