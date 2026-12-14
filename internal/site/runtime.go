@@ -2,11 +2,13 @@ package site
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
+	"gonn/internal/checkgroups"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/queue"
@@ -30,6 +32,12 @@ const (
 	minFreeEnv         = "GONN_MIN_FREE"
 	// maxPendingControlsEnv limits the control messages pending review.
 	maxPendingControlsEnv = "GONN_MAX_PENDING_CONTROLS"
+	// checkgroupsMaxBytesEnv and checkgroupsMaxLinesEnv bound the body of
+	// a checkgroups that is listed, and maxPendingCheckgroupsBytesEnv the
+	// group lists of all pending checkgroups.
+	checkgroupsMaxBytesEnv        = "GONN_CHECKGROUPS_MAX_BYTES"
+	checkgroupsMaxLinesEnv        = "GONN_CHECKGROUPS_MAX_LINES"
+	maxPendingCheckgroupsBytesEnv = "GONN_MAX_PENDING_CHECKGROUPS_BYTES"
 	// StorageMetricsIntervalEnv sets how often the storage section of
 	// gonn stats recounts each cycbuff's references.
 	StorageMetricsIntervalEnv = "GONN_STORAGE_METRICS_INTERVAL"
@@ -79,6 +87,13 @@ type Runtime struct {
 	// beyond which new ones are not listed. Zero selects
 	// DefaultMaxPendingControls.
 	MaxPendingControls int
+	// CheckgroupsMaxBytes and CheckgroupsMaxLines bound the body of a
+	// checkgroups that is listed, and MaxPendingCheckgroupsBytes the
+	// stored group lists of all pending checkgroups. Zero selects the
+	// default.
+	CheckgroupsMaxBytes        int64
+	CheckgroupsMaxLines        int
+	MaxPendingCheckgroupsBytes int64
 }
 
 // RuntimeFromEnv returns the effective settings, with defaults for
@@ -110,6 +125,7 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 		{outboundWindowEnv, &settings.OutboundWindow},
 		{loginDelayAfterEnv, &settings.Login.DelayAfter},
 		{maxPendingControlsEnv, &settings.MaxPendingControls},
+		{checkgroupsMaxLinesEnv, &settings.CheckgroupsMaxLines},
 	} {
 		value, set := lookup(count.name)
 		if !set {
@@ -163,7 +179,11 @@ func RuntimeFromEnv(lookup func(string) (string, bool)) (Runtime, error) {
 	for _, size := range []struct {
 		name   string
 		target *int64
-	}{{syncBytesEnv, &settings.Spool.SyncBytes}, {spoolReserveEnv, &settings.Spool.Reserve}} {
+	}{
+		{syncBytesEnv, &settings.Spool.SyncBytes}, {spoolReserveEnv, &settings.Spool.Reserve},
+		{checkgroupsMaxBytesEnv, &settings.CheckgroupsMaxBytes},
+		{maxPendingCheckgroupsBytesEnv, &settings.MaxPendingCheckgroupsBytes},
+	} {
 		value, set := lookup(size.name)
 		if !set {
 			continue
@@ -254,4 +274,25 @@ func (s Runtime) PendingControlLimit() int {
 		return s.MaxPendingControls
 	}
 	return DefaultMaxPendingControls
+}
+
+// CheckgroupsLimits bound the body of a checkgroups that is listed.
+func (s Runtime) CheckgroupsLimits() checkgroups.Limits {
+	limits := checkgroups.Limits{Bytes: checkgroups.DefaultMaxBodyBytes, Lines: checkgroups.DefaultMaxBodyLines}
+	if s.CheckgroupsMaxBytes > 0 {
+		limits.Bytes = int(min(s.CheckgroupsMaxBytes, math.MaxInt))
+	}
+	if s.CheckgroupsMaxLines > 0 {
+		limits.Lines = s.CheckgroupsMaxLines
+	}
+	return limits
+}
+
+// PendingCheckgroupsLimit bounds the stored group lists of all pending
+// checkgroups together, in bytes.
+func (s Runtime) PendingCheckgroupsLimit() int64 {
+	if s.MaxPendingCheckgroupsBytes > 0 {
+		return s.MaxPendingCheckgroupsBytes
+	}
+	return metadata.DefaultMaxPendingCheckgroupsBytes
 }

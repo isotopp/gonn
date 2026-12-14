@@ -130,7 +130,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		"spool-reserve", settings.Spool.Reserve, "storage-metrics-interval", settings.StorageMetricsPeriod(),
 		"min-free", settings.MinFree, "login-window", settings.Login.Window, "login-delay-after", settings.Login.DelayAfter,
 		"login-max-delay", settings.Login.MaxDelay, "login-lockout-after", settings.Login.LockoutAfter,
-		"login-lockout", settings.Login.Lockout, "max-pending-controls", settings.PendingControlLimit())
+		"login-lockout", settings.Login.Lockout, "max-pending-controls", settings.PendingControlLimit(),
+		"checkgroups-max-bytes", settings.CheckgroupsLimits().Bytes, "checkgroups-max-lines", settings.CheckgroupsLimits().Lines,
+		"max-pending-checkgroups-bytes", settings.PendingCheckgroupsLimit())
 	cfg, err := site.Read(siteDir)
 	if err != nil {
 		return err
@@ -226,6 +228,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
+		Checkgroups: settings.CheckgroupsLimits(), MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
