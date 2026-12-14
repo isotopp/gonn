@@ -30,7 +30,7 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	for _, name := range []string{"local.reader", "local.private", "local.empty", "other.crosspost"} {
-		control("operator", "group", "add", name)
+		control("group", "add", name)
 	}
 	upstream, feed := dialIHAVEPeer(t, binary, site)
 	defer upstream.Close()
@@ -56,9 +56,9 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "add", "reader-fixture", "--groups", "local.*,!local.private,other.crosspost", "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", "local.*,!local.private,other.crosspost", "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	capabilities := getTransitCapabilities(t, conn, read)
@@ -103,7 +103,7 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	browseResponse(t, conn, read, "OVER +1", "501")
 	checkBrowseLines(t, conn, read, "LISTGROUP other.crosspost 2-1", "211 1 1 1 other.crosspost")
 	checkBrowseLines(t, conn, read, "OVER", "224", "1"+lines[1][1:])
-	control("user", "groups", "reader-fixture", "local.reader")
+	control("reader", "groups", "reader-fixture", "local.reader")
 	browseResponse(t, conn, read, "OVER 1-", "412")
 	checkBrowseLines(t, conn, read, "LIST ACTIVE", "215", "local.reader 2 1 y")
 	browseResponse(t, conn, read, "GROUP local.private", "411")
@@ -112,14 +112,14 @@ func TestReaderBrowseTransitArticles(t *testing.T) {
 	post(wrapped, "local.reader", "", strings.Repeat("w", 3600)+"\r\n")
 	checkBrowseLines(t, conn, read, "LISTGROUP local.reader", "211 3 1 3 local.reader", "1", "2", "3")
 	browseResponse(t, conn, read, "OVER 1-2", "423")
-	control("operator", "expire")
+	control("storage", "expire")
 	checkBrowseLines(t, conn, read, "LISTGROUP local.reader", "211 1 3 3 local.reader", "3")
 	browseResponse(t, conn, read, "OVER 1-2", "423")
 	post("<wrap-all-reader@example.net>", "local.private", "", strings.Repeat("z", 3600)+"\r\n")
-	control("operator", "expire")
+	control("storage", "expire")
 	checkBrowseLines(t, conn, read, "LISTGROUP local.reader", "211 0 4 3 local.reader")
 	browseResponse(t, conn, read, "OVER", "420")
-	control("operator", "group", "remove", "local.reader")
+	control("group", "remove", "local.reader")
 	browseResponse(t, conn, read, "OVER 3", "412")
 	checkBrowseLines(t, conn, read, "LIST ACTIVE", "215")
 }

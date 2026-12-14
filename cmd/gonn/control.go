@@ -358,26 +358,6 @@ func callControl(ctx context.Context, site string, req controlRequest) (string, 
 	return resp.Output, nil
 }
 
-func controlCommands(site *string) []*cobra.Command {
-	stats := &cobra.Command{
-		Use:   "stats",
-		Short: "Show the running site's status",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "stats"})
-		},
-	}
-	reload := &cobra.Command{
-		Use:   "reload",
-		Short: "Load valid settings from the site's configuration",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runControlCommand(cmd, *site, controlRequest{Action: "reload"})
-		},
-	}
-	return []*cobra.Command{stats, reload, operatorCommand(site), peerCommand(site), storageCommand(site), readerUserCommand(site)}
-}
-
 func runControlCommand(cmd *cobra.Command, site string, req controlRequest) error {
 	output, err := callControl(cmd.Context(), site, req)
 	if err != nil {

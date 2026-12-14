@@ -38,7 +38,7 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
 	defer stop()
 	configureIHAVEPeer(t, binary, siteDir)
-	controlTestCommand(t, binary, siteDir, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, siteDir, true, "group", "add", "local.carried")
 	setDownstream(t, binary, siteDir, "127.0.0.1:1", "--tls-ca", fixture.ca)
 	subscribeDownstream(t, binary, siteDir)
 
@@ -152,7 +152,7 @@ func TestCancelBeforeDownstreamBodyRequestCompletes(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	defer stop()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
 	subscribeDownstream(t, binary, site)
 	in, reader := dialIHAVEPeer(t, binary, site)

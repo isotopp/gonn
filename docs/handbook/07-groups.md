@@ -19,14 +19,14 @@ The catalogue does not decide what you send to downstream peers; their subscript
 Add a group:
 
 ```sh
-gonn operator group add --site /var/lib/gonn comp.lang.go
-gonn operator group add --site /var/lib/gonn comp.lang.c.moderated --moderated
+gonn group add --site /var/lib/gonn comp.lang.go
+gonn group add --site /var/lib/gonn comp.lang.c.moderated --moderated
 ```
 
 List the catalogue:
 
 ```console
-$ gonn operator group list --site /var/lib/gonn
+$ gonn group list --site /var/lib/gonn
 comp.lang.c.moderated	moderated
 comp.lang.go	unmoderated
 ```
@@ -34,13 +34,13 @@ comp.lang.go	unmoderated
 Change whether a group is moderated:
 
 ```sh
-gonn operator group moderate --site /var/lib/gonn comp.lang.go true
+gonn group moderate --site /var/lib/gonn comp.lang.go true
 ```
 
 Stop carrying a group:
 
 ```sh
-gonn operator group remove --site /var/lib/gonn comp.lang.go
+gonn group remove --site /var/lib/gonn comp.lang.go
 ```
 
 Each command takes effect at once. Group names follow the usual Netnews rules: dot-separated components of letters, digits, `+`, `-`, and `_`, with no empty components.
@@ -78,7 +78,7 @@ Then install it and reload:
 ```sh
 install -m 0600 -o gonn -g gonn groups.yaml.new /var/lib/gonn/groups.yaml
 gonn reload --site /var/lib/gonn
-gonn operator group list --site /var/lib/gonn | wc -l
+gonn group list --site /var/lib/gonn | wc -l
 ```
 
 This replaces the whole catalogue. The control messages waiting for review are kept in `metadata.sqlite`, so they stay pending.
@@ -121,7 +121,7 @@ If you see it, look at the list for a flood from one sender, and ignore what you
 List what is waiting:
 
 ```console
-$ gonn operator controlmsg list --site /var/lib/gonn
+$ gonn group control list --site /var/lib/gonn
 pending: 2 of at most 10000
 <newgroup-comp.lang.zig@example.org>	newgroup comp.lang.zig
 <rmgroup-alt.old@example.org>	rmgroup alt.old
@@ -130,13 +130,13 @@ pending: 2 of at most 10000
 The first line counts the entries; `--limit <n>` lists only the oldest `n`. Apply a `newgroup` or `rmgroup` to your catalogue, by its exact Message-ID:
 
 ```sh
-gonn operator controlmsg approve --site /var/lib/gonn '<newgroup-comp.lang.zig@example.org>'
+gonn group control approve --site /var/lib/gonn '<newgroup-comp.lang.zig@example.org>'
 ```
 
 Or dismiss it without changing anything:
 
 ```sh
-gonn operator controlmsg ignore --site /var/lib/gonn '<rmgroup-alt.old@example.org>'
+gonn group control ignore --site /var/lib/gonn '<rmgroup-alt.old@example.org>'
 ```
 
 Quote the Message-ID: the angle brackets mean something to the shell.
@@ -171,11 +171,11 @@ de.comp..broken		An invalid name.
 It is listed with its scope and serial. `approve` refuses it and names the command to use:
 
 ```console
-$ gonn operator controlmsg list --site /var/lib/gonn
+$ gonn group control list --site /var/lib/gonn
 pending: 1 of at most 10000
 <cg-de.comp-2026121401@example.org>	checkgroups de.comp #2026121401
-$ gonn operator controlmsg approve --site /var/lib/gonn '<cg-de.comp-2026121401@example.org>'
-gonn: a checkgroups is not approved; print its script with gonn operator controlmsg checkgroups <cg-de.comp-2026121401@example.org>, review it and run it
+$ gonn group control approve --site /var/lib/gonn '<cg-de.comp-2026121401@example.org>'
+gonn: a checkgroups is not approved; print its script with gonn group control checkgroups <cg-de.comp-2026121401@example.org>, review it and run it
 ```
 
 When the site carries no group in a scope hierarchy, the line ends in `(new to this site: <hierarchy>)`, and the script warns that it adds the whole hierarchy.
@@ -183,7 +183,7 @@ When the site carries no group in a scope hierarchy, the line ends in `(new to t
 Print the script to a file. This changes nothing:
 
 ```console
-$ gonn operator controlmsg checkgroups --site /var/lib/gonn '<cg-de.comp-2026121401@example.org>' > de.comp.sh
+$ gonn group control checkgroups --site /var/lib/gonn '<cg-de.comp-2026121401@example.org>' > de.comp.sh
 $ cat de.comp.sh
 set -eu
 SITE=${GONN_SITE:-'/var/lib/gonn'}
@@ -201,13 +201,13 @@ GONN=${GONN:-'/usr/local/bin/gonn'}
 # Skipped lines: 2 (invalid group names, repeats, or groups outside the scope)
 # Changes: 2 to add, 1 to remove, 1 to re-moderate
 
-"$GONN" operator group apply --site "$SITE" <<'EOF'
+"$GONN" group apply --site "$SITE" <<'EOF'
 add de.comp.os.linux
 add de.comp.os.unix
 remove de.comp.os.os2
 moderate de.comp.lang.c true
 EOF
-"$GONN" operator controlmsg ignore --site "$SITE" '<cg-de.comp-2026121401@example.org>'
+"$GONN" group control ignore --site "$SITE" '<cg-de.comp-2026121401@example.org>'
 ```
 
 `de.rec.misc` and the invalid name are the two skipped lines. `de.comp.os.os2` is to be removed because the message no longer lists it; a script removes every carried group inside the scope that the message does not list, whether it has articles or not.
@@ -219,7 +219,7 @@ $ sed -i '/^remove de\.comp\.os\.os2$/d' de.comp.sh
 $ sh de.comp.sh
 applied 3 changes: 2 added, 0 removed, 1 moderation set
 <cg-de.comp-2026121401@example.org>
-$ gonn operator group list --site /var/lib/gonn
+$ gonn group list --site /var/lib/gonn
 de.admin.news.announce	unmoderated
 de.comp.lang.c	moderated
 de.comp.lang.go	unmoderated
@@ -227,7 +227,7 @@ de.comp.os.linux	unmoderated
 de.comp.os.os2	unmoderated
 de.comp.os.unix	unmoderated
 de.rec.misc	unmoderated
-$ gonn operator controlmsg list --site /var/lib/gonn
+$ gonn group control list --site /var/lib/gonn
 pending: 0 of at most 10000
 ```
 
@@ -235,10 +235,10 @@ The changes are applied together, with one write to `groups.yaml`. If any line i
 
 ### Many changes at once
 
-`gonn operator group apply` is the command the script uses, and you can use it yourself. It reads one change per line from standard input, `add <name> [moderated]`, `remove <name>` or `moderate <name> true|false`, checks them all against the catalogue, and applies them with one write, or none of them:
+`gonn group apply` is the command the script uses, and you can use it yourself. It reads one change per line from standard input, `add <name> [moderated]`, `remove <name>` or `moderate <name> true|false`, checks them all against the catalogue, and applies them with one write, or none of them:
 
 ```console
-$ printf 'add de.comp.misc\nremove de.comp.os.os2\n' | gonn operator group apply --site /var/lib/gonn
+$ printf 'add de.comp.misc\nremove de.comp.os.os2\n' | gonn group apply --site /var/lib/gonn
 applied 2 changes: 1 added, 1 removed, 0 moderation set
 ```
 
@@ -247,7 +247,7 @@ Blank lines and text after `#` are ignored, and each group may appear on one lin
 A batch with an invalid line changes nothing:
 
 ```console
-$ printf 'add de.comp.misc\nmoderate de.rec.misc maybe\n' | gonn operator group apply --site /var/lib/gonn
+$ printf 'add de.comp.misc\nmoderate de.rec.misc maybe\n' | gonn group apply --site /var/lib/gonn
 gonn: 2 invalid lines, nothing applied:
 line 1: group "de.comp.misc" is already carried
 line 2: want moderate <name> true|false

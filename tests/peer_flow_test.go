@@ -83,7 +83,7 @@ func testPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T, streaming bool) {
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
 	configureBidirectionalInbound(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	setDownstream(t, binary, site, fixture.address, "--tls-ca", fixture.ca)
 	subscribeDownstream(t, binary, site)
 
@@ -166,7 +166,7 @@ func TestPeerPauseInboundLetsActiveArticleFinish(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureBidirectionalInbound(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 
 	const id = "<active-inbound@example.net>"
 	in, reader := dialPeerFlowInbound(t, binary, site, 281)

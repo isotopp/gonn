@@ -174,14 +174,14 @@ articles accepted: 0
 ...
 ```
 
-An empty address means that service is off. `gonn operator config show` prints the full active configuration.
+An empty address means that service is off. `gonn config show` prints the full active configuration.
 
 ## Set the site's name
 
 Set the Path identity to your site's fully qualified Netnews name before you exchange articles with anyone. It goes into the `Path` header of every article you pass on, and peers name your site after it:
 
 ```sh
-gonn operator config set --site /var/lib/gonn path-identity news.example.net
+gonn config set --site /var/lib/gonn path-identity news.example.net
 ```
 
 Choose it once. Peers record it, and changing it later confuses loop detection on other sites.
@@ -191,14 +191,14 @@ Choose it once. Peers record it, and changing it later confuses loop detection o
 The transit service listens on loopback until you change it. To accept peers from the network on the standard ports:
 
 ```sh
-gonn operator config set --site /var/lib/gonn transit.implicit-tls '[::]:563'
-gonn operator config set --site /var/lib/gonn transit.starttls '[::]:119'
+gonn config set --site /var/lib/gonn transit.implicit-tls '[::]:563'
+gonn config set --site /var/lib/gonn transit.starttls '[::]:119'
 ```
 
 The change takes effect at once; there is no need to restart. `[::]` listens on all IPv4 and IPv6 addresses on most systems. Use a specific address to listen on one interface only. Set an address to the empty string to turn that mode off:
 
 ```sh
-gonn operator config set --site /var/lib/gonn transit.starttls ''
+gonn config set --site /var/lib/gonn transit.starttls ''
 ```
 
 Peers must use the port that matches their TLS mode: implicit TLS on 563, STARTTLS on 119.

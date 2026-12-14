@@ -1,9 +1,9 @@
 # `site.yaml` reference
 
-`site.yaml` in the site directory holds the site-wide settings. Every key below can be read with `gonn operator config show`. Keys marked **live** can be changed with
+`site.yaml` in the site directory holds the site-wide settings. Every key below can be read with `gonn config show`. Keys marked **live** can be changed with
 
 ```sh
-gonn operator config set --site /var/lib/gonn <key> <value>
+gonn config set --site /var/lib/gonn <key> <value>
 ```
 
 and take effect at once. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`.

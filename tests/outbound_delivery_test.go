@@ -28,8 +28,8 @@ func TestOutboundIHAVEVerifiesTLSAndPreservesMIME(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "path-identity", "relay.example.net")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "config", "set", "path-identity", "relay.example.net")
 	setDownstream(t, binary, site, fixture.address, "--tls-mode", "starttls", "--tls-ca", fixture.ca, "--tls-name", "untrusted.example.net")
 	subscribeDownstream(t, binary, site)
 
@@ -79,7 +79,7 @@ func TestOutboundIHAVESkipsWrappedBody(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	setDownstream(t, binary, site, "127.0.0.1:1", "--tls-ca", fixture.ca)
 	subscribeDownstream(t, binary, site)
 
@@ -115,7 +115,7 @@ func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	setDownstream(t, binary, site, "127.0.0.1:1", "--tls-ca", fixture.ca)
 	subscribeDownstream(t, binary, site)
 

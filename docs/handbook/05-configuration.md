@@ -6,11 +6,11 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 
 | File (in the site directory) | Holds | Changed with |
 |---|---|---|
-| `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths | `gonn operator config set` |
+| `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths | `gonn config set` |
 | `storage.yaml` | Cycbuffs, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
-| `groups.yaml` | Carried groups, and control messages waiting for review | `gonn operator group ...`, `gonn operator controlmsg ...` (chapter 7) |
-| `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn user ...` (chapter 10) |
+| `groups.yaml` | Carried groups, and control messages waiting for review | `gonn group ...`, `gonn group control ...` (chapter 7) |
+| `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn reader ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
 | Environment variables `GONN_*` | Concurrency, sync and free-space tuning | The service manager; read at start |
@@ -22,13 +22,13 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 The usual way to change a setting is through the daemon:
 
 ```sh
-gonn operator config set --site /var/lib/gonn articles.max-bytes 1048576
+gonn config set --site /var/lib/gonn articles.max-bytes 1048576
 ```
 
 The daemon checks the new value, applies it, and saves `site.yaml`, in that order. If the value is invalid or cannot be applied, for example because a listener address is already in use, the command fails and nothing changes:
 
 ```console
-$ gonn operator config set --site /var/lib/gonn articles.history-window 30d
+$ gonn config set --site /var/lib/gonn articles.history-window 30d
 gonn: articles.history-window requires a duration: time: unknown unit "d" in duration "30d"
 ```
 
@@ -37,7 +37,7 @@ Changes take effect at once. A listener change opens the new address before clos
 To see what is in effect:
 
 ```sh
-gonn operator config show --site /var/lib/gonn
+gonn config show --site /var/lib/gonn
 ```
 
 This prints the daemon's active settings, which can differ from `site.yaml` if someone has edited the file without reloading.
@@ -106,7 +106,7 @@ A restart closes every connection. Peers reconnect and resend; queued outbound w
 `path-identity` is your site's name in the `Path` header of every article you relay. Set it to your fully qualified Netnews name before exchanging articles, and do not change it afterwards: peers record it, and other sites use it to detect loops. A new site has the placeholder `gonn`.
 
 ```sh
-gonn operator config set --site /var/lib/gonn path-identity news.example.net
+gonn config set --site /var/lib/gonn path-identity news.example.net
 ```
 
 It is also used to generate Message-IDs for reader posts that lack one.
@@ -114,7 +114,7 @@ It is also used to generate Message-IDs for reader posts that lack one.
 `mail-complaints-to` is an optional abuse address added to the `Injection-Info` header of posts made by your readers. Set it if you run a reader service:
 
 ```sh
-gonn operator config set --site /var/lib/gonn mail-complaints-to abuse@example.net
+gonn config set --site /var/lib/gonn mail-complaints-to abuse@example.net
 ```
 
 Set it to the empty string to remove it.

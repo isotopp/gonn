@@ -87,8 +87,8 @@ After fixing a stuck peer, gonn retries within two seconds and sends the newest 
 
 | What the reader sees | Check |
 |---|---|
-| No groups at all | `gonn user list`: the account has no group patterns. Set them with `gonn user groups`. |
-| A group is missing | Is it carried (`gonn operator group list`)? Do the account's patterns select it (chapter 7)? |
+| No groups at all | `gonn reader list`: the account has no group patterns. Set them with `gonn reader groups`. |
+| A group is missing | Is it carried (`gonn group list`)? Do the account's patterns select it (chapter 7)? |
 | `411 No such newsgroup` | Same as above: hidden or not carried. |
 | The group is listed but empty | Articles have not arrived since the group was added, or the buffer has wrapped past them. Check retention (chapter 12). |
 | `430` for an article listed earlier | It has been overwritten or cancelled since. |
@@ -175,13 +175,13 @@ Readers and delivery of queued articles keep working in every state. Each change
 **`admission: low_space; reason: low free space: <dir> has <n> free, below <min>`.** A filesystem holding `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` free. Nothing is lost; gonn paused before the disk filled.
 
 1. `df -h <dir>` shows what gonn sees.
-2. Free space: `gonn storage buffer cleanup` deletes retired cycbuffs that have emptied, and `drain` empties one at once (chapter 6); clear long queues of peers that will not return (`gonn peer purge`); `gonn operator expire` clears old history and queue entries. Expiry keeps running while paused.
+2. Free space: `gonn storage buffer cleanup` deletes retired cycbuffs that have emptied, and `drain` empties one at once (chapter 6); clear long queues of peers that will not return (`gonn peer purge`); `gonn storage expire` clears old history and queue entries. Expiry keeps running while paused.
 3. Admission resumes by itself within one sync round of the space returning, and logs `admission state changed state=running reason="enough free space: …"`.
 4. On ZFS or Btrfs, the cycbuffs can be what fills the filesystem ([Copy-on-write filesystems](06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). Give the storage a reservation or a filesystem of its own.
 
 **`admission: disk_full; reason: metadata database out of space: …`.** A commit to `metadata.sqlite` failed for lack of space: the disk filled before the free-space check paused admission, or the check is off (`GONN_MIN_FREE=0`). Each article is deferred while its commit fails, and nothing is lost: the failed commit rolled back. Free space as above; the first commit that succeeds returns the state to `running`.
 
-**`admission: failed; reason: metadata database failed; failed: metadata (<error>)`.** gonn could not sync `metadata.sqlite`, or a write to it failed with an I/O error or on a read-only filesystem. It may have lost data it believed written, so it writes nothing more to the database: admission stops and expiry skips its writes (`gonn operator expire` reports `metadata database failed`). The journal has `ERROR admission state changed state=failed` with the store and the error.
+**`admission: failed; reason: metadata database failed; failed: metadata (<error>)`.** gonn could not sync `metadata.sqlite`, or a write to it failed with an I/O error or on a read-only filesystem. It may have lost data it believed written, so it writes nothing more to the database: admission stops and expiry skips its writes (`gonn storage expire` reports `metadata database failed`). The journal has `ERROR admission state changed state=failed` with the store and the error.
 
 1. Check the disk and the kernel log (`dmesg`, `journalctl -k`) for I/O errors or a filesystem remounted read-only.
 2. **If the error is `disk I/O error` and the disk is healthy, look for a quota.** SQLite reports a write refused by a disk quota the same way as an I/O error, and the free-space check does not see user or group quotas. Raise the quota or free space under it.

@@ -17,15 +17,15 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	defer startControlTestDaemon(t, binary, site)()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "config", "set", "path-identity", "submit.example.net")
-	control("operator", "group", "add", "local.one")
+	control("config", "set", "path-identity", "submit.example.net")
+	control("group", "add", "local.one")
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "add", "reader-fixture", "--groups", "local.one", "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", "local.one", "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 
 	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadataFilename))
 	if err != nil {

@@ -64,13 +64,13 @@ func TestExpiryRaisesRingHorizonToNewestOverwrittenArticle(t *testing.T) {
 	f := newRingFixture(t)
 	f.expectHorizon(0)
 	f.file(0, 12)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectHorizon(0)
 
 	f.file(13, 29)
 	newest := f.historyID(17)
 	f.file(30, 30)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectHorizon(newest)
 
 	f.stop()
@@ -103,13 +103,13 @@ func TestWithdrawalsAndDrainsKeepRingHorizon(t *testing.T) {
 	const cancel = "<ring-cancel@example.net>"
 	offerArticle(t, f.conn, f.reader, cancel,
 		ihaveArticle(cancel, "local.carried", f.date, "Control: cancel "+ringID(5)+"\r\n", "withdraw\r\n"), 235)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectCleared(5)
 	f.expectHorizon(0)
 
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "small")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "drain", "small")
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectCleared(0, 1, 2, 3)
 	f.expectHorizon(0)
 }
@@ -139,7 +139,7 @@ func (f *ringFixture) expectCleared(articles ...int) {
 func TestOverwritesInARetiredMemberRaiseRingHorizon(t *testing.T) {
 	for name, clear := range map[string]func(*ringFixture){
 		"expiry": func(f *ringFixture) {
-			controlTestCommand(f.t, f.binary, f.site, true, "operator", "expire")
+			controlTestCommand(f.t, f.binary, f.site, true, "storage", "expire")
 		},
 		"wrap sweep": (*ringFixture).sweep,
 	} {
@@ -178,7 +178,7 @@ func TestTornRecordKeepsRingHorizon(t *testing.T) {
 	f.damage("large", torn)
 
 	f.start()
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectCleared(4)
 	f.expectHorizon(0)
 	f.expectReferenced(0, 3)
@@ -186,7 +186,7 @@ func TestTornRecordKeepsRingHorizon(t *testing.T) {
 
 	f.stop()
 	f.start()
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	f.expectHorizon(0)
 	f.expectReferenced(0, 3)
 	f.expectReferenced(5, 5)

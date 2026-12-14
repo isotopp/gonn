@@ -25,7 +25,7 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 		{"management.address", "127.0.0.1:0"}, {"management.enabled", "true"},
 		{"metrics.address", "127.0.0.1:0"}, {"metrics.enabled", "true"}, {"metrics.token-file", "metrics.token"},
 	} {
-		controlTestCommand(t, binary, site, true, "operator", "config", "set", setting[0], setting[1])
+		controlTestCommand(t, binary, site, true, "config", "set", setting[0], setting[1])
 	}
 	status := controlTestCommand(t, binary, site, true, "stats")
 	for _, line := range []string{"transit ihave reply p50: ", "transit ihave reply p99: "} {
@@ -117,8 +117,8 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 
 	// Without a token file the HTTPS endpoint does not exist, and disabling
 	// the plain listener closes it.
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "metrics.token-file", "")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "metrics.enabled", "false")
+	controlTestCommand(t, binary, site, true, "config", "set", "metrics.token-file", "")
+	controlTestCommand(t, binary, site, true, "config", "set", "metrics.enabled", "false")
 	get(secured, bearer("rotated-token"), http.StatusNotFound)
 	if status := controlTestCommand(t, binary, site, true, "stats"); !strings.Contains(status, "metrics HTTP: \n") {
 		t.Errorf("disabled metrics listener still listed:\n%s", status)

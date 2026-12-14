@@ -35,10 +35,10 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	const initialLimit = "local.before,local.alpha,local.beta"
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "limit", "down", initialLimit)
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "request", "down", "local.before")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "management.address", "127.0.0.1:0")
-	controlTestCommand(t, binary, site, true, "operator", "config", "set", "management.enabled", "true")
+	controlTestCommand(t, binary, site, true, "config", "set", "management.address", "127.0.0.1:0")
+	controlTestCommand(t, binary, site, true, "config", "set", "management.enabled", "true")
 	for _, name := range []string{"local.before", "local.alpha", "local.beta", "local.future"} {
-		controlTestCommand(t, binary, site, true, "operator", "group", "add", name)
+		controlTestCommand(t, binary, site, true, "group", "add", name)
 	}
 	status := controlTestCommand(t, binary, site, true, "stats")
 	endpoint := "https://" + transitTestAddress(t, status, "management HTTPS") + "/api/v1/peers/down/subscription"
@@ -271,13 +271,13 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	if got := checkEffectiveGroups(http.MethodGet, "", nil, "local.before", "local.future"); got != tag {
 		t.Fatalf("GET and PUT returned different ETags for the same selected groups")
 	}
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.new")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.new")
 	newTag := checkEffectiveGroups(http.MethodGet, "", nil, "local.before", "local.future", "local.new")
 	if newTag == tag {
 		t.Fatal("adding a matching carried group did not change the ETag")
 	}
 	put(tag, `{"requested":"local.before"}`, http.StatusPreconditionFailed)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "other.new")
+	controlTestCommand(t, binary, site, true, "group", "add", "other.new")
 	if got := checkEffectiveGroups(http.MethodGet, "", nil, "local.before", "local.future", "local.new"); got != newTag {
 		t.Fatal("adding a nonmatching carried group changed the ETag")
 	}

@@ -265,8 +265,8 @@ func TestScript(t *testing.T) {
 		"# Scope: comp\n", "# Serial: 42\n", "# Message-ID: " + id + "\n", "# Skipped lines: 3",
 		"# WARNING: this site carries no group in comp",
 		"# Changes: 2 to add, 1 to remove, 1 to re-moderate\n",
-		"\"$GONN\" operator group apply --site \"$SITE\" <<'EOF'\nadd comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\nEOF\n",
-		"\"$GONN\" operator controlmsg ignore --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
+		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\nEOF\n",
+		"\"$GONN\" group control ignore --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -284,7 +284,7 @@ func TestScript(t *testing.T) {
 	}
 	record := filepath.Join(dir, "record")
 	fake := "#!/bin/sh\nfor a in \"$@\"; do printf '[%s]' \"$a\"; done >>\"$RECORD\"\necho >>\"$RECORD\"\n" +
-		"if [ \"$2\" = group ]; then cat >>\"$RECORD\"; fi\n"
+		"if [ \"$2\" = apply ]; then cat >>\"$RECORD\"; fi\n"
 	if err := os.WriteFile(filepath.Join(dir, "bin", "go'nn"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -298,9 +298,9 @@ func TestScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[operator][group][apply][--site][" + site + "]\n" +
+	want := "[group][apply][--site][" + site + "]\n" +
 		"add comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\n" +
-		"[operator][controlmsg][ignore][--site][" + site + "][" + id + "]\n"
+		"[group][control][ignore][--site][" + site + "][" + id + "]\n"
 	if string(got) != want {
 		t.Errorf("recorded:\n%s\nwant:\n%s", got, want)
 	}

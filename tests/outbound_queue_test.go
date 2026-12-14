@@ -27,7 +27,7 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-secret\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestConfiguredOutboundQueueWindow(t *testing.T) {
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
 	configureSubscriptionPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	runSubscriptionCLI(t, binary, site, true, "limit", "down", "*")
 	runSubscriptionCLI(t, binary, site, true, "request", "down", "*")
 

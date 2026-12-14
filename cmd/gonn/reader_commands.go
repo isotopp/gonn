@@ -2,8 +2,8 @@ package main
 
 import "github.com/spf13/cobra"
 
-func readerUserCommand(site *string) *cobra.Command {
-	user := &cobra.Command{Use: "user", Short: "Manage reader accounts and group access"}
+func readerCommand(site *string) *cobra.Command {
+	user := &cobra.Command{Use: "reader", Short: "Manage reader accounts and group access"}
 	for _, operation := range []struct {
 		name  string
 		args  string

@@ -24,16 +24,16 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, siteDir)
-	controlTestCommand(t, binary, siteDir, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, siteDir, true, "group", "add", "local.carried")
 
 	secret := filepath.Join(t.TempDir(), "reader-password")
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, siteDir, true, "peer", "user", "add", "upstream", "management-fixture", "--password-file", secret)
-	controlTestCommand(t, binary, siteDir, true, "user", "add", "reader-fixture", "--groups", "local.*,!local.hidden", "--password-file", secret)
-	controlTestCommand(t, binary, siteDir, true, "user", "add", "disabled-fixture", "--password-file", secret)
-	controlTestCommand(t, binary, siteDir, true, "user", "disable", "disabled-fixture")
+	controlTestCommand(t, binary, siteDir, true, "reader", "add", "reader-fixture", "--groups", "local.*,!local.hidden", "--password-file", secret)
+	controlTestCommand(t, binary, siteDir, true, "reader", "add", "disabled-fixture", "--password-file", secret)
+	controlTestCommand(t, binary, siteDir, true, "reader", "disable", "disabled-fixture")
 
 	status := controlTestCommand(t, binary, siteDir, true, "stats")
 	if !strings.Contains(status, "reader implicit TLS: \n") || !strings.Contains(status, "reader STARTTLS: \n") {
@@ -45,7 +45,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	offerArticle(t, upstream, upstreamReader, before, ihaveArticle(before, "local.carried", time.Now(), "", "fixture\r\n"), 235)
 
 	set := func(key, value string) {
-		controlTestCommand(t, binary, siteDir, true, "operator", "config", "set", key, value)
+		controlTestCommand(t, binary, siteDir, true, "config", "set", key, value)
 	}
 	set("reader.implicit-tls", "127.0.0.1:0")
 	set("reader.starttls", "127.0.0.1:0")
@@ -72,7 +72,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 		t.Fatalf("unexpected default ownership window: %v, %v", originalConfig.Articles.OwnerWithdrawalWindow, err)
 	}
 	set("articles.owner-withdrawal-window", "2h")
-	controlTestCommand(t, binary, siteDir, false, "operator", "config", "set", "articles.owner-withdrawal-window", "0s")
+	controlTestCommand(t, binary, siteDir, false, "config", "set", "articles.owner-withdrawal-window", "0s")
 	const owned = "<original-reader-ownership@example.net>"
 	sendNNTPCommand(t, readerConn, reader, "POST", 340)
 	sendIHAVEBody(t, readerConn, reader, "Message-ID: "+owned+"\r\nFrom: Reader <reader@example.net>\r\n"+
@@ -93,16 +93,16 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	// Prebind a conflicting reader listener and verify that the failed update
 	// keeps the previous reader sockets and the transit service.
 	transit := transitTestAddress(t, status, "transit implicit TLS")
-	controlTestCommand(t, binary, siteDir, false, "operator", "config", "set", "reader.implicit-tls", transit)
+	controlTestCommand(t, binary, siteDir, false, "config", "set", "reader.implicit-tls", transit)
 	if updated := controlTestCommand(t, binary, siteDir, true, "stats"); statsListeners(updated) != statsListeners(status) {
 		t.Fatalf("failed reader rebind changed listeners: %q", updated)
 	}
 	upgrade, upgradeReader := connectReaderFixture(t, siteDir, startTLS, true)
 	defer upgrade.Close()
 	readerFixtureAuth(t, upgrade, upgradeReader, "reader-fixture", "fixture-reader", 281)
-	controlTestCommand(t, binary, siteDir, true, "user", "disable", "reader-fixture")
+	controlTestCommand(t, binary, siteDir, true, "reader", "disable", "reader-fixture")
 	sendNNTPCommand(t, readerConn, reader, "GROUP local.carried", 480)
-	controlTestCommand(t, binary, siteDir, true, "user", "enable", "reader-fixture")
+	controlTestCommand(t, binary, siteDir, true, "reader", "enable", "reader-fixture")
 
 	set("reader.enabled", "false")
 	if _, err := upgradeReader.ReadByte(); err == nil {
@@ -117,16 +117,16 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	after := "<transit-reader-disabled@example.net>"
 	offerArticle(t, upstream, upstreamReader, after, ihaveArticle(after, "local.carried", time.Now(), "", "fixture\r\n"), 235)
 
-	controlTestCommand(t, binary, siteDir, false, "user", "groups", "reader-fixture", "local*")
-	controlTestCommand(t, binary, siteDir, true, "user", "groups", "reader-fixture", "comp.*,!comp.test")
+	controlTestCommand(t, binary, siteDir, false, "reader", "groups", "reader-fixture", "local*")
+	controlTestCommand(t, binary, siteDir, true, "reader", "groups", "reader-fixture", "comp.*,!comp.test")
 	if err := os.WriteFile(secret, []byte("fixture-rotated\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	controlTestCommand(t, binary, siteDir, true, "user", "rotate", "reader-fixture", "--password-file", secret)
+	controlTestCommand(t, binary, siteDir, true, "reader", "rotate", "reader-fixture", "--password-file", secret)
 	set("reader.enabled", "true")
 	stop()
 	defer startControlTestDaemon(t, binary, siteDir)()
-	users := controlTestCommand(t, binary, siteDir, true, "user", "list")
+	users := controlTestCommand(t, binary, siteDir, true, "reader", "list")
 	if users != "disabled-fixture\tdisabled\t\nreader-fixture\tenabled\tcomp.*,!comp.test\n" {
 		t.Fatalf("unexpected saved accounts: %q", users)
 	}
@@ -176,12 +176,12 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if output := controlTestCommand(t, binary, siteDir, false, "reload"); strings.Contains(output, "invalid-fixture-secret") {
 		t.Fatalf("reload exposed an invalid account-file scalar: %q", output)
 	}
-	if active := controlTestCommand(t, binary, siteDir, true, "user", "list"); active != users {
+	if active := controlTestCommand(t, binary, siteDir, true, "reader", "list"); active != users {
 		t.Fatalf("failed reload changed reader accounts: %q", active)
 	}
-	controlTestCommand(t, binary, siteDir, true, "user", "remove", "reader-fixture")
+	controlTestCommand(t, binary, siteDir, true, "reader", "remove", "reader-fixture")
 	sendNNTPCommand(t, conn, buf, "GROUP comp.misc", 480)
-	controlTestCommand(t, binary, siteDir, true, "user", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
+	controlTestCommand(t, binary, siteDir, true, "reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
 	recreated, err := nntp.ReadReaderAccounts(siteDir)
 	if err != nil {
 		t.Fatal(err)

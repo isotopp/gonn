@@ -124,7 +124,7 @@ func TestCheckgroupsScriptAndApprove(t *testing.T) {
 		"# Message-ID: <cg@example.net>\n", "# Skipped lines: 1 ",
 		"# Changes: 1 to add, 1 to remove, 1 to re-moderate\n",
 		"<<'EOF'\nadd comp.new\nremove comp.old\nmoderate comp.lang.go true\nEOF\n",
-		"\"$GONN\" operator controlmsg ignore --site \"$SITE\" '<cg@example.net>'\n",
+		"\"$GONN\" group control ignore --site \"$SITE\" '<cg@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -137,7 +137,7 @@ func TestCheckgroupsScriptAndApprove(t *testing.T) {
 		t.Fatal("printing the script changed the site")
 	}
 	_, err = s.service.ReviewControl(t.Context(), []string{"<cg@example.net>"}, true)
-	if err == nil || !strings.Contains(err.Error(), "gonn operator controlmsg checkgroups") {
+	if err == nil || !strings.Contains(err.Error(), "gonn group control checkgroups") {
 		t.Fatalf("approve = %v", err)
 	}
 	if s.groupFile() != before || !strings.Contains(s.list(), "<cg@example.net>") {

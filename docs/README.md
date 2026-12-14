@@ -52,7 +52,7 @@ docs/
 │       └── cancel-and-supersede.md
 ├── reference/
 │   ├── cli.md                    every gonn command and flag
-│   ├── site-yaml.md              every site.yaml setting, with operator config keys
+│   ├── site-yaml.md              every site.yaml setting, with config keys
 │   ├── storage-yaml.md
 │   ├── peer-files.md             identity.yaml, allowed.yaml, requested.yaml, effective.yaml, outbound.sqlite
 │   ├── environment.md            GONN_* variables
@@ -116,8 +116,8 @@ From nothing to a running daemon under a service manager.
 - Running under systemd: a unit file in `examples/systemd/`, hardening options, environment variables, restart policy, logging to the journal. gonn has no daemon mode of its own, which is the right fit for systemd.
 - Running in a container: volume for the site directory, `GONN_THREADS` and CPU limits.
 - Running administrative commands as the daemon user (`runuser -u gonn -- gonn ...`), and the control socket's ownership rules.
-- First checks: `gonn stats`, `gonn operator config show`.
-- Opening listeners to the network: `operator config set transit.implicit-tls`, `transit.starttls`, firewall rules.
+- First checks: `gonn stats`, `gonn config show`.
+- Opening listeners to the network: `config set transit.implicit-tls`, `transit.starttls`, firewall rules.
 
 ### 04 TLS certificates
 
@@ -133,7 +133,7 @@ From nothing to a running daemon under a service manager.
 How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 
 - Three sources: `site.yaml` (site settings), `storage.yaml` (buffers and rules), per-peer files under the peers path. Plus `readers.yaml`.
-- Changing settings on a running site with `gonn operator config set` and `show`.
+- Changing settings on a running site with `gonn config set` and `show`.
 - Hand edits and `gonn reload`; a failed reload keeps the running settings.
 - What needs a restart: `paths`, and `GONN_*` environment variables.
 - Article policy settings: `articles.max-bytes`, `history-window`, `crosspost-limit`, `owner-withdrawal-window`, `expire-at`.
@@ -157,11 +157,11 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 
 ### 07 Newsgroups and control messages
 
-- The carried-group catalogue: `operator group add`, `list`, `moderate`, `remove`.
+- The carried-group catalogue: `group add`, `list`, `moderate`, `remove`.
 - Group pattern syntax (exact, `hier.*`, `*`, `!`), precedence and ties. Used by groups, storage rules, subscriptions, and reader accounts, so this chapter is the canonical explanation and others link here.
 - Bootstrapping a catalogue from an upstream's active list. **(gap: no import command; document a scripted approach.)**
-- Reviewing `newgroup` and `rmgroup`: `operator controlmsg list`, `approve`, `ignore`. How often to review (see 12).
-- Pending controls in `metadata.sqlite`, `GONN_MAX_PENDING_CONTROLS`, and the `checkgroups` script workflow (`controlmsg checkgroups`, `group apply`) with an example.
+- Reviewing `newgroup` and `rmgroup`: `group control list`, `approve`, `ignore`. How often to review (see 12).
+- Pending controls in `metadata.sqlite`, `GONN_MAX_PENDING_CONTROLS`, and the `checkgroups` script workflow (`group control checkgroups`, `group apply`) with an example.
 - Moderated groups and what gonn does with posts to them today.
 - Local hierarchies (`local.*`) and keeping them from leaking to peers.
 
@@ -201,9 +201,9 @@ The longest chapter. A peer relationship has two directions, and each needs work
 ### 10 Reader accounts
 
 - Enabling the reader service: `reader.enabled`, `reader.implicit-tls`, `reader.starttls`, exposing it to the network.
-- Adding users: `gonn user add <name> --groups ...`, password prompt or `--password-file`. Generating and delivering initial passwords.
-- Group access: `user groups`, pattern syntax (link to 07), empty policy means no groups.
-- `user list`, `user disable`, `user enable`, `user rotate`, `user remove`, and what removal does to post ownership.
+- Adding users: `gonn reader add <name> --groups ...`, password prompt or `--password-file`. Generating and delivering initial passwords.
+- Group access: `reader groups`, pattern syntax (link to 07), empty policy means no groups.
+- `reader list`, `reader disable`, `reader enable`, `reader rotate`, `reader remove`, and what removal does to post ownership.
 - Posting policy: carried, allowed, unmoderated destinations; `articles.crosspost-limit`.
 - Injection headers, `Injection-Info`, reverse DNS, `mail-complaints-to`.
 - Cancel and supersede by owners; the ownership window.
@@ -234,13 +234,13 @@ A schedule an operator can copy, and what each job does.
 |---|---|
 | Daily, automatic | Expiry at `articles.expire-at` (default 03:14 local). Check that it ran. |
 | Daily | Glance at `gonn stats` or the dashboard; check alert state. |
-| Weekly | Review `operator controlmsg list`; review peer queues and refusal rates. |
+| Weekly | Review `group control list`; review peer queues and refusal rates. |
 | Monthly | Check retention against targets per buffer (`storage buffer list`); plan growth. Review reader accounts and peer logins; disable unused ones. |
 | Per certificate renewal | Confirm the reload took the new certificate. |
 | Quarterly | Rotate peer and management credentials and the metrics token. Test a restore (13). |
 | On release | Upgrade (16). |
 
-- Running expiry by hand: `gonn operator expire`, and when to.
+- Running expiry by hand: `gonn storage expire`, and when to.
 - Moving the expiry time away from busy hours or backups.
 - Housekeeping outside gonn: log rotation (journald), disk space alerts, OS updates.
 - Running jobs from cron or systemd timers as the daemon user, with an example timer.
@@ -316,7 +316,7 @@ Handouts are written for someone who does not run gonn. Each starts with a short
 Reference pages are exhaustive and terse. Where possible they are generated or checked against the code so they cannot drift:
 
 - `cli.md`: generate from the cobra command tree (`github.com/spf13/cobra/doc` or a small `gonn` subcommand hidden from help). Until then, write by hand from `main.go`, `control.go`, `operator.go`, `peer_commands.go`, `peer_users.go`, `subscription.go`, `storage_commands.go`, `reader_commands.go`, `groups.go`, `control_message.go`, `expiry.go`.
-- `site-yaml.md`: from `internal/site/site.go` and the setter switch in `internal/site/settings.go`. For each key: type, default, whether `operator config set` can change it, and whether it needs a restart.
+- `site-yaml.md`: from `internal/site/site.go` and the setter switch in `internal/site/settings.go`. For each key: type, default, whether `config set` can change it, and whether it needs a restart.
 - `environment.md`: from `internal/site/runtime.go`.
 - `metrics.md`: from `metrics.go`; a test could assert that every exported series is documented.
 - `management-api.md`: from `management.go` and `management_subscription.go`; the existing README section is the starting text.

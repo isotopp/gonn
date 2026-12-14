@@ -24,7 +24,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 		}
 	})
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.admin")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.admin")
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-password\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -46,11 +46,11 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	creationArticle := makeControl(create, "newgroup local.review moderated")
 	offerArticle(t, conn, reader, create, creationArticle, 235)
 	offerArticle(t, conn, reader, ignore, makeControl(ignore, "newgroup local.ignored"), 235)
-	if listed := controlTestCommand(t, binary, site, true, "operator", "group", "list"); listed != "local.admin\tunmoderated\n" {
+	if listed := controlTestCommand(t, binary, site, true, "group", "list"); listed != "local.admin\tunmoderated\n" {
 		t.Fatalf("group catalogue changed before approval: %q", listed)
 	}
 	pending := func() string {
-		return controlTestCommand(t, binary, site, true, "operator", "controlmsg", "list")
+		return controlTestCommand(t, binary, site, true, "group", "control", "list")
 	}
 	if listed := pending(); !strings.Contains(listed, create+"\tnewgroup local.review moderated") ||
 		!strings.Contains(listed, ignore+"\tnewgroup local.ignored") {
@@ -58,8 +58,8 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	}
 
 	// Regular catalogue edits and reload preserve pending review.
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.temporary")
-	controlTestCommand(t, binary, site, true, "operator", "group", "remove", "local.temporary")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.temporary")
+	controlTestCommand(t, binary, site, true, "group", "remove", "local.temporary")
 	controlTestCommand(t, binary, site, true, "reload")
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
@@ -67,12 +67,12 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	if listed := pending(); !strings.Contains(listed, create) || !strings.Contains(listed, ignore) {
 		t.Fatalf("pending proposals did not survive restart: %q", listed)
 	}
-	controlTestCommand(t, binary, site, true, "operator", "controlmsg", "approve", create)
-	controlTestCommand(t, binary, site, true, "operator", "controlmsg", "ignore", ignore)
+	controlTestCommand(t, binary, site, true, "group", "control", "approve", create)
+	controlTestCommand(t, binary, site, true, "group", "control", "ignore", ignore)
 	if listed := pending(); listed != "pending: 0 of at most 10000\n" {
 		t.Fatalf("reviewed proposals remain pending: %q", listed)
 	}
-	if listed := controlTestCommand(t, binary, site, true, "operator", "group", "list"); listed != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
+	if listed := controlTestCommand(t, binary, site, true, "group", "list"); listed != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
 		t.Fatalf("approval did not apply moderation or ignore changed the catalogue: %q", listed)
 	}
 
@@ -87,10 +87,10 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	if listed := pending(); listed != "pending: 1 of at most 10000\n"+remove+"\trmgroup local.review\n" {
 		t.Fatalf("expected only the removal proposal: %q", listed)
 	}
-	controlTestCommand(t, binary, site, true, "operator", "controlmsg", "approve", remove)
+	controlTestCommand(t, binary, site, true, "group", "control", "approve", remove)
 	const afterRemoval = "<After.Remove@example.net>"
 	offerArticle(t, next, nextReader, afterRemoval, ihaveArticle(afterRemoval, "local.review", time.Now(), "", "removed\r\n"), 437)
-	if listed := controlTestCommand(t, binary, site, true, "operator", "group", "list"); listed != "local.admin\tunmoderated\n" {
+	if listed := controlTestCommand(t, binary, site, true, "group", "list"); listed != "local.admin\tunmoderated\n" {
 		t.Fatalf("unexpected catalogue after removal: %q", listed)
 	}
 

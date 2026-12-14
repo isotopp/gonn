@@ -111,7 +111,7 @@ func storageCommand(site *string) *cobra.Command {
 			},
 		},
 	)
-	storage.AddCommand(buffer, metabuf, rule, &cobra.Command{
+	storage.AddCommand(buffer, metabuf, rule, expiryCommand(site), &cobra.Command{
 		Use:   "sync",
 		Short: "Preallocate new buffers and activate the proposed configuration",
 		Long: "Preallocate new buffers and activate the proposed configuration.\n\n" +
@@ -124,6 +124,17 @@ func storageCommand(site *string) *cobra.Command {
 		},
 	})
 	return storage
+}
+
+func expiryCommand(site *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "expire",
+		Short: "Clear expired articles, history, and delivery work",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runControlCommand(cmd, *site, controlRequest{Action: "operator.expire"})
+		},
+	}
 }
 
 func bufferLifecycleCommand(site *string, action, description string, validate cobra.PositionalArgs) *cobra.Command {

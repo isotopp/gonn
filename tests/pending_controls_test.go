@@ -40,8 +40,8 @@ func startControlSite(t *testing.T, prepare func(site string)) *controlSite {
 	s.start()
 	t.Cleanup(func() { s.stopDaemon() })
 	configureIHAVEPeer(t, s.binary, s.site)
-	if !strings.Contains(s.command("operator", "group", "list"), "local.admin\t") {
-		s.command("operator", "group", "add", "local.admin")
+	if !strings.Contains(s.command("group", "list"), "local.admin\t") {
+		s.command("group", "add", "local.admin")
 	}
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-password\n"), 0600); err != nil {
@@ -85,7 +85,7 @@ func (s *controlSite) command(args ...string) string {
 
 func (s *controlSite) pending(args ...string) string {
 	s.t.Helper()
-	return s.command(append([]string{"operator", "controlmsg", "list"}, args...)...)
+	return s.command(append([]string{"group", "control", "list"}, args...)...)
 }
 
 // feed offers control messages in local.admin, each expecting 235.
@@ -177,7 +177,7 @@ func TestManyPendingControlsLeaveTheGroupFileAlone(t *testing.T) {
 		"<new1@example.net>\tnewgroup local.new1\n<new2@example.net>\tnewgroup local.new2\n" {
 		t.Fatalf("list --limit 2:\n%s", limited)
 	}
-	controlTestCommand(t, s.binary, s.site, false, "operator", "controlmsg", "list", "--limit", "0")
+	controlTestCommand(t, s.binary, s.site, false, "group", "control", "list", "--limit", "0")
 	if after, _ := s.groupFile(); after != before {
 		t.Fatalf("groups.yaml changed:\n%s", after)
 	}
@@ -274,13 +274,13 @@ func TestOldGroupFileMovesItsPendingListOnStart(t *testing.T) {
 		t.Fatalf("restart moved again:\n%s", again)
 	}
 
-	s.command("operator", "controlmsg", "approve", "<create@example.net>")
-	s.command("operator", "controlmsg", "ignore", "<ignore@example.net>")
-	s.command("operator", "controlmsg", "approve", "<remove@example.net>")
+	s.command("group", "control", "approve", "<create@example.net>")
+	s.command("group", "control", "ignore", "<ignore@example.net>")
+	s.command("group", "control", "approve", "<remove@example.net>")
 	if listed := s.pending(); listed != "pending: 0 of at most 10000\n" {
 		t.Fatalf("listed after review:\n%s", listed)
 	}
-	if groups := s.command("operator", "group", "list"); groups != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
+	if groups := s.command("group", "list"); groups != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
 		t.Fatalf("catalogue after review:\n%s", groups)
 	}
 

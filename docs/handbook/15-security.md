@@ -168,7 +168,7 @@ Give every peer and every person their own login. Rotate them (chapter 12):
 | Inbound peer password | `gonn peer inbound set` | At once; open sessions continue |
 | Outbound peer password | `gonn peer outbound set` | Next connection |
 | Management login | `gonn peer user rotate` | At once, including requests in progress |
-| Reader password | `gonn user rotate` | At once; open sessions end at their next command |
+| Reader password | `gonn reader rotate` | At once; open sessions end at their next command |
 | Metrics token | Replace the file | Next scrape |
 | TLS certificate | Replace the files, `gonn reload` | New connections |
 

@@ -73,6 +73,16 @@ Read the commit log for anything else.
 
 ## Notes for particular upgrades
 
+### Commands under their nouns
+
+The site commands moved: `operator group` is now `group`, `operator controlmsg` is `group control`, `operator expire` is `storage expire`, `operator config` is `config`, and `user` is `reader`. The old paths still work for one release. Each prints one line to standard error, such as
+
+```text
+gonn: gonn operator group add is deprecated and goes in the next release; use gonn group add
+```
+
+and then does what the new path does. Update scripts, cron jobs and systemd units before the next release; the [command reference](../reference/cli.md#deprecated-paths) lists every old path. A `checkgroups` script printed by an older binary uses the old paths and still runs.
+
 ### Secret file modes, login limits and pending controls (2026-12-14)
 
 **The TLS key and the metrics token file must be private.** From this release on, gonn refuses a `tls.key` or `metrics.token-file` that group or others can read, with `<path> must be a private regular file`: `gonn serve` does not start, `reload` and `config set` fail, and the 12-hour certificate check keeps the old certificate. Earlier versions of chapter 4 and of the hooks in `docs/examples/tls/` installed the key as `root:gonn`, mode `0640`. Before you restart on the new binary, find the two files:

@@ -4,7 +4,7 @@
 //
 // It only parses and renders. Admission decides what becomes pending, the
 // metadata store keeps it, and the script changes the catalogue through
-// `gonn operator group apply`, so nothing here changes the site.
+// `gonn group apply`, so nothing here changes the site.
 package checkgroups
 
 import (
@@ -364,13 +364,13 @@ func Script(in ScriptInput) string {
 	}
 	comment(&s, "Changes", fmt.Sprintf("%d to add, %d to remove, %d to re-moderate", adds, removes, moderates))
 	s.WriteString("\n")
-	s.WriteString("\"$GONN\" operator group apply --site \"$SITE\" <<'EOF'\n")
+	s.WriteString("\"$GONN\" group apply --site \"$SITE\" <<'EOF'\n")
 	for _, change := range in.Changes {
 		s.WriteString(change.String())
 		s.WriteByte('\n')
 	}
 	s.WriteString("EOF\n")
-	fmt.Fprintf(&s, "\"$GONN\" operator controlmsg ignore --site \"$SITE\" %s\n", quote(in.MessageID))
+	fmt.Fprintf(&s, "\"$GONN\" group control ignore --site \"$SITE\" %s\n", quote(in.MessageID))
 	return s.String()
 }
 

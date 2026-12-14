@@ -89,7 +89,7 @@ func TestStatsCountReferencesAndSkipOverwrittenOldest(t *testing.T) {
 	}
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()
 
@@ -151,7 +151,7 @@ func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
 	file(0, 29)
 	horizon := f.historyID(17)
 	file(30, 30)
-	controlTestCommand(t, f.binary, f.site, true, "operator", "expire")
+	controlTestCommand(t, f.binary, f.site, true, "storage", "expire")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "medium")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "remove", "--automatic", "medium")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "default")

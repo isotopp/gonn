@@ -26,7 +26,7 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	const stored = "<stored-before-metabufs@example.net>"
 	sendStorageTestArticle(t, binary, site, stored)
 	stop()
@@ -37,9 +37,9 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("fixture-reader\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	control("user", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
-	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control("operator", "config", "set", "reader.enabled", "true")
+	control("reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
 	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
@@ -86,7 +86,7 @@ func TestArticleFiledThroughMetabufLandsInFirstActiveMember(t *testing.T) {
 	stop := startControlTestDaemon(t, binary, site)
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 	writeStorageProposal(t, site, "buffers:\n"+
 		"  - {name: default, size: 1 GiB}\n  - {name: news, size: 64 KiB}\n  - {name: extra, size: 64 KiB}\n"+
 		"metabufs:\n  - {name: default, members: [default]}\n  - {name: news, members: [news, extra]}\n"+
@@ -129,7 +129,7 @@ func TestStorageSyncAndReloadRejectInvalidMetabufConfigurations(t *testing.T) {
 	initControlTestSite(t, binary, site)
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
-	controlTestCommand(t, binary, site, true, "operator", "group", "add", "local.carried")
+	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	const buffers = "buffers:\n  - {name: default, size: 1 GiB}\n"
 	const catchAll = "  - {name: default, groups: '*', to: default}\n"
 	for _, invalid := range []struct{ name, config, want string }{
@@ -186,7 +186,7 @@ func TestMetabufAndMemberStagingTakeEffectOnSync(t *testing.T) {
 	defer startControlTestDaemon(t, binary, site)()
 	configureIHAVEPeer(t, binary, site)
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
-	control("operator", "group", "add", "local.carried")
+	control("group", "add", "local.carried")
 
 	if out := control("storage", "metabuf", "add", "zeta"); !strings.Contains(out, "zeta\tawaiting sync") {
 		t.Fatalf("metabuf add output %q", out)
@@ -318,7 +318,7 @@ func TestRemovedMetabufStartsAfreshWhenAddedAgain(t *testing.T) {
 	f := newRingFixture(t)
 	control := func(args ...string) string { return controlTestCommand(t, f.binary, f.site, true, args...) }
 	f.file(0, 30)
-	control("operator", "expire")
+	control("storage", "expire")
 	if out := control("stats"); strings.Contains(out, "storage metabuf ring horizon: 0\n") {
 		t.Fatalf("ring has no horizon before its removal:\n%s", out)
 	}

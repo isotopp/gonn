@@ -29,22 +29,28 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn stats` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. |
 
-## `gonn operator`
+## `gonn config`
 
 | Command | Does |
 |---|---|
-| `operator config show` | Print the active `site.yaml` settings. |
-| `operator config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)). An empty value turns off a listener address or clears `mail-complaints-to`. |
-| `operator expire` | Run expiry now and print what it cleared. |
-| `operator group add <name> [--moderated]` | Carry a group. |
-| `operator group list` | List carried groups: name, then `moderated` or `unmoderated`. |
-| `operator group moderate <name> <true\|false>` | Change a group's moderation state. |
-| `operator group remove <name>` | Stop carrying a group. |
-| `operator group apply` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). |
-| `operator controlmsg list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
-| `operator controlmsg approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. Refused for a `checkgroups`, with a message naming `operator controlmsg checkgroups`. |
-| `operator controlmsg ignore <message-id>` | Dismiss a proposal. |
-| `operator controlmsg checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
+| `config show` | Print the active `site.yaml` settings. |
+| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)). An empty value turns off a listener address or clears `mail-complaints-to`. |
+
+## `gonn group`
+
+Carried groups and pending group control messages. See [chapter 7](../handbook/07-groups.md).
+
+| Command | Does |
+|---|---|
+| `group add <name> [--moderated]` | Carry a group. |
+| `group list` | List carried groups: name, then `moderated` or `unmoderated`. |
+| `group moderate <name> <true\|false>` | Change a group's moderation state. |
+| `group remove <name>` | Stop carrying a group. |
+| `group apply` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated]`, `remove <name>` or `moderate <name> true\|false`. Blank lines and text from `#` to the end of a line are ignored; each group may appear on one line only. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes. A batch must fit one control request (8 MiB). |
+| `group control list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`. A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
+| `group control approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. Refused for a `checkgroups`, with a message naming `group control checkgroups`. |
+| `group control ignore <message-id>` | Dismiss a proposal. |
+| `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
 
 ### Pending `checkgroups`
 
@@ -59,10 +65,10 @@ A `checkgroups` control message (RFC 5537 §5.2.4, `Control: checkgroups [scope�
 
 ### The checkgroups script
 
-`operator controlmsg checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:
+`group control checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:
 
 ```sh
-gonn --site /var/lib/gonn operator controlmsg checkgroups '<cg-de.comp-2026120101@example.org>' > de.comp.sh
+gonn --site /var/lib/gonn group control checkgroups '<cg-de.comp-2026120101@example.org>' > de.comp.sh
 sh de.comp.sh
 ```
 
@@ -85,17 +91,17 @@ GONN=${GONN:-'/usr/local/bin/gonn'}
 # Skipped lines: 1 (invalid group names, repeats, or groups outside the scope)
 # Changes: 1 to add, 1 to remove, 1 to re-moderate
 
-"$GONN" operator group apply --site "$SITE" <<'EOF'
+"$GONN" group apply --site "$SITE" <<'EOF'
 add de.comp.os.linux
 remove de.comp.os.os2
 moderate de.comp.lang.c true
 EOF
-"$GONN" operator controlmsg ignore --site "$SITE" '<cg-de.comp-2026120101@example.org>'
+"$GONN" group control ignore --site "$SITE" '<cg-de.comp-2026120101@example.org>'
 ```
 
 - `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
 - The header gives the scope, the serial (`none` without one), the article's `Date`, the sender (`Sender`, else `From`), the Message-ID, the number of skipped lines, and the counts to add, remove and re-moderate. When the site carries no group in a scope hierarchy, a `# WARNING: this site carries no group in <hierarchies>` line says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
-- The heredoc holds one [`operator group apply`](#gonn-operator) line per difference inside the scope: `add` for a listed group not carried, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), and `moderate` where the moderation differs. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules enter it.
+- The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), and `moderate` where the moderation differs. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules enter it.
 - Every value on a command line is single-quoted. With `set -eu`, a failing `group apply` (for example because the catalogue changed since the script was printed) stops the script before the entry is dismissed, and nothing is applied.
 - The last command dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.
 
@@ -118,6 +124,7 @@ Changes to cycbuffs, metabufs, and rules are staged in `storage-proposed.yaml` a
 | `storage rule set <name> --groups <patterns> --to <metabuf\|trash> [--before <rule>]` | Stage a new or changed rule. New rules go before the final catch-all unless `--before` is given. |
 | `storage rule remove <name>` | Stage the removal of a rule. |
 | `storage rule list` | Show active rules and staged changes. |
+| `storage expire` | Run expiry now and print what it cleared ([chapter 12](../handbook/12-maintenance.md)). |
 | `storage sync` | Create staged cycbuffs, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
 
 ## `gonn peer`
@@ -145,23 +152,41 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 
 Peer names: 1 to 128 lowercase letters, digits, `.`, `-`, `_`, starting with a letter or digit. Usernames: 1 to 255 printable ASCII characters without spaces or `:`, unique across all peers' inbound and management logins.
 
-## `gonn user`
+## `gonn reader`
 
 Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands print nothing on success.
 
 | Command | Does |
 |---|---|
-| `user add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
-| `user list` | List accounts: name, `enabled` or `disabled`, patterns. |
-| `user groups <username> <patterns>` | Replace an account's patterns. |
-| `user rotate <username> [--password-file <file>]` | Replace the password. |
-| `user disable <username>` | Block logins and end open sessions. |
-| `user enable <username>` | Allow logins again. |
-| `user remove <username>` | Delete the account and its post ownership. |
+| `reader add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
+| `reader list` | List accounts: name, `enabled` or `disabled`, patterns. |
+| `reader groups <username> <patterns>` | Replace an account's patterns. |
+| `reader rotate <username> [--password-file <file>]` | Replace the password. |
+| `reader disable <username>` | Block logins and end open sessions. |
+| `reader enable <username>` | Allow logins again. |
+| `reader remove <username>` | Delete the account and its post ownership. |
+
+## Deprecated paths
+
+These paths still work and do what their new path does, but print one line to standard error naming the new path. They are hidden from `--help` and go in the next release. Update scripts that use them.
+
+| Old path | New path |
+|---|---|
+| `operator group …` (including `apply`) | `group …` |
+| `operator controlmsg …` (including `checkgroups`) | `group control …` |
+| `operator expire` | `storage expire` |
+| `operator config …` | `config …` |
+| `user …` | `reader …` |
+
+The notice reads, for example:
+
+```text
+gonn: gonn operator group add is deprecated and goes in the next release; use gonn group add
+```
 
 ## Not provided
 
-There is no `version`, `help` for configuration keys, `peer remove`, `user import`, `operator cancel`, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
+There is no `version`, `help` for configuration keys, `peer remove`, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
 
 ## See also
 
