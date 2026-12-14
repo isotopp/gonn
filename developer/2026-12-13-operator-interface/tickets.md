@@ -60,6 +60,7 @@ flowchart TB
 | T-04 | merged, verified (two doc conflicts with T-01 and T-09 resolved at merge; full make test-race left to the integration branch after T-05; see reports/T-04.md) | `c18de93` |
 | T-11 | merged, verified (doc conflicts resolved and two T-04 descriptions reworded at merge; upgrade note added; see reports/T-11.md) | `74268f6` |
 | T-10 | merged, verified (peer remove reworked to purge itself per revised decision 3; main.go conflict with T-04 resolved at merge; see reports/T-10.md) | `990e51d` |
+| T-14 | merged, verified (conflicts with T-04, T-10 and T-11 resolved at merge, including T-11's wording in T-14's goldens; second make check passed; see reports/T-14.md) | `aef2c53` |
 
 ## Shared definition of done
 
@@ -307,6 +308,7 @@ Ready at once: T-01, T-02, T-04, T-09.
 
 ## Notes
 
+- `TestVersionWithAndWithoutLinkerValue` (T-10) compares the binary's commit with `git rev-parse HEAD` read during the test, so a commit made while the suite runs fails it. Found 2026-12-14 when a plan commit landed mid-run. For the final review or the test review: read HEAD once before building.
 - After T-16 the epic ends with the final code review and `demo.md`, which covers precedence and sources, a restart-only reload, a commented file surviving a command, an old command path, a refused and a confirmed removal, `--output json` and the exit codes.
 - T-11 changes log text. The handbook's fail2ban chapter matches login log lines, which T-11 does not touch; the report confirms that.
 - Deprecated aliases are removed in a later release. That is not a ticket here; the next epic after a release picks it up from `cli.md`'s deprecated table.
