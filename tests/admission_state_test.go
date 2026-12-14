@@ -370,6 +370,9 @@ func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
 			s.feed("still-not-queued", 2, 0, 0, "accepted, not queued\r\n")
 			expectWaiting(t, s, waiting)
 			expectAdmission(t, s, "running", "failed: queue:down (", c.text)
+			if gauge := s.storeFailedGauge(); len(gauge) != 1 || gauge["queue:down"] != "1" {
+				t.Fatalf("gonn_store_failed %v; want queue:down at 1 only", gauge)
+			}
 			expectLogged(t, s, stopped, 1)
 			expectLogged(t, s, "admission state changed", 0)
 			expectRetrievable(t, s, warmUp)
@@ -377,6 +380,9 @@ func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
 			s.restart()
 			if line := s.admission(); line != "running" {
 				t.Fatalf("admission after the restart: %s; want running without failed stores", line)
+			}
+			if gauge := s.storeFailedGauge(); len(gauge) != 0 {
+				t.Fatalf("gonn_store_failed after the restart: %v; want none", gauge)
 			}
 			s.feed("after-restart", 1, 0, 0, "queued again\r\n")
 			expectWaiting(t, s, waiting+1)
