@@ -139,7 +139,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.OpenWithOptions(t.Context(), filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadataFilename), metadata.Options{})
+	history, err := metadata.OpenWithOptions(t.Context(), filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), metadata.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gonn/internal/metadata"
 )
 
 func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
@@ -27,7 +29,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	control("operator", "config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("operator", "config", "set", "reader.enabled", "true")
 
-	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadataFilename))
+	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}

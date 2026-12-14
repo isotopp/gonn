@@ -17,10 +17,6 @@ import (
 // the site layout and the control protocol the binary implements, which
 // the tests look at from outside.
 
-// metadataFilename is the daemon's metadata store in the storage
-// directory.
-const metadataFilename = "metadata.sqlite"
-
 const (
 	controlAddressFile = ".control-address"
 	controlTimeout     = 5 * time.Second
