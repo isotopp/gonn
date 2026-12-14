@@ -108,7 +108,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
 | `target has no active ownership for this account` | A cancel or supersede from another account, or after the ownership window |
 | `post contains an existing injection trace` | The client sent `Injection-Info`, `Xref`, or a `.POSTED` path; usually a re-posted article |
-| `Posting temporarily unavailable` | Admission is paused or stopped (the `admission:` line of `gonn stats`), a storage error (`local post deferred` in the journal), or the sync round that the post waited for failed (`local post not synced`). In the last case the post was filed but not confirmed, and a retry gets `441 Posting failed: Message-ID is already known`. |
+| `Posting temporarily unavailable` | Admission is paused or stopped (the `admission:` line of `gonn stats`), a storage error (`local post deferred` in the journal), or the sync round that the post waited for failed to sync a cycbuff or `metadata.sqlite` (`local post not synced`). In the last case the post was filed but not confirmed, and a retry gets `441 Posting failed: Message-ID is already known`. |
 
 ## The management API or web app
 
@@ -167,7 +167,7 @@ Readers and delivery of queued articles keep working in every state. Each change
 
 **`failed: cycbuff:<name> (<error>)` with `admission: running`.** A sync of that cycbuff failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `cycbuff write failed`. Check the disk as above, then restart. A cycbuff write that fails for lack of space (`ENOSPC`, `EDQUOT`) only defers that filing and does not fail the buffer.
 
-**`failed: queue:<peer> (<error>)` with `admission: running`.** A sync of that peer's queue failed, or a write to it failed permanently. gonn stops queuing articles for that peer until a restart, and logs `outbound queue failed, queuing stopped until a restart` once. Other peers and admission are unaffected. The peer gets the articles it missed from its other feeds. Check the disk, then restart. If a queue append fails for lack of space instead, gonn logs `append outbound queue after article acceptance` once, keeps accepting articles without queuing them for that peer, and logs `outbound queue appends resumed` when appends succeed again.
+**`failed: queue:<peer> (<error>)` with `admission: running`.** A sync of that peer's queue failed, or a write to it failed permanently. gonn stops queuing articles for that peer until a restart, and logs `outbound queue failed, queuing stopped until a restart` once. Other peers, admission and reader posts are unaffected. The peer gets the articles it missed from its other feeds. Check the disk, then restart. If a queue append fails for lack of space instead, gonn logs `append outbound queue after article acceptance` once, keeps accepting articles without queuing them for that peer, and logs `outbound queue appends resumed` when appends succeed again.
 
 **`WARN free space unknown store=… path=…`.** gonn could not read the free space of a store's filesystem. It leaves that store out of the check until the reading succeeds again, so the pause cannot protect it meanwhile.
 
