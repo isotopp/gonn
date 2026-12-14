@@ -39,6 +39,7 @@ flowchart TB
 | T-06 | merged, verified (see reports/T-06.md) | `4644ffd` |
 | T-01 | merged, verified (see reports/T-01.md) | `b5332c7` |
 | T-09 | merged, verified (no production change; see reports/T-09.md) | `ed1a79d` |
+| T-08 | merged, verified (TLS key must now be 0600; T-12 upgrade note; see reports/T-08.md) | `44ef354` |
 
 ## Shared definition of done
 
