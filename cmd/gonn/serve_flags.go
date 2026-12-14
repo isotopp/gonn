@@ -18,6 +18,10 @@ func addSettingFlags(serve *cobra.Command) {
 			usage += "; default " + setting.Default
 		}
 		serve.Flags().Var(&settingFlag{kind: setting.Kind}, setting.Key, usage)
+		if setting.Kind == site.Bool {
+			// --transit.enabled alone means true, as for any boolean flag.
+			serve.Flags().Lookup(setting.Key).NoOptDefVal = "true"
+		}
 	}
 }
 
@@ -43,8 +47,11 @@ func (f *settingFlag) String() string     { return f.value }
 func (f *settingFlag) Set(v string) error { f.value = v; return nil }
 
 // Type names the syntax in the help, such as size; "or 0" stays in the
-// description.
+// description. A boolean is "bool", which the help does not show.
 func (f *settingFlag) Type() string {
+	if f.kind == site.Bool {
+		return "bool"
+	}
 	kind, _, _ := strings.Cut(f.kind.String(), " ")
 	return kind
 }

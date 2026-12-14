@@ -83,23 +83,28 @@ func (l listeners) discard() {
 	}
 }
 
-// siteChange is a site configuration prepared for activation.
+// siteChange is a site configuration prepared for activation: the
+// configuration as site.yaml holds it and the effective one.
 type siteChange struct {
+	file        site.Config
 	cfg         site.Config
 	certificate tls.Certificate
 	listeners   listeners
 	done        bool
 }
 
-// prepareSite requires the daemon's mutex. It checks that cfg can replace
-// the active configuration and that its secret files are private, loads
-// its certificate and binds its listeners.
-// The caller commits the change with activate or discards it.
-func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
-	if cfg.Paths != s.cfg.Paths {
+// prepareSite requires the daemon's mutex. file is the configuration as
+// site.yaml holds it. prepareSite puts the serve flags and variables over
+// it, checks that the effective configuration can replace the active one
+// and that its secret files are private, loads its certificate and binds
+// its listeners. The caller commits the change with activate or discards
+// it.
+func (s *daemon) prepareSite(file site.Config) (*siteChange, error) {
+	if file.Paths != s.cfg.Paths {
 		return nil, errors.New("changes to site data paths require a daemon restart")
 	}
-	if err := cfg.Validate(); err != nil {
+	cfg, err := site.Effective(file, s.flags, s.env)
+	if err != nil {
 		return nil, err
 	}
 	certificate, err := cfg.LoadCertificate(s.site)
@@ -113,7 +118,7 @@ func (s *daemon) prepareSite(cfg site.Config) (*siteChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &siteChange{cfg: cfg, certificate: certificate, listeners: prepared}, nil
+	return &siteChange{file: file, cfg: cfg, certificate: certificate, listeners: prepared}, nil
 }
 
 // Discard closes the listeners the change bound. It does nothing after
@@ -135,6 +140,7 @@ func (c *siteChange) Discard() {
 func (s *daemon) activate(change *siteChange) {
 	change.done = true
 	s.certificate.Store(&change.certificate)
+	s.file = change.file
 	s.cfg = change.cfg
 	s.admission.PublishArticles(change.cfg.Articles)
 	change.listeners.commit()
@@ -156,26 +162,31 @@ func (s *daemon) warnExposedMetrics() {
 	slog.Warn("plain metrics listener is not on loopback; it serves peer names and traffic without authentication", "address", bound)
 }
 
-// setConfig changes one setting: prepare, write site.yaml keeping the
-// operator's comments, commit.
+// setConfig changes one setting in the configuration as site.yaml holds
+// it: prepare, write site.yaml keeping the operator's comments, commit.
+// When a flag or variable gives the setting, the saved value waits behind
+// it, and the output says so.
 func (s *daemon) setConfig(args []string) (string, error) {
 	if len(args) != 2 {
 		return "", fmt.Errorf("config.set requires a setting and value")
 	}
-	cfg := s.cfg
-	if err := cfg.Set(args[0], args[1]); err != nil {
+	file := s.file
+	if err := file.Set(args[0], args[1]); err != nil {
 		return "", err
 	}
-	change, err := s.prepareSite(cfg)
+	change, err := s.prepareSite(file)
 	if err != nil {
 		return "", err
 	}
 	defer change.Discard()
-	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), cfg); err != nil {
+	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), file); err != nil {
 		return "", err
 	}
 	s.activate(change)
 	s.publishSettings()
+	if override := site.Override(args[0], s.flags, s.env); override != "" {
+		return "updated " + args[0] + " in site.yaml; " + override + " still sets the value in use\n", nil
+	}
 	return "updated " + args[0] + "\n", nil
 }
 
