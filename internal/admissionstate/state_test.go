@@ -2,7 +2,10 @@ package admissionstate_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"strings"
 	"sync"
@@ -158,6 +161,48 @@ func TestAPermanentMetadataFailureFailsUntilRestart(t *testing.T) {
 	if len(lines) != 2 || !strings.Contains(lines[1], `level=ERROR msg="admission state changed" state=failed`) ||
 		!strings.Contains(lines[1], "store=metadata") || !strings.Contains(lines[1], "input/output error") {
 		t.Fatalf("want disk_full, then one error for failed, got:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// Expiry writes the metadata database outside filing, and its errors also
+// hold the cycbuffs' read errors, which carry no SQLite result code.
+func TestAPermanentExpiryWriteFails(t *testing.T) {
+	cycbuffRead := fmt.Errorf("expire cycbuff default: %w", &fs.PathError{Op: "read", Path: "default.cycbuff", Err: syscall.EIO})
+	for _, c := range []struct {
+		name string
+		err  error
+		// failed is the error the failed metadata store keeps, or nil
+		// if the state stays running.
+		failed error
+	}{
+		{"nil", nil, nil},
+		{"SQLITE_FULL", fmt.Errorf("prune article history: %w", codeError{13}), nil},
+		{"injected ENOSPC", injectedError{13, syscall.ENOSPC}, nil},
+		{"cycbuff read EIO", errors.Join(cycbuffRead), nil},
+		{"context ended", context.Canceled, nil},
+		{"SQLITE_IOERR_WRITE", fmt.Errorf("prune post ownership: %w", codeError{778}), codeError{778}},
+		{"injected EIO", injectedError{778, syscall.EIO}, injectedError{778, syscall.EIO}},
+		{"injected EROFS", injectedError{778, syscall.EROFS}, injectedError{778, syscall.EROFS}},
+		{"joined with a cycbuff read", errors.Join(cycbuffRead, fmt.Errorf("expire cycbuff other: %w", codeError{778})), codeError{778}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tracker, log := newTracker(t)
+			tracker.ExpiryWrite(c.err)
+			snapshot := tracker.Snapshot()
+			if c.failed == nil {
+				if snapshot.State != admissionstate.Running || len(snapshot.Failed) != 0 || log.count("admission") != 0 {
+					t.Fatalf("ExpiryWrite(%v): %+v; want running without failed stores", c.err, snapshot)
+				}
+				return
+			}
+			if snapshot.State != admissionstate.Failed || len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != admissionstate.MetadataStore ||
+				!errors.Is(snapshot.Failed[0].Err, c.failed) || strings.Contains(snapshot.Failed[0].Err.Error(), "default.cycbuff") {
+				t.Fatalf("ExpiryWrite(%v): %+v; want failed metadata with %v", c.err, snapshot, c.failed)
+			}
+			if n := log.count("state=failed"); n != 1 {
+				t.Fatalf("want one line for failed, got:\n%s", strings.Join(log.lines(), "\n"))
+			}
+		})
 	}
 }
 

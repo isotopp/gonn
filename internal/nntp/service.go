@@ -92,7 +92,9 @@ type Options struct {
 	IngestLimit  int
 	// SyncNow, when set, waits for a sync round that starts after the
 	// call. A reader post is answered with 240 only once it returns nil,
-	// so the post is on disk when the reader sees the 240.
+	// so the post is on disk when the reader sees the 240. It returns only
+	// the errors that leave the post itself not durable: the daemon's
+	// leaves out those of peer queues.
 	SyncNow func(context.Context) error
 }
 

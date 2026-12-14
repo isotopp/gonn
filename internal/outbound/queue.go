@@ -33,6 +33,7 @@ type queues struct {
 type queueSlot struct {
 	mu    sync.Mutex
 	store *queue.Store
+	path  string // of the database file, set with store
 	// stopped holds the permanent failure that stopped queuing for the
 	// peer until a restart, and full is set while appends fail for lack of
 	// space. Enqueue reads both without the lock.
@@ -105,7 +106,7 @@ func (q *queues) openPeer(ctx context.Context, peer string, create bool) (*queue
 	if err != nil {
 		return nil, err
 	}
-	slot.store = store
+	slot.store, slot.path = store, filename
 	return slot, nil
 }
 
@@ -116,7 +117,7 @@ func (q *queues) open() []OpenQueue {
 	for peer, slot := range q.slots {
 		slot.mu.Lock()
 		if slot.store != nil {
-			open = append(open, OpenQueue{Peer: peer, Store: slot.store})
+			open = append(open, OpenQueue{Peer: peer, Store: slot.store, Path: slot.path})
 		}
 		slot.mu.Unlock()
 	}

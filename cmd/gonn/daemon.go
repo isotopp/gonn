@@ -200,7 +200,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
 		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
-		OnQueueFailure: func(peer string, err error) { state.StoreFailed("queue:"+peer, err) },
+		OnQueueFailure: func(peer string, err error) { state.StoreFailed(admissionstate.QueueStore(peer), err) },
 	})
 	defer server.outbound.Close()
 	// The final round runs once the services and workers that write have
@@ -209,7 +209,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, out io.
 	var checkFreeSpace func()
 	if settings.MinFree > 0 {
 		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadataFilename),
-			sitefile.Path(siteDir, cfg.Paths.Peers), server.outbound, state).run
+			server.outbound, state).run
 	}
 	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state, checkFreeSpace)
 	defer round.stop()
@@ -260,7 +260,7 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
 		Flow: s.flow, History: s.history, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), IngestLimit: s.runtime.IngestLimit(),
-		SyncNow: s.rounds.SyncNow,
+		SyncNow: postSync(s.rounds),
 	})
 }
 

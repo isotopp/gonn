@@ -45,7 +45,8 @@ func TestPublishGatesWorkerAttach(t *testing.T) {
 }
 
 // TestOpenQueuesListsOpenedQueuesByPeer checks that only queues opened so
-// far are listed, sorted by peer, so the sync round reads them each round.
+// far are listed, sorted by peer, so the sync round reads them each round,
+// each with its database file, whose filesystem the free-space check reads.
 func TestOpenQueuesListsOpenedQueuesByPeer(t *testing.T) {
 	root := t.TempDir()
 	for _, peer := range []string{"alpha", "zulu"} {
@@ -76,6 +77,9 @@ func TestOpenQueuesListsOpenedQueuesByPeer(t *testing.T) {
 	for _, q := range open {
 		if q.Store != opened[q.Peer] {
 			t.Fatalf("OpenQueues gives another store for %s", q.Peer)
+		}
+		if want := filepath.Join(root, q.Peer, QueueFile); q.Path != want {
+			t.Fatalf("OpenQueues gives %s the path %q; want %q", q.Peer, q.Path, want)
 		}
 	}
 }

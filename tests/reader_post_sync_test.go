@@ -200,6 +200,36 @@ func TestReaderPostFailsWhenTheSyncFails(t *testing.T) {
 	awaitReply(t, startPost(t, conn, read, readerPostText("<after-failure@submit.example.net>", "", "still not confirmed")), "441")
 }
 
+// A failed queue stops queuing for its peer, but the post itself is
+// durable without its delivery entries (US-04 and US-06 of the durability
+// epic), so the round's queue error is not the post's.
+func TestReaderPostIsConfirmedAfterAFailedQueueSync(t *testing.T) {
+	s := newPostFaultSite(t)
+	conn, read := s.newsreader()
+	defer conn.Close()
+
+	setFaults(t, s.site, "sync queue:down fail")
+	const first = "<queue-sync-fails@submit.example.net>"
+	awaitReply(t, startPost(t, conn, read, readerPostText(first, "", "its queue sync fails")), "240")
+	stopped := "ERROR outbound queue failed, queuing stopped until a restart peer=down"
+	waitLogLines(t, s.log, stopped)
+
+	// The queue keeps its failed sync until a restart, and every round
+	// returns it; later posts are confirmed all the same.
+	setFaults(t, s.site)
+	const later = "<after-queue-failure@submit.example.net>"
+	before := s.counts()
+	awaitReply(t, startPost(t, conn, read, readerPostText(later, "", "confirmed")), "240")
+	if got := s.counts().minus(before); got.rounds < 1 || got.cycbuff < 1 || got.metadata < 1 {
+		t.Errorf("the post was answered before a round synced the cycbuff and metadata: %+v", got)
+	}
+	for _, id := range []string{first, later} {
+		browseLines(t, conn, read, "ARTICLE "+id, "220")
+	}
+	expectLogged(t, s, stopped, 1)
+	expectLogged(t, s, "WARN local post not synced", 0)
+}
+
 func TestConcurrentReaderPostsShareRounds(t *testing.T) {
 	const posts = 8
 	s := newPostFaultSite(t)

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"gonn/internal/admissionstate"
 )
 
 // holdPoll is how often a held sync looks at the fault file again.
@@ -149,15 +151,8 @@ func (f *faults) add(fields []string) error {
 }
 
 func validStore(store string) bool {
-	if store == "metadata" {
-		return true
-	}
-	for _, prefix := range []string{"cycbuff:", "queue:"} {
-		if name, ok := strings.CutPrefix(store, prefix); ok && name != "" {
-			return true
-		}
-	}
-	return false
+	kind, _ := admissionstate.ParseStore(store)
+	return kind != admissionstate.StoreUnknown
 }
 
 // FileSync returns the file sync for the database store ("metadata" or
@@ -201,8 +196,8 @@ func (s *Set) CycbuffWrite(dir string) func(*os.File, []byte, int64) (int, error
 func cycbuffFault[F any](byStore map[string]F, dir string, file *os.File) (F, bool) {
 	var info os.FileInfo
 	for store, fault := range byStore {
-		name, ok := strings.CutPrefix(store, "cycbuff:")
-		if !ok {
+		kind, name := admissionstate.ParseStore(store)
+		if kind != admissionstate.StoreCycbuff {
 			continue
 		}
 		if info == nil {

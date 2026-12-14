@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -56,7 +56,7 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 	// first failure only, so a failed store does not log every round.
 	logged := map[string]bool{} // Only the round's goroutine uses it.
 	failed := func(name string, err error) {
-		if peer, ok := strings.CutPrefix(name, "queue:"); ok {
+		if kind, peer := admissionstate.ParseStore(name); kind == admissionstate.StoreQueue {
 			queues.FailQueue(peer, err) // Reports it to the state.
 			return
 		}
@@ -84,6 +84,45 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 	return runner
 }
 
+// postSync is a reader post's wait for a round (nntp's SyncNow). It
+// returns the round's error less the errors of peer queues. The post is
+// durable once the cycbuffs and the metadata database are: a history row
+// without its delivery entries is accepted after a crash (US-04 of the
+// durability epic), and a failed queue stops queuing for its peer without
+// affecting admission (US-06). A failed queue keeps returning its error
+// from every round, so without the filter one failed queue would refuse
+// every later post.
+func postSync(runner *syncround.Runner) func(context.Context) error {
+	return func(ctx context.Context) error {
+		err := runner.SyncNow(ctx)
+		joined, ok := err.(interface{ Unwrap() []error })
+		if !ok {
+			if failsPost(err) {
+				return err
+			}
+			return nil
+		}
+		var kept []error
+		for _, storeErr := range joined.Unwrap() {
+			if failsPost(storeErr) {
+				kept = append(kept, storeErr)
+			}
+		}
+		return errors.Join(kept...)
+	}
+}
+
+// failsPost reports whether an error of SyncNow means a post may not be
+// durable: any error but a peer queue's failed sync.
+func failsPost(err error) bool {
+	var failed *syncround.StoreError
+	if err == nil || !errors.As(err, &failed) {
+		return err != nil
+	}
+	kind, _ := admissionstate.ParseStore(failed.Name)
+	return kind != admissionstate.StoreQueue
+}
+
 // stop runs the final round and stops the rounds. The daemon calls it
 // once nothing writes any more, before the stores close.
 func (r *siteRound) stop() {
@@ -104,7 +143,7 @@ func cycbuffStores(buffers map[string]*storage.Buffer) []syncround.Store {
 	names := slices.Sorted(maps.Keys(buffers))
 	stores := make([]syncround.Store, 0, len(names))
 	for _, name := range names {
-		stores = append(stores, cycbuffStore{name: "cycbuff:" + name, buffer: buffers[name].Buffer})
+		stores = append(stores, cycbuffStore{name: admissionstate.CycbuffStore(name), buffer: buffers[name].Buffer})
 	}
 	return stores
 }
@@ -112,7 +151,7 @@ func cycbuffStores(buffers map[string]*storage.Buffer) []syncround.Store {
 func queueStores(open []outbound.OpenQueue) []syncround.Store {
 	stores := make([]syncround.Store, 0, len(open))
 	for _, q := range open {
-		stores = append(stores, databaseStore{name: "queue:" + q.Peer, store: q.Store})
+		stores = append(stores, databaseStore{name: admissionstate.QueueStore(q.Peer), store: q.Store})
 	}
 	return stores
 }
