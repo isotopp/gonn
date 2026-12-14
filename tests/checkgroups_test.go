@@ -40,8 +40,9 @@ func (s *controlSite) groups() string {
 }
 
 // runScript runs a checkgroups script with sh in a fresh directory, with
-// GONN and GONN_SITE unset, and returns that directory.
-func (s *controlSite) runScript(script string) string {
+// GONN and GONN_SITE unset unless env sets them, and returns that
+// directory.
+func (s *controlSite) runScript(script string, env ...string) string {
 	s.t.Helper()
 	dir := s.t.TempDir()
 	path := filepath.Join(dir, "checkgroups.sh")
@@ -57,6 +58,7 @@ func (s *controlSite) runScript(script string) string {
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}
+	cmd.Env = append(cmd.Env, env...)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		s.t.Fatalf("sh checkgroups.sh: %v\n%s\nscript:\n%s", err, output, script)
 	}
@@ -240,4 +242,31 @@ func TestCheckgroupsLimitsAreSettable(t *testing.T) {
 		!strings.Contains(listed, "<bytes1024@example.net>\tcheckgroups local.fits") {
 		t.Fatalf("want the two checkgroups within the limits listed, got:\n%s", listed)
 	}
+}
+
+// With GONN_SITE set, the printed script works from another directory and
+// applies to that site rather than the one it names (US-05 of the operator
+// interface).
+func TestCheckgroupsScriptFollowsGONNSite(t *testing.T) {
+	s := startControlSite(t, nil)
+	s.carry("add local.old")
+	s.feedCheckgroups("<cg@example.net>", "checkgroups local", "admin@example.net", localCheckgroups)
+	script := s.command("operator", "controlmsg", "checkgroups", "<cg@example.net>")
+	named := "SITE=${GONN_SITE:-" + shellQuote(s.site) + "}\n"
+	if !strings.Contains(script, named) {
+		t.Fatalf("script lacks %q:\n%s", named, script)
+	}
+	elsewhere := strings.Replace(script, named, "SITE=${GONN_SITE:-'/nonexistent'}\n", 1)
+	s.runScript(elsewhere, "GONN_SITE="+s.site)
+	want := "local.admin\tunmoderated\nlocal.mod\tunmoderated\nlocal.new\tmoderated\n"
+	if got := s.groups(); got != want {
+		t.Fatalf("catalogue after the script = %q, want %q", got, want)
+	}
+	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
+		t.Fatalf("entry still pending: %q", got)
+	}
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

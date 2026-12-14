@@ -6,7 +6,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Site.** One gonn installation, with its own carried groups, history, and Path identity.
 
-**Site directory.** The directory that holds all of a site's configuration and data. Every command takes it as `--site`.
+**Site directory.** The directory that holds all of a site's configuration and data. Every command takes it as `--site`, else from `GONN_SITE`, else the current directory.
 
 **Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
 

@@ -10,9 +10,11 @@ gonn [command] [--site <dir>]
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--site <dir>` | `.` | The site directory. Every command takes it. |
+| `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
 
-Commands other than `init` and `serve` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site: ...` if the daemon is not running.
+The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
+
+Commands other than `init` and `serve` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...` if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
 
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 

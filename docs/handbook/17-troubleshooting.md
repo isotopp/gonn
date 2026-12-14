@@ -4,13 +4,13 @@ Each entry starts from what you see, says how to confirm the cause, and how to f
 
 ## Administrative commands fail
 
-**`gonn: find the running site: open /var/lib/gonn/.control-address: no such file or directory`**
-The daemon is not running, or `--site` points to the wrong directory. gonn removes this file on a clean stop. Check `systemctl status gonn`.
+**`gonn: find the running site in /var/lib/gonn (from GONN_SITE): open /var/lib/gonn/.control-address: no such file or directory`**
+The daemon is not running, or the site directory is wrong. The message names the directory and where it came from: `--site`, `GONN_SITE`, or the default, the current directory. gonn removes this file on a clean stop. Check `systemctl status gonn`.
 
 **`... open /var/lib/gonn/.control-address: permission denied`**
 You are not the daemon user. Run the command as `gonn`: `runuser -u gonn -- gonn ...` (chapter 3).
 
-**`gonn: connect to the running site: dial unix ...: connect: connection refused`**
+**`gonn: connect to the running site in /var/lib/gonn (from --site): dial unix ...: connect: connection refused`**
 The daemon crashed or was killed and left its address file behind. Start it; it cleans up.
 
 **`gonn serve` fails with `lock /var/lib/gonn/.serve.lock: resource temporarily unavailable`**
