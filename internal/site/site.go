@@ -4,6 +4,7 @@
 package site
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -266,16 +267,22 @@ func Init(site, cert, key string) (err error) {
 // Read loads and validates site.yaml from the site directory. Unknown keys
 // are refused, and settings it omits keep their defaults.
 func Read(site string) (Config, error) {
+	cfg, _, err := ReadKeys(site)
+	return cfg, err
+}
+
+// ReadKeys is Read, and also returns the keys site.yaml holds, so that a
+// key set to its default can be told from one the file omits.
+func ReadKeys(site string) (Config, Keys, error) {
 	cfg := Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 	}
 	filename := sitefile.Path(site, File)
-	f, err := os.Open(filename)
+	data, err := os.ReadFile(filename)
 	if err != nil {
-		return cfg, err
+		return cfg, nil, err
 	}
-	defer f.Close()
-	dec := yaml.NewDecoder(f)
+	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	// Read existing site files with the retired withdrawal section. It is
 	// omitted when the active configuration is saved.
@@ -284,19 +291,23 @@ func Read(site string) (Config, error) {
 		LegacyWithdrawal yaml.Node `yaml:"withdrawal"`
 	}{Config: &cfg}
 	if err := dec.Decode(&onDisk); err != nil {
-		return cfg, fmt.Errorf("%s: %w", filename, err)
+		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	var extra any
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("expected one YAML document")
 		}
-		return cfg, fmt.Errorf("%s: %w", filename, err)
+		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := cfg.Validate(); err != nil {
-		return cfg, fmt.Errorf("%s: %w", filename, err)
+		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
 	}
-	return cfg, nil
+	var document yaml.Node
+	if err := yaml.Unmarshal(data, &document); err != nil {
+		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	return cfg, keysOf(&document), nil
 }
 
 // Validate reports the first setting that is missing or invalid.

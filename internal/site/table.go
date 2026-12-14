@@ -330,23 +330,33 @@ func (s Source) String() string {
 // value as text and its source.
 //
 // A typed field of the site configuration always holds a value, since Read
-// fills in what site.yaml omits; resolve counts it as from site.yaml unless
-// it equals the default.
+// fills in what site.yaml omits, so resolve counts it as from site.yaml.
+// Only a flag or variable matters for those; source tells site.yaml from
+// the default with the keys the file holds.
 func (s Setting) resolve(cfg *Config, flags, env Lookup) (string, Source) {
+	if value, source, given := s.given(flags, env); given {
+		return value, source
+	}
+	if value, set := s.fileText(cfg); set {
+		return value, FromSiteYAML
+	}
+	return s.Default, FromDefault
+}
+
+// given returns the value of the setting's flag, else of its variable,
+// with its source, and whether either is set.
+func (s Setting) given(flags, env Lookup) (string, Source, bool) {
 	if flags != nil {
 		if value, set := flags(s.Key); set {
-			return value, FromFlag
+			return value, FromFlag, true
 		}
 	}
 	if env != nil {
 		if value, set := env(s.Env); set {
-			return value, FromEnv
+			return value, FromEnv, true
 		}
 	}
-	if value, set := s.fileText(cfg); set && value != s.Default {
-		return value, FromSiteYAML
-	}
-	return s.Default, FromDefault
+	return "", FromDefault, false
 }
 
 // fileText is the setting's value in cfg in the key's syntax, and whether
