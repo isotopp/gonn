@@ -327,9 +327,16 @@ func TestTheRuntimeSettingsLogLineKeepsItsNames(t *testing.T) {
 	}}))
 	logger.Info("runtime settings", settings.LogArgs()...)
 	// The line in docs/reference/environment.md, from before the settings
-	// table.
+	// table; the doc must still show it.
 	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
 	if line.String() != want {
 		t.Fatalf("log line\n%s\nwant\n%s", line.String(), want)
+	}
+	doc, err := os.ReadFile(environmentDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if documented := "INFO runtime settings " + strings.TrimPrefix(want, `level=INFO msg="runtime settings" `); !strings.Contains(string(doc), documented) {
+		t.Errorf("%s does not show the line\n%s", environmentDoc, documented)
 	}
 }

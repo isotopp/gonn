@@ -1,6 +1,6 @@
 # Command reference
 
-Every `gonn` command and flag, as of the current code. `gonn <command> --help` prints the same usage lines. This page was written from that output; regenerate it when commands change.
+Every `gonn` command and flag, as of the current code. `gonn <command> --help` prints the same usage lines. This page was written from that output; update it when commands change. `go test ./cmd/gonn` checks the first code span of each Command, Flag and Old path table row against the command tree.
 
 ## Global
 

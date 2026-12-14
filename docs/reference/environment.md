@@ -7,7 +7,7 @@ The settings come in two groups:
 - The [site configuration](#site-configuration): the name, the listeners, the article limits and the TLS files, the `site.yaml` keys that `gonn reload` and `gonn config set` apply.
 - The runtime settings, which tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. They take effect at a restart.
 
-The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case.
+The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case. `go test ./internal/site` checks the Variable, Key and flag, Change and Default columns against the settings table in the code.
 
 The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_READER_STARTTLS=` turns that listener off.
 
