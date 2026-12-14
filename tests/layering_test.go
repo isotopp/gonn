@@ -25,7 +25,7 @@ type layer struct {
 }
 
 // layers is the layer order of ADR 0001
-// (developer/2026-12-11-package-split/adr/0001-package-layering.md), from
+// (developer/done/2026-12-11-package-split/adr/0001-package-layering.md), from
 // top to bottom. A package may import packages in lower layers only, and
 // its own layer when peers is set. Every package of the module must be
 // listed. Add each package here when it is extracted.

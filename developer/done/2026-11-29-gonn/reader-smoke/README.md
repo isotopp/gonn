@@ -21,7 +21,7 @@ On Linux with Go and Podman, run from the repository root.
 binary=$(mktemp)
 trap 'rm -f "$binary"' EXIT
 CGO_ENABLED=0 GOOS=linux go build -mod=vendor -o "$binary" .
-sh developer/2026-11-29-gonn/reader-smoke/run.sh "$binary"
+sh developer/done/2026-11-29-gonn/reader-smoke/run.sh "$binary"
 ```
 
 On an Apple Silicon Mac with the default Podman machine and guest file
@@ -31,7 +31,7 @@ sharing, cross-build for the Linux guest and pass guest-visible paths.
 binary=$(mktemp /private/tmp/gonn-tin-bin.XXXXXX)
 trap 'rm -f "$binary"' EXIT
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=vendor -o "$binary" .
-fixture="$PWD/developer/2026-11-29-gonn/reader-smoke/run.sh"
+fixture="$PWD/developer/done/2026-11-29-gonn/reader-smoke/run.sh"
 podman machine start podman-machine-default
 podman machine ssh podman-machine-default "sh '$fixture' '$binary'"
 ```

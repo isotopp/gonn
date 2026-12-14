@@ -515,7 +515,7 @@ To reset instead, for another run, stop the daemon, remove `$DEMO/site` and `$DE
 - gonn starts on the site without a repair command, with `admission: running`;
 - transit articles from about the last second before the reset may be missing, and the stores recover from any disagreement as chapter 13 of the handbook describes.
 
-It uses the Linux VM and container image of the INN fixture, `developer/2026-11-29-gonn/inn-relay/` (on a Mac, the Podman machine `podman-machine-default`; see that README for starting it and for building a Linux binary). The site must live on the VM's own disk, not on a folder shared from the host, and the record of confirmed posts must live outside the VM, so that the reset loses the one and not the other.
+It uses the Linux VM and container image of the INN fixture, `developer/done/2026-11-29-gonn/inn-relay/` (on a Mac, the Podman machine `podman-machine-default`; see that README for starting it and for building a Linux binary). The site must live on the VM's own disk, not on a folder shared from the host, and the record of confirmed posts must live outside the VM, so that the reset loses the one and not the other.
 
 Values, in addition to the setup above, on the host:
 
@@ -533,7 +533,7 @@ GUESTARCH=arm64                             # the VM's architecture
    CGO_ENABLED=0 GOOS=linux GOARCH=$GUESTARCH go build -mod=vendor -o "$SHARED/gonn-linux" ./cmd/gonn
    podman machine start "$MACHINE"
    podman machine ssh "$MACHINE" "podman build --target relay --tag gonn-demo-client \
-     --file '$REPO/developer/2026-11-29-gonn/inn-relay/Containerfile' '$REPO/developer/2026-11-29-gonn/inn-relay'"
+     --file '$REPO/developer/done/2026-11-29-gonn/inn-relay/Containerfile' '$REPO/developer/done/2026-11-29-gonn/inn-relay'"
    ```
 
 2. In the VM (`podman machine ssh "$MACHINE"`), set `DEMO=$VMDEMO`, `GONN=$VMDEMO/gonn` and the other values of the setup above, copy `$SHARED/gonn-linux` to `$GONN` and `$SHARED/nntp.py` to `$VMDEMO/nntp.py`, and run the site setup block. Then redefine the client helpers to run in the image, on the VM's network:

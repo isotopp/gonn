@@ -4,7 +4,7 @@ Review of `epic/durability` from its starting commit `4243636` to `b41cc41` (75 
 
 ## Standards
 
-The repository has no separate coding standard. The sources were the package-layering ADR (`developer/2026-12-11-package-split/adr/0001-package-layering.md`), `tests/layering_test.go`, the Makefile, the commit style, and the epic's shared definition of done. No concurrency defect was found: the `syncround` hand-over, the spool lock order and the shutdown order were checked.
+The repository has no separate coding standard. The sources were the package-layering ADR (`developer/done/2026-12-11-package-split/adr/0001-package-layering.md`), `tests/layering_test.go`, the Makefile, the commit style, and the epic's shared definition of done. No concurrency defect was found: the `syncround` hand-over, the spool lock order and the shutdown order were checked.
 
 | # | Finding | Kind | Resolution |
 |---|---|---|---|

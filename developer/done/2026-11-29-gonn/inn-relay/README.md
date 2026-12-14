@@ -15,7 +15,7 @@ On Linux with Go and Podman, run from the repository root.
 ```sh
 binary=$(mktemp)
 CGO_ENABLED=0 GOOS=linux go build -mod=vendor -o "$binary" ./cmd/gonn
-sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary"
+sh developer/done/2026-11-29-gonn/inn-relay/run.sh "$binary"
 rm -f "$binary"
 ```
 
@@ -26,7 +26,7 @@ following commands use an Apple Silicon guest.
 ```sh
 binary=$(mktemp /private/tmp/gonn-inn-bin.XXXXXX)
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=vendor -o "$binary" ./cmd/gonn
-fixture="$PWD/developer/2026-11-29-gonn/inn-relay/run.sh"
+fixture="$PWD/developer/done/2026-11-29-gonn/inn-relay/run.sh"
 podman machine start podman-machine-default
 podman machine ssh podman-machine-default "sh '$fixture' '$binary'"
 rm -f "$binary"
@@ -106,7 +106,7 @@ Run the same fixture with the `release` argument to add certificate-verified
 REST and an actual Chromium session after the stock INN baseline.
 
 ```sh
-sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" release
+sh developer/done/2026-11-29-gonn/inn-relay/run.sh "$binary" release
 ```
 
 On macOS, pass `release` after the binary path in the guest command above.
@@ -141,7 +141,7 @@ ingest duration in seconds and defaults to 15. This procedure runs separately
 from the automated Go and web suites.
 
 ```sh
-sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" load 15
+sh developer/done/2026-11-29-gonn/inn-relay/run.sh "$binary" load 15
 ```
 
 The isolated fixture uses one authenticated streaming producer and three
@@ -188,7 +188,7 @@ order.
 Use the same CGO-free Linux binary with the `posting` fixture mode.
 
 ```sh
-sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" posting
+sh developer/done/2026-11-29-gonn/inn-relay/run.sh "$binary" posting
 ```
 
 This mode installs stock Debian tin `1:2.6.5~20250409-1` in the isolated
@@ -242,9 +242,9 @@ the same.
 ### Recheck earlier gates on the same binary
 
 ```sh
-sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" release
-sh developer/2026-11-29-gonn/inn-relay/run.sh "$binary" load 15
-sh developer/2026-11-29-gonn/reader-smoke/run.sh "$binary"
+sh developer/done/2026-11-29-gonn/inn-relay/run.sh "$binary" release
+sh developer/done/2026-11-29-gonn/inn-relay/run.sh "$binary" load 15
+sh developer/done/2026-11-29-gonn/reader-smoke/run.sh "$binary"
 ```
 
 The posting release candidate also passed the stock INN relay after both
