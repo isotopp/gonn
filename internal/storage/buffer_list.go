@@ -54,15 +54,15 @@ func (l BufferList) Text() string {
 		for _, name := range metabuf.Members {
 			buffer := buffers[name]
 			fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%d\n", metabuf.Name, name, sitefile.FormatCapacity(buffer.CapacityBytes),
-				buffer.writeState(), buffer.RetainedArticles)
+				buffer.WriteState(), buffer.RetainedArticles)
 		}
 	}
 	return out.String()
 }
 
-// writeState is the Write state column: active, or retired with its
+// WriteState is the Write state column: active, or retired with its
 // automatic-removal mark and its readiness for removal.
-func (b ListedBuffer) writeState() string {
+func (b ListedBuffer) WriteState() string {
 	if b.State != "retired" {
 		return b.State
 	}

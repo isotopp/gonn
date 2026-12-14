@@ -52,7 +52,7 @@ func storageCommand(site *string) *cobra.Command {
 				if !found {
 					return fmt.Sprintf("Expire every article in buffer %s at once, so readers lose them", args[0]), err
 				}
-				return fmt.Sprintf("Expire the %s articles in %s buffer %s at once, so readers lose them", articles, state, args[0]), nil
+				return fmt.Sprintf("Expire the %d articles in %s buffer %s at once, so readers lose them", articles, state, args[0]), nil
 			}),
 		bufferRemoveCommand(site),
 		&cobra.Command{
