@@ -98,9 +98,16 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 		}
 	}
 
-	var current atomic.Int64
-	current.Store(base.UnixNano())
-	now := func() time.Time { return time.Unix(0, current.Load()) }
+	// The clock stands still until the slow peer is available, then runs on
+	// from two minutes later. It must run: the service sets a peer's backoff
+	// after it defers the entries, and may read the clock after the jump.
+	started := time.Now()
+	now := func() time.Time {
+		if available.Load() {
+			return base.Add(2*time.Minute + time.Since(started))
+		}
+		return base
+	}
 	// Pacing: the service looks at its queues on each tick, with the
 	// clock now gives it.
 	ticks := time.NewTicker(10 * time.Millisecond)
@@ -121,7 +128,6 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	waitRetryQueue(t, server, "healthy", base, 0, 0)
 	waitRetryQueue(t, server, "slow", base, 3, 0)
 	available.Store(true)
-	current.Store(base.Add(2 * time.Minute).UnixNano())
 	expectRetryFixture(t, slowDone, "resumed peer with one expired entry")
 	waitRetryQueue(t, server, "slow", now(), 0, 0)
 }
