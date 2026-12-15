@@ -14,7 +14,12 @@ import (
 // mandatory ones.
 func (s *testSite) fileWithHeaders(id, newsgroups, extra, body string) {
 	s.t.Helper()
-	raw := strings.Replace(feedArticle(id, newsgroups, body), "\r\n\r\n", "\r\n"+extra+"\r\n\r\n", 1)
+	s.fileRaw(id, strings.Replace(feedArticle(id, newsgroups, body), "\r\n\r\n", "\r\n"+extra+"\r\n\r\n", 1))
+}
+
+// fileRaw files raw as a feed article.
+func (s *testSite) fileRaw(id, raw string) {
+	s.t.Helper()
 	disposition, err := s.admission.File(context.Background(), admission.Transfer{Peer: feedPeer, Identities: []string{feedIdentity}, PathIdentity: pathIdentity}, id, []byte(raw))
 	if disposition != counters.TransferAccepted {
 		s.t.Fatalf("file %s: %v, %v", id, disposition, err)
@@ -118,6 +123,39 @@ func TestReaderHDRContents(t *testing.T) {
 	}
 	fields := c.overviewFields("2")
 	expectLines(t, c.doBlock("HDR :bytes "+hdrPlain, "225 Headers follow"), "0 "+fields[6])
+}
+
+// HDR, XHDR and OVER keep every byte of a header's content except the
+// CRLF pairs, and make each TAB one space (RFC 3977 §8.5.2, §8.3.2). The
+// one space after the colon is not content (§3.6); further blanks, also
+// at the end, are.
+func TestReaderHeaderContentsKeepBlanks(t *testing.T) {
+	const id = "<blanks@example.net>"
+	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	raw := strings.Replace(feedArticle(id, carriedGroup, "body\r\n"), "Subject: Fixture "+id+"\r\n",
+		"Subject:  two  blanks\r\n\t  \tfolded \t\r\n"+
+			"References: <a@example.net>\r\n  <b@example.net>\r\n"+
+			"X-Folded: one\r\n\t  two\r\n"+
+			"X-Late:\r\n first\r\n"+
+			"X-Tail: end  \r\n", 1)
+	s.fileRaw(id, raw)
+	c := s.reader()
+	c.do("GROUP "+carriedGroup, 211)
+	for field, want := range map[string]string{
+		"X-Folded":   "one   two",
+		"X-Late":     "first",
+		"X-Tail":     "end  ",
+		"Subject":    " two  blanks    folded  ",
+		"References": "<a@example.net>  <b@example.net>",
+	} {
+		expectLines(t, c.doBlock("HDR "+field+" 1", "225 Headers follow"), "1 "+want)
+		expectLines(t, c.doBlock("XHDR "+field+" 1", "221 Headers follow"), "1 "+want)
+	}
+	// OVER gives what HDR gives.
+	fields := c.overviewFields("1")
+	for i, field := range []string{"Subject", "From", "Date", "Message-ID", "References"} {
+		expectLines(t, c.doBlock("HDR "+field+" 1", "225 Headers follow"), "1 "+fields[i+1])
+	}
 }
 
 // HDR's errors (RFC 3977 §8.5.2): 430, 412, 423 and 420, and 501 for bad

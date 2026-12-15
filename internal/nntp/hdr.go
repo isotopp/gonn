@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -143,8 +142,8 @@ func writeHeaderLine(output *bufio.Writer, start, field string, raw []byte, view
 
 // fieldContents is a field of an article as RFC 3977 §8.5.2 gives it: a
 // metadata item computed as OVER computes it, or the first occurrence of
-// a header, unfolded, with each TAB made a space. Xref names the groups of
-// the view, as HEAD gives it.
+// a header, as headerContents gives it. Xref names the groups of the
+// view, as HEAD gives it.
 func fieldContents(raw []byte, field string, view readerView, memberships []metadata.GroupMembership) string {
 	headers, body, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
 	switch {
@@ -156,11 +155,7 @@ func fieldContents(raw []byte, field string, view readerView, memberships []meta
 	visible := slices.DeleteFunc(slices.Clone(memberships), func(m metadata.GroupMembership) bool {
 		return !view.visible(m.Group)
 	})
-	block := readerArticleHeaders(headers, view.pathIdentity, visible)
-	// Stored headers parsed when the article was filed, so an error here
-	// leaves what was read before it.
-	parsed, _ := textproto.NewReader(bufio.NewReader(bytes.NewReader(append(block, "\r\n"...)))).ReadMIMEHeader()
-	return overviewField.Replace(parsed.Get(field))
+	return headerContents(readerArticleHeaders(headers, view.pathIdentity, visible), field)
 }
 
 // validHeaderField reports whether field is a header name (printable
