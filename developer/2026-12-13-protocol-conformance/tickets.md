@@ -326,6 +326,8 @@ Wave 2 merges, 2026-12-14. The harness tickets' reports name the differences T-1
 
 Revision of 2026-12-15, approved by the operator: T-18 to T-21 from the T-14 triage (US-11, US-12, US-13, US-15). T-15 now waits for them and documents the differences T-14 lists.
 
+The comparison was run again on 2026-12-15 at `3a29176`, with T-18 to T-21 merged ([report](reports/T-21-run.md)): 235 passed, 0 failed, 194 same, 25 differ. The rows for C20 and C21 are now `same`; `XOVER` of an empty range reads INN 224, gonn 420 (C24). The other differences are those T-14 triaged.
+
 T-20 was changed at integration: a plain `group control approve` of a `checkgroups` stays refused, and its script records the serial with `approve --applied`. As first built, a plain `approve` dismissed the entry without changing any group and looked like a success.
 
 | Ticket | Status | Branch | Merge commit |
@@ -344,7 +346,7 @@ T-20 was changed at integration: a plain `group control approve` of a `checkgrou
 | T-12 | merged | ticket/T-12 (deleted) | d73a1e3 |
 | T-13 | merged | ticket/T-13 (deleted) | 5e0fc9d |
 | T-14 | merged | ticket/T-14 (deleted) | 81f9c42 |
-| T-15 | pending | | |
+| T-15 | in progress | ticket/T-15 |  |
 | T-16 | merged | ticket/T-16 (deleted) | ea166d0 |
 | T-17 | merged | ticket/T-17 (deleted) | 0202dff |
 | T-18 | merged | ticket/T-18 (deleted) | 357081e |
