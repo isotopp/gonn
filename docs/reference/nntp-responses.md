@@ -16,7 +16,7 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | `382` | `Continue with TLS negotiation` | `STARTTLS` accepted |
 | `580` | `Cannot initiate TLS` | Data was sent after `STARTTLS` before the handshake; the connection closes |
 | `502` | `TLS is already active` | `STARTTLS` on a TLS connection |
-| `483` | `Encryption required` | Any command but `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS` before TLS |
+| `483` | `Encryption required` | Any command but `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS` before TLS; transit answers `MODE READER` with `502` |
 | `381` | `Password required` | `AUTHINFO USER` |
 | `281` | `Authentication accepted` | `AUTHINFO PASS` succeeded |
 | `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or reader service off. Each costs one password check, so the reply and its timing do not tell whether a user exists. Also, at once and without a password check, any login from an address that is locked out after repeated failures; the reply does not tell a lockout from a wrong password. The third failure closes the connection. |
@@ -71,6 +71,7 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | Code | Text | When |
 |---|---|---|
 | `203` | `Streaming permitted` | `MODE STREAM` after login |
+| `502` | `Transit service only` | `MODE READER`, also before TLS and before login; the connection closes (RFC 3977 section 5.3.2) |
 | `223` | `0 <message-id> Article exists` | `STAT <message-id>` after login, for an article in a carried group |
 | `221` | `0 <message-id> Headers follow` | `HEAD <message-id>` after login; the headers are those the reader service gives, with `Xref` listing every carried group |
 | `430` | `No article with that Message-ID` | `HEAD` or `STAT` for an article gonn does not have |
@@ -92,7 +93,7 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
 
-Before login, `MODE` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they, `MODE READER` and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
+Before login, `MODE STREAM` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
 
 Rejected articles are not remembered: the same article offered again is transferred again.
 
@@ -111,6 +112,8 @@ A well-formed line with a bad argument does not end the session; see the next se
 
 - It must have the NNTP form of a Message-ID (RFC 3977 section 9.8): `<`, 1 to 248 printable ASCII characters other than space and `>`, then `>`. Anything else, such as `x.y` or a missing argument, gets `501`.
 - It must be a Message-ID an article may have (RFC 5536 section 3.1.3), with an `@` between two valid parts. One that is not, such as `<x.y>`, is refused as not wanted: `438` to `CHECK`, `439` to `TAKETHIS` once the article is read, and `435` to `IHAVE`, also while admission is stopped, since a retry cannot succeed. These count as `refused` in the [metrics](metrics.md#decisions).
+
+The commands that retrieve by Message-ID, such as `STAT` and `HDR`, check only the first rule. They answer `430` for `<x.y>`, as for any unknown article.
 
 ### Dates
 

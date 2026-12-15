@@ -122,6 +122,11 @@ func (s *nntpSession) command(command, args string) (bool, error) {
 	refuse := func(code int, text string) (bool, error) {
 		return command == "TAKETHIS", s.reply(code, text)
 	}
+	// Transit is not mode-switching and does not advertise READER, so RFC
+	// 3977 §5.3.2 asks for 502 and the end of the session, in any state.
+	if s.service.role == TransitRole && command == "MODE" && strings.EqualFold(strings.Trim(args, " \t"), "READER") {
+		return true, s.reply(502, "Transit service only")
+	}
 	switch {
 	case !s.encrypted && (!found || entries[i].need > needNothing):
 		return refuse(483, "Encryption required")
