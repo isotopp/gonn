@@ -62,7 +62,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `decision` | Transit replies | Meaning |
 |---|---|---|
 | `accepted` | `235`, `239` | Stored |
-| `refused` | `435`, `438`, some `437` and `439` | Already known, counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
+| `refused` | `435`, `438`, some `437` and `439` | Already known, or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
 | `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, too large, malformed, or Message-ID mismatch |
 | `deferred` | `436`, `431`, some `439` | Not taken now; the sender should retry. Storage errors, no matching storage rule, or the same article in transfer from another peer. |
 

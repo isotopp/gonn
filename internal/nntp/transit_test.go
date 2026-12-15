@@ -66,7 +66,7 @@ func TestIHAVEReplies(t *testing.T) {
 	}
 	c.do("IHAVE "+accepted, 435)
 	c.do("IHAVE  "+accepted+" ", 435) // Blanks around the Message-ID.
-	for _, bad := range []string{"IHAVE", "IHAVE <no-at-sign>", "IHAVE id@example.net"} {
+	for _, bad := range []string{"IHAVE", "IHAVE <>", "IHAVE id@example.net"} {
 		c.write(bad + "\r\n")
 		c.expectLine("501 Expected a Message-ID")
 	}
@@ -165,6 +165,43 @@ func TestTAKETHISReplies(t *testing.T) {
 	}
 	holder.write(wire(feedArticle(pending, carriedGroup, "held\r\n")))
 	holder.expect(235)
+}
+
+// CHECK, TAKETHIS and IHAVE check their argument against the message-id of
+// RFC 3977 §9.8 and answer 501 if it fails. One that passes, but that RFC
+// 5536 §3.1.3 does not allow in an article, is refused and counted: 438
+// (RFC 4644 §2.4), 439 after the article is read (§2.5.2), and 435 (RFC
+// 3977 §6.3.2). Pipelined replies keep their order and the session goes on.
+func TestTransitRefusesMessageIDsNoArticleMayHave(t *testing.T) {
+	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	c := s.feed()
+	const noAt, bare, taken, offered = "<x.y>", "x.y", "<taken@example.net>", "<offered@example.net>"
+	take := func(id string) string {
+		return "TAKETHIS " + id + "\r\n" + wire(feedArticle(id, carriedGroup, "body\r\n"))
+	}
+	wait := c.writeAsync("CHECK " + noAt + "\r\nCHECK " + bare + "\r\nCHECK " + taken + "\r\n" +
+		take(noAt) + "CHECK " + offered + "\r\n" + take(bare) + take(noAt) + take(taken) +
+		"IHAVE " + noAt + "\r\nIHAVE " + bare + "\r\nIHAVE " + offered + "\r\n")
+	for _, want := range []string{
+		"438 " + noAt, "501 Expected a Message-ID", "238 " + taken,
+		"439 " + noAt, "238 " + offered, "501 Expected a Message-ID", "439 " + noAt, "239 " + taken,
+		"435 " + noAt + " Article not wanted", "501 Expected a Message-ID", "335 Send article",
+	} {
+		c.expectLine(want)
+	}
+	if err := wait(); err != nil {
+		t.Fatal(err)
+	}
+	c.write(wire(feedArticle(offered, carriedGroup, "offered\r\n")))
+	c.expectLine("235 Article transferred")
+	if s.filed(noAt) || !s.filed(taken) || !s.filed(offered) {
+		t.Fatal("want only the articles with a valid Message-ID filed")
+	}
+	c.do("CHECK "+taken, 438)
+	// CHECK, two TAKETHIS and IHAVE of <x.y>, and CHECK of a known article.
+	if got := s.admission.Counters().Refused; got != 5 {
+		t.Fatalf("refused transfers = %d, want 5", got)
+	}
 }
 
 // HEAD and STAT of RFC 3977 §6.2.2 and §6.2.4 on transit: by Message-ID as

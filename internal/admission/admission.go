@@ -177,8 +177,13 @@ func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.
 
 // OfferTransfer is Offer that also reports whether a deferral is due to
 // another transfer of the same ID being in progress, rather than an error.
-// While the admission state stops admission, every offer is deferred.
+// An ID that no article may have (RFC 5536 section 3.1.3) is refused. While
+// the admission state stops admission, every other offer is deferred.
 func (a *Service) OfferTransfer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func(), bool) {
+	if !article.ValidMessageID(id) {
+		a.inbound.Record(counters.TransferRefused, 0)
+		return counters.TransferRefused, nil, false
+	}
 	if !a.state.Admits() {
 		return counters.TransferDeferred, nil, false
 	}
