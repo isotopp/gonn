@@ -13,6 +13,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/metadata"
+	"gonn/internal/nntpwire"
 )
 
 // retrieveArticle answers ARTICLE, HEAD, BODY and STAT of RFC 3977 §6.2
@@ -22,7 +23,7 @@ func (s *nntpSession) retrieveArticle(ctx context.Context, view readerView, comm
 	args = strings.Trim(args, " \t")
 	history := s.service.history
 	id := args
-	byID := article.ValidMessageID(args)
+	byID := nntpwire.ValidMessageID(args)
 	var number int64
 	unavailableCode, unavailableText := 430, "No article with that Message-ID"
 	if !byID {

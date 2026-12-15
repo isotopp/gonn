@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"gonn/internal/article"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 )
@@ -41,7 +40,7 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view readerView, comman
 	if xhdr {
 		code = 221
 	}
-	if article.ValidMessageID(rest) {
+	if nntpwire.ValidMessageID(rest) {
 		return s.headerByMessageID(ctx, view, code, field, rest, xhdr)
 	}
 

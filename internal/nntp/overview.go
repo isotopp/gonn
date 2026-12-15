@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/article"
 	"gonn/internal/metadata"
+	"gonn/internal/nntpwire"
 )
 
 var overviewField = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\x00", " ")
@@ -21,7 +22,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command,
 	args = strings.Trim(args, " \t")
 	var numbers readerRange
 	if args != "" {
-		if article.ValidMessageID(args) {
+		if nntpwire.ValidMessageID(args) {
 			return s.reply(503, "Overview by Message-ID unavailable")
 		}
 		var valid bool

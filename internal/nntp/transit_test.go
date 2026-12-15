@@ -226,13 +226,16 @@ func TestTransitHEADAndSTAT(t *testing.T) {
 		t.Fatalf("head %q", head)
 	}
 	for _, command := range []string{"HEAD", "STAT"} {
-		c.write(command + " <unknown@example.net>\r\n")
-		c.expectLine("430 No article with that Message-ID")
+		// <x.y> is a message-id of §9.8 that no article can have (RFC 5536
+		// §3.1.3).
+		for _, unknown := range []string{"<unknown@example.net>", "<x.y>"} {
+			c.exchange(command+" "+unknown, "430 No article with that Message-ID")
+		}
 		for _, form := range []string{" 1", " 2", ""} {
 			c.write(command + form + "\r\n")
 			c.expectLine("412 No newsgroup selected")
 		}
-		for _, bad := range []string{" x", " 0", " 1-2"} {
+		for _, bad := range []string{" x", " 0", " 1-2", " <x y>", " x.y"} {
 			c.write(command + bad + "\r\n")
 			c.expectLine("501 Expected an article number or Message-ID")
 		}

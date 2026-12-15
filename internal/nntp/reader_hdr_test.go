@@ -126,6 +126,9 @@ func TestReaderHDRErrors(t *testing.T) {
 	c := hdrSite(t)
 	for _, test := range []struct{ command, want string }{
 		{"HDR Subject <unknown@example.net>", "430 No article with that Message-ID"},
+		// A message-id of §9.8 that no article can have is unknown too.
+		{"HDR Subject <x.y>", "430 No article with that Message-ID"},
+		{"HDR Subject <x y>", "501 Invalid article range"},
 		// An article only in a group the reader may not see is unknown.
 		{"HDR Subject " + hdrHidden, "430 No article with that Message-ID"},
 		{"HDR Subject 1-", "412 No newsgroup selected"},
@@ -173,6 +176,8 @@ func TestReaderXHDRErrors(t *testing.T) {
 	c := hdrSite(t)
 	for _, test := range []struct{ command, want string }{
 		{"XHDR Subject <unknown@example.net>", "430 No article with that Message-ID"},
+		{"XHDR Subject <x.y>", "430 No article with that Message-ID"},
+		{"XHDR Subject x.y", "501 Invalid article range"},
 		{"XHDR Subject " + hdrHidden, "430 No article with that Message-ID"},
 		{"XHDR Subject 1-", "412 No newsgroup selected"},
 		{"XHDR Subject", "412 No newsgroup selected"},
