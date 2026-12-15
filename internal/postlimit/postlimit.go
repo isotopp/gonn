@@ -169,8 +169,10 @@ func (c *Counter) reserve(id string, limits Limits, kinds []Kind) (exceeded *Exc
 		if limit <= 0 || len(slots) < limit {
 			continue
 		}
-		// A slot is free once fewer than limit posts count.
-		next := slots[len(slots)-limit].at.Add(window)
+		// A slot is free once fewer than limit posts count. The time left
+		// is taken from the monotonic clock, as expire does, so it holds
+		// after a change of the wall clock.
+		next := now.Add(window - now.Sub(slots[len(slots)-limit].at))
 		if exceeded == nil || next.After(exceeded.Next) {
 			exceeded = &Exceeded{Kind: kind, Limit: limit, Next: next}
 		}
@@ -191,29 +193,18 @@ func (c *Counter) reserve(id string, limits Limits, kinds []Kind) (exceeded *Exc
 	return nil, &Reservation{counter: c, account: id, id: c.lastID}, false
 }
 
-// Release gives back the slots of kinds, or every slot without any kinds.
-// A slot that was given back or is an hour old already is left alone.
-func (r *Reservation) Release(kinds ...Kind) {
-	if len(kinds) == 0 {
-		kinds = []Kind{Posts, Moderated}
-	}
+// Release gives back the slots. One that was given back or is an hour old
+// already is left alone.
+func (r *Reservation) Release() {
 	r.counter.mu.Lock()
 	defer r.counter.mu.Unlock()
 	a := r.counter.accounts[r.account]
 	if a == nil {
 		return
 	}
-	for _, kind := range kinds {
+	for kind := range a.slots {
 		a.slots[kind] = slices.DeleteFunc(a.slots[kind], func(s slot) bool { return s.id == r.id })
 	}
-}
-
-// Accounts returns the number of accounts the counter remembers: those with
-// a post in the last hour, and older ones the next sweep will drop.
-func (c *Counter) Accounts() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.accounts)
 }
 
 // sweep drops the idle accounts, at most once per sweepInterval.

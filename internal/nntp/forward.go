@@ -106,8 +106,18 @@ func (s *Service) sendToModerator(ctx context.Context, mail *moderatorMail) erro
 		mail.reservation.Release()
 	}
 	s.admission.RecordForwardFailed(step)
-	log.Warn("post not sent to the moderator", "step", string(step), "error", err)
+	if mail.unsendable == nil || s.logUnsendable() {
+		log.Warn("post not sent to the moderator", "step", string(step), "error", err)
+	}
 	return err
+}
+
+// logUnsendable reports whether to log a post that cannot be mailed at all.
+// The post limits do not bound such posts, so one a minute is logged; the
+// counter has them all.
+func (s *Service) logUnsendable() bool {
+	now, last := time.Now().UnixNano(), s.unsendableLogged.Load()
+	return now-last >= int64(time.Minute) && s.unsendableLogged.CompareAndSwap(last, now)
 }
 
 // forwardFailure tells the reader what kind of failure err is. The mail

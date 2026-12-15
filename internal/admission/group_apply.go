@@ -19,16 +19,16 @@ type groupChange struct {
 }
 
 // ApplyGroups applies a batch of catalogue changes, the text of the group
-// apply command: one change per line, `add <name>
-// [moderated|moderated:plain|moderated:wrapped|unmoderated] [<description>]`, `remove <name>`,
-// `moderate <name> true|false`, `moderate <name> true plain|wrapped` or
-// `describe <name> [<description>]`, which without a description clears
-// it. A moderate true without a form keeps the form the group has. A
-// group may be named on one line, or on one moderate and one
-// describe line. Blank lines and comments, as splitGroupChange reads
-// them, are ignored, but a describe line may not hold a comment. It checks every line against
-// the catalogue first and changes nothing if any line fails, naming each
-// failing line. Otherwise it saves groups.yaml once and publishes the new
+// apply command: one change per line,
+// `add <name> [moderated|moderated:plain|moderated:wrapped|unmoderated] [<description>]`,
+// `remove <name>`, `moderate <name> true|false`,
+// `moderate <name> true plain|wrapped` or `describe <name> [<description>]`,
+// which without a description clears it. A moderate true without a form
+// keeps the form the group has. A group may be named on one line, or on one
+// moderate and one describe line. Blank lines and comments, as
+// splitGroupChange reads them, are ignored, but a describe line may not hold
+// a comment. It checks every line against the catalogue first and changes
+// nothing if any line fails, naming each failing line. Otherwise it saves groups.yaml once and publishes the new
 // catalogue once, as the single group commands do for one change, and
 // records the groups added with the creator operator.
 func (a *Service) ApplyGroups(args []string) (string, error) {

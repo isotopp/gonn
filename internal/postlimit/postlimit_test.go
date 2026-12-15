@@ -146,18 +146,6 @@ func TestNextIsWhenBothLimitsAreFree(t *testing.T) {
 	}
 }
 
-// A failed mail submission gives the post's slot back and keeps the
-// moderated one.
-func TestReleaseOfOneKindKeepsTheOther(t *testing.T) {
-	c := postlimit.New(newClock().now)
-	limits := postlimit.Limits{Posts: 1, Moderated: 1}
-	reserve(t, c, "alice", limits, postlimit.Posts, postlimit.Moderated).Release(postlimit.Posts)
-	if got := refused(t, c, "alice", limits, postlimit.Posts, postlimit.Moderated); got.Kind != postlimit.Moderated {
-		t.Fatalf("over the limit of %v; want moderated", got.Kind)
-	}
-	reserve(t, c, "alice", limits, postlimit.Posts)
-}
-
 func TestZeroIsNoLimit(t *testing.T) {
 	c := postlimit.New(newClock().now)
 	for range 1000 {

@@ -237,7 +237,7 @@ INFO post sent to the moderator account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 group=l
 WARN post not sent to the moderator account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 group=local.review message-id=<a2@example.net> step=recipient error="name the recipient to the mail server: the server replied 550 5.1.1 unknown user"
 ```
 
-Both are counted in [`gonn_posts_forwarded_total` and `gonn_posts_forward_failed_total`](metrics.md#prometheus-series).
+A post that cannot be mailed at all, for example because mail is off, is logged at most once a minute, whoever posts. Both are counted in [`gonn_posts_forwarded_total` and `gonn_posts_forward_failed_total`](metrics.md#prometheus-series).
 
 ## Not provided
 

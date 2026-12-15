@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"net/mail"
 	"net/netip"
 	"strconv"
@@ -143,9 +144,10 @@ type InjectedPost struct {
 
 // Inject makes the article to publish: it adds the site to Path, the trace
 // of the injection and a Cancel-Lock, and for a withdrawal the site key of
-// its Target. It changes p.Parsed, so p cannot be used again.
+// its Target.
 func (p Proto) Inject(identity string, trace PostingTrace, accountID string, withdrawalKey [32]byte) (InjectedPost, error) {
-	parsed, headers := p.Parsed, p.Parsed.Headers
+	parsed, headers := p.Parsed, maps.Clone(p.Parsed.Headers)
+	parsed.Headers = headers
 	diagnostic, injectionInfo := trace.headers(identity)
 	path := identity + "!" + diagnostic + "!" + headers.Get("Path")
 	var err error

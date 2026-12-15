@@ -9,8 +9,8 @@
 //	GONN_CONFORMANCE_DIR=$HOME/gonn-conformance go test -tags conformance ./tests/conformance/...
 //
 // Each run writes a Markdown report to $GONN_CONFORMANCE_DIR/reports, or to
-// the file GONN_CONFORMANCE_REPORT names. During a run, gonn mails posts to moderated
-// groups to a mail server of the harness (moderation.go).
+// the file GONN_CONFORMANCE_REPORT names. During a run, gonn mails posts to
+// moderated groups to a mail server of the harness (moderation.go).
 package conformance
 
 import (

@@ -46,8 +46,8 @@ import (
 // moderators and mail, and the order of the steps that change them. It is
 // held by reload, config set, the motd, moderators, peer, peer user,
 // subscription and reader account commands, the management callbacks
-// (managementLocked) and the certificate refresh, and by stats
-// while it reads the listener addresses. Every listener call (Prepare,
+// (managementLocked) and the certificate refresh, by stats while it reads
+// the listener addresses, and by mail check while it reads mail. Every listener call (Prepare,
 // Commit, Discard and Address of the NNTP and management services) runs
 // under it once the daemon serves, since those must not run concurrently;
 // startup makes the same calls before any other goroutine runs, without it.

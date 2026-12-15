@@ -129,28 +129,37 @@ func parseHeaders(headers textproto.MIMEHeader) (Parsed, error) {
 }
 
 // ValidMailboxList reports whether value is a mailbox-list, the content of
-// Approved (RFC 5536 section 3.2.1). mail.ParseAddressList also takes RFC
-// 5322 groups ("name: a@b, c@d;"), which a mailbox-list does not have.
+// Approved (RFC 5536 section 3.2.1). It takes out the comments first, since
+// mail.ParseAddressList refuses one in front of an address. That function
+// also takes RFC 5322 groups ("name: a@b, c@d;"), which a mailbox-list does
+// not have: in a valid address list, a semicolon outside quoted strings and
+// domain literals ends a group.
 func ValidMailboxList(value string) bool {
-	if _, err := mail.ParseAddressList(value); err != nil {
-		return false
-	}
-	// In a valid address list, a semicolon outside quoted strings, comments
-	// and domain literals ends a group.
+	plain := make([]byte, 0, len(value))
 	quoted, comments, literal := false, 0, false
 	for i := 0; i < len(value); i++ {
-		switch c := value[i]; {
-		case c == '\\':
+		c := value[i]
+		switch {
+		case c == '\\' && i+1 < len(value):
+			if comments == 0 {
+				plain = append(plain, c, value[i+1])
+			}
 			i++
+			continue
 		case quoted:
 			quoted = c != '"'
-		case c == '(':
-			comments++
-		case c == ')':
-			comments--
-		case comments > 0:
 		case literal:
 			literal = c != ']'
+		case c == '(':
+			comments++
+			continue
+		case c == ')' && comments > 0:
+			if comments--; comments == 0 {
+				plain = append(plain, ' ')
+			}
+			continue
+		case comments > 0:
+			continue
 		case c == '"':
 			quoted = true
 		case c == '[':
@@ -158,8 +167,10 @@ func ValidMailboxList(value string) bool {
 		case c == ';':
 			return false
 		}
+		plain = append(plain, c)
 	}
-	return true
+	_, err := mail.ParseAddressList(string(plain))
+	return comments == 0 && err == nil
 }
 
 func parseNewsgroups(value string) ([]string, error) {

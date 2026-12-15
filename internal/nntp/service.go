@@ -84,6 +84,9 @@ type Service struct {
 	posts    *postlimit.Counter  // Posts of each reader account in the last hour.
 
 	submitter *submission.Submitter // Mails posts to moderators.
+	// unsendableLogged is when a post that cannot be mailed at all was last
+	// logged, in Unix nanoseconds.
+	unsendableLogged atomic.Int64
 }
 
 // Options are what a Service needs from the daemon.

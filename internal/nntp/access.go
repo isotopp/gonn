@@ -70,8 +70,8 @@ func (a *Access) Publish(settings Settings) {
 
 // HoldPosts waits until no reader post is being filed, and keeps new posts
 // from filing until release is called. A post on its way to a moderator does
-// not hold it up. The daemon holds it while it changes
-// what a post is authorized under, so a post is filed under one policy.
+// not hold it up. The daemon holds it while it changes what a post is
+// authorized under, so a post is filed under one policy.
 func (a *Access) HoldPosts() (release func()) {
 	a.posts.Lock()
 	return a.posts.Unlock
