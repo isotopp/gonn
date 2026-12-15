@@ -56,13 +56,15 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
 **Mostly `refused`.** gonn already has these articles from another feed. Normal with several upstreams.
 
-**Mostly `rejected`.** The peer sees `437 Article rejected: <reason>`:
+**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`:
 
 | Reason | Fix |
 |---|---|
 | `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
+| `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock. Otherwise the clock where the article was posted is wrong; nothing to do. |
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
+| `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
 **`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers, and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. Common causes: no storage rule matches (the last rule must be `*`), or a failed buffer (`failed: cycbuff:<name>` in the `admission:` line).
@@ -79,7 +81,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `waiting` stays 0, nothing sent | Nothing matches the subscription. `gonn peer subscription show <peer>`: both limit and request must select the groups. A new peer selects nothing. |
 | `refused` rises, `accepted` does not | The peer already has the articles, or does not carry the groups. |
 | `deferred` rises | The peer asks to retry later; usually its storage. |
-| The peer gets articles back that it sent | The peer is not named after its Path identity (chapter 8). |
+| The peer gets articles back that it sent | The peer is not named after its Path identity, and `--path-identity` does not give it (chapter 8). `gonn peer status` shows the identities gonn looks for. |
 
 After fixing a stuck peer, gonn retries within two seconds and sends the newest waiting articles first.
 
@@ -102,7 +104,7 @@ The reader sees `441 Posting failed: <reason>`:
 
 | Reason | Cause |
 |---|---|
-| `posting is prohibited in one or more destinations` | A group is not carried, not allowed for the account, or moderated |
+| `posting is prohibited in one or more destinations` | A group is not carried, not allowed for the account, or moderated ([chapter 10](10-readers.md#moderated-groups)) |
 | `post exceeds the crosspost limit` | More groups than `articles.crosspost-limit` |
 | `set path-identity to a fully qualified site name ...` | `path-identity` is still the placeholder `gonn` (chapter 5) |
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
