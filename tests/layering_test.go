@@ -54,6 +54,7 @@ var layers = []layer{
 		"internal/nntpwire",
 		"internal/password",
 		"internal/peers",
+		"internal/postlimit",
 		"internal/sitefile",
 		"internal/queue",
 		"internal/spool",

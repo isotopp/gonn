@@ -9,12 +9,14 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/groups"
 	"gonn/internal/password"
+	"gonn/internal/postlimit"
 	"gonn/internal/sitefile"
 )
 
@@ -28,6 +30,10 @@ type ReaderAccount struct {
 	Verifier  string `yaml:"verifier"`
 	Groups    string `yaml:"groups,omitempty"`
 	Disabled  bool   `yaml:"disabled,omitempty"`
+	// PostsPerHour and ModeratedPostsPerHour are the account's own post
+	// limits, 0 for none. Nil selects the site's.
+	PostsPerHour          *int `yaml:"posts-per-hour,omitempty"`
+	ModeratedPostsPerHour *int `yaml:"moderated-posts-per-hour,omitempty"`
 
 	policy groups.Policy
 }
@@ -35,6 +41,38 @@ type ReaderAccount struct {
 // Policy returns the compiled group patterns of the account.
 func (a ReaderAccount) Policy() groups.Policy {
 	return a.policy
+}
+
+// postLimits returns the account's post limits, with the site's for those
+// it has none of its own for.
+func (a ReaderAccount) postLimits(site postlimit.Limits) postlimit.Limits {
+	if a.PostsPerHour != nil {
+		site.Posts = *a.PostsPerHour
+	}
+	if a.ModeratedPostsPerHour != nil {
+		site.Moderated = *a.ModeratedPostsPerHour
+	}
+	return site
+}
+
+// SiteLimit is the value user.limit takes to go back to the site's limit.
+const SiteLimit = "site"
+
+// changeLimit changes one own post limit of an account to value: a count,
+// 0 for no limit, SiteLimit for the site's, or nothing to keep it.
+func changeLimit(limit **int, value string) error {
+	switch value {
+	case "":
+	case SiteLimit:
+		*limit = nil
+	default:
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return fmt.Errorf("a post limit must be a positive integer, or 0 for no limit, not %q", value)
+		}
+		*limit = &n
+	}
+	return nil
 }
 
 type readerAccountFile struct {
@@ -105,6 +143,11 @@ func LoadReaderAccounts(site string, current ReaderAccounts) (ReaderAccounts, er
 		if err != nil {
 			return nil, fmt.Errorf("%s: reader %q has invalid group patterns", path, account.Username)
 		}
+		for _, limit := range []*int{account.PostsPerHour, account.ModeratedPostsPerHour} {
+			if limit != nil && *limit < 0 {
+				return nil, fmt.Errorf("%s: reader %q has an invalid post limit", path, account.Username)
+			}
+		}
 		if account.AccountID == "" {
 			prior := current[account.Username]
 			if prior.Verifier == account.Verifier {
@@ -137,14 +180,19 @@ type ReaderList struct {
 }
 
 // ListedReader is a reader account in reader list: its username, whether
-// it may log in, and its group patterns as readers.yaml has them.
+// it may log in, and its group patterns and own post limits as readers.yaml
+// has them. A limit that is the site's is left out.
 type ListedReader struct {
 	Username string `json:"username"`
 	Enabled  bool   `json:"enabled"`
 	Groups   string `json:"groups"`
+
+	PostsPerHour          *int `json:"posts_per_hour,omitempty"`
+	ModeratedPostsPerHour *int `json:"moderated_posts_per_hour,omitempty"`
 }
 
-// Text lists one line per account: name, state and group patterns.
+// Text lists one line per account: name, state and group patterns, then
+// each own post limit as key=value.
 func (l ReaderList) Text() string {
 	var list strings.Builder
 	for _, reader := range l.Readers {
@@ -152,7 +200,14 @@ func (l ReaderList) Text() string {
 		if !reader.Enabled {
 			state = "disabled"
 		}
-		fmt.Fprintf(&list, "%s\t%s\t%s\n", reader.Username, state, reader.Groups)
+		fmt.Fprintf(&list, "%s\t%s\t%s", reader.Username, state, reader.Groups)
+		if reader.PostsPerHour != nil {
+			fmt.Fprintf(&list, "\tposts-per-hour=%d", *reader.PostsPerHour)
+		}
+		if reader.ModeratedPostsPerHour != nil {
+			fmt.Fprintf(&list, "\tmoderated-posts-per-hour=%d", *reader.ModeratedPostsPerHour)
+		}
+		list.WriteByte('\n')
 	}
 	return list.String()
 }
@@ -163,19 +218,24 @@ func (accounts ReaderAccounts) List() ReaderList {
 	list := ReaderList{Readers: []ListedReader{}}
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		account := accounts[name]
-		list.Readers = append(list.Readers, ListedReader{Username: name, Enabled: !account.Disabled, Groups: account.Groups})
+		list.Readers = append(list.Readers, ListedReader{
+			Username: name, Enabled: !account.Disabled, Groups: account.Groups,
+			PostsPerHour: account.PostsPerHour, ModeratedPostsPerHour: account.ModeratedPostsPerHour,
+		})
 	}
 	return list
 }
 
 // Change applies a user command (user.add, user.rotate, user.groups,
-// user.enable, user.disable or user.remove) with its arguments, saves the
-// accounts in the site directory, and returns them. The accounts it was
-// called on are not changed.
+// user.limit, user.enable, user.disable or user.remove) with its arguments,
+// saves the accounts in the site directory, and returns them. The accounts
+// it was called on are not changed. The arguments of user.limit after the
+// username are the limits for all posts and for moderated posts, each as
+// changeLimit takes it.
 func (accounts ReaderAccounts) Change(site, action string, args []string) (ReaderAccounts, error) {
 	count := 1
 	switch action {
-	case "user.add":
+	case "user.add", "user.limit":
 		count = 3
 	case "user.rotate", "user.groups":
 		count = 2
@@ -214,6 +274,13 @@ func (accounts ReaderAccounts) Change(site, action string, args []string) (Reade
 		account.Verifier = verifier
 	}
 	switch action {
+	case "user.limit":
+		if err := changeLimit(&account.PostsPerHour, args[1]); err != nil {
+			return nil, err
+		}
+		if err := changeLimit(&account.ModeratedPostsPerHour, args[2]); err != nil {
+			return nil, err
+		}
 	case "user.enable":
 		account.Disabled = false
 	case "user.disable":

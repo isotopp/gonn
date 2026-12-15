@@ -30,6 +30,8 @@ reader:
   enabled: false
   implicit-tls: 127.0.0.1:1563
   starttls: 127.0.0.1:1119
+  posts-per-hour: 60
+  moderated-posts-per-hour: 10
 management:
   enabled: false
   address: 127.0.0.1:8443
@@ -133,8 +135,24 @@ When enabled, at least one address is required. `transit.outbound-window` is a [
 | `reader.enabled` | boolean | `false` | live | Accept newsreader connections. |
 | `reader.implicit-tls` | address | `127.0.0.1:1563` | live | Implicit TLS listener. Empty: none. |
 | `reader.starttls` | address | `127.0.0.1:1119` | live | Mandatory STARTTLS listener. Empty: none. |
+| `reader.posts-per-hour` | integer or `0` | `60` | live | Most posts of one account in an hour. `0`: no limit. |
+| `reader.moderated-posts-per-hour` | integer or `0` | `10` | live | Most posts of one account forwarded to moderators in an hour. `0`: no limit. |
 
 When enabled, at least one address is required.
+
+#### Post limits
+
+Both limits count the posts of an account in any 60 minutes, over all its sessions and addresses. A post forwarded to a moderator counts for both. `gonn reader limit` gives an account its own limits, higher or lower ([CLI reference](cli.md#gonn-reader)).
+
+A post over a limit gets `441`, naming the limit and when the next post is possible. A post that is refused for another reason does not count. A changed limit applies at once, also to the posts of the last hour; posts made while there was no limit are not counted later. The counts are kept in memory and start again at a restart.
+
+Each refusal is counted in [`gonn_posts_over_limit_total`](metrics.md#prometheus-series). It is logged with the account ID, as in `readers.yaml`, at most once a minute for each account:
+
+```
+WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per-hour=60 next=2026-12-15T14:05:08.123+01:00
+```
+
+`limit` is `posts` or `moderated`.
 
 ### Management service
 

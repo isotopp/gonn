@@ -86,6 +86,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
+| `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
@@ -130,12 +131,12 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 {
   "readers": [
     { "username": "alice", "enabled": true, "groups": "" },
-    { "username": "bob", "enabled": false, "groups": "local.*,!local.review" }
+    { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "posts_per_hour": 100, "moderated_posts_per_hour": 0 }
   ]
 }
 ```
 
-`readers` is sorted by username; `groups` is the account's group patterns as `readers.yaml` has them. No verifier, account ID or password appears.
+`readers` is sorted by username; `groups` is the account's group patterns as `readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
 
 `gonn group list --output json`:
 
@@ -357,8 +358,10 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 | Command | Does |
 |---|---|
 | `reader add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
-| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns. |
+| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns, then `posts-per-hour=<n>` and `moderated-posts-per-hour=<n>` for an account with its own [post limits](site-yaml.md#post-limits). |
 | `reader groups <username> <patterns>` | Replace an account's patterns. |
+| `reader limit <username> [--posts <n>] [--moderated-posts <n>]` | Set the account's own [post limits](site-yaml.md#post-limits): posts in an hour, and posts forwarded to moderators in an hour. `0` is no limit. A limit that is not given stays as it is. Applies at once, also to open sessions. |
+| `reader limit <username> --reset` | Go back to the site's limits, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. |
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
 | `reader disable <username>` | Block logins and end open sessions. |
 | `reader enable <username>` | Allow logins again. |

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strconv"
+
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
@@ -42,10 +44,44 @@ func readerCommand(site *string) *cobra.Command {
 				return runStructuredCommand[nntp.ReaderList](cmd, *site, control.Request{Action: "user.list"})
 			},
 		}),
+		readerLimitCommand(site),
 		readerPasswordCommand(site, "add", "Provision a reader account"),
 		readerPasswordCommand(site, "rotate", "Replace a reader's password"),
 	)
 	return user
+}
+
+func readerLimitCommand(site *string) *cobra.Command {
+	var posts, moderated uint
+	var reset bool
+	cmd := &cobra.Command{
+		Use:   "limit <username>",
+		Short: "Set how many posts a reader may make in an hour",
+		Long: `Set how many posts a reader may make in an hour, in all sessions together.
+0 is no limit. A limit that is not given stays as it is; --reset goes back to
+reader.posts-per-hour and reader.moderated-posts-per-hour of the site.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			all, forwarded := "", ""
+			if cmd.Flags().Changed("posts") {
+				all = strconv.FormatUint(uint64(posts), 10)
+			}
+			if cmd.Flags().Changed("moderated-posts") {
+				forwarded = strconv.FormatUint(uint64(moderated), 10)
+			}
+			if reset {
+				all, forwarded = nntp.SiteLimit, nntp.SiteLimit
+			}
+			return runControlCommand(cmd, *site, control.Request{Action: "user.limit", Args: append(args, all, forwarded)})
+		},
+	}
+	cmd.Flags().UintVar(&posts, "posts", 0, "most posts in an hour, or 0 for no limit")
+	cmd.Flags().UintVar(&moderated, "moderated-posts", 0, "most posts forwarded to moderators in an hour, or 0 for no limit")
+	cmd.Flags().BoolVar(&reset, "reset", false, "use the site's limits")
+	cmd.MarkFlagsOneRequired("posts", "moderated-posts", "reset")
+	cmd.MarkFlagsMutuallyExclusive("posts", "reset")
+	cmd.MarkFlagsMutuallyExclusive("moderated-posts", "reset")
+	return cmd
 }
 
 func readerPasswordCommand(site *string, action, description string) *cobra.Command {

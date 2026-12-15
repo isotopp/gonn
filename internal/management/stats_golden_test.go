@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -96,7 +97,8 @@ func TestCountersJSON(t *testing.T) {
 			P50   *float64 `json:"p50_seconds"`
 			P99   *float64 `json:"p99_seconds"`
 		} `json:"transit_replies"`
-		Filing struct {
+		OverLimit map[string]int64 `json:"posts_over_limit"`
+		Filing    struct {
 			Batches     int64   `json:"batches"`
 			Items       int64   `json:"items"`
 			BusySeconds float64 `json:"busy_seconds"`
@@ -130,6 +132,8 @@ func TestCountersJSON(t *testing.T) {
 	case got.Admission.State != "failed" || got.Admission.Reason != "metadata database failed" || len(got.Admission.Failed) != 2 ||
 		got.Admission.Failed[0].Store != "cycbuff:default" || got.Admission.Failed[0].Error != "buffer sync failed: input/output error":
 		t.Errorf("admission %+v", got.Admission)
+	case !maps.Equal(got.OverLimit, map[string]int64{"posts": 4, "moderated": 1}):
+		t.Errorf("posts over limit %v", got.OverLimit)
 	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1:
 		t.Errorf("articles %v", got.Articles)
 	case takethis.Count != 3 || takethis.P50 == nil || *takethis.P50 != 0.000175 || got.Transit["ihave"].P50 != nil:

@@ -312,6 +312,7 @@ type statsJSON struct {
 	Articles    json.RawMessage `json:"articles"`
 	Transit     json.RawMessage `json:"transit_replies"`
 	ReaderPosts json.RawMessage `json:"reader_posts"`
+	OverLimit   json.RawMessage `json:"posts_over_limit"`
 	Filing      json.RawMessage `json:"filing"`
 	Spools      json.RawMessage `json:"spools"`
 	SyncRounds  int64           `json:"sync_rounds"`

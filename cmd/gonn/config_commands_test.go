@@ -27,7 +27,7 @@ func TestConfigSetHelpListsTheSettableSections(t *testing.T) {
 	for _, line := range []string{
 		"  path-identity, mail-complaints-to\n",
 		"  transit: enabled, implicit-tls, starttls\n",
-		"  reader: enabled, implicit-tls, starttls\n",
+		"  reader: enabled, implicit-tls, starttls, posts-per-hour, moderated-posts-per-hour\n",
 		"  management: enabled, address, login-wait\n",
 		"  metrics: token-file, enabled, address\n",
 		"  articles: max-bytes, history-window, expire-at, crosspost-limit, owner-withdrawal-window\n",

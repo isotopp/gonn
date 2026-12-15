@@ -10,12 +10,12 @@
 //
 // Sessions work from the peer registry, the reader accounts, whether the
 // reader service is enabled, the carried catalogue, the path identity, the
-// complaints address, the login deadline and the message of the day. The
-// daemon owns them and hands them over with Access.Publish after every
-// change, in one step; the Access, shared by both services, keeps the last
-// copy and reads it under its own lock, so the sessions never take the
-// daemon's mutex. Articles are offered and filed through admission, which
-// keeps its own article settings and catalogue.
+// complaints address, the login deadline, the post limits and the message
+// of the day. The daemon owns them and hands them over with Access.Publish
+// after every change, in one step; the Access, shared by both services,
+// keeps the last copy and reads it under its own lock, so the sessions never
+// take the daemon's mutex. Articles are offered and filed through admission,
+// which keeps its own article settings and catalogue.
 //
 // # Locks
 //
@@ -24,7 +24,9 @@
 // before a change to what a post is authorized under. So a post sees the
 // reader's policy, the catalogue and the settings of one moment, as it did
 // under the daemon's mutex before the package split. The Access lock guards
-// the published Settings, and nothing else is taken while it is held.
+// the published Settings, and nothing else is taken while it is held. The
+// counter of the post limits (postlimit.Counter) has a lock of its own, held
+// only within a call, so a slot can be given back without the post lock.
 //
 // Lock order: the post lock, the daemon's mutex (when a caller holds it:
 // Publish, and the listener calls Prepare, Commit, Discard and Address,

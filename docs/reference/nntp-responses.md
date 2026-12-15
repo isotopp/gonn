@@ -169,6 +169,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
+| `441` | `Posting failed: posts per hour are limited to <n>; the next is possible at <date> <time> UTC` | The account reached its [post limit](site-yaml.md#post-limits). For the limit of posts forwarded to moderators, the text starts with `posts to moderated groups per hour`. |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MOTD takes no argument`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `Invalid date or time`, ... | Syntax errors |
 

@@ -43,7 +43,7 @@ type Config struct {
 	PathIdentity     string          `yaml:"path-identity"`
 	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
 	Transit          TransitSettings `yaml:"transit"`
-	Reader           NNTPSettings    `yaml:"reader"`
+	Reader           ReaderSettings  `yaml:"reader"`
 	Management       Listener        `yaml:"management"`
 	Metrics          MetricsSettings `yaml:"metrics"`
 	Articles         ArticleSettings `yaml:"articles"`
@@ -66,6 +66,15 @@ type Config struct {
 type TransitSettings struct {
 	NNTPSettings   `yaml:",inline"`
 	OutboundWindow Text `yaml:"outbound-window,omitempty"`
+}
+
+// ReaderSettings are the reader listeners and the post limits of an account
+// that has none of its own. Zero is no limit, so a site.yaml without them
+// is read with their defaults filled in.
+type ReaderSettings struct {
+	NNTPSettings          `yaml:",inline"`
+	PostsPerHour          int `yaml:"posts-per-hour"`
+	ModeratedPostsPerHour int `yaml:"moderated-posts-per-hour"`
 }
 
 // ConcurrencySettings are the runtime settings that size the daemon's
@@ -204,12 +213,15 @@ func defaultConfig() Config {
 	return Config{
 		PathIdentity: "gonn",
 		Transit:      TransitSettings{NNTPSettings: NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"}},
-		Reader:       NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
-		Management:   Listener{Address: "127.0.0.1:8443"},
-		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
-		Articles:     DefaultArticleSettings(),
-		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:        DataPaths{Storage: "storage", Peers: "peers", Control: DefaultControlPath},
+		Reader: ReaderSettings{
+			NNTPSettings: NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
+			PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour,
+		},
+		Management: Listener{Address: "127.0.0.1:8443"},
+		Metrics:    MetricsSettings{Address: "127.0.0.1:9564"},
+		Articles:   DefaultArticleSettings(),
+		TLS:        TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:      DataPaths{Storage: "storage", Peers: "peers", Control: DefaultControlPath},
 	}
 }
 
@@ -308,6 +320,7 @@ func Read(site string) (Config, error) {
 func ReadKeys(site string) (Config, Keys, error) {
 	cfg := Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
+		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
 	}
 	filename := sitefile.Path(site, File)
 	data, err := os.ReadFile(filename)
@@ -365,6 +378,9 @@ func (cfg Config) Validate() error {
 	if cfg.Articles.CrosspostLimit <= 0 {
 		return errors.New("articles.crosspost-limit must be positive")
 	}
+	if cfg.Reader.PostsPerHour < 0 || cfg.Reader.ModeratedPostsPerHour < 0 {
+		return errors.New("reader.posts-per-hour and reader.moderated-posts-per-hour must be positive, or 0 for no limit")
+	}
 	if _, err := sitefile.ParseExpiryTime(cfg.Articles.ExpireAt); err != nil {
 		return err
 	}
@@ -386,7 +402,7 @@ func (cfg Config) Validate() error {
 	for _, service := range []struct {
 		name string
 		NNTPSettings
-	}{{"transit", cfg.Transit.NNTPSettings}, {"reader", cfg.Reader}} {
+	}{{"transit", cfg.Transit.NNTPSettings}, {"reader", cfg.Reader.NNTPSettings}} {
 		if service.Enabled && service.Implicit == "" && service.StartTLS == "" {
 			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
 		}

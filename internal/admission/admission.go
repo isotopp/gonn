@@ -14,6 +14,7 @@ import (
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
+	"gonn/internal/postlimit"
 	"gonn/internal/site"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
@@ -166,6 +167,12 @@ func (a *Service) RecordReply(command counters.Command, since time.Time) {
 // the reply being written.
 func (a *Service) RecordPost(since time.Time) {
 	a.inbound.Post(time.Since(since))
+}
+
+// RecordPostOverLimit counts a reader post refused because its account
+// reached the limit kind.
+func (a *Service) RecordPostOverLimit(kind postlimit.Kind) {
+	a.inbound.PostOverLimit(kind)
 }
 
 // Offer checks history and prevents simultaneous transfers from filing the

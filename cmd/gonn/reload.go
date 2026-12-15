@@ -12,6 +12,7 @@ import (
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
+	"gonn/internal/postlimit"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
@@ -52,7 +53,7 @@ func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
 		return nil, err
 	}
 	prepared = append(prepared, transit)
-	reader, err := s.reader.Prepare(cfg.Reader)
+	reader, err := s.reader.Prepare(cfg.Reader.NNTPSettings)
 	if err != nil {
 		prepared.discard()
 		return nil, err
@@ -299,6 +300,7 @@ func (s *daemon) sessionSettings() nntp.Settings {
 		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
 		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd,
+		PostLimits: postlimit.Limits{Posts: s.cfg.Reader.PostsPerHour, Moderated: s.cfg.Reader.ModeratedPostsPerHour},
 	}
 }
 

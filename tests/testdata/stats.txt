@@ -20,6 +20,8 @@ transit takethis reply p50: *
 transit takethis reply p99: *
 reader post p50: *
 reader post p99: *
+reader posts over limit: 0
+reader moderated posts over limit: 0
 filing batches: *
 filing batch items: *
 filing busy: *

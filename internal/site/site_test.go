@@ -94,6 +94,17 @@ func TestReadKeepsDefaultsAndRefusesUnknownKeys(t *testing.T) {
 	if cfg.PathIdentity != "gonn" || cfg.Articles != DefaultArticleSettings() {
 		t.Fatalf("omitted settings = %q, %+v; want the defaults", cfg.PathIdentity, cfg.Articles)
 	}
+	if cfg.Reader.PostsPerHour != 60 || cfg.Reader.ModeratedPostsPerHour != 10 {
+		t.Fatalf("omitted post limits = %+v; want 60 and 10", cfg.Reader)
+	}
+	// 0 is a value of its own, no limit, and survives a save.
+	cfg, err = Read(writeSite(t, minimalSite+"reader: {posts-per-hour: 0}\n"))
+	if err != nil || cfg.Reader.PostsPerHour != 0 || cfg.Reader.ModeratedPostsPerHour != 10 {
+		t.Fatalf("posts-per-hour 0 read as %+v, %v; want 0 and 10", cfg.Reader, err)
+	}
+	if shown := shownValue(t, cfg, "reader.posts-per-hour"); shown != "0" {
+		t.Fatalf("posts-per-hour 0 is saved as %s", shown)
+	}
 	if _, err := Read(writeSite(t, minimalSite+"withdrawal: {window: 1h}\n")); err != nil {
 		t.Fatalf("Read refused the retired withdrawal section: %v", err)
 	}
@@ -128,9 +139,11 @@ func TestValidateRefusesInvalidSettings(t *testing.T) {
 		{func(c *Config) { c.Articles.OwnerWithdrawalWindow = 0 }, "articles.owner-withdrawal-window"},
 		{func(c *Config) { c.Articles.CrosspostLimit = 0 }, "articles.crosspost-limit"},
 		{func(c *Config) { c.Articles.ExpireAt = "3pm" }, "articles.expire-at"},
+		{func(c *Config) { c.Reader.PostsPerHour = -1 }, "reader.posts-per-hour"},
+		{func(c *Config) { c.Reader.ModeratedPostsPerHour = -1 }, "reader.moderated-posts-per-hour"},
 		{func(c *Config) { c.TLS.Key = "" }, "tls.key"},
 		{func(c *Config) { c.Paths.Control = "" }, "paths.control-socket"},
-		{func(c *Config) { c.Reader = NNTPSettings{Enabled: true} }, "reader needs"},
+		{func(c *Config) { c.Reader.NNTPSettings = NNTPSettings{Enabled: true} }, "reader needs"},
 		{func(c *Config) { c.Management = Listener{Enabled: true} }, "management.address"},
 		{func(c *Config) { c.Metrics = MetricsSettings{Enabled: true} }, "metrics.address"},
 		{func(c *Config) { c.Transit.StartTLS = "localhost" }, "transit.starttls"},
@@ -154,6 +167,8 @@ func TestSetChangesOneSetting(t *testing.T) {
 		{"transit.enabled", "false", func(c Config) bool { return !c.Transit.Enabled }},
 		{"transit.implicit-tls", "127.0.0.1:2563", func(c Config) bool { return c.Transit.Implicit == "127.0.0.1:2563" }},
 		{"reader.starttls", "", func(c Config) bool { return c.Reader.StartTLS == "" }},
+		{"reader.posts-per-hour", "0", func(c Config) bool { return c.Reader.PostsPerHour == 0 }},
+		{"reader.moderated-posts-per-hour", "3", func(c Config) bool { return c.Reader.ModeratedPostsPerHour == 3 }},
 		{"management.enabled", "true", func(c Config) bool { return c.Management.Enabled }},
 		{"management.address", "127.0.0.1:9443", func(c Config) bool { return c.Management.Address == "127.0.0.1:9443" }},
 		{"metrics.token-file", "metrics.token", func(c Config) bool { return c.Metrics.TokenFile == "metrics.token" }},
@@ -172,6 +187,7 @@ func TestSetChangesOneSetting(t *testing.T) {
 	for _, bad := range [][2]string{
 		{"transit.enabled", "maybe"},
 		{"articles.max-bytes", "1KiB"},
+		{"reader.posts-per-hour", "-1"},
 		{"articles.history-window", "90"},
 		{"paths.storage", "elsewhere"},
 		{"articles.unknown", "1"},
