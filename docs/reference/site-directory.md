@@ -77,7 +77,7 @@ perl.*:news-moderator-%s@perl.org
 
 Each line is `<patterns>:<address>`. Blank lines, and lines that start with `#`, are ignored; a comment cannot follow an address. Blanks around a line are ignored too.
 
-- **Address.** `%s` becomes the group's name with dots changed to dashes, and may appear once. `%%` becomes a percent sign; no other use of `%` is allowed. The result must be a complete address (RFC 5322 `addr-spec`) in ASCII, without a display name, comments or blanks. An address without a domain, such as `local.*:%s`, is refused.
+- **Address.** `%s` becomes the group's name with dots changed to dashes, and may appear once. `%%` becomes a percent sign; no other use of `%` is allowed. The result must be a plain mail address in ASCII, such as `news@example.net`: a host name as the domain, and no display name, comments, blanks, quotes or address literal such as `[192.0.2.1]`. Anything else is refused, for example `local.*:%s` without a domain, or `%s` in the domain, where not every group name is valid. The part before the `@` may have 64 characters; a group whose name makes it longer has no address.
 - **Order.** The first matching line counts, so put a specific pattern above a general one.
 - **Patterns.** They are gonn's [group patterns](../handbook/07-groups.md#group-patterns): names, `hierarchy.*`, `*`, and `!` to exclude, separated by commas. Other wildcards, such as `comp.*.moderated`, `comp*`, `?` or `[ab]`, are refused, so write such a line of an INN file as a list of names and hierarchies. A line that only excludes is refused as well.
 

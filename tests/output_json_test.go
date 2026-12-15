@@ -312,17 +312,19 @@ type statsJSON struct {
 		Reason string            `json:"reason"`
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
-	Articles    json.RawMessage `json:"articles"`
-	Transit     json.RawMessage `json:"transit_replies"`
-	ReaderPosts json.RawMessage `json:"reader_posts"`
-	OverLimit   json.RawMessage `json:"posts_over_limit"`
-	Filing      json.RawMessage `json:"filing"`
-	Spools      json.RawMessage `json:"spools"`
-	SyncRounds  int64           `json:"sync_rounds"`
-	SyncWaiting int             `json:"sync_round_waiting"`
-	SyncRound   json.RawMessage `json:"sync_round"`
-	Databases   json.RawMessage `json:"databases"`
-	Outbound    []struct {
+	Articles      json.RawMessage `json:"articles"`
+	Transit       json.RawMessage `json:"transit_replies"`
+	ReaderPosts   json.RawMessage `json:"reader_posts"`
+	OverLimit     json.RawMessage `json:"posts_over_limit"`
+	Forwarded     json.RawMessage `json:"posts_forwarded"`
+	ForwardFailed json.RawMessage `json:"posts_forward_failed"`
+	Filing        json.RawMessage `json:"filing"`
+	Spools        json.RawMessage `json:"spools"`
+	SyncRounds    int64           `json:"sync_rounds"`
+	SyncWaiting   int             `json:"sync_round_waiting"`
+	SyncRound     json.RawMessage `json:"sync_round"`
+	Databases     json.RawMessage `json:"databases"`
+	Outbound      []struct {
 		Name       string          `json:"name"`
 		Accepted   int64           `json:"accepted"`
 		Refused    int64           `json:"refused"`

@@ -8,7 +8,7 @@ The catalogue is the list of carried groups, each marked moderated or unmoderate
 
 - **Transit.** An article offered by a peer is accepted only if at least one of its newsgroups is carried. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group.
 - **Readers.** Readers see only carried groups, and only those their account allows.
-- **Posting.** Readers can post only to carried, unmoderated groups their account allows.
+- **Posting.** Readers can post only to carried groups their account allows. Posts to moderated groups go to the moderator.
 
 **A new site carries no groups and refuses every article.** Building the catalogue is one of the first things to do.
 
@@ -99,7 +99,7 @@ Check that `reload` succeeds before relying on the new catalogue: an invalid nam
 In a moderated group, posts must be approved by the group's moderator before they appear. gonn treats moderation as follows:
 
 - **From peers:** articles for moderated groups are accepted like any other. They should have been approved where they were posted; gonn does not check for an `Approved` header.
-- **From readers:** a post to a moderated group is refused, including a crosspost that names one. **(gap: gonn cannot forward submissions to a moderator.)** Tell readers to email the moderator; [chapter 10](10-readers.md#moderated-groups) says how to find the address.
+- **From readers:** a post to a moderated group, or a crosspost that names one, is mailed to the moderator if mail and the moderators list are set up, and refused otherwise ([chapter 10](10-readers.md#moderated-groups)).
 - **To readers:** `LIST ACTIVE` shows the group with status `n` (posting not allowed here), so newsreaders can warn before posting.
 
 Mark a group moderated when the wider Usenet treats it so; the `m` flag in an upstream's `active` file is the usual source.

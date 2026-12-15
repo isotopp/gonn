@@ -35,6 +35,9 @@ const (
 	StepMessage Step = "message"
 )
 
+// Steps lists the steps in their order.
+var Steps = [...]Step{StepPrepare, StepWait, StepConnect, StepTLS, StepLogin, StepSender, StepRecipient, StepMessage}
+
 // describe says the step in an error message.
 func (s Step) describe() string {
 	switch s {

@@ -19,6 +19,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
+	"gonn/internal/submission"
 )
 
 // Delivery is what admission needs from outbound delivery:
@@ -174,6 +175,17 @@ func (a *Service) RecordPost(since time.Time) {
 // reached the limit kind.
 func (a *Service) RecordPostOverLimit(kind postlimit.Kind) {
 	a.inbound.PostOverLimit(kind)
+}
+
+// RecordForwarded counts a reader post mailed to a moderator.
+func (a *Service) RecordForwarded() {
+	a.inbound.Forwarded()
+}
+
+// RecordForwardFailed counts a reader post that could not be mailed to the
+// moderator, by the step that failed.
+func (a *Service) RecordForwardFailed(step submission.Step) {
+	a.inbound.ForwardFailed(step)
 }
 
 // Offer checks history and prevents simultaneous transfers from filing the

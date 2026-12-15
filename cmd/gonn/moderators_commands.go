@@ -101,9 +101,9 @@ func (s *daemon) moderatorsAction(action string, args []string) (string, error) 
 		if !s.moderators.IsSet() {
 			return "", errors.New(noModerators)
 		}
-		address, found := s.moderators.Address(args[0])
-		if !found {
-			return "", fmt.Errorf("no line of the moderators list matches %s", args[0])
+		address, err := s.moderators.Address(args[0])
+		if err != nil {
+			return "", err
 		}
 		return address + "\n", nil
 	case "moderators.set":

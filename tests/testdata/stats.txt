@@ -22,6 +22,15 @@ reader post p50: *
 reader post p99: *
 reader posts over limit: 0
 reader moderated posts over limit: 0
+reader posts forwarded: 0
+reader posts forward failed prepare: 0
+reader posts forward failed wait: 0
+reader posts forward failed connect: 0
+reader posts forward failed tls: 0
+reader posts forward failed login: 0
+reader posts forward failed sender: 0
+reader posts forward failed recipient: 0
+reader posts forward failed message: 0
 filing batches: *
 filing batch items: *
 filing busy: *

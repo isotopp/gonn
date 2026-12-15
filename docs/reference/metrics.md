@@ -42,6 +42,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
 | `gonn_reader_post_duration_seconds` | histogram | | Time to answer reader posts, the sync round included; see [Latency histograms](#latency-histograms) |
 | `gonn_posts_over_limit_total` | counter | `limit` | Reader posts refused because the account reached a [post limit](site-yaml.md#post-limits): `posts` for all posts, `moderated` for posts forwarded to moderators. A refused post counts for one of them. |
+| `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
+| `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
 | `gonn_filing_batches_total` | counter | | Database transactions run by the filing writer |
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
@@ -88,7 +90,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `gonn_transit_reply_duration_seconds{command="ihave"}` | The end of the article | The `235`, `436` or `437` reply. The `335`, `435` and `436` replies to the offer itself are not timed. |
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
-| `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed. |
+| `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that are mailed, since the time is the mail server's. |
 | `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
@@ -121,7 +123,7 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 | `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431` | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
 | `failed` | a permanent failure of `metadata.sqlite` | deferred: `436`, `431` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
 
-Readers, the delivery of queued articles, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
+Readers, the delivery of queued articles, posts mailed to moderators, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
 
 **Temporary and permanent failures.** A failed write counts by its errno where it has one: `ENOSPC` and `EDQUOT` are temporary, and `EIO` and `EROFS` permanent. A failed write to a database carries only SQLite's result code: `SQLITE_FULL` is temporary, and the `SQLITE_IOERR` and `SQLITE_READONLY` codes are permanent, as are `SQLITE_CORRUPT` and `SQLITE_NOTADB`, a damaged database. `gonn storage check` fails the metadata store the same way when it finds damage. A failed sync is always permanent, because the kernel may have dropped what it could not write. SQLite reports a write that fails with `EDQUOT` the same way as one that fails with `EIO`, so **an exhausted quota under `metadata.sqlite` or a peer queue counts as permanent**: admission stops until a restart instead of pausing.
 
@@ -166,6 +168,15 @@ reader post p50: 35ms
 reader post p99: 49.7ms
 reader posts over limit: 0
 reader moderated posts over limit: 0
+reader posts forwarded: 0
+reader posts forward failed prepare: 0
+reader posts forward failed wait: 0
+reader posts forward failed connect: 0
+reader posts forward failed tls: 0
+reader posts forward failed login: 0
+reader posts forward failed sender: 0
+reader posts forward failed recipient: 0
+reader posts forward failed message: 0
 filing batches: 11
 filing batch items: 11
 filing busy: 3ms
@@ -215,6 +226,8 @@ storage default capacity bytes: 1073741824
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
 | `reader post p50`, `p99` | `gonn_reader_post_duration_seconds` |
 | `reader posts over limit`, `reader moderated posts over limit` | `gonn_posts_over_limit_total` |
+| `reader posts forwarded` | `gonn_posts_forwarded_total` |
+| `reader posts forward failed <step>` | `gonn_posts_forward_failed_total` |
 | `filing batches` | `gonn_filing_batches_total` |
 | `filing batch items` | `gonn_filing_items_total` |
 | `filing busy` | `gonn_filing_busy_seconds_total` |

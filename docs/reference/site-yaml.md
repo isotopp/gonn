@@ -157,7 +157,7 @@ When enabled, at least one address is required.
 
 Both limits count the posts of an account in any 60 minutes, over all its sessions and addresses. A post forwarded to a moderator counts for both. `gonn reader limit` gives an account its own limits, higher or lower ([CLI reference](cli.md#gonn-reader)).
 
-A post over a limit gets `441`, naming the limit and when the next post is possible. A post that is refused for another reason does not count. A changed limit applies at once, also to the posts of the last hour; posts made while there was no limit are not counted later. The counts are kept in memory and start again at a restart.
+A post over a limit gets `441`, naming the limit and when the next post is possible. A post that is refused for another reason does not count, but one gonn tried to mail to a moderator does, also if that failed. A changed limit applies at once, also to the posts of the last hour; posts made while there was no limit are not counted later. The counts are kept in memory and start again at a restart.
 
 Each refusal is counted in [`gonn_posts_over_limit_total`](metrics.md#prometheus-series). It is logged with the account ID, as in `readers.yaml`, at most once a minute for each account:
 
@@ -215,6 +215,8 @@ All values must be positive.
 `gonn init` writes `login.deadline` and `management.login-wait` commented out, and a site without them uses the defaults. The other `login` keys are [runtime settings](#runtime-settings).
 
 ### Mail
+
+gonn mails [posts to moderated groups](nntp-responses.md#posts-to-moderated-groups) to their moderators.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|

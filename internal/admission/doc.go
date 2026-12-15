@@ -7,8 +7,9 @@
 // to Path (RFC 5537 section 3.2.1), stores it and records it in history
 // (applying a cancel or supersedes it carries), queues it for delivery,
 // and keeps newgroup, rmgroup and checkgroups control messages for the
-// operator's review. It files reader posts once the
-// reader session has checked the reader. It also runs the daily expiry,
+// operator's review. Once the reader session has checked the reader, it
+// checks a reader's post (CheckPost) and files it (FilePost), or leaves it
+// to the session to mail it to a moderator. It also runs the daily expiry,
 // on demand (Expire) and on the schedule of the article settings
 // (WatchExpiry).
 //
@@ -16,7 +17,8 @@
 //
 // The Service consults the site's admission state (admissionstate.Tracker)
 // with one atomic load per offer: while it stops admission, every offer
-// and post is deferred. Each filing commit reports its outcome to it, so
+// and post is deferred, but not a post for a moderator, for which nothing
+// is filed. Each filing commit reports its outcome to it, so
 // that a full disk sets disk_full and the next commit that succeeds ends
 // it, and a failing metadata database sets failed. After that, expiry
 // skips its writes to the metadata database.

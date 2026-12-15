@@ -104,7 +104,8 @@ The reader sees `441 Posting failed: <reason>`:
 
 | Reason | Cause |
 |---|---|
-| `posting is prohibited in one or more destinations` | A group is not carried, not allowed for the account, or moderated ([chapter 10](10-readers.md#moderated-groups)) |
+| `posting is prohibited in one or more destinations` | A group is not carried or not allowed for the account |
+| A text about the mail server or a moderator's address | The post names a moderated group and could not be mailed to the moderator ([reasons](../reference/nntp-responses.md#posts-to-moderated-groups)) |
 | `post exceeds the crosspost limit` | More groups than `articles.crosspost-limit` |
 | `set path-identity to a fully qualified site name ...` | `path-identity` is still the placeholder `gonn` (chapter 5) |
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
