@@ -1,7 +1,7 @@
 //go:build conformance
 
 // Package conformance compares gonn with the test INN of
-// developer/2026-12-13-protocol-conformance/inn-setup.md. It builds only
+// developer/done/2026-12-13-protocol-conformance/inn-setup.md. It builds only
 // with the tag conformance, and its checks against the two servers skip
 // unless GONN_CONFORMANCE_DIR names the directory with the setup's secrets
 // and certificates:

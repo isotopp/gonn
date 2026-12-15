@@ -8,7 +8,7 @@ gonn claims to be a Usenet server that INN sites can peer with and that ordinary
 
 Operators need gonn to peer with stock INN in both directions without surprises. Readers need the commands that clients like tin and slrn rely on, with replies that match what the capability list promises. Every remaining difference from INN should be either fixed or documented, with evidence from runs against a real INN.
 
-The test INN is the scratch instance on `server.local`, set up and smoke-checked on 2026-12-14 ([`inn-setup.md`](inn-setup.md)). [Glossary](../done/2026-11-29-gonn/GLOSSARY.md) · Earlier ADRs: [login throttling and control review](../done/2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md).
+The test INN is the scratch instance on `server.local`, set up and smoke-checked on 2026-12-14 ([`inn-setup.md`](inn-setup.md)). [Glossary](../2026-11-29-gonn/GLOSSARY.md) · Earlier ADRs: [login throttling and control review](../2026-12-13-security-review/adr/0001-login-throttling-and-control-review.md).
 
 ## Out of scope
 
