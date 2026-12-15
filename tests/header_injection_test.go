@@ -106,8 +106,10 @@ func TestReaderPostHeaderBytesAndContinuationLines(t *testing.T) {
 	const folded = "<folded-post@example.net>"
 	submit(proto(folded, smuggledFold), 240)
 	head := browseLines(t, conn, read, "HEAD "+folded, "221")
-	checkSmuggledFold(t, []byte(strings.Join(head, "\r\n")+"\r\n\r\nBody.\r\n"),
-		"submit.example.net!.POSTED.127.0.0.1!not-for-mail", "submit.example.net local.carried:1")
+	stored := strings.Join(head, "\r\n") + "\r\n\r\nBody.\r\n"
+	host := postedPathHost(t, strings.TrimPrefix(headerLine(stored, "Injection-Info"), "Injection-Info: "), "127.0.0.1")
+	checkSmuggledFold(t, []byte(stored),
+		"submit.example.net!.POSTED."+host+"!not-for-mail", "submit.example.net local.carried:1")
 
 	for name, field := range refusedHeaderFields {
 		id := "<refused-" + name + "@example.net>"

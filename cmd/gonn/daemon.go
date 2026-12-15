@@ -17,6 +17,7 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/control"
+	"gonn/internal/disksync"
 	"gonn/internal/faults"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
@@ -161,6 +162,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	settings = settings.Apply()
 	checkgroupsLimits := settings.CheckgroupsLimits()
 	slog.Info("runtime settings", settings.LogArgs()...)
+	if !disksync.Enabled {
+		slog.Warn("disk syncs are off in this test build, a power loss can corrupt the stores", "tag", disksync.Tag)
+	}
 	runtimeSources := site.RuntimeSources(settings, keys, flags, env)
 	logSources(site.SiteSources(cfg, keys, flags, env), runtimeSources)
 	certificate, err := cfg.LoadCertificate(siteDir)

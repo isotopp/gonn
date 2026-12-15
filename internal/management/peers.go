@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/article"
+	"gonn/internal/disksync"
 	"gonn/internal/password"
 	"gonn/internal/peers"
 	"gonn/internal/sitefile"
@@ -360,7 +361,7 @@ func syncDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(file.Sync(), file.Close())
+	return errors.Join(disksync.File(file), file.Close())
 }
 
 // PeerWithUser returns the peer args name with a dedicated subscription

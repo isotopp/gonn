@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/disksync"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
@@ -77,15 +78,24 @@ func moduleRoot() (string, error) {
 	return filepath.Dir(gomod), nil
 }
 
-// buildGonn builds ./cmd/gonn into dir with the extra go build flags.
-func buildGonn(dir string, flags ...string) (string, error) {
+// buildGonn builds ./cmd/gonn into dir with the build tags. The daemon is
+// race-built if GONN_TEST_DAEMON_RACE is set: such daemons are several times
+// slower (daemonWait stretches every wait on them), so this is opt-in for
+// checking the streaming paths. It syncs to disk only if the tests do.
+func buildGonn(dir string, tags ...string) (string, error) {
 	root, err := moduleRoot()
 	if err != nil {
 		return "", err
 	}
 	binary := filepath.Join(dir, "gonn")
-	args := append(append([]string{"build", "-o", binary}, flags...), "./cmd/gonn")
-	build := exec.Command("go", args...)
+	if !disksync.Enabled {
+		tags = append(tags, disksync.Tag)
+	}
+	args := []string{"build", "-o", binary, "-tags", strings.Join(tags, ",")}
+	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
+		args = append(args, "-race")
+	}
+	build := exec.Command("go", append(args, "./cmd/gonn")...)
 	build.Dir = root
 	if output, err := build.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("%v\n%s", err, output)
@@ -100,14 +110,7 @@ func buildControlTestBinary(t *testing.T) string {
 		if testBinary.err != nil {
 			return
 		}
-		var flags []string
-		// Race-built daemons are several times slower (daemonWait stretches
-		// every wait on them), so this is opt-in for checking the streaming
-		// paths.
-		if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
-			flags = append(flags, "-race")
-		}
-		testBinary.path, testBinary.err = buildGonn(testBinary.dir, flags...)
+		testBinary.path, testBinary.err = buildGonn(testBinary.dir)
 	})
 	if testBinary.err != nil {
 		t.Fatalf("build gonn: %v", testBinary.err)

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"gonn/internal/disksync"
 )
 
 // The tests in this file show each handled row of the recovery table in
@@ -324,6 +326,10 @@ func (l *daemonLog) expectNoRepeats(t *testing.T) {
 	t.Helper()
 	seen := make(map[string]int)
 	for _, line := range l.lines() {
+		// A build without disk syncs says so at each start.
+		if strings.Contains(line, "tag="+disksync.Tag) {
+			continue
+		}
 		if strings.HasPrefix(line, "WARN ") || strings.HasPrefix(line, "ERROR ") {
 			seen[line]++
 		}
