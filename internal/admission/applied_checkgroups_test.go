@@ -159,3 +159,61 @@ func TestReplayDuringApprovalIsNotListed(t *testing.T) {
 		}
 	}
 }
+
+// Once a wrong serial is forgotten, a smaller one for the scope is listed
+// again. The scope may be written in any order, as one argument or
+// several; the groups and the pending entries stay.
+func TestForgetAppliedCheckgroups(t *testing.T) {
+	for _, args := range [][]string{{"!comp.lang", "comp", "news"}, {"news comp !comp.lang"}, {"news", "!comp.lang", "comp"}} {
+		t.Run(strings.Join(args, ","), func(t *testing.T) {
+			s := newReviewSite(t, 100)
+			s.carry("comp.misc")
+			day := time.Unix(1740000000, 0)
+			s.acceptCheckgroups("<wrong@example.net>", "checkgroups comp news !comp.lang #99999999999999999999999", day, "comp.misc\tMisc\r\n")
+			s.review("<wrong@example.net>", true)
+			s.acceptCheckgroups("<other@example.net>", "checkgroups comp #5", day, "comp.misc\tMisc\r\n")
+			before := s.groupFile()
+			got, err := s.service.ForgetAppliedCheckgroups(t.Context(), args)
+			if want := "forgot checkgroups !comp.lang comp news #99999999999999999999999\n"; err != nil || got != want {
+				t.Fatalf("forget = %q, %v; want %q", got, err, want)
+			}
+			s.acceptCheckgroups("<right@example.net>", "checkgroups comp news !comp.lang #7", day, "comp.misc\tMisc\r\n")
+			list := s.list()
+			for _, want := range []string{"<other@example.net>", "<right@example.net>"} {
+				if !strings.Contains(list, want) {
+					t.Errorf("list lacks %s: %q", want, list)
+				}
+			}
+			if strings.Contains(list, "applied checkgroups") || s.groupFile() != before {
+				t.Errorf("serial kept or groups changed: %q", list)
+			}
+		})
+	}
+}
+
+// Forgetting names a scope with a recorded serial exactly; anything else
+// is refused and forgets nothing.
+func TestForgetAppliedCheckgroupsRefusals(t *testing.T) {
+	s := newReviewSite(t, 100)
+	s.carry("comp.misc")
+	s.acceptCheckgroups("<applied@example.net>", "checkgroups comp #10", time.Unix(1740000000, 0), "comp.misc\tMisc\r\n")
+	s.review("<applied@example.net>", true)
+	before := s.list()
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "scope"},
+		{[]string{"!comp"}, "scope"},
+		{[]string{"<applied@example.net>"}, "scope"},
+		{[]string{"comp.misc"}, "no applied checkgroups serial for comp.misc"},
+		{[]string{"comp", "news"}, "no applied checkgroups serial for comp news"},
+	} {
+		if got, err := s.service.ForgetAppliedCheckgroups(t.Context(), tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("forget %q = %q, %v; want an error with %q", tc.args, got, err, tc.want)
+		}
+	}
+	if got := s.list(); got != before {
+		t.Errorf("list = %q, want %q", got, before)
+	}
+}

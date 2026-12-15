@@ -31,7 +31,7 @@ No races, missing locks, lost errors or unbounded memory were found. Migrations 
 | P8 | `NEXT` and `LAST` can stop at an article whose spool slot was overwritten but not yet expired. From the code, not reproduced. | Accepted: T-04's decision, and `LISTGROUP` does the same |
 | P9 | US-13 says `approve` applies a `checkgroups`. | Story text corrected |
 | P10 | A refused address is logged once a minute per service, not once in all (US-04). | Accepted: each line names its service |
-| P11 | Nothing forgets an applied `checkgroups` serial. If a wrong, high serial is recorded, later messages for the scope are not listed. | Not a deviation: RFC 5537 section 5.2.3 says serials never decrease. Open for the operator |
+| P11 | Nothing forgets an applied `checkgroups` serial. If a wrong, high serial is recorded, later messages for the scope are not listed. | Not a deviation: RFC 5537 section 5.2.3 says serials never decrease. Built after the epic, on the operator's decision: `gonn group control forget <scope>` |
 | P12 | `MODE READER` on transit answers `500` and the session goes on. RFC 3977 section 5.3.2 wants `502` and a closed connection. Found by T-15. | Fixed in `1de59f6` |
 
 ## After the fixes

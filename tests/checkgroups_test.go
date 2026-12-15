@@ -158,7 +158,8 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 
 // Running the script records the serial. After a restart, a replay with
 // a smaller serial, or one without a serial, is not listed and is logged;
-// an equal serial is listed (RFC 5537 §5.2.3, US-13).
+// an equal serial is listed (RFC 5537 §5.2.3, US-13). Once the operator
+// forgets the serial, a smaller one is listed too.
 func TestAppliedCheckgroupsSerialSurvivesRestart(t *testing.T) {
 	t.Parallel()
 	s := startControlSite(t, nil)
@@ -190,6 +191,16 @@ func TestAppliedCheckgroupsSerialSurvivesRestart(t *testing.T) {
 	if err := json.Unmarshal([]byte(s.command("group", "control", "list", "--output", "json")), &list); err != nil ||
 		len(list.Applied) != 1 || list.Applied[0].Scope != "local" || list.Applied[0].Serial != "7" {
 		t.Fatalf("JSON applied = %+v, %v", list.Applied, err)
+	}
+
+	// Forgotten, the serial no longer holds back a smaller one.
+	if got, want := s.command("group", "control", "forget", "local"), "forgot checkgroups local #7\n"; got != want {
+		t.Fatalf("forget = %q, want %q", got, want)
+	}
+	s.command("group", "control", "ignore", "<again@example.net>")
+	s.feedCheckgroups("<cg5@example.net>", "checkgroups local #5", "admin@example.net", "local.admin\tAdministration\r\n")
+	if got, want := s.pending(), "pending: 1 of at most 10000\n<cg5@example.net>\tcheckgroups local #5\n"; got != want {
+		t.Fatalf("pending after forgetting = %q, want %q", got, want)
 	}
 }
 

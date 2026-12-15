@@ -559,6 +559,26 @@ func (a *Service) RecordAppliedCheckgroups(ctx context.Context, args []string) (
 	return id + "\n", nil
 }
 
+// ForgetAppliedCheckgroups forgets the applied serial of the scope args
+// name, as one argument or several, so a checkgroups for it with any
+// serial is listed again. It changes no group and no pending entry.
+func (a *Service) ForgetAppliedCheckgroups(ctx context.Context, args []string) (string, error) {
+	scope, err := checkgroups.ParseScope(strings.Join(args, " "))
+	if err != nil {
+		return "", err
+	}
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	serial, err := a.history.ForgetAppliedCheckgroups(ctx, scope.String())
+	if err != nil {
+		return "", err
+	}
+	if serial == "" {
+		return "", fmt.Errorf("no applied checkgroups serial for %s; gonn group control list shows the recorded ones", scope)
+	}
+	return fmt.Sprintf("forgot checkgroups %s #%s\n", scope, serial), nil
+}
+
 // ReviewControl approves or ignores the pending control message args
 // names. Approving applies it to the catalogue; either way it is no longer
 // pending. Approving a checkgroups is refused: its script applies it, and
