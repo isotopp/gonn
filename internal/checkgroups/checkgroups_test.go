@@ -286,7 +286,7 @@ func TestScript(t *testing.T) {
 		"# WARNING: this site carries no group in comp",
 		"# Changes: 2 to add, 1 to remove, 1 to re-moderate, 0 to describe\n",
 		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\nEOF\n",
-		"\"$GONN\" group control approve --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
+		"\"$GONN\" group control approve --applied --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -320,7 +320,7 @@ func TestScript(t *testing.T) {
 	}
 	want := "[group][apply][--site][" + site + "]\n" +
 		"add comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\n" +
-		"[group][control][approve][--site][" + site + "][" + id + "]\n"
+		"[group][control][approve][--applied][--site][" + site + "][" + id + "]\n"
 	if string(got) != want {
 		t.Errorf("recorded:\n%s\nwant:\n%s", got, want)
 	}

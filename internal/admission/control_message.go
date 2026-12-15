@@ -532,13 +532,39 @@ func (a *Service) ListControls(ctx context.Context, args []string) (ControlList,
 	return list, nil
 }
 
+// RecordAppliedCheckgroups dismisses the pending checkgroups args names as
+// applied, and records its serial, so an older one for its scope is not
+// listed later. It changes no group: the checkgroups script, whose last
+// command calls this, did so with group apply.
+func (a *Service) RecordAppliedCheckgroups(ctx context.Context, args []string) (string, error) {
+	if len(args) != 1 {
+		return "", errors.New("expected one pending control Message-ID")
+	}
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	id := args[0]
+	control, found, err := a.history.PendingControl(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("no pending group control message %q", id)
+	}
+	if control.Checkgroups == nil {
+		return "", fmt.Errorf("%s is a %s, not a checkgroups; approve it without --applied", id, control.Kind)
+	}
+	if _, err := a.history.ApplyPendingCheckgroups(ctx, id); err != nil {
+		return "", err
+	}
+	return id + "\n", nil
+}
+
 // ReviewControl approves or ignores the pending control message args
 // names. Approving applies it to the catalogue; either way it is no longer
-// pending. Approving a checkgroups, as the last command of its script does,
-// changes no group: the script's group apply did. It records the serial,
-// so an older checkgroups for the scope is not listed later. The catalogue is saved first, so an approval that fails to
-// remove the entry leaves it pending, to be approved again with the same
-// effect.
+// pending. Approving a checkgroups is refused: its script applies it, and
+// then calls RecordAppliedCheckgroups. The catalogue is saved first, so an
+// approval that fails to remove the entry leaves it pending, to be approved
+// again with the same effect.
 func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected one pending control Message-ID")
@@ -554,12 +580,6 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		return "", fmt.Errorf("no pending group control message %q", id)
 	}
 
-	if approve && control.Checkgroups != nil {
-		if _, err := a.history.ApplyPendingCheckgroups(ctx, id); err != nil {
-			return "", err
-		}
-		return id + "\n", nil
-	}
 	if approve {
 		catalogue := a.groups
 		_, carried := catalogue.Lookup(control.Scope)
@@ -590,6 +610,9 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 			if carried {
 				removed = []string{control.Scope}
 			}
+		case "checkgroups":
+			return "", fmt.Errorf("approving a checkgroups changes no group; print its script with "+
+				"gonn group control checkgroups %s, review it and run it", id)
 		default:
 			return "", fmt.Errorf("cannot approve a pending %s control message", control.Kind)
 		}

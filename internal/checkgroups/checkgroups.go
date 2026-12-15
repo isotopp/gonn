@@ -417,7 +417,7 @@ func Script(in ScriptInput) string {
 		s.WriteByte('\n')
 	}
 	s.WriteString("EOF\n")
-	fmt.Fprintf(&s, "\"$GONN\" group control approve --site \"$SITE\" %s\n", quote(in.MessageID))
+	fmt.Fprintf(&s, "\"$GONN\" group control approve --applied --site \"$SITE\" %s\n", quote(in.MessageID))
 	return s.String()
 }
 
