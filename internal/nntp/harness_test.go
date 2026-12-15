@@ -150,6 +150,7 @@ type testSite struct {
 	history   *metadata.Store
 	delivery  *recordedDelivery
 	service   *nntp.Service
+	now       func() time.Time
 }
 
 type siteOptions struct {
@@ -208,6 +209,10 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		},
 	}
 	s.access = nntp.NewAccess(s.settings)
+	s.now = options.now
+	if s.now == nil {
+		s.now = time.Now
+	}
 	failures := options.failures
 	if failures == nil {
 		failures = loginguard.New(loginguard.Options{DelayAfter: 1000}, nil, nil)
@@ -222,10 +227,11 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	return s
 }
 
-// file files a feed article as a transit session would.
+// file files a feed article as a transit session would, dated by the
+// clock of the site, which refuses one from its future.
 func (s *testSite) file(id, newsgroups, body string) {
 	s.t.Helper()
-	disposition, err := s.admission.File(context.Background(), admission.Transfer{Peer: feedPeer, Identities: []string{feedIdentity}, PathIdentity: pathIdentity}, id, []byte(feedArticle(id, newsgroups, body)))
+	disposition, err := s.admission.File(context.Background(), admission.Transfer{Peer: feedPeer, Identities: []string{feedIdentity}, PathIdentity: pathIdentity}, id, []byte(feedArticleAt(s.now(), id, newsgroups, body)))
 	if disposition != counters.TransferAccepted {
 		s.t.Fatalf("file %s: %v, %v", id, disposition, err)
 	}
@@ -263,14 +269,18 @@ func (d *recordedDelivery) list() []string {
 }
 
 // feedArticle is a valid article for the carried groups, without dot
-// stuffing and terminator.
+// stuffing and terminator, dated now.
 func feedArticle(id, newsgroups, body string) string {
+	return feedArticleAt(time.Now(), id, newsgroups, body)
+}
+
+func feedArticleAt(at time.Time, id, newsgroups, body string) string {
 	return "Path: upstream.example!not-for-mail\r\n" +
 		"From: Poster <poster@example.net>\r\n" +
 		"Newsgroups: " + newsgroups + "\r\n" +
 		"Subject: Fixture " + id + "\r\n" +
 		"Message-ID: " + id + "\r\n" +
-		"Date: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n" +
+		"Date: " + at.UTC().Format(time.RFC1123Z) + "\r\n" +
 		"\r\n" + body
 }
 
