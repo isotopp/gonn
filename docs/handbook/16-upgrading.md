@@ -129,6 +129,16 @@ The key must belong to `gonn`: with mode `0600`, nobody else may read it, and th
 
 **Header fields with a blank before the colon are refused** (`Path : x`), on transit and on posts. Articles filed before the upgrade that have such a field are not relayed; they stay readable until they expire.
 
+### Group creation times and Path (2026-12-15)
+
+**The metadata schema rises from 11 to 14**, so an older binary refuses the database afterwards (see [Going back](#going-back)).
+
+**Groups get creation times.** gonn now records when each carried group was created and by whom. Groups you carry already get the time of the first start and the creator `gonn`. A newsreader that asks for new groups since its last visit may therefore show all of them as new once.
+
+**gonn adds itself to `Path` when it accepts an article**, no longer when it sends one. Articles stored before the upgrade are not rewritten: readers see them, and peers get them, without your Path identity. If a peer's name in gonn is not the name it puts in `Path`, set `--path-identity`, or its articles are marked `.MISMATCH.` (chapter 8).
+
+**Print pending `checkgroups` scripts again.** A script printed by an older binary still runs, but does not record the serial (chapter 7).
+
 ## Going back
 
 An older binary refuses a database that a newer one has upgraded:

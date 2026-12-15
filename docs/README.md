@@ -362,7 +362,8 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
 - No way to place individual buffers on different filesystems; all live in `paths.storage`.
 - No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.
-- No forwarding of reader posts to moderators of moderated groups.
+- No forwarding of reader posts to moderators of moderated groups, and no posting for moderators: a post with `Approved` is refused too (chapter 10).
+- No command to forget the serial of an applied `checkgroups`.
 - No bulk reader provisioning (chapter 10 shows a shell loop).
 - The reader service lacks `NEWNEWS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).

@@ -245,6 +245,8 @@ INFO checkgroups older than the applied one, not listed message-id=<cg-old@examp
 
 One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does `--applied` for a `checkgroups` without a serial. `group control list` shows the recorded serials.
 
+No command forgets or lowers a recorded serial; applying a `checkgroups` with a larger one replaces it. If a hierarchy's maintainer starts again at a smaller number, its messages are not listed any more, and the `INFO` line is the only sign. Make the changes yourself with `group apply` then.
+
 ### The checkgroups script
 
 `group control checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:

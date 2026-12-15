@@ -13,7 +13,7 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
 | `peers/*/outbound.sqlite` | Queued deliveries | Optional; useful only for a short outage |
-| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, pending control messages, each metabuf's current member and ring horizon | Yes, if you keep the buffers too (below) |
+| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, group creation times, pending control messages, applied `checkgroups` serials, each metabuf's current member and ring horizon | Yes, if you keep the buffers too (below) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 | `tls/` or wherever `tls.certificate` and `tls.key` point | Certificate and key | Yes, unless your ACME client can reissue at once |
 | Your metrics token file | Bearer token | Yes, or regenerate |
