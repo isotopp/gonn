@@ -27,6 +27,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 1. **Epic: operator interface** (`developer/done/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Done 2026-12-14: sixteen tickets, final review and demo; merged into `main`.
 2. **Epic: protocol conformance** (`developer/done/2026-12-13-protocol-conformance/`). Done 2026-12-15: a harness that compares gonn with a test INN (`tests/conformance`), the missing reader commands and `LIST` keywords, `Path` updated on acceptance, group creation times and descriptions, a message of the day, and the differences from INN documented; twenty-one tickets, final review and demo; merged into `main`.
 3. **Epic: test review** (`developer/done/2026-12-13-test-review/`). Done 2026-12-14: `make test-race` from 57 minutes to about 4.5 and `make check` to under a minute, package tests for the packages that had only daemon tests, failure-path tests, and a Linux run on ext4 and XFS; thirteen tickets, final review and demo; merged into `main`.
+4. **Epic: moderated groups and mail** (`developer/2026-12-15-moderated-groups/`). In planning.
 
 ## Small open items
 
@@ -87,14 +88,17 @@ Outcome (2026-12-14, `developer/done/2026-12-13-test-review/`): `make test-race`
 
 ### Moderated groups and mail
 
-Recorded 2026-12-14 in the protocol-conformance epic (finding C13). gonn refuses every reader post to a moderated group, including posts that carry `Approved`. RFC 5537 section 3.5 step 7 allows the refusal only because gonn cannot forward. To do:
+In planning since 2026-12-15: `developer/2026-12-15-moderated-groups/user-stories.md`. Refuse unapproved articles from peers (RFC 5537 section 3.7 step 5, a MUST), approved posts from accounts that moderate a group, forwarding to the moderator by mail submission, `LIST MODERATORS` and status `m`, and post limits per account.
 
-- Forward a post without `Approved` to the moderator of the leftmost moderated group by mail (RFC 5537 section 3.5.1), with the submission address from a moderators list (INN's `moderators` file, with a default such as `%s@moderators.isc.org`).
-- Accept `Approved` posts from accounts allowed to approve for the group.
-- `LIST MODERATORS` (RFC 6048 section 2.4).
-- On transit, refuse an article without `Approved` to a carried moderated group (RFC 5537 section 3.6 step 6, a MAY the RFC strongly encourages; protocol-conformance finding C30, draft story US-14 in its `reports/T-14.md`). Question: are control messages to a moderated group exempt?
-- `LIST ACTIVE` status `m` once moderation works (finding C22; `n` is right while gonn forwards nothing).
-- Questions: how gonn sends mail (SMTP relay settings, or a sendmail command), what is logged and retried when mail fails, and the abuse risk of a server that sends mail for its readers.
+### PGP support
+
+Recorded 2026-12-15, after the moderated-groups epic. A theme with probably three epics, on one vendored OpenPGP library and a store for keys:
+
+- Sign the articles readers post here.
+- Verify signed articles in general, optional. PGP Moose signatures on approved articles may belong here.
+- Verify signed control messages (`X-PGP-Sig`, as INN's `pgpverify` does). One that checks out skips the approval queue.
+
+Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
 
 ### Further reviews to consider later
 
