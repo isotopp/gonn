@@ -282,6 +282,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | Greeting | `201` | `200` | Nobody may post or send before login (RFC 3977 section 5.1.2). Clients should go by `CAPABILITIES`; `innfeed` accepts `201`. |
 | `MODE READER` before login | `201` | `200` | As the greeting. After login both answer `200`. |
 | `LIST ACTIVE`, `LIST COUNTS`, `NEWGROUPS`: moderated group without `mail.server` or a moderator address | status `n` | status `m` | `m` says that posts are forwarded to the moderator (RFC 3977 section 7.6.3), which gonn does only once it is [set up](#posts-to-moderated-groups); then it shows `m` too |
+| Mail with a post for a moderator | Wrapped as `application/news-transmission`, or plain as an [option of the group](cli.md#submission-form) | Plain, with the site's `Path` and `Organization` | Wrapped, every byte of the post arrives as it was (RFC 5537 section 3.5.1). Moderators whose software expects plain mail need the option. |
 | `LIST OVERVIEW.FMT` | Seven fields | Also `Xref:full` | gonn's overview has no `Xref`; `HEAD`, `ARTICLE` and `HDR Xref` give it |
 | `LIST HEADERS`, `LIST HEADERS MSGID` | `:`, `:bytes`, `:lines` | `:` | In gonn every form of `HDR` takes the same fields |
 | `HDR :bytes` or `:lines` by Message-ID | `225` | `503` | As above. `XHDR` gives the value, INN an empty list. |

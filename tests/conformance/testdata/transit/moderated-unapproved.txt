@@ -1,5 +1,5 @@
-# case: Posted to a moderated group without Approved (MAY be rejected)
-# rfc: RFC 5537 section 3.6 step 6
+# case: Posted to a moderated group without Approved (a serving agent must reject it)
+# rfc: RFC 5537 section 3.7 step 5
 Path: origin.conformance.test!not-for-mail
 From: Harness <harness@conformance.test>
 Newsgroups: local.moderated

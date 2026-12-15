@@ -94,6 +94,14 @@ g peer inbound set harness harness --password-file ~/gonn-conformance/harness.se
 g reader add compare --groups 'local.*' --password-file ~/gonn-conformance/compare-gonn.secret
 ```
 
+Since the moderated-groups epic (2026-12-15), the account `compare` has no post limits, so that repeated runs do not reach them:
+
+```sh
+g reader limit compare --posts 0 --moderated-posts 0
+```
+
+A harness run also gives this gonn a mail server inside the harness and INN's own moderators list, and takes both away at its end. It needs `bin/gonn` in the directory. No mail leaves either machine.
+
 The Mac's application firewall is off, so no prompt appears for port 1564.
 
 ## Smoke check
