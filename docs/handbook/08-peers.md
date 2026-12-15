@@ -13,7 +13,7 @@ Agree on the following with the other site's administrator. [The peering request
 
 | Item | Why it matters |
 |---|---|
-| Both sites' Path identities | gonn names each peer after its Path identity and uses that to avoid sending articles back where they came from. |
+| Both sites' Path identities | gonn looks for the peer's in `Path` to avoid sending articles back where they came from; the peer looks for yours. |
 | Directions | Inbound, outbound, or both. |
 | Addresses and ports | Where each side connects, and whether it uses implicit TLS or STARTTLS. |
 | Certificates | Whether each side's certificate is from a public CA or needs a CA file. |
@@ -34,6 +34,8 @@ Make sure your own site is ready first:
 **Name each peer after its Path identity, exactly as it appears in `Path`, in lowercase.** For a peer whose articles carry `Path: upstream.example.org!...`, the peer is `upstream.example.org`.
 
 gonn uses the name for loop avoidance. When an article arrives, gonn queues it for every outbound peer whose subscription matches, except the peer it came from and any peer whose name appears in the article's `Path`. If the name does not match the Path identity, gonn sends articles back to the site that already has them. The peer refuses them as duplicates, but the traffic is wasted.
+
+If you cannot name the peer that way, or it uses several names in `Path`, list them with `--path-identity` ([options](#2-create-the-agreement)). They then replace the peer's name in this check.
 
 Peer names are 1 to 128 characters: lowercase letters, digits, dots, dashes, and underscores, starting with a letter or digit.
 
@@ -70,6 +72,8 @@ gonn's transit service requires TLS in both modes. A peer that sends commands be
 
 Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). The transit service offers no reading commands; a peer that tries `GROUP` or `MODE READER` gets `500 Command unavailable`. An idle session is closed after three minutes.
 
+**A malformed `TAKETHIS` command ends the session.** The article follows the command at once, so when gonn cannot read the command line, for example because it is too long, it would take the lines of the article for commands. It answers `501` and closes the connection. A `TAKETHIS` before TLS or before login ends the session too ([details](../reference/nntp-responses.md#refused-takethis-commands)).
+
 ### 3. The peer configures its side
 
 **Another gonn site** adds you as an outbound peer:
@@ -80,37 +84,7 @@ gonn peer subscription limit --site /var/lib/gonn news.example.net 'comp.*,sci.*
 gonn peer subscription request --site /var/lib/gonn news.example.net 'comp.*,sci.*'
 ```
 
-**INN** feeds through `innfeed`, which does not speak TLS. Put a TLS client such as stunnel between them, listening on loopback on the INN host and connecting to your implicit-TLS port:
-
-```ini
-; stunnel.conf on the INN host
-[gonn-feed]
-client = yes
-accept = 127.0.0.1:10563
-connect = news.example.net:563
-verifyChain = yes
-CAfile = /etc/ssl/certs/ca-certificates.crt
-checkHost = news.example.net
-```
-
-Then point `innfeed` at the tunnel and give it the login:
-
-```text
-# innfeed.conf
-peer news.example.net {
-    ip-name: 127.0.0.1
-    port-number: 10563
-    username: upstream-feed
-    password: <password>
-}
-```
-
-```text
-# newsfeeds
-news.example.net/news.example.net:comp.*,sci.*:Tm:innfeed!
-```
-
-This setup was tested with INN 2.7.3 and stunnel 5.74. INN uses streaming against gonn.
+**INN** needs a TLS tunnel: see [Peering with INN](#peering-with-inn).
 
 ### 4. Watch the first articles arrive
 
@@ -214,28 +188,7 @@ openssl s_client -connect downstream.example.com:563 -servername downstream.exam
 openssl s_client -connect downstream.example.com:119 -starttls nntp -verify_return_error </dev/null
 ```
 
-### Feeding INN
-
-`innd` does not accept TLS on its feed port. Put a TLS server such as stunnel in front of it on the INN host, and have INN accept the login:
-
-```ini
-; stunnel.conf on the INN host
-[gonn-in]
-accept = 563
-connect = 127.0.0.1:119
-cert = /etc/ssl/news.downstream.example.com.pem
-```
-
-```text
-# incoming.conf on the INN host
-peer news.example.net {
-    hostname: "127.0.0.1"
-    password: "<password>"
-    patterns: "comp.*,sci.*"
-}
-```
-
-Because stunnel connects from loopback, INN sees every tunnelled peer as `127.0.0.1`. If more than one peer uses the tunnel, give each its own stunnel service and source address.
+If the peer runs INN, see [Peering with INN](#peering-with-inn).
 
 ## Setting up both directions
 
@@ -253,8 +206,102 @@ A quick end-to-end test, with `local.test` carried on both sides and in both sub
 
 1. Post an article to `local.test` on your site (chapter 10, or any newsreader).
 2. On your site, `gonn peer status` shows it waiting briefly, then `accepted` goes up by one.
-3. On the peer, the article is in `local.test`, with `Path` starting with your Path identity.
+3. On the peer, the article is in `local.test`, with your Path identity in `Path`, after the peer's own.
 4. Your site does not get it back: the peer's outbound counters for you do not change.
+
+## Peering with INN
+
+INN's `innd` and `innfeed` do not speak TLS for feeds, and gonn accepts and sends feeds only over TLS. Run stunnel on the INN host, once for both directions. In this example your gonn is `news.example.net`, and the INN site is `upstream.example.org`.
+
+### Names on both sides
+
+Each server skips a peer whose name is already in an article's `Path`, so the names must be the ones that appear there:
+
+| On | Set | To |
+|---|---|---|
+| gonn | The peer's name, or its `--path-identity` | `pathhost` in INN's `inn.conf` |
+| INN | The site name in `newsfeeds`, and the same `peer` name in `innfeed.conf` | gonn's `path-identity` |
+
+### The tunnel
+
+```ini
+; stunnel.conf on the INN host
+
+; innfeed -> gonn's implicit TLS port
+[inn-to-gonn]
+client = yes
+accept = 127.0.0.1:10563
+connect = news.example.net:563
+verifyChain = yes
+CAfile = /etc/ssl/certs/ca-certificates.crt
+checkHost = news.example.net
+
+; gonn -> innd
+[gonn-to-inn]
+accept = 563
+connect = 127.0.0.1:119
+cert = /etc/ssl/private/upstream.example.org.pem
+```
+
+If gonn's certificate is not from a public CA, put a copy of it, or of its CA's, in `CAfile`. `cert` holds INN's certificate and its private key.
+
+### INN feeds gonn
+
+Create the login on gonn (`gonn peer inbound set`, above) and give it to INN:
+
+```text
+# newsfeeds
+news.example.net:comp.*,sci.*:Tm:innfeed!
+innfeed!:!*:Tc,Wnm*:/usr/lib/news/bin/innfeed
+```
+
+```text
+# innfeed.conf
+peer news.example.net {
+    ip-name: 127.0.0.1
+    port-number: 10563
+    username: upstream-feed
+    password: <password>
+}
+```
+
+Most INN installations already have an `innfeed!` line; keep theirs. `innfeed` uses streaming, and does not mind that gonn greets with `201`.
+
+### gonn feeds INN
+
+```text
+# incoming.conf
+peer news.example.net {
+    hostname: "127.0.0.1"
+    password: "<password>"
+    patterns: "comp.*,sci.*"
+}
+```
+
+`innd` picks the peer by its source address and then checks the password. Everything that comes through stunnel comes from `127.0.0.1`, so:
+
+- anything else that connects to `innd` from `127.0.0.1` is taken for this peer too;
+- if more than one peer uses the tunnel, give each its own stunnel service and source address (stunnel's `local` option).
+
+On gonn, use the same password, and INN's certificate or its CA's if it is not from a public CA:
+
+```sh
+gonn peer outbound set --site /var/lib/gonn upstream.example.org upstream.example.org:563 news-example-net \
+    --tls-ca peers/upstream-ca.pem
+gonn peer subscription limit --site /var/lib/gonn upstream.example.org 'comp.*,sci.*'
+gonn peer subscription request --site /var/lib/gonn upstream.example.org 'comp.*,sci.*'
+```
+
+Both directions were tested with INN 2.7.3 and stunnel 5.74, and with a prerelease of INN 2.8.0.
+
+### What the two do differently
+
+- **`Path` at INN has no `!!`.** gonn marks an article from a peer it recognises with `!!` (`news.example.net!!upstream.example.org!...`). INN 2.8.0 adds only its own name: `upstream.example.org!news.example.net!...`. Nothing is wrong with the feed.
+- **Articles that name the receiver.** gonn refuses an article whose `Path` already names it. INN accepts one that names INN.
+- **A dot in the last `Path` entry.** gonn refuses an article whose `Path` ends in a host name or other entry with a dot, such as `...!host.example`, which RFC 5536 does not allow; INN accepts and relays it. Old posting software may still write one. Such articles count as `rejected` in `gonn stats`, and gonn does not log them.
+- **Moderated groups.** gonn does not check that an article from a peer to a moderated group has an `Approved` header, and relays it; INN refuses it. Your readers may therefore see unapproved articles that readers at INN sites do not.
+
+The [NNTP responses reference](../reference/nntp-responses.md#differences-from-inn) compares the replies, for readers too.
 
 ## Controlling a running feed
 

@@ -98,8 +98,8 @@ Check that `reload` succeeds before relying on the new catalogue: an invalid nam
 
 In a moderated group, posts must be approved by the group's moderator before they appear. gonn treats moderation as follows:
 
-- **From peers:** articles for moderated groups are accepted like any other. They have already been approved upstream.
-- **From readers:** a post to a moderated group is refused, including a crosspost that names one. **(gap: gonn cannot forward submissions to a moderator.)** Tell readers to email the moderator.
+- **From peers:** articles for moderated groups are accepted like any other. They should have been approved where they were posted; gonn does not check for an `Approved` header.
+- **From readers:** a post to a moderated group is refused, including a crosspost that names one. **(gap: gonn cannot forward submissions to a moderator.)** Tell readers to email the moderator; [chapter 10](10-readers.md#moderated-groups) says how to find the address.
 - **To readers:** `LIST ACTIVE` shows the group with status `n` (posting not allowed here), so newsreaders can warn before posting.
 
 Mark a group moderated when the wider Usenet treats it so; the `m` flag in an upstream's `active` file is the usual source.
@@ -162,7 +162,7 @@ A `checkgroups` message (`Control: checkgroups de.comp #2026121401`) lists every
 
 - The scope is the hierarchies the Control header names, or, without them, the top-level hierarchies of the listed groups. Groups outside the scope are never touched.
 - A higher serial for the same scope replaces the pending entry; a lower or equal one is ignored. Serials of any length compare as numbers. A message without a serial never replaces one with a serial. Between messages without serials, the later `Date` wins.
-- Once you have applied one by running its script, gonn remembers its serial for that scope. A later message for the same scope with a smaller serial, or with none, is not listed, so a replay cannot undo your change; gonn logs `checkgroups older than the applied one, not listed`. Ignoring a message records nothing.
+- Once you have applied one by running its script, gonn remembers its serial for that scope. A later message for the same scope with a smaller serial, or with none, is not listed, so a replay cannot undo your change; gonn logs `checkgroups older than the applied one, not listed`. Ignoring a message records nothing. gonn has no command to forget a serial ([what that means](../reference/cli.md#applied-serials)).
 - A line ending in ` (Moderated)` lists a moderated group. The rest of the line after the name is the group's description; one that breaks the description rules is dropped and logged, and the group stays listed. Lines with an invalid group name, a repeated group or a group outside the scope are skipped and counted in the script.
 - A MIME body is read as RFC 5537 says: the `application/news-checkgroups` part of a `multipart/mixed` body, or the whole body.
 - A body over `GONN_CHECKGROUPS_MAX_BYTES` (1 MiB) or `GONN_CHECKGROUPS_MAX_LINES` (20,000) is not listed, and nothing is logged. **An alt-wide `checkgroups`, about 20,500 lines and 1.07 MB, exceeds both on purpose.** Raise both settings if you want to review one. All pending group lists together are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB); past it, a `checkgroups` is not listed and gonn warns once a minute.

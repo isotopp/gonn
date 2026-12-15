@@ -30,6 +30,8 @@ A new site has one metabuf, `default`, with one member, the buffer `default` of 
 - **overview**: the per-group article summaries readers browse;
 - **article numbers** for each carried group;
 - **ownership records** for reader posts, which allow cancel and supersede;
+- the **creation time and creator** of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers;
+- **pending control messages**, and the serials of applied `checkgroups` (chapter 7);
 - each metabuf's current member and **ring horizon** (see [Retiring a member](#retiring-a-member)).
 
 Its size grows with the number of articles in the history window and with the overview kept for retained articles, not with article bodies. Watch the file's size during the first weeks and leave room for it to grow until the history window is full. The database lives in the same directory as the buffers. Put that directory on fast storage: SSD or NVMe makes a large difference to the database, much less to the buffers.

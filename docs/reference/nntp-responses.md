@@ -1,6 +1,6 @@
 # NNTP responses reference
 
-The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (NNTP), RFC 4642 (STARTTLS), RFC 4643 (AUTHINFO), and RFC 4644 (streaming). Handbook chapters 8, 10, and 17 explain what to do about them.
+The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (NNTP), RFC 4642 (STARTTLS), RFC 4643 (AUTHINFO), and RFC 4644 (streaming); `XHDR` and `XOVER` follow RFC 2980, and the newer `LIST` keywords RFC 6048. Handbook chapters 8, 10, and 17 explain what to do about them. [Differences from INN](#differences-from-inn) is at the end.
 
 ## Both services
 
@@ -37,7 +37,34 @@ INFO connection refused service=transit addr=192.0.2.7 reason="Too many connecti
 
 The log remembers up to 1024 addresses a minute; refusals from further addresses in that minute are not logged. While 16 refused connections are already being greeted on a service, further refused connections are closed without a greeting. See [environment variables](environment.md#concurrency).
 
-Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO USER` after TLS and before login; `IHAVE` and `STREAMING` on transit after login; `READER`, `HDR`, `OVER`, `LIST ACTIVE ACTIVE.TIMES COUNTS NEWSGROUPS HEADERS OVERVIEW.FMT MOTD` on the reader service after TLS, and `POST` once a reader with access has logged in.
+## Capabilities
+
+`CAPABILITIES` lists `VERSION 2` and what the service offers in the session's state. "Before login" is after TLS.
+
+| Capability | Transit | Reader | Meaning |
+|---|---|---|---|
+| `VERSION 2` | always | always | NNTP version 2 (RFC 3977) |
+| `STARTTLS` | before TLS | before TLS | `STARTTLS` starts TLS on this connection (RFC 4642) |
+| `AUTHINFO USER` | before login | before login | Log in with `AUTHINFO USER` and `AUTHINFO PASS` (RFC 4643) |
+| `IHAVE` | after login | never | `IHAVE` (RFC 3977 section 6.3.2) |
+| `STREAMING` | after login | never | `MODE STREAM`, `CHECK` and `TAKETHIS` (RFC 4644). `CHECK` and `TAKETHIS` work without `MODE STREAM`. |
+| `READER` | never | after TLS | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next three rows. |
+| `HDR` | never | after TLS | `HDR` and `LIST HEADERS` (RFC 3977 sections 8.5 and 8.6) |
+| `OVER` | never | after TLS | `OVER` by number or range, not by Message-ID, and `LIST OVERVIEW.FMT` (RFC 3977 sections 8.3 and 8.4) |
+| `LIST` | never | after TLS | `LIST` with the keywords below, which follow on the same line |
+| `POST` | never | after login | `POST` (RFC 3977 section 6.3.1) |
+
+| `LIST` keyword | Gives |
+|---|---|
+| `ACTIVE` | Name, high and low water marks and status of each group (RFC 3977 section 7.6.3); also `LIST` without a keyword. The status is `y`, or `n` for a [moderated group](../handbook/10-readers.md#moderated-groups). |
+| `ACTIVE.TIMES` | Name, creation time and creator of each group (section 7.6.4; [below](#reader)) |
+| `COUNTS` | As `ACTIVE`, with the article count (RFC 6048 section 2.2; [below](#reader)) |
+| `NEWSGROUPS` | Name and description of each group that has one (RFC 3977 section 7.6.6) |
+| `HEADERS` | The fields `HDR` takes (section 8.6) |
+| `OVERVIEW.FMT` | The fields of an `OVER` line (section 8.4) |
+| `MOTD` | The message of the day (RFC 6048 section 2.5; [below](#reader)) |
+
+`ACTIVE`, `ACTIVE.TIMES`, `COUNTS` and `NEWSGROUPS` take a wildmat and list only the groups the account may see. `XHDR` and `XOVER` work too, but have no capability of their own. See also what gonn does [not provide](#not-provided).
 
 ## Transit
 
@@ -68,6 +95,15 @@ Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO US
 Before login, `MODE` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they, `MODE READER` and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
 
 Rejected articles are not remembered: the same article offered again is transferred again.
+
+### Refused `TAKETHIS` commands
+
+The article follows `TAKETHIS` at once, without waiting for a reply. When gonn refuses the command line itself, it cannot tell the article's lines from commands, so it answers and closes the connection:
+
+- `501 Command too long` for a line over 512 bytes, and `501 Invalid command line` for one with a NUL or a bare CR, or that does not end in CRLF;
+- `483` before TLS, and `480` before login.
+
+A well-formed line with a bad argument does not end the session; see the next section.
 
 ### Message-IDs
 
@@ -116,6 +152,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `225` | `Headers follow` | `HDR`: one line per article, the number (`0` by Message-ID), a space and the field's contents: the first occurrence of the header, unfolded, each TAB a space, empty if the header is missing; or `:bytes` or `:lines` as `OVER` gives them. Any header works. |
 | `221` | `Headers follow` | `XHDR`: as `HDR`, but a line by Message-ID starts with the Message-ID, and an article without the header has no line |
 | `503` | `HDR not permitted on <field>`, `XHDR not permitted on <field>` | A metadata item other than `:bytes` and `:lines` |
+| `503` | `Overview by Message-ID unavailable` | `OVER` or `XOVER` with a Message-ID |
 | `503` | `No message of the day` | `LIST MOTD` when no message is set |
 | `420` | `Current article number is invalid` | No current article: the group is empty, or `ARTICLE`, `HEAD`, `BODY`, `STAT`, `OVER`, `XOVER`, `HDR` or `XHDR` without an argument after the current article was withdrawn. `NEXT` and `LAST` still move from a withdrawn current article. `XHDR` (RFC 2980 §2.6) and `XOVER` (§2.8) with a number or range without articles answer `420 No articles in that range`; `HDR` and `OVER` answer `423`. |
 | `223` | `<n> <message-id> Article found` | `NEXT` or `LAST` moved the current article to the next higher or lower article of the group, skipping numbers whose article is gone |
@@ -125,7 +162,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `423` | `No articles in that range`, `No article with that number` | Nothing at that number or range, also for `OVER` and `HDR` when the second number is lower than the first |
 | `220`, `221`, `222`, `223` | `... Article follows`, `Headers follow`, `Body follows`, `Article exists` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
-| `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
+| `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
@@ -140,7 +177,25 @@ The reason reads `malformed article headers` or `malformed article header name`.
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status (`y`, or `n` for a moderated group), separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
-Not supported on the reader service: `NEWNEWS`. It gets `500`, and `480` before login.
+## Not provided
+
+These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. The replies are the reader service's after login; before TLS it answers `483`, and before login `480` to `NEWNEWS`, `LIST` and `OVER`.
+
+| Command | Defined in | Reply | Use instead |
+|---|---|---|---|
+| `NEWNEWS` | RFC 3977 section 7.4 | `500` | `GROUP` and `OVER` |
+| `IHAVE` | RFC 3977 section 6.3.2 | `500` | The transit service. RFC 3977 section 3.4.1 lets a server keep transit and reading apart. |
+| `OVER <message-id>` | RFC 3977 section 8.3 | `503` | `OVER` by number, or `HDR` by Message-ID. The `OVER` capability has no `MSGID`. |
+| `LIST DISTRIB.PATS` | RFC 3977 section 7.6.5 | `501` | |
+| `LIST DISTRIBUTIONS` | RFC 6048 section 2.3 | `501` | |
+| `LIST MODERATORS` | RFC 6048 section 2.4 | `501` | [Finding a moderator's address](../handbook/10-readers.md#moderated-groups) |
+| `LIST SUBSCRIPTIONS` | RFC 6048 section 2.6 | `501` | |
+| `COMPRESS DEFLATE` | RFC 8054 | `500` | |
+| `XGTITLE` | RFC 2980 section 2.4 | `500` | `LIST NEWSGROUPS` |
+| `XPAT` | RFC 2980 section 2.9 | `500` | `HDR` or `OVER` |
+| `AUTHINFO SASL` | RFC 4643 section 2.4 | `501` before login | `AUTHINFO USER` |
+
+The `LIST` keywords get `501 Unknown LIST keyword`, the code RFC 3977 section 7.6.1 gives for a keyword the server does not recognise. `503` is for one it recognises but has no data for, such as `LIST MOTD` without a message.
 
 ## Outbound
 
@@ -155,6 +210,29 @@ When gonn feeds a peer, it reads the peer's replies:
 | `435`, `437`, `438`, `439` | `refused` | Removes from queue |
 | `436`, `431` | `deferred` | Keeps in queue, retries |
 | Anything else | | Disconnects, retries in 2 seconds |
+
+## Differences from INN
+
+Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a comparison of 2026-12-15. The other reply codes and lists compared agreed. What the differences mean for a feed is in [chapter 8](../handbook/08-peers.md#peering-with-inn).
+
+| Command or article | gonn | INN | Why |
+|---|---|---|---|
+| Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS on both services, so passwords and articles never cross the network in the clear |
+| Greeting | `201` | `200` | Nobody may post or send before login (RFC 3977 section 5.1.2). Clients should go by `CAPABILITIES`; `innfeed` accepts `201`. |
+| `MODE READER` before login | `201` | `200` | As the greeting. After login both answer `200`. |
+| `LIST ACTIVE`, `LIST COUNTS`, `NEWGROUPS`: moderated group | status `n` | status `m` | `m` promises that posts are forwarded to the moderator (RFC 3977 section 7.6.3), and gonn [does not forward](../handbook/10-readers.md#moderated-groups) |
+| `POST` to a moderated group, without `Approved` | `441` | `240`, and mails it to the moderator | As above |
+| `LIST OVERVIEW.FMT` | Seven fields | Also `Xref:full` | gonn's overview has no `Xref`; `HEAD`, `ARTICLE` and `HDR Xref` give it |
+| `LIST HEADERS`, `LIST HEADERS MSGID` | `:`, `:bytes`, `:lines` | `:` | In gonn every form of `HDR` takes the same fields |
+| `HDR :bytes` or `:lines` by Message-ID | `225` | `503` | As above. `XHDR` gives the value, INN an empty list. |
+| `XOVER` without articles in the range | `420` | `224`, no lines | RFC 2980 section 2.8. `OVER` answers `423`. |
+| `XHDR` without articles in the range | `420` | `221`, no lines | RFC 2980 section 2.6. `HDR` answers `423`. |
+| `TAKETHIS` whose article has another Message-ID | `439`, stores nothing | `239`, stores it under the article's own ID | The history must agree with what was offered |
+| Article whose [`Path`](#path) names the receiving site | `437`, `439` | Accepts it | It has been here before |
+| Article whose `Path` ends in an entry with a dot, such as `!host.example` | `437 Article rejected: invalid Path tail`, `439` | Accepts it | RFC 5536 section 3.1.5 allows no dot in the tail entry |
+| Transferred article to a moderated group, without `Approved` | `235`, `239` | Refuses it | gonn does not check for `Approved`; RFC 5537 section 3.6 leaves the check to the server |
+
+INN also lists the commands and `LIST` keywords under [Not provided](#not-provided) in its `CAPABILITIES` or `HELP`, except `OVER` by Message-ID and `AUTHINFO SASL`, which were not compared.
 
 ## See also
 

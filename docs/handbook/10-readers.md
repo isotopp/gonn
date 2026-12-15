@@ -89,7 +89,7 @@ The reader service supports what common newsreaders need to browse and post:
 | Command | Notes |
 |---|---|
 | `CAPABILITIES`, `MODE READER`, `STARTTLS`, `AUTHINFO USER/PASS`, `QUIT` | |
-| `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT` | Visible groups only. `LIST COUNTS` adds each group's article count. Moderated groups have status `n`. `LIST NEWSGROUPS` gives the descriptions set with `gonn group describe` (chapter 7), with ` (Moderated)` for a moderated group, and leaves out groups without one. |
+| `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT` | Visible groups only. `LIST COUNTS` adds each group's article count. [Moderated groups](#moderated-groups) have status `n`. `LIST NEWSGROUPS` gives the descriptions set with `gonn group describe` (chapter 7), with ` (Moderated)` for a moderated group, and leaves out groups without one. |
 | `LIST MOTD` | The [message of the day](#message-of-the-day), or `503` when none is set |
 | `NEWGROUPS` | Visible groups created since a date and time, with or without `GMT` |
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
@@ -100,7 +100,7 @@ The reader service supports what common newsreaders need to browse and post:
 | `DATE` | The server's time, in UTC |
 | `POST` | |
 
-Not supported: `NEWNEWS`. It gets `500 Command unavailable`.
+Not supported: `NEWNEWS`, `XPAT`, `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
 
 All commands require TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `GONN_MAX_SESSIONS` (default 128) reader sessions run at once, and at most half of them, and 8 from one address (`GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`), may be waiting to log in. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
@@ -131,7 +131,22 @@ A post is accepted only if:
 
 Otherwise the reader gets `441 Posting failed:` with the reason, such as `posting is prohibited in one or more destinations` or `post exceeds the crosspost limit`. The whole post is refused; gonn never posts to the allowed groups only.
 
-**(gap: gonn does not forward posts for moderated groups to their moderators.)** Readers cannot post to moderated groups at all.
+### Moderated groups
+
+**(gap: gonn does not forward posts for moderated groups to their moderators.)** A post that names a moderated group, alone or in a crosspost, is refused with
+
+```text
+441 Posting failed: posting is prohibited in one or more destinations
+```
+
+Nothing is mailed to the moderator, and the message does not say that moderation is the reason. The reader has to email the post to the group's submission address. To find it:
+
+- look for it in the group: in its FAQ or charter, or in the moderator's posts;
+- or try the usual forwarding address: the group's name with each dot turned into a dash, at `moderators.isc.org`, for example `comp-lang-c-moderated@moderators.isc.org` for `comp.lang.c.moderated`. INN uses it for groups without an entry of their own. Some hierarchies have other forwarders; an INN server lists those it knows in reply to `LIST MODERATORS`, which gonn does not have.
+
+A moderator's own post is refused too, even with an `Approved` header, so moderators need an account at another server. Their approved articles then reach your readers through your peers.
+
+`LIST ACTIVE`, `LIST COUNTS` and `NEWGROUPS` show a moderated group with status `n` (no posting), not `m`, because `m` promises that posts are forwarded to the moderator. Newsreaders cannot tell it from a closed group by the status. The ` (Moderated)` in `LIST NEWSGROUPS` tells them apart, if the group has a description (chapter 7).
 
 ### What gonn adds to a post
 
