@@ -111,7 +111,8 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		return
 	}
 	if control.LongAction(req.Action) {
-		// Allocation and retained-record scans can outlast the control deadline.
+		// Allocation, retained-record scans and a mail check can outlast the
+		// control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
 	_ = json.NewEncoder(conn).Encode(s.respond(ctx, req))
@@ -180,16 +181,18 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 }
 
 // changesReaderPostPolicy identifies control operations that can change the
-// account, catalogue, or site settings a post was authorized under. They
-// are also all the operations that change the NNTP sessions' settings
-// other than the peer registry, which publishPeerRegistry publishes, and
-// the message of the day, which motdAction publishes; handle publishes the
-// session settings after each of them.
+// account, catalogue, moderators list, or site settings a post was
+// authorized under. They are also all the operations that change the NNTP
+// sessions' settings other than the peer registry, which
+// publishPeerRegistry publishes, and the message of the day, which
+// motdAction publishes; handle publishes the session settings after each
+// of them.
 func changesReaderPostPolicy(action string) bool {
 	switch action {
 	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply", "group.describe",
-		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
-		"user.enable", "user.disable", "user.remove":
+		"controlmsg.approve", "user.add", "user.rotate", "user.groups", "user.moderates",
+		"user.limit", "user.enable", "user.disable", "user.remove",
+		"moderators.set", "moderators.clear":
 		return true
 	default:
 		return false
@@ -271,6 +274,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 			binary = "gonn"
 		}
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
+	case "mail.check":
+		return s.checkMail(ctx, req.Args)
 	case "peer.purge":
 		return s.purgePeer(ctx, req.Args)
 	case "peer.remove":
@@ -295,9 +300,11 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.showSources(), nil
 	case "config.set":
 		return s.setConfig(req.Args)
+	case "moderators.show", "moderators.address", "moderators.set", "moderators.clear":
+		return s.moderatorsAction(req.Action, req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
-	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
+	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
 		next, err := s.readers.Change(s.site, req.Action, req.Args)
 		if err != nil {
 			return "", err

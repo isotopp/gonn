@@ -5,9 +5,12 @@ import (
 	"time"
 
 	"gonn/internal/groups"
+	"gonn/internal/moderators"
 	"gonn/internal/password"
 	"gonn/internal/peers"
+	"gonn/internal/postlimit"
 	"gonn/internal/site"
+	"gonn/internal/submission"
 )
 
 // Settings are the daemon's values that sessions check logins, reader
@@ -29,15 +32,24 @@ type Settings struct {
 	// LoginDeadline is how long a session may take from its accept to a
 	// successful login. Zero selects site.DefaultLoginDeadline.
 	LoginDeadline time.Duration
+	// PostLimits are the post limits of an account without its own.
+	PostLimits postlimit.Limits
 	// Motd is the message of the day LIST MOTD gives.
 	Motd Motd
+	// Moderators is the moderators list, which LIST MODERATORS gives and
+	// which has the addresses posts to moderated groups are mailed to.
+	Moderators moderators.List
+	// Mail says how posts to moderated groups are mailed to their
+	// moderators. The zero value means that mail is off.
+	Mail submission.Settings
 }
 
 // Access holds the published Settings and the post lock, shared by the
 // transit and the reader service. Use NewAccess to create one.
 type Access struct {
 	// posts is held for reading while a reader post is checked and filed,
-	// and for writing by HoldPosts.
+	// and for writing by HoldPosts. It is not held while a post is mailed
+	// to a moderator.
 	posts    sync.RWMutex
 	mu       sync.Mutex
 	settings Settings
@@ -57,8 +69,9 @@ func (a *Access) Publish(settings Settings) {
 }
 
 // HoldPosts waits until no reader post is being filed, and keeps new posts
-// from filing until release is called. The daemon holds it while it changes
-// what a post is authorized under, so a post is filed under one policy.
+// from filing until release is called. A post on its way to a moderator does
+// not hold it up. The daemon holds it while it changes what a post is
+// authorized under, so a post is filed under one policy.
 func (a *Access) HoldPosts() (release func()) {
 	a.posts.Lock()
 	return a.posts.Unlock
@@ -117,6 +130,9 @@ type readerView struct {
 	catalogue    groups.Catalogue
 	pathIdentity string
 	motd         Motd
+	moderators   moderators.List
+	// status is Settings.groupStatus.
+	status func(groups.Group) string
 }
 
 // everyGroup is the policy of transit, which serves articles from every
@@ -133,5 +149,8 @@ func (a *Access) transitView() readerView {
 func (a *Access) readerView(identity readerIdentity) (readerView, bool) {
 	settings := a.current()
 	policy, ok := settings.readerAccess(identity)
-	return readerView{policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity, motd: settings.Motd}, ok
+	return readerView{
+		policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity,
+		motd: settings.Motd, moderators: settings.Moderators, status: settings.groupStatus,
+	}, ok
 }

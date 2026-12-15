@@ -299,7 +299,7 @@ Both directions were tested with INN 2.7.3 and stunnel 5.74, and with a prerelea
 - **`Path` at INN has no `!!`.** gonn marks an article from a peer it recognises with `!!` (`news.example.net!!upstream.example.org!...`). INN 2.8.0 adds only its own name: `upstream.example.org!news.example.net!...`. Nothing is wrong with the feed.
 - **Articles that name the receiver.** gonn refuses an article whose `Path` already names it. INN accepts one that names INN.
 - **A dot in the last `Path` entry.** gonn refuses an article whose `Path` ends in a host name or other entry with a dot, such as `...!host.example`, which RFC 5536 does not allow; INN accepts and relays it. Old posting software may still write one. Such articles count as `rejected` in `gonn stats`, and gonn does not log them.
-- **Moderated groups.** gonn does not check that an article from a peer to a moderated group has an `Approved` header, and relays it; INN refuses it. Your readers may therefore see unapproved articles that readers at INN sites do not.
+- **Moderated groups.** Both refuse an article from a peer to a moderated group they carry if it has no `Approved` header. Neither can tell whether an approval is genuine.
 
 The [NNTP responses reference](../reference/nntp-responses.md#differences-from-inn) compares the replies, for readers too.
 

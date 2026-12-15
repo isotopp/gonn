@@ -248,6 +248,8 @@ INN advertises `COMPRESS DEFLATE` and `XPAT` and four more `LIST` keywords (rows
 
 gonn accepts a `TAKETHIS` article to `local.moderated` without `Approved` and relays it; INN refuses it (row `gonn → INN: moderated-unapproved`). RFC 5537 section 3.6 step 6 says a relaying agent MAY reject such an article, and "strongly encouraged". gonn knows which groups are moderated (`groups.yaml`), so it could. Its readers then see unapproved articles in a moderated group. Document in T-15; optional story US-14 if the operator wants the refusal.
 
+**Corrected 2026-12-15: this is a deviation.** Section 3.6 is for relaying agents. gonn also serves readers, and section 3.7 step 5 says a serving agent MUST reject an article without `Approved` posted to a group listed as moderated. Planned as US-01 of the moderated-groups epic (`developer/2026-12-15-moderated-groups/`).
+
 ### C31. gonn refuses an article whose `Path` already names it; INN accepts one naming INN (difference)
 
 gonn answers `439` (row `gonn → INN: path-own-identity`), as T-10 and ADR 0001 decided. INN accepts an article whose `Path` already holds `server.home.koehntopp.de` and relays it. RFC 5537 section 3.6 asks only not to relay to a site already in `Path`; refusing such an article is a local policy both may choose. T-10 documented the refusal in `nntp-responses.md`; T-15 adds it to the peers chapter.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"gonn/internal/article"
 	"gonn/internal/counters"
@@ -12,8 +13,9 @@ import (
 )
 
 var (
+	errPostProhibited           = errors.New("posting is prohibited in one or more destinations")
 	errReaderWithdrawalNotOwned = errors.New("target has no active ownership for this account")
-	errReaderWithdrawalLookup   = errors.New("look up reader withdrawal key")
+	errPostKnown                = errors.New("Message-ID is already known")
 )
 
 type readerWithdrawal struct {
@@ -22,66 +24,127 @@ type readerWithdrawal struct {
 }
 
 // Post is a reader's post, with what the reader session read for it
-// together: the account's group policy, the site's path identity, and the
+// together: the account's group policies, the site's path identity, and the
 // filing state. The session has already checked the reader's credentials.
 type Post struct {
-	Raw          []byte
-	AccountID    string
-	Policy       groups.Policy
+	Raw       []byte
+	AccountID string
+	Policy    groups.Policy
+	// Moderates selects the moderated groups the account may approve posts
+	// for.
+	Moderates    groups.Policy
 	PathIdentity string
 	// Trace carries the posting host and the complaints address.
 	Trace article.PostingTrace
 	State State
 }
 
-// FilePost injects a reader's post and files it: it adds the posting
-// headers, authorizes a withdrawal of the reader's own earlier post, checks
-// the post against the settings and the reader's policy, reserves its
-// Message-ID, and commits it. The caller finishes an accepted post with
-// Finish.
-func (a *Service) FilePost(ctx context.Context, request Post) (Article, Committed, error) {
+// CheckedPost is a reader's post that passed CheckPost. It is either filed
+// with FilePost or, if it needs approval, sent to a moderator.
+type CheckedPost struct {
+	// Proto is the post completed but not injected, as a moderator gets it.
+	Proto article.Proto
+	// Moderated is the leftmost moderated group of a post that names one and
+	// is not approved. Its moderator gets the post (RFC 5537 section 3.5.1).
+	// For a post to file it is the zero Group.
+	Moderated groups.Group
+
+	request     Post
+	arrived     time.Time
+	destination string
+}
+
+// NeedsApproval reports whether the post goes to a moderator instead of
+// being filed.
+func (p CheckedPost) NeedsApproval() bool { return p.Moderated.Name != "" }
+
+// CheckPost completes a reader's post and checks it against the settings
+// and the reader's policy. It changes nothing. An error comes with the
+// disposition TransferRejected, or TransferDeferred for a local failure;
+// without one the disposition is TransferWanted.
+func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, counters.TransferDisposition, error) {
 	active := request.State
-	reject := Committed{Result: counters.TransferRejected}
-	deferPost := Committed{Result: counters.TransferDeferred}
 	arrived := a.now()
-	var withdrawal *readerWithdrawal
-	authorizeWithdrawal := func(target string) ([32]byte, error) {
-		key, owned, err := a.history.OwnedPostKey(ctx, target, request.AccountID, arrived)
-		if err != nil {
-			return [32]byte{}, fmt.Errorf("%w: %w", errReaderWithdrawalLookup, err)
-		}
-		if !owned {
-			return [32]byte{}, errReaderWithdrawalNotOwned
-		}
-		withdrawal = &readerWithdrawal{target: target, key: key}
-		return key, nil
-	}
-	post, err := article.InjectPost(request.Raw, request.PathIdentity, arrived, request.Trace, request.AccountID, authorizeWithdrawal)
-	if errors.Is(err, errReaderWithdrawalLookup) {
-		return Article{}, deferPost, err
-	}
+	proto, err := article.CompletePost(request.Raw, request.PathIdentity, arrived)
 	if err != nil {
-		return Article{}, reject, err
+		return CheckedPost{}, counters.TransferRejected, err
 	}
-	parsed := post.Parsed
-	if err := validateArticle(active.Articles, len(post.Raw), parsed.PostedAt, arrived); err != nil {
-		return Article{}, reject, err
+	parsed := proto.Parsed
+	if err := validateArticle(active.Articles, len(proto.Raw), parsed.PostedAt, arrived); err != nil {
+		return CheckedPost{}, counters.TransferRejected, err
 	}
 	if len(parsed.Newsgroups) > active.Articles.CrosspostLimit {
-		return Article{}, reject, errors.New("post exceeds the crosspost limit")
+		return CheckedPost{}, counters.TransferRejected, errors.New("post exceeds the crosspost limit")
 	}
+	var moderated []groups.Group
 	for _, name := range parsed.Newsgroups {
 		group, carried := active.Groups.Lookup(name)
-		if !carried || !request.Policy.Match(name) || group.Moderated {
-			return Article{}, reject, errors.New("posting is prohibited in one or more destinations")
+		if !carried || !request.Policy.Match(name) {
+			return CheckedPost{}, counters.TransferRejected, errPostProhibited
 		}
+		if group.Moderated {
+			moderated = append(moderated, group)
+		}
+	}
+	needsApproval, err := checkPostApproval(parsed, moderated, request.Moderates)
+	if err != nil {
+		return CheckedPost{}, counters.TransferRejected, err
 	}
 	destination, found := groups.SelectStorageDestination(active.Storage.Rules, parsed.Newsgroups)
 	if !found {
-		return Article{}, deferPost, errors.New("article storage has no matching rule")
+		return CheckedPost{}, counters.TransferDeferred, errors.New("article storage has no matching rule")
 	}
 	if destination == "trash" {
-		return Article{}, reject, errors.New("post has no retaining storage destination")
+		return CheckedPost{}, counters.TransferRejected, errors.New("post has no retaining storage destination")
+	}
+	checked := CheckedPost{Proto: proto, request: request, arrived: arrived, destination: destination}
+	if !needsApproval {
+		return checked, counters.TransferWanted, nil
+	}
+	checked.Moderated = moderated[0]
+	// The approved article comes back under this Message-ID, so an ID that
+	// is taken can never be published. The ID is not reserved: nothing is
+	// filed under it now.
+	known, err := a.history.KnownForOffer(ctx, parsed.MessageID, arrived)
+	if err != nil {
+		return CheckedPost{}, counters.TransferDeferred, err
+	}
+	if known {
+		return CheckedPost{}, counters.TransferRejected, errPostKnown
+	}
+	return checked, counters.TransferWanted, nil
+}
+
+// FilePost injects a checked post that needs no approval and files it: it
+// authorizes a withdrawal of the reader's own earlier post, adds the posting
+// headers, reserves the Message-ID, and commits the article. The caller
+// finishes an accepted post with Finish.
+func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Committed, error) {
+	request, active, arrived := post.request, post.request.State, post.arrived
+	reject := Committed{Result: counters.TransferRejected}
+	deferPost := Committed{Result: counters.TransferDeferred}
+	var withdrawal *readerWithdrawal
+	var key [32]byte
+	if target := post.Proto.Target; target != "" {
+		var owned bool
+		var err error
+		key, owned, err = a.history.OwnedPostKey(ctx, target, request.AccountID, arrived)
+		if err != nil {
+			return Article{}, deferPost, fmt.Errorf("look up reader withdrawal key: %w", err)
+		}
+		if !owned {
+			return Article{}, reject, errReaderWithdrawalNotOwned
+		}
+		withdrawal = &readerWithdrawal{target: target, key: key}
+	}
+	injected, err := post.Proto.Inject(request.PathIdentity, request.Trace, request.AccountID, key)
+	if err != nil {
+		return Article{}, reject, err
+	}
+	parsed := injected.Parsed
+	// Once more, with the fields the injection added.
+	if err := validateArticle(active.Articles, len(injected.Raw), parsed.PostedAt, arrived); err != nil {
+		return Article{}, reject, err
 	}
 	if !a.state.Admits() {
 		return Article{}, deferPost, fmt.Errorf("admission is %s", a.state.State())
@@ -89,19 +152,41 @@ func (a *Service) FilePost(ctx context.Context, request Post) (Article, Committe
 	disposition, release := a.Offer(ctx, parsed.MessageID, true)
 	switch disposition {
 	case counters.TransferRefused:
-		return Article{}, reject, errors.New("Message-ID is already known")
+		return Article{}, reject, errPostKnown
 	case counters.TransferDeferred:
 		return Article{}, deferPost, errors.New("Message-ID cannot currently be reserved")
 	}
 	defer release()
 	incoming := Article{
-		Parsed: parsed, Raw: post.Raw, Arrived: arrived, Filed: parsed.Newsgroups, Destination: destination,
+		Parsed: parsed, Raw: injected.Raw, Arrived: arrived, Filed: parsed.Newsgroups, Destination: post.destination,
 		withdrawal: withdrawal,
 		ownership: &metadata.PostOwnership{
-			AccountID: request.AccountID, Key: post.Key,
+			AccountID: request.AccountID, Key: injected.Key,
 			ExpiresAt: arrived.Add(active.Articles.OwnerWithdrawalWindow),
 		},
 	}
 	committed, err := a.Commit(ctx, active, incoming)
 	return incoming, committed, err
+}
+
+// checkPostApproval checks a post's Approved field against the moderated
+// groups the post names and those the account moderates. A post to a
+// moderated group without the field needs approval, and any other post must
+// not have the field: its groups may be moderated at other sites.
+func checkPostApproval(post article.Parsed, moderated []groups.Group, moderates groups.Policy) (needsApproval bool, err error) {
+	if len(post.Headers.Values("Approved")) == 0 {
+		return len(moderated) != 0, nil
+	}
+	if len(moderated) == 0 {
+		return false, errors.New("Approved is only allowed in a post to a moderated group")
+	}
+	for _, group := range moderated {
+		if !moderates.Match(group.Name) {
+			return false, fmt.Errorf("you do not moderate %s", group.Name)
+		}
+	}
+	if !article.ValidMailboxList(post.Headers.Get("Approved")) {
+		return false, errors.New("invalid Approved header")
+	}
+	return false, nil
 }

@@ -227,7 +227,9 @@ type Change struct {
 
 // String is the change as a group apply line. An add with a description
 // always writes its moderation flag first, so a description that starts
-// with "moderated" is not read as the flag.
+// with "moderated" is not read as the flag. A checkgroups says nothing
+// about the submission form, so no line names one: a moderate line keeps
+// the form the group has, and an added group gets the default.
 func (c Change) String() string {
 	switch c.Command {
 	case "add":

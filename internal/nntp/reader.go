@@ -118,6 +118,7 @@ var listKeywords = []listKeyword{
 	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
 	{"HEADERS", " [MSGID|RANGE]", (*nntpSession).listHeaders},
 	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
+	{"MODERATORS", "", (*nntpSession).listModerators},
 	{"MOTD", "", (*nntpSession).listMotd},
 }
 
@@ -212,20 +213,11 @@ func (s *nntpSession) writeActive(ctx context.Context, view readerView, include 
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(output, "%s %d %d %s\r\n", group.Name, stats.High, stats.Low(), activeStatus(group)); err != nil {
+		if _, err := fmt.Fprintf(output, "%s %d %d %s\r\n", group.Name, stats.High, stats.Low(), view.status(group)); err != nil {
 			return err
 		}
 	}
 	return finishReaderBlock(output)
-}
-
-// activeStatus is a group's status field in LIST ACTIVE (RFC 3977
-// §7.6.3): y, or n for a moderated group, to which readers cannot post.
-func activeStatus(group groups.Group) string {
-	if group.Moderated {
-		return "n"
-	}
-	return "y"
 }
 
 // listCounts answers LIST COUNTS (RFC 6048 §2.2): for each visible group
@@ -248,7 +240,7 @@ func (s *nntpSession) listCounts(ctx context.Context, view readerView, args stri
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(output, "%s %d %d %d %s\r\n", group.Name, stats.High, stats.Low(), stats.Count, activeStatus(group)); err != nil {
+		if _, err := fmt.Fprintf(output, "%s %d %d %d %s\r\n", group.Name, stats.High, stats.Low(), stats.Count, view.status(group)); err != nil {
 			return err
 		}
 	}

@@ -2,13 +2,7 @@ package nntp
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"os"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"gonn/internal/sitefile"
 )
@@ -19,6 +13,8 @@ const (
 	MotdFile = "motd.txt"
 	// MaxMotdBytes bounds the message of the day, as the file holds it.
 	MaxMotdBytes = 64 << 10
+
+	motdName = "message of the day"
 )
 
 // Motd is the message of the day that LIST MOTD gives (RFC 6048 §2.5).
@@ -32,24 +28,9 @@ type Motd struct {
 // control characters but TAB and line ends, at most MaxMotdBytes. A CRLF
 // line end is read as LF, and a last line without a line end gets one.
 func ParseMotd(data []byte) (Motd, error) {
-	if len(data) > MaxMotdBytes {
-		return Motd{}, fmt.Errorf("the message of the day is %d bytes, more than %d", len(data), MaxMotdBytes)
-	}
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
-	lines := strings.SplitAfter(text, "\n")
-	for i, line := range lines {
-		line = strings.TrimSuffix(line, "\n")
-		if !utf8.ValidString(line) {
-			return Motd{}, fmt.Errorf("line %d of the message of the day is not valid UTF-8", i+1)
-		}
-		for _, r := range line {
-			if r != '\t' && unicode.IsControl(r) {
-				return Motd{}, fmt.Errorf("line %d of the message of the day has the control character %U", i+1, r)
-			}
-		}
-	}
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
+	text, err := sitefile.ParseText(motdName, MaxMotdBytes, data)
+	if err != nil {
+		return Motd{}, err
 	}
 	return Motd{text: text, set: true}, nil
 }
@@ -58,25 +39,9 @@ func ParseMotd(data []byte) (Motd, error) {
 // message.
 func LoadMotd(site string) (Motd, error) {
 	path := sitefile.Path(site, MotdFile)
-	file, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return Motd{}, nil
-	}
-	if err != nil {
+	data, found, err := sitefile.ReadText(path, motdName, MaxMotdBytes)
+	if err != nil || !found {
 		return Motd{}, err
-	}
-	defer file.Close()
-	if info, err := file.Stat(); err != nil {
-		return Motd{}, err
-	} else if !info.Mode().IsRegular() {
-		return Motd{}, fmt.Errorf("%s must be a regular file", path)
-	}
-	data, err := io.ReadAll(io.LimitReader(file, MaxMotdBytes+1))
-	if err != nil {
-		return Motd{}, err
-	}
-	if len(data) > MaxMotdBytes {
-		return Motd{}, fmt.Errorf("%s: the message of the day is more than %d bytes", path, MaxMotdBytes)
 	}
 	motd, err := ParseMotd(data)
 	if err != nil {

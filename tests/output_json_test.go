@@ -81,7 +81,8 @@ func outputSite(t *testing.T) (binary, site string) {
 }
 
 // The text form of the commands with JSON output is the same as before
-// they had it (US-09). Readers are listed without their verifiers.
+// they had it (US-09), except that group list now shows the submission
+// form. Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	t.Parallel()
 	binary, site := outputSite(t)
@@ -251,14 +252,15 @@ func TestListJSONOutput(t *testing.T) {
 	output = controlTestCommand(t, binary, site, true, "reader", "list", "--output", "json")
 	var readers struct {
 		Readers []struct {
-			Username string `json:"username"`
-			Enabled  bool   `json:"enabled"`
-			Groups   string `json:"groups"`
+			Username  string `json:"username"`
+			Enabled   bool   `json:"enabled"`
+			Groups    string `json:"groups"`
+			Moderates string `json:"moderates"`
 		} `json:"readers"`
 	}
 	decodeOne(t, output, &readers)
-	if got, _ := json.Marshal(readers); string(got) != `{"readers":[{"username":"alice","enabled":true,"groups":""},`+
-		`{"username":"bob","enabled":false,"groups":"local.*,!local.review"}]}` {
+	if got, _ := json.Marshal(readers); string(got) != `{"readers":[{"username":"alice","enabled":true,"groups":"","moderates":""},`+
+		`{"username":"bob","enabled":false,"groups":"local.*,!local.review","moderates":""}]}` {
 		t.Errorf("reader list JSON = %s", output)
 	}
 	accounts, err := os.ReadFile(filepath.Join(site, "readers.yaml"))
@@ -281,12 +283,13 @@ func TestListJSONOutput(t *testing.T) {
 	output = controlTestCommand(t, binary, site, true, "group", "list", "--output=json")
 	var groups struct {
 		Groups []struct {
-			Name      string `json:"name"`
-			Moderated bool   `json:"moderated"`
+			Name       string `json:"name"`
+			Moderated  bool   `json:"moderated"`
+			Submission string `json:"submission,omitempty"`
 		} `json:"groups"`
 	}
 	decodeOne(t, output, &groups)
-	if got, _ := json.Marshal(groups); string(got) != `{"groups":[{"name":"local.review","moderated":true},{"name":"local.test","moderated":false}]}` {
+	if got, _ := json.Marshal(groups); string(got) != `{"groups":[{"name":"local.review","moderated":true,"submission":"wrapped"},{"name":"local.test","moderated":false}]}` {
 		t.Errorf("group list JSON = %s", output)
 	}
 }
@@ -309,16 +312,19 @@ type statsJSON struct {
 		Reason string            `json:"reason"`
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
-	Articles    json.RawMessage `json:"articles"`
-	Transit     json.RawMessage `json:"transit_replies"`
-	ReaderPosts json.RawMessage `json:"reader_posts"`
-	Filing      json.RawMessage `json:"filing"`
-	Spools      json.RawMessage `json:"spools"`
-	SyncRounds  int64           `json:"sync_rounds"`
-	SyncWaiting int             `json:"sync_round_waiting"`
-	SyncRound   json.RawMessage `json:"sync_round"`
-	Databases   json.RawMessage `json:"databases"`
-	Outbound    []struct {
+	Articles      json.RawMessage `json:"articles"`
+	Transit       json.RawMessage `json:"transit_replies"`
+	ReaderPosts   json.RawMessage `json:"reader_posts"`
+	OverLimit     json.RawMessage `json:"posts_over_limit"`
+	Forwarded     json.RawMessage `json:"posts_forwarded"`
+	ForwardFailed json.RawMessage `json:"posts_forward_failed"`
+	Filing        json.RawMessage `json:"filing"`
+	Spools        json.RawMessage `json:"spools"`
+	SyncRounds    int64           `json:"sync_rounds"`
+	SyncWaiting   int             `json:"sync_round_waiting"`
+	SyncRound     json.RawMessage `json:"sync_round"`
+	Databases     json.RawMessage `json:"databases"`
+	Outbound      []struct {
 		Name       string          `json:"name"`
 		Accepted   int64           `json:"accepted"`
 		Refused    int64           `json:"refused"`

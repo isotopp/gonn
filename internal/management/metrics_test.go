@@ -3,6 +3,7 @@ package management
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,8 +11,10 @@ import (
 	"gonn/internal/admissionstate"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/postlimit"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
+	"gonn/internal/submission"
 	"gonn/internal/walsync"
 )
 
@@ -32,6 +35,10 @@ func latencyFixture() counters.Snapshot {
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
 	c.Peers = []counters.Peer{peer}
 	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
+	c.PostsOverLimit[postlimit.Posts], c.PostsOverLimit[postlimit.Moderated] = 4, 1
+	c.Forwarded = 5
+	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
+	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
 	c.SyncRounds = 3
 	c.SyncRoundWaiting = 2
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
@@ -51,6 +58,11 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"transit takethis reply p99: 49.1ms\n",
 		"reader post p50: 4.25ms\n",
 		"reader post p99: 491ms\n",
+		"reader posts over limit: 4\n",
+		"reader moderated posts over limit: 1\n",
+		"reader posts forwarded: 5\n",
+		"reader posts forward failed prepare: 2\n",
+		"reader posts forward failed message: 0\n",
 		"filing batch p50: 1.5ms\n",
 		"filing batch p99: 1.99ms\n",
 		"spool default sync p50: 3.5ms\n",
@@ -87,6 +99,14 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_reader_post_duration_seconds_bucket{le="+Inf"} 3` + "\n",
 		"gonn_reader_post_duration_seconds_sum 0.306\n",
 		"gonn_reader_post_duration_seconds_count 3\n",
+		"# TYPE gonn_posts_over_limit_total counter\n",
+		`gonn_posts_over_limit_total{limit="posts"} 4` + "\n",
+		`gonn_posts_over_limit_total{limit="moderated"} 1` + "\n",
+		"# TYPE gonn_posts_forwarded_total counter\n",
+		"gonn_posts_forwarded_total 5\n",
+		"# TYPE gonn_posts_forward_failed_total counter\n",
+		`gonn_posts_forward_failed_total{step="prepare"} 2` + "\n",
+		`gonn_posts_forward_failed_total{step="message"} 0` + "\n",
 		"# TYPE gonn_filing_batch_duration_seconds histogram\n",
 		`gonn_filing_batch_duration_seconds_bucket{le="0.002"} 2` + "\n",
 		"gonn_filing_batch_duration_seconds_count 2\n",

@@ -73,7 +73,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	if listed := pending(); listed != "pending: 0 of at most 10000\n" {
 		t.Fatalf("reviewed proposals remain pending: %q", listed)
 	}
-	if listed := controlTestCommand(t, binary, site, true, "group", "list"); listed != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
+	if listed := controlTestCommand(t, binary, site, true, "group", "list"); listed != "local.admin\tunmoderated\nlocal.review\tmoderated (wrapped)\n" {
 		t.Fatalf("approval did not apply moderation or ignore changed the catalogue: %q", listed)
 	}
 
@@ -81,7 +81,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	defer next.Close()
 	sendNNTPCommand(t, next, nextReader, "IHAVE "+ignore, 435)
 	const beforeRemoval = "<Before.Remove@example.net>"
-	ordinaryArticle := ihaveArticle(beforeRemoval, "local.review", time.Now(), "", "still retained\r\n")
+	ordinaryArticle := ihaveArticle(beforeRemoval, "local.review", time.Now(), "Approved: admin@example.net\r\n", "still retained\r\n")
 	offerArticle(t, next, nextReader, beforeRemoval, ordinaryArticle, 235)
 	offerArticle(t, next, nextReader, noop, makeControl(noop, "newgroup local.review moderated"), 235)
 	offerArticle(t, next, nextReader, remove, makeControl(remove, "rmgroup local.review"), 235)

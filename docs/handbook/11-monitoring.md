@@ -58,7 +58,32 @@ Read it from the top:
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`.
 
+- **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
+
 Reader posts are not included in the `articles` lines; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
+
+### Posts to moderators
+
+On a site with [moderated groups](07-groups.md#moderated-groups), look at these lines too:
+
+```console
+$ gonn stats --site /var/lib/gonn | grep '^reader.*posts'
+reader posts over limit: 2
+reader moderated posts over limit: 5
+reader posts forwarded: 5
+reader posts forward failed prepare: 3
+reader posts forward failed wait: 0
+reader posts forward failed connect: 1
+reader posts forward failed tls: 1
+reader posts forward failed login: 3
+reader posts forward failed sender: 1
+reader posts forward failed recipient: 1
+reader posts forward failed message: 4
+```
+
+- `forwarded` counts the posts the mail server took. It does not show that the moderator got them: an address that does not work shows up as an error mail in the mailbox of `mail.from`.
+- Each `forward failed` is a reader who got a `441`. The last word is the step that failed. `prepare` means that mail is off or the group has no moderator address. `connect`, `tls`, `login` and `sender` point at the mail server or your settings, so they hit every group; `recipient` usually concerns one address. [Chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail) says what to do.
+- Posts over a limit now and then are harmless. Many in a short time mean a stolen account, a broken program, or a limit too low for a busy moderator.
 
 ## Prometheus
 
@@ -113,6 +138,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Backlog per peer | `gonn_outbound_waiting` | Small and not growing |
 | Articles lost to a peer | `increase(gonn_outbound_not_queued_total[1h])` | Zero |
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
+| Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
+| Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
 ## Alerts
@@ -132,6 +159,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused |
 | `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Queue out of space, failed, or corrupt (chapter 17) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
+| `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
 
@@ -173,7 +201,7 @@ At startup gonn logs its runtime settings:
 2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=18 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
-Apart from a few state changes, everything else is a warning about something that went wrong. Messages worth an alert or a look:
+Apart from a few state changes and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -181,6 +209,8 @@ Apart from a few state changes, everything else is a warning about something tha
 | `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn storage expire` (chapter 12). |
 | `article transfer deferred`, `streaming article transfer deferred` | An incoming article could not be filed; the sender will retry. |
 | `local post deferred` | A reader post could not be filed. |
+| `post not sent to the moderator` | A reader's post to a moderated group could not be mailed, with the account, the group, the Message-ID, the step and the error. The reader got a `441` ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)). |
+| `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
 | `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated. |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
@@ -192,6 +222,12 @@ Apart from a few state changes, everything else is a warning about something tha
 | `pending control list full`, `pending checkgroups exceed their size cap` | New control messages are not being listed for review, at most once a minute (chapter 7). |
 | `management listener stopped` | The HTTPS listener failed. |
 | `http: TLS handshake error from ...` | A client spoke plain HTTP or bad TLS to the management listener. Usually harmless. |
+
+A post that was mailed logs `INFO post sent to the moderator`. These lines name the account by its `account-id`. To find the username:
+
+```sh
+grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/readers.yaml
+```
 
 **(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log successful logins, outbound connection failures, or successful expiry runs. Monitor the counters instead.
 

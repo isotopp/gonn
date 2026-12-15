@@ -17,10 +17,10 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 **Running a site**
 
 6. [Setting up storage](06-storage.md): sizing buffers, storage rules, replacing buffers, and durability.
-7. [Newsgroups and control messages](07-groups.md): the catalogue, `newgroup` and `rmgroup` review, and group patterns.
+7. [Newsgroups and control messages](07-groups.md): the catalogue, moderated groups, `newgroup` and `rmgroup` review, and group patterns.
 8. [Adding peers](08-peers.md): inbound and outbound agreements, testing, pausing, purging, and removing a peer.
 9. [Subscriptions and unsubscriptions](09-subscriptions.md): what you send downstream peers, self-service for peers, and what upstreams send you.
-10. [Reader accounts](10-readers.md): the reader service, accounts and group access, posting, cancels, and abuse.
+10. [Reader accounts](10-readers.md): the reader service, accounts and group access, posting and post limits, moderated groups, cancels, and abuse.
 
 **Looking after a site**
 
@@ -37,7 +37,8 @@ Read chapters 1 to 5 in order before you put a site into service. The later chap
 - [Glossary](../reference/glossary.md) of the terms this handbook uses.
 - **Handouts** to give other people, with placeholders to fill in:
   - for peer administrators: [peering request](../handouts/peers/peering-request.md), [feed subscription](../handouts/peers/feed-subscription.md), [ending a peering](../handouts/peers/depeering.md);
-  - for readers: [getting started](../handouts/readers/getting-started.md), [posting](../handouts/readers/posting.md), [cancel and supersede](../handouts/readers/cancel-and-supersede.md).
+  - for readers: [getting started](../handouts/readers/getting-started.md), [posting](../handouts/readers/posting.md), [cancel and supersede](../handouts/readers/cancel-and-supersede.md);
+  - for moderators: [approving posts](../handouts/moderators/approving.md).
 - **Reference**: [commands](../reference/cli.md), [`site.yaml`](../reference/site-yaml.md), [`storage.yaml`](../reference/storage-yaml.md), [peer files](../reference/peer-files.md), [site directory](../reference/site-directory.md), [environment variables](../reference/environment.md), [metrics](../reference/metrics.md), [management API](../reference/management-api.md), [NNTP responses](../reference/nntp-responses.md).
 - **Examples**: [systemd](../examples/systemd/), [TLS hooks](../examples/tls/), [Prometheus](../examples/prometheus/).
 - [The documentation plan](../README.md), with the list of known gaps.

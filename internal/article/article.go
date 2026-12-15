@@ -43,6 +43,12 @@ func (p Parsed) PathNames(identities []string) bool {
 	return false
 }
 
+// Approved reports whether the article has an Approved header with a
+// mailbox list (RFC 5536 section 3.2.1).
+func (p Parsed) Approved() bool {
+	return ValidMailboxList(p.Headers.Get("Approved"))
+}
+
 // Parse verifies the mandatory Netnews fields and extracts their values.
 func Parse(raw []byte) (Parsed, error) {
 	headers, _, err := readHeaders(raw)
@@ -120,6 +126,51 @@ func parseHeaders(headers textproto.MIMEHeader) (Parsed, error) {
 		return Parsed{}, err
 	}
 	return Parsed{Headers: headers, MessageID: id, Newsgroups: groups, Path: path, PostedAt: postedAt}, nil
+}
+
+// ValidMailboxList reports whether value is a mailbox-list, the content of
+// Approved (RFC 5536 section 3.2.1). It takes out the comments first, since
+// mail.ParseAddressList refuses one in front of an address. That function
+// also takes RFC 5322 groups ("name: a@b, c@d;"), which a mailbox-list does
+// not have: in a valid address list, a semicolon outside quoted strings and
+// domain literals ends a group.
+func ValidMailboxList(value string) bool {
+	plain := make([]byte, 0, len(value))
+	quoted, comments, literal := false, 0, false
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		switch {
+		case c == '\\' && i+1 < len(value):
+			if comments == 0 {
+				plain = append(plain, c, value[i+1])
+			}
+			i++
+			continue
+		case quoted:
+			quoted = c != '"'
+		case literal:
+			literal = c != ']'
+		case c == '(':
+			comments++
+			continue
+		case c == ')' && comments > 0:
+			if comments--; comments == 0 {
+				plain = append(plain, ' ')
+			}
+			continue
+		case comments > 0:
+			continue
+		case c == '"':
+			quoted = true
+		case c == '[':
+			literal = true
+		case c == ';':
+			return false
+		}
+		plain = append(plain, c)
+	}
+	_, err := mail.ParseAddressList(string(plain))
+	return comments == 0 && err == nil
 }
 
 func parseNewsgroups(value string) ([]string, error) {

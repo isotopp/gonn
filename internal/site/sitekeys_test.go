@@ -18,6 +18,12 @@ import (
 var newerSiteKeys = map[string]string{
 	"management.login-wait": "GONN_MANAGEMENT_LOGIN_WAIT",
 	"login.deadline":        "GONN_LOGIN_DEADLINE",
+	"mail.server":           "GONN_MAIL_SERVER",
+	"mail.username":         "GONN_MAIL_USERNAME",
+	"mail.password-file":    "GONN_MAIL_PASSWORD_FILE",
+	"mail.from":             "GONN_MAIL_FROM",
+	"mail.timeout":          "GONN_MAIL_TIMEOUT",
+	"mail.ca-file":          "GONN_MAIL_CA_FILE",
 }
 
 var siteYAMLKeys = map[string]string{
@@ -29,6 +35,8 @@ var siteYAMLKeys = map[string]string{
 	"reader.enabled":                   "GONN_READER_ENABLED",
 	"reader.implicit-tls":              "GONN_READER_IMPLICIT_TLS",
 	"reader.starttls":                  "GONN_READER_STARTTLS",
+	"reader.posts-per-hour":            "GONN_READER_POSTS_PER_HOUR",
+	"reader.moderated-posts-per-hour":  "GONN_READER_MODERATED_POSTS_PER_HOUR",
 	"management.enabled":               "GONN_MANAGEMENT_ENABLED",
 	"management.address":               "GONN_MANAGEMENT_ADDRESS",
 	"metrics.token-file":               "GONN_METRICS_TOKEN_FILE",
@@ -116,6 +124,8 @@ var siteKeyValues = map[string][3]string{
 	"reader.enabled":                   {"true", "false", "true"},
 	"reader.implicit-tls":              {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
 	"reader.starttls":                  {"localhost:1001", "[::1]:1002", "[::1]:1003"},
+	"reader.posts-per-hour":            {"7", "0", "9"},
+	"reader.moderated-posts-per-hour":  {"7", "0", "9"},
 	"management.enabled":               {"true", "false", "true"},
 	"management.address":               {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
 	"management.login-wait":            {"5s", "10s", "15s"},
@@ -130,6 +140,12 @@ var siteKeyValues = map[string][3]string{
 	"tls.certificate":                  {"one.pem", "two.pem", "three.pem"},
 	"tls.key":                          {"one.key", "two.key", "three.key"},
 	"login.deadline":                   {"5s", "10s", "15s"},
+	"mail.server":                      {"one.example", "two.example:2587", "three.example"},
+	"mail.username":                    {"one", "two", "three"},
+	"mail.password-file":               {"one", "two", "three"},
+	"mail.from":                        {"a@example.net", "b@example.net", "c@example.net"},
+	"mail.timeout":                     {"5s", "10s", "15s"},
+	"mail.ca-file":                     {"one.pem", "two.pem", "three.pem"},
 }
 
 // shownValue is key's value in cfg as config show prints it.

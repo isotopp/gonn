@@ -1,7 +1,9 @@
 package groups
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -61,6 +63,39 @@ func (p Policy) Match(name string) bool {
 		}
 	}
 	return allowed
+}
+
+// Wildmat returns a wildmat (RFC 3977 §4) that selects the same groups, or
+// "" if the policy can select none. In a wildmat the last matching term
+// counts, so the terms go from the least to the most specific, exclusions
+// last among equals. A wildmat cannot start with an exclusion, and one at
+// the start has nothing to exclude, so those are left out.
+func (p Policy) Wildmat() string {
+	ordered := slices.Clone(p.patterns)
+	slices.SortStableFunc(ordered, func(a, b pattern) int {
+		if order := cmp.Compare(a.specificity, b.specificity); order != 0 || a.deny == b.deny {
+			return order
+		}
+		if a.deny {
+			return 1
+		}
+		return -1
+	})
+	var terms []string
+	for _, pattern := range ordered {
+		term := pattern.name
+		if pattern.descendants {
+			term += "*"
+		}
+		if pattern.deny {
+			if len(terms) == 0 {
+				continue
+			}
+			term = "!" + term
+		}
+		terms = append(terms, term)
+	}
+	return strings.Join(terms, ",")
 }
 
 func (p pattern) matches(name string) bool {

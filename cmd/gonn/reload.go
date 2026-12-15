@@ -9,11 +9,14 @@ import (
 	"strings"
 
 	"gonn/internal/management"
+	"gonn/internal/moderators"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
+	"gonn/internal/postlimit"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/submission"
 )
 
 // A configuration change runs in three steps, all under the daemon's
@@ -52,7 +55,7 @@ func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
 		return nil, err
 	}
 	prepared = append(prepared, transit)
-	reader, err := s.reader.Prepare(cfg.Reader)
+	reader, err := s.reader.Prepare(cfg.Reader.NNTPSettings)
 	if err != nil {
 		prepared.discard()
 		return nil, err
@@ -94,6 +97,7 @@ type siteChange struct {
 	// although file changes it.
 	kept        []string
 	certificate tls.Certificate
+	mail        submission.Settings
 	listeners   listeners
 	done        bool
 }
@@ -103,8 +107,8 @@ type siteChange struct {
 // the serve flags and variables over it, keeps the running value of each
 // restart-only setting, checks that the effective configuration can
 // replace the active one and that its secret files are private, loads its
-// certificate and binds its listeners. The caller commits the change with
-// activate or discards it.
+// certificate and mail settings and binds its listeners. The caller commits
+// the change with activate or discards it.
 func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, error) {
 	if file.Paths != s.cfg.Paths {
 		return nil, errors.New("changes to site data paths require a daemon restart")
@@ -124,11 +128,15 @@ func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, err
 	if err := cfg.CheckTokenFile(s.site); err != nil {
 		return nil, err
 	}
+	mail, err := cfg.LoadMail(s.site)
+	if err != nil {
+		return nil, err
+	}
 	prepared, err := s.prepareListeners(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &siteChange{file: file, keys: keys, cfg: cfg, kept: kept, certificate: certificate, listeners: prepared}, nil
+	return &siteChange{file: file, keys: keys, cfg: cfg, kept: kept, certificate: certificate, mail: mail, listeners: prepared}, nil
 }
 
 // Discard closes the listeners the change bound. It does nothing after
@@ -142,17 +150,18 @@ func (c *siteChange) Discard() {
 }
 
 // activate requires the daemon's mutex. It makes the prepared configuration
-// active: the certificate, the configuration and admission's article
-// settings (which reschedule expiry when its time changed), then the
-// listeners, warning about an exposed metrics listener. The caller then
-// publishes the settings outbound delivery and the NNTP sessions read,
-// with publishPeerRegistry or publishSettings.
+// active: the certificate, the configuration with the mail settings, and
+// admission's article settings (which reschedule expiry when its time
+// changed), then the listeners, warning about an exposed metrics listener.
+// The caller then publishes the settings outbound delivery and the NNTP
+// sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
 	change.done = true
 	s.certificate.Store(&change.certificate)
 	s.file = change.file
 	s.keys = change.keys
 	s.cfg = change.cfg
+	s.mail = change.mail
 	s.admission.PublishArticles(change.cfg.Articles)
 	s.management.SetLoginWait(change.cfg.Management.LoginWait)
 	change.listeners.commit()
@@ -209,10 +218,10 @@ func (s *daemon) setConfig(args []string) (string, error) {
 }
 
 // reload requires the daemon's mutex. It reads the site's configuration,
-// group file, reader accounts, message of the day, storage rules and
-// peers again, and activates them all or, on any error, none. A
-// restart-only setting that site.yaml changes keeps its running value;
-// the output and one log line name each.
+// group file, reader accounts, message of the day, moderators list,
+// storage rules and peers again, and activates them all or, on any error,
+// none. A restart-only setting that site.yaml changes keeps its running
+// value; the output and one log line name each.
 func (s *daemon) reload() (string, error) {
 	cfg, keys, err := site.ReadKeys(s.site)
 	if err != nil {
@@ -231,6 +240,10 @@ func (s *daemon) reload() (string, error) {
 		return "", err
 	}
 	motd, err := nntp.LoadMotd(s.site)
+	if err != nil {
+		return "", err
+	}
+	moderatorsList, err := moderators.Load(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -257,6 +270,7 @@ func (s *daemon) reload() (string, error) {
 	s.activate(change)
 	s.readers = readers
 	s.motd = motd
+	s.moderators = moderatorsList
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
@@ -298,7 +312,8 @@ func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
 		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
-		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd,
+		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
+		PostLimits: postlimit.Limits{Posts: s.cfg.Reader.PostsPerHour, Moderated: s.cfg.Reader.ModeratedPostsPerHour},
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"net/mail"
 	"net/netip"
 	"strconv"
@@ -41,41 +42,47 @@ func (trace PostingTrace) headers(identity string) (diagnostic, injectionInfo st
 	return diagnostic, injectionInfo
 }
 
-// InjectedPost carries the outgoing article and the private key for its owner
-// record. Only Raw and Parsed describe the article sent to clients and peers.
-type InjectedPost struct {
-	Raw    []byte
+// Proto is a reader's post that may be injected: checked, and completed
+// with Message-ID and Date, but without any trace of this site (RFC 5537
+// section 3.5 steps 2 to 5). This is the article a moderator gets.
+type Proto struct {
+	Raw []byte
+	// Parsed describes the article Inject makes of Raw. Until then, Path
+	// is the poster's, or a lone tail entry if the poster gave none.
 	Parsed Parsed
-	Key    [32]byte
+	// Target is the article a cancel or Supersedes withdraws, else empty.
+	Target string
+	// injectionDate is the Injection-Date that Inject adds, if any.
+	injectionDate string
 }
 
-// InjectPost completes a reader proto-article. It calls authorizeWithdrawal
-// to obtain the site key for a valid cancel or supersede request.
-func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, accountID string, authorizeWithdrawal func(string) ([32]byte, error)) (InjectedPost, error) {
-	headers, end, err := readHeaders(raw)
+// CompletePost checks a reader's proto-article and completes it. It changes
+// no field but a Message-ID with a private address as its domain, which it
+// moves to the site's identity.
+func CompletePost(raw []byte, identity string, now time.Time) (Proto, error) {
+	headers, _, err := readHeaders(raw)
 	if err != nil {
-		return InjectedPost{}, err
+		return Proto{}, err
 	}
 	if len(headers.Values("Also-Control")) != 0 {
-		return InjectedPost{}, errors.New("unsupported reader Also-Control header")
+		return Proto{}, errors.New("unsupported reader Also-Control header")
 	}
 	if len(headers.Values("Injection-Info")) != 0 || len(headers.Values("Xref")) != 0 {
-		return InjectedPost{}, errors.New("post contains an existing injection trace")
+		return Proto{}, errors.New("post contains an existing injection trace")
+	}
+	if err := checkProtoPath(headers.Values("Path")); err != nil {
+		return Proto{}, err
+	}
+	if len(headers.Values("Path")) == 0 {
+		headers.Set("Path", pathTail)
 	}
 
-	diagnostic, injectionInfo := trace.headers(identity)
-	path, err := injectionPath(headers.Values("Path"), identity+"!"+diagnostic+"!")
-	if err != nil {
-		return InjectedPost{}, err
-	}
-	headers.Set("Path", path)
-	headers.Set("Injection-Info", injectionInfo)
-	added := [][2]string{{"Path", path}, {"Injection-Info", injectionInfo}}
+	var added [][2]string
 	date := now.UTC().Format(time.RFC1123Z)
 	hasID, hasDate := len(headers.Values("Message-ID")) != 0, len(headers.Values("Date")) != 0
 	id, err := siteMessageID(headers.Values("Message-ID"), identity)
 	if err != nil {
-		return InjectedPost{}, err
+		return Proto{}, err
 	}
 	if id != "" {
 		headers.Set("Message-ID", id)
@@ -85,59 +92,100 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, 
 		headers.Set("Date", date)
 		added = append(added, [2]string{"Date", date})
 	}
+
+	parsed, err := parseHeaders(headers)
+	if err != nil {
+		return Proto{}, err
+	}
+	proto := Proto{Raw: raw, Parsed: parsed}
 	// Posts that already include both fields may have been sent to other
 	// injectors. Preserve any supplied Injection-Date and leave it absent
 	// when both Date and Message-ID were supplied without it.
 	if len(headers.Values("Injection-Date")) == 0 && (!hasDate || !hasID) {
-		headers.Set("Injection-Date", date)
-		added = append(added, [2]string{"Injection-Date", date})
-	}
-
-	parsed, err := parseHeaders(headers)
-	if err != nil {
-		return InjectedPost{}, err
+		proto.injectionDate = date
+		proto.Parsed.PostedAt = now.UTC().Truncate(time.Second)
 	}
 	composed, _ := mail.ParseDate(headers.Get("Date")) // parseHeaders has validated Date.
 	latest := now.Add(24 * time.Hour)
-	if parsed.PostedAt.After(latest) || composed.After(latest) {
-		return InjectedPost{}, errors.New("post date is too far in the future")
+	if proto.Parsed.PostedAt.After(latest) || composed.After(latest) {
+		return Proto{}, errors.New("post date is too far in the future")
 	}
 
 	control := len(headers.Values("Control")) != 0
 	supersede := len(headers.Values("Supersedes")) != 0
 	if control && supersede {
-		return InjectedPost{}, errors.New("reader post cannot combine Control and Supersedes")
+		return Proto{}, errors.New("reader post cannot combine Control and Supersedes")
 	}
 	if control || supersede {
-		target := strings.TrimSpace(headers.Get("Supersedes"))
+		proto.Target = strings.TrimSpace(headers.Get("Supersedes"))
 		if control {
-			target = withdrawal.CancelTarget(headers.Get("Control"))
+			proto.Target = withdrawal.CancelTarget(headers.Get("Control"))
 		}
-		if !ValidMessageID(target) || authorizeWithdrawal == nil || parsed.MessageID == target {
-			return InjectedPost{}, errors.New("expected a cancel or supersede targeting another Message-ID")
+		if !ValidMessageID(proto.Target) || parsed.MessageID == proto.Target {
+			return Proto{}, errors.New("expected a cancel or supersede targeting another Message-ID")
 		}
-		key, err := authorizeWithdrawal(target)
-		if err != nil {
-			return InjectedPost{}, err
-		}
-		keys := append(withdrawal.ValidKeys(headers.Values("Cancel-Key")), withdrawal.EncodeKey(key))
-		headers.Set("Cancel-Key", strings.Join(keys, " "))
-		added = append(added, [2]string{"Cancel-Key", strings.Join(keys, "\r\n ")})
 	}
 
+	if len(added) != 0 {
+		proto.Raw = rewriteHeader(raw, func(name []byte) bool {
+			return id != "" && bytes.EqualFold(name, []byte("Message-ID"))
+		}, added)
+	}
+	return proto, nil
+}
+
+// InjectedPost carries the outgoing article and the private key for its owner
+// record. Only Raw and Parsed describe the article sent to clients and peers.
+type InjectedPost struct {
+	Raw    []byte
+	Parsed Parsed
+	Key    [32]byte
+}
+
+// Inject makes the article to publish: it adds the site to Path, the trace
+// of the injection and a Cancel-Lock, and for a withdrawal the site key of
+// its Target.
+func (p Proto) Inject(identity string, trace PostingTrace, accountID string, withdrawalKey [32]byte) (InjectedPost, error) {
+	parsed, headers := p.Parsed, maps.Clone(p.Parsed.Headers)
+	parsed.Headers = headers
+	diagnostic, injectionInfo := trace.headers(identity)
+	path := identity + "!" + diagnostic + "!" + headers.Get("Path")
+	var err error
+	if parsed.Path, err = parsePath(path); err != nil {
+		return InjectedPost{}, err
+	}
+	added := [][2]string{{"Path", path}, {"Injection-Info", injectionInfo}}
+	if p.injectionDate != "" {
+		added = append(added, [2]string{"Injection-Date", p.injectionDate})
+	}
+	if p.Target != "" {
+		keys := append(withdrawal.ValidKeys(headers.Values("Cancel-Key")), withdrawal.EncodeKey(withdrawalKey))
+		added = append(added, [2]string{"Cancel-Key", strings.Join(keys, "\r\n ")})
+	}
 	siteLock, privateKey := withdrawal.NewPostLock(accountID, parsed.MessageID)
 	locks := append(withdrawal.ValidLocks(headers.Values("Cancel-Lock")), siteLock)
-	headers.Set("Cancel-Lock", strings.Join(locks, " "))
 	added = append(added, [2]string{"Cancel-Lock", strings.Join(locks, "\r\n ")})
 
-	output := make([]byte, 0, len(raw)+256)
+	for _, field := range added {
+		headers.Set(field[0], strings.ReplaceAll(field[1], "\r\n ", " "))
+	}
+	raw := rewriteHeader(p.Raw, func(name []byte) bool {
+		return bytes.EqualFold(name, []byte("Path")) || bytes.EqualFold(name, []byte("Cancel-Lock")) ||
+			p.Target != "" && bytes.EqualFold(name, []byte("Cancel-Key"))
+	}, added)
+	return InjectedPost{Raw: raw, Parsed: parsed, Key: privateKey}, nil
+}
+
+// rewriteHeader returns the article without the fields drop selects and
+// with those in added at the end of its header. raw has passed readHeaders.
+func rewriteHeader(raw []byte, drop func(name []byte) bool, added [][2]string) []byte {
+	end := bytes.Index(raw, []byte("\r\n\r\n"))
+	output := make([]byte, 0, len(raw)+512)
 	skip := false
 	for line := range bytes.SplitSeq(raw[:end], []byte("\r\n")) {
 		if len(line) > 0 && line[0] != ' ' && line[0] != '\t' {
 			name, _, _ := bytes.Cut(line, []byte(":"))
-			skip = bytes.EqualFold(name, []byte("Path")) || bytes.EqualFold(name, []byte("Cancel-Lock")) ||
-				id != "" && bytes.EqualFold(name, []byte("Message-ID")) ||
-				(control || supersede) && bytes.EqualFold(name, []byte("Cancel-Key"))
+			skip = drop(name)
 		}
 		if !skip {
 			output = append(output, line...)
@@ -150,7 +198,7 @@ func InjectPost(raw []byte, identity string, now time.Time, trace PostingTrace, 
 		output = append(output, field[1]...)
 		output = append(output, "\r\n"...)
 	}
-	return InjectedPost{Raw: append(output, raw[end+2:]...), Parsed: parsed, Key: privateKey}, nil
+	return append(output, raw[end+2:]...)
 }
 
 // siteMessageID returns the header value to write, or an empty value when the
@@ -200,21 +248,21 @@ func validQualifiedHostname(name string) bool {
 	return true
 }
 
-func injectionPath(values []string, prefix string) (string, error) {
-	if len(values) == 0 {
-		return prefix + "not-for-mail", nil
+// pathTail is the tail entry of a post without a Path.
+const pathTail = "not-for-mail"
+
+// checkProtoPath refuses a Path that an injecting agent has been at.
+func checkProtoPath(values []string) error {
+	if len(values) > 1 {
+		return errors.New("expected at most one Path header")
 	}
-	if len(values) != 1 {
-		return "", errors.New("expected at most one Path header")
-	}
-	for component := range strings.SplitSeq(values[0], "!") {
-		component = strings.ToUpper(strings.TrimSpace(component))
-		if component == ".POSTED" || strings.HasPrefix(component, ".POSTED.") {
-			return "", errors.New("post contains an existing injection trace")
+	for _, value := range values {
+		for component := range strings.SplitSeq(value, "!") {
+			component = strings.ToUpper(strings.TrimSpace(component))
+			if component == ".POSTED" || strings.HasPrefix(component, ".POSTED.") {
+				return errors.New("post contains an existing injection trace")
+			}
 		}
 	}
-	if _, err := parsePath(values[0]); err != nil {
-		return "", err
-	}
-	return prefix + values[0], nil
+	return nil
 }

@@ -38,7 +38,11 @@ func TestInjectedPostingTrace(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			post, err := article.InjectPost([]byte(proto), site, time.Now(), test.trace, "fixture-account", nil)
+			completed, err := article.CompletePost([]byte(proto), site, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			post, err := completed.Inject(site, test.trace, "fixture-account", [32]byte{})
 			if err != nil {
 				t.Fatal(err)
 			}

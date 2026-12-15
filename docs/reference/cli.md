@@ -86,6 +86,9 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
+| `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
+| `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
+| `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
@@ -129,26 +132,26 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 ```json
 {
   "readers": [
-    { "username": "alice", "enabled": true, "groups": "" },
-    { "username": "bob", "enabled": false, "groups": "local.*,!local.review" }
+    { "username": "alice", "enabled": true, "groups": "", "moderates": "" },
+    { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "moderates": "", "posts_per_hour": 100, "moderated_posts_per_hour": 0 }
   ]
 }
 ```
 
-`readers` is sorted by username; `groups` is the account's group patterns as `readers.yaml` has them. No verifier, account ID or password appears.
+`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
 
 `gonn group list --output json`:
 
 ```json
 {
   "groups": [
-    { "name": "local.review", "moderated": true, "description": "Reviewed posts" },
+    { "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts" },
     { "name": "local.test", "moderated": false }
   ]
 }
 ```
 
-`groups` is sorted by name. `description` is left out for a group without one.
+`groups` is sorted by name. `submission` is the [submission form](#submission-form) of a moderated group, `wrapped` or `plain`, and left out for an unmoderated one. `description` is left out for a group without one.
 
 `gonn group control list --output json`:
 
@@ -180,7 +183,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A restart-only key that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings` log line name each such key. A key a serve flag or variable gives is not named, since that value stays in use. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A restart-only key that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings` log line name each such key. A key a serve flag or variable gives is not named, since that value stays in use. |
 
 ## `gonn config`
 
@@ -188,7 +191,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 |---|---|
 | `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. |
 | `config show --sources` | List every setting, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
-| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
+| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`, and `config set mail.server ''` turns mail off. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
 
 ## `gonn group`
 
@@ -196,23 +199,42 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 
 | Command | Does |
 |---|---|
-| `group add <name> [--moderated] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. |
+| `group add <name> [--moderated] [--submission <wrapped\|plain>] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. `--submission` sets the [submission form](#submission-form) of a moderated group; default `wrapped`. |
 | `group describe <name> <text>` | Set a carried group's description; an empty text (`''`) clears it. |
-| `group list [--output json]` | List carried groups: name, then `moderated` or `unmoderated`, then the description if it has one, separated by TABs. |
-| `group moderate <name> <true\|false>` | Change a group's moderation state. The description stays. |
+| `group list [--output json]` | List carried groups: name, then `moderated (wrapped)`, `moderated (plain)` or `unmoderated`, then the description if it has one, separated by TABs. The word in parentheses is the [submission form](#submission-form). |
+| `group moderate <name> <true\|false> [--submission <wrapped\|plain>]` | Change a group's moderation state, and with `--submission` the [submission form](#submission-form) of a moderated group. The description stays. |
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
-| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false` or `describe <name> [<description>]`; see [descriptions](#group-descriptions). Blank lines and text from `#` to the end of a line are ignored, except inside a description and on a `describe` line, which takes no comment; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
+| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|moderated:plain\|moderated:wrapped\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false`, `moderate <name> true plain\|wrapped` or `describe <name> [<description>]`; see [descriptions](#group-descriptions) and the [submission form](#submission-form). Blank lines and text from `#` to the end of a line are ignored, except inside a description and on a `describe` line, which takes no comment; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
 | `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial>` per scope with an [applied serial](#applied-serials), whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
-| `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
+| `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A group that stays moderated keeps its [submission form](#submission-form). A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
 | `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
 | `group control forget <scope>...` | Forget the [applied serial](#applied-serials) of a scope and print it. Changes no group. The scope is the one `group control list` shows, its hierarchies in any order; quote `'!de.alt'` in the shell. Fails if no serial is recorded for exactly that scope. |
+
+### Submission form
+
+The submission form of a moderated group says how readers' posts are mailed to its moderator (RFC 5537 §3.5.1):
+
+- `wrapped`, the default: a mail from `mail.from` with the whole post as its body, as `application/news-transmission; usage=moderate` in base64. Every byte of the post arrives as it was. The subject is `Post to <group>: <subject of the post>`.
+- `plain`: the post itself becomes the mail, with the poster's `From` and `Message-ID`. No line of it is changed; a `To` with the moderator's address is added if the post has none. `mail.from` is only the envelope sender.
+
+In both forms the mail goes to the address from the [moderators list](#gonn-moderators) and nobody else. A `To`, `Cc`, `Bcc` or `Resent-To` in the post adds no recipient. [Posts to moderated groups](nntp-responses.md#posts-to-moderated-groups) has the rest.
+
+| To | Use | In `group apply` |
+|---|---|---|
+| Add a group with plain mail | `group add <name> --moderated --submission plain` | `add <name> moderated:plain [<description>]` |
+| Change a group to plain mail | `group moderate <name> true --submission plain` | `moderate <name> true plain` |
+| Change it back | `group moderate <name> true --submission wrapped` | `moderate <name> true wrapped` |
+
+`moderate <name> true` without a form keeps the one the group has, and so do `group describe`, an approved `newgroup` and a `checkgroups` script. A group that stops being moderated loses its form; moderated again, it starts as `wrapped`. A form for an unmoderated group is refused.
+
+On an `add` line, `moderated` alone means wrapped. `moderated:wrapped` says the same. Any other word that starts with `moderated:` is refused; a description that starts so needs a flag before it.
 
 ### Group descriptions
 
 A carried group may have a description, kept in `groups.yaml` and shown by `LIST NEWSGROUPS` with ` (Moderated)` added for a moderated group. A description follows RFC 5537 §4.2: words of visible characters and bytes from 127 to 255, separated by spaces or TABs, with no blank at either end, at most 512 bytes, and without `(Moderated)`. `group add`, `group describe`, `group apply` and `reload` refuse any other, naming the group, and change nothing.
 
-On a `group apply` line, the description is the rest of the line after the name, and after `moderated` or `unmoderated` on an `add` line, without the blanks around it. A `#` inside it is text (`add comp.lang.csharp The C# language`), so a comment cannot follow a description, and a description cannot start with `#`: on an `add` line such text is a comment, and a `describe` line with it is refused. `group add --description` and `group describe` take one. A description that starts with the word `moderated` or `unmoderated` needs the flag before it: `add local.test unmoderated moderated by nobody`.
+On a `group apply` line, the description is the rest of the line after the name, and after the flag (`moderated`, `moderated:plain`, `moderated:wrapped` or `unmoderated`) on an `add` line, without the blanks around it. A `#` inside it is text (`add comp.lang.csharp The C# language`), so a comment cannot follow a description, and a description cannot start with `#`: on an `add` line such text is a comment, and a `describe` line with it is refused. `group add --description` and `group describe` take one. A description that starts with the word `moderated`, `moderated:plain` or `unmoderated` needs the flag before it: `add local.test unmoderated moderated by nobody`. One that starts with `plain` needs nothing special: `add local.test moderated plain text only` adds a group with wrapped submissions and the description `plain text only`.
 
 The control request is JSON, so `group add --description`, `group describe` and `group apply` refuse a description that is not UTF-8. A YAML file is UTF-8 too, so gonn writes such a description, which a `newgroup` may bring, as `description: !!binary <base64>`; to set one by hand, write it that way in `groups.yaml` and run `reload`. gonn passes the bytes on unchanged (RFC 3977 §7.6.6).
 
@@ -296,7 +318,7 @@ EOF
 
 - `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
 - The header gives the scope, the serial (`none` without one), the article's `Date`, the sender (`Sender`, else `From`), the Message-ID, the number of skipped lines, and the counts to add, remove, re-moderate and describe. When the site carries no group in a scope hierarchy, a `# WARNING: this site carries no group in <hierarchies>` line says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
-- The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, with its flag and description, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), `moderate` where the moderation differs, and `describe` where the message gives a description that differs from the group's. A listed group without a description keeps its own. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules and descriptions that pass the description rules enter it.
+- The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, with its flag and description, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), `moderate` where the moderation differs, and `describe` where the message gives a description that differs from the group's. A listed group without a description keeps its own. No line names a [submission form](#submission-form): a group that stays moderated keeps its own, and an added one is wrapped. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules and descriptions that pass the description rules enter it.
 - `group apply` cannot take a description that is not UTF-8, or one that starts with `#`. Such a description is left out: the `add` line goes without it and the `describe` line is dropped, and a `# Descriptions left out, not UTF-8 or starting with #:` line names the groups. Set those by hand in `groups.yaml`, or the ones starting with `#` with `group describe` ([descriptions](#group-descriptions)).
 - Every value on a command line is single-quoted. With `set -eu`, a failing `group apply` (for example because the catalogue changed since the script was printed) stops the script before the entry is dismissed, and nothing is applied.
 - The last command records the serial, if there is one, as [applied](#applied-serials) and dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.
@@ -356,13 +378,27 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 
 | Command | Does |
 |---|---|
-| `reader add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
-| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns. |
+| `reader add <username> [--groups <patterns>] [--moderates <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups; without `--moderates`, it moderates none. |
+| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns, then `moderates=<patterns>` for a moderator, and `posts-per-hour=<n>` and `moderated-posts-per-hour=<n>` for an account with its own [post limits](site-yaml.md#post-limits). |
 | `reader groups <username> <patterns>` | Replace an account's patterns. |
+| `reader moderates <username> <patterns>` | Replace the patterns of the moderated groups the account may post approved articles to; `''` clears them. They have the syntax of `reader groups` and apply at once. The account also needs access to the groups. See [`Approved` in posts](nntp-responses.md#approved-in-posts). |
+| `reader limit <username> [--posts <n>] [--moderated-posts <n>]` | Set the account's own [post limits](site-yaml.md#post-limits): posts in an hour, and posts forwarded to moderators in an hour. `0` is no limit. A limit that is not given stays as it is. Applies at once, also to open sessions. |
+| `reader limit <username> --reset` | Go back to the site's limits, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. |
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
 | `reader disable <username>` | Block logins and end open sessions. |
 | `reader enable <username>` | Allow logins again. |
 | `reader remove <username> [--yes]` | Delete the account and its post ownership. Asks first on a terminal. |
+
+## `gonn moderators`
+
+The moderators list says to which address a post to a moderated group goes. It is kept in the file [`moderators`](site-directory.md#the-moderators-list) in the site directory, which describes its format; readers get it from `LIST MODERATORS` (RFC 6048 §2.4). A new site has none.
+
+| Command | Does |
+|---|---|
+| `moderators show` | Print the list with its comments, or `no moderators list is set`. |
+| `moderators set` | Replace the list with standard input, save it and apply it at once. An empty input sets an empty list. Refuses a list with an invalid line, with the line's number and the reason, and keeps the running one. Prints nothing on success. |
+| `moderators clear` | Remove the list and its file; `LIST MODERATORS` then answers `503`. Prints nothing; clearing no list is no error. |
+| `moderators address <group>` | Print the address the running list gives for a group. The group need not be carried or moderated, so you can check the list first. Fails if there is no list, if no line matches, or if the group's name makes the address too long. |
 
 ## `gonn motd`
 
@@ -373,6 +409,36 @@ The message of the day, which readers get from `LIST MOTD` (RFC 6048 §2.5). It 
 | `motd show` | Print the message, or `no message of the day is set`. |
 | `motd set [--file <file>]` | Replace the message with the contents of the file, or of standard input without `--file`. Saves `motd.txt` and applies it at once; new reader sessions see it. An empty input sets an empty message. Refuses, with the reason and line, a message that is not UTF-8, has a control character other than TAB and line ends, or is over 64 KiB, and keeps the running one. Prints nothing on success. |
 | `motd clear` | Remove the message and `motd.txt`; `LIST MOTD` then answers `503`. Prints nothing; clearing no message is no error. |
+
+## `gonn mail`
+
+The mail server gonn submits to, set with the [`mail` keys](site-yaml.md#mail) of `site.yaml`.
+
+| Command | Does |
+|---|---|
+| `mail check [--to <address>]` | Connect to `mail.server`, start TLS, verify the certificate and its name, and log in, with the settings in use. Without `--to` it sends nothing. With `--to` it also sends a short test message from `mail.from` to the address, and succeeds once the server has taken it. It may take as long as `mail.timeout`. |
+
+```console
+$ gonn mail check
+logged in to mail.example.net:587 as gonn over verified TLS; nothing was sent
+$ gonn mail check --to operator@example.net
+logged in to mail.example.net:587 as gonn over verified TLS; the server took a test message to operator@example.net
+```
+
+A failure exits 1 and starts with the step that failed:
+
+| The error starts with | Meaning |
+|---|---|
+| `mail is off` | `mail.server` is not set. |
+| `wait for a free place to submit:` | Four other submissions ran for the whole of `mail.timeout`. |
+| `connect to the mail server:` | No connection, no greeting, or the first `EHLO` refused. |
+| `start TLS with the mail server:` | The server does not offer `STARTTLS`, or its certificate is not valid for the name in `mail.server`. Nothing was sent, not even the password. |
+| `log in to the mail server:` | Login refused, or the server does not offer `AUTH PLAIN`. Of the server's reply only the codes are shown, such as `535 5.7.8`, since some servers repeat the password. |
+| `name the sender to the mail server:` | The server does not let this login send as `mail.from`. |
+| `name the recipient to the mail server:` | The server refused the address given with `--to`. |
+| `hand the message to the mail server:` | The server refused the message, or the connection ended. If it ended after the whole message was sent, the error adds `the server may have taken the message`. |
+
+`out of time` after the step means that `mail.timeout` ran out there. A server that expects TLS from the first byte, as on port 465, gives `connect to the mail server: out of time`.
 
 ## Deprecated paths
 

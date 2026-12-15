@@ -9,6 +9,8 @@ import (
 
 	"gonn/internal/counters"
 	"gonn/internal/latency"
+	"gonn/internal/postlimit"
+	"gonn/internal/submission"
 )
 
 // Counters is the counters section of gonn stats. The daemon sends it as
@@ -23,6 +25,9 @@ type Counters struct {
 	Articles      ArticleCounts      `json:"articles"`
 	Transit       CommandLatencies   `json:"transit_replies"`
 	ReaderPosts   Latency            `json:"reader_posts"`
+	OverLimit     PostsOverLimit     `json:"posts_over_limit"`
+	Forwarded     int64              `json:"posts_forwarded"`
+	ForwardFailed map[string]int64   `json:"posts_forward_failed"`
 	Filing        Filing             `json:"filing"`
 	Spools        []SpoolSyncs       `json:"spools"`
 	SyncRounds    int64              `json:"sync_rounds"`
@@ -61,6 +66,13 @@ type Latency struct {
 	Count int64    `json:"count"`
 	P50   *float64 `json:"p50_seconds"`
 	P99   *float64 `json:"p99_seconds"`
+}
+
+// PostsOverLimit counts the reader posts refused by each hourly limit of
+// their account.
+type PostsOverLimit struct {
+	Posts     int64 `json:"posts"`
+	Moderated int64 `json:"moderated"`
 }
 
 // CommandLatencies holds one latency per transit command, in the order
@@ -125,6 +137,8 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		},
 		Transit:     commandLatencies(c.Replies),
 		ReaderPosts: latencyOf(c.ReaderPosts),
+		OverLimit:   PostsOverLimit{Posts: c.PostsOverLimit[postlimit.Posts], Moderated: c.PostsOverLimit[postlimit.Moderated]},
+		Forwarded:   c.Forwarded, ForwardFailed: map[string]int64{},
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
 			BusySeconds: c.Filings.Busy.Seconds(), Batch: latencyOf(c.Filings.Durations),
@@ -135,6 +149,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		SyncRound:   latencyOf(c.SyncRoundDurations),
 		Databases:   []DatabaseSyncs{},
 		Outbound:    []OutboundCounters{},
+	}
+	for i, step := range submission.Steps {
+		out.ForwardFailed[string(step)] = c.ForwardFailed[i]
 	}
 	for _, failed := range c.Admission.Failed {
 		out.Admission.Failed = append(out.Admission.Failed, FailedStore{Store: failed.Store, Error: failed.Err.Error()})
@@ -222,6 +239,11 @@ func (c Counters) Text() string {
 		percentiles("transit "+command.command+" reply", command.latency)
 	}
 	percentiles("reader post", c.ReaderPosts)
+	fmt.Fprintf(&out, "reader posts over limit: %d\nreader moderated posts over limit: %d\n", c.OverLimit.Posts, c.OverLimit.Moderated)
+	fmt.Fprintf(&out, "reader posts forwarded: %d\n", c.Forwarded)
+	for _, step := range submission.Steps {
+		fmt.Fprintf(&out, "reader posts forward failed %s: %d\n", step, c.ForwardFailed[string(step)])
+	}
 	fmt.Fprintf(&out, "filing batches: %d\nfiling batch items: %d\nfiling busy: %s\n",
 		c.Filing.Batches, c.Filing.Items, duration(c.Filing.BusySeconds).Round(time.Millisecond))
 	percentiles("filing batch", c.Filing.Batch)

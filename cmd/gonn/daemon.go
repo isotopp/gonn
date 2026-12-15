@@ -22,6 +22,7 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
+	"gonn/internal/moderators"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
@@ -29,6 +30,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/storage"
+	"gonn/internal/submission"
 	"gonn/internal/syncround"
 )
 
@@ -40,11 +42,12 @@ import (
 //
 // # The daemon's mutex
 //
-// mu guards what the daemon owns: cfg, file, peers, readers and motd, and the order of
-// the steps that change them. It is held by reload, config set, the peer,
-// peer user, subscription and reader account commands, the management
-// callbacks (managementLocked) and the certificate refresh, and by stats
-// while it reads the listener addresses. Every listener call (Prepare,
+// mu guards what the daemon owns: cfg, file, peers, readers, motd,
+// moderators and mail, and the order of the steps that change them. It is
+// held by reload, config set, the motd, moderators, peer, peer user,
+// subscription and reader account commands, the management callbacks
+// (managementLocked) and the certificate refresh, by stats while it reads
+// the listener addresses, and by mail check while it reads mail. Every listener call (Prepare,
 // Commit, Discard and Address of the NNTP and management services) runs
 // under it once the daemon serves, since those must not run concurrently;
 // startup makes the same calls before any other goroutine runs, without it.
@@ -72,9 +75,9 @@ import (
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
 //     (the map of open queues, then one slot), management's request
-//     tracker, the login failure counter's lock (loginguard.Counter), and
-//     the admission state's lock (admissionstate.Tracker), which is taken
-//     last of all.
+//     tracker, the login failure counter's lock (loginguard.Counter), the
+//     post counter's lock (postlimit.Counter), and the admission state's
+//     lock (admissionstate.Tracker), which is taken last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the session settings it publishes read the catalogue
@@ -83,6 +86,9 @@ import (
 // one at a time under the daemon's mutex, so this cannot deadlock.
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
+//
+// Submitting mail, for a reader's post or for mail check, holds none of
+// these locks.
 //
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
@@ -121,6 +127,13 @@ type daemon struct {
 	readers nntp.ReaderAccounts
 	// motd is the message of the day, from motd.txt.
 	motd nntp.Motd
+	// moderators is the moderators list, from the file moderators.
+	moderators moderators.List
+	// mail are the settings for submitting mail, from cfg and the files it
+	// names. submitter runs the submissions of mail check and of the
+	// reader service, without the mutex.
+	mail      submission.Settings
+	submitter *submission.Submitter
 
 	history *metadata.Store
 	storage *storage.Manager
@@ -174,6 +187,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err := cfg.CheckTokenFile(siteDir); err != nil {
 		return err
 	}
+	mail, err := cfg.LoadMail(siteDir)
+	if err != nil {
+		return err
+	}
 	catalogue, groupControls, err := admission.ReadGroups(siteDir)
 	if err != nil {
 		return err
@@ -187,6 +204,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	motd, err := nntp.LoadMotd(siteDir)
+	if err != nil {
+		return err
+	}
+	moderatorsList, err := moderators.Load(siteDir)
 	if err != nil {
 		return err
 	}
@@ -255,7 +276,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -339,7 +360,7 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 		Flow: s.flow, History: s.history, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
 		IngestLimit: s.runtime.IngestLimit(),
-		SyncNow:     postSync(s.rounds), LoginFailures: s.logins,
+		SyncNow:     postSync(s.rounds), LoginFailures: s.logins, Submitter: s.submitter,
 	})
 }
 

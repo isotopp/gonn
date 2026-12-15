@@ -11,6 +11,9 @@ import (
 // TestMain writes the run's report after the tests.
 func TestMain(m *testing.M) {
 	code := m.Run()
+	for i := len(runCleanups) - 1; i >= 0; i-- {
+		runCleanups[i]()
+	}
 	path, err := writeReport()
 	switch {
 	case err != nil:

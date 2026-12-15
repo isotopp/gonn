@@ -4,14 +4,17 @@
 package counters
 
 import (
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/latency"
+	"gonn/internal/postlimit"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
+	"gonn/internal/submission"
 	"gonn/internal/walsync"
 )
 
@@ -66,6 +69,31 @@ type Inbound struct {
 	refused atomic.Int64
 	replies [commands]latency.Histogram
 	posts   latency.Histogram
+	// postsOverLimit counts reader posts refused by a post limit.
+	postsOverLimit [postlimit.Kinds]atomic.Int64
+	// forwarded counts reader posts mailed to a moderator, forwardFailed
+	// those that could not be, by submission.Steps.
+	forwarded     atomic.Int64
+	forwardFailed [len(submission.Steps)]atomic.Int64
+}
+
+// PostOverLimit counts a reader post refused because its account reached
+// the limit kind.
+func (c *Inbound) PostOverLimit(kind postlimit.Kind) {
+	c.postsOverLimit[kind].Add(1)
+}
+
+// Forwarded counts a reader post the mail server took for a moderator.
+func (c *Inbound) Forwarded() {
+	c.forwarded.Add(1)
+}
+
+// ForwardFailed counts a reader post that did not go to the moderator, by
+// the step that failed.
+func (c *Inbound) ForwardFailed(step submission.Step) {
+	if i := slices.Index(submission.Steps[:], step); i >= 0 {
+		c.forwardFailed[i].Add(1)
+	}
 }
 
 // Reply records the time from the end of a transit command, its article
@@ -102,10 +130,16 @@ func (c *Inbound) Snapshot() Snapshot {
 	s := Snapshot{
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
 		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(),
-		ReaderPosts: c.posts.Snapshot(),
+		ReaderPosts: c.posts.Snapshot(), Forwarded: c.forwarded.Load(),
 	}
 	for _, command := range Commands {
 		s.Replies[command] = c.replies[command].Snapshot()
+	}
+	for i := range s.ForwardFailed {
+		s.ForwardFailed[i] = c.forwardFailed[i].Load()
+	}
+	for kind := range postlimit.Kinds {
+		s.PostsOverLimit[kind] = c.postsOverLimit[kind].Load()
 	}
 	return s
 }
@@ -183,11 +217,19 @@ type Snapshot struct {
 	// Replies holds the inbound reply times, indexed by Command.
 	Replies [commands]latency.Snapshot
 	// ReaderPosts times the replies to reader posts, from the end of the
-	// article, the sync round a 240 waits for included.
+	// article, the sync round a 240 waits for included. Posts that went to
+	// the mail server are not in it.
 	ReaderPosts latency.Snapshot
-	Filings     sqlbatch.Stats
-	Spools      []Spool
-	Peers       []Peer
+	// PostsOverLimit counts the reader posts refused by each post limit,
+	// indexed by postlimit.Kind.
+	PostsOverLimit [postlimit.Kinds]int64
+	// Forwarded counts the reader posts mailed to a moderator, and
+	// ForwardFailed those that could not be, indexed as submission.Steps.
+	Forwarded     int64
+	ForwardFailed [len(submission.Steps)]int64
+	Filings       sqlbatch.Stats
+	Spools        []Spool
+	Peers         []Peer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round. SyncRoundWaiting is the number of reader
 	// posts waiting for a round that has not started yet.

@@ -161,11 +161,11 @@ func TestGroupListDescription(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"groups":[{"name":"local.plain","moderated":false},` +
-		`{"name":"local.review","moderated":true,"description":"Reviewed posts"}]}`
+		`{"name":"local.review","moderated":true,"submission":"wrapped","description":"Reviewed posts"}]}`
 	if string(got) != want {
 		t.Errorf("group list JSON = %s\nwant %s", got, want)
 	}
-	if text := listed.Text(); text != "local.plain\tunmoderated\nlocal.review\tmoderated\tReviewed posts\n" {
+	if text := listed.Text(); text != "local.plain\tunmoderated\nlocal.review\tmoderated (wrapped)\tReviewed posts\n" {
 		t.Errorf("group list text = %q", text)
 	}
 }

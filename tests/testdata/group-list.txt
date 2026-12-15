@@ -1,2 +1,2 @@
-local.review	moderated
+local.review	moderated (wrapped)
 local.test	unmoderated

@@ -12,6 +12,8 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/peers"
+	"gonn/internal/postlimit"
+	"gonn/internal/submission"
 )
 
 func (s *Service) counters(ctx context.Context) counters.Snapshot {
@@ -112,6 +114,16 @@ func prometheusText(c counters.Snapshot) string {
 	}
 	metric("gonn_reader_post_duration_seconds", "histogram", "Time from the end of a reader post's article to its reply, including the sync round a 240 waits for.")
 	histogram("gonn_reader_post_duration_seconds", "", c.ReaderPosts)
+	metric("gonn_posts_over_limit_total", "counter", "Reader posts refused because the account reached its hourly limit, by limit.")
+	for kind := range postlimit.Kinds {
+		fmt.Fprintf(&out, "gonn_posts_over_limit_total{limit=%q} %d\n", kind.String(), c.PostsOverLimit[kind])
+	}
+	metric("gonn_posts_forwarded_total", "counter", "Reader posts mailed to the moderator of a moderated group.")
+	fmt.Fprintf(&out, "gonn_posts_forwarded_total %d\n", c.Forwarded)
+	metric("gonn_posts_forward_failed_total", "counter", "Reader posts that could not be mailed to the moderator, by the step that failed.")
+	for i, step := range submission.Steps {
+		fmt.Fprintf(&out, "gonn_posts_forward_failed_total{step=%q} %d\n", string(step), c.ForwardFailed[i])
+	}
 	metric("gonn_filing_batches_total", "counter", "Transactions run by the batched filing writer.")
 	fmt.Fprintf(&out, "gonn_filing_batches_total %d\n", c.Filings.Batches)
 	metric("gonn_filing_items_total", "counter", "Filings committed through the batched writer.")

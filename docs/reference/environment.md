@@ -4,7 +4,7 @@
 
 The settings come in two groups:
 
-- The [site configuration](#site-configuration): the name, the listeners, the article limits and the TLS files, the `site.yaml` keys that `gonn reload` and `gonn config set` apply.
+- The [site configuration](#site-configuration): the name, the listeners, the article limits, the TLS files and the mail server, the `site.yaml` keys that `gonn reload` and `gonn config set` apply.
 - The runtime settings, which tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. They take effect at a restart.
 
 The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case. `go test ./internal/site` checks the Variable, Key and flag, Change and Default columns against the settings table in the code.
@@ -39,6 +39,8 @@ Administrative commands ignore them.
 | `GONN_READER_ENABLED` | `reader.enabled` | live | Accept newsreader connections. |
 | `GONN_READER_IMPLICIT_TLS` | `reader.implicit-tls` | live | Reader listener with implicit TLS. Empty for none. |
 | `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
+| `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
+| `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
 | `GONN_MANAGEMENT_ENABLED` | `management.enabled` | live | Serve the management HTTPS endpoint. |
 | `GONN_MANAGEMENT_ADDRESS` | `management.address` | live | Management HTTPS listener. |
 | `GONN_MANAGEMENT_LOGIN_WAIT` | `management.login-wait` | live | How long a management login waits for a password check slot before it gets `503`. |
@@ -53,6 +55,12 @@ Administrative commands ignore them.
 | `GONN_TLS_CERTIFICATE` | `tls.certificate` | reload | PEM certificate chain, leaf first. |
 | `GONN_TLS_KEY` | `tls.key` | reload | PEM private key matching the certificate. |
 | `GONN_LOGIN_DEADLINE` | `login.deadline` | live | How long an NNTP session may take from connecting to logging in. Applies to sessions accepted after a change. |
+| `GONN_MAIL_SERVER` | `mail.server` | live | Mail server to submit to, as `host` or `host:port`. Empty turns mail off. |
+| `GONN_MAIL_USERNAME` | `mail.username` | live | Login name at the mail server. |
+| `GONN_MAIL_PASSWORD_FILE` | `mail.password-file` | live | File holding the password for the mail server. There is no variable for the password itself. |
+| `GONN_MAIL_FROM` | `mail.from` | live | This site's own mail address, also the envelope sender of every mail. |
+| `GONN_MAIL_TIMEOUT` | `mail.timeout` | live | Time limit for submitting one mail. |
+| `GONN_MAIL_CA_FILE` | `mail.ca-file` | live | PEM certificates to trust for the mail server in place of the system's. |
 
 The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_MANAGEMENT_ENABLED=true` with no management address anywhere stops the daemon with `management.address is required when management is enabled`.
 

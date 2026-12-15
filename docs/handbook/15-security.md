@@ -8,11 +8,12 @@ This chapter describes who can reach what on a gonn site, with which credential,
 |---|---|---|---|
 | Control socket `run/control.sock` | Local users who can open it | File permissions | Everything: configuration, accounts, peers, storage, expiry |
 | Transit listener | Peers | Inbound username and password (per peer) | Offer articles. Nothing else. |
-| Reader listener | Readers | Reader username and password | Read allowed groups; post to allowed, unmoderated groups; cancel own posts |
+| Reader listener | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription; change its request |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
 | Outbound connections | gonn, to peers | Outbound password per peer, stored in plain text | Offer articles to the peer |
+| Outbound mail | gonn, to the mail server in `mail.server` | Password in `mail.password-file`, in plain text | Send mail as `mail.from`, to the addresses in the moderators list |
 
 Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `STARTTLS`, and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. Credentials do not cross services: a peer login does not work for reading, a reader login does not work for transit or management.
 
@@ -38,11 +39,12 @@ gonn creates everything in the site directory private to the daemon user (direct
 | `peers/<peer>/` | Peer files and queue | Refuses to write to it unless it is private |
 | `readers.yaml` | Reader verifiers | Refuses to load it unless private |
 | `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
+| Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
 | Metrics token file | Bearer token | Refuses to start or reload unless it is a regular file closed to group and others; answers `503` if it becomes readable |
 
 Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
-Passwords for peers' inbound logins, management logins, and readers are stored as Argon2id verifiers. Outbound peer passwords must be usable, so they are stored as given. Treat backups as secret (chapter 13).
+Passwords for peers' inbound logins, management logins, and readers are stored as Argon2id verifiers. Outbound peer passwords and the mail password must be usable, so they are stored as given. Treat backups as secret (chapter 13).
 
 ## Network exposure
 
@@ -170,6 +172,7 @@ Give every peer and every person their own login. Rotate them (chapter 12):
 | Management login | `gonn peer user rotate` | At once, including requests in progress |
 | Reader password | `gonn reader rotate` | At once; open sessions end at their next command |
 | Metrics token | Replace the file | Next scrape |
+| Mail password | Replace the file, `gonn reload` | Next mail |
 | TLS certificate | Replace the files, `gonn reload` | New connections |
 
 Pass passwords with `--password-file` from a file that you then delete, or from a password manager on standard input. Do not put them on the command line, where other users can see them in the process list.
@@ -177,6 +180,8 @@ Pass passwords with `--password-file` from a file that you then delete, or from 
 ## Outbound TLS
 
 gonn verifies every peer's certificate before it sends a password, against the system's CAs or the peer's `--tls-ca` file, and the name in the address or `--tls-name`. There is no way to turn verification off. For a peer with a self-signed certificate, put that certificate in its `--tls-ca` file.
+
+The same holds for the mail server: gonn requires `STARTTLS` and verifies the certificate and the name before it sends the password or a mail. `mail.ca-file` names a private CA.
 
 ## The systemd unit
 
@@ -190,6 +195,23 @@ Anyone can send a cancel message. gonn decides whether to honour one as INN does
 - If the target is not on the site, the request is discarded; a later arrival of the target is accepted as usual.
 - Every local post carries a site lock tied to the reader's account, so only that account can withdraw it, through gonn (chapter 10).
 - Cancel messages are relayed to peers like any other article, so peers make their own decision.
+
+## Moderated groups
+
+**Approvals are not proof.** `Approved` is a line of text that anyone can write, and gonn cannot check it. From peers, gonn refuses articles to moderated groups without the header and accepts those with one, so a forged approval gets in, as at any site. For your own readers it is stricter: only an account that [moderates](10-readers.md#accounts-that-moderate) the group can post with `Approved`. Give that right only for the groups a person moderates, and treat the account's password accordingly.
+
+**What the mail contains.** A post to a moderated group leaves your site as mail. It holds the whole post with the headers the reader's newsreader wrote, often with a name, an address and the name of the program. gonn adds a `Message-ID` and a `Date` if they are missing, but no host name, IP address or account name of the reader. The mail server and the moderator's provider can read it: TLS protects only the way from gonn to your mail server. `LIST MODERATORS` shows the whole moderators list, with your local addresses, to every reader who logs in.
+
+**What an account can do with it.** Readers can make your mail server send mail with text they choose, so a stolen account is worth something to a spammer. These limits hold it down:
+
+- Mail goes only to the addresses in your moderators list. No `To`, `Cc` or `Bcc` in a post adds a recipient.
+- By default, an account sends at most 10 posts to moderators an hour, in all its sessions together. Attempts that fail at the mail server count too ([post limits](10-readers.md#post-limits)). The counts start again when gonn restarts.
+- At most four mails are on their way at once, each for at most `mail.timeout`. Only the poster's session waits.
+- The log names the account, the group and the Message-ID of each mail.
+
+gonn does not check that the `From` of a post is the reader's own address. In [plain form](07-groups.md#wrapped-or-plain-mail) your mail server therefore sends mail under any `From` a reader writes. In wrapped form, the default, the mail says `mail.from`.
+
+**The mail account.** Give gonn an account of its own at the mail server, which can send only as `mail.from`. Whoever gets the password file can then send as that address and no other, and you can close the account without touching other mail.
 
 ## Control messages
 
@@ -210,10 +232,11 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] Site directory `0700`, owned by the daemon user; nobody else in its group needs access
 - [ ] Administrators run `gonn` through `sudo -u gonn` or `runuser`
 - [ ] Metrics HTTP on loopback or a private address; no `not on loopback` warning in the journal
-- [ ] TLS key and metrics token file mode `0600`, owned by the daemon user
+- [ ] TLS key, metrics token file and mail password file mode `0600`, owned by the daemon user
+- [ ] A mail account for gonn alone, if you carry moderated groups
 - [ ] fail2ban watching the `login failed` lines, with shared NAT addresses in `ignoreip`
 - [ ] Firewall: transit limited to peers where possible
-- [ ] Every peer and person has an own login
+- [ ] Every peer and person has an own login; only moderators have `moderates` patterns in `gonn reader list`
 - [ ] Backups encrypted
 - [ ] systemd hardening kept
 

@@ -9,7 +9,8 @@
 //	GONN_CONFORMANCE_DIR=$HOME/gonn-conformance go test -tags conformance ./tests/conformance/...
 //
 // Each run writes a Markdown report to $GONN_CONFORMANCE_DIR/reports, or to
-// the file GONN_CONFORMANCE_REPORT names.
+// the file GONN_CONFORMANCE_REPORT names. During a run, gonn mails posts to
+// moderated groups to a mail server of the harness (moderation.go).
 package conformance
 
 import (
@@ -124,7 +125,11 @@ func requireSetup(t *testing.T) *Setup {
 	if dir == "" {
 		t.Skip("GONN_CONFORMANCE_DIR is not set; see inn-setup.md")
 	}
-	setupOnce.Do(func() { sharedSetup, setupErr = loadSetup(dir) })
+	setupOnce.Do(func() {
+		if sharedSetup, setupErr = loadSetup(dir); setupErr == nil {
+			setupErr = sharedSetup.forwardModerated()
+		}
+	})
 	if setupErr != nil {
 		t.Fatal(setupErr)
 	}
