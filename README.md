@@ -48,7 +48,8 @@ The [**gonn operators handbook**](docs/handbook/README.md) covers everything els
 Handouts to give other people:
 
 - for peer administrators: [peering request](docs/handouts/peers/peering-request.md), [feed subscription](docs/handouts/peers/feed-subscription.md), [ending a peering](docs/handouts/peers/depeering.md);
-- for readers: [getting started](docs/handouts/readers/getting-started.md), [posting](docs/handouts/readers/posting.md), [cancel and supersede](docs/handouts/readers/cancel-and-supersede.md).
+- for readers: [getting started](docs/handouts/readers/getting-started.md), [posting](docs/handouts/readers/posting.md), [cancel and supersede](docs/handouts/readers/cancel-and-supersede.md);
+- for moderators: [approving posts](docs/handouts/moderators/approving.md).
 
 Reference: [commands](docs/reference/cli.md), [`site.yaml`](docs/reference/site-yaml.md), [`storage.yaml`](docs/reference/storage-yaml.md), [peer files](docs/reference/peer-files.md), [site directory](docs/reference/site-directory.md), [environment variables](docs/reference/environment.md), [metrics](docs/reference/metrics.md), [management API](docs/reference/management-api.md), [NNTP responses](docs/reference/nntp-responses.md), and the [glossary](docs/reference/glossary.md).
 

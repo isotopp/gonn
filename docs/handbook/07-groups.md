@@ -8,7 +8,7 @@ The catalogue is the list of carried groups, each marked moderated or unmoderate
 
 - **Transit.** An article offered by a peer is accepted only if at least one of its newsgroups is carried. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group.
 - **Readers.** Readers see only carried groups, and only those their account allows.
-- **Posting.** Readers can post only to carried groups their account allows. Posts to moderated groups go to the moderator.
+- **Posting.** Readers can post only to carried groups their account allows. Posts to moderated groups [go to the moderator](#moderated-groups) first.
 
 **A new site carries no groups and refuses every article.** Building the catalogue is one of the first things to do.
 
@@ -96,13 +96,59 @@ Check that `reload` succeeds before relying on the new catalogue: an invalid nam
 
 ## Moderated groups
 
-In a moderated group, posts must be approved by the group's moderator before they appear. gonn treats moderation as follows:
+In a moderated group, a moderator approves each article before it appears. An approved article has an `Approved` header with the moderator's mail address.
 
-- **From peers:** an article that names a moderated group you carry is refused unless it has an `Approved` header with an address. gonn cannot tell whether the approval is genuine.
-- **From readers:** a post to a moderated group, or a crosspost that names one, is mailed to the moderator if mail and the moderators list are set up, and refused otherwise ([chapter 10](10-readers.md#moderated-groups)).
-- **To readers:** `LIST ACTIVE` shows the group with status `m` if posts can be mailed to its moderator, and `n` (no posting) if not, so newsreaders can warn before posting.
+Mark a group moderated when the wider Usenet treats it so; the `m` flag in an upstream's `active` file is the usual source. Articles that are already stored stay when you mark a group.
 
-Mark a group moderated when the wider Usenet treats it so; the `m` flag in an upstream's `active` file is the usual source.
+This section explains how gonn treats moderated groups. [Chapter 10](10-readers.md#set-up-moderated-groups) sets them up, step by step.
+
+### The way of a post
+
+1. A reader posts to the group, without an `Approved` header. gonn checks the post like any other, and adds a `Message-ID` and a `Date` if it has none.
+2. gonn mails the post to the moderator's address, which comes from the [moderators list](../reference/site-directory.md#the-moderators-list). Once the mail server has taken the mail, the reader gets `240 Article sent to the moderator for approval`. The post is now in the mail and nowhere else: gonn does not store it, number it or send it to peers.
+3. The moderator reads the mail and decides. gonn has no part in this and does not learn of a refusal.
+4. The moderator posts the approved article, with an `Approved` header and the original `Message-ID`. They use a reader account here that [moderates the group](10-readers.md#accounts-that-moderate), or another news server.
+5. gonn gets the article from the moderator's account or from a peer, files it, and relays it like any other.
+
+If gonn cannot mail the post, the reader gets `441` with the reason, and can post again ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)).
+
+A crosspost goes to one moderator only, the one of the leftmost moderated group in `Newsgroups`, and appears in none of its groups before it is approved. If it names several moderated groups, the moderators have to agree between themselves. A cancel or a `Supersedes` in a moderated group goes to the moderator too.
+
+**Articles from peers** need an `Approved` header if they name a moderated group you carry; otherwise gonn refuses them, also when they are crossposted to unmoderated groups. The header is plain text, and gonn cannot tell whether an approval is genuine ([chapter 15](15-security.md#moderated-groups)).
+
+**Newsreaders** see status `m` for a moderated group if gonn can mail posts to its moderator, and `n` (no posting) if mail is off or the group has no address.
+
+### Wrapped or plain mail
+
+gonn can write the mail to the moderator in two forms. Each moderated group has its own setting, shown by `gonn group list`:
+
+- **Wrapped**, the default. The mail comes from your site's address, and its body is the whole post, encoded in base64. The post arrives byte for byte as the reader wrote it.
+- **Plain**. The post itself becomes the mail, with the poster's `From`. This is what INN sends.
+
+Stay with wrapped if the moderator can read it. Plain mail has the poster's address in `From`, but your mail server sends it. SPF and DKIM then speak for your domain and not for the poster's, so the mail fails the DMARC check if the poster's domain uses DMARC. The moderator's mail server may then refuse the mail or file it as spam. Your own mail server may also refuse to send mail with a stranger's `From`.
+
+Use plain mail if the moderator cannot read the wrapped form. Many moderators use software that expects plain mail. **gonn does not notice when a moderator cannot read a mail:** the reader got `240`, and the post never appears. So ask the moderators of the groups your readers post to, and look out for posts that do not appear. The [handout for moderators](../handouts/moderators/approving.md) shows what a wrapped mail looks like and how to read it.
+
+Set the form when you add a group, or later:
+
+```sh
+gonn group add --site /var/lib/gonn comp.lang.c.moderated --moderated --submission plain
+gonn group moderate --site /var/lib/gonn comp.lang.c.moderated true --submission wrapped
+```
+
+A change applies to the next post. To switch all moderated groups of a hierarchy to plain mail:
+
+```sh
+gonn group list --site /var/lib/gonn |
+    awk -F'\t' '$1 ~ /^comp\./ && $2 == "moderated (wrapped)" { print "moderate", $1, "true plain" }' |
+    gonn group apply --site /var/lib/gonn
+```
+
+A `newgroup` or `checkgroups` you apply leaves the form of a group that stays moderated alone; a new group starts as wrapped. The [CLI reference](../reference/cli.md#submission-form) has the details.
+
+### Descriptions
+
+`LIST NEWSGROUPS` adds ` (Moderated)` to the description of a moderated group. Do not write it yourself: a description that contains it is refused. A moderated group without a description is left out of that list, so give it one if you want readers to see the mark there.
 
 ## Local groups
 
@@ -321,5 +367,6 @@ For storage rules, a rule applies to a crosspost if its pattern matches **any** 
 ## See also
 
 - [Setting up storage](06-storage.md), for storage rules
+- [Reader accounts](10-readers.md#set-up-moderated-groups), for mail to moderators and accounts that moderate
 - [Configuration](05-configuration.md), for editing files by hand
 - [Glossary](../reference/glossary.md)

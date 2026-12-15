@@ -1,6 +1,6 @@
 # 10. Reader accounts
 
-The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. This chapter covers turning it on, managing accounts, what readers can do, and what to send them.
+The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. This chapter covers turning it on, managing accounts, what readers can do, moderated groups, and what to send your readers.
 
 ## Turn on the reader service
 
@@ -127,19 +127,39 @@ A post is accepted only if:
 - it names at most `articles.crosspost-limit` groups (default 5);
 - it is at most `articles.max-bytes` (default 128 KiB) and dated no more than a day ahead;
 - it does not already carry injection headers (`Injection-Info`, `Xref`, or `.POSTED` in `Path`);
-- the storage rules send it to a buffer, not to `trash`.
+- the storage rules send it to a buffer, not to `trash`;
+- the account has not reached its [post limit](#post-limits);
+- if it has an `Approved` header, the account [moderates](#accounts-that-moderate) every moderated group it names.
 
-Otherwise the reader gets `441 Posting failed:` with the reason, such as `posting is prohibited in one or more destinations` or `post exceeds the crosspost limit`. The whole post is refused; gonn never posts to the allowed groups only.
+Otherwise the reader gets `441 Posting failed:` with the reason, such as `posting is prohibited in one or more destinations` or `post exceeds the crosspost limit` ([all reasons](17-troubleshooting.md#posts-are-rejected)). The whole post is refused; gonn never posts to the allowed groups only.
 
 ### Moderated groups
 
-A post that names a moderated group, alone or in a crosspost, is mailed to the group's moderator and not published. The reader gets `240 Article sent to the moderator for approval`. The article appears once the moderator has posted it with an `Approved` header, here or at another site.
+A post that names a moderated group, alone or in a crosspost, is mailed to the group's moderator and not published. The article appears once the moderator has posted it with an `Approved` header, here or at another site. [Chapter 7](07-groups.md#moderated-groups) describes the way of a post, and [Set up moderated groups](#set-up-moderated-groups) below what you have to do for it. Until then, such posts are refused and newsreaders see the groups as closed for posting.
 
-This needs the [`mail` keys](../reference/site-yaml.md#mail) and the [moderators list](../reference/site-directory.md#the-moderators-list). Without them, or if the mail server does not take the mail, the reader gets `441 Posting failed:` with the [reason](../reference/nntp-responses.md#posts-to-moderated-groups).
+### Post limits
 
-A moderator can post approved articles with a reader account that [moderates](../reference/cli.md#gonn-reader) the group.
+Two limits hold down what a stolen or careless account can do. Both count the posts of one account in any 60 minutes:
 
-`LIST ACTIVE`, `LIST COUNTS` and `NEWGROUPS` show a moderated group with status `m` once mail is set up and the moderators list has an address for it, and with `n` (no posting) until then. `LIST NEWSGROUPS` adds ` (Moderated)` to the description of either, if the group has one (chapter 7).
+| Setting | Default | Counts |
+|---|---|---|
+| `reader.posts-per-hour` | `60` | All posts |
+| `reader.moderated-posts-per-hour` | `10` | Posts mailed to moderators, which count for the first limit too |
+
+Change them for the whole site with `config set`; `0` means no limit:
+
+```sh
+gonn config set --site /var/lib/gonn reader.posts-per-hour 30
+```
+
+Give one account its own limits, higher or lower, for example a moderator who approves many articles, and go back to the site's:
+
+```sh
+gonn reader limit --site /var/lib/gonn mona --posts 300
+gonn reader limit --site /var/lib/gonn mona --reset
+```
+
+Changes apply at once. A post over a limit gets `441` with the limit and the time when the next post is possible, and sends no mail. The [`site.yaml` reference](../reference/site-yaml.md#post-limits) says what counts.
 
 ### What gonn adds to a post
 
@@ -151,7 +171,7 @@ A moderator can post approved articles with a reader account that [moderates](..
 | `Date`, `Injection-Date` | The time of posting, if missing |
 | `Cancel-Lock` | A lock tied to the account, alongside any the client supplied |
 
-`<host>` is the reader's reverse DNS name if it resolves within a second to a fully qualified name, and the IP address otherwise. **Every post publishes the reader's IP address.** Tell your readers; the [posting handout](../handouts/readers/posting.md) does.
+`<host>` is the reader's reverse DNS name if it resolves within a second to a fully qualified name, and the IP address otherwise. **Every published post shows the IP address it was posted from.** Tell your readers; the [posting handout](../handouts/readers/posting.md) does. gonn adds only `Message-ID` and `Date` to a post it mails to a moderator. The approved article then shows the address of the moderator, who posted it.
 
 Set the abuse address readers' posts will name:
 
@@ -171,6 +191,108 @@ Change the window for new posts:
 gonn config set --site /var/lib/gonn articles.owner-withdrawal-window 720h
 ```
 
+## Set up moderated groups
+
+gonn sends mail through a mail server you already have: it logs in as a mail program does, and hands over each post. Follow these steps in order. They end with an approved article in a local test group, `local.review`, where you are the moderator.
+
+**1. Get an account at the mail server.** gonn needs:
+
+- a server that offers `STARTTLS`, usually on port 587, and a login with `AUTH PLAIN`. Port 465 does not work.
+- a username and password, best an account of its own for gonn, so that you can change or close it without touching other mail;
+- an address to send from. Most providers let an account send only from its own addresses, so take one of those. Somebody should read its mailbox: if a moderator's address does not work, the error mail goes there.
+
+**2. Write the password file.** Run this as the daemon user, type the password, press Enter and then Ctrl-D:
+
+```sh
+(umask 077; cat > /var/lib/gonn/mail.password)
+```
+
+The file must have mode `0600`, or gonn refuses it:
+
+```sh
+chmod 0600 /var/lib/gonn/mail.password
+```
+
+**3. Enter the settings.** Set `mail.server` last: it turns mail on, and is refused while one of the others is missing.
+
+```sh
+gonn config set --site /var/lib/gonn mail.username gonn
+gonn config set --site /var/lib/gonn mail.password-file mail.password
+gonn config set --site /var/lib/gonn mail.from news@example.net
+gonn config set --site /var/lib/gonn mail.server mail.example.net
+```
+
+If the mail server's certificate comes from a private CA, set `mail.ca-file` too. All keys are in the [`site.yaml` reference](../reference/site-yaml.md#mail).
+
+**4. Check the mail server.** The first command only logs in; the second also sends a test message, so give it an address you read:
+
+```console
+$ gonn mail check --site /var/lib/gonn
+logged in to mail.example.net:587 as gonn over verified TLS; nothing was sent
+$ gonn mail check --site /var/lib/gonn --to operator@example.net
+logged in to mail.example.net:587 as gonn over verified TLS; the server took a test message to operator@example.net
+```
+
+A failure names the step; the [CLI reference](../reference/cli.md#gonn-mail) says what each means. Success means that your mail server took the message. Check that it also arrived, and not in the spam folder.
+
+**5. Set the moderators list.** It says which address each group's posts go to. Put your own address for the test group:
+
+```console
+$ gonn moderators set --site /var/lib/gonn <<'EOF'
+# Local groups first, or their posts go to the last line's address.
+local.*:operator@example.net
+*:%s@moderators.isc.org
+EOF
+$ gonn moderators address --site /var/lib/gonn local.review
+operator@example.net
+$ gonn moderators address --site /var/lib/gonn comp.lang.c.moderated
+comp-lang-c-moderated@moderators.isc.org
+```
+
+The first matching line counts. `%s` becomes the group's name with dashes for dots. `moderators.isc.org` is the forwarding service that INN's sample list names for the public groups. gonn cannot check that it knows a group, so try it before you rely on it. **The line for `*` matches your local groups too.** Without a line above it, their posts would leave your site. Leave the `*` line out if you carry no public moderated groups. The [format](../reference/site-directory.md#the-moderators-list) is that of INN's `moderators` file, with gonn's group patterns.
+
+**6. Add the group and the accounts.** `alice` posts, `mona` moderates:
+
+```sh
+gonn group add --site /var/lib/gonn local.review --moderated --description 'Reviewed posts'
+gonn reader add --site /var/lib/gonn alice --groups 'local.*'
+gonn reader add --site /var/lib/gonn mona --groups 'local.*' --moderates 'local.review'
+```
+
+If `alice` has an account already, check that its groups include `local.review`.
+
+**7. Post as `alice`** to `local.review` with a newsreader. The server answers `240 Article sent to the moderator for approval`, the group stays empty, and the journal has:
+
+```text
+INFO post sent to the moderator account=f6f2859421fa0b73e7ce6e4432b2e1af group=local.review message-id=<rknqmygtm7miy3j2to23iivrle@news.example.net>
+```
+
+**8. Approve the post as `mona`.** The mail is now in your mailbox. Follow the [handout for moderators](../handouts/moderators/approving.md): decode the mail, add an `Approved` header, and post the article. It appears in `local.review` under the Message-ID from step 7, for `alice` too.
+
+After that, replace the test address with those of your real moderators. Before your readers use other moderated groups, find out whether their moderators can read [wrapped mail](07-groups.md#wrapped-or-plain-mail).
+
+To change the password later, replace the file and run `gonn reload`. To turn mail off, run `gonn config set mail.server ''`; posts to moderated groups are refused again.
+
+### Accounts that moderate
+
+A moderator needs an account here only if they post approved articles through your site. `--moderates` on `reader add` names the groups, or later:
+
+```sh
+gonn reader moderates --site /var/lib/gonn mona 'local.review,local.staff.*'
+gonn reader moderates --site /var/lib/gonn mona ''
+```
+
+The second command takes all of them away. The patterns have the [usual syntax](07-groups.md#group-patterns), and a change applies at once. `gonn reader list` shows them as `moderates=<patterns>`.
+
+- The account also needs the groups in `--groups`.
+- It must moderate every moderated group an article names. Otherwise the post is refused, not mailed on.
+- Without an `Approved` header, a moderator's post goes to the moderator by mail like anybody's.
+- gonn checks only that `Approved` holds a mail address, not whose it is.
+- The approved article belongs to the account that posted it, not to the author. Only that account can [cancel](#cancel-and-supersede) it here, also when another account moderates the group. An author's cancel goes to the moderator by mail, who can post it with an `Approved` header from the same account.
+- Approved articles count for the account's [post limit](#post-limits).
+
+Send each moderator the [handout](../handouts/moderators/approving.md), also those without an account here: it explains the wrapped mail.
+
 ## Handling abuse
 
 **(gap: gonn has no operator command to cancel a post.)** What you can do today:
@@ -178,6 +300,8 @@ gonn config set --site /var/lib/gonn articles.owner-withdrawal-window 720h
 1. Disable the account: `gonn reader disable <name>`. This stops further posts at once.
 2. To remove posts the account made within the ownership window, act as the account: set a temporary password with `gonn reader rotate <name>`, log in with a newsreader as that user, and post a cancel for each post. gonn accepts it because the account owns the posts. Then disable the account again.
 3. Posts outside the window, or already relayed to sites that ignore cancels, cannot be withdrawn.
+
+To slow an account down without closing it, lower its [post limit](#post-limits): `gonn reader limit <name> --posts 5 --moderated-posts 1`.
 
 Keep a record of what you did and why.
 
@@ -189,6 +313,8 @@ Fill in and send:
 - [Posting](../handouts/readers/posting.md): rules and what a post reveals.
 - [Cancel and supersede](../handouts/readers/cancel-and-supersede.md).
 
+Moderators get [Approving posts](../handouts/moderators/approving.md).
+
 Send the password separately.
 
 ## Checklist
@@ -197,11 +323,13 @@ Send the password separately.
 - [ ] `mail-complaints-to` set
 - [ ] Reader listeners reachable; certificate from a public CA
 - [ ] Each account has the group patterns it needs (empty means nothing)
+- [ ] For moderated groups: `gonn mail check --to` arrives, and each group has the right address (`gonn moderators address <group>`)
+- [ ] Moderators asked whether they can read wrapped mail
 - [ ] Handouts filled in with your site's details
 
 ## See also
 
-- [Group patterns](07-groups.md#group-patterns)
+- [Moderated groups](07-groups.md#moderated-groups) and [group patterns](07-groups.md#group-patterns)
 - [Configuration](05-configuration.md) and the [`site.yaml` reference](../reference/site-yaml.md)
 - [Security](15-security.md)
 - [NNTP responses reference](../reference/nntp-responses.md)
