@@ -319,19 +319,19 @@ func TestReaderOutput(t *testing.T) {
 	setup := requireSetup(t)
 	t.Parallel()
 	shared := sharedArticles()
+	// One at a time: innfeed may use two connections, so articles sent
+	// together can arrive, and be numbered, in another order.
 	for i, article := range shared {
 		response := post(t, setup.INNReader(t), article.article)
 		check(t, fmt.Sprintf("reader: POST shared article %d to INN", i+1), response.Code == 240, response.String())
-	}
-	if t.Failed() {
-		return
-	}
-	for i, article := range shared {
-		response := waitStat(t, setup.GonnReader, article.id, 223, relayWait)
+		if t.Failed() {
+			return
+		}
+		response = waitStat(t, setup.GonnReader, article.id, 223, relayWait)
 		check(t, fmt.Sprintf("reader: shared article %d relayed to gonn", i+1), response.Code == 223, response.String())
-	}
-	if t.Failed() {
-		return
+		if t.Failed() {
+			return
+		}
 	}
 
 	inn, gonn := setup.INNReader(t), setup.GonnReader(t)

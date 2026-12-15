@@ -155,6 +155,10 @@ func TestTransitFaultShowsOneDifference(t *testing.T) {
 	if valid.Name == "" {
 		t.Fatal("the corpus has no valid-minimal")
 	}
+	// Its own name gives it its own Message-ID: TestTransitCorpus offers
+	// valid-minimal at the same time, and the second offer of one ID is a
+	// duplicate.
+	valid.Name = "fault-unchanged"
 	fault, err := valid.withReplacement("fault-tail-with-dots", "Path: origin.conformance.test!not-for-mail", "Path: origin.conformance.test!tail.conformance.test")
 	if err != nil {
 		t.Fatal(err)
