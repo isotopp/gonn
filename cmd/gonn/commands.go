@@ -36,7 +36,7 @@ func controlCommands(site *string) []*cobra.Command {
 	group.AddCommand(groupControlCommand(site))
 	return []*cobra.Command{
 		stats, reload, configCommand(site), group, peerCommand(site), readerCommand(site), storageCommand(site),
-		motdCommand(site),
+		moderatorsCommand(site), motdCommand(site),
 		operatorAlias(site),
 		hidden(deprecatedAlias(renamed(readerCommand(site), "user"), "reader")),
 	}

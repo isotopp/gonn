@@ -118,6 +118,7 @@ var listKeywords = []listKeyword{
 	{"NEWSGROUPS", " [wildmat]", (*nntpSession).listNewsgroups},
 	{"HEADERS", " [MSGID|RANGE]", (*nntpSession).listHeaders},
 	{"OVERVIEW.FMT", "", (*nntpSession).listOverviewFormat},
+	{"MODERATORS", "", (*nntpSession).listModerators},
 	{"MOTD", "", (*nntpSession).listMotd},
 }
 

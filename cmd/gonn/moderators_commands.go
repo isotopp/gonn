@@ -1,0 +1,134 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/spf13/cobra"
+
+	"gonn/internal/control"
+	"gonn/internal/groups"
+	"gonn/internal/moderators"
+	"gonn/internal/sitefile"
+)
+
+const noModerators = "no moderators list is set"
+
+func moderatorsCommand(site *string) *cobra.Command {
+	command := &cobra.Command{
+		Use:   "moderators",
+		Short: "Manage the submission addresses of moderated groups",
+		Long: `Manage the moderators list, which says to which address a post to a
+moderated group goes. It is kept in the file moderators in the site
+directory, one line per entry; readers get it from LIST MODERATORS:
+
+  <patterns>:<address>
+
+The first line whose group patterns match the group counts. In the
+address, %s stands for the group's name with dots changed to dashes, and
+%% for a percent sign. Blank lines and lines that start with # are ignored.`,
+	}
+	command.AddCommand(
+		&cobra.Command{
+			Use:   "show",
+			Short: "Print the moderators list",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runControlCommand(cmd, *site, control.Request{Action: "moderators.show"})
+			},
+		},
+		&cobra.Command{
+			Use:   "set",
+			Short: "Replace the moderators list from standard input",
+			Long: "Replace the moderators list with standard input, save it and apply it at\n" +
+				"once. A list with an invalid line is refused and changes nothing.",
+			Args: cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				data, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), moderators.MaxBytes+1))
+				if err != nil {
+					return err
+				}
+				// Checked here too: the request is JSON, which would replace
+				// bytes that are not UTF-8 before the daemon saw them.
+				if _, err := moderators.Parse(data); err != nil {
+					return err
+				}
+				return runControlCommand(cmd, *site, control.Request{Action: "moderators.set", Args: []string{string(data)}})
+			},
+		},
+		&cobra.Command{
+			Use:   "clear",
+			Short: "Remove the moderators list",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, _ []string) error {
+				return runControlCommand(cmd, *site, control.Request{Action: "moderators.clear"})
+			},
+		},
+		&cobra.Command{
+			Use:   "address <group>",
+			Short: "Print the address a post to a moderated group goes to",
+			Args:  cobra.ExactArgs(1),
+			RunE: func(cmd *cobra.Command, args []string) error {
+				return runControlCommand(cmd, *site, control.Request{Action: "moderators.address", Args: args})
+			},
+		},
+	)
+	return command
+}
+
+// moderatorsAction requires the daemon's mutex. It runs the moderators
+// actions; set and clear save the file, and handle then publishes the
+// session settings.
+func (s *daemon) moderatorsAction(action string, args []string) (string, error) {
+	path := sitefile.Path(s.site, moderators.File)
+	switch action {
+	case "moderators.show":
+		if len(args) != 0 {
+			return "", errors.New("moderators show takes no arguments")
+		}
+		if !s.moderators.IsSet() {
+			return noModerators + "\n", nil
+		}
+		return s.moderators.Text(), nil
+	case "moderators.address":
+		if len(args) != 1 {
+			return "", errors.New("moderators address requires a group")
+		}
+		if !groups.ValidName(args[0]) {
+			return "", fmt.Errorf("invalid group name %q", args[0])
+		}
+		if !s.moderators.IsSet() {
+			return "", errors.New(noModerators)
+		}
+		address, found := s.moderators.Address(args[0])
+		if !found {
+			return "", fmt.Errorf("no line of the moderators list matches %s", args[0])
+		}
+		return address + "\n", nil
+	case "moderators.set":
+		if len(args) != 1 {
+			return "", errors.New("moderators.set requires the list")
+		}
+		list, err := moderators.Parse([]byte(args[0]))
+		if err != nil {
+			return "", err
+		}
+		if err := sitefile.ReplaceFile(path, []byte(list.Text())); err != nil {
+			return "", err
+		}
+		s.moderators = list
+		return "", nil
+	case "moderators.clear":
+		if len(args) != 0 {
+			return "", errors.New("moderators clear takes no arguments")
+		}
+		if err := sitefile.RemoveFile(path); err != nil {
+			return "", err
+		}
+		s.moderators = moderators.List{}
+		return "", nil
+	default:
+		return "", fmt.Errorf("unknown control action %q", action)
+	}
+}

@@ -142,7 +142,7 @@ Otherwise the reader gets `441 Posting failed:` with the reason, such as `postin
 Nothing is mailed to the moderator, and the message does not say that moderation is the reason. The reader has to email the post to the group's submission address. To find it:
 
 - look for it in the group: in its FAQ or charter, or in the moderator's posts;
-- or try the usual forwarding address: the group's name with each dot turned into a dash, at `moderators.isc.org`, for example `comp-lang-c-moderated@moderators.isc.org` for `comp.lang.c.moderated`. INN uses it for groups without an entry of their own. Some hierarchies have other forwarders; an INN server lists those it knows in reply to `LIST MODERATORS`, which gonn does not have.
+- or try the usual forwarding address: the group's name with each dot turned into a dash, at `moderators.isc.org`, for example `comp-lang-c-moderated@moderators.isc.org` for `comp.lang.c.moderated`. INN uses it for groups without an entry of their own. Some hierarchies have other forwarders; an INN server lists those it knows in reply to `LIST MODERATORS`.
 
 A moderator's own post is refused too, even with an `Approved` header, so moderators need an account at another server. Their approved articles then reach your readers through your peers.
 
