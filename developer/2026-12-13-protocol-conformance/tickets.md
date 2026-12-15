@@ -346,7 +346,7 @@ T-20 was changed at integration: a plain `group control approve` of a `checkgrou
 | T-12 | merged | ticket/T-12 (deleted) | d73a1e3 |
 | T-13 | merged | ticket/T-13 (deleted) | 5e0fc9d |
 | T-14 | merged | ticket/T-14 (deleted) | 81f9c42 |
-| T-15 | in progress | ticket/T-15 |  |
+| T-15 | merged | ticket/T-15 (deleted) | 29d1fc8 |
 | T-16 | merged | ticket/T-16 (deleted) | ea166d0 |
 | T-17 | merged | ticket/T-17 (deleted) | 0202dff |
 | T-18 | merged | ticket/T-18 (deleted) | 357081e |
