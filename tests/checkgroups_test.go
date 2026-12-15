@@ -2,6 +2,7 @@ package tests
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,7 +78,7 @@ const localCheckgroups = "local.admin\tAdministration\r\n" +
 
 // A checkgroups from a feed is listed with its scope and serial; a newer
 // serial replaces it, an older one is ignored; a hierarchy without a
-// carried group is marked new; approve refuses and names the command.
+// carried group is marked new.
 func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 	t.Parallel()
 	s := startControlSite(t, nil)
@@ -100,15 +101,6 @@ func TestCheckgroupsFromFeedIsListed(t *testing.T) {
 	script := s.command("group", "control", "checkgroups", "<fresh@example.net>")
 	if !strings.Contains(script, "# WARNING: this site carries no group in fresh;") {
 		t.Errorf("script lacks the new-hierarchy warning:\n%s", script)
-	}
-
-	before, _ := s.groupFile()
-	refused := controlTestCommand(t, s.binary, s.site, false, "group", "control", "approve", "<cg3@example.net>")
-	if !strings.Contains(refused, "gonn group control checkgroups <cg3@example.net>") {
-		t.Fatalf("approve did not name the checkgroups command: %q", refused)
-	}
-	if after, _ := s.groupFile(); after != before || !strings.Contains(s.pending(), "<cg3@example.net>") {
-		t.Fatal("a refused approve changed the site")
 	}
 
 	// The entry survives a restart.
@@ -139,7 +131,7 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 		"# Changes: 1 to add, 1 to remove, 1 to re-moderate, 2 to describe\n",
 		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated A new group\nremove local.old\nmoderate local.mod false\n" +
 			"describe local.admin Administration\ndescribe local.mod No longer moderated\nEOF\n",
-		"\"$GONN\" group control ignore --site \"$SITE\" '<cg@example.net>'\n",
+		"\"$GONN\" group control approve --site \"$SITE\" '<cg@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -159,8 +151,45 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 	if got := s.groups(); got != want {
 		t.Fatalf("catalogue after the script = %q, want %q", got, want)
 	}
-	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
-		t.Fatalf("entry still pending: %q", got)
+	if got := s.pending(); got != "pending: 0 of at most 10000\napplied checkgroups local #7\n" {
+		t.Fatalf("after the script, pending = %q", got)
+	}
+}
+
+// Running the script records the serial. After a restart, a replay with
+// a smaller serial, or one without a serial, is not listed and is logged;
+// an equal serial is listed (RFC 5537 §5.2.3, US-13).
+func TestAppliedCheckgroupsSerialSurvivesRestart(t *testing.T) {
+	t.Parallel()
+	s := startControlSite(t, nil)
+	s.feedCheckgroups("<cg7@example.net>", "checkgroups local #7", "admin@example.net", "local.admin\tAdministration\r\n")
+	s.runScript(s.command("group", "control", "checkgroups", "<cg7@example.net>"))
+	s.stopDaemon()
+	s.start()
+
+	s.feedCheckgroups("<cg6@example.net>", "checkgroups local #6", "admin@example.net", "local.old\tOld\r\n")
+	s.feedCheckgroups("<none@example.net>", "checkgroups local", "admin@example.net", "local.old\tOld\r\n")
+	const applied = "applied checkgroups local #7\n"
+	if got, want := s.pending(), "pending: 0 of at most 10000\n"+applied; got != want {
+		t.Fatalf("pending after the replays = %q, want %q", got, want)
+	}
+	lines := strings.Join(waitLogged(t, s.log, "checkgroups older than the applied one", 2), "\n")
+	for _, want := range []string{"scope=local serial=6 applied-serial=7", "scope=local serial=none applied-serial=7"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("log lacks %q:\n%s", want, lines)
+		}
+	}
+	s.feedCheckgroups("<again@example.net>", "checkgroups local #7", "admin@example.net", "local.admin\tAdministration\r\n")
+	want := "pending: 1 of at most 10000\n<again@example.net>\tcheckgroups local #7\n" + applied
+	if got := s.pending(); got != want {
+		t.Fatalf("pending after the same serial = %q, want %q", got, want)
+	}
+	var list struct {
+		Applied []struct{ Scope, Serial string } `json:"applied_checkgroups"`
+	}
+	if err := json.Unmarshal([]byte(s.command("group", "control", "list", "--output", "json")), &list); err != nil ||
+		len(list.Applied) != 1 || list.Applied[0].Scope != "local" || list.Applied[0].Serial != "7" {
+		t.Fatalf("JSON applied = %+v, %v", list.Applied, err)
 	}
 }
 

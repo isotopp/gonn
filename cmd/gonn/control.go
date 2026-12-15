@@ -158,6 +158,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		return s.readers.List(), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
+	case "controlmsg.list":
+		list, err := s.admission.ListControls(ctx, req.Args)
+		return list, true, err
 	default:
 		return nil, false, nil
 	}
@@ -252,8 +255,6 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.RemoveGroup(req.Args)
 	case "group.apply":
 		return s.admission.ApplyGroups(req.Args)
-	case "controlmsg.list":
-		return s.admission.ListControls(ctx, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.ignore":

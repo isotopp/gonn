@@ -94,7 +94,7 @@ func (s *reviewSite) list(args ...string) string {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	return listed
+	return listed.Text()
 }
 
 func (s *reviewSite) groupFile() string {

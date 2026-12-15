@@ -122,24 +122,24 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 func groupControlCommand(site *string) *cobra.Command {
 	command := &cobra.Command{Use: "control", Short: "Review pending group control messages"}
 	var limit int
-	list := &cobra.Command{
+	list := withJSONOutput(&cobra.Command{
 		Use:   "list",
-		Short: "Count and list pending group control messages, oldest first",
+		Short: "Count and list pending group control messages, oldest first, and applied checkgroups serials",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			req := control.Request{Action: "controlmsg.list"}
 			if cmd.Flags().Changed("limit") {
 				req.Args = []string{strconv.Itoa(limit)}
 			}
-			return runControlCommand(cmd, *site, req)
+			return runStructuredCommand[admission.ControlList](cmd, *site, req)
 		},
-	}
+	})
 	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
 	command.AddCommand(list)
 	for _, action := range []struct {
 		name, usage, short string
 	}{
-		{"approve", "approve <message-id>", "Apply a pending proposal to the local catalogue"},
+		{"approve", "approve <message-id>", "Apply a pending newgroup or rmgroup, or record a checkgroups as applied"},
 		{"ignore", "ignore <message-id>", "Dismiss a pending proposal"},
 	} {
 		command.AddCommand(&cobra.Command{
@@ -157,7 +157,8 @@ func groupControlCommand(site *string) *cobra.Command {
 		Long: `Print a POSIX shell script that brings the carried groups inside the scope
 of a pending checkgroups in line with it, and changes nothing. The script
 applies every change with one "group apply" command, fed by a
-heredoc with one line per change, and then ignores the pending entry.
+heredoc with one line per change, and then approves the pending entry,
+which records its serial and changes no group.
 Review and edit it, then run it with sh. GONN_SITE and GONN, when set,
 replace the site directory and the gonn binary the script uses.`,
 		Args: cobra.ExactArgs(1),

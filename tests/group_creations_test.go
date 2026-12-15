@@ -130,13 +130,15 @@ func TestUpgradeTimesEveryCarriedGroup(t *testing.T) {
 	s.carry("add local.one", "add local.two moderated")
 	s.stopDaemon()
 
-	// Back to the schema before the creation times, undoing schema 13's
-	// description column and text serials first.
+	// Back to the schema before the creation times, undoing schema 14's
+	// applied serials and schema 13's description column and text serials
+	// first.
 	db, err := sql.Open("sqlite", filepath.Join(s.site, "storage", metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(t.Context(), `
+DROP TABLE applied_checkgroups;
 ALTER TABLE pending_controls DROP COLUMN description;
 ALTER TABLE pending_controls DROP COLUMN serial;
 ALTER TABLE pending_controls ADD COLUMN serial INTEGER;
