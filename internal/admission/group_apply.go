@@ -23,7 +23,7 @@ type groupChange struct {
 // `describe <name> [<description>]`, which without a description clears
 // it. A group may be named on one line, or on one moderate and one
 // describe line. Blank lines and comments, as splitGroupChange reads
-// them, are ignored. It checks every line against
+// them, are ignored, but a describe line may not hold a comment. It checks every line against
 // the catalogue first and changes nothing if any line fails, naming each
 // failing line. Otherwise it saves groups.yaml once and publishes the new
 // catalogue once, as the single group commands do for one change, and
@@ -133,6 +133,10 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 		case fields[0] == "moderate":
 			fail(number, "want moderate <name> true|false")
 			continue
+		case fields[0] == "describe" && len(fields) == 2 && description == "" && strings.Contains(line, "#"):
+			// Read as a comment, it would clear the description.
+			fail(number, "describe text cannot start with #; set such a description with gonn group describe")
+			continue
 		case fields[0] == "describe" && len(fields) == 2:
 		case fields[0] == "describe":
 			fail(number, "want describe <name> [<description>]")
@@ -184,7 +188,8 @@ func moderateAndDescribe(first, second string) bool {
 // description is the rest of the line after the name and an add's
 // moderated or unmoderated flag, without the blanks around it; inside it, # is text, so
 // that "C# language" stays whole. Elsewhere, text from # to the end of
-// the line is a comment, and a description cannot start with #.
+// the line is a comment, so a description cannot start with #;
+// parseGroupChanges refuses a describe line that has only a comment.
 func splitGroupChange(line string) (fields []string, description string) {
 	const blanks = " \t\r"
 	rest := line

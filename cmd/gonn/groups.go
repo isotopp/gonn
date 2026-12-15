@@ -58,9 +58,9 @@ func groupCommand(site *string) *cobra.Command {
   moderate <name> true|false
   describe <name> [<description>]
 
-A description is the rest of the line, # included; describe without one
-clears it. Elsewhere, blank lines and text from # to the end of a line are
-ignored. Every line is checked first; if any fails, nothing changes and
+A description is the rest of the line, # included, but it cannot start
+with #; describe without one clears it. Elsewhere, blank lines and text
+from # to the end of a line are ignored; a describe line takes no comment. Every line is checked first; if any fails, nothing changes and
 each failing line is named. Otherwise groups.yaml is written once.
 
 When the lines are typed on a terminal and remove a group, it asks first
