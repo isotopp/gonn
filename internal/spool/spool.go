@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/disksync"
 	"gonn/internal/latency"
 )
 
@@ -219,7 +220,7 @@ func Create(path string, size int64) (err error) {
 	if err := writeCursor(file, 0, cursor{generation: 1}); err != nil {
 		return err
 	}
-	return file.Sync()
+	return disksync.File(file)
 }
 
 // Open opens a cycbuff with default Options.
@@ -284,7 +285,7 @@ func OpenWithOptions(path string, options Options) (*Buffer, error) {
 		stopped:   make(chan struct{}),
 	}
 	if buffer.fileSync == nil {
-		buffer.fileSync = datasync
+		buffer.fileSync = disksync.Data
 	}
 	buffer.end.Store(current.reserved)
 	if options.Kick != nil {

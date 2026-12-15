@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/disksync"
 )
 
 // holdPoll is how often a held sync looks at the fault file again.
@@ -251,7 +252,7 @@ func (s *Set) sync(file *os.File, find func(*faults) (syncFault, bool)) error {
 		fault, ok := find(s.current())
 		switch {
 		case !ok:
-			return datasync(file)
+			return disksync.Data(file)
 		case fault.hold:
 			if !held {
 				slog.Info("sync held", "file", file.Name())

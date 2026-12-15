@@ -354,15 +354,7 @@ func checkPostingTrace(t *testing.T, parsed article.Parsed, site, addr, complain
 	t.Helper()
 	info := parsed.Headers.Get("Injection-Info")
 	identity, params, err := mime.ParseMediaType(info)
-	host := params["posting-host"]
-	pathHost := addr
-	if host != addr {
-		name, found := strings.CutSuffix(host, ":"+addr)
-		if !found || name == "" {
-			t.Fatalf("posting-host %q does not report the connection address %s", host, addr)
-		}
-		pathHost = name
-	}
+	pathHost := postedPathHost(t, info, addr)
 	if err != nil || identity != site || params["mail-complaints-to"] != complaints ||
 		len(params) != 1 && complaints == "" || len(params) != 2 && complaints != "" {
 		t.Fatalf("unexpected Injection-Info %q for site %s and complaints address %q: %v", info, site, complaints, err)
@@ -370,4 +362,25 @@ func checkPostingTrace(t *testing.T, parsed article.Parsed, site, addr, complain
 	if want, got := site+"!.POSTED."+pathHost+"!not-for-mail", parsed.Headers.Get("Path"); got != want {
 		t.Fatalf("Path = %q, want %q", got, want)
 	}
+}
+
+// postedPathHost returns the host that Path must name after .POSTED for a
+// post from addr with the given Injection-Info. That is the address, or its
+// reverse name where the machine has a fully qualified one: some systems
+// list localhost.localdomain for 127.0.0.1 in /etc/hosts.
+func postedPathHost(t *testing.T, injectionInfo, addr string) string {
+	t.Helper()
+	_, params, err := mime.ParseMediaType(injectionInfo)
+	if err != nil {
+		t.Fatalf("Injection-Info %q: %v", injectionInfo, err)
+	}
+	host := params["posting-host"]
+	if host == addr {
+		return addr
+	}
+	name, found := strings.CutSuffix(host, ":"+addr)
+	if !found || name == "" {
+		t.Fatalf("posting-host %q does not report the connection address %s", host, addr)
+	}
+	return name
 }

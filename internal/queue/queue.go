@@ -15,6 +15,7 @@ import (
 
 	"modernc.org/sqlite"
 
+	"gonn/internal/disksync"
 	"gonn/internal/sqlbatch"
 	"gonn/internal/walsync"
 )
@@ -98,7 +99,7 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 	uri := url.URL{Scheme: "file", Path: path}
 	params := uri.Query()
 	params.Add("_pragma", "busy_timeout(1000)")
-	params.Add("_pragma", "synchronous(NORMAL)")
+	params.Add("_pragma", disksync.Synchronous)
 	// Savepoint and statement journals stay in memory instead of a temporary
 	// file, which otherwise costs a write system call for every page changed.
 	params.Add("_pragma", "temp_store(MEMORY)")

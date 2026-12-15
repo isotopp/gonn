@@ -100,8 +100,9 @@ func TestPathIsUpdatedOnAcceptance(t *testing.T) {
 		"Subject: Post\r\nMessage-ID: "+posted+"\r\n\r\nposted\r\n", 240)
 	delivered := downstream.receive(t)
 	path := headerLine(string(delivered.raw), "Path")
+	host := postedPathHost(t, strings.TrimPrefix(headerLine(string(delivered.raw), "Injection-Info"), "Injection-Info: "), "127.0.0.1")
 	if delivered.kind != "article" || delivered.id != posted ||
-		path != "Path: "+identity+"!.POSTED.127.0.0.1!not-for-mail" || strings.Count(path, identity) != 1 {
+		path != "Path: "+identity+"!.POSTED."+host+"!not-for-mail" || strings.Count(path, identity) != 1 {
 		t.Fatalf("downstream received the post %+v with %q, want the injection Path naming the site once", delivered, path)
 	}
 	waitDownstreamQueueEmpty(t, site)

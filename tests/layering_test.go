@@ -47,6 +47,7 @@ var layers = []layer{
 		"internal/checkgroups",
 		"internal/control",
 		"internal/counters",
+		"internal/disksync",
 		"internal/doctable",
 		"internal/faults",
 		"internal/groups",
