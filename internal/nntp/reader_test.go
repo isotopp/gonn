@@ -155,6 +155,27 @@ func TestReaderOverview(t *testing.T) {
 	}
 }
 
+// An empty range or a number not in the group: OVER answers 423 (RFC 3977
+// §8.3.2), XOVER answers 420 (RFC 2980 §2.8), as XHDR does.
+func TestReaderOverviewEmptyRange(t *testing.T) {
+	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s.file("<one@example.net>", carriedGroup, "one\r\n")
+	c := s.reader()
+	c.do("GROUP "+carriedGroup, 211)
+	for _, args := range []string{"2", "2-", "999999999", "2-1"} {
+		c.write("OVER " + args + "\r\n")
+		c.expectLine("423 No articles in that range")
+		c.write("XOVER " + args + "\r\n")
+		c.expectLine("420 No articles in that range")
+	}
+	c.do("GROUP "+emptyGroup, 211)
+	c.do("OVER 1-", 423)
+	c.do("XOVER 1-", 420)
+	// Without a current article both keep 420.
+	c.do("OVER", 420)
+	c.do("XOVER", 420)
+}
+
 // ARTICLE, HEAD, BODY and STAT of RFC 3977 §6.2, by Message-ID, by number
 // and by the current article. An article is found only through a group the
 // reader may see, and its Xref lists only those.
