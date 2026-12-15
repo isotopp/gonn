@@ -90,6 +90,10 @@ var loginFirst = map[Role][]string{
 	ReaderRole:  {"NEWNEWS"},
 }
 
+// stateSteps are the commands that take a session to its next state. They
+// answer 502 after that, so HELP lists each only in the state it needs.
+var stateSteps = []string{"AUTHINFO", "STARTTLS"}
+
 // commandSets holds each service's commands, sorted by name. It is filled
 // once at start: the handlers refer back to it through HELP.
 var commandSets = map[Role][]commandEntry{}
@@ -155,7 +159,7 @@ func (s *nntpSession) help(_, args string) (bool, error) {
 	output := bufio.NewWriter(s.conn)
 	reached := s.reached()
 	for _, entry := range commandTable(s.service.role) {
-		if entry.need > reached {
+		if entry.need > reached || entry.need < reached && slices.Contains(stateSteps, entry.name) {
 			continue
 		}
 		for line := range strings.SplitSeq(entry.usage, "\n") {
