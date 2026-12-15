@@ -14,6 +14,7 @@ import (
 	"gonn/internal/peers"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/submission"
 )
 
 // A configuration change runs in three steps, all under the daemon's
@@ -94,6 +95,7 @@ type siteChange struct {
 	// although file changes it.
 	kept        []string
 	certificate tls.Certificate
+	mail        submission.Settings
 	listeners   listeners
 	done        bool
 }
@@ -103,8 +105,8 @@ type siteChange struct {
 // the serve flags and variables over it, keeps the running value of each
 // restart-only setting, checks that the effective configuration can
 // replace the active one and that its secret files are private, loads its
-// certificate and binds its listeners. The caller commits the change with
-// activate or discards it.
+// certificate and mail settings and binds its listeners. The caller commits
+// the change with activate or discards it.
 func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, error) {
 	if file.Paths != s.cfg.Paths {
 		return nil, errors.New("changes to site data paths require a daemon restart")
@@ -124,11 +126,15 @@ func (s *daemon) prepareSite(file site.Config, keys site.Keys) (*siteChange, err
 	if err := cfg.CheckTokenFile(s.site); err != nil {
 		return nil, err
 	}
+	mail, err := cfg.LoadMail(s.site)
+	if err != nil {
+		return nil, err
+	}
 	prepared, err := s.prepareListeners(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &siteChange{file: file, keys: keys, cfg: cfg, kept: kept, certificate: certificate, listeners: prepared}, nil
+	return &siteChange{file: file, keys: keys, cfg: cfg, kept: kept, certificate: certificate, mail: mail, listeners: prepared}, nil
 }
 
 // Discard closes the listeners the change bound. It does nothing after
@@ -142,9 +148,9 @@ func (c *siteChange) Discard() {
 }
 
 // activate requires the daemon's mutex. It makes the prepared configuration
-// active: the certificate, the configuration and admission's article
-// settings (which reschedule expiry when its time changed), then the
-// listeners, warning about an exposed metrics listener. The caller then
+// active: the certificate, the configuration with the mail settings, and
+// admission's article settings (which reschedule expiry when its time
+// changed), then the listeners, warning about an exposed metrics listener. The caller then
 // publishes the settings outbound delivery and the NNTP sessions read,
 // with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -153,6 +159,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.file = change.file
 	s.keys = change.keys
 	s.cfg = change.cfg
+	s.mail = change.mail
 	s.admission.PublishArticles(change.cfg.Articles)
 	s.management.SetLoginWait(change.cfg.Management.LoginWait)
 	change.listeners.commit()

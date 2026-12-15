@@ -28,6 +28,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/storage"
+	"gonn/internal/submission"
 	"gonn/internal/syncround"
 )
 
@@ -39,8 +40,8 @@ import (
 //
 // # The daemon's mutex
 //
-// mu guards what the daemon owns: cfg, file, peers, readers and motd, and the order of
-// the steps that change them. It is held by reload, config set, the peer,
+// mu guards what the daemon owns: cfg, file, peers, readers, motd and mail,
+// and the order of the steps that change them. It is held by reload, config set, the peer,
 // peer user, subscription and reader account commands, the management
 // callbacks (managementLocked) and the certificate refresh, and by stats
 // while it reads the listener addresses. Every listener call (Prepare,
@@ -120,6 +121,10 @@ type daemon struct {
 	readers nntp.ReaderAccounts
 	// motd is the message of the day, from motd.txt.
 	motd nntp.Motd
+	// mail are the settings for submitting mail, from cfg and the files it
+	// names. submitter runs the submissions, without the mutex.
+	mail      submission.Settings
+	submitter *submission.Submitter
 
 	history *metadata.Store
 	storage *storage.Manager
@@ -168,6 +173,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	if err := cfg.CheckTokenFile(siteDir); err != nil {
+		return err
+	}
+	mail, err := cfg.LoadMail(siteDir)
+	if err != nil {
 		return err
 	}
 	catalogue, groupControls, err := admission.ReadGroups(siteDir)
@@ -251,7 +260,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, mail: mail, submitter: submission.New(), history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,

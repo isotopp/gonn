@@ -103,6 +103,19 @@ paths:
 #   lockout-after: 20
 #   # How long an address stays locked out.
 #   lockout: 15m
+# mail:
+#   # Mail server to submit to, as host or host:port, port 587 by default; empty turns mail off.
+#   server: ""
+#   # Login name at the mail server.
+#   username: ""
+#   # File holding the password for the mail server; private to the daemon user.
+#   password-file: ""
+#   # This site's own mail address, also the envelope sender of every mail.
+#   from: ""
+#   # Time limit for submitting one mail, from the wait for a free place to the server's answer.
+#   timeout: 30s
+#   # PEM certificates to trust for the mail server in place of the system's; empty for the system's.
+#   ca-file: ""
 ```
 
 ## Keys
@@ -183,6 +196,31 @@ All values must be positive.
 
 `gonn init` writes `login.deadline` and `management.login-wait` commented out, and a site without them uses the defaults. The other `login` keys are [runtime settings](#runtime-settings).
 
+### Mail
+
+| Key | Type | Default | Change | Meaning |
+|---|---|---|---|---|
+| `mail.server` | host with optional port | none | live | Mail server to submit to. Without a port it is 587. Empty turns mail off. With it, `mail.username`, `mail.password-file` and `mail.from` are required. |
+| `mail.username` | string | none | live | Login name at the mail server. |
+| `mail.password-file` | path | none | live | File with the password for the mail server as its only line, 1 to 1024 bytes of UTF-8. It must be a regular file that group and others cannot read; see [below](#secret-files). |
+| `mail.from` | mail address | none | live | This site's own address, also the envelope sender, which gets the bounces. A plain address such as `news@example.net`, without a display name. Its domain is the name gonn gives in `EHLO`. |
+| `mail.timeout` | duration | `30s` | live | Time limit for submitting one mail, from the wait for one of the four places to the server's answer. |
+| `mail.ca-file` | path | none | live | PEM certificates to trust for the mail server, for a private CA. They replace the system's. |
+
+gonn connects without TLS, requires `STARTTLS`, verifies the server's certificate and that it is valid for the host in `mail.server`, and then logs in with `AUTH PLAIN`. No setting turns this off. A server that takes TLS only from the first byte (port 465) does not work.
+
+`config set` checks the keys together, so set `mail.server` last:
+
+```sh
+gonn config set mail.username gonn
+gonn config set mail.password-file mail.password
+gonn config set mail.from news@example.net
+gonn config set mail.server mail.example.net
+gonn mail check
+```
+
+The password and CA files are read at start, on `reload` and on every `config set`. After changing one, run `gonn reload`. [`gonn mail check`](cli.md#gonn-mail) tests the settings in use.
+
 ### Runtime settings
 
 These keys tune the daemon. `gonn init` writes them commented out, with their defaults, and a site without them uses the defaults. Like the other keys, each has a variable and a `gonn serve` flag named like the key (`--sync.interval`), but the variables keep their older names, such as `GONN_THREADS` for `concurrency.threads`. The [environment variable reference](environment.md) gives the variables and explains each setting.
@@ -223,14 +261,14 @@ and `WARN reload kept restart-only settings until the next start settings=sync.i
 
 ### Secret files
 
-`tls.key` and `metrics.token-file` name files that hold secrets. Like the peer files and `readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
+`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files and `readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
 
 - `gonn serve` does not start;
 - `gonn reload` and `config set` fail and keep the running configuration;
 - the 12-hour certificate check keeps the certificate in use and logs `TLS certificate refresh failed` with the same error at each check until the key is private again;
 - a token file that becomes readable while gonn runs makes `/metrics` on the management listener answer `503` (see the [metrics reference](metrics.md#endpoints)).
 
-A missing token file is not refused; the endpoint answers `503` until it exists. The `tls-ca` files of outbound peers hold public certificates and are not checked.
+A missing token file is not refused; the endpoint answers `503` until it exists. A missing mail password file is refused only while `mail.server` is set. The `tls-ca` files of outbound peers hold public certificates and are not checked.
 
 ### Paths
 

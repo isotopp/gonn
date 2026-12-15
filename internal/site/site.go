@@ -59,6 +59,9 @@ type Config struct {
 	Metadata    MetadataSettings    `yaml:"metadata,omitempty"`
 	Controls    ControlSettings     `yaml:"controls,omitempty"`
 	Login       LoginSettings       `yaml:"login,omitempty"`
+
+	// Mail is part of the site configuration; reload applies it.
+	Mail MailSettings `yaml:"mail,omitempty"`
 }
 
 // TransitSettings are the transit listeners and the outbound window, a
@@ -366,6 +369,9 @@ func (cfg Config) Validate() error {
 		return errors.New("articles.crosspost-limit must be positive")
 	}
 	if _, err := sitefile.ParseExpiryTime(cfg.Articles.ExpireAt); err != nil {
+		return err
+	}
+	if err := cfg.Mail.validate(); err != nil {
 		return err
 	}
 	if err := cfg.validateRuntime(); err != nil {
