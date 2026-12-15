@@ -76,7 +76,7 @@ A replacement that cannot be loaded logs `TLS certificate refresh failed`, and t
 gonn group control list --site /var/lib/gonn
 ```
 
-Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints only `pending: 0 of at most 10000`. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
+Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are serials gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
 
 Also look for `login failed` and `login lockout started` lines in the journal (chapter 15). A steady stream from one address is someone guessing; fail2ban can block it.
 
@@ -156,7 +156,7 @@ The service runs as the daemon user, so it can reach the control socket. Use the
 
 ```text
 # crontab -u gonn -e
-0 7 * * 1  /usr/local/bin/gonn group control list --site /var/lib/gonn | grep -v '^pending: 0 '
+0 7 * * 1  /usr/local/bin/gonn group control list --site /var/lib/gonn | grep -v -e '^pending: 0 ' -e '^applied '
 ```
 
 Cron mails the output to the `gonn` user if mail is set up. The `grep` drops the count line of an empty list, so nothing is sent when nothing waits.

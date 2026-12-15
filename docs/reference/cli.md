@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list` and `group list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list`, `group list` and `group control list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -48,7 +48,7 @@ gonn: not confirmed; nothing changed
 
 ### JSON output
 
-With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list` and `group list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `reader list`, `group list` and `group control list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
 
 `gonn peer list --output json`:
 
@@ -150,6 +150,24 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 
 `groups` is sorted by name. `description` is left out for a group without one.
 
+`gonn group control list --output json`:
+
+```json
+{
+  "pending_count": 2,
+  "pending_limit": 10000,
+  "pending": [
+    { "message_id": "<ng@example.org>", "command": "newgroup", "scope": "local.review", "moderated": true, "description": "Reviewed posts" },
+    { "message_id": "<cg@example.org>", "command": "checkgroups", "scope": "de.comp", "moderated": false, "serial": "2026121401", "new_hierarchies": ["de.comp"] }
+  ],
+  "applied_checkgroups": [
+    { "scope": "de.rec", "serial": "2026120101" }
+  ]
+}
+```
+
+`pending_count` counts every pending message, also those `--limit` leaves out of `pending`. `scope` is the group of a `newgroup` or `rmgroup`. `description`, `serial` and `new_hierarchies` are left out when the message has none. Serials are strings, since they may have any number of digits. `applied_checkgroups` is sorted by scope and holds the serial of the last [applied](#applied-serials) `checkgroups` of each.
+
 Commands that read a password (`--password-file`) prompt without echo when the flag is absent and standard input is a terminal. With `--password-file <file>` they read the first line of the file; with `--password-file -`, the first line of standard input. Passwords are 1 to 1024 bytes of UTF-8 without NUL or line breaks.
 
 Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patterns). Quote them in the shell.
@@ -184,9 +202,9 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group moderate <name> <true\|false>` | Change a group's moderation state. The description stays. |
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
 | `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false` or `describe <name> [<description>]`; see [descriptions](#group-descriptions). Blank lines and text from `#` to the end of a line are ignored, except inside a description; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
-| `group control list [--limit <n>]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
-| `group control approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. Refused for a `checkgroups`, with a message naming `group control checkgroups`. |
-| `group control ignore <message-id>` | Dismiss a proposal. |
+| `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial>` per scope with an [applied serial](#applied-serials), whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
+| `group control approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. For a `checkgroups`, record its serial as [applied](#applied-serials) and dismiss it: **this changes no group.** The [checkgroups script](#the-checkgroups-script) makes the changes, and runs this as its last command. |
+| `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
 
 ### Group descriptions
@@ -217,6 +235,16 @@ A `checkgroups` control message (RFC 5537 §5.2.3, `Control: checkgroups [scope�
 - It is listed even when it would change nothing; the script then holds no change lines.
 - The stored group lists of all pending `checkgroups` are capped at `GONN_MAX_PENDING_CHECKGROUPS_BYTES` (64 MiB) together. Past it, a `checkgroups` is not listed, as with a full list ([environment](environment.md#control-messages)).
 
+### Applied serials
+
+When a `checkgroups` with a serial is approved, which the last command of its script does, gonn records the scope and the serial in `metadata.sqlite`. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
+
+```text
+INFO checkgroups older than the applied one, not listed message-id=<cg-old@example.net> scope=de.comp serial=2026110101 applied-serial=2026120101
+```
+
+One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does approving a `checkgroups` without a serial. `group control list` shows the recorded serials.
+
 ### The checkgroups script
 
 `group control checkgroups <message-id>` prints a POSIX shell script. Review it, edit the change lines if you want, and run it with `sh`:
@@ -235,7 +263,8 @@ GONN=${GONN:-'/usr/local/bin/gonn'}
 
 # gonn checkgroups script: brings the carried groups inside the scope in line
 # with the message. Edit the change lines between <<'EOF' and EOF as needed,
-# then run it with sh. The last command dismisses the pending entry.
+# then run it with sh. The last command records the serial as applied
+# and dismisses the pending entry.
 #
 # Scope: de.comp
 # Serial: 2026120101
@@ -251,7 +280,7 @@ remove de.comp.os.os2
 moderate de.comp.lang.c true
 describe de.comp.lang.c Die Programmiersprache C.
 EOF
-"$GONN" group control ignore --site "$SITE" '<cg-de.comp-2026120101@example.org>'
+"$GONN" group control approve --site "$SITE" '<cg-de.comp-2026120101@example.org>'
 ```
 
 - `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
@@ -259,7 +288,7 @@ EOF
 - The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, with its flag and description, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), `moderate` where the moderation differs, and `describe` where the message gives a description that differs from the group's. A listed group without a description keeps its own. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules and descriptions that pass the description rules enter it.
 - `group apply` cannot take a description that is not UTF-8, and would read one that starts with `#` as a comment. Such a description is left out: the `add` line goes without it and the `describe` line is dropped, and a `# Descriptions left out, not UTF-8 or starting with #:` line names the groups. Set those by hand in `groups.yaml` ([descriptions](#group-descriptions)).
 - Every value on a command line is single-quoted. With `set -eu`, a failing `group apply` (for example because the catalogue changed since the script was printed) stops the script before the entry is dismissed, and nothing is applied.
-- The last command dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.
+- The last command records the serial, if there is one, as [applied](#applied-serials) and dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.
 
 ## `gonn storage`
 

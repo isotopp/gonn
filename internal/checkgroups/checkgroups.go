@@ -392,7 +392,8 @@ func Script(in ScriptInput) string {
 	s.WriteString("\n")
 	s.WriteString("# gonn checkgroups script: brings the carried groups inside the scope in line\n")
 	s.WriteString("# with the message. Edit the change lines between <<'EOF' and EOF as needed,\n")
-	s.WriteString("# then run it with sh. The last command dismisses the pending entry.\n")
+	s.WriteString("# then run it with sh. The last command records the serial as applied\n")
+	s.WriteString("# and dismisses the pending entry.\n")
 	s.WriteString("#\n")
 	comment(&s, "Scope", in.Scope.String())
 	comment(&s, "Serial", serial)
@@ -416,8 +417,22 @@ func Script(in ScriptInput) string {
 		s.WriteByte('\n')
 	}
 	s.WriteString("EOF\n")
-	fmt.Fprintf(&s, "\"$GONN\" group control ignore --site \"$SITE\" %s\n", quote(in.MessageID))
+	fmt.Fprintf(&s, "\"$GONN\" group control approve --site \"$SITE\" %s\n", quote(in.MessageID))
 	return s.String()
+}
+
+// OlderSerial reports whether a checkgroups with serial is older than one
+// with the serial than: smaller as a decimal number of any length, or
+// without one (RFC 5537 §5.2.3). Nothing is older than an empty than.
+func OlderSerial(serial, than string) bool {
+	if serial == "" || than == "" {
+		return than != ""
+	}
+	serial, than = strings.TrimLeft(serial, "0"), strings.TrimLeft(than, "0")
+	if len(serial) != len(than) {
+		return len(serial) < len(than)
+	}
+	return serial < than
 }
 
 // quote single-quotes a value for the shell.

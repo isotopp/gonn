@@ -30,7 +30,9 @@ func isCheckgroups(parsed article.Parsed) bool {
 // rememberCheckgroups makes an accepted checkgroups pending for its scope,
 // in place of a pending checkgroups for the same scope that is older: a
 // lower serial when both have one, otherwise an earlier Date; one without
-// a serial never replaces one with a serial (RFC 5537 §5.2.3). Its body is
+// a serial never replaces one with a serial (RFC 5537 §5.2.3). One older
+// than the last checkgroups applied for the scope, by its serial or for
+// want of one, is not listed and is logged. Its body is
 // the application/news-checkgroups entity, the whole body or inside
 // multipart/mixed, or the whole body without MIME structure (§5.2.3). One
 // that is not valid, has no scope, whose body exceeds the limits, or whose
@@ -58,8 +60,24 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 			"reason", "they break the description rules")
 	}
 	sender := controlSender(parsed)
+	// The lock keeps an approval of the scope from falling between the
+	// check and the write.
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
+	applied, err := a.history.AppliedCheckgroupsSerial(context.WithoutCancel(ctx), message.Scope.String())
+	if err != nil {
+		slog.Warn("save pending group control after article acceptance", "message-id", parsed.MessageID, "error", err)
+		return
+	}
+	if checkgroups.OlderSerial(message.Serial, applied) {
+		serial := message.Serial
+		if serial == "" {
+			serial = "none"
+		}
+		slog.Info("checkgroups older than the applied one, not listed", "message-id", parsed.MessageID,
+			"scope", message.Scope.String(), "serial", serial, "applied-serial", applied)
+		return
+	}
 	a.putPendingControl(ctx, metadata.PendingControl{
 		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID, Sender: sender,
 		Checkgroups: &metadata.PendingCheckgroups{
@@ -75,21 +93,6 @@ func articleBody(raw []byte) []byte {
 		return raw[end+4:]
 	}
 	return nil
-}
-
-// writeCheckgroupsListing ends a list line for a checkgroups with its
-// serial and the scope hierarchies new to the site.
-func writeCheckgroupsListing(output *strings.Builder, carried checkgroups.CarriedSet, control metadata.PendingControl) {
-	if serial := control.Checkgroups.Serial; serial != "" {
-		output.WriteString(" #" + serial)
-	}
-	scope, err := checkgroups.ParseScope(control.Scope)
-	if err != nil {
-		return
-	}
-	if fresh := carried.NewHierarchies(scope); len(fresh) > 0 {
-		output.WriteString(" (new to this site: " + strings.Join(fresh, " ") + ")")
-	}
 }
 
 // CheckgroupsScript prints the shell script that applies the pending

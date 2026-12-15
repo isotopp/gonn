@@ -342,8 +342,8 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 // list has room. A newgroup changes the catalogue when the group is not
 // carried, or its moderation or its description differs; it is stored
 // with the description newgroupDescription finds. A checkgroups becomes
-// pending for its scope, as rememberCheckgroups decides. A write error leaves acceptance and
-// downstream relay intact, and is logged.
+// pending for its scope, as rememberCheckgroups decides. A write error
+// leaves acceptance and downstream relay intact, and is logged.
 func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
 	if isCheckgroups(parsed) {
 		a.rememberCheckgroups(ctx, parsed, raw)
@@ -415,61 +415,128 @@ func writeGroups(site string, catalogue groups.Catalogue) error {
 	return sitefile.UpdateYAML(sitefile.Path(site, groupFile), groupFileContents{Groups: catalogue.Entries()})
 }
 
-// ListControls lists the pending group control messages, oldest first,
-// after a line with their number and the limit, a newgroup with its
-// description as a further TAB-separated field. args may hold a positive
-// number of messages to list.
-func (a *Service) ListControls(ctx context.Context, args []string) (string, error) {
-	limit := 0
-	switch len(args) {
-	case 0:
-	case 1:
-		n, err := strconv.Atoi(args[0])
-		if err != nil || n <= 0 {
-			return "", fmt.Errorf("the limit must be a positive number, not %q", args[0])
-		}
-		limit = n
-	default:
-		return "", errors.New("expected at most a limit")
-	}
-	count, err := a.history.CountPendingControls(ctx)
-	if err != nil {
-		return "", err
-	}
-	controls, err := a.history.PendingControls(ctx, limit)
-	if err != nil {
-		return "", err
-	}
+// ControlList is the reply of group control list: the pending controls,
+// oldest first, and the serials of the checkgroups applied.
+type ControlList struct {
+	// Count is the number pending, of which a limit may leave some out of
+	// Pending, and Limit the most that may be pending.
+	Count   int             `json:"pending_count"`
+	Limit   int             `json:"pending_limit"`
+	Pending []ListedControl `json:"pending"`
+	// Applied holds the serial of the last checkgroups applied for each
+	// scope, by scope.
+	Applied []ListedSerial `json:"applied_checkgroups"`
+}
+
+// ListedControl is a pending control message. The fields it does not have
+// are left out of the JSON.
+type ListedControl struct {
+	MessageID   string `json:"message_id"`
+	Command     string `json:"command"`
+	Scope       string `json:"scope"`
+	Moderated   bool   `json:"moderated"`
+	Description string `json:"description,omitempty"`
+	// Serial is the serial of a checkgroups, decimal digits of any length.
+	Serial string `json:"serial,omitempty"`
+	// NewHierarchies are the scope hierarchies of a checkgroups in which
+	// the site carries no group.
+	NewHierarchies []string `json:"new_hierarchies,omitempty"`
+}
+
+// ListedSerial is the serial of the last checkgroups applied for a scope.
+type ListedSerial struct {
+	Scope  string `json:"scope"`
+	Serial string `json:"serial"`
+}
+
+// Text lists the pending controls, one per line, after a line with their
+// number and the limit, a newgroup with its description as a further
+// TAB-separated field. The applied serials follow, one per line.
+func (l ControlList) Text() string {
 	var output strings.Builder
-	fmt.Fprintf(&output, "pending: %d of at most %d", count, a.maxPending)
-	if len(controls) < count {
-		fmt.Fprintf(&output, ", listing the oldest %d", len(controls))
+	fmt.Fprintf(&output, "pending: %d of at most %d", l.Count, l.Limit)
+	if len(l.Pending) < l.Count {
+		fmt.Fprintf(&output, ", listing the oldest %d", len(l.Pending))
 	}
 	output.WriteByte('\n')
-	var carried *checkgroups.CarriedSet
-	for _, control := range controls {
-		fmt.Fprintf(&output, "%s\t%s %s", control.MessageID, control.Kind, control.Scope)
+	for _, control := range l.Pending {
+		fmt.Fprintf(&output, "%s\t%s %s", control.MessageID, control.Command, control.Scope)
 		if control.Moderated {
 			output.WriteString(" moderated")
 		}
 		if control.Description != "" {
 			output.WriteString("\t" + control.Description)
 		}
+		if control.Serial != "" {
+			output.WriteString(" #" + control.Serial)
+		}
+		if len(control.NewHierarchies) > 0 {
+			output.WriteString(" (new to this site: " + strings.Join(control.NewHierarchies, " ") + ")")
+		}
+		output.WriteByte('\n')
+	}
+	for _, applied := range l.Applied {
+		fmt.Fprintf(&output, "applied checkgroups %s #%s\n", applied.Scope, applied.Serial)
+	}
+	return output.String()
+}
+
+// ListControls lists the pending group control messages, oldest first,
+// and the applied checkgroups serials. args may hold a positive number of
+// messages to list.
+func (a *Service) ListControls(ctx context.Context, args []string) (ControlList, error) {
+	limit := 0
+	switch len(args) {
+	case 0:
+	case 1:
+		n, err := strconv.Atoi(args[0])
+		if err != nil || n <= 0 {
+			return ControlList{}, fmt.Errorf("the limit must be a positive number, not %q", args[0])
+		}
+		limit = n
+	default:
+		return ControlList{}, errors.New("expected at most a limit")
+	}
+	count, err := a.history.CountPendingControls(ctx)
+	if err != nil {
+		return ControlList{}, err
+	}
+	controls, err := a.history.PendingControls(ctx, limit)
+	if err != nil {
+		return ControlList{}, err
+	}
+	applied, err := a.history.AppliedCheckgroups(ctx)
+	if err != nil {
+		return ControlList{}, err
+	}
+	list := ControlList{Count: count, Limit: a.maxPending, Pending: []ListedControl{}, Applied: []ListedSerial{}}
+	var carried *checkgroups.CarriedSet
+	for _, control := range controls {
+		listed := ListedControl{MessageID: control.MessageID, Command: control.Kind, Scope: control.Scope,
+			Moderated: control.Moderated, Description: control.Description}
 		if cg := control.Checkgroups; cg != nil {
 			if carried == nil {
 				set := checkgroups.NewCarriedSet(a.Groups())
 				carried = &set
 			}
-			writeCheckgroupsListing(&output, *carried, control)
+			listed.Serial = cg.Serial
+			if scope, err := checkgroups.ParseScope(control.Scope); err == nil {
+				listed.NewHierarchies = carried.NewHierarchies(scope)
+			}
 		}
-		output.WriteByte('\n')
+		list.Pending = append(list.Pending, listed)
 	}
-	return output.String(), nil
+	for _, entry := range applied {
+		list.Applied = append(list.Applied, ListedSerial{Scope: entry.Scope, Serial: entry.Serial})
+	}
+	return list, nil
 }
 
 // ReviewControl approves or ignores the pending control message args
 // names. Approving applies it to the catalogue; either way it is no longer
-// pending. The catalogue is saved first, so an approval that fails to
+// pending. Approving a checkgroups, as the last command of its script does,
+// changes no group: the script's group apply did. It records the serial,
+// so an older checkgroups for the scope is not listed later. The catalogue is saved first, so an approval that fails to
 // remove the entry leaves it pending, to be approved again with the same
 // effect.
 func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool) (string, error) {
@@ -487,6 +554,12 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		return "", fmt.Errorf("no pending group control message %q", id)
 	}
 
+	if approve && control.Checkgroups != nil {
+		if _, err := a.history.ApplyPendingCheckgroups(ctx, id); err != nil {
+			return "", err
+		}
+		return id + "\n", nil
+	}
 	if approve {
 		catalogue := a.groups
 		_, carried := catalogue.Lookup(control.Scope)
@@ -517,9 +590,6 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 			if carried {
 				removed = []string{control.Scope}
 			}
-		case "checkgroups":
-			return "", fmt.Errorf("a checkgroups is not approved; print its script with "+
-				"gonn group control checkgroups %s, review it and run it", id)
 		default:
 			return "", fmt.Errorf("cannot approve a pending %s control message", control.Kind)
 		}

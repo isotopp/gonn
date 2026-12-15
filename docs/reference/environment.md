@@ -162,7 +162,7 @@ INFO login lockout ended addr=2001:db8:1:2::/64
 | `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | restart | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
 | `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
 
-A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date` ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood

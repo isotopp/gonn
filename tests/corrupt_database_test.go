@@ -3,6 +3,7 @@ package tests
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,7 +30,7 @@ var corruptions = []struct {
 		overwrite(t, path, 0, bytes.Repeat([]byte("garbage!"), 16))
 	}},
 	{"truncated", "database disk image is malformed (11)", func(t *testing.T, path string) {
-		// The header and the schema page survive; the tables do not.
+		// The header and the first schema page survive; the tables do not.
 		if err := os.Truncate(path, 8192); err != nil {
 			t.Fatal(err)
 		}
@@ -135,16 +136,38 @@ func admissionLine(t *testing.T, binary, site string) string {
 	return ""
 }
 
-// damageTables overwrites every page of the site's stopped metadata
-// database after the first, which holds the header and the schema.
+// damageTables overwrites the root page of every table and index in the
+// site's stopped metadata database. The pages of the schema stay intact.
 func damageTables(t *testing.T, site string) {
 	t.Helper()
 	path := filepath.Join(site, "storage", "metadata.sqlite")
-	info, err := os.Stat(path)
+	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	overwrite(t, path, 4096, bytes.Repeat([]byte{0xde, 0xad}, int(info.Size()-4096)/2))
+	defer db.Close()
+	rows, err := db.QueryContext(t.Context(), "SELECT rootpage FROM sqlite_schema WHERE rootpage > 0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var roots []int64
+	for rows.Next() {
+		var root int64
+		if err := rows.Scan(&root); err != nil {
+			t.Fatal(err)
+		}
+		roots = append(roots, root)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range roots {
+		overwrite(t, path, (root-1)*4096, bytes.Repeat([]byte{0xde, 0xad}, 2048))
+	}
 }
 
 // overwrite writes data into the file at offset.

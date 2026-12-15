@@ -41,8 +41,8 @@ VALUES ('checkgroups', 'comp', '<cg@example.net>', 1740123000000000006, 20261214
 	}
 	defer store.Close()
 	var version int
-	if err := store.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 13 {
-		t.Fatalf("user_version = %d, %v, want 13", version, err)
+	if err := store.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
+		t.Fatalf("user_version = %d, %v, want %d", version, err, schemaVersion)
 	}
 	old := PendingControl{Kind: "newgroup", Scope: "local.old", MessageID: "<old@example.net>", Moderated: true,
 		Sender: "admin@example.net", Received: time.Unix(1740123000, 5)}

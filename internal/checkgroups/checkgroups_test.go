@@ -286,7 +286,7 @@ func TestScript(t *testing.T) {
 		"# WARNING: this site carries no group in comp",
 		"# Changes: 2 to add, 1 to remove, 1 to re-moderate, 0 to describe\n",
 		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\nEOF\n",
-		"\"$GONN\" group control ignore --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
+		"\"$GONN\" group control approve --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -320,7 +320,7 @@ func TestScript(t *testing.T) {
 	}
 	want := "[group][apply][--site][" + site + "]\n" +
 		"add comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\n" +
-		"[group][control][ignore][--site][" + site + "][" + id + "]\n"
+		"[group][control][approve][--site][" + site + "][" + id + "]\n"
 	if string(got) != want {
 		t.Errorf("recorded:\n%s\nwant:\n%s", got, want)
 	}
@@ -455,5 +455,32 @@ func TestScriptDescriptions(t *testing.T) {
 	}
 	if strings.Contains(script, "\xe9") || strings.Contains(script, "\xdf") {
 		t.Errorf("script holds bytes that are not UTF-8:\n%q", script)
+	}
+}
+
+// Serials compare as numbers of any length; a checkgroups without one is
+// older than any with one (RFC 5537 §5.2.3).
+func TestOlderSerial(t *testing.T) {
+	for _, tc := range []struct {
+		serial, than string
+		want         bool
+	}{
+		{"4", "5", true},
+		{"", "5", true},
+		{"", "0", true},
+		{"5", "5", false},
+		{"005", "5", false},
+		{"4", "005", true},
+		{"6", "5", false},
+		{"10", "9", false},
+		{"9", "10", true},
+		{"99999999999999999999", "100000000000000000000", true},
+		{"100000000000000000000", "99999999999999999999", false},
+		{"4", "", false},
+		{"", "", false},
+	} {
+		if got := checkgroups.OlderSerial(tc.serial, tc.than); got != tc.want {
+			t.Errorf("OlderSerial(%q, %q) = %v, want %v", tc.serial, tc.than, got, tc.want)
+		}
 	}
 }

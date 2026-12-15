@@ -21,7 +21,7 @@ func TestQuickCheckPassesASoundDatabase(t *testing.T) {
 	}
 }
 
-// A database whose header and schema page are intact opens even when its
+// A database whose header and schema are intact opens even when its
 // tables are damaged; QuickCheck finds the damage.
 func TestQuickCheckFindsDamagedTables(t *testing.T) {
 	ctx := context.Background()
@@ -30,20 +30,34 @@ func TestQuickCheckFindsDamagedTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
+	// The root page of every table and index. The schema has pages of its
+	// own, the first and any it overflows to, which stay intact.
+	rows, err := store.db.QueryContext(ctx, "SELECT rootpage FROM sqlite_schema WHERE rootpage > 0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Every page after the first, which holds the header and the schema.
+	var roots []int64
+	for rows.Next() {
+		var root int64
+		if err := rows.Scan(&root); err != nil {
+			t.Fatal(err)
+		}
+		roots = append(roots, root)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
 	file, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.WriteAt(bytes.Repeat([]byte{0xde, 0xad}, int(info.Size()-4096)/2), 4096); err != nil {
-		t.Fatal(err)
+	for _, root := range roots {
+		if _, err := file.WriteAt(bytes.Repeat([]byte{0xde, 0xad}, 2048), (root-1)*4096); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
