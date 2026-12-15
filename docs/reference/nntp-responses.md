@@ -168,7 +168,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
-| `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
+| `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers) or for [`Approved`](#approved-in-posts); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MOTD takes no argument`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `Invalid date or time`, ... | Syntax errors |
 
@@ -179,6 +179,18 @@ The reason reads `malformed article headers` or `malformed article header name`.
 `LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup`; and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status (`y`, or `n` for a moderated group), separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
+
+### `Approved` in posts
+
+A post with an `Approved` field is accepted if the account [moderates](cli.md#gonn-reader) every moderated group in its `Newsgroups`, and the other rules for posts hold. gonn publishes the field unchanged. Otherwise the reply is `441 Posting failed:` with one of these reasons:
+
+| Reason | When |
+|---|---|
+| `posting is prohibited in one or more destinations` | A group is not carried or not allowed for the account, or the post names a moderated group and has no `Approved` |
+| `Approved is only allowed in a post to a moderated group` | No group in `Newsgroups` is moderated here; it may be at other sites |
+| `you do not moderate <group>` | The first moderated group in `Newsgroups` that the account does not moderate |
+| `invalid Approved header` | The field is empty or not a list of mailboxes (RFC 5536 section 3.2.1), such as `Name <mod@example.net>, second@example.net` |
+| `duplicate Approved header` | More than one `Approved` field |
 
 ## Not provided
 

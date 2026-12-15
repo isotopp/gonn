@@ -188,7 +188,7 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 func changesReaderPostPolicy(action string) bool {
 	switch action {
 	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply", "group.describe",
-		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
+		"controlmsg.approve", "user.add", "user.rotate", "user.groups", "user.moderates",
 		"user.enable", "user.disable", "user.remove":
 		return true
 	default:
@@ -297,7 +297,7 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.setConfig(req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
-	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
+	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.enable", "user.disable", "user.remove":
 		next, err := s.readers.Change(s.site, req.Action, req.Args)
 		if err != nil {
 			return "", err

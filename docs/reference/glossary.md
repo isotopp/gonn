@@ -46,7 +46,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are refused.
 
-**Moderated group.** A group whose posts must be approved by a moderator. gonn refuses reader posts to moderated groups.
+**Moderated group.** A group whose posts must be approved by a moderator. gonn refuses reader posts to moderated groups, except approved ones from an account that moderates them.
 
 **Crosspost.** An article addressed to more than one group.
 

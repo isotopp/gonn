@@ -16,6 +16,7 @@ func readerCommand(site *string) *cobra.Command {
 		short string
 	}{
 		{"groups", " <username> <patterns>", 2, "Replace a reader's group patterns"},
+		{"moderates", " <username> <patterns>", 2, "Replace the patterns of the moderated groups a reader may approve posts for"},
 		{"enable", " <username>", 1, "Enable reader login"},
 		{"disable", " <username>", 1, "Disable reader login"},
 		{"remove", " <username>", 1, "Remove a reader account"},
@@ -49,7 +50,7 @@ func readerCommand(site *string) *cobra.Command {
 }
 
 func readerPasswordCommand(site *string, action, description string) *cobra.Command {
-	var passwordFile, patterns string
+	var passwordFile, patterns, moderates string
 	cmd := &cobra.Command{
 		Use:   action + " <username>",
 		Short: description,
@@ -61,6 +62,9 @@ func readerPasswordCommand(site *string, action, description string) *cobra.Comm
 			}
 			if action == "add" {
 				args = append(args, patterns)
+				if moderates != "" {
+					args = append(args, moderates)
+				}
 			}
 			return runControlCommand(cmd, *site, control.Request{Action: "user." + action, Args: append(args, secret)})
 		},
@@ -68,6 +72,7 @@ func readerPasswordCommand(site *string, action, description string) *cobra.Comm
 	cmd.Flags().StringVar(&passwordFile, "password-file", "", "read the password from a file, or use - for standard input")
 	if action == "add" {
 		cmd.Flags().StringVar(&patterns, "groups", "", "comma-separated group access patterns")
+		cmd.Flags().StringVar(&moderates, "moderates", "", "comma-separated patterns of the moderated groups the reader may approve posts for")
 	}
 	return cmd
 }

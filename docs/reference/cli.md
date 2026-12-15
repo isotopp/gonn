@@ -129,13 +129,13 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 ```json
 {
   "readers": [
-    { "username": "alice", "enabled": true, "groups": "" },
-    { "username": "bob", "enabled": false, "groups": "local.*,!local.review" }
+    { "username": "alice", "enabled": true, "groups": "", "moderates": "" },
+    { "username": "bob", "enabled": false, "groups": "local.*,!local.review", "moderates": "" }
   ]
 }
 ```
 
-`readers` is sorted by username; `groups` is the account's group patterns as `readers.yaml` has them. No verifier, account ID or password appears.
+`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `readers.yaml` has them. No verifier, account ID or password appears.
 
 `gonn group list --output json`:
 
@@ -356,9 +356,10 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 
 | Command | Does |
 |---|---|
-| `reader add <username> [--groups <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups. |
-| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns. |
+| `reader add <username> [--groups <patterns>] [--moderates <patterns>] [--password-file <file>]` | Create an account. Without `--groups`, it sees no groups; without `--moderates`, it moderates none. |
+| `reader list [--output json]` | List accounts: name, `enabled` or `disabled`, patterns, and for a moderator the patterns of the groups it moderates. |
 | `reader groups <username> <patterns>` | Replace an account's patterns. |
+| `reader moderates <username> <patterns>` | Replace the patterns of the moderated groups the account may post approved articles to; `''` clears them. They have the syntax of `reader groups` and apply at once. The account also needs access to the groups. See [`Approved` in posts](nntp-responses.md#approved-in-posts). |
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
 | `reader disable <username>` | Block logins and end open sessions. |
 | `reader enable <username>` | Allow logins again. |

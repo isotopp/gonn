@@ -122,6 +122,40 @@ func parseHeaders(headers textproto.MIMEHeader) (Parsed, error) {
 	return Parsed{Headers: headers, MessageID: id, Newsgroups: groups, Path: path, PostedAt: postedAt}, nil
 }
 
+// ValidMailboxList reports whether value is a mailbox-list, the content of
+// Approved (RFC 5536 section 3.2.1). mail.ParseAddressList also takes RFC
+// 5322 groups ("name: a@b, c@d;"), which a mailbox-list does not have.
+func ValidMailboxList(value string) bool {
+	if _, err := mail.ParseAddressList(value); err != nil {
+		return false
+	}
+	// In a valid address list, a semicolon outside quoted strings, comments
+	// and domain literals ends a group.
+	quoted, comments, literal := false, 0, false
+	for i := 0; i < len(value); i++ {
+		switch c := value[i]; {
+		case c == '\\':
+			i++
+		case quoted:
+			quoted = c != '"'
+		case c == '(':
+			comments++
+		case c == ')':
+			comments--
+		case comments > 0:
+		case literal:
+			literal = c != ']'
+		case c == '"':
+			quoted = true
+		case c == '[':
+			literal = true
+		case c == ';':
+			return false
+		}
+	}
+	return true
+}
+
 func parseNewsgroups(value string) ([]string, error) {
 	var names []string
 	seen := make(map[string]bool)
