@@ -67,6 +67,9 @@ func TestEntity(t *testing.T) {
 			"--b", "Content-Type: text/plain", "", "text", "--b--"), "", false, article.ErrNoEntity},
 		{"no MIME headers", mimeHeaders(), crlf("For your newsgroups file:", "a.b\tA B"), "", false, nil},
 		{"text/plain", mimeHeaders("Content-Type", "text/plain"), crlf("a.b\tA B"), "", false, nil},
+		{"malformed parameter", mimeHeaders("Content-Type", groupinfo+"; charset", "Content-Transfer-Encoding", "base64"),
+			[]byte("YS5iCUEgQg0K"), "a.b\tA B\r\n", true, nil},
+		{"text/plain, malformed parameter", mimeHeaders("Content-Type", "text/plain; charset"), crlf("a.b\tA B"), "", false, nil},
 		{"other multipart", mimeHeaders("Content-Type", "multipart/alternative; boundary=b"), crlf(
 			"--b", "Content-Type: application/news-groupinfo", "", "a.b\tA B", "--b--"), "", false, nil},
 	} {
@@ -86,7 +89,7 @@ func TestEntityRefuses(t *testing.T) {
 		headers textproto.MIMEHeader
 		body    []byte
 	}{
-		{"bad Content-Type", mimeHeaders("Content-Type", "application/news-groupinfo; charset"), crlf("a.b\tA")},
+		{"bad Content-Type", mimeHeaders("Content-Type", "multipart/mixed; boundary"), crlf("--b", "", "x", "--b--")},
 		{"no boundary", mimeHeaders("Content-Type", "multipart/mixed"), crlf("--b", "", "x", "--b--")},
 		{"unknown encoding", mimeHeaders("Content-Type", groupinfo, "Content-Transfer-Encoding", "x-uuencode"), crlf("x")},
 		{"bad base64", mimeHeaders("Content-Type", groupinfo, "Content-Transfer-Encoding", "base64"), crlf("!!!")},
