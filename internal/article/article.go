@@ -43,6 +43,13 @@ func (p Parsed) PathNames(identities []string) bool {
 	return false
 }
 
+// Approved reports whether the article has an Approved header with at
+// least one mailbox (RFC 5536 section 3.2.1).
+func (p Parsed) Approved() bool {
+	mailboxes, err := mail.ParseAddressList(p.Headers.Get("Approved"))
+	return err == nil && len(mailboxes) > 0
+}
+
 // Parse verifies the mandatory Netnews fields and extracts their values.
 func Parse(raw []byte) (Parsed, error) {
 	headers, _, err := readHeaders(raw)

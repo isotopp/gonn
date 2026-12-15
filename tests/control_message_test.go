@@ -81,7 +81,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	defer next.Close()
 	sendNNTPCommand(t, next, nextReader, "IHAVE "+ignore, 435)
 	const beforeRemoval = "<Before.Remove@example.net>"
-	ordinaryArticle := ihaveArticle(beforeRemoval, "local.review", time.Now(), "", "still retained\r\n")
+	ordinaryArticle := ihaveArticle(beforeRemoval, "local.review", time.Now(), "Approved: admin@example.net\r\n", "still retained\r\n")
 	offerArticle(t, next, nextReader, beforeRemoval, ordinaryArticle, 235)
 	offerArticle(t, next, nextReader, noop, makeControl(noop, "newgroup local.review moderated"), 235)
 	offerArticle(t, next, nextReader, remove, makeControl(remove, "rmgroup local.review"), 235)

@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -265,9 +266,10 @@ var errDateInFuture = errors.New("article date is more than 24 hours in the futu
 
 // File files an article a peer transferred, and counts the outcome. It
 // refuses an article whose Path already names the site, rejects one dated
-// more than maxDateAhead after its arrival, and stores an accepted one
-// with the site's identity and a Path diagnostic added (RFC 5537 section
-// 3.2.1).
+// more than maxDateAhead after its arrival or without approval for a
+// moderated group (RFC 5537 section 3.7 step 5), and stores an accepted
+// one with the site's identity and a Path diagnostic added (RFC 5537
+// section 3.2.1).
 func (a *Service) File(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
 	disposition, err := a.fileArticle(ctx, transfer, id, raw)
 	a.inbound.Record(disposition, len(raw))
@@ -299,10 +301,19 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	}
 
 	var filed []string
-	for _, group := range parsed.Newsgroups {
-		if _, carried := active.Groups.Lookup(group); carried {
-			filed = append(filed, group)
+	moderated := ""
+	for _, name := range parsed.Newsgroups {
+		if group, carried := active.Groups.Lookup(name); carried {
+			filed = append(filed, name)
+			if group.Moderated && moderated == "" {
+				moderated = name
+			}
 		}
+	}
+	// Control messages need approval too (RFC 5537 section 5).
+	if moderated != "" && !parsed.Approved() {
+		slog.Debug("article rejected: no Approved header for moderated group", "group", moderated, "message-id", id, "peer", transfer.Peer)
+		return counters.TransferRejected, fmt.Errorf("no Approved header for moderated group %s", moderated)
 	}
 	if len(filed) == 0 {
 		return counters.TransferRejected, errors.New("article has no carried newsgroup")

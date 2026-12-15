@@ -20,8 +20,8 @@ import (
 	"gonn/internal/storage"
 )
 
-// transferSite is an admission service with storage, a carried group and
-// a fixed clock, for filing transferred articles.
+// transferSite is an admission service with storage, two carried groups,
+// one of them moderated, and a fixed clock, for filing transferred articles.
 type transferSite struct {
 	t       *testing.T
 	history *metadata.Store
@@ -29,7 +29,10 @@ type transferSite struct {
 	now     time.Time
 }
 
-const transferGroup = "local.test"
+const (
+	transferGroup          = "local.test"
+	transferModeratedGroup = "local.moderated"
+)
 
 func newTransferSite(t *testing.T) *transferSite {
 	t.Helper()
@@ -51,7 +54,7 @@ func newTransferSite(t *testing.T) *transferSite {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = manager.Close() })
-	catalogue, err := groups.NewCatalogue([]groups.Group{{Name: transferGroup}})
+	catalogue, err := groups.NewCatalogue([]groups.Group{{Name: transferGroup}, {Name: transferModeratedGroup, Moderated: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,12 +69,19 @@ func newTransferSite(t *testing.T) *transferSite {
 // file files an article with the given extra date headers from a peer.
 func (s *transferSite) file(id, dates string) (counters.TransferDisposition, error) {
 	s.t.Helper()
+	return s.fileIn(transferGroup, id, dates)
+}
+
+// fileIn files an article to the given newsgroups with the given extra
+// headers from a peer.
+func (s *transferSite) fileIn(newsgroups, id, headers string) (counters.TransferDisposition, error) {
+	s.t.Helper()
 	raw := "Path: upstream.example!not-for-mail\r\n" +
 		"From: Poster <poster@example.net>\r\n" +
-		"Newsgroups: " + transferGroup + "\r\n" +
-		"Subject: Date test\r\n" +
+		"Newsgroups: " + newsgroups + "\r\n" +
+		"Subject: Transfer test\r\n" +
 		"Message-ID: " + id + "\r\n" +
-		dates + "\r\nbody\r\n"
+		headers + "\r\nbody\r\n"
 	transfer := admission.Transfer{Peer: "upstream", Identities: []string{"upstream.example"}, PathIdentity: "news.example"}
 	return s.service.File(s.t.Context(), transfer, id, []byte(raw))
 }
