@@ -104,12 +104,12 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `221` | `Headers follow` | `XHDR`: as `HDR`, but a line by Message-ID starts with the Message-ID, and an article without the header has no line |
 | `503` | `HDR not permitted on <field>`, `XHDR not permitted on <field>` | A metadata item other than `:bytes` and `:lines` |
 | `503` | `No message of the day` | `LIST MOTD` when no message is set |
-| `420` | `Current article number is invalid` | No current article: the group is empty, or `ARTICLE`, `HEAD`, `BODY`, `STAT`, `OVER`, `HDR` or `XHDR` without an argument after the current article was withdrawn. `NEXT` and `LAST` still move from a withdrawn current article. `XHDR` with a range without articles (RFC 2980 §2.6) answers `420 No articles in that range`. |
+| `420` | `Current article number is invalid` | No current article: the group is empty, or `ARTICLE`, `HEAD`, `BODY`, `STAT`, `OVER`, `XOVER`, `HDR` or `XHDR` without an argument after the current article was withdrawn. `NEXT` and `LAST` still move from a withdrawn current article. `XHDR` (RFC 2980 §2.6) and `XOVER` (§2.8) with a number or range without articles answer `420 No articles in that range`; `HDR` and `OVER` answer `423`. |
 | `223` | `<n> <message-id> Article found` | `NEXT` or `LAST` moved the current article to the next higher or lower article of the group, skipping numbers whose article is gone |
 | `421` | `No next article in this group` | `NEXT` at the last article; the current article stays |
 | `422` | `No previous article in this group` | `LAST` at the first article; the current article stays |
 | `111` | `yyyymmddhhmmss` | `DATE`: the server's time in UTC, from the clock that stamps arrival times |
-| `423` | `No articles in that range`, `No article with that number` | Nothing at that number or range, also for `HDR` when the second number is lower than the first |
+| `423` | `No articles in that range`, `No article with that number` | Nothing at that number or range, also for `OVER` and `HDR` when the second number is lower than the first |
 | `220`, `221`, `222`, `223` | `... Article follows`, `Headers follow`, `Body follows`, `Article exists` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
 | `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |

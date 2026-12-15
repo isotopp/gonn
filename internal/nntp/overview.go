@@ -14,7 +14,10 @@ import (
 
 var overviewField = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\x00", " ")
 
-func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, _, args string) error {
+// readerOverview answers OVER (RFC 3977 §8.3) and XOVER (RFC 2980 §2.8).
+// They differ only in the reply to a range with no articles: OVER gives
+// 423, XOVER 420, as XHDR does.
+func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command, args string) error {
 	args = strings.Trim(args, " \t")
 	var numbers readerRange
 	if args != "" {
@@ -77,6 +80,8 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, _, args 
 		return s.reply(403, "Overview temporarily unavailable")
 	case args == "":
 		return s.reply(420, "Current article number is invalid")
+	case command == "XOVER":
+		return s.reply(420, "No articles in that range")
 	default:
 		return s.reply(423, "No articles in that range")
 	}

@@ -222,6 +222,8 @@ gonn's reader greets with `201` and INN's `nnrpd` with `200`; before a login gon
 
 gonn answers `423`, the code of `OVER` (RFC 3977 section 8.3.1); INN answers `224` with no lines; RFC 2980 section 2.8 gives `420` (row `reader 089`). RFC 2980 is informational and states no requirement. gonn's own `XHDR` gives `420` here (C25), so the two legacy commands disagree. Document in T-15; changing `XOVER` to `420` would be a one-line change if the operator wants the two to agree.
 
+**Changed** by T-21: `XOVER` answers `420`, as `XHDR` does, and `OVER` keeps `423`. INN's `224` with no lines remains a difference.
+
 ### C25. `XHDR` of a range with no articles: `420` (difference)
 
 gonn answers `420`, as RFC 2980 section 2.6 and US-06 say; INN answers `221` with an empty block (row `reader 105`). RFC 2980 notes that both kinds of reply exist. Document in T-15.
