@@ -56,7 +56,7 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 
 | `LIST` keyword | Gives |
 |---|---|
-| `ACTIVE` | Name, high and low water marks and status of each group (RFC 3977 section 7.6.3); also `LIST` without a keyword. The status is `y`, or `n` for a [moderated group](../handbook/10-readers.md#moderated-groups). |
+| `ACTIVE` | Name, high and low water marks and status of each group (RFC 3977 section 7.6.3); also `LIST` without a keyword. The status is `y`, or for a moderated group `m` if its posts can be [mailed to the moderator](#posts-to-moderated-groups) and `n` if not. |
 | `ACTIVE.TIMES` | Name, creation time and creator of each group (section 7.6.4; [below](#reader)) |
 | `COUNTS` | As `ACTIVE`, with the article count (RFC 6048 section 2.2; [below](#reader)) |
 | `NEWSGROUPS` | Name and description of each group that has one (RFC 3977 section 7.6.6) |
@@ -188,7 +188,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 
 `LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup`; and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
 
-`LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status (`y`, or `n` for a moderated group), separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
+`LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
 
 ### `Approved` in posts
 
@@ -211,6 +211,7 @@ A post without `Approved` that names a moderated group is mailed to the moderato
 - **Form.** The [submission form](cli.md#submission-form) of that group.
 - **Nothing stays here.** The post is not filed, numbered or sent to peers, also not in unmoderated groups it names, and its Message-ID is not remembered. The approved article can come back under the same one.
 - **Cancels.** A cancel or a post with `Supersedes` is mailed in the same way. It withdraws nothing here, and the target need not be the reader's own.
+- **Status.** `LIST ACTIVE`, `LIST COUNTS` and `NEWGROUPS` show the group with status `m` if `mail.server` is set and the moderators list has an address for it, else `n` (RFC 3977 section 7.6.3). A change of either shows at once.
 - **Limits.** The post counts for both [post limits](site-yaml.md#post-limits) once gonn has tried to submit it, also if that fails.
 
 The reply comes after the mail server's, at most `mail.timeout` later. Only this session waits. A reader who disconnects meanwhile does not stop the mail; a shutdown of gonn does. While [admission is stopped](metrics.md#admission-state), posts are still mailed, since nothing is filed.
@@ -280,7 +281,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS on both services, so passwords and articles never cross the network in the clear |
 | Greeting | `201` | `200` | Nobody may post or send before login (RFC 3977 section 5.1.2). Clients should go by `CAPABILITIES`; `innfeed` accepts `201`. |
 | `MODE READER` before login | `201` | `200` | As the greeting. After login both answer `200`. |
-| `LIST ACTIVE`, `LIST COUNTS`, `NEWGROUPS`: moderated group | status `n` | status `m` | `m` promises that posts are forwarded to the moderator (RFC 3977 section 7.6.3), and gonn does that only once it is [set up](#posts-to-moderated-groups) |
+| `LIST ACTIVE`, `LIST COUNTS`, `NEWGROUPS`: moderated group without `mail.server` or a moderator address | status `n` | status `m` | `m` says that posts are forwarded to the moderator (RFC 3977 section 7.6.3), which gonn does only once it is [set up](#posts-to-moderated-groups); then it shows `m` too |
 | `LIST OVERVIEW.FMT` | Seven fields | Also `Xref:full` | gonn's overview has no `Xref`; `HEAD`, `ARTICLE` and `HDR Xref` give it |
 | `LIST HEADERS`, `LIST HEADERS MSGID` | `:`, `:bytes`, `:lines` | `:` | In gonn every form of `HDR` takes the same fields |
 | `HDR :bytes` or `:lines` by Message-ID | `225` | `503` | As above. `XHDR` gives the value, INN an empty list. |

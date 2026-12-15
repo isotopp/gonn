@@ -219,6 +219,40 @@ func TestACrosspostGoesToTheLeftmostModerator(t *testing.T) {
 	}
 }
 
+// A moderated group has status m if its posts can be mailed, else n
+// (US-05, RFC 3977 §7.6.3). An open session sees a change at once.
+func TestTheStatusSaysWhetherPostsAreForwarded(t *testing.T) {
+	t.Parallel()
+	s := newForwardSite(t, &submissiontest.Server{Address: "127.0.0.1:1"}, siteOptions{})
+	c := s.reader()
+	ready := s.settings
+	ready.Catalogue = s.admission.Groups()
+	onlySecond, err := moderators.Parse([]byte(secondGroup + ":" + moderatorOfSecond + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name          string
+		change        func(*nntp.Settings)
+		first, second string
+	}{
+		{"mail and an address", func(*nntp.Settings) {}, "m", "m"},
+		{"no address for one", func(s *nntp.Settings) { s.Moderators = onlySecond }, "n", "m"},
+		{"no moderators list", func(s *nntp.Settings) { s.Moderators = moderators.List{} }, "n", "n"},
+		{"mail is off", func(s *nntp.Settings) { s.Mail = submission.Settings{} }, "n", "n"},
+	} {
+		settings := ready
+		test.change(&settings)
+		s.access.Publish(settings)
+		active := []string{carriedGroup + " 0 1 y", emptyGroup + " 0 1 y", moderatedGroup + " 0 1 " + test.first, secondGroup + " 0 1 " + test.second}
+		t.Run(test.name, func(t *testing.T) {
+			expectLines(t, c.doBlock("LIST ACTIVE", "215 List of newsgroups follows"), active...)
+			expectLines(t, c.doBlock("NEWGROUPS 19700101 000000 GMT", "231 List of new newsgroups follows"), active[len(active)-1])
+			expectLines(t, c.doBlock("LIST COUNTS "+moderatedGroup, "215 List of newsgroups follows"), moderatedGroup+" 0 1 0 "+test.first)
+		})
+	}
+}
+
 // Each failure gets 441 with its kind, without the server's name or text,
 // and is counted at its step (US-04). An attempt counts for the limit,
 // also a failed one; a post refused before that does not (US-06).

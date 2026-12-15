@@ -73,6 +73,9 @@ func TestAPostGoesToTheModeratorAndComesBackApproved(t *testing.T) {
 	defer mod.Close()
 	readerFixtureAuth(t, mod, modRead, "mod", "fixture-reader", 281)
 
+	// The status of the group for newsreaders (US-05).
+	checkBrowseLines(t, poster, posterRead, "LIST ACTIVE local.review", "215", "local.review 0 1 m")
+
 	const id = "<submission@example.org>"
 	post := func(id string) string {
 		return "From: author@example.org\r\nSubject: Submission\r\nMessage-ID: " + id + "\r\nNewsgroups: local.review\r\nDate: " +
@@ -120,6 +123,7 @@ func TestAPostGoesToTheModeratorAndComesBackApproved(t *testing.T) {
 		t.Errorf("after reload mailed %q", messages)
 	}
 	control("config", "set", "mail.server", "")
+	checkBrowseLines(t, poster, posterRead, "LIST COUNTS local.review", "215", "local.review 1 1 1 n")
 	awaitReply(t, startPost(t, poster, posterRead, post("<mail-off@example.org>")), "441")
 	stats := control("stats")
 	if sent, failed := statsLine(t, stats, "reader posts forwarded"), statsLine(t, stats, "reader posts forward failed prepare"); sent != "2" || failed != "1" {

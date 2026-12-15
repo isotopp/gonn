@@ -131,6 +131,8 @@ type readerView struct {
 	pathIdentity string
 	motd         Motd
 	moderators   moderators.List
+	// status is Settings.groupStatus.
+	status func(groups.Group) string
 }
 
 // everyGroup is the policy of transit, which serves articles from every
@@ -149,6 +151,6 @@ func (a *Access) readerView(identity readerIdentity) (readerView, bool) {
 	policy, ok := settings.readerAccess(identity)
 	return readerView{
 		policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity,
-		motd: settings.Motd, moderators: settings.Moderators,
+		motd: settings.Motd, moderators: settings.Moderators, status: settings.groupStatus,
 	}, ok
 }

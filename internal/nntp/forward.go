@@ -39,6 +39,19 @@ func (s Settings) moderatorAddress(group string) (string, error) {
 	return s.Moderators.Address(group)
 }
 
+// groupStatus is a group's status field in LIST ACTIVE (RFC 3977 §7.6.3):
+// y, m for a moderated group whose posts this site can forward, or n for
+// any other moderated group, to which readers cannot post.
+func (s Settings) groupStatus(group groups.Group) string {
+	if !group.Moderated {
+		return "y"
+	}
+	if _, err := s.moderatorAddress(group.Name); err != nil {
+		return "n"
+	}
+	return "m"
+}
+
 // prepareModeratorMail requires the post lock. It collects what mailing the
 // post needs and reserves the slots of both post limits. Its error is fit
 // for the poster, and means that the account is over a limit.

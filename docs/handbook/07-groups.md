@@ -98,9 +98,9 @@ Check that `reload` succeeds before relying on the new catalogue: an invalid nam
 
 In a moderated group, posts must be approved by the group's moderator before they appear. gonn treats moderation as follows:
 
-- **From peers:** articles for moderated groups are accepted like any other. They should have been approved where they were posted; gonn does not check for an `Approved` header.
+- **From peers:** an article that names a moderated group you carry is refused unless it has an `Approved` header with an address. gonn cannot tell whether the approval is genuine.
 - **From readers:** a post to a moderated group, or a crosspost that names one, is mailed to the moderator if mail and the moderators list are set up, and refused otherwise ([chapter 10](10-readers.md#moderated-groups)).
-- **To readers:** `LIST ACTIVE` shows the group with status `n` (posting not allowed here), so newsreaders can warn before posting.
+- **To readers:** `LIST ACTIVE` shows the group with status `m` if posts can be mailed to its moderator, and `n` (no posting) if not, so newsreaders can warn before posting.
 
 Mark a group moderated when the wider Usenet treats it so; the `m` flag in an upstream's `active` file is the usual source.
 

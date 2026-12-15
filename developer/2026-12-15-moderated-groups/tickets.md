@@ -168,5 +168,6 @@ US-07. Prerequisites: T-09. Documentation, no tests.
 | T-04 | merged, `make check` passed | `6af4be5` |
 | T-05 | merged, `make check` passed | `8c1c89c` |
 | T-06 | merged, checked together with T-04 | `2053174` |
-| T-07 | in progress | |
-| T-08 to T-10 | not started | |
+| T-07 | merged, `make check` passed | `2bed4a7` |
+| T-08 | done on the integration branch, `make check` passed | this commit |
+| T-09, T-10 | not started | |

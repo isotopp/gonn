@@ -89,7 +89,7 @@ The reader service supports what common newsreaders need to browse and post:
 | Command | Notes |
 |---|---|
 | `CAPABILITIES`, `MODE READER`, `STARTTLS`, `AUTHINFO USER/PASS`, `QUIT` | |
-| `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT` | Visible groups only. `LIST COUNTS` adds each group's article count. [Moderated groups](#moderated-groups) have status `n`. `LIST NEWSGROUPS` gives the descriptions set with `gonn group describe` (chapter 7), with ` (Moderated)` for a moderated group, and leaves out groups without one. |
+| `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT` | Visible groups only. `LIST COUNTS` adds each group's article count. [Moderated groups](#moderated-groups) have status `m` or `n`. `LIST NEWSGROUPS` gives the descriptions set with `gonn group describe` (chapter 7), with ` (Moderated)` for a moderated group, and leaves out groups without one. |
 | `LIST MOTD` | The [message of the day](#message-of-the-day), or `503` when none is set |
 | `NEWGROUPS` | Visible groups created since a date and time, with or without `GMT` |
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
@@ -139,7 +139,7 @@ This needs the [`mail` keys](../reference/site-yaml.md#mail) and the [moderators
 
 A moderator can post approved articles with a reader account that [moderates](../reference/cli.md#gonn-reader) the group.
 
-`LIST ACTIVE`, `LIST COUNTS` and `NEWGROUPS` show a moderated group with status `n` (no posting), not `m`, also when posts are mailed to the moderator. Newsreaders cannot tell it from a closed group by the status. The ` (Moderated)` in `LIST NEWSGROUPS` tells them apart, if the group has a description (chapter 7).
+`LIST ACTIVE`, `LIST COUNTS` and `NEWGROUPS` show a moderated group with status `m` once mail is set up and the moderators list has an address for it, and with `n` (no posting) until then. `LIST NEWSGROUPS` adds ` (Moderated)` to the description of either, if the group has one (chapter 7).
 
 ### What gonn adds to a post
 
