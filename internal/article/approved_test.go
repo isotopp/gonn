@@ -1,6 +1,36 @@
-package article
+package article_test
 
-import "testing"
+import (
+	"testing"
+
+	"gonn/internal/article"
+)
+
+// Approved holds a mailbox-list (RFC 5536 §3.2.1), which is RFC 5322 §3.4
+// mailboxes without groups.
+func TestValidMailboxList(t *testing.T) {
+	for value, want := range map[string]bool{
+		"mod@example.net":                                 true,
+		"The Moderator <mod@example.net>":                 true,
+		"mod@example.net, Second <second@example.net>":    true,
+		"mod@example.net (on duty; week 50)":              true,
+		`"Friends: us;" <mod@example.net>`:                true,
+		`"a \"quoted; name" <mod@example.net>`:            true,
+		"":                                                false,
+		"  ":                                              false,
+		"yes":                                             false,
+		"mod@example.net second@example.net":              false,
+		"mod@example.net, nobody":                         false,
+		"Moderators: mod@example.net;":                    false,
+		"Moderators: a@example.net, b@example.net;":       false,
+		"mod@example.net, Others: second@example.net;":    false,
+		`"The; Moderator" <mod@example.net>, M: a@b.net;`: false,
+	} {
+		if got := article.ValidMailboxList(value); got != want {
+			t.Errorf("ValidMailboxList(%q) = %v, want %v", value, got, want)
+		}
+	}
+}
 
 // RFC 5536 section 3.2.1: the body of Approved is a mailbox list.
 func TestApprovedNeedsAMailbox(t *testing.T) {
@@ -21,7 +51,7 @@ func TestApprovedNeedsAMailbox(t *testing.T) {
 		{"approved: mod@example.net (The Moderator)\r\n", true},
 		{"Approved: One <one@example.net>,\r\n Two <two@example.net>\r\n", true},
 	} {
-		parsed, err := Parse([]byte(headers + c.field + "\r\nbody\r\n"))
+		parsed, err := article.Parse([]byte(headers + c.field + "\r\nbody\r\n"))
 		if err != nil {
 			t.Fatalf("%q: %v", c.field, err)
 		}

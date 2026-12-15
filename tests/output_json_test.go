@@ -251,14 +251,15 @@ func TestListJSONOutput(t *testing.T) {
 	output = controlTestCommand(t, binary, site, true, "reader", "list", "--output", "json")
 	var readers struct {
 		Readers []struct {
-			Username string `json:"username"`
-			Enabled  bool   `json:"enabled"`
-			Groups   string `json:"groups"`
+			Username  string `json:"username"`
+			Enabled   bool   `json:"enabled"`
+			Groups    string `json:"groups"`
+			Moderates string `json:"moderates"`
 		} `json:"readers"`
 	}
 	decodeOne(t, output, &readers)
-	if got, _ := json.Marshal(readers); string(got) != `{"readers":[{"username":"alice","enabled":true,"groups":""},`+
-		`{"username":"bob","enabled":false,"groups":"local.*,!local.review"}]}` {
+	if got, _ := json.Marshal(readers); string(got) != `{"readers":[{"username":"alice","enabled":true,"groups":"","moderates":""},`+
+		`{"username":"bob","enabled":false,"groups":"local.*,!local.review","moderates":""}]}` {
 		t.Errorf("reader list JSON = %s", output)
 	}
 	accounts, err := os.ReadFile(filepath.Join(site, "readers.yaml"))

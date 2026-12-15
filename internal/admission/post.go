@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	errPostProhibited           = errors.New("posting is prohibited in one or more destinations")
 	errReaderWithdrawalNotOwned = errors.New("target has no active ownership for this account")
 	errReaderWithdrawalLookup   = errors.New("look up reader withdrawal key")
 )
@@ -22,12 +23,15 @@ type readerWithdrawal struct {
 }
 
 // Post is a reader's post, with what the reader session read for it
-// together: the account's group policy, the site's path identity, and the
+// together: the account's group policies, the site's path identity, and the
 // filing state. The session has already checked the reader's credentials.
 type Post struct {
-	Raw          []byte
-	AccountID    string
-	Policy       groups.Policy
+	Raw       []byte
+	AccountID string
+	Policy    groups.Policy
+	// Moderates selects the moderated groups the account may approve posts
+	// for.
+	Moderates    groups.Policy
 	PathIdentity string
 	// Trace carries the posting host and the complaints address.
 	Trace article.PostingTrace
@@ -70,11 +74,18 @@ func (a *Service) FilePost(ctx context.Context, request Post) (Article, Committe
 	if len(parsed.Newsgroups) > active.Articles.CrosspostLimit {
 		return Article{}, reject, errors.New("post exceeds the crosspost limit")
 	}
+	var moderated []string
 	for _, name := range parsed.Newsgroups {
 		group, carried := active.Groups.Lookup(name)
-		if !carried || !request.Policy.Match(name) || group.Moderated {
-			return Article{}, reject, errors.New("posting is prohibited in one or more destinations")
+		if !carried || !request.Policy.Match(name) {
+			return Article{}, reject, errPostProhibited
 		}
+		if group.Moderated {
+			moderated = append(moderated, name)
+		}
+	}
+	if err := checkPostApproval(parsed, moderated, request.Moderates); err != nil {
+		return Article{}, reject, err
 	}
 	destination, found := groups.SelectStorageDestination(active.Storage.Rules, parsed.Newsgroups)
 	if !found {
@@ -104,4 +115,29 @@ func (a *Service) FilePost(ctx context.Context, request Post) (Article, Committe
 	}
 	committed, err := a.Commit(ctx, active, incoming)
 	return incoming, committed, err
+}
+
+// checkPostApproval checks a post's Approved field against the moderated
+// groups the post names and those the account moderates. A post to a
+// moderated group needs the field, and any other post must not have it:
+// its groups may be moderated at other sites.
+func checkPostApproval(post article.Parsed, moderated []string, moderates groups.Policy) error {
+	if len(post.Headers.Values("Approved")) == 0 {
+		if len(moderated) != 0 {
+			return errPostProhibited
+		}
+		return nil
+	}
+	if len(moderated) == 0 {
+		return errors.New("Approved is only allowed in a post to a moderated group")
+	}
+	for _, name := range moderated {
+		if !moderates.Match(name) {
+			return fmt.Errorf("you do not moderate %s", name)
+		}
+	}
+	if !article.ValidMailboxList(post.Headers.Get("Approved")) {
+		return errors.New("invalid Approved header")
+	}
+	return nil
 }

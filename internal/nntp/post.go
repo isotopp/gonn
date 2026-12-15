@@ -91,6 +91,7 @@ func (s *Service) commitReaderPost(ctx context.Context, identity readerIdentity,
 		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, errors.New("reader credentials are no longer valid")
 	}
 	return s.admission.FilePost(ctx, admission.Post{
-		Raw: raw, AccountID: identity.accountID, Policy: policy, PathIdentity: pathIdentity, Trace: trace, State: active,
+		Raw: raw, AccountID: identity.accountID, Policy: policy, Moderates: settings.Readers[identity.username].moderates,
+		PathIdentity: pathIdentity, Trace: trace, State: active,
 	})
 }
