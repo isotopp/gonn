@@ -206,6 +206,7 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
 | `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
+| `group control forget <scope>...` | Forget the [applied serial](#applied-serials) of a scope and print it. Changes no group. The scope is the one `group control list` shows, its hierarchies in any order; quote `'!de.alt'` in the shell. Fails if no serial is recorded for exactly that scope. |
 
 ### Group descriptions
 
@@ -246,7 +247,14 @@ INFO checkgroups older than the applied one, not listed message-id=<cg-old@examp
 
 One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does `--applied` for a `checkgroups` without a serial. `group control list` shows the recorded serials.
 
-No command forgets or lowers a recorded serial; applying a `checkgroups` with a larger one replaces it. If a hierarchy's maintainer starts again at a smaller number, its messages are not listed any more, and the `INFO` line is the only sign. Make the changes yourself with `group apply` then.
+Applying a `checkgroups` with a larger serial replaces the recorded one. If you applied one with a wrong, too large serial, or a hierarchy's maintainer starts again at a smaller number, the hierarchy's messages are not listed any more, and the `INFO` line is the only sign. `group control forget` removes the serial:
+
+```console
+$ gonn group control forget --site /var/lib/gonn de.comp
+forgot checkgroups de.comp #2026120101
+```
+
+From then on, any `checkgroups` for the scope is listed, replays of old ones too, until you apply one with a serial. Messages that arrived while the serial held them back are not listed afterwards: wait for the next one, or make the changes with `group apply`.
 
 ### The checkgroups script
 

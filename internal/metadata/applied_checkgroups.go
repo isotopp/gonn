@@ -78,3 +78,14 @@ func (s *Store) AppliedCheckgroups(ctx context.Context) ([]AppliedCheckgroups, e
 	}
 	return applied, rows.Err()
 }
+
+// ForgetAppliedCheckgroups removes the serial recorded for exactly scope
+// and returns it, empty without one.
+func (s *Store) ForgetAppliedCheckgroups(ctx context.Context, scope string) (string, error) {
+	var serial string
+	err := s.db.QueryRowContext(ctx, "DELETE FROM applied_checkgroups WHERE scope = ? RETURNING serial", scope).Scan(&serial)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return serial, err
+}

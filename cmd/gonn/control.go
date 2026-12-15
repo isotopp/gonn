@@ -259,6 +259,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.ReviewControl(ctx, req.Args, true)
 	case "controlmsg.applied":
 		return s.admission.RecordAppliedCheckgroups(ctx, req.Args)
+	case "controlmsg.forget":
+		return s.admission.ForgetAppliedCheckgroups(ctx, req.Args)
 	case "controlmsg.ignore":
 		return s.admission.ReviewControl(ctx, req.Args, false)
 	case "controlmsg.checkgroups":

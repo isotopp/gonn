@@ -120,7 +120,7 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 }
 
 func groupControlCommand(site *string) *cobra.Command {
-	command := &cobra.Command{Use: "control", Short: "Review pending group control messages"}
+	command := &cobra.Command{Use: "control", Short: "Review pending group control messages and applied checkgroups serials"}
 	var limit int
 	list := withJSONOutput(&cobra.Command{
 		Use:   "list",
@@ -172,6 +172,21 @@ replace the site directory and the gonn binary the script uses.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runControlCommand(cmd, *site, control.Request{Action: "controlmsg.checkgroups", Args: args})
+		},
+	})
+	command.AddCommand(&cobra.Command{
+		Use:   "forget <scope>...",
+		Short: "Forget the applied checkgroups serial of a scope",
+		Long: `Forget the serial of the last checkgroups applied for a scope, so that
+one with a smaller serial, or none, is listed again. Use it after applying
+a checkgroups with a wrong, too large serial, or when a hierarchy's
+maintainer starts again at a smaller number. It changes no group.
+Give the scope as "group control list" shows it on its "applied
+checkgroups" line, without the serial. Quote an excluded hierarchy, such
+as '!de.alt', in the shell.`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, control.Request{Action: "controlmsg.forget", Args: args})
 		},
 	})
 	return command

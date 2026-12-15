@@ -120,6 +120,41 @@ func TestApplyPendingCheckgroups(t *testing.T) {
 	}
 }
 
+// Forgetting a serial returns it and leaves the other scopes alone, also
+// across a reopen; a scope without one has nothing to forget.
+func TestForgetAppliedCheckgroups(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "metadata.sqlite")
+	store, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	at := time.Unix(1740123000, 0)
+	for scope, id := range map[string]string{"comp": "<comp@example.net>", "comp.lang": "<lang@example.net>"} {
+		if _, err := store.PutPendingControl(ctx, checkgroupsControl(scope, id, "99", at, at), 10, DefaultMaxPendingCheckgroupsBytes); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.ApplyPendingCheckgroups(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []string{"99", ""} {
+		if got, err := store.ForgetAppliedCheckgroups(ctx, "comp"); err != nil || got != want {
+			t.Fatalf("forget = %q, %v; want %q", got, err, want)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := appliedCheckgroups(t, store), []AppliedCheckgroups{{Scope: "comp.lang", Serial: "99"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("applied = %v, want %v", got, want)
+	}
+}
+
 // Only a pending checkgroups is applied this way; a newgroup stays.
 func TestApplyPendingCheckgroupsLeavesOtherKinds(t *testing.T) {
 	ctx := t.Context()
