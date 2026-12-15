@@ -49,23 +49,32 @@ Capabilities advertised: `VERSION 2` always; `STARTTLS` before TLS; `AUTHINFO US
 | `430` | `No article with that Message-ID` | `HEAD` or `STAT` for an article gonn does not have |
 | `412` | `No newsgroup selected` | `HEAD` or `STAT` with an article number or no argument: transit has no current group |
 | `501` | `Expected an article number or Message-ID` | `HEAD` or `STAT` with an argument that is neither |
+| `501` | `Expected a Message-ID` | `CHECK`, `TAKETHIS` or `IHAVE` with a malformed argument ([Message-IDs](#message-ids)); the article after `TAKETHIS` is read and dropped, and the session goes on |
 | `403` | `Article temporarily unavailable` | `HEAD` or `STAT`: a local error while reading; try again |
 | `400` | `Inbound feed temporarily unavailable` | After login, the peer's inbound direction is paused or removed; also mid-session when it becomes so. The connection closes. |
 | `335` | `Send article` | `IHAVE` for an unknown article |
 | `435` | `Article not wanted` | `IHAVE` for an article already in history |
+| `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored |
 | `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article exceeds the size limit`, a [malformed header](#malformed-headers), or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
-| `438` | `<message-id>` | `CHECK`: already have it |
+| `438` | `<message-id>` | `CHECK`: already have it, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored |
-| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers), or in transfer from another peer at that moment) |
+| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers), or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
 
 Before login, `MODE` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they, `MODE READER` and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
 
 Rejected articles are not remembered: the same article offered again is transferred again.
+
+### Message-IDs
+
+`CHECK`, `TAKETHIS` and `IHAVE` look at their argument in two steps:
+
+- It must have the NNTP form of a Message-ID (RFC 3977 section 9.8): `<`, 1 to 248 printable ASCII characters other than space and `>`, then `>`. Anything else, such as `x.y` or a missing argument, gets `501`.
+- It must be a Message-ID an article may have (RFC 5536 section 3.1.3), with an `@` between two valid parts. One that is not, such as `<x.y>`, is refused as not wanted: `438` to `CHECK`, `439` to `TAKETHIS` once the article is read, and `435` to `IHAVE`, also while admission is stopped, since a retry cannot succeed. These count as `refused` in the [metrics](metrics.md#decisions).
 
 ### Path
 

@@ -14,12 +14,15 @@ import (
 
 func (s *nntpSession) ihave(args string) error {
 	id := strings.Trim(args, " \t")
-	if !article.ValidMessageID(id) {
+	if !nntpwire.ValidMessageID(id) {
 		return s.reply(501, "Expected a Message-ID")
 	}
 	disposition, release := s.service.admission.Offer(s.service.ctx, id, true)
 	switch disposition {
 	case counters.TransferRefused:
+		if !article.ValidMessageID(id) {
+			return s.reply(435, id+" Article not wanted")
+		}
 		return s.reply(435, "Article not wanted")
 	case counters.TransferDeferred:
 		return s.reply(436, "Article transfer deferred")
