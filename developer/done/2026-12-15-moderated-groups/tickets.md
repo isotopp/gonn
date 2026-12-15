@@ -171,4 +171,24 @@ US-07. Prerequisites: T-09. Documentation, no tests.
 | T-07 | merged, `make check` passed | `2bed4a7` |
 | T-08 | done on the integration branch, `make check` passed | `2cc59ac` |
 | T-09 | done on the integration branch, run with 0 failed | `5dc1918` |
-| T-10 | in progress | |
+| T-10 | merged | `2856029` |
+
+## Final checks
+
+| Check | Result |
+|---|---|
+| Code review | [`code-review.md`](code-review.md): no security problem; fixes in `f36abcd` |
+| `make test-race` | Passed on `63bef97`, in 5 minutes |
+| INN comparison | 0 failed, 17 differences instead of 25 ([`reports/T-09-run.md`](reports/T-09-run.md)) |
+| Demo | [`demo.md`](demo.md), run in full |
+| Test time | `make check` from an empty test cache, `main` against the epic: 24.5 and 23.1 s, then 33.2 and 33.4 s. No measurable difference; the budget was 5 s. |
+
+**Load check** of `f36abcd` against `main` at `207f477`, 20,000 articles, three alternating rounds on the Apple M5 Max (articles/s):
+
+| Run | `main` | Epic | Mean |
+|---|---|---|---|
+| `make load CONNS=1` | 22,200, 22,476, 22,936 | 22,373, 22,154, 22,811 | −0.4 % |
+| `make load CONNS=4` | 27,206, 27,097, 27,725 | 26,899, 27,572, 27,584 | 0.0 % |
+| `make relay-load CONNS=4`, relayed | 10,849, 10,660, 10,800 | 10,671, 10,744, 10,845 | −0.2 % |
+
+The differences are smaller than those between rounds.

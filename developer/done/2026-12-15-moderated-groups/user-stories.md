@@ -8,7 +8,7 @@ gonn carries moderated groups but does not support them. A reader cannot post to
 
 Once gonn sends mail for its readers, a stolen or careless account can make it send a lot. gonn has no limit on how often an account may post.
 
-Sources: conformance findings C13, C22 and C30 ([review](../done/2026-12-13-protocol-conformance/conformance-review.md)); RFC 5537 sections 3.5 to 3.9, 4.1, 5.3 and 6; RFC 6048 section 2.4; the operator's decisions of 2026-12-15. [Glossary](../done/2026-11-29-gonn/GLOSSARY.md).
+Sources: conformance findings C13, C22 and C30 ([review](../2026-12-13-protocol-conformance/conformance-review.md)); RFC 5537 sections 3.5 to 3.9, 4.1, 5.3 and 6; RFC 6048 section 2.4; the operator's decisions of 2026-12-15. [Glossary](../2026-11-29-gonn/GLOSSARY.md).
 
 ## Out of scope
 

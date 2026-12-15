@@ -28,7 +28,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 1. **Epic: operator interface** (`developer/done/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Done 2026-12-14: sixteen tickets, final review and demo; merged into `main`.
 2. **Epic: protocol conformance** (`developer/done/2026-12-13-protocol-conformance/`). Done 2026-12-15: a harness that compares gonn with a test INN (`tests/conformance`), the missing reader commands and `LIST` keywords, `Path` updated on acceptance, group creation times and descriptions, a message of the day, and the differences from INN documented; twenty-one tickets, final review and demo; merged into `main`.
 3. **Epic: test review** (`developer/done/2026-12-13-test-review/`). Done 2026-12-14: `make test-race` from 57 minutes to about 4.5 and `make check` to under a minute, package tests for the packages that had only daemon tests, failure-path tests, and a Linux run on ext4 and XFS; thirteen tickets, final review and demo; merged into `main`.
-4. **Epic: moderated groups and mail** (`developer/2026-12-15-moderated-groups/`). In planning.
+4. **Epic: moderated groups and mail** (`developer/done/2026-12-15-moderated-groups/`). Done 2026-12-15: unapproved articles from peers refused, posts to moderated groups mailed to the moderator (wrapped or plain), approved posts by accounts that moderate, `LIST MODERATORS` and status `m`, post limits per account, and a handout for moderators; ten tickets, final review and demo; merged into `main`.
 
 ## Small open items
 
@@ -89,7 +89,7 @@ Outcome (2026-12-14, `developer/done/2026-12-13-test-review/`): `make test-race`
 
 ### Moderated groups and mail
 
-In planning since 2026-12-15: `developer/2026-12-15-moderated-groups/user-stories.md`. Refuse unapproved articles from peers (RFC 5537 section 3.7 step 5, a MUST), approved posts from accounts that moderate a group, forwarding to the moderator by mail submission, `LIST MODERATORS` and status `m`, and post limits per account.
+Done 2026-12-15: `developer/done/2026-12-15-moderated-groups/`. Refuse unapproved articles from peers (RFC 5537 section 3.7 step 5, a MUST), approved posts from accounts that moderate a group, forwarding to the moderator by mail submission, `LIST MODERATORS` and status `m`, and post limits per account.
 
 ### PGP support
 
