@@ -25,7 +25,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 ## Order
 
 1. **Epic: operator interface** (`developer/done/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Done 2026-12-14: sixteen tickets, final review and demo; merged into `main`.
-2. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
+2. **Epic: protocol conformance** (`developer/done/2026-12-13-protocol-conformance/`). Done 2026-12-15: a harness that compares gonn with a test INN (`tests/conformance`), the missing reader commands and `LIST` keywords, `Path` updated on acceptance, group creation times and descriptions, a message of the day, and the differences from INN documented; twenty-one tickets, final review and demo; merged into `main`.
 3. **Epic: test review** (`developer/done/2026-12-13-test-review/`). Done 2026-12-14: `make test-race` from 57 minutes to about 4.5 and `make check` to under a minute, package tests for the packages that had only daemon tests, failure-path tests, and a Linux run on ext4 and XFS; thirteen tickets, final review and demo; merged into `main`.
 
 ## Small open items
@@ -36,6 +36,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
 - Mutual TLS for peers: a client certificate per peer, as a stronger peer identity than a login where addresses say nothing (cloud hosting). Low priority, no deadline (decided 2026-12-14 in the security-review grilling, which rejected address allowlists).
 - Mutation testing with [Gremlins](https://github.com/go-gremlins/gremlins). The test-review agents checked their new package tests with 5 to 30 hand mutations each; a tool would try every mutation its operators allow and list the survivors. Run it once on `internal/peerflow` (installed with `go install`, not vendored; `GOFLAGS=-mod=vendor`; package tests only, never `tests/`), record the score and the run time, then decide on a `make mutate PKG=...` target (decided 2026-12-14).
+- Forget an applied `checkgroups` serial. If one with a wrong, very high serial is applied, later ones for its scope are not listed, and only an `INFO` line says so. A command such as `gonn group control forget <scope>` would repair it (protocol-conformance final review, P11; proposed, not decided).
 
 ## Epics
 
