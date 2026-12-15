@@ -92,6 +92,8 @@ Recorded 2026-12-14 in the protocol-conformance epic (finding C13). gonn refuses
 - Forward a post without `Approved` to the moderator of the leftmost moderated group by mail (RFC 5537 section 3.5.1), with the submission address from a moderators list (INN's `moderators` file, with a default such as `%s@moderators.isc.org`).
 - Accept `Approved` posts from accounts allowed to approve for the group.
 - `LIST MODERATORS` (RFC 6048 section 2.4).
+- On transit, refuse an article without `Approved` to a carried moderated group (RFC 5537 section 3.6 step 6, a MAY the RFC strongly encourages; protocol-conformance finding C30, draft story US-14 in its `reports/T-14.md`). Question: are control messages to a moderated group exempt?
+- `LIST ACTIVE` status `m` once moderation works (finding C22; `n` is right while gonn forwards nothing).
 - Questions: how gonn sends mail (SMTP relay settings, or a sendmail command), what is logged and retried when mail fails, and the abuse risk of a server that sends mail for its readers.
 
 ### Further reviews to consider later

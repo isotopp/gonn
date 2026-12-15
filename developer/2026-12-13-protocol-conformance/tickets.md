@@ -21,6 +21,10 @@ flowchart TB
     T15["T-15 Documentation of differences"]
     T16["T-16 LIST COUNTS"]
     T17["T-17 Message of the day"]
+    T18["T-18 Refuse articles dated a day ahead"]
+    T19["T-19 Refuse RFC 5536-invalid Message-IDs on transit"]
+    T20["T-20 Remember applied checkgroups serials"]
+    T21["T-21 XOVER of an empty range answers 420"]
     T01 --> T02
     T01 --> T03
     T05 --> T06
@@ -38,7 +42,14 @@ flowchart TB
     T13 --> T14
     T16 --> T14
     T17 --> T14
-    T14 --> T15
+    T14 --> T18
+    T14 --> T19
+    T14 --> T20
+    T14 --> T21
+    T18 --> T15
+    T19 --> T15
+    T20 --> T15
+    T21 --> T15
 ```
 
 ## Shared requirements
@@ -65,6 +76,8 @@ These tickets do not depend on each other but edit the same code. Merge them one
 | `cmd/gonn` peer commands, peer files | T-09 | Alone. |
 | `internal/control`, reload (`cmd/gonn/reload.go`) | T-12, T-17 | Both add files that `reload` re-reads. |
 | `tests/conformance` | T-01, then T-02 and T-03 one at a time | Shared client and report helpers. |
+| `internal/nntp` transit commands, `nntp-responses.md` | T-18, T-19, T-21 | T-18 and T-19 both change transit replies; T-21 changes `XOVER`. Conflicts are resolved at merge. |
+| `internal/metadata` schema (`schemaVersion`) | T-20 | Alone in this revision (schema 14). |
 
 ## Tickets
 
@@ -217,11 +230,12 @@ Stories: US-08. Prerequisites: T-02, T-03, T-04, T-06, T-07, T-08, T-10, T-11, T
 
 ### T-15 · Documentation of the differences
 
-Stories: US-09. Prerequisites: T-14. Documentation, with one test.
+Stories: US-09. Prerequisites: T-14, T-18, T-19, T-20, T-21. Documentation, with one test.
 
 - `docs/reference/nntp-responses.md`: per command, where gonn's codes differ from INN's and why. Also the extensions gonn does not provide, each with its RFC (from the story set's out of scope).
 - Handbook chapter 8: the stunnel recipe for stock INN in both directions, from `inn-setup.md`, and the naming rule for Path identities and peer names.
 - The handbook says that a malformed `TAKETHIS` command ends the session, and why.
+- Every difference [T-14's report](reports/T-14.md) marks for T-15 (C22 to C34), on the page it names.
 - The readers chapter says what a reader sees when posting to a moderated group (`441`, no forwarding), how to find the moderator's submission address, and that approved posts are refused too (C13).
 - A test that each capability and `LIST` keyword gonn advertises, on each service, is described in `nntp-responses.md`.
 
@@ -261,6 +275,43 @@ The integration branch `epic/protocol-conformance` starts at `d2911a5` (the appr
 - The harness tickets (T-01 to T-03) can run beside the gonn tickets. T-03 records missing gonn commands as differences, so its report before T-14 is expected to show them.
 - C12 in the review records that relayed articles are served without gonn's identity in `Path`. It was found while planning T-10 and checked on the test setup.
 
+### T-18 · Transit refuses articles dated more than a day ahead
+
+Stories: US-11. Prerequisites: T-14. Code.
+
+- Admission refuses an article offered by `IHAVE` or `TAKETHIS` whose `Injection-Date`, or else `Date`, is more than 24 hours after its arrival time, before it is filed: `437` and `439`, counted as rejected, logged at `DEBUG` with the Message-ID. Exactly 24 hours ahead is accepted. The clock is the one admission uses for arrival times. Reader posts keep their own check.
+- `docs/reference/nntp-responses.md` names the reason.
+
+**Evidence.** Package tests in `internal/admission` with an injected clock: 24 hours accepted, 24 hours and one second refused, `Injection-Date` deciding over `Date` both ways. Package tests in `internal/nntp` for `437` and `439`. The harness row `gonn → INN: date-future-48h` is `same` after a rebuild of the conformance gonn.
+
+### T-19 · Transit refuses Message-IDs RFC 5536 does not allow
+
+Stories: US-12. Prerequisites: T-14. Code.
+
+- `CHECK`, `TAKETHIS` and `IHAVE` check their argument against RFC 3977 section 9.8. An argument that fails it keeps `501`; for `TAKETHIS` the article is read and discarded first, as today.
+- An argument that passes section 9.8 but is not a valid RFC 5536 Message-ID (section 3.1.3) is refused as not wanted: `CHECK` `438`, `TAKETHIS` `439` after reading the article, `IHAVE` `435`, each with the client's Message-ID, counted as refused.
+- `docs/reference/nntp-responses.md` says which arguments get `501` and which a refusal.
+
+**Evidence.** Package tests for each command with `<x.y>`, `x.y` and a valid ID, including that the session continues after `TAKETHIS <x.y>` and pipelined replies stay in order. The harness rows for `TAKETHIS <x.y>` and `CHECK <x.y>` are `same`.
+
+### T-20 · Remember the serial of an applied checkgroups
+
+Stories: US-13. Prerequisites: T-14. Code, *race*.
+
+- `gonn group control approve` of a `checkgroups` with a serial records its scope and serial in `metadata.sqlite` (schema 14). `ignore` records nothing.
+- A later `checkgroups` for the same scope with a smaller serial or none is not listed, and is logged at `INFO` with the scope and both serials. Equal or larger is handled as today. Serials compare as numbers of any length; scopes as T-13 compares them.
+- `gonn group control list` (and `--output json`) shows the remembered serial per scope; `docs/reference/cli.md` is updated.
+
+**Evidence.** Package tests for the migration, for recording and reading, and for the decision (smaller, none, equal, larger; after approve and after ignore). A daemon test: an approved `checkgroups` and a replay with a smaller serial, not listed after a restart. `go test ./cmd/gonn`.
+
+### T-21 · `XOVER` of an empty range answers `420`
+
+Stories: US-15. Prerequisites: T-14. Code.
+
+- `XOVER` of a range or number with no articles answers `420` (RFC 2980 section 2.8); `OVER` keeps `423`. `docs/reference/nntp-responses.md` gives both.
+
+**Evidence.** Package tests for `XOVER` and `OVER` of an empty range and of a number not in the group.
+
 ## Status
 
 Decision of 2026-12-14 during implementation: since T-07's command table makes each new reader command and `LIST` keyword a one-line entry, the tickets that share `reader.go` run in parallel, and the conflicts in the tables are resolved at merge, in the order given above. `main` was merged into the epic at `7e53683` (one commit, outbound not-queued counts; one comment conflict in `internal/outbound/queue.go`).
@@ -272,6 +323,8 @@ Wave 2 merges, 2026-12-14. The harness tickets' reports name the differences T-1
 - T-10 changed `admission.File` to take a `Transfer`; T-04's and T-11's test helpers were moved to it after the merge (`a25167b`). T-16's harness helper was renamed `isCountsLine`, as T-06's were.
 - T-13 also fixes finding C10 (checkgroups serials of any length compared as numbers, a later checkgroups without a serial no longer replaces one with a serial, MIME bodies decoded), which no ticket named. It shares T-13's code and its schema 13 migration, so it was done there rather than in a ticket of its own. T-13 also lets one `group apply` batch name a group on one `moderate` and one `describe` line.
 - Differences found so far that no ticket covers, for T-14: the `201` greeting and `MODE READER` answer (C7), status `n` instead of `m` for moderated groups in `LIST ACTIVE`, `XOVER` of a missing number (INN 224 empty, gonn 423), `TAKETHIS` with a Message-ID without `@` (gonn 501, RFC 4644 allows only 239/439/400), an article dated 48 hours ahead (gonn accepts, RFC 5537 §3.6 says reject), a moderated group without `Approved` on transit (gonn accepts, a MAY), and `501` instead of `503` for known but unkept `LIST` keywords (US-08).
+
+Revision of 2026-12-15, approved by the operator: T-18 to T-21 from the T-14 triage (US-11, US-12, US-13, US-15). T-15 now waits for them and documents the differences T-14 lists.
 
 | Ticket | Status | Branch | Merge commit |
 |---|---|---|---|
@@ -292,3 +345,7 @@ Wave 2 merges, 2026-12-14. The harness tickets' reports name the differences T-1
 | T-15 | pending | | |
 | T-16 | merged | ticket/T-16 (deleted) | ea166d0 |
 | T-17 | merged | ticket/T-17 (deleted) | 0202dff |
+| T-18 | in progress | ticket/T-18 |  |
+| T-19 | in progress | ticket/T-19 |  |
+| T-20 | in progress | ticket/T-20 |  |
+| T-21 | in progress | ticket/T-21 |  |

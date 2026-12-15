@@ -146,6 +146,51 @@ As a newsreader user, I can see how many articles each group has without selecti
 
 **Completion evidence.** Package tests for the `LIST COUNTS` line format, visibility, wildmat and status; for `LIST MOTD` with a message, an empty message, no message, and an argument; and for the message rules (UTF-8, control characters, size, line ends). A daemon test: `gonn motd set` changes what a new reader session gets, `clear` makes it `503`, and an edited file takes effect on `reload`. `go test ./cmd/gonn` for the cli reference. The harness compares `LIST COUNTS` with INN; for `LIST MOTD` it checks the codes only.
 
+## US-11 · Transit refuses articles dated more than a day ahead
+
+As a peer operator, gonn refuses a relayed article whose date is more than 24 hours in the future, as RFC 5537 requires of a relaying agent, so I do not pass such articles on to my other peers. (C20)
+
+- An article offered by `IHAVE` or `TAKETHIS` whose `Injection-Date`, or `Date` without it, is more than 24 hours after its arrival time is refused before it is filed: `437` for `IHAVE`, `439` for `TAKETHIS` (RFC 5537 section 3.6 step 2). An article exactly 24 hours ahead is accepted.
+- The arrival time comes from the clock admission already uses for arrival and the posting cutoff.
+- The refusal is counted as rejected and logged at `DEBUG` with the Message-ID, like the other article checks. `CHECK` cannot see the date and is answered as today.
+- Reader posts keep their own check (`internal/article/injection.go`), unchanged.
+- `docs/reference/nntp-responses.md` names the reason for `437` and `439`.
+
+**Completion evidence.** Package tests in `internal/admission` with an injected clock: 24 hours ahead accepted, 24 hours and one second refused, with `Injection-Date` deciding over `Date` in both directions. Package tests in `internal/nntp` for the `437` and `439` replies. The harness row `gonn → INN: date-future-48h` is `same`.
+
+## US-12 · Streaming and `IHAVE` refuse a Message-ID without `@` instead of answering `501`
+
+As a peer, every `CHECK` and `TAKETHIS` gets one of the replies RFC 4644 allows, so a feed never meets a reply it does not expect. (C21)
+
+- The argument of `CHECK`, `TAKETHIS` and `IHAVE` is checked against the NNTP message-id syntax (RFC 3977 section 9.8: `<`, 1 to 248 octets from `%x21-3D` and `%x3F-7E`, `>`). An argument that fails it keeps today's `501`. For `TAKETHIS` the article is read and discarded first, as today, and the malformed-command handling of C9 is unchanged.
+- An argument that passes that check but is not a valid RFC 5536 Message-ID (section 3.1.3) is refused as not wanted, with the client's Message-ID as the first parameter: `CHECK` `438` (RFC 4644 section 2.4), `TAKETHIS` `439` after reading and discarding the article (section 2.5.2), `IHAVE` `435` (RFC 3977 section 6.3.2).
+- These refusals are counted as refused, as `438`, `439` and `435` for a known article are.
+- `docs/reference/nntp-responses.md` says which arguments get `501` and which get a refusal.
+
+**Completion evidence.** Package tests in `internal/nntp` for each command with `<x.y>` (refused), `x.y` without brackets (`501`), and a valid ID (as today), including that the session goes on after `TAKETHIS <x.y>` and that the next command is answered in order when pipelined. The harness rows `TAKETHIS replies to the corpus are 239 or 439` and `transit: CHECK of a Message-ID without @` are `same`.
+
+## US-13 · A checkgroups serial is remembered after it is applied
+
+As an operator, gonn does not list a `checkgroups` older than one I have already applied for the same scope, as RFC 5537 asks, so a replayed or delayed message cannot undo my last change. (C35)
+
+- When `gonn group control approve` applies a `checkgroups` with a serial, its scope and serial are recorded in `metadata.sqlite` (the schema version rises by one).
+- A later `checkgroups` for the same scope with a smaller serial, or with none, is not listed (RFC 5537 section 5.2.3). It is logged at `INFO` with the scope and both serials. One with an equal or larger serial is handled as today.
+- Serials are compared as numbers of any length, as T-13 does for pending entries.
+- Scopes are compared as T-13 compares pending entries' scopes. Sub-hierarchies are not matched against their parent's serial.
+- `gonn group control list` (or `--output json`) shows the remembered serial per scope.
+- Only `approve` records the serial; `ignore` does not (operator decision of 2026-12-15).
+
+**Completion evidence.** Package tests in `internal/metadata` for the migration and for recording and reading serials. Package tests for the decision: smaller serial, no serial, equal serial and larger serial, after an approve and after an ignore. A daemon test: a `checkgroups` is approved, and a replay with a smaller serial is not listed after a restart. `go test ./cmd/gonn` for the cli reference.
+
+## US-15 · `XOVER` of an empty range answers `420`
+
+As a newsreader user, `XOVER` reports an empty range the way RFC 2980 and gonn's own `XHDR` do. (C24)
+
+- `XOVER` with a range or number that holds no articles answers `420` (RFC 2980 section 2.8). `OVER` keeps `423` (RFC 3977 section 8.3.2).
+- `docs/reference/nntp-responses.md` gives both codes.
+
+**Completion evidence.** A package test in `internal/nntp` for `XOVER` and `OVER` of an empty range and of a number not in the group.
+
 ## Notes
 
 - Decisions of 2026-12-14, by the operator:
@@ -161,4 +206,5 @@ As a newsreader user, I can see how many articles each group has without selecti
 - RFC 4644 section 2.5.2 requires a temporary `TAKETHIS` failure to be answered `400` with the connection closed. gonn already does this (`internal/nntp/pipeline.go`).
 - The setup ([`inn-setup.md`](inn-setup.md)) is done and smoke-checked. INN's spool is on `/var/spool/news`, which you confirmed is available for this. A backup of the configuration from before the setup is in `~/inn/backup/2026-12-14/` on the server.
 - INN's article log `log/news` was not updated during the smoke check. The harness uses `grephistory` and the NNTP replies instead. Worth a look if INN's refusal reasons are wanted (US-08).
+- Decisions of 2026-12-15, by the operator, on the T-14 triage ([report](reports/T-14.md)): US-11, US-12, US-13 and US-15 are added. The draft US-14 (transit refuses unapproved articles to moderated groups, C30) is deferred to the "Moderated groups and mail" epic in `developer/improvement-plan.md`; its ID is retired here. `XOVER` follows RFC 2980 with `420` (C24). The `newgroup` check against INN (C36) is not added.
 - Two gonn test daemons from a test run about three hours earlier were still running on the Mac with parent PID 1 (`/tmp/gonn-control-*`). Some daemon test leaks its child when it fails or is interrupted. This belongs to test hygiene, not to this epic.
