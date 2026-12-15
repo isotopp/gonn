@@ -22,6 +22,9 @@ A buffer file is missing or damaged. If you restored only the configuration, see
 **`gonn serve` fails with `unsupported metadata schema version`**
 The database was upgraded by a newer gonn. Run the newer binary, or restore the database from before the upgrade (chapter 16).
 
+**`gonn serve` fails with `stat /var/lib/gonn/mail.password: no such file or directory`**, or `/var/lib/gonn/mail.password must be a private regular file`
+The password file for the mail server is missing, or group or others can read it. Write it again ([chapter 10](10-readers.md#set-up-moderated-groups)), or `chmod 0600` it. To start without mail, remove `server:` under `mail:` in `site.yaml`.
+
 **`gonn serve` fails with `control socket directory ... must be private and owned by the daemon user`**
 The `run/` directory, or the directory of `paths.control-socket`, has the wrong owner or mode. Fix with `chown gonn:gonn` and `chmod 0700`.
 
@@ -37,7 +40,7 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 | `invalid group pattern`, `has invalid group patterns` | A pattern in `readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file. Valid forms: chapter 7. |
 | `private key does not match public key`, `failed to find any PEM data` | The certificate or key file is wrong or half-written (chapter 4). |
 | `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP service. |
-| `must be a private regular file` | A peer's `identity.yaml`, `readers.yaml`, the TLS key or the metrics token file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
+| `must be a private regular file` | A peer's `identity.yaml`, `readers.yaml`, the TLS key, the metrics token file or the mail password file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
 
 ## The incoming feed stops
 
@@ -61,6 +64,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | Reason | Fix |
 |---|---|
 | `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
+| `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn does not log these. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock. Otherwise the clock where the article was posted is wrong; nothing to do. |
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
@@ -105,14 +109,63 @@ The reader sees `441 Posting failed: <reason>`:
 | Reason | Cause |
 |---|---|
 | `posting is prohibited in one or more destinations` | A group is not carried or not allowed for the account |
-| A text about the mail server or a moderator's address | The post names a moderated group and could not be mailed to the moderator ([reasons](../reference/nntp-responses.md#posts-to-moderated-groups)) |
+| `posts per hour are limited to <n>; ...`, `posts to moderated groups per hour are limited to <n>; ...` | The account reached a [post limit](10-readers.md#post-limits). The reader can post again at the time given, which is in UTC. If the account needs more, use `gonn reader limit <name>`. If the reader did not post that much, change the password: somebody else has it. |
+| `you do not moderate <group>` | The post has an `Approved` header, and the account does not moderate that group. For a moderator, add the group with `gonn reader moderates <name> <patterns>`, which replaces the old patterns. Anyone else must remove the header. |
+| `Approved is only allowed in a post to a moderated group` | None of the groups is moderated here. Remove the header, or mark the group with `gonn group moderate <group> true`. |
+| `invalid Approved header`, `duplicate Approved header` | The header must appear once and hold a mail address, such as `Approved: mona@example.net`. |
+| A text about the mail server, mail, or a moderator address | The post could not be mailed to the moderator: see [below](#posts-to-moderated-groups-fail). |
 | `post exceeds the crosspost limit` | More groups than `articles.crosspost-limit` |
 | `set path-identity to a fully qualified site name ...` | `path-identity` is still the placeholder `gonn` (chapter 5) |
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
-| `target has no active ownership for this account` | A cancel or supersede from another account, or after the ownership window |
+| `article exceeds the size limit` | Larger than `articles.max-bytes` |
+| `article is older than the posting cutoff`, `post date is too far in the future` | `Date` is older than `articles.history-window`, or more than a day ahead. The reader's clock is wrong, or a moderator approved a very old post. |
+| `Message-ID is already known` | The article is here already, usually because the first attempt worked or another moderator approved the post. Nothing to do. |
+| `target has no active ownership for this account` | A cancel or supersede from another account, or after the ownership window. In a moderated group, the article belongs to the account that [posted it approved](10-readers.md#accounts-that-moderate). |
+| `expected a cancel or supersede targeting another Message-ID`, `reader post cannot combine Control and Supersedes`, `unsupported reader Also-Control header` | The post has a `Control` header other than a valid cancel, or a combination that gonn does not take |
+| `expected one ... header`, `duplicate ... header`, `invalid ... header` | The named header is missing, repeated or wrong; often a `From` without a mail address |
+| `reader credentials are no longer valid` | The account was disabled, rotated or removed during the post |
 | `malformed article headers`, `malformed article header name` | The newsreader sent a control byte, an 8-bit byte or a blank in a field name, or a blank before a colon (`Subject : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)) |
 | `post contains an existing injection trace` | The client sent `Injection-Info`, `Xref`, or a `.POSTED` path; usually a re-posted article |
 | `Posting temporarily unavailable` | Admission is paused or stopped (the `admission:` line of `gonn stats`), a storage error (`local post deferred` in the journal), or the sync round that the post waited for failed to sync a buffer or `metadata.sqlite` (`local post not synced`). In the last case the post was filed but not confirmed, and a retry gets `441 Posting failed: Message-ID is already known`. |
+
+## Posts to moderated groups fail
+
+The reader sees one of these reasons after `441 Posting failed:`. The journal has a line for each, with the step and the mail server's reply:
+
+```sh
+journalctl -u gonn | grep 'post not sent to the moderator'
+```
+
+| The reader sees | What to do |
+|---|---|
+| `this site does not send mail to moderators` | Mail is off. [Set it up](10-readers.md#set-up-moderated-groups), or tell readers that they cannot post to moderated groups here. |
+| `this site has no moderator address for <group>` | `gonn moderators address <group>` says why. Add a line for the group with `gonn moderators set`. |
+| `the mail server cannot be reached; try again later` | Run `gonn mail check`. The mail server is down, `mail.server` has the wrong host or port, or a firewall blocks the connection. |
+| `the mail server cannot be used; try again later` | Run `gonn mail check`. At the step `tls`, the server does not offer `STARTTLS`, or its certificate is wrong or expired. At `login`, the username or password is wrong, or the server does not offer `AUTH PLAIN`. After replacing the password file, run `gonn reload`. |
+| `the mail server did not take the post` | The log has the server's reply. At the step `sender`, the account may not send as `mail.from`: use one of its own addresses. At `recipient`, the server refuses the moderator's address: correct the list. At `message`, it refused the mail itself, often as spam or, for a plain mail, because of the poster's `From`. |
+| `the mail server does not take 8-bit text, and the post has some` | Only with plain mail. Switch the group to [wrapped](07-groups.md#wrapped-or-plain-mail), or use a mail server that offers `8BITMIME`. |
+| `the mail server did not answer in time; try again later` | The server took longer than `mail.timeout`. Run `gonn mail check`. A mail server on port 465 gives this too: use port 587. At the step `wait`, four other mails held all places. |
+| `the mail server did not confirm the post; the moderator may have got it` | See the next entry. |
+| `the post cannot be sent by mail` | The log names the reason. |
+
+**A moderator gets the same post twice.** The connection to the mail server broke, or the time ran out, after gonn had sent the whole mail. gonn cannot know whether the server took it, so it tells the reader, who posts again. If the reader's program leaves the `Message-ID` to gonn, the second mail has another one. The moderator should approve only one of the two. If it happens often, look at the mail server, and raise `mail.timeout` if the log says `out of time`.
+
+**The reader got `240`, but the article never appears.** The mail server took the mail. What happened then, gonn does not know:
+
+1. The moderator has not decided yet, or declined the post. Ask them.
+2. The address is wrong or its mailbox is full. Look for an error mail in the mailbox of `mail.from`.
+3. The mail was taken for spam. Send a test to an address you read with `gonn mail check --to <address>` and look at the result. Check with your mail provider that SPF and DKIM are set up for the domain of `mail.from`. If the group uses plain mail, the poster's `From` is the likely cause: switch to wrapped if the moderator can read it.
+4. The moderator cannot read wrapped mail. Send them the [handout](../handouts/moderators/approving.md), or [switch the group to plain mail](07-groups.md#wrapped-or-plain-mail).
+5. The moderator posted it at another site, and the article has not reached you. Check that a peer sends you the group.
+
+**Newsreaders show a moderated group as closed (status `n`), although mail is set up.** Status `m` needs both `mail.server` and an address for the group:
+
+```sh
+gonn config show --site /var/lib/gonn | grep -A 6 '^mail:'
+gonn moderators address --site /var/lib/gonn comp.lang.c.moderated
+```
+
+If both are there, the newsreader shows an old list: fetch the group list again. Status `m` does not show that the mail server works; `gonn mail check` does.
 
 ## The management API or web app
 

@@ -33,6 +33,8 @@ The new post gets its own Message-ID and must follow the usual [posting rules](p
 
 So a cancel limits how far a post spreads, but cannot guarantee it is gone everywhere. Think before you post.
 
+In a **moderated group**, your cancel or replacement goes to the moderator by mail, like any post there ([Posting](posting.md#moderated-groups)). The old post stays until the moderator has acted on it.
+
 ## When it does not work
 
 If the server answers `441 Posting failed: target has no active ownership for this account`:

@@ -10,7 +10,8 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `storage.yaml` | Buffers, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups, and control messages waiting for review | `gonn group ...`, `gonn group control ...` (chapter 7) |
-| `readers.yaml` | Reader accounts, their group patterns, password verifiers | `gonn reader ...` (chapter 10) |
+| `readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
+| `moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
 | Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
@@ -237,9 +238,9 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 
 | Safe to commit | Do not commit |
 |---|---|
-| `site.yaml`, `storage.yaml`, `groups.yaml` | `readers.yaml` (password verifiers) |
+| `site.yaml`, `storage.yaml`, `groups.yaml`, `moderators` | `readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
-| | `tls/key.pem`, the metrics token file |
+| | `tls/key.pem`, the metrics token file, the mail password file |
 | | `storage/`, `peers/*/outbound.sqlite` (data, not configuration) |
 
 Because gonn saves the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.

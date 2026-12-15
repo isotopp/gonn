@@ -9,6 +9,8 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `site.yaml` | Site settings | Yes |
 | `groups.yaml` | Carried-group catalogue | Yes |
 | `readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
+| `moderators`, `motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
+| Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
 | `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules, if you have changed storage | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
@@ -21,7 +23,7 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 
 Also keep copies of files outside the site directory: the systemd unit and drop-ins, firewall rules, TLS hook scripts, and Prometheus configuration.
 
-The backups contain password verifiers, outbound peer passwords, and the TLS key. Encrypt them, and restrict who can read them.
+The backups contain password verifiers, outbound peer passwords, the mail password, and the TLS key. Encrypt them, and restrict who can read them.
 
 **(gap: gonn has no backup command.)** The methods below use standard tools.
 
@@ -56,10 +58,10 @@ cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     --exclude='peers/*/outbound.sqlite*' \
     site.yaml groups.yaml readers.yaml peers \
-    $(ls storage.yaml storage-proposed.yaml 2>/dev/null) tls
+    $(ls storage.yaml storage-proposed.yaml moderators motd.txt mail.password 2>/dev/null) tls
 ```
 
-Adjust `tls` if your certificate lives elsewhere.
+Adjust `tls` and `mail.password` if your certificate or mail password lives elsewhere.
 
 ### The metadata database, while running
 

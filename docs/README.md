@@ -1,6 +1,6 @@
 # gonn documentation
 
-This directory will hold the user-facing documentation for gonn. Its centrepiece is the **gonn operators handbook**: how to set up, run, connect, and look after a gonn site. Next to it sit **handouts**, short documents an operator gives to other people (peer administrators and reader users), and a **reference** section.
+This directory will hold the user-facing documentation for gonn. Its centrepiece is the **gonn operators handbook**: how to set up, run, connect, and look after a gonn site. Next to it sit **handouts**, short documents an operator gives to other people (peer administrators, reader users and moderators), and a **reference** section.
 
 This file is the plan. It fixes the layout, says what each page must cover, and records the order in which to write them. Update the status table when a page lands.
 
@@ -13,6 +13,7 @@ Documentation for people working *on* gonn stays in `developer/`. The top-level 
 | Site operator | Install, configure, connect, maintain, and monitor a site | `handbook/` |
 | Peer administrator at another site | What we need from them, what we give them, how to change their feed | `handouts/peers/` |
 | Reader (end user) | How to connect a newsreader, read, post, and cancel | `handouts/readers/` |
+| Moderator of a moderated group | How to read the mails gonn sends and post approved articles | `handouts/moderators/` |
 | Anyone looking up a detail | Every command, setting, file, variable, and metric | `reference/` |
 
 The handbook explains *why* and *in what order*. The reference lists *everything*, without narrative. Handbook chapters link to reference entries instead of repeating tables.
@@ -46,9 +47,11 @@ docs/
 │   │   ├── peering-request.md    what to send a prospective peer, and what to ask for
 │   │   ├── feed-subscription.md  how a downstream peer views and changes its feed
 │   │   └── depeering.md          how either side ends an agreement
+│   ├── moderators/
+│   │   └── approving.md          reading a submission, posting the approved article
 │   └── readers/
 │       ├── getting-started.md    account, server, ports, TLS, newsreader setup
-│       ├── posting.md            posting rules, crossposts, moderated groups
+│       ├── posting.md            posting rules, crossposts, moderated groups, post limits
 │       └── cancel-and-supersede.md
 ├── reference/
 │   ├── cli.md                    every gonn command and flag
@@ -162,7 +165,7 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 - Bootstrapping a catalogue from an upstream's active list. **(gap: no import command; document a scripted approach.)**
 - Reviewing `newgroup` and `rmgroup`: `group control list`, `approve`, `ignore`. How often to review (see 12).
 - Pending controls in `metadata.sqlite`, `GONN_MAX_PENDING_CONTROLS`, and the `checkgroups` script workflow (`group control checkgroups`, `group apply`) with an example.
-- Moderated groups and what gonn does with posts to them today.
+- Moderated groups: the way of a post to the moderator and back, wrapped and plain mail and how to choose, articles from peers without `Approved`, descriptions. The setup is in 10.
 - Local hierarchies (`local.*`) and keeping them from leaking to peers.
 
 ### 08 Adding peers
@@ -204,7 +207,8 @@ The longest chapter. A peer relationship has two directions, and each needs work
 - Adding users: `gonn reader add <name> --groups ...`, password prompt or `--password-file`. Generating and delivering initial passwords.
 - Group access: `reader groups`, pattern syntax (link to 07), empty policy means no groups.
 - `reader list`, `reader disable`, `reader enable`, `reader rotate`, `reader remove`, and what removal does to post ownership.
-- Posting policy: carried, allowed, unmoderated destinations; `articles.crosspost-limit`.
+- Posting policy: carried and allowed destinations; `articles.crosspost-limit`; post limits per account.
+- Setting up moderated groups, as one sequence from the mail account to the first approved article: the password file, the `mail` keys, `gonn mail check`, `gonn moderators`, accounts that moderate.
 - Injection headers, `Injection-Info`, reverse DNS, `mail-complaints-to`.
 - Cancel and supersede by owners; the ownership window.
 - Bulk provisioning by script. **(gap: no bulk import; document a loop over `--password-file -`.)**
@@ -220,6 +224,7 @@ The longest chapter. A peer relationship has two directions, and each needs work
   - writer saturation: `rate(gonn_filing_busy_seconds_total)` approaching 1;
   - disk flush cost: `gonn_spool_sync_seconds_total` per sync;
   - outbound backlog: `gonn_outbound_waiting` per peer, and reply outcomes per peer;
+  - posts that could not be mailed to a moderator, and posts over a limit;
   - restarts: `gonn_start_time_seconds`.
 - Suggested alerts with thresholds in `examples/prometheus/alerts.yml`: feed stopped, backlog growing, peer refusing everything, writer saturated, certificate close to expiry (via a blackbox probe), daemon down.
 - Logs: gonn logs with `slog` to standard error; what the startup settings line shows; what to grep for. **(gap: no log level or format setting.)**
@@ -273,6 +278,7 @@ A schedule an operator can copy, and what each job does.
 - Systemd hardening options (from 03).
 - Cancel-Lock and withdrawal: what gonn honours and why.
 - Login defences: uniform cost, slot wait, session limits, delay and lockout, the `GONN_LOGIN_*` settings, a fail2ban filter, and the shared-NAT risk.
+- Moderated groups: what the mail contains, TLS to the mail server, the password file, approvals that cannot be verified, limits against abuse.
 - Argon2id parameters and why; identity by login, not address; no PGP; no transit crosspost limit.
 
 ### 16 Upgrading
@@ -290,7 +296,8 @@ Symptom-first entries, each with how to confirm it and how to fix it.
 - Outbound queue grows (peer down, paused, refusing, window too small).
 - `reload` fails.
 - Readers see empty groups (empty group policy, group not carried, buffer wrapped).
-- Posts are rejected (moderated group, crosspost limit, not allowed).
+- Posts are rejected (crosspost limit, post limit, not allowed, `Approved`).
+- Posts to moderated groups fail, arrive twice, or never appear; status `n` although mail is set up.
 - The control socket refuses commands (wrong user, permissions).
 - High filing time, slow syncs or slow reader posts.
 - Admission paused or stopped (`low_space`, `disk_full`, `failed`), and a failed buffer or peer queue.
@@ -308,8 +315,12 @@ Handouts are written for someone who does not run gonn. Each starts with a short
 ### For readers
 
 - **`getting-started.md`**: what a news account is, the server name, ports for implicit TLS and STARTTLS, username and password, and setup steps for common newsreaders (Thunderbird, slrn, tin, a mobile client). Which groups they can see and why some may be missing.
-- **`posting.md`**: posting rules (carried, permitted, unmoderated groups; crosspost limit), what headers the site adds and what they reveal (hostname and address in `Injection-Info`), Message-IDs, the abuse contact.
+- **`posting.md`**: posting rules (carried and permitted groups; crosspost and post limits), what `240` means for a moderated group, what headers the site adds and what they reveal (hostname and address in `Injection-Info`), Message-IDs, the abuse contact.
 - **`cancel-and-supersede.md`**: how to cancel or replace one's own post, the 30-day ownership window, and that cancels are requests other sites may ignore.
+
+### For moderators
+
+- **`approving.md`**: what a wrapped submission looks like and how to unpack it, what to check, how to post the approved article under its original Message-ID, how to decline, and that plain mail is available on request.
 
 ## Reference
 
@@ -345,7 +356,7 @@ Order follows what a new operator needs first, then what a running site needs.
 | 5 | `07-groups.md` | 3 | written |
 | 6 | `08-peers.md`, `handouts/peers/peering-request.md`, `depeering.md` | 4, 5 | written |
 | 7 | `09-subscriptions.md`, `handouts/peers/feed-subscription.md`, `reference/management-api.md` | 6 | written |
-| 8 | `10-readers.md`, `handouts/readers/*` | 5 | written |
+| 8 | `10-readers.md`, `handouts/readers/*`, `handouts/moderators/approving.md` | 5 | written |
 | 9 | `11-monitoring.md`, `reference/metrics.md`, `examples/prometheus/` | 3 | written |
 | 10 | `12-maintenance.md`, `examples/systemd/gonn-report.*` | 4, 9 | written |
 | 11 | `13-backup-and-recovery.md`, `16-upgrading.md` | 4 | written |
@@ -366,6 +377,10 @@ Operators will ask about these. The handbook documents the workaround; each is a
 - No bulk reader provisioning (chapter 10 shows a shell loop).
 - The reader service lacks `NEWNEWS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
+- gonn has no tool for moderators. They read mail, and post with their own software or the small program in the handout.
+- An article in a moderated group can be cancelled only by the account that posted it approved, not by another account that moderates the group (chapter 10).
+- gonn cannot check that an `Approved` header is genuine (chapter 15).
+- No log line when an article from a peer is refused for lack of `Approved`; only the `rejected` count shows it.
 - No built-in backup of the metadata database and configuration.
 - No way to recreate an empty buffer for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
 - Metadata schema upgrades are one-way; going back needs the database copy taken before the upgrade.
