@@ -8,6 +8,7 @@ import (
 	"gonn/internal/moderators"
 	"gonn/internal/password"
 	"gonn/internal/peers"
+	"gonn/internal/postlimit"
 	"gonn/internal/site"
 )
 
@@ -30,6 +31,8 @@ type Settings struct {
 	// LoginDeadline is how long a session may take from its accept to a
 	// successful login. Zero selects site.DefaultLoginDeadline.
 	LoginDeadline time.Duration
+	// PostLimits are the post limits of an account without its own.
+	PostLimits postlimit.Limits
 	// Motd is the message of the day LIST MOTD gives.
 	Motd Motd
 	// Moderators is the moderators list, which LIST MODERATORS gives.

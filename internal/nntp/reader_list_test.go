@@ -45,7 +45,7 @@ func TestReaderList(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := decoded.Text()
-	if text != "alice\tenabled\t\nbob\tdisabled\tlocal.*,!local.review\ncarol\tenabled\tlocal.*\tlocal.review\n" {
+	if text != "alice\tenabled\t\nbob\tdisabled\tlocal.*,!local.review\ncarol\tenabled\tlocal.*\tmoderates=local.review\n" {
 		t.Errorf("reader list text = %q", text)
 	}
 	for name, account := range accounts {

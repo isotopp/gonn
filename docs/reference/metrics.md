@@ -41,6 +41,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
 | `gonn_reader_post_duration_seconds` | histogram | | Time to answer reader posts, the sync round included; see [Latency histograms](#latency-histograms) |
+| `gonn_posts_over_limit_total` | counter | `limit` | Reader posts refused because the account reached a [post limit](site-yaml.md#post-limits): `posts` for all posts, `moderated` for posts forwarded to moderators. A refused post counts for one of them. |
 | `gonn_filing_batches_total` | counter | | Database transactions run by the filing writer |
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
@@ -163,6 +164,8 @@ transit takethis reply p50: none
 transit takethis reply p99: none
 reader post p50: 35ms
 reader post p99: 49.7ms
+reader posts over limit: 0
+reader moderated posts over limit: 0
 filing batches: 11
 filing batch items: 11
 filing busy: 3ms
@@ -211,6 +214,7 @@ storage default capacity bytes: 1073741824
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
 | `reader post p50`, `p99` | `gonn_reader_post_duration_seconds` |
+| `reader posts over limit`, `reader moderated posts over limit` | `gonn_posts_over_limit_total` |
 | `filing batches` | `gonn_filing_batches_total` |
 | `filing batch items` | `gonn_filing_items_total` |
 | `filing busy` | `gonn_filing_busy_seconds_total` |

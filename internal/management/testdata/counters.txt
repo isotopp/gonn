@@ -13,6 +13,8 @@ transit takethis reply p50: 175µs
 transit takethis reply p99: 49.1ms
 reader post p50: 4.25ms
 reader post p99: 491ms
+reader posts over limit: 4
+reader moderated posts over limit: 1
 filing batches: 2
 filing batch items: 3
 filing busy: 3ms

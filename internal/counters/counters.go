@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/latency"
+	"gonn/internal/postlimit"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
 	"gonn/internal/walsync"
@@ -66,6 +67,14 @@ type Inbound struct {
 	refused atomic.Int64
 	replies [commands]latency.Histogram
 	posts   latency.Histogram
+	// postsOverLimit counts reader posts refused by a post limit.
+	postsOverLimit [postlimit.Kinds]atomic.Int64
+}
+
+// PostOverLimit counts a reader post refused because its account reached
+// the limit kind.
+func (c *Inbound) PostOverLimit(kind postlimit.Kind) {
+	c.postsOverLimit[kind].Add(1)
 }
 
 // Reply records the time from the end of a transit command, its article
@@ -106,6 +115,9 @@ func (c *Inbound) Snapshot() Snapshot {
 	}
 	for _, command := range Commands {
 		s.Replies[command] = c.replies[command].Snapshot()
+	}
+	for kind := range postlimit.Kinds {
+		s.PostsOverLimit[kind] = c.postsOverLimit[kind].Load()
 	}
 	return s
 }
@@ -185,9 +197,12 @@ type Snapshot struct {
 	// ReaderPosts times the replies to reader posts, from the end of the
 	// article, the sync round a 240 waits for included.
 	ReaderPosts latency.Snapshot
-	Filings     sqlbatch.Stats
-	Spools      []Spool
-	Peers       []Peer
+	// PostsOverLimit counts the reader posts refused by each post limit,
+	// indexed by postlimit.Kind.
+	PostsOverLimit [postlimit.Kinds]int64
+	Filings        sqlbatch.Stats
+	Spools         []Spool
+	Peers          []Peer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations
 	// times each whole round. SyncRoundWaiting is the number of reader
 	// posts waiting for a round that has not started yet.

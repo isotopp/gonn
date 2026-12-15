@@ -31,6 +31,7 @@ import (
 	"gonn/internal/password"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
+	"gonn/internal/postlimit"
 	"gonn/internal/site"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
@@ -162,6 +163,10 @@ type siteOptions struct {
 	// now is admission's clock, the one of arrival times; nil selects
 	// time.Now.
 	now func() time.Time
+	// posts counts the posts for the accounts' limits; nil selects the
+	// service's own. The test sites have no limits unless a test publishes
+	// them.
+	posts *postlimit.Counter
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -221,7 +226,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		Role: role, Access: s.access, Admission: s.admission, Flow: s.flow, History: history, Storage: manager,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
 		SessionLimit: 32, LoginSessionsPerAddress: 32, IngestLimit: 4,
-		SyncNow: options.syncNow, LoginFailures: failures,
+		SyncNow: options.syncNow, LoginFailures: failures, PostCounter: options.posts,
 	})
 	t.Cleanup(s.service.Close)
 	return s

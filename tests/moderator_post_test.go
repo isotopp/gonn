@@ -25,7 +25,7 @@ func TestModeratorPostsApprovedArticles(t *testing.T) {
 		t.Fatal(err)
 	}
 	control("reader", "add", "mod", "--groups", "local.*", "--moderates", "local.other", "--password-file", secret)
-	if list := control("reader", "list"); list != "mod\tenabled\tlocal.*\tlocal.other\n" {
+	if list := control("reader", "list"); list != "mod\tenabled\tlocal.*\tmoderates=local.other\n" {
 		t.Fatalf("reader list = %q", list)
 	}
 	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")

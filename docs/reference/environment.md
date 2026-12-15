@@ -39,6 +39,8 @@ Administrative commands ignore them.
 | `GONN_READER_ENABLED` | `reader.enabled` | live | Accept newsreader connections. |
 | `GONN_READER_IMPLICIT_TLS` | `reader.implicit-tls` | live | Reader listener with implicit TLS. Empty for none. |
 | `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
+| `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
+| `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
 | `GONN_MANAGEMENT_ENABLED` | `management.enabled` | live | Serve the management HTTPS endpoint. |
 | `GONN_MANAGEMENT_ADDRESS` | `management.address` | live | Management HTTPS listener. |
 | `GONN_MANAGEMENT_LOGIN_WAIT` | `management.login-wait` | live | How long a management login waits for a password check slot before it gets `503`. |

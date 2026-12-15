@@ -131,7 +131,7 @@ func runnablePaths(root *cobra.Command, hidden bool) []*cobra.Command {
 
 // sampleArgs fills every required positional argument of the usage line
 // and every required flag, and reads a password from stdin where the
-// command takes one.
+// command takes one. reader limit needs one of its flags.
 func sampleArgs(c *cobra.Command) []string {
 	var args []string
 	for _, field := range strings.Fields(c.Use)[1:] {
@@ -144,6 +144,9 @@ func sampleArgs(c *cobra.Command) []string {
 			args = append(args, "--"+flag.Name, "sample")
 		}
 	})
+	if c.Name() == "limit" && c.Flags().Lookup("reset") != nil {
+		args = append(args, "--reset")
+	}
 	if c.Flags().Lookup("password-file") != nil {
 		args = append(args, "--password-file", "-")
 	}

@@ -12,6 +12,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/nntpwire"
+	"gonn/internal/postlimit"
 )
 
 func (s *nntpSession) readerPost(args string) error {
@@ -90,8 +91,28 @@ func (s *Service) commitReaderPost(ctx context.Context, identity readerIdentity,
 	if !allowed {
 		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, errors.New("reader credentials are no longer valid")
 	}
-	return s.admission.FilePost(ctx, admission.Post{
+	reservation, err := s.reservePost(settings, identity, postlimit.Posts)
+	if err != nil {
+		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, err
+	}
+	incoming, committed, err := s.admission.FilePost(ctx, admission.Post{
 		Raw: raw, AccountID: identity.accountID, Policy: policy, Moderates: settings.Readers[identity.username].moderates,
 		PathIdentity: pathIdentity, Trace: trace, State: active,
 	})
+	if committed.Result != counters.TransferAccepted {
+		reservation.Release()
+	}
+	return incoming, committed, err
+}
+
+// reservePost takes a slot of each of kinds for a post of a logged-in
+// reader, under the limits in settings. The caller releases the slots of a
+// post that does not count. Its error is fit for the poster.
+func (s *Service) reservePost(settings Settings, identity readerIdentity, kinds ...postlimit.Kind) (*postlimit.Reservation, error) {
+	limits := settings.Readers[identity.username].postLimits(settings.PostLimits)
+	reservation, err := s.posts.Reserve(identity.accountID, limits, kinds...)
+	if exceeded, ok := errors.AsType[*postlimit.Exceeded](err); ok {
+		s.admission.RecordPostOverLimit(exceeded.Kind)
+	}
+	return reservation, err
 }

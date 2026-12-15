@@ -72,9 +72,9 @@ import (
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
 //     (the map of open queues, then one slot), management's request
-//     tracker, the login failure counter's lock (loginguard.Counter), and
-//     the admission state's lock (admissionstate.Tracker), which is taken
-//     last of all.
+//     tracker, the login failure counter's lock (loginguard.Counter), the
+//     post counter's lock (postlimit.Counter), and the admission state's
+//     lock (admissionstate.Tracker), which is taken last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the session settings it publishes read the catalogue

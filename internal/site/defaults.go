@@ -42,4 +42,10 @@ const (
 	// management login waits for a hashing slot. It matches the NNTP login
 	// deadline.
 	DefaultLoginWait = 20 * time.Second
+	// DefaultPostsPerHour and DefaultModeratedPostsPerHour are the defaults
+	// of reader.posts-per-hour and reader.moderated-posts-per-hour: how many
+	// posts one reader account may make in an hour, and how many of them to
+	// moderated groups.
+	DefaultPostsPerHour          = 60
+	DefaultModeratedPostsPerHour = 10
 )
