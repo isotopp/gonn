@@ -87,6 +87,9 @@ import (
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
 //
+// Submitting mail, for a reader's post or for mail check, holds none of
+// these locks.
+//
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
 // storage.Manager.Active and outbound.Service.OpenQueues, which take the
@@ -127,7 +130,8 @@ type daemon struct {
 	// moderators is the moderators list, from the file moderators.
 	moderators moderators.List
 	// mail are the settings for submitting mail, from cfg and the files it
-	// names. submitter runs the submissions, without the mutex.
+	// names. submitter runs the submissions of mail check and of the
+	// reader service, without the mutex.
 	mail      submission.Settings
 	submitter *submission.Submitter
 
@@ -356,7 +360,7 @@ func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Servi
 		Flow: s.flow, History: s.history, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
 		IngestLimit: s.runtime.IngestLimit(),
-		SyncNow:     postSync(s.rounds), LoginFailures: s.logins,
+		SyncNow:     postSync(s.rounds), LoginFailures: s.logins, Submitter: s.submitter,
 	})
 }
 

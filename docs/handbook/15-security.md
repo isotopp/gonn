@@ -8,7 +8,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 |---|---|---|---|
 | Control socket `run/control.sock` | Local users who can open it | File permissions | Everything: configuration, accounts, peers, storage, expiry |
 | Transit listener | Peers | Inbound username and password (per peer) | Offer articles. Nothing else. |
-| Reader listener | Readers | Reader username and password | Read allowed groups; post to allowed, unmoderated groups; cancel own posts |
+| Reader listener | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription; change its request |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |

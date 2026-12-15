@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/admissionstate"
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
@@ -167,6 +168,8 @@ type siteOptions struct {
 	// service's own. The test sites have no limits unless a test publishes
 	// them.
 	posts *postlimit.Counter
+	// state is the admission state; nil selects one that admits posts.
+	state *admissionstate.Tracker
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -206,7 +209,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		t: t, history: history, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: history, Storage: manager, Delivery: delivery, Articles: articles, Groups: catalogue,
-			Now: options.now,
+			Now: options.now, State: options.state,
 		}),
 		settings: nntp.Settings{
 			Registry: fixtures.registry, Readers: fixtures.readers, ReaderEnabled: true, Catalogue: catalogue,

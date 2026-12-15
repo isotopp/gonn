@@ -1,5 +1,6 @@
 // Package moderators holds the moderators list: which address a post to a
-// moderated group goes to (RFC 6048 §2.4, INN's moderators file).
+// moderated group goes to (RFC 6048 §2.4, INN's moderators file). It also
+// writes the mail with the post (RFC 5537 §3.5.1).
 package moderators
 
 import (
@@ -9,6 +10,7 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/sitefile"
+	"gonn/internal/submission"
 )
 
 const (
@@ -88,18 +90,22 @@ func (l List) Published() string {
 }
 
 // Address returns the submission address of group, from the first line that
-// matches it, and whether there is one. A group name that is not valid has
-// none, so a name cannot add a recipient or a header field to a mail.
-func (l List) Address(group string) (address string, found bool) {
+// matches it. It passes submission.CheckAddress; a group whose name makes
+// it too long has none.
+func (l List) Address(group string) (string, error) {
 	if !groups.ValidName(group) {
-		return "", false
+		return "", fmt.Errorf("invalid group name %q", group)
 	}
 	for _, line := range l.lines {
 		if line.groups.Match(group) {
-			return expand(line.template, group), true
+			address := expand(line.template, group)
+			if err := submission.CheckAddress(address); err != nil {
+				return "", fmt.Errorf("the address for %s cannot be used: %w", group, err)
+			}
+			return address, nil
 		}
 	}
-	return "", false
+	return "", fmt.Errorf("no line of the moderators list matches %s", group)
 }
 
 func parseLine(entry string) (line, error) {
@@ -124,7 +130,8 @@ func parseLine(entry string) (line, error) {
 }
 
 // anyGroup has every kind of character a group name may have. A template
-// that gives a valid address for it does so for every group.
+// that gives a valid address for it does so for every group whose name is
+// not too long.
 const anyGroup = "aA0.b+c-d_e"
 
 func checkTemplate(template string) error {
@@ -145,8 +152,8 @@ func checkTemplate(template string) error {
 	if names > 1 {
 		return fmt.Errorf("address %q has %%s more than once", template)
 	}
-	if !validAddress(expand(template, anyGroup)) {
-		return fmt.Errorf("%q is not a valid address", template)
+	if submission.CheckAddress(expand(template, anyGroup)) != nil {
+		return fmt.Errorf("%q is not a valid address: want a plain one such as news@example.net or %%s@example.net", template)
 	}
 	return nil
 }

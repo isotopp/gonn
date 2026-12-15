@@ -123,7 +123,7 @@ The message is kept in `motd.txt` in the site directory. You may edit that file 
 
 A post is accepted only if:
 
-- every group in `Newsgroups` is carried, allowed by the account, and unmoderated;
+- every group in `Newsgroups` is carried and allowed by the account;
 - it names at most `articles.crosspost-limit` groups (default 5);
 - it is at most `articles.max-bytes` (default 128 KiB) and dated no more than a day ahead;
 - it does not already carry injection headers (`Injection-Info`, `Xref`, or `.POSTED` in `Path`);
@@ -133,20 +133,13 @@ Otherwise the reader gets `441 Posting failed:` with the reason, such as `postin
 
 ### Moderated groups
 
-**(gap: gonn does not forward posts for moderated groups to their moderators.)** A post that names a moderated group, alone or in a crosspost, is refused with
+A post that names a moderated group, alone or in a crosspost, is mailed to the group's moderator and not published. The reader gets `240 Article sent to the moderator for approval`. The article appears once the moderator has posted it with an `Approved` header, here or at another site.
 
-```text
-441 Posting failed: posting is prohibited in one or more destinations
-```
+This needs the [`mail` keys](../reference/site-yaml.md#mail) and the [moderators list](../reference/site-directory.md#the-moderators-list). Without them, or if the mail server does not take the mail, the reader gets `441 Posting failed:` with the [reason](../reference/nntp-responses.md#posts-to-moderated-groups).
 
-Nothing is mailed to the moderator, and the message does not say that moderation is the reason. The reader has to email the post to the group's submission address. To find it:
+A moderator can post approved articles with a reader account that [moderates](../reference/cli.md#gonn-reader) the group.
 
-- look for it in the group: in its FAQ or charter, or in the moderator's posts;
-- or try the usual forwarding address: the group's name with each dot turned into a dash, at `moderators.isc.org`, for example `comp-lang-c-moderated@moderators.isc.org` for `comp.lang.c.moderated`. INN uses it for groups without an entry of their own. Some hierarchies have other forwarders; an INN server lists those it knows in reply to `LIST MODERATORS`.
-
-A moderator's own post is refused too, even with an `Approved` header, so moderators need an account at another server. Their approved articles then reach your readers through your peers.
-
-`LIST ACTIVE`, `LIST COUNTS` and `NEWGROUPS` show a moderated group with status `n` (no posting), not `m`, because `m` promises that posts are forwarded to the moderator. Newsreaders cannot tell it from a closed group by the status. The ` (Moderated)` in `LIST NEWSGROUPS` tells them apart, if the group has a description (chapter 7).
+`LIST ACTIVE`, `LIST COUNTS` and `NEWGROUPS` show a moderated group with status `n` (no posting), not `m`, also when posts are mailed to the moderator. Newsreaders cannot tell it from a closed group by the status. The ` (Moderated)` in `LIST NEWSGROUPS` tells them apart, if the group has a description (chapter 7).
 
 ### What gonn adds to a post
 

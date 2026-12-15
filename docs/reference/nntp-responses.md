@@ -174,7 +174,8 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
-| `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers) or for [`Approved`](#approved-in-posts); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
+| `240` | `Article sent to the moderator for approval <message-id>` | The mail server took the post for the moderator. It is not published yet; see [posts to moderated groups](#posts-to-moderated-groups) |
+| `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers), for [`Approved`](#approved-in-posts), or because it [could not be mailed](#posts-to-moderated-groups) to the moderator; see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
 | `441` | `Posting failed: posts per hour are limited to <n>; the next is possible at <date> <time> UTC` | The account reached its [post limit](site-yaml.md#post-limits). For the limit of posts forwarded to moderators, the text starts with `posts to moderated groups per hour`. |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `Invalid date or time`, ... | Syntax errors |
@@ -195,11 +196,47 @@ A post with an `Approved` field is accepted if the account [moderates](cli.md#go
 
 | Reason | When |
 |---|---|
-| `posting is prohibited in one or more destinations` | A group is not carried or not allowed for the account, or the post names a moderated group and has no `Approved` |
+| `posting is prohibited in one or more destinations` | A group is not carried or not allowed for the account |
 | `Approved is only allowed in a post to a moderated group` | No group in `Newsgroups` is moderated here; it may be at other sites |
 | `you do not moderate <group>` | The first moderated group in `Newsgroups` that the account does not moderate |
 | `invalid Approved header` | The field is empty or not a list of mailboxes (RFC 5536 section 3.2.1), such as `Name <mod@example.net>, second@example.net` |
 | `duplicate Approved header` | More than one `Approved` field |
+
+### Posts to moderated groups
+
+A post without `Approved` that names a moderated group is mailed to the moderator of the leftmost moderated group in `Newsgroups` (RFC 5537 sections 3.5 and 3.5.1). The address comes from the [moderators list](site-directory.md#the-moderators-list), and the [`mail` keys](site-yaml.md#mail) say how it is sent.
+
+- **Checks.** The post first has to pass every check of an ordinary post, so a post for a moderator gets the same refusals. That includes `Message-ID is already known`: an article with the ID of one that is here could not be published.
+- **What is sent.** The post as it came, with a `Message-ID` and a `Date` if it has none. gonn adds no `Path`, `Injection-Date`, `Injection-Info` or `Cancel-Lock`, so the mail does not show the reader's address. A `Message-ID` whose domain is a private address is changed as in any post.
+- **Form.** The [submission form](cli.md#submission-form) of that group.
+- **Nothing stays here.** The post is not filed, numbered or sent to peers, also not in unmoderated groups it names, and its Message-ID is not remembered. The approved article can come back under the same one.
+- **Cancels.** A cancel or a post with `Supersedes` is mailed in the same way. It withdraws nothing here, and the target need not be the reader's own.
+- **Limits.** The post counts for both [post limits](site-yaml.md#post-limits) once gonn has tried to submit it, also if that fails.
+
+The reply comes after the mail server's, at most `mail.timeout` later. Only this session waits. A reader who disconnects meanwhile does not stop the mail; a shutdown of gonn does. While [admission is stopped](metrics.md#admission-state), posts are still mailed, since nothing is filed.
+
+If the post could not be mailed, the reply is `441 Posting failed:` with one of these reasons:
+
+| Reason | When |
+|---|---|
+| `this site does not send mail to moderators` | `mail.server` is not set |
+| `this site has no moderator address for <group>` | There is no moderators list, no line of it matches, or the address is too long for a mail address |
+| `the mail server cannot be reached; try again later` | No connection or greeting |
+| `the mail server cannot be used; try again later` | TLS, the certificate or the login failed |
+| `the mail server did not take the post` | It refused the sender, the recipient or the mail |
+| `the mail server does not take 8-bit text, and the post has some` | In plain form only. 8-bit text in the header must also be UTF-8. |
+| `the mail server did not answer in time; try again later` | `mail.timeout` ran out, or all four places for submissions were taken for that long |
+| `the mail server did not confirm the post; the moderator may have got it` | The connection or the time ended after the whole mail was sent. Posted again, it may reach the moderator twice. |
+| `the post cannot be sent by mail` | The mail has a form gonn cannot submit |
+
+The log has the details, with the account ID as in `readers.yaml`, the group and the Message-ID, and for a failure the step and the mail server's reply:
+
+```
+INFO post sent to the moderator account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 group=local.review message-id=<a1@example.net>
+WARN post not sent to the moderator account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 group=local.review message-id=<a2@example.net> step=recipient error="name the recipient to the mail server: the server replied 550 5.1.1 unknown user"
+```
+
+Both are counted in [`gonn_posts_forwarded_total` and `gonn_posts_forward_failed_total`](metrics.md#prometheus-series).
 
 ## Not provided
 
@@ -243,8 +280,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS on both services, so passwords and articles never cross the network in the clear |
 | Greeting | `201` | `200` | Nobody may post or send before login (RFC 3977 section 5.1.2). Clients should go by `CAPABILITIES`; `innfeed` accepts `201`. |
 | `MODE READER` before login | `201` | `200` | As the greeting. After login both answer `200`. |
-| `LIST ACTIVE`, `LIST COUNTS`, `NEWGROUPS`: moderated group | status `n` | status `m` | `m` promises that posts are forwarded to the moderator (RFC 3977 section 7.6.3), and gonn [does not forward](../handbook/10-readers.md#moderated-groups) |
-| `POST` to a moderated group, without `Approved` | `441` | `240`, and mails it to the moderator | As above |
+| `LIST ACTIVE`, `LIST COUNTS`, `NEWGROUPS`: moderated group | status `n` | status `m` | `m` promises that posts are forwarded to the moderator (RFC 3977 section 7.6.3), and gonn does that only once it is [set up](#posts-to-moderated-groups) |
 | `LIST OVERVIEW.FMT` | Seven fields | Also `Xref:full` | gonn's overview has no `Xref`; `HEAD`, `ARTICLE` and `HDR Xref` give it |
 | `LIST HEADERS`, `LIST HEADERS MSGID` | `:`, `:bytes`, `:lines` | `:` | In gonn every form of `HDR` takes the same fields |
 | `HDR :bytes` or `:lines` by Message-ID | `225` | `503` | As above. `XHDR` gives the value, INN an empty list. |

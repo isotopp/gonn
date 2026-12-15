@@ -87,6 +87,8 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
 | `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |
+| `posts_forwarded` | Reader posts [mailed to a moderator](nntp-responses.md#posts-to-moderated-groups). |
+| `posts_forward_failed` | Those that could not be mailed, by the step that failed: `prepare`, `wait`, `connect`, `tls`, `login`, `sender`, `recipient`, `message`. |
 | `filing` | `batches`, `items`, `busy_seconds`, and `batch`, the latency of a batch. |
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
@@ -213,8 +215,10 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 
 The submission form of a moderated group says how readers' posts are mailed to its moderator (RFC 5537 §3.5.1):
 
-- `wrapped`, the default: the mail holds the whole post as `application/news-transmission`.
-- `plain`: the post itself becomes the mail.
+- `wrapped`, the default: a mail from `mail.from` with the whole post as its body, as `application/news-transmission; usage=moderate` in base64. Every byte of the post arrives as it was. The subject is `Post to <group>: <subject of the post>`.
+- `plain`: the post itself becomes the mail, with the poster's `From` and `Message-ID`. No line of it is changed; a `To` with the moderator's address is added if the post has none. `mail.from` is only the envelope sender.
+
+In both forms the mail goes to the address from the [moderators list](#gonn-moderators) and nobody else. A `To`, `Cc`, `Bcc` or `Resent-To` in the post adds no recipient. [Posts to moderated groups](nntp-responses.md#posts-to-moderated-groups) has the rest.
 
 | To | Use | In `group apply` |
 |---|---|---|
@@ -394,7 +398,7 @@ The moderators list says to which address a post to a moderated group goes. It i
 | `moderators show` | Print the list with its comments, or `no moderators list is set`. |
 | `moderators set` | Replace the list with standard input, save it and apply it at once. An empty input sets an empty list. Refuses a list with an invalid line, with the line's number and the reason, and keeps the running one. Prints nothing on success. |
 | `moderators clear` | Remove the list and its file; `LIST MODERATORS` then answers `503`. Prints nothing; clearing no list is no error. |
-| `moderators address <group>` | Print the address the running list gives for a group. The group need not be carried or moderated, so you can check the list first. Fails if there is no list or no line matches. |
+| `moderators address <group>` | Print the address the running list gives for a group. The group need not be carried or moderated, so you can check the list first. Fails if there is no list, if no line matches, or if the group's name makes the address too long. |
 
 ## `gonn motd`
 

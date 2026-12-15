@@ -312,7 +312,7 @@ func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
 		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
-		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd, Moderators: s.moderators,
+		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
 		PostLimits: postlimit.Limits{Posts: s.cfg.Reader.PostsPerHour, Moderated: s.cfg.Reader.ModeratedPostsPerHour},
 	}
 }

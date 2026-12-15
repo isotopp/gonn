@@ -9,7 +9,7 @@ import (
 )
 
 // These tests pin which bytes the header parser accepts in a framed article,
-// for transit articles (Parse) and reader posts (InjectPost). NNTP framing
+// for transit articles (Parse) and reader posts (CompletePost). NNTP framing
 // already refuses NUL, bare CR and bare LF on the wire; the parser refuses
 // them again so that it does not depend on its caller.
 
@@ -34,7 +34,11 @@ func readerHeaders(extra string) []byte {
 
 func injectHeaders(raw []byte) (article.InjectedPost, error) {
 	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
-	return article.InjectPost(raw, headerSite, now, article.PostingTrace{}, "fixture-account", nil)
+	proto, err := article.CompletePost(raw, headerSite, now)
+	if err != nil {
+		return article.InjectedPost{}, err
+	}
+	return proto.Inject(headerSite, article.PostingTrace{}, "fixture-account", [32]byte{})
 }
 
 func TestHeaderNameRefusesNULEightBitControlAndBlanks(t *testing.T) {
@@ -53,7 +57,7 @@ func TestHeaderNameRefusesNULEightBitControlAndBlanks(t *testing.T) {
 				t.Errorf("Parse accepted %q: %q", test.field, parsed.Headers)
 			}
 			if post, err := injectHeaders(readerHeaders(test.field)); err == nil {
-				t.Errorf("InjectPost accepted %q: %q", test.field, post.Raw)
+				t.Errorf("Inject accepted %q: %q", test.field, post.Raw)
 			}
 		})
 	}
@@ -79,7 +83,7 @@ func TestBlankBeforeColonIsRefused(t *testing.T) {
 				t.Errorf("Parse accepted %q: %q", test.field, parsed.Headers)
 			}
 			if post, err := injectHeaders(readerHeaders(test.field)); err == nil {
-				t.Errorf("InjectPost accepted %q: %q", test.field, post.Raw)
+				t.Errorf("Inject accepted %q: %q", test.field, post.Raw)
 			}
 		})
 	}
@@ -90,7 +94,7 @@ func TestBlankBeforeColonIsRefused(t *testing.T) {
 		}
 		post := "Path : client.example!not-for-mail\r\n" + string(readerHeaders(""))
 		if injected, err := injectHeaders([]byte(post)); err == nil {
-			t.Errorf("InjectPost accepted %q: %q", post, injected.Raw)
+			t.Errorf("Inject accepted %q: %q", post, injected.Raw)
 		}
 	})
 }
@@ -112,7 +116,7 @@ func TestHeaderValueRefusesCRNULAndControlBytes(t *testing.T) {
 				t.Errorf("Parse accepted %q: %q", test.field, parsed.Headers)
 			}
 			if post, err := injectHeaders(readerHeaders(test.field)); err == nil {
-				t.Errorf("InjectPost accepted %q: %q", test.field, post.Raw)
+				t.Errorf("Inject accepted %q: %q", test.field, post.Raw)
 			}
 		})
 	}
@@ -142,10 +146,10 @@ func TestHeaderValueKeepsEightBitAndTab(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := post.Parsed.Headers.Get("X-Note"); got != test.want {
-				t.Errorf("InjectPost X-Note = %q, want %q", got, test.want)
+				t.Errorf("Inject X-Note = %q, want %q", got, test.want)
 			}
 			if !strings.Contains(string(post.Raw), test.field) {
-				t.Errorf("InjectPost changed the field bytes %q: %q", test.field, post.Raw)
+				t.Errorf("Inject changed the field bytes %q: %q", test.field, post.Raw)
 			}
 		})
 	}
@@ -174,15 +178,15 @@ func TestContinuationLineCannotStartPathXrefOrControl(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantPath := headerSite + "!.POSTED!not-for-mail"
-			checkFoldedHeaders(t, "InjectPost", post.Parsed, wantNote, wantPath)
+			checkFoldedHeaders(t, "Inject", post.Parsed, wantNote, wantPath)
 			if !strings.Contains(string(post.Raw), field) {
-				t.Errorf("InjectPost changed the folded field %q: %q", field, post.Raw)
+				t.Errorf("Inject changed the folded field %q: %q", field, post.Raw)
 			}
 			reparsed, err := article.Parse(post.Raw)
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkFoldedHeaders(t, "Parse(InjectPost)", reparsed, wantNote, wantPath)
+			checkFoldedHeaders(t, "Parse(Inject)", reparsed, wantNote, wantPath)
 		})
 	}
 }
@@ -209,6 +213,6 @@ func TestLeadingContinuationLineIsRefused(t *testing.T) {
 		t.Errorf("Parse accepted a leading continuation line: %q", parsed.Headers)
 	}
 	if post, err := injectHeaders(append(fold, readerHeaders("")...)); err == nil {
-		t.Errorf("InjectPost accepted a leading continuation line: %q", post.Raw)
+		t.Errorf("Inject accepted a leading continuation line: %q", post.Raw)
 	}
 }

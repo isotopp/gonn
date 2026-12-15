@@ -53,7 +53,10 @@ func (s *nntpSession) readerPost(args string) error {
 		trace.ReverseNames, _ = net.DefaultResolver.LookupAddr(lookupCtx, trace.ClientIP.String())
 		cancelLookup()
 	}
-	incoming, committed, err := s.service.commitReaderPost(ctx, s.readerIdentity, raw, trace)
+	incoming, committed, submitted, err := s.service.commitReaderPost(ctx, s.readerIdentity, raw, trace)
+	if submitted != nil {
+		return s.forwardPost(submitted)
+	}
 	if committed.Result != counters.TransferAccepted {
 		if committed.Result == counters.TransferDeferred {
 			slog.Warn("local post deferred", "error", err)
@@ -76,33 +79,47 @@ func (s *nntpSession) readerPost(args string) error {
 	return answer(240, "Article received "+incoming.Parsed.MessageID)
 }
 
-// Keep the post policy stable through filing: HoldPosts waits for it. Storage
-// uses its own write gate, and other requests can take the control mutex
-// while the article is written.
-func (s *Service) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, error) {
+// commitReaderPost checks a post and files it, or, if it needs a
+// moderator's approval, returns what is needed to mail it. It keeps the
+// post policy stable through filing: HoldPosts waits for it. Storage uses
+// its own write gate, and other requests can take the control mutex while
+// the article is written. The caller mails a submission without the lock.
+func (s *Service) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, *moderatorMail, error) {
 	s.access.posts.RLock()
 	defer s.access.posts.RUnlock()
 	settings := s.access.current()
 	policy, allowed := settings.readerAccess(identity)
-	active := s.admission.State()
-	pathIdentity := settings.PathIdentity
 	trace.ComplaintsTo = settings.ComplaintsTo
 
+	refuse := func(result counters.TransferDisposition, err error) (admission.Article, admission.Committed, *moderatorMail, error) {
+		return admission.Article{}, admission.Committed{Result: result}, nil, err
+	}
 	if !allowed {
-		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, errors.New("reader credentials are no longer valid")
+		return refuse(counters.TransferRejected, errors.New("reader credentials are no longer valid"))
+	}
+	checked, disposition, err := s.admission.CheckPost(ctx, admission.Post{
+		Raw: raw, AccountID: identity.accountID, Policy: policy, Moderates: settings.Readers[identity.username].moderates,
+		PathIdentity: settings.PathIdentity, Trace: trace, State: s.admission.State(),
+	})
+	if err != nil {
+		return refuse(disposition, err)
+	}
+	if checked.NeedsApproval() {
+		mail, err := s.prepareModeratorMail(settings, identity, checked)
+		if err != nil {
+			return refuse(counters.TransferRejected, err)
+		}
+		return admission.Article{}, admission.Committed{}, mail, nil
 	}
 	reservation, err := s.reservePost(settings, identity, postlimit.Posts)
 	if err != nil {
-		return admission.Article{}, admission.Committed{Result: counters.TransferRejected}, err
+		return refuse(counters.TransferRejected, err)
 	}
-	incoming, committed, err := s.admission.FilePost(ctx, admission.Post{
-		Raw: raw, AccountID: identity.accountID, Policy: policy, Moderates: settings.Readers[identity.username].moderates,
-		PathIdentity: pathIdentity, Trace: trace, State: active,
-	})
+	incoming, committed, err := s.admission.FilePost(ctx, checked)
 	if committed.Result != counters.TransferAccepted {
 		reservation.Release()
 	}
-	return incoming, committed, err
+	return incoming, committed, nil, err
 }
 
 // reservePost takes a slot of each of kinds for a post of a logged-in

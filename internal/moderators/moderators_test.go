@@ -41,8 +41,6 @@ func TestAddress(t *testing.T) {
 		{"percent sign", "*:a%%b@example.com\n", "foo.bar", "a%b@example.com"},
 		{"percent sign before s", "*:%%s@example.com\n", "foo.bar", "%s@example.com"},
 		{"percent signs around the name", "*:%%%s%%@example.com\n", "foo.bar", "%foo-bar%@example.com"},
-		{"colons in the address", "*:\"x:%s\"@[IPv6:::1]\n", "foo.bar", "\"x:foo-bar\"@[IPv6:::1]"},
-		{"name in the domain", "*:mod@%s.example.com\n", "foo.bar", "mod@foo-bar.example.com"},
 		{"case, digits and signs are kept", "*:%s@example.com\n", "Foo.c++.a_1", "Foo-c++-a_1@example.com"},
 		{"blanks around the line", " \t*:a@example.com \t\r\n", "foo.bar", "a@example.com"},
 		{"hash in the address", "*:a#b@example.com\n", "foo.bar", "a#b@example.com"},
@@ -52,20 +50,27 @@ func TestAddress(t *testing.T) {
 		{"empty list", "", "foo.bar", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, found := parse(t, test.list).Address(test.group)
-			if got != test.want || found != (test.want != "") {
-				t.Fatalf("address %q, %v; want %q", got, found, test.want)
+			got, err := parse(t, test.list).Address(test.group)
+			if got != test.want || (err == nil) != (test.want != "") {
+				t.Fatalf("address %q, %v; want %q", got, err, test.want)
 			}
 		})
 	}
-	if got, found := (moderators.List{}).Address("foo.bar"); found {
+	if got, err := (moderators.List{}).Address("foo.bar"); err == nil {
 		t.Fatalf("no list gives %q", got)
+	}
+	// RFC 5321 §4.5.3.1.1 limits a local part to 64 bytes.
+	list := parse(t, "*:%s@example.com\n")
+	if got, err := list.Address(strings.Repeat("x", 64)); err != nil {
+		t.Errorf("64 bytes: %q, %v", got, err)
+	}
+	if got, err := list.Address(strings.Repeat("x", 65)); err == nil || !strings.Contains(err.Error(), "cannot be used") {
+		t.Errorf("65 bytes: %q, %v", got, err)
 	}
 }
 
 // An invalid line is refused with its number. The address must be an
-// addr-spec (RFC 5322 §3.4.1) without blanks, comments or control
-// characters once %s is replaced.
+// plain envelope address (submission.CheckAddress) once %s is replaced.
 func TestParseRefusesInvalidLines(t *testing.T) {
 	for _, test := range []struct {
 		name, line, reason string
@@ -96,7 +101,11 @@ func TestParseRefusesInvalidLines(t *testing.T) {
 		{"a leading dot", "*:.a@example.com", "not a valid address"},
 		{"two dots", "*:a..b@example.com", "not a valid address"},
 		{"a trailing dot", "*:a@example.com.", "not a valid address"},
-		{"an open domain literal", "*:a@[127.0.0.1", "not a valid address"},
+		{"a domain literal", "*:a@[127.0.0.1]", "not a valid address"},
+		{"a domain that is no host name", "*:a@b_c.example", "not a valid address"},
+		{"the name in the domain", "*:mod@%s.example.com", "not a valid address"},
+		{"a quoted local part", `*:"a"@example.com`, "not a valid address"},
+		{"a local part over 64 bytes", "*:" + strings.Repeat("a", 65) + "@example.com", "not a valid address"},
 		{"not ASCII", "*:grüße@example.com", "not a valid address"},
 		{"a control character", "*:a\x00@example.com", "U+0000"},
 		{"a lone CR", "*:a@example.com\rBcc", "U+000D"},
@@ -118,11 +127,11 @@ func TestParseRefusesInvalidLines(t *testing.T) {
 // gives RFC 6048 §2.4.2 lines: a wildmat, in which the last matching term
 // counts (RFC 3977 §4.2), a colon and the template, without blanks.
 func TestTextAndPublished(t *testing.T) {
-	list := parse(t, "# a\r\n\r\n foo.lang.*, !foo.* , *:%%%s@example.com\r\n# b\nfoo.bar:\"x:y\"@example.com")
-	if want := "# a\n\n foo.lang.*, !foo.* , *:%%%s@example.com\n# b\nfoo.bar:\"x:y\"@example.com\n"; !list.IsSet() || list.Text() != want {
+	list := parse(t, "# a\r\n\r\n foo.lang.*, !foo.* , *:%%%s@example.com\r\n# b\nfoo.bar:x+y@example.com")
+	if want := "# a\n\n foo.lang.*, !foo.* , *:%%%s@example.com\n# b\nfoo.bar:x+y@example.com\n"; !list.IsSet() || list.Text() != want {
 		t.Errorf("text %q, want %q", list.Text(), want)
 	}
-	if got, want := list.Published(), "*,!foo.*,foo.lang.*:%%%s@example.com\nfoo.bar:\"x:y\"@example.com\n"; got != want {
+	if got, want := list.Published(), "*,!foo.*,foo.lang.*:%%%s@example.com\nfoo.bar:x+y@example.com\n"; got != want {
 		t.Errorf("published %q, want %q", got, want)
 	}
 	if list := parse(t, "# only a comment\n"); !list.IsSet() || list.Published() != "" {

@@ -9,20 +9,19 @@
 You can post to a group when all of these are true:
 
 - you can read it (your account allows it, and the server carries it);
-- it is not moderated;
 - your post names at most `<5>` groups in total.
 
 If any group in your post breaks a rule, the whole post is refused. Your newsreader shows a message starting `441 Posting failed:` with the reason:
 
 | Message | Meaning |
 |---|---|
-| `posting is prohibited in one or more destinations` | One of the groups is not available to you, or is moderated. |
+| `posting is prohibited in one or more destinations` | One of the groups is not available to you. |
 | `post exceeds the crosspost limit` | Too many groups. Post to fewer. |
 | `article exceeds the size limit` | The post is larger than `<128 KiB>`. |
 | `post date is too far in the future` | Your computer's clock is wrong. |
 | `Message-ID is already known` | You sent the same post twice. The first one arrived. |
 
-**Moderated groups.** Posts to moderated groups must be approved by the group's moderator. This server cannot forward posts to moderators, so you cannot post to moderated groups from here. Your newsreader shows moderated groups as read-only ("no posting"). Most moderated groups explain in their FAQ how to submit by email.
+**Moderated groups.** Posts to moderated groups must be approved by the group's moderator. This server mails your post to the moderator. `240 Article sent to the moderator for approval` means that it was sent, not that it is published. Your newsreader may show moderated groups as read-only ("no posting").
 
 ## Your post goes everywhere
 

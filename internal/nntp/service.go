@@ -17,6 +17,7 @@ import (
 	"gonn/internal/postlimit"
 	"gonn/internal/site"
 	"gonn/internal/storage"
+	"gonn/internal/submission"
 )
 
 const (
@@ -81,6 +82,8 @@ type Service struct {
 
 	failures *loginguard.Counter // Failed logins, shared with the other services.
 	posts    *postlimit.Counter  // Posts of each reader account in the last hour.
+
+	submitter *submission.Submitter // Mails posts to moderators.
 }
 
 // Options are what a Service needs from the daemon.
@@ -116,6 +119,10 @@ type Options struct {
 	// PostCounter counts the posts of each reader account for its limits.
 	// Nil selects a counter of the service's own.
 	PostCounter *postlimit.Counter
+
+	// Submitter mails posts to moderators. The daemon shares one, so its
+	// limit holds for all mail. Nil selects one of the service's own.
+	Submitter *submission.Submitter
 }
 
 // New returns a service with no listeners. Prepare and commit a Change to
@@ -129,6 +136,10 @@ func New(ctx context.Context, options Options) *Service {
 	posts := options.PostCounter
 	if posts == nil {
 		posts = postlimit.New(nil)
+	}
+	submitter := options.Submitter
+	if submitter == nil {
+		submitter = submission.New()
 	}
 	return &Service{
 		role:   options.Role,
@@ -147,6 +158,7 @@ func New(ctx context.Context, options Options) *Service {
 		logins:     newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
 		failures:   failures,
 		posts:      posts,
+		submitter:  submitter,
 		refusals:   make(chan struct{}, maxRefusals),
 		refusalLog: newRefusalLog(options.Role, time.Now),
 		auth:       make(chan struct{}, maxNNTPAuth),

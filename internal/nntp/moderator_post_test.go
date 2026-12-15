@@ -13,6 +13,7 @@ import (
 func TestReaderPostWithApproved(t *testing.T) {
 	const second = "local.second"
 	const prohibited = "posting is prohibited in one or more destinations"
+	const noMail = "this site does not send mail to moderators"
 	const unmoderated = "Approved is only allowed in a post to a moderated group"
 	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
 	if _, err := s.admission.SetGroup([]string{second, "true"}, true); err != nil {
@@ -38,8 +39,8 @@ func TestReaderPostWithApproved(t *testing.T) {
 		"not a mailbox list":            {"local.*", moderatedGroup, "Approved: yes\r\n", "invalid Approved header"},
 		"two fields":                    {"local.*", moderatedGroup, "Approved: a@example.net\r\nApproved: b@example.net\r\n", "duplicate Approved header"},
 		"moderated group not allowed":   {"local.*", moderatedGroup + "," + hiddenGroup, "Approved: mod@example.net\r\n", prohibited},
-		"moderator without Approved":    {"local.*", moderatedGroup, "", prohibited},
-		"reader without Approved":       {"", carriedGroup + "," + moderatedGroup, "", prohibited},
+		"moderator without Approved":    {"local.*", moderatedGroup, "", noMail},
+		"reader without Approved":       {"", carriedGroup + "," + moderatedGroup, "", noMail},
 		"neither":                       {"", carriedGroup, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
