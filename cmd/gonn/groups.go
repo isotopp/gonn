@@ -15,10 +15,12 @@ import (
 	"gonn/internal/control"
 )
 
+const submissionUsage = "how posts are mailed to the moderator of a moderated group: wrapped or plain"
+
 func groupCommand(site *string) *cobra.Command {
 	group := &cobra.Command{Use: "group", Short: "Manage carried newsgroups"}
 	var moderated bool
-	var description string
+	var description, submission string
 	add := &cobra.Command{
 		Use:   "add <name>",
 		Short: "Carry a newsgroup",
@@ -31,11 +33,34 @@ func groupCommand(site *string) *cobra.Command {
 				}
 				req.Args = append(req.Args, description)
 			}
+			if cmd.Flags().Changed("submission") {
+				if len(req.Args) == 2 {
+					req.Args = append(req.Args, "")
+				}
+				req.Args = append(req.Args, submission)
+			}
 			return runControlCommand(cmd, *site, req)
 		},
 	}
 	add.Flags().BoolVar(&moderated, "moderated", false, "mark the newsgroup as moderated")
 	add.Flags().StringVar(&description, "description", "", "the description LIST NEWSGROUPS shows")
+	add.Flags().StringVar(&submission, "submission", "wrapped", submissionUsage)
+	var newSubmission string
+	moderate := &cobra.Command{
+		Use:   "moderate <name> <true|false>",
+		Short: "Change the moderation state of a carried group",
+		Long: `Change the moderation state of a carried group. A group that stays
+moderated keeps its submission form unless --submission gives one; a group
+that stops being moderated loses it.`,
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("submission") {
+				args = append(args, newSubmission)
+			}
+			return runControlCommand(cmd, *site, control.Request{Action: "group.moderate", Args: args})
+		},
+	}
+	moderate.Flags().StringVar(&newSubmission, "submission", "", submissionUsage)
 	describe := &cobra.Command{
 		Use:   "describe <name> <text>",
 		Short: "Set the description of a carried group; an empty text clears it",
@@ -53,10 +78,14 @@ func groupCommand(site *string) *cobra.Command {
 		Short: "Apply add, remove, moderate and describe lines from stdin in one change",
 		Long: `Apply catalogue changes read from stdin, one per line:
 
-  add <name> [moderated|unmoderated] [<description>]
+  add <name> [moderated|moderated:plain|unmoderated] [<description>]
   remove <name>
   moderate <name> true|false
+  moderate <name> true plain|wrapped
   describe <name> [<description>]
+
+moderated:plain and true plain mail posts to the moderator as plain mail
+instead of wrapped; moderate true alone keeps the form the group has.
 
 A description is the rest of the line, # included, but it cannot start
 with #; describe without one clears it. Elsewhere, blank lines and text
@@ -93,20 +122,13 @@ on that terminal; --yes skips that. Lines from a pipe or a file never ask.`,
 		describe,
 		withJSONOutput(&cobra.Command{
 			Use:   "list",
-			Short: "List carried groups and their moderation state",
+			Short: "List carried groups, their moderation state and submission form",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				return runStructuredCommand[admission.GroupList](cmd, *site, control.Request{Action: "group.list"})
 			},
 		}),
-		&cobra.Command{
-			Use:   "moderate <name> <true|false>",
-			Short: "Change the moderation state of a carried group",
-			Args:  cobra.ExactArgs(2),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "group.moderate", Args: args})
-			},
-		},
+		moderate,
 		asks(&cobra.Command{
 			Use:   "remove <name>",
 			Short: "Stop carrying a newsgroup",

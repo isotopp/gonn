@@ -48,15 +48,28 @@ func (g Group) NewsgroupsDescription() string {
 	return g.Description + " " + moderatedFlag
 }
 
-// check checks the group's name and description.
-func (g Group) check() error {
+// checked checks the group's name, description and submission form, and
+// returns the group as a catalogue stores it, without the default form.
+func (g Group) checked() (Group, error) {
 	if !ValidName(g.Name) {
-		return fmt.Errorf("invalid newsgroup name %q", g.Name)
+		return Group{}, fmt.Errorf("invalid newsgroup name %q", g.Name)
 	}
 	if err := CheckDescription(g.Description); err != nil {
-		return fmt.Errorf("group %q: %w", g.Name, err)
+		return Group{}, fmt.Errorf("group %q: %w", g.Name, err)
 	}
-	return nil
+	if g.Submission == "" {
+		return g, nil
+	}
+	if _, err := ParseSubmission(string(g.Submission)); err != nil {
+		return Group{}, fmt.Errorf("group %q: %w", g.Name, err)
+	}
+	if !g.Moderated {
+		return Group{}, fmt.Errorf("group %q is not moderated, so it has no submission form", g.Name)
+	}
+	if g.Submission == SubmissionWrapped {
+		g.Submission = ""
+	}
+	return g, nil
 }
 
 // ParseNewsgroupsLine reads a newsgroups line (RFC 5537 §4.2

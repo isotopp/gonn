@@ -32,7 +32,7 @@ func TestOldCommandPathStillWorks(t *testing.T) {
 	if stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
-	if list := controlTestCommand(t, binary, site, true, "group", "list"); list != "local.old\tmoderated\n" {
+	if list := controlTestCommand(t, binary, site, true, "group", "list"); list != "local.old\tmoderated (wrapped)\n" {
 		t.Errorf("group list = %q after the old path added local.old", list)
 	}
 }
@@ -63,7 +63,7 @@ func TestManageCarriedGroups(t *testing.T) {
 	}
 	stop := startControlTestDaemon(t, binary, site)
 	defer stop()
-	want := "comp.lang.ruby\tmoderated\nlocal.admin\tunmoderated\n"
+	want := "comp.lang.ruby\tmoderated (wrapped)\nlocal.admin\tunmoderated\n"
 	if list := controlTestCommand(t, binary, site, true, "group", "list"); list != want {
 		t.Fatalf("group list after restart = %q, want %q", list, want)
 	}
@@ -86,7 +86,7 @@ func TestReloadCarriedGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true, "reload")
-	want := "local.admin\tmoderated\n"
+	want := "local.admin\tmoderated (wrapped)\n"
 	if list := controlTestCommand(t, binary, site, true, "group", "list"); list != want {
 		t.Fatalf("group list after reload = %q, want %q", list, want)
 	}

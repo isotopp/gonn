@@ -142,13 +142,13 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 ```json
 {
   "groups": [
-    { "name": "local.review", "moderated": true, "description": "Reviewed posts" },
+    { "name": "local.review", "moderated": true, "submission": "wrapped", "description": "Reviewed posts" },
     { "name": "local.test", "moderated": false }
   ]
 }
 ```
 
-`groups` is sorted by name. `description` is left out for a group without one.
+`groups` is sorted by name. `submission` is the [submission form](#submission-form) of a moderated group, `wrapped` or `plain`, and left out for an unmoderated one. `description` is left out for a group without one.
 
 `gonn group control list --output json`:
 
@@ -196,23 +196,40 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 
 | Command | Does |
 |---|---|
-| `group add <name> [--moderated] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. |
+| `group add <name> [--moderated] [--submission <wrapped\|plain>] [--description <text>]` | Carry a group, with the description `LIST NEWSGROUPS` shows. `--submission` sets the [submission form](#submission-form) of a moderated group; default `wrapped`. |
 | `group describe <name> <text>` | Set a carried group's description; an empty text (`''`) clears it. |
-| `group list [--output json]` | List carried groups: name, then `moderated` or `unmoderated`, then the description if it has one, separated by TABs. |
-| `group moderate <name> <true\|false>` | Change a group's moderation state. The description stays. |
+| `group list [--output json]` | List carried groups: name, then `moderated (wrapped)`, `moderated (plain)` or `unmoderated`, then the description if it has one, separated by TABs. The word in parentheses is the [submission form](#submission-form). |
+| `group moderate <name> <true\|false> [--submission <wrapped\|plain>]` | Change a group's moderation state, and with `--submission` the [submission form](#submission-form) of a moderated group. The description stays. |
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
-| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false` or `describe <name> [<description>]`; see [descriptions](#group-descriptions). Blank lines and text from `#` to the end of a line are ignored, except inside a description and on a `describe` line, which takes no comment; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
+| `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|moderated:plain\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false`, `moderate <name> true plain\|wrapped` or `describe <name> [<description>]`; see [descriptions](#group-descriptions) and the [submission form](#submission-form). Blank lines and text from `#` to the end of a line are ignored, except inside a description and on a `describe` line, which takes no comment; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
 | `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial>` per scope with an [applied serial](#applied-serials), whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
-| `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
+| `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A group that stays moderated keeps its [submission form](#submission-form). A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
 | `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
 | `group control forget <scope>...` | Forget the [applied serial](#applied-serials) of a scope and print it. Changes no group. The scope is the one `group control list` shows, its hierarchies in any order; quote `'!de.alt'` in the shell. Fails if no serial is recorded for exactly that scope. |
+
+### Submission form
+
+The submission form of a moderated group says how readers' posts are mailed to its moderator (RFC 5537 §3.5.1):
+
+- `wrapped`, the default: the mail holds the whole post as `application/news-transmission`.
+- `plain`: the post itself becomes the mail.
+
+| To | Use | In `group apply` |
+|---|---|---|
+| Add a group with plain mail | `group add <name> --moderated --submission plain` | `add <name> moderated:plain [<description>]` |
+| Change a group to plain mail | `group moderate <name> true --submission plain` | `moderate <name> true plain` |
+| Change it back | `group moderate <name> true --submission wrapped` | `moderate <name> true wrapped` |
+
+`moderate <name> true` without a form keeps the one the group has, and so do `group describe`, an approved `newgroup` and a `checkgroups` script. A group that stops being moderated loses its form; moderated again, it starts as `wrapped`. A form for an unmoderated group is refused.
+
+On an `add` line, `moderated` alone means wrapped. There is no `moderated:wrapped`: like any word that is not a flag, it starts the description of an unmoderated group.
 
 ### Group descriptions
 
 A carried group may have a description, kept in `groups.yaml` and shown by `LIST NEWSGROUPS` with ` (Moderated)` added for a moderated group. A description follows RFC 5537 §4.2: words of visible characters and bytes from 127 to 255, separated by spaces or TABs, with no blank at either end, at most 512 bytes, and without `(Moderated)`. `group add`, `group describe`, `group apply` and `reload` refuse any other, naming the group, and change nothing.
 
-On a `group apply` line, the description is the rest of the line after the name, and after `moderated` or `unmoderated` on an `add` line, without the blanks around it. A `#` inside it is text (`add comp.lang.csharp The C# language`), so a comment cannot follow a description, and a description cannot start with `#`: on an `add` line such text is a comment, and a `describe` line with it is refused. `group add --description` and `group describe` take one. A description that starts with the word `moderated` or `unmoderated` needs the flag before it: `add local.test unmoderated moderated by nobody`.
+On a `group apply` line, the description is the rest of the line after the name, and after `moderated`, `moderated:plain` or `unmoderated` on an `add` line, without the blanks around it. A `#` inside it is text (`add comp.lang.csharp The C# language`), so a comment cannot follow a description, and a description cannot start with `#`: on an `add` line such text is a comment, and a `describe` line with it is refused. `group add --description` and `group describe` take one. A description that starts with the word `moderated`, `moderated:plain` or `unmoderated` needs the flag before it: `add local.test unmoderated moderated by nobody`. One that starts with `plain` needs nothing special: `add local.test moderated plain text only` adds a group with wrapped submissions and the description `plain text only`.
 
 The control request is JSON, so `group add --description`, `group describe` and `group apply` refuse a description that is not UTF-8. A YAML file is UTF-8 too, so gonn writes such a description, which a `newgroup` may bring, as `description: !!binary <base64>`; to set one by hand, write it that way in `groups.yaml` and run `reload`. gonn passes the bytes on unchanged (RFC 3977 §7.6.6).
 
@@ -296,7 +313,7 @@ EOF
 
 - `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
 - The header gives the scope, the serial (`none` without one), the article's `Date`, the sender (`Sender`, else `From`), the Message-ID, the number of skipped lines, and the counts to add, remove, re-moderate and describe. When the site carries no group in a scope hierarchy, a `# WARNING: this site carries no group in <hierarchies>` line says that the script adds the whole hierarchy. Control characters in these values are printed as `?`.
-- The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, with its flag and description, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), `moderate` where the moderation differs, and `describe` where the message gives a description that differs from the group's. A listed group without a description keeps its own. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules and descriptions that pass the description rules enter it.
+- The heredoc holds one [`group apply`](#gonn-group) line per difference inside the scope: `add` for a listed group not carried, with its flag and description, `remove` for every carried group inside the scope the message does not list (whether it has articles or not), `moderate` where the moderation differs, and `describe` where the message gives a description that differs from the group's. A listed group without a description keeps its own. No line names a [submission form](#submission-form): a group that stays moderated keeps its own, and an added one is wrapped. Groups outside the scope are never named. Its delimiter is quoted, so nothing in it expands, and only names that pass the group-name rules and descriptions that pass the description rules enter it.
 - `group apply` cannot take a description that is not UTF-8, or one that starts with `#`. Such a description is left out: the `add` line goes without it and the `describe` line is dropped, and a `# Descriptions left out, not UTF-8 or starting with #:` line names the groups. Set those by hand in `groups.yaml`, or the ones starting with `#` with `group describe` ([descriptions](#group-descriptions)).
 - Every value on a command line is single-quoted. With `set -eu`, a failing `group apply` (for example because the catalogue changed since the script was printed) stops the script before the entry is dismissed, and nothing is applied.
 - The last command records the serial, if there is one, as [applied](#applied-serials) and dismisses the pending entry. Removing a line from the heredoc leaves that group as it is.

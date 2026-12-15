@@ -147,7 +147,7 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 
 	s.runScript(script)
 	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tunmoderated\tNo longer moderated\n" +
-		"local.new\tmoderated\tA new group\nlocalx.kept\tunmoderated\nother.kept\tunmoderated\n"
+		"local.new\tmoderated (wrapped)\tA new group\nlocalx.kept\tunmoderated\nother.kept\tunmoderated\n"
 	if got := s.groups(); got != want {
 		t.Fatalf("catalogue after the script = %q, want %q", got, want)
 	}
@@ -217,8 +217,8 @@ func TestEditedCheckgroupsScriptAppliesItsLines(t *testing.T) {
 		t.Fatalf("script lacks the lines to edit:\n%s", script)
 	}
 	s.runScript(edited)
-	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tmoderated\tNo longer moderated\n" +
-		"local.new\tmoderated\tA new group\nlocal.old\tunmoderated\n"
+	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tmoderated (wrapped)\tNo longer moderated\n" +
+		"local.new\tmoderated (wrapped)\tA new group\nlocal.old\tunmoderated\n"
 	if got := s.groups(); got != want {
 		t.Fatalf("catalogue after the edited script = %q, want %q", got, want)
 	}
@@ -253,7 +253,7 @@ func TestCheckgroupsScriptCannotInjectCommands(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "owned")); err == nil {
 		t.Fatalf("the script ran an injected command:\n%s", script)
 	}
-	if got := s.groups(); got != "local.admin\tunmoderated\tx\nlocal.d\tmoderated\t$(touch owned) `touch owned`\n" {
+	if got := s.groups(); got != "local.admin\tunmoderated\tx\nlocal.d\tmoderated (wrapped)\t$(touch owned) `touch owned`\n" {
 		t.Fatalf("catalogue = %q", got)
 	}
 	if got := s.pending(); got != "pending: 0 of at most 10000\n" {
@@ -313,7 +313,7 @@ func TestCheckgroupsScriptFollowsGONNSite(t *testing.T) {
 	}
 	elsewhere := strings.Replace(script, named, "SITE=${GONN_SITE:-'/nonexistent'}\n", 1)
 	s.runScript(elsewhere, "GONN_SITE="+s.site)
-	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tunmoderated\tNo longer moderated\nlocal.new\tmoderated\tA new group\n"
+	want := "local.admin\tunmoderated\tAdministration\nlocal.mod\tunmoderated\tNo longer moderated\nlocal.new\tmoderated (wrapped)\tA new group\n"
 	if got := s.groups(); got != want {
 		t.Fatalf("catalogue after the script = %q, want %q", got, want)
 	}
