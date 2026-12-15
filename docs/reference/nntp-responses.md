@@ -85,12 +85,12 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored |
-| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `article exceeds the size limit`, a [malformed header](#malformed-headers), or `article Message-ID differs from offer` |
+| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, a [malformed header](#malformed-headers), or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
 | `438` | `<message-id>` | `CHECK`: already have it, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored |
-| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, or in transfer from another peer at that moment) |
+| `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
 | `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
 
 Before login, `MODE STREAM` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
@@ -118,6 +118,10 @@ The commands that retrieve by Message-ID, such as `STAT` and `HDR`, check only t
 ### Dates
 
 An article whose `Injection-Date`, or `Date` without it, is more than 24 hours after its arrival is refused with `437` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.6); exactly 24 hours ahead is accepted. `CHECK` cannot see the date and answers `238`. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the Message-ID.
+
+### Approval
+
+An article whose `Newsgroups` names a moderated group this site carries needs an `Approved` header with at least one mailbox. Without one, the whole article is refused, also when it is crossposted to unmoderated groups: `437 Article rejected: no Approved header for moderated group <name>` to `IHAVE`, with the first such group, and `439` to `TAKETHIS` (RFC 5537 section 3.7). Cancels and group control messages need it too. `CHECK` cannot see the header and answers `238`. gonn cannot tell whether the approval is genuine. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the group and the Message-ID; the article is not remembered, so an approved copy is accepted later.
 
 ### Path
 
@@ -233,7 +237,6 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | `TAKETHIS` whose article has another Message-ID | `439`, stores nothing | `239`, stores it under the article's own ID | The history must agree with what was offered |
 | Article whose [`Path`](#path) names the receiving site | `437`, `439` | Accepts it | It has been here before |
 | Article whose `Path` ends in an entry with a dot, such as `!host.example` | `437 Article rejected: invalid Path tail`, `439` | Accepts it | RFC 5536 section 3.1.5 allows no dot in the tail entry |
-| Transferred article to a moderated group, without `Approved` | `235`, `239` | Refuses it | gonn does not check for `Approved`; RFC 5537 section 3.6 leaves the check to the server |
 
 INN also lists the commands and `LIST` keywords under [Not provided](#not-provided) in its `CAPABILITIES` or `HELP`, except `OVER` by Message-ID and `AUTHINFO SASL`, which were not compared.
 
