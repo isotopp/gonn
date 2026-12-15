@@ -178,7 +178,7 @@ US-07. Prerequisites: T-09. Documentation, no tests.
 | Check | Result |
 |---|---|
 | Code review | [`code-review.md`](code-review.md): no security problem; fixes in `f36abcd` |
-| `make test-race` | Passed on `63bef97`, in 5 minutes |
+| `make check`, `make test-race` | Both passed on `6ba92b7`, in 22 s and 4 minutes. An earlier `make check` failed once in `TestOutboundRetryIsolationAndRetention`: a race in the test's own clock, also in `main`, fixed in `6ba92b7`. |
 | INN comparison | 0 failed, 17 differences instead of 25 ([`reports/T-09-run.md`](reports/T-09-run.md)) |
 | Demo | [`demo.md`](demo.md), run in full |
 | Test time | `make check` from an empty test cache, `main` against the epic: 24.5 and 23.1 s, then 33.2 and 33.4 s. No measurable difference; the budget was 5 s. |
