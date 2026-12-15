@@ -162,4 +162,10 @@ US-07. Prerequisites: T-09. Documentation, no tests.
 
 | Ticket | State | Merge |
 |---|---|---|
-| T-01 to T-10 | not started | |
+| T-01 | merged, `make check` passed | `cf98ad8` |
+| T-02 | merged, `make check` passed | `6b8e222` |
+| T-03 | merged, `make check` passed | `978daec` |
+| T-04 | merged, `make check` passed | `6af4be5` |
+| T-05 | in progress | |
+| T-06 | merged, checked together with T-04 | `2053174` |
+| T-07 to T-10 | not started | |
