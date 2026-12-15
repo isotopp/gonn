@@ -20,7 +20,7 @@ type groupChange struct {
 
 // ApplyGroups applies a batch of catalogue changes, the text of the group
 // apply command: one change per line, `add <name>
-// [moderated|moderated:plain|unmoderated] [<description>]`, `remove <name>`,
+// [moderated|moderated:plain|moderated:wrapped|unmoderated] [<description>]`, `remove <name>`,
 // `moderate <name> true|false`, `moderate <name> true plain|wrapped` or
 // `describe <name> [<description>]`, which without a description clears
 // it. A moderate true without a form keeps the form the group has. A
@@ -127,11 +127,15 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 		case fields[0] == "add" && len(fields) == 2:
 		case fields[0] == "add" && len(fields) == 3 && isAddFlag(fields[2]):
 			change.moderated = fields[2] != "unmoderated"
-			if fields[2] == plainFlag {
-				change.submission = groups.SubmissionPlain
+			if form, given := strings.CutPrefix(fields[2], formFlag); given {
+				var err error
+				if change.submission, err = groups.ParseSubmission(form); err != nil {
+					fail(number, "%v", err)
+					continue
+				}
 			}
 		case fields[0] == "add":
-			fail(number, "want add <name> [moderated|moderated:plain|unmoderated] [<description>]")
+			fail(number, "want add <name> [moderated|moderated:plain|moderated:wrapped|unmoderated] [<description>]")
 			continue
 		case fields[0] == "remove" && len(fields) == 2:
 		case fields[0] == "remove":
@@ -196,14 +200,15 @@ func moderateAndDescribe(first, second string) bool {
 	return first == "moderate" && second == "describe" || first == "describe" && second == "moderate"
 }
 
-// plainFlag is the flag of an add line for a moderated group with plain
-// submissions.
-const plainFlag = "moderated:plain"
+// formFlag starts the flag of an add line for a moderated group with a
+// submission form, moderated:plain or moderated:wrapped. Any other form is
+// refused, since reading it as a description would add an unmoderated group.
+const formFlag = "moderated:"
 
 // isAddFlag reports whether word, after the name on an add line, is the
 // moderation flag; any other word starts the description.
 func isAddFlag(word string) bool {
-	return word == "moderated" || word == plainFlag || word == "unmoderated"
+	return word == "moderated" || word == "unmoderated" || strings.HasPrefix(word, formFlag)
 }
 
 // splitGroupChange splits a group apply line into its words, separated by

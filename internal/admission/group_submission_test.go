@@ -138,7 +138,8 @@ func TestSubmissionKeptByOtherChanges(t *testing.T) {
 	}
 }
 
-// The forms in a group apply batch: add takes moderated:plain as its flag,
+// The forms in a group apply batch: add takes moderated:plain or
+// moderated:wrapped as its flag,
 // and moderate true a form after it. A description may start with the word
 // plain or wrapped, and an add without a flag may start its description
 // with any other word, as before.
@@ -178,7 +179,7 @@ func TestApplyGroupSubmission(t *testing.T) {
 		{Name: "local.e", Moderated: true, Submission: "plain"},
 		{Name: "local.f", Description: "moderated:plain is a flag"},
 		{Name: "local.g", Moderated: true, Description: "wrapped gifts"},
-		{Name: "local.h", Description: "moderated:wrapped gifts"},
+		{Name: "local.h", Moderated: true, Description: "gifts"},
 		{Name: "local.script", Moderated: true, Description: "plain talk"},
 		{Name: "local.keep", Moderated: true, Submission: "plain"},
 		{Name: "local.lose"},
@@ -192,6 +193,9 @@ func TestApplyGroupSubmission(t *testing.T) {
 	}
 
 	before := s.groupFile()
+	if _, err := s.service.ApplyGroups([]string{"add local.x moderated:plian Typo"}); err == nil || !strings.Contains(err.Error(), `line 1: the submission form is "plian"`) {
+		t.Errorf("a form with a typo: %v, want it refused", err)
+	}
 	_, err := s.service.ApplyGroups([]string{strings.Join([]string{
 		"moderate local.a false plain",
 		"moderate local.b true mime",

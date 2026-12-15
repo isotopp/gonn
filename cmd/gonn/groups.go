@@ -78,7 +78,7 @@ that stops being moderated loses it.`,
 		Short: "Apply add, remove, moderate and describe lines from stdin in one change",
 		Long: `Apply catalogue changes read from stdin, one per line:
 
-  add <name> [moderated|moderated:plain|unmoderated] [<description>]
+  add <name> [moderated|moderated:plain|moderated:wrapped|unmoderated] [<description>]
   remove <name>
   moderate <name> true|false
   moderate <name> true plain|wrapped
