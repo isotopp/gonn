@@ -62,6 +62,7 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `NEWSGROUPS` | Name and description of each group that has one (RFC 3977 section 7.6.6) |
 | `HEADERS` | The fields `HDR` takes (section 8.6) |
 | `OVERVIEW.FMT` | The fields of an `OVER` line (section 8.4) |
+| `MODERATORS` | The address templates for posts to moderated groups (RFC 6048 section 2.4; [below](#reader)) |
 | `MOTD` | The message of the day (RFC 6048 section 2.5; [below](#reader)) |
 
 `ACTIVE`, `ACTIVE.TIMES`, `COUNTS` and `NEWSGROUPS` take a wildmat and list only the groups the account may see. `XHDR` and `XOVER` work too, but have no capability of their own. See also what gonn does [not provide](#not-provided).
@@ -146,7 +147,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 |---|---|---|
 | `200` | `Reader mode, posting permitted` | `MODE READER` for a reader who may post |
 | `201` | `Reader mode, posting prohibited` | `MODE READER` before login, or for a reader without access |
-| `215` | `List of newsgroups follows`, `Group creation times follow`, `Group descriptions follow`, `Fields follow`, `Overview format follows`, `Message of the day follows` | `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT`, `LIST MOTD`. `LIST HEADERS` with or without `MSGID` or `RANGE` lists `:` (any header), `:bytes` and `:lines`. |
+| `215` | `List of newsgroups follows`, `Group creation times follow`, `Group descriptions follow`, `Fields follow`, `Overview format follows`, `Moderators list follows`, `Message of the day follows` | `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT`, `LIST MODERATORS`, `LIST MOTD`. `LIST HEADERS` with or without `MSGID` or `RANGE` lists `:` (any header), `:bytes` and `:lines`. |
 | `231` | `List of new newsgroups follows` | `NEWGROUPS` |
 | `211` | `<count> <low> <high> <group>` | `GROUP`, `LISTGROUP` |
 | `411` | `No such newsgroup` | Group not carried or not visible to the account |
@@ -157,6 +158,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `503` | `HDR not permitted on <field>`, `XHDR not permitted on <field>` | A metadata item other than `:bytes` and `:lines` |
 | `503` | `Overview by Message-ID unavailable` | `OVER` or `XOVER` with a Message-ID |
 | `503` | `No message of the day` | `LIST MOTD` when no message is set |
+| `503` | `No moderators list` | `LIST MODERATORS` when no list is set |
 | `420` | `Current article number is invalid` | No current article: the group is empty, or `ARTICLE`, `HEAD`, `BODY`, `STAT`, `OVER`, `XOVER`, `HDR` or `XHDR` without an argument after the current article was withdrawn. `NEXT` and `LAST` still move from a withdrawn current article. `XHDR` (RFC 2980 §2.6) and `XOVER` (§2.8) with a number or range without articles answer `420 No articles in that range`; `HDR` and `OVER` answer `423`. |
 | `223` | `<n> <message-id> Article found` | `NEXT` or `LAST` moved the current article to the next higher or lower article of the group, skipping numbers whose article is gone |
 | `421` | `No next article in this group` | `NEXT` at the last article; the current article stays |
@@ -170,11 +172,13 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers); see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
-| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MOTD takes no argument`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `Invalid date or time`, ... | Syntax errors |
+| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `Invalid date or time`, ... | Syntax errors |
 
 `NEWGROUPS date time [GMT]` lists, in `LIST ACTIVE` format, the groups the account may see that were created at or after the date and time. The date has 8 digits (`yyyymmdd`) or 6 (`yymmdd`, in the current century if `yy` is not after the current year, else in the previous one), the time 6 (`hhmmss`, seconds up to 60). With `GMT` the time is UTC, without it the server's local time. Any other argument gets `501 Invalid date or time`. An empty list is a valid answer.
 
 `LIST MOTD` gives the message of the day that the operator set with `gonn motd set` or in `motd.txt` ([site directory](site-directory.md#the-message-of-the-day)), one line per line, dot-stuffed. An empty message is a `215` with no lines; without a message the answer is `503`, and with any argument `501`.
+
+`LIST MODERATORS` gives the [moderators list](site-directory.md#the-moderators-list) that the operator set with `gonn moderators set` or in the file `moderators`, without comments and blank lines. Each line is a wildmat, a colon and an address template; the first line that matches a group counts. The terms of a wildmat go from general to specific, because the last matching one counts (RFC 3977 section 4.2), so they may be in another order than in the file. An empty list is a `215` with no lines; without a list the answer is `503`, and with any argument `501`.
 
 `LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup`; and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
 
@@ -191,14 +195,13 @@ These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. T
 | `OVER <message-id>` | RFC 3977 section 8.3 | `503` | `OVER` by number, or `HDR` by Message-ID. The `OVER` capability has no `MSGID`. |
 | `LIST DISTRIB.PATS` | RFC 3977 section 7.6.5 | `501` | |
 | `LIST DISTRIBUTIONS` | RFC 6048 section 2.3 | `501` | |
-| `LIST MODERATORS` | RFC 6048 section 2.4 | `501` | [Finding a moderator's address](../handbook/10-readers.md#moderated-groups) |
 | `LIST SUBSCRIPTIONS` | RFC 6048 section 2.6 | `501` | |
 | `COMPRESS DEFLATE` | RFC 8054 | `500` | |
 | `XGTITLE` | RFC 2980 section 2.4 | `500` | `LIST NEWSGROUPS` |
 | `XPAT` | RFC 2980 section 2.9 | `500` | `HDR` or `OVER` |
 | `AUTHINFO SASL` | RFC 4643 section 2.4 | `501` before login | `AUTHINFO USER` |
 
-The `LIST` keywords get `501 Unknown LIST keyword`, the code RFC 3977 section 7.6.1 gives for a keyword the server does not recognise. `503` is for one it recognises but has no data for, such as `LIST MOTD` without a message.
+The `LIST` keywords get `501 Unknown LIST keyword`, the code RFC 3977 section 7.6.1 gives for a keyword the server does not recognise. `503` is for one it recognises but has no data for, such as `LIST MOTD` without a message or `LIST MODERATORS` without a list.
 
 ## Outbound
 

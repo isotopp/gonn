@@ -8,6 +8,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 ├── groups.yaml                      0600  carried groups
 ├── readers.yaml                     0600  reader accounts (verifiers)
 ├── motd.txt                         0600  message of the day, once set
+├── moderators                       0600  addresses of moderated groups, once set
 ├── storage.yaml                     0600  buffers, metabufs, and rules, once storage has changed
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
@@ -40,6 +41,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. Each entry under `groups:` has `name`, `moderated`, and an optional `description` ([rules](cli.md#group-descriptions)); `reload` refuses the file if a description breaks them. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
 | `readers.yaml` | First `reader add` | `reader` commands | Possible, but use the commands; verifiers must be Argon2id. |
 | `motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
+| `moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
 | `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
@@ -61,6 +63,29 @@ gonn writes every YAML file with two-space indentation and keeps the comments an
 - at most 64 KiB (65,536 bytes).
 
 A file that breaks a rule fails the start, or the `reload`, which then changes nothing and keeps the running message; the error names the file, the line and the reason. `motd set` writes the file with LF line ends and a final line end.
+
+## The moderators list
+
+`moderators` says to which address a post to a moderated group goes, in the format of INN's `moderators` file (RFC 6048 §2.4):
+
+```text
+# The first line that matches the group counts.
+fido7.*:%s@fido7.org
+perl.*:news-moderator-%s@perl.org
+*:%s@moderators.isc.org
+```
+
+Each line is `<patterns>:<address>`. Blank lines, and lines that start with `#`, are ignored; a comment cannot follow an address. Blanks around a line are ignored too.
+
+- **Address.** `%s` becomes the group's name with dots changed to dashes, and may appear once. `%%` becomes a percent sign; no other use of `%` is allowed. The result must be a complete address (RFC 5322 `addr-spec`) in ASCII, without a display name, comments or blanks. An address without a domain, such as `local.*:%s`, is refused.
+- **Order.** The first matching line counts, so put a specific pattern above a general one.
+- **Patterns.** They are gonn's [group patterns](../handbook/07-groups.md#group-patterns): names, `hierarchy.*`, `*`, and `!` to exclude, separated by commas. Other wildcards, such as `comp.*.moderated`, `comp*`, `?` or `[ab]`, are refused, so write such a line of an INN file as a list of names and hierarchies. A line that only excludes is refused as well.
+
+In a line with exclusions, gonn lets the most specific term decide, while a wildmat (RFC 3977 section 4.2) lets the last one decide. `comp.lang.*,!comp.*` selects `comp.lang.go` in gonn but nothing as a wildmat, so check such lines when you copy a list from another server. Lines that go from general to specific, such as `*,!comp.*,comp.lang.*`, mean the same in both. `LIST MODERATORS` gives the terms in that order, so newsreaders read the list as gonn does.
+
+The file is UTF-8 without control characters other than TAB and line ends, at most 64 KiB. gonn reads it at start and on `reload`. A file with an invalid line fails the start, or the `reload`, which then changes nothing; the error names the file, the line and the reason. `gonn moderators address <group>` shows the result for a group.
+
+Without the file there is no list, and `LIST MODERATORS` answers `503`; a file without entries is an empty list.
 
 ## Ownership and modes
 

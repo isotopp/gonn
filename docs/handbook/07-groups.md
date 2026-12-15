@@ -287,7 +287,7 @@ line 2: want moderate <name> true|false
 
 ## Group patterns
 
-Group patterns select groups throughout gonn: storage rules, peer subscriptions and limits, and reader access. They all use this syntax.
+Group patterns select groups throughout gonn: storage rules, peer subscriptions and limits, reader access, and the [moderators list](../reference/site-directory.md#the-moderators-list). They all use this syntax.
 
 A pattern is a comma-separated list of terms:
 

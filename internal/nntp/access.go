@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gonn/internal/groups"
+	"gonn/internal/moderators"
 	"gonn/internal/password"
 	"gonn/internal/peers"
 	"gonn/internal/site"
@@ -31,6 +32,8 @@ type Settings struct {
 	LoginDeadline time.Duration
 	// Motd is the message of the day LIST MOTD gives.
 	Motd Motd
+	// Moderators is the moderators list, which LIST MODERATORS gives.
+	Moderators moderators.List
 }
 
 // Access holds the published Settings and the post lock, shared by the
@@ -117,6 +120,7 @@ type readerView struct {
 	catalogue    groups.Catalogue
 	pathIdentity string
 	motd         Motd
+	moderators   moderators.List
 }
 
 // everyGroup is the policy of transit, which serves articles from every
@@ -133,5 +137,8 @@ func (a *Access) transitView() readerView {
 func (a *Access) readerView(identity readerIdentity) (readerView, bool) {
 	settings := a.current()
 	policy, ok := settings.readerAccess(identity)
-	return readerView{policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity, motd: settings.Motd}, ok
+	return readerView{
+		policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity,
+		motd: settings.Motd, moderators: settings.Moderators,
+	}, ok
 }

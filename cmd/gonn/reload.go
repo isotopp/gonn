@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"gonn/internal/management"
+	"gonn/internal/moderators"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
@@ -209,10 +210,10 @@ func (s *daemon) setConfig(args []string) (string, error) {
 }
 
 // reload requires the daemon's mutex. It reads the site's configuration,
-// group file, reader accounts, message of the day, storage rules and
-// peers again, and activates them all or, on any error, none. A
-// restart-only setting that site.yaml changes keeps its running value;
-// the output and one log line name each.
+// group file, reader accounts, message of the day, moderators list,
+// storage rules and peers again, and activates them all or, on any error,
+// none. A restart-only setting that site.yaml changes keeps its running
+// value; the output and one log line name each.
 func (s *daemon) reload() (string, error) {
 	cfg, keys, err := site.ReadKeys(s.site)
 	if err != nil {
@@ -231,6 +232,10 @@ func (s *daemon) reload() (string, error) {
 		return "", err
 	}
 	motd, err := nntp.LoadMotd(s.site)
+	if err != nil {
+		return "", err
+	}
+	moderatorsList, err := moderators.Load(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -257,6 +262,7 @@ func (s *daemon) reload() (string, error) {
 	s.activate(change)
 	s.readers = readers
 	s.motd = motd
+	s.moderators = moderatorsList
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
@@ -298,7 +304,7 @@ func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
 		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
-		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd,
+		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd, Moderators: s.moderators,
 	}
 }
 

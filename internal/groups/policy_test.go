@@ -1,6 +1,8 @@
 package groups_test
 
 import (
+	"path"
+	"strings"
 	"testing"
 
 	"gonn/internal/groups"
@@ -46,6 +48,49 @@ func TestFirstMatchingStorageRule(t *testing.T) {
 	if got, ok := groups.SelectStorageDestination(rules, []string{"local.admin"}); !ok || got != "default" {
 		t.Fatalf("expected explicit catch-all for local.admin, got %q, %t", got, ok)
 	}
+}
+
+// Wildmat gives a wildmat that selects the same groups although the last
+// matching term counts in a wildmat (RFC 3977 section 4.2), and that does not
+// start with "!" (section 4.1).
+func TestPolicyWildmat(t *testing.T) {
+	names := []string{"comp", "comp.test", "comp.lang", "comp.lang.go", "comp.lang.go.x", "sci.math"}
+	for _, test := range []struct{ expression, want string }{
+		{"", ""},
+		{"*", "*"},
+		{"comp.lang.go", "comp.lang.go"},
+		{"sci.*, comp", "sci.*,comp"},
+		{"*,!comp.*", "*,!comp.*"},
+		{"!comp.*,comp.lang.*", "comp.lang.*"},
+		{"comp.lang.*,!comp.*,*", "*,!comp.*,comp.lang.*"},
+		{"!comp.*,comp.*", "comp.*,!comp.*"},
+		{"!comp.*", ""},
+		{"!comp.lang.go,comp,comp.lang.*,!sci.*", "comp,!sci.*,comp.lang.*,!comp.lang.go"},
+	} {
+		policy := compile(t, test.expression)
+		got := policy.Wildmat()
+		if got != test.want {
+			t.Errorf("wildmat of %q = %q, want %q", test.expression, got, test.want)
+		}
+		for _, name := range names {
+			if selected := wildmatMatch(got, name); selected != policy.Match(name) {
+				t.Errorf("wildmat %q of %q selects %s: %v, want %v", got, test.expression, name, selected, !selected)
+			}
+		}
+	}
+}
+
+// wildmatMatch matches as RFC 3977 section 4.2 says: the last matching term
+// decides.
+func wildmatMatch(wildmat, name string) bool {
+	selected := false
+	for term := range strings.SplitSeq(wildmat, ",") {
+		term, exclude := strings.CutPrefix(term, "!")
+		if matched, _ := path.Match(term, name); matched {
+			selected = !exclude
+		}
+	}
+	return selected
 }
 
 func compile(t *testing.T, expression string) groups.Policy {
