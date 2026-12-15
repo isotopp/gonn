@@ -7,10 +7,10 @@
 //
 // # Settings
 //
-// Delivery reads the peer registry, whether transit is enabled, and the
-// site's path identity. The daemon owns them and hands them over with
-// Publish whenever they change; the Service keeps the last copy and reads
-// it under its own lock, so it never takes the daemon's mutex.
+// Delivery reads the peer registry and whether transit is enabled. The
+// daemon owns them and hands them over with Publish whenever they change;
+// the Service keeps the last copy and reads it under its own lock, so it
+// never takes the daemon's mutex.
 //
 // # Locks
 //
