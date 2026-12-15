@@ -241,7 +241,19 @@ func TestApplyGroupDescriptions(t *testing.T) {
 		}
 	}
 
+	// A describe line cannot end in a comment: read as one, text that
+	// starts with # would clear the description.
 	before := s.groupFile()
+	for _, line := range []string{"describe local.old #1 fan club", "describe local.old # a comment", "describe local.old#1"} {
+		_, err := s.service.ApplyGroups([]string{"add local.other\n" + line + "\n"})
+		if err == nil || !strings.Contains(err.Error(), "line 2: ") || !strings.Contains(err.Error(), "cannot start with #") {
+			t.Errorf("apply %q: error = %v, want line 2 refused for its #", line, err)
+		}
+	}
+	if after := s.groupFile(); after != before {
+		t.Errorf("a refused describe changed groups.yaml:\n%s", after)
+	}
+
 	_, err = s.service.ApplyGroups([]string{strings.Join([]string{
 		"add local.newer Has (Moderated) inside",
 		"describe local.bare " + strings.Repeat("x", 513),

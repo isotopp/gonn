@@ -24,7 +24,8 @@ var ErrNoEntity = errors.New("the multipart/mixed body holds no such entity")
 // application/news-checkgroups. Its content transfer encoding is undone.
 // found is false, with a nil error, for a body of another type or without
 // a Content-Type. A multipart/mixed body without the entity is
-// ErrNoEntity. A malformed MIME structure or an unknown transfer encoding
+// ErrNoEntity. Malformed Content-Type parameters matter only for a
+// multipart type, which needs its boundary. A malformed MIME structure or an unknown transfer encoding
 // is another error.
 func Entity(headers textproto.MIMEHeader, body []byte, mediaType string) (content []byte, found bool, err error) {
 	value := headers.Get("Content-Type")
@@ -33,7 +34,11 @@ func Entity(headers textproto.MIMEHeader, body []byte, mediaType string) (conten
 	}
 	kind, params, err := mime.ParseMediaType(value)
 	if err != nil {
-		return nil, false, fmt.Errorf("Content-Type %q: %w", value, err)
+		kind, _, _ = strings.Cut(value, ";")
+		kind = strings.ToLower(strings.TrimSpace(kind))
+		if strings.HasPrefix(kind, "multipart/") {
+			return nil, false, fmt.Errorf("Content-Type %q: %w", value, err)
+		}
 	}
 	switch {
 	case kind == mediaType:

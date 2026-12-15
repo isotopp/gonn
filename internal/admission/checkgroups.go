@@ -38,13 +38,15 @@ func isCheckgroups(parsed article.Parsed) bool {
 // that is not valid, has no scope, whose body exceeds the limits, or whose
 // multipart/mixed body holds no such entity is not listed. It is listed
 // even when it would change nothing, so the operator sees each one; the
-// script then holds no change lines. Dropped descriptions are logged.
+// script then holds no change lines. Dropped descriptions are logged, and
+// so is a checkgroups that cannot be read, except one over the limits.
 func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed, raw []byte) {
 	if !article.ValidMessageID(parsed.MessageID) {
 		return
 	}
 	body, found, err := article.Entity(parsed.Headers, articleBody(raw), "application/news-checkgroups")
 	if err != nil {
+		logUnreadCheckgroups(parsed.MessageID, err)
 		return
 	}
 	if !found {
@@ -52,6 +54,10 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 	}
 	message, err := checkgroups.Parse(parsed.Headers.Get("Control"), body, a.checkgroupsLimits)
 	if err != nil {
+		// A body over the limits is left out on purpose, without a log line.
+		if !errors.Is(err, checkgroups.ErrTooLarge) {
+			logUnreadCheckgroups(parsed.MessageID, err)
+		}
 		return
 	}
 	if message.InvalidDescriptions > 0 {
@@ -66,7 +72,7 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 	defer a.groupsMu.Unlock()
 	applied, err := a.history.AppliedCheckgroupsSerial(context.WithoutCancel(ctx), message.Scope.String())
 	if err != nil {
-		slog.Warn("save pending group control after article acceptance", "message-id", parsed.MessageID, "error", err)
+		slog.Warn("read the applied checkgroups serial, checkgroups not listed", "message-id", parsed.MessageID, "error", err)
 		return
 	}
 	if checkgroups.OlderSerial(message.Serial, applied) {
@@ -84,6 +90,10 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 			Serial: message.Serial, Posted: parsed.PostedAt, Skipped: message.Skipped, Groups: message.Groups,
 		},
 	}, "scope", message.Scope.String())
+}
+
+func logUnreadCheckgroups(id string, reason error) {
+	slog.Info("checkgroups not read, not listed", "message-id", id, "reason", reason)
 }
 
 // articleBody returns the body of a raw article, after the blank line

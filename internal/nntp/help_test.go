@@ -61,19 +61,21 @@ func (c *client) help() []string {
 // HELP of RFC 3977 §7.2 answers 100 with the commands the service accepts
 // in the session's state, before and after login.
 func TestHELPInEachState(t *testing.T) {
-	always := []string{"CAPABILITIES", "HELP", "QUIT", "STARTTLS"}
+	always := []string{"CAPABILITIES", "HELP", "QUIT"}
+	// STARTTLS answers 502 once TLS is active, AUTHINFO after login.
+	plain := append(slices.Clone(always), "STARTTLS")
 	encrypted := append(slices.Clone(always), "AUTHINFO")
 	for _, test := range []struct {
 		role nntp.Role
 		want map[sessionState][]string
 	}{
 		{nntp.TransitRole, map[sessionState][]string{
-			plainState: always, encryptedState: encrypted,
-			loggedInState: append(slices.Clone(encrypted), "CHECK", "HEAD", "IHAVE", "MODE", "STAT", "TAKETHIS"),
+			plainState: plain, encryptedState: encrypted,
+			loggedInState: append(slices.Clone(always), "CHECK", "HEAD", "IHAVE", "MODE", "STAT", "TAKETHIS"),
 		}},
 		{nntp.ReaderRole, map[sessionState][]string{
-			plainState: always, encryptedState: append(slices.Clone(encrypted), "MODE"),
-			loggedInState: append(slices.Clone(encrypted), "MODE",
+			plainState: plain, encryptedState: append(slices.Clone(encrypted), "MODE"),
+			loggedInState: append(slices.Clone(always), "MODE",
 				"ARTICLE", "BODY", "DATE", "GROUP", "HDR", "HEAD", "LAST", "LIST", "LISTGROUP", "NEWGROUPS", "NEXT", "OVER", "POST", "STAT", "XHDR", "XOVER"),
 		}},
 	} {
@@ -162,8 +164,9 @@ func code(c *client) int {
 
 // refused reports whether a reply refuses a command without running it:
 // 500 for a command the service does not offer (RFC 3977 §3.2.1), 483
-// before TLS (RFC 4642) and 480 before login (RFC 4643).
-func refused(code int) bool { return code == 500 || code == 483 || code == 480 }
+// before TLS (RFC 4642), 480 before login (RFC 4643), and 502 for STARTTLS
+// and AUTHINFO once they are done.
+func refused(code int) bool { return code == 500 || code == 483 || code == 480 || code == 502 }
 
 // HELP lists exactly the commands the service runs in each state: every
 // command that is not refused, and none that is (RFC 3977 §7.2). No

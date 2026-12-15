@@ -70,7 +70,7 @@ Send the peer:
 
 gonn's transit service requires TLS in both modes. A peer that sends commands before STARTTLS gets `483 Encryption required`. After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds (`login.deadline`). Three failed logins close the connection.
 
-Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). The transit service offers no reading commands; a peer that tries `GROUP` or `MODE READER` gets `500 Command unavailable`. An idle session is closed after three minutes.
+Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). The transit service offers no reading commands; a peer that tries `GROUP` gets `500 Command unavailable`, and one that tries `MODE READER` gets `502 Transit service only` and is disconnected. An idle session is closed after three minutes.
 
 **A malformed `TAKETHIS` command ends the session.** The article follows the command at once, so when gonn cannot read the command line, for example because it is too long, it would take the lines of the article for commands. It answers `501` and closes the connection. A `TAKETHIS` before TLS or before login ends the session too ([details](../reference/nntp-responses.md#refused-takethis-commands)).
 

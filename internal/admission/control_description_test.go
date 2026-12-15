@@ -230,6 +230,52 @@ func TestCheckgroupsMIMEBody(t *testing.T) {
 	}
 }
 
+// A malformed Content-Type that is not multipart does not hide a
+// checkgroups: its body is read whole, and decoded if the type is still
+// application/news-checkgroups.
+func TestCheckgroupsMalformedContentType(t *testing.T) {
+	s := newReviewSite(t, 10)
+	s.acceptControl("<plain@example.net>", "checkgroups comp", []string{"Content-Type: text/plain; charset"}, lines("comp.a\tA"))
+	s.acceptControl("<entity@example.net>", "checkgroups news", []string{
+		"Content-Type: application/news-checkgroups; charset", "Content-Transfer-Encoding: base64"},
+		lines("bmV3cy5hCVRoZSBsZXR0ZXIgQQ0K"))
+	for id, want := range map[string]string{
+		"<plain@example.net>": "add comp.a unmoderated A\n", "<entity@example.net>": "add news.a unmoderated The letter A\n",
+	} {
+		if script := s.script(id); !strings.Contains(script, want) {
+			t.Errorf("script of %s:\n%s", id, script)
+		}
+	}
+}
+
+// A checkgroups that cannot be read is not listed, and is logged with its
+// Message-ID and the reason.
+func TestUnreadableCheckgroupsIsLogged(t *testing.T) {
+	for name, test := range map[string]struct {
+		control string
+		headers []string
+		reason  string
+	}{
+		"no boundary":       {"checkgroups comp", []string{"Content-Type: multipart/mixed; boundary"}, "invalid media parameter"},
+		"no entity":         {"checkgroups comp", []string{"Content-Type: multipart/mixed; boundary=$b"}, "holds no such entity"},
+		"unknown encoding":  {"checkgroups comp", []string{"Content-Type: application/news-checkgroups", "Content-Transfer-Encoding: x-uuencode"}, "x-uuencode"},
+		"malformed serial":  {"checkgroups comp #x", nil, "invalid checkgroups serial number"},
+		"no scope to judge": {"checkgroups", nil, "includes no hierarchy"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logged := captureLog(t)
+			s := newReviewSite(t, 10)
+			s.acceptControl("<bad@example.net>", test.control, test.headers, lines("--$b", "Content-Type: text/plain", "", "$x", "--$b--"))
+			if got := s.list(); got != "pending: 0 of at most 10\n" {
+				t.Errorf("list = %q", got)
+			}
+			if logged.count("checkgroups not read") != 1 || logged.count("message-id=<bad@example.net>") != 1 || logged.count(test.reason) != 1 {
+				t.Errorf("want one log line with the Message-ID and %q, got:\n%s", test.reason, logged.data.String())
+			}
+		})
+	}
+}
+
 // A serial of any length is listed and compared as a number, and a later
 // checkgroups without a serial does not replace one with a serial (RFC
 // 5537 §5.2.3).

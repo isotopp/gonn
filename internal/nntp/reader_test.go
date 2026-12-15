@@ -194,6 +194,17 @@ func TestReaderRetrieval(t *testing.T) {
 	c.write("STAT " + hidden + "\r\n")
 	c.expectLine("430 No article with that Message-ID")
 	c.do("STAT <unknown@example.net>", 430)
+	// <x.y> is a message-id of RFC 3977 §9.8, though no article can have it
+	// (RFC 5536 §3.1.3), so it is unknown, not a syntax error (§6.2).
+	for _, command := range []string{"ARTICLE", "BODY", "HEAD", "STAT"} {
+		c.exchange(command+" <x.y>", "430 No article with that Message-ID")
+		c.exchange(command+" <x y>", "501 Expected an article number or Message-ID")
+		c.exchange(command+" x.y", "501 Expected an article number or Message-ID")
+	}
+	for _, command := range []string{"OVER", "XOVER"} {
+		c.exchange(command+" <x.y>", "503 Overview by Message-ID unavailable")
+		c.exchange(command+" <x y>", "501 Invalid article range")
+	}
 	for _, bad := range []string{"STAT x", "STAT 0", "STAT -1", "ARTICLE 1-2"} {
 		c.write(bad + "\r\n")
 		c.expectLine("501 Expected an article number or Message-ID")

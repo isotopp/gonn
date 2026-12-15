@@ -23,7 +23,7 @@ func TestTransitCommandsBeforeLogin(t *testing.T) {
 	s := newTestSite(t, nntp.TransitRole, siteOptions{})
 	c := s.dial(true)
 	for _, command := range []string{
-		"IHAVE <id@example.net>", "CHECK <id@example.net>", "MODE STREAM", "MODE STREAM now", "MODE READER", "POST", "ARTICLE 1", "HEAD 1",
+		"IHAVE <id@example.net>", "CHECK <id@example.net>", "MODE STREAM", "MODE STREAM now", "POST", "ARTICLE 1", "HEAD 1",
 		"BODY 1", "STAT 1", "GROUP " + carriedGroup, "LISTGROUP", "NEXT", "LAST", "OVER", "HDR Subject", "NEWNEWS * 20260101 000000",
 	} {
 		c.write(command + "\r\n")
@@ -43,11 +43,43 @@ func TestTransitCommandsAfterLogin(t *testing.T) {
 	c.do("MODE STREAM", 203)
 	c.do("mode stream", 203)
 	c.do("MODE STREAM now", 501)
-	for _, command := range []string{"MODE READER", "POST", "ARTICLE 1", "GROUP " + carriedGroup, "LIST", "UNKNOWN"} {
+	for _, command := range []string{"MODE", "MODE OTHER", "POST", "ARTICLE 1", "GROUP " + carriedGroup, "LIST", "UNKNOWN"} {
 		c.write(command + "\r\n")
 		c.expectLine("500 Command unavailable")
 	}
 	c.do("QUIT", 205)
+	c.expectClosed()
+}
+
+// Transit is not mode-switching and does not advertise READER, so it
+// answers MODE READER with 502 and closes (RFC 3977 §5.3.2), in every
+// session state, and after the replies of the commands before it.
+func TestTransitRefusesMODEREADER(t *testing.T) {
+	const refusal = "502 Transit service only"
+	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	for state, name := range sessionStates {
+		t.Run(name, func(t *testing.T) {
+			c := s.session(nntp.TransitRole, state)
+			for _, line := range c.doBlock("HELP", "100 Help text follows") {
+				if strings.Contains(line, "READER") {
+					t.Errorf("HELP lists %q", line)
+				}
+			}
+			c.exchange("mode  reader ", refusal)
+			c.expectClosed()
+		})
+	}
+
+	c := s.feed()
+	const taken = "<taken@example.net>"
+	wait := c.writeAsync("CHECK " + taken + "\r\nTAKETHIS " + taken + "\r\n" + wire(feedArticle(taken, carriedGroup, "body\r\n")) +
+		"MODE READER\r\n")
+	for _, want := range []string{"238 " + taken, "239 " + taken, refusal} {
+		c.expectLine(want)
+	}
+	if err := wait(); err != nil {
+		t.Fatal(err)
+	}
 	c.expectClosed()
 }
 
@@ -226,13 +258,16 @@ func TestTransitHEADAndSTAT(t *testing.T) {
 		t.Fatalf("head %q", head)
 	}
 	for _, command := range []string{"HEAD", "STAT"} {
-		c.write(command + " <unknown@example.net>\r\n")
-		c.expectLine("430 No article with that Message-ID")
+		// <x.y> is a message-id of §9.8 that no article can have (RFC 5536
+		// §3.1.3).
+		for _, unknown := range []string{"<unknown@example.net>", "<x.y>"} {
+			c.exchange(command+" "+unknown, "430 No article with that Message-ID")
+		}
 		for _, form := range []string{" 1", " 2", ""} {
 			c.write(command + form + "\r\n")
 			c.expectLine("412 No newsgroup selected")
 		}
-		for _, bad := range []string{" x", " 0", " 1-2"} {
+		for _, bad := range []string{" x", " 0", " 1-2", " <x y>", " x.y"} {
 			c.write(command + bad + "\r\n")
 			c.expectLine("501 Expected an article number or Message-ID")
 		}

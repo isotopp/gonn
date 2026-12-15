@@ -10,7 +10,7 @@ const MaxDescriptionBytes = 512
 
 // moderatedFlag marks a moderated group after its description in LIST
 // NEWSGROUPS and in newgroup and checkgroups bodies (RFC 5537 §4.2).
-const moderatedFlag = " (Moderated)"
+const moderatedFlag = "(Moderated)"
 
 // CheckDescription checks a group description: RFC 5537 §4.2
 // eightbit-utext words, that is visible characters and bytes from 127 to
@@ -32,9 +32,8 @@ func CheckDescription(text string) error {
 			return fmt.Errorf("the description contains the control character %q", b)
 		}
 	}
-	if strings.Contains(text, strings.TrimPrefix(moderatedFlag, " ")) {
-		return fmt.Errorf("the description contains %q, which gonn adds for a moderated group",
-			strings.TrimPrefix(moderatedFlag, " "))
+	if strings.Contains(text, moderatedFlag) {
+		return fmt.Errorf("the description contains %q, which gonn adds for a moderated group", moderatedFlag)
 	}
 	return nil
 }
@@ -46,7 +45,7 @@ func (g Group) NewsgroupsDescription() string {
 	if g.Description == "" || !g.Moderated {
 		return g.Description
 	}
-	return g.Description + moderatedFlag
+	return g.Description + " " + moderatedFlag
 }
 
 // check checks the group's name and description.
@@ -75,8 +74,7 @@ func ParseNewsgroupsLine(line string) (name, description string, moderated bool)
 		name, rest = line[:i], line[i:]
 	}
 	rest = strings.Trim(rest, " \t")
-	flag := strings.TrimPrefix(moderatedFlag, " ")
-	if before, found := strings.CutSuffix(rest, flag); found &&
+	if before, found := strings.CutSuffix(rest, moderatedFlag); found &&
 		(before == "" || strings.HasSuffix(before, " ") || strings.HasSuffix(before, "\t")) {
 		return name, strings.TrimRight(before, " \t"), true
 	}

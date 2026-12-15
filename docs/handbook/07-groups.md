@@ -266,7 +266,7 @@ applied 2 changes: 1 added, 1 removed, 0 moderation set, 0 descriptions set
 
 A batch typed on a terminal that removes groups asks before it applies; `--yes` skips the question. Lines from a pipe or a file, as in the checkgroups script, never ask, like every other command.
 
-Blank lines and text after `#` are ignored, and each group may appear on one line only, or on one `moderate` and one `describe` line. A description is the rest of its line, so a `#` in it is part of it, and `describe` without one clears it:
+Blank lines and text after `#` are ignored, and each group may appear on one line only, or on one `moderate` and one `describe` line. A description is the rest of its line, so a `#` in it is part of it, but it cannot start with one: after `add <name>` that is a comment, and a `describe` line with it is refused. `describe` without a description clears it:
 
 ```sh
 gonn group apply --site /var/lib/gonn <<'EOF'

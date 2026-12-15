@@ -61,8 +61,8 @@ func (c Command) String() string {
 type Inbound struct {
 	accepted, rejected, deferred atomic.Int64
 	acceptedBytes                atomic.Int64
-	// refused counts offers declined because the article is already known,
-	// and transfers refused because their Path already names the site.
+	// refused counts offers declined because the article is already known
+	// or no article may have the Message-ID, and transfers refused because their Path already names the site.
 	refused atomic.Int64
 	replies [commands]latency.Histogram
 	posts   latency.Histogram
