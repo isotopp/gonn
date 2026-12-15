@@ -131,7 +131,7 @@ func TestCheckgroupsScriptAppliesTheMessage(t *testing.T) {
 		"# Changes: 1 to add, 1 to remove, 1 to re-moderate, 2 to describe\n",
 		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd local.new moderated A new group\nremove local.old\nmoderate local.mod false\n" +
 			"describe local.admin Administration\ndescribe local.mod No longer moderated\nEOF\n",
-		"\"$GONN\" group control approve --site \"$SITE\" '<cg@example.net>'\n",
+		"\"$GONN\" group control approve --applied --site \"$SITE\" '<cg@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)

@@ -10,7 +10,13 @@ import (
 
 func (s *reviewSite) review(id string, approve bool) {
 	s.t.Helper()
-	if _, err := s.service.ReviewControl(s.t.Context(), []string{id}, approve); err != nil {
+	var err error
+	if approve {
+		_, err = s.service.RecordAppliedCheckgroups(s.t.Context(), []string{id})
+	} else {
+		_, err = s.service.ReviewControl(s.t.Context(), []string{id}, false)
+	}
+	if err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -139,7 +145,7 @@ func TestReplayDuringApprovalIsNotListed(t *testing.T) {
 		s.acceptCheckgroups(approved, fmt.Sprintf("checkgroups comp #%d", round+10), day, "comp.lang.go\tGo\r\n")
 		done := make(chan error, 1)
 		go func() {
-			_, err := s.service.ReviewControl(t.Context(), []string{approved}, true)
+			_, err := s.service.RecordAppliedCheckgroups(t.Context(), []string{approved})
 			done <- err
 		}()
 		for i := range 5 {

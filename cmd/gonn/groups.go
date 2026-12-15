@@ -136,29 +136,37 @@ func groupControlCommand(site *string) *cobra.Command {
 	})
 	list.Flags().IntVar(&limit, "limit", 0, "list at most this many, the oldest")
 	command.AddCommand(list)
-	for _, action := range []struct {
-		name, usage, short string
-	}{
-		{"approve", "approve <message-id>", "Apply a pending newgroup or rmgroup, or record a checkgroups as applied"},
-		{"ignore", "ignore <message-id>", "Dismiss a pending proposal"},
-	} {
-		command.AddCommand(&cobra.Command{
-			Use:   action.usage,
-			Short: action.short,
-			Args:  cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				return runControlCommand(cmd, *site, control.Request{Action: "controlmsg." + action.name, Args: args})
-			},
-		})
+	var applied bool
+	approve := &cobra.Command{
+		Use:   "approve <message-id>",
+		Short: "Apply a pending newgroup or rmgroup to the local catalogue",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			action := "controlmsg.approve"
+			if applied {
+				action = "controlmsg.applied"
+			}
+			return runControlCommand(cmd, *site, control.Request{Action: action, Args: args})
+		},
 	}
+	approve.Flags().BoolVar(&applied, "applied", false, "record a checkgroups as applied, changing no group; its script does this")
+	command.AddCommand(approve)
+	command.AddCommand(&cobra.Command{
+		Use:   "ignore <message-id>",
+		Short: "Dismiss a pending proposal",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, control.Request{Action: "controlmsg.ignore", Args: args})
+		},
+	})
 	command.AddCommand(&cobra.Command{
 		Use:   "checkgroups <message-id>",
 		Short: "Print the shell script that applies a pending checkgroups",
 		Long: `Print a POSIX shell script that brings the carried groups inside the scope
 of a pending checkgroups in line with it, and changes nothing. The script
 applies every change with one "group apply" command, fed by a
-heredoc with one line per change, and then approves the pending entry,
-which records its serial and changes no group.
+heredoc with one line per change, and then records the pending entry as
+applied with "approve --applied".
 Review and edit it, then run it with sh. GONN_SITE and GONN, when set,
 replace the site directory and the gonn binary the script uses.`,
 		Args: cobra.ExactArgs(1),

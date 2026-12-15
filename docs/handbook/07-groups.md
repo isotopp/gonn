@@ -189,7 +189,7 @@ pending: 1 of at most 10000
 <cg-de.comp-2026121401@example.org>	checkgroups de.comp #2026121401
 ```
 
-Do not `approve` it by hand: for a `checkgroups` that only records it as applied and changes no group. The script does both.
+`approve` refuses a `checkgroups` and names this command. The script changes the groups and then records the message as applied, with `approve --applied`.
 
 When the site carries no group in a scope hierarchy, the line ends in `(new to this site: <hierarchy>)`, and the script warns that it adds the whole hierarchy.
 
@@ -223,7 +223,7 @@ moderate de.comp.lang.c true
 describe de.comp.lang.c Die Programmiersprache C.
 describe de.comp.lang.go Die Programmiersprache Go.
 EOF
-"$GONN" group control approve --site "$SITE" '<cg-de.comp-2026121401@example.org>'
+"$GONN" group control approve --applied --site "$SITE" '<cg-de.comp-2026121401@example.org>'
 ```
 
 `de.rec.misc` and the invalid name are the two skipped lines. The new groups get the message's descriptions, and the two carried groups, which have none yet, get a `describe` line each; a group whose description already matches gets none. `de.comp.os.os2` is to be removed because the message no longer lists it; a script removes every carried group inside the scope that the message does not list, whether it has articles or not.

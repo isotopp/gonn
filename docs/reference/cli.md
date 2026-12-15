@@ -203,7 +203,7 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group remove <name> [--yes]` | Stop carrying a group. Asks first on a terminal ([confirmations](#confirmations)). |
 | `group apply [--yes]` | Apply many changes from stdin with one write to `groups.yaml`. One change per line: `add <name> [moderated\|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true\|false` or `describe <name> [<description>]`; see [descriptions](#group-descriptions). Blank lines and text from `#` to the end of a line are ignored, except inside a description; each group may appear on one line only, or on one `moderate` and one `describe` line. Every line is checked against the catalogue first; if any fails, nothing changes and every failing line is named with its line number. Prints the number of changes by kind. A batch must fit one control request (8 MiB). A batch that removes a group asks first on the controlling terminal, naming the groups ([confirmations](#confirmations)). |
 | `group control list [--limit <n>] [--output json]` | Print a count line, `pending: <n> of at most <limit>` (with `, listing the oldest <n>` when `--limit` cuts the list), then the pending proposals, oldest first, one per line: Message-ID, a tab, the command, the group, and `moderated` for a moderated `newgroup`, then a tab and the description a `newgroup` brings, if it brings one ([from control messages](#descriptions-from-control-messages)). A `checkgroups` line has its scope in place of the group, then `#<serial>` if it has one, and `(new to this site: <hierarchies>)` when the site carries no group in one of its scope hierarchies. Then one line `applied checkgroups <scope> #<serial>` per scope with an [applied serial](#applied-serials), whatever the `--limit`. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces the older. The limit is `GONN_MAX_PENDING_CONTROLS` ([environment](environment.md#control-messages)). |
-| `group control approve <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. For a `checkgroups`, record its serial as [applied](#applied-serials) and dismiss it: **this changes no group.** The [checkgroups script](#the-checkgroups-script) makes the changes, and runs this as its last command. |
+| `group control approve [--applied] <message-id>` | Apply a `newgroup` or `rmgroup` proposal to the catalogue and dismiss it. An approved `newgroup` sets the group's moderation and, if it brings one, its description, also for a group already carried; without one, a carried group keeps its description. A `checkgroups` is refused: its [script](#the-checkgroups-script) makes the changes. With `--applied`, which the script uses as its last command, record the serial of a `checkgroups` as [applied](#applied-serials) and dismiss it, **changing no group**. |
 | `group control ignore <message-id>` | Dismiss a proposal. Records no serial for a `checkgroups`. |
 | `group control checkgroups <message-id>` | Print the [checkgroups script](#the-checkgroups-script) for a pending `checkgroups` to stdout. Changes nothing. |
 
@@ -237,13 +237,13 @@ A `checkgroups` control message (RFC 5537 §5.2.3, `Control: checkgroups [scope�
 
 ### Applied serials
 
-When a `checkgroups` with a serial is approved, which the last command of its script does, gonn records the scope and the serial in `metadata.sqlite`. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
+When a `checkgroups` with a serial is recorded as applied (`group control approve --applied`, the last command of its script), gonn records the scope and the serial in `metadata.sqlite`. A later `checkgroups` for the same scope with a smaller serial, or without one, is not listed (RFC 5537 §5.2.3). gonn files and relays the article and logs, with `serial=none` for one without a serial:
 
 ```text
 INFO checkgroups older than the applied one, not listed message-id=<cg-old@example.net> scope=de.comp serial=2026110101 applied-serial=2026120101
 ```
 
-One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does approving a `checkgroups` without a serial. `group control list` shows the recorded serials.
+One with an equal or larger serial is listed under the rules above. The scope must be the same set of hierarchies and exclusions: a serial applied for `de` does not hold back a `checkgroups` for `de.comp`. `group control ignore` records nothing, and neither does `--applied` for a `checkgroups` without a serial. `group control list` shows the recorded serials.
 
 ### The checkgroups script
 
@@ -280,7 +280,7 @@ remove de.comp.os.os2
 moderate de.comp.lang.c true
 describe de.comp.lang.c Die Programmiersprache C.
 EOF
-"$GONN" group control approve --site "$SITE" '<cg-de.comp-2026120101@example.org>'
+"$GONN" group control approve --applied --site "$SITE" '<cg-de.comp-2026120101@example.org>'
 ```
 
 - `SITE` is the daemon's site directory as an absolute path, and `GONN` the absolute path of the running daemon's binary. Set `GONN_SITE` or `GONN` in the environment to use others.
