@@ -73,7 +73,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	if listed := pending(); listed != "pending: 0 of at most 10000\n" {
 		t.Fatalf("reviewed proposals remain pending: %q", listed)
 	}
-	if listed := controlTestCommand(t, binary, site, true, "group", "list"); listed != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
+	if listed := controlTestCommand(t, binary, site, true, "group", "list"); listed != "local.admin\tunmoderated\nlocal.review\tmoderated (wrapped)\n" {
 		t.Fatalf("approval did not apply moderation or ignore changed the catalogue: %q", listed)
 	}
 

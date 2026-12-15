@@ -288,7 +288,7 @@ func TestOldGroupFileMovesItsPendingListOnStart(t *testing.T) {
 	if listed := s.pending(); listed != "pending: 0 of at most 10000\n" {
 		t.Fatalf("listed after review:\n%s", listed)
 	}
-	if groups := s.command("group", "list"); groups != "local.admin\tunmoderated\nlocal.review\tmoderated\n" {
+	if groups := s.command("group", "list"); groups != "local.admin\tunmoderated\nlocal.review\tmoderated (wrapped)\n" {
 		t.Fatalf("catalogue after review:\n%s", groups)
 	}
 

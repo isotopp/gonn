@@ -211,22 +211,25 @@ type GroupList struct {
 	Groups []ListedGroup `json:"groups"`
 }
 
-// ListedGroup is a carried group, its moderation state and its
-// description, left out of the JSON when it has none.
+// ListedGroup is a carried group, its moderation state, the submission
+// form of a moderated group and its description. The JSON leaves out the
+// form of an unmoderated group and a description it does not have.
 type ListedGroup struct {
-	Name        string `json:"name"`
-	Moderated   bool   `json:"moderated"`
-	Description string `json:"description,omitempty"`
+	Name        string            `json:"name"`
+	Moderated   bool              `json:"moderated"`
+	Submission  groups.Submission `json:"submission,omitempty"`
+	Description string            `json:"description,omitempty"`
 }
 
 // Text lists the groups and their moderation state, one per line, with
-// the description as a third field when the group has one.
+// the submission form after "moderated" and the description as a third
+// field when the group has one.
 func (l GroupList) Text() string {
 	var output strings.Builder
 	for _, group := range l.Groups {
 		state := "unmoderated"
 		if group.Moderated {
-			state = "moderated"
+			state = fmt.Sprintf("moderated (%s)", group.Submission)
 		}
 		fmt.Fprintf(&output, "%s\t%s", group.Name, state)
 		if group.Description != "" {
@@ -242,7 +245,8 @@ func (a *Service) ListGroups() GroupList {
 	list := GroupList{Groups: []ListedGroup{}}
 	for _, group := range a.Groups().Entries() {
 		list.Groups = append(list.Groups, ListedGroup{
-			Name: group.Name, Moderated: group.Moderated, Description: group.Description,
+			Name: group.Name, Moderated: group.Moderated, Submission: group.SubmissionForm(),
+			Description: group.Description,
 		})
 	}
 	return list
@@ -250,15 +254,21 @@ func (a *Service) ListGroups() GroupList {
 
 // SetGroup carries the group args name with the moderation state args
 // give, as the group add (create) and group moderate commands. A group
-// add may give a description as a third argument; group moderate keeps
-// the group's description. It checks the catalogue and saves the change
-// in one step under the groups lock.
+// add may give a description as a third argument and a submission form as
+// a fourth; group moderate may give a form as a third. Without one, a
+// group that stays moderated keeps its form, and group moderate always
+// keeps the description. It checks the catalogue and saves the change in
+// one step under the groups lock.
 func (a *Service) SetGroup(args []string, create bool) (string, error) {
-	if len(args) != 2 && (!create || len(args) != 3) {
+	formArg := 2
+	if create {
+		formArg = 3
+	}
+	if len(args) < 2 || len(args) > formArg+1 {
 		if create {
-			return "", errors.New("expected a group name, a moderation state and an optional description")
+			return "", errors.New("expected a group name, a moderation state, an optional description and an optional submission form")
 		}
-		return "", errors.New("expected a group name and a moderation state")
+		return "", errors.New("expected a group name, a moderation state and an optional submission form")
 	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
@@ -275,9 +285,15 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("moderation state must be a boolean: %w", err)
 	}
-	group := groups.Group{Name: name, Moderated: moderated, Description: current.Description}
-	if len(args) == 3 {
+	group := current.WithModeration(moderated)
+	group.Name = name
+	if create && len(args) > 2 {
 		group.Description = args[2]
+	}
+	if len(args) > formArg {
+		if group.Submission, err = groups.ParseSubmission(args[formArg]); err != nil {
+			return "", err
+		}
 	}
 	next, err := catalogue.WithGroup(group)
 	if err != nil {
@@ -607,15 +623,15 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		switch control.Kind {
 		case "newgroup":
 			// The newgroup's description replaces the group's (RFC 5537
-			// §5.2.1); without one, a carried group keeps its own.
+			// §5.2.1); without one, a carried group keeps its own. It
+			// also keeps its submission form while it is moderated.
 			current, _ := catalogue.Lookup(control.Scope)
-			description := control.Description
-			if description == "" {
-				description = current.Description
+			group := current.WithModeration(control.Moderated)
+			group.Name = control.Scope
+			if control.Description != "" {
+				group.Description = control.Description
 			}
-			next, err := catalogue.WithGroup(groups.Group{
-				Name: control.Scope, Moderated: control.Moderated, Description: description,
-			})
+			next, err := catalogue.WithGroup(group)
 			if err != nil {
 				return "", err
 			}

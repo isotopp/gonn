@@ -14,14 +14,17 @@ type groupChange struct {
 	command     string // "add", "remove", "moderate" or "describe"
 	name        string
 	moderated   bool
-	description string // Of add and describe.
+	submission  groups.Submission // Of add and moderate; empty when not given.
+	description string            // Of add and describe.
 }
 
 // ApplyGroups applies a batch of catalogue changes, the text of the group
 // apply command: one change per line, `add <name>
-// [moderated|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true|false` or
+// [moderated|moderated:plain|moderated:wrapped|unmoderated] [<description>]`, `remove <name>`,
+// `moderate <name> true|false`, `moderate <name> true plain|wrapped` or
 // `describe <name> [<description>]`, which without a description clears
-// it. A group may be named on one line, or on one moderate and one
+// it. A moderate true without a form keeps the form the group has. A
+// group may be named on one line, or on one moderate and one
 // describe line. Blank lines and comments, as splitGroupChange reads
 // them, are ignored, but a describe line may not hold a comment. It checks every line against
 // the catalogue first and changes nothing if any line fails, naming each
@@ -52,11 +55,14 @@ func (a *Service) ApplyGroups(args []string) (string, error) {
 		switch change.command {
 		case "add":
 			added = append(added, change.name)
-			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated, Description: change.description}
+			carried[change.name] = groups.Group{Name: change.name, Moderated: change.moderated,
+				Submission: change.submission, Description: change.description}
 		case "moderate":
 			moderated++
-			group := carried[change.name]
-			group.Moderated = change.moderated
+			group := carried[change.name].WithModeration(change.moderated)
+			if change.submission != "" {
+				group.Submission = change.submission
+			}
 			carried[change.name] = group
 		case "describe":
 			described++
@@ -119,10 +125,17 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 		change := groupChange{command: fields[0], description: description}
 		switch {
 		case fields[0] == "add" && len(fields) == 2:
-		case fields[0] == "add" && len(fields) == 3 && (fields[2] == "moderated" || fields[2] == "unmoderated"):
-			change.moderated = fields[2] == "moderated"
+		case fields[0] == "add" && len(fields) == 3 && isAddFlag(fields[2]):
+			change.moderated = fields[2] != "unmoderated"
+			if form, given := strings.CutPrefix(fields[2], formFlag); given {
+				var err error
+				if change.submission, err = groups.ParseSubmission(form); err != nil {
+					fail(number, "%v", err)
+					continue
+				}
+			}
 		case fields[0] == "add":
-			fail(number, "want add <name> [moderated|unmoderated] [<description>]")
+			fail(number, "want add <name> [moderated|moderated:plain|moderated:wrapped|unmoderated] [<description>]")
 			continue
 		case fields[0] == "remove" && len(fields) == 2:
 		case fields[0] == "remove":
@@ -130,8 +143,12 @@ func parseGroupChanges(text string, catalogue groups.Catalogue) ([]groupChange, 
 			continue
 		case fields[0] == "moderate" && len(fields) == 3 && (fields[2] == "true" || fields[2] == "false"):
 			change.moderated = fields[2] == "true"
+		case fields[0] == "moderate" && len(fields) == 4 && fields[2] == "true" &&
+			(fields[3] == string(groups.SubmissionPlain) || fields[3] == string(groups.SubmissionWrapped)):
+			change.moderated = true
+			change.submission = groups.Submission(fields[3])
 		case fields[0] == "moderate":
-			fail(number, "want moderate <name> true|false")
+			fail(number, "want moderate <name> true|false, or moderate <name> true plain|wrapped")
 			continue
 		case fields[0] == "describe" && len(fields) == 2 && description == "" && strings.Contains(line, "#"):
 			// Read as a comment, it would clear the description.
@@ -183,12 +200,23 @@ func moderateAndDescribe(first, second string) bool {
 	return first == "moderate" && second == "describe" || first == "describe" && second == "moderate"
 }
 
+// formFlag starts the flag of an add line for a moderated group with a
+// submission form, moderated:plain or moderated:wrapped. Any other form is
+// refused, since reading it as a description would add an unmoderated group.
+const formFlag = "moderated:"
+
+// isAddFlag reports whether word, after the name on an add line, is the
+// moderation flag; any other word starts the description.
+func isAddFlag(word string) bool {
+	return word == "moderated" || word == "unmoderated" || strings.HasPrefix(word, formFlag)
+}
+
 // splitGroupChange splits a group apply line into its words, separated by
 // spaces and TABs, and the description of an add or describe line. The
-// description is the rest of the line after the name and an add's
-// moderated or unmoderated flag, without the blanks around it; inside it, # is text, so
-// that "C# language" stays whole. Elsewhere, text from # to the end of
-// the line is a comment, so a description cannot start with #;
+// description is the rest of the line after the name and an add's flag,
+// without the blanks around it; inside it, # is text, so that
+// "C# language" stays whole. Elsewhere, text from # to the end of the line
+// is a comment, so a description cannot start with #;
 // parseGroupChanges refuses a describe line that has only a comment.
 func splitGroupChange(line string) (fields []string, description string) {
 	const blanks = " \t\r"
@@ -205,7 +233,7 @@ func splitGroupChange(line string) (fields []string, description string) {
 		word := rest[:end]
 		if len(fields) >= 2 && (fields[0] == "add" || fields[0] == "describe") {
 			flag, _, _ := strings.Cut(word, "#")
-			if fields[0] == "describe" || len(fields) == 3 || flag != "moderated" && flag != "unmoderated" {
+			if fields[0] == "describe" || len(fields) == 3 || !isAddFlag(flag) {
 				return fields, strings.TrimRight(rest, blanks)
 			}
 		}

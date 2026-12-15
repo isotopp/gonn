@@ -24,14 +24,14 @@ func TestGroupList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"groups":[{"name":"local.review","moderated":true},{"name":"local.test","moderated":false}]}`; string(got) != want {
+	if want := `{"groups":[{"name":"local.review","moderated":true,"submission":"wrapped"},{"name":"local.test","moderated":false}]}`; string(got) != want {
 		t.Errorf("group list JSON = %s\nwant %s", got, want)
 	}
 	var decoded admission.GroupList
 	if err := json.Unmarshal(got, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if text := decoded.Text(); text != "local.review\tmoderated\nlocal.test\tunmoderated\n" {
+	if text := decoded.Text(); text != "local.review\tmoderated (wrapped)\nlocal.test\tunmoderated\n" {
 		t.Errorf("group list text = %q", text)
 	}
 }

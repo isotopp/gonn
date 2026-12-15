@@ -81,7 +81,8 @@ func outputSite(t *testing.T) (binary, site string) {
 }
 
 // The text form of the commands with JSON output is the same as before
-// they had it (US-09). Readers are listed without their verifiers.
+// they had it (US-09), except that group list now shows the submission
+// form. Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	t.Parallel()
 	binary, site := outputSite(t)
@@ -282,12 +283,13 @@ func TestListJSONOutput(t *testing.T) {
 	output = controlTestCommand(t, binary, site, true, "group", "list", "--output=json")
 	var groups struct {
 		Groups []struct {
-			Name      string `json:"name"`
-			Moderated bool   `json:"moderated"`
+			Name       string `json:"name"`
+			Moderated  bool   `json:"moderated"`
+			Submission string `json:"submission,omitempty"`
 		} `json:"groups"`
 	}
 	decodeOne(t, output, &groups)
-	if got, _ := json.Marshal(groups); string(got) != `{"groups":[{"name":"local.review","moderated":true},{"name":"local.test","moderated":false}]}` {
+	if got, _ := json.Marshal(groups); string(got) != `{"groups":[{"name":"local.review","moderated":true,"submission":"wrapped"},{"name":"local.test","moderated":false}]}` {
 		t.Errorf("group list JSON = %s", output)
 	}
 }

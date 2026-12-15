@@ -34,7 +34,7 @@ List the catalogue. A description, if the group has one, is the third field:
 
 ```console
 $ gonn group list --site /var/lib/gonn
-comp.lang.c.moderated	moderated	The C programming language
+comp.lang.c.moderated	moderated (wrapped)	The C programming language
 comp.lang.go	unmoderated
 ```
 
@@ -239,7 +239,7 @@ applied 5 changes: 2 added, 0 removed, 1 moderation set, 2 descriptions set
 <cg-de.comp-2026121401@example.org>
 $ gonn group list --site /var/lib/gonn
 de.admin.news.announce	unmoderated
-de.comp.lang.c	moderated	Die Programmiersprache C.
+de.comp.lang.c	moderated (wrapped)	Die Programmiersprache C.
 de.comp.lang.go	unmoderated	Die Programmiersprache Go.
 de.comp.os.linux	unmoderated	Linux.
 de.comp.os.os2	unmoderated

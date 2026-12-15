@@ -43,7 +43,7 @@ func TestGroupDescriptionsInListNewsgroups(t *testing.T) {
 	described := []string{"local.go\tThe Go language, C# not", "local.news\tSite\tnews (Moderated)"}
 	check(described...)
 	wantList := "local.admin\tunmoderated\nlocal.cleared\tunmoderated\nlocal.go\tunmoderated\tThe Go language, C# not\n" +
-		"local.hidden\tunmoderated\tNot for readers\nlocal.news\tmoderated\tSite\tnews\nlocal.plain\tunmoderated\n"
+		"local.hidden\tunmoderated\tNot for readers\nlocal.news\tmoderated (wrapped)\tSite\tnews\nlocal.plain\tunmoderated\n"
 	if list := s.groups(); list != wantList {
 		t.Errorf("group list = %q, want %q", list, wantList)
 	}
