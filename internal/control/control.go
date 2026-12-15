@@ -20,7 +20,7 @@ const (
 	// running daemon's control socket path.
 	AddressFile = ".control-address"
 	// Timeout bounds the connect and, for every action but the long
-	// storage actions, the whole exchange.
+	// ones (LongAction), the whole exchange.
 	Timeout = 5 * time.Second
 	// RequestSize bounds one request. It holds a group apply batch
 	// of a few hundred thousand lines; the socket admits only the daemon's
@@ -59,11 +59,12 @@ func (e *UnreachableError) Error() string {
 func (e *UnreachableError) Unwrap() error { return e.Err }
 
 // LongAction reports whether a control action may outlast the
-// control deadline: storage allocation, retained-record scans, and expiry.
+// control deadline: storage allocation, retained-record scans, expiry, and
+// a mail check, which mail.timeout limits.
 func LongAction(action string) bool {
 	switch action {
 	case "storage.sync", "storage.buffer.list", "storage.buffer.drain", "storage.buffer.remove",
-		"storage.buffer.autoremove", "storage.buffer.cleanup", "operator.expire":
+		"storage.buffer.autoremove", "storage.buffer.cleanup", "operator.expire", "mail.check":
 		return true
 	default:
 		return false

@@ -71,6 +71,13 @@ func TestCallSendsTheRequestAndReturnsTheOutput(t *testing.T) {
 	}
 }
 
+// A mail check may take as long as mail.timeout allows.
+func TestAMailCheckIsALongAction(t *testing.T) {
+	if !control.LongAction("mail.check") {
+		t.Error("mail.check must not end at the control deadline")
+	}
+}
+
 func TestCallOmitsEmptyArguments(t *testing.T) {
 	d := startFakeDaemon(t, `{}`)
 	output, err := control.Call(t.Context(), d.site, control.Request{Action: "stats"})

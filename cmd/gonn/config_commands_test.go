@@ -33,6 +33,7 @@ func TestConfigSetHelpListsTheSettableSections(t *testing.T) {
 		"  articles: max-bytes, history-window, expire-at, crosspost-limit, owner-withdrawal-window\n",
 		"  tls: certificate, key\n",
 		"  login: deadline\n",
+		"  mail: server, username, password-file, from, timeout, ca-file\n",
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("config set --help lacks %q:\n%s", line, out)

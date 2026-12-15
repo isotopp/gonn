@@ -181,7 +181,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, and the certificate; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A restart-only key that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings` log line name each such key. A key a serve flag or variable gives is not named, since that value stays in use. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A restart-only key that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings` log line name each such key. A key a serve flag or variable gives is not named, since that value stays in use. |
 
 ## `gonn config`
 
@@ -189,7 +189,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 |---|---|
 | `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. |
 | `config show --sources` | List every setting, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
-| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
+| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`, and `config set mail.server ''` turns mail off. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
 
 ## `gonn group`
 
@@ -405,6 +405,36 @@ The message of the day, which readers get from `LIST MOTD` (RFC 6048 §2.5). It 
 | `motd show` | Print the message, or `no message of the day is set`. |
 | `motd set [--file <file>]` | Replace the message with the contents of the file, or of standard input without `--file`. Saves `motd.txt` and applies it at once; new reader sessions see it. An empty input sets an empty message. Refuses, with the reason and line, a message that is not UTF-8, has a control character other than TAB and line ends, or is over 64 KiB, and keeps the running one. Prints nothing on success. |
 | `motd clear` | Remove the message and `motd.txt`; `LIST MOTD` then answers `503`. Prints nothing; clearing no message is no error. |
+
+## `gonn mail`
+
+The mail server gonn submits to, set with the [`mail` keys](site-yaml.md#mail) of `site.yaml`.
+
+| Command | Does |
+|---|---|
+| `mail check [--to <address>]` | Connect to `mail.server`, start TLS, verify the certificate and its name, and log in, with the settings in use. Without `--to` it sends nothing. With `--to` it also sends a short test message from `mail.from` to the address, and succeeds once the server has taken it. It may take as long as `mail.timeout`. |
+
+```console
+$ gonn mail check
+logged in to mail.example.net:587 as gonn over verified TLS; nothing was sent
+$ gonn mail check --to operator@example.net
+logged in to mail.example.net:587 as gonn over verified TLS; the server took a test message to operator@example.net
+```
+
+A failure exits 1 and starts with the step that failed:
+
+| The error starts with | Meaning |
+|---|---|
+| `mail is off` | `mail.server` is not set. |
+| `wait for a free place to submit:` | Four other submissions ran for the whole of `mail.timeout`. |
+| `connect to the mail server:` | No connection, no greeting, or the first `EHLO` refused. |
+| `start TLS with the mail server:` | The server does not offer `STARTTLS`, or its certificate is not valid for the name in `mail.server`. Nothing was sent, not even the password. |
+| `log in to the mail server:` | Login refused, or the server does not offer `AUTH PLAIN`. Of the server's reply only the codes are shown, such as `535 5.7.8`, since some servers repeat the password. |
+| `name the sender to the mail server:` | The server does not let this login send as `mail.from`. |
+| `name the recipient to the mail server:` | The server refused the address given with `--to`. |
+| `hand the message to the mail server:` | The server refused the message, or the connection ended. If it ended after the whole message was sent, the error adds `the server may have taken the message`. |
+
+`out of time` after the step means that `mail.timeout` ran out there. A server that expects TLS from the first byte, as on port 465, gives `connect to the mail server: out of time`.
 
 ## Deprecated paths
 

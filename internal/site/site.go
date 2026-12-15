@@ -59,6 +59,9 @@ type Config struct {
 	Metadata    MetadataSettings    `yaml:"metadata,omitempty"`
 	Controls    ControlSettings     `yaml:"controls,omitempty"`
 	Login       LoginSettings       `yaml:"login,omitempty"`
+
+	// Mail is part of the site configuration; reload applies it.
+	Mail MailSettings `yaml:"mail,omitempty"`
 }
 
 // TransitSettings are the transit listeners and the outbound window, a
@@ -382,6 +385,9 @@ func (cfg Config) Validate() error {
 		return errors.New("reader.posts-per-hour and reader.moderated-posts-per-hour must be positive, or 0 for no limit")
 	}
 	if _, err := sitefile.ParseExpiryTime(cfg.Articles.ExpireAt); err != nil {
+		return err
+	}
+	if err := cfg.Mail.validate(); err != nil {
 		return err
 	}
 	if err := cfg.validateRuntime(); err != nil {

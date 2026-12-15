@@ -111,7 +111,8 @@ func (s *daemon) serveConn(ctx context.Context, conn *net.UnixConn) {
 		return
 	}
 	if control.LongAction(req.Action) {
-		// Allocation and retained-record scans can outlast the control deadline.
+		// Allocation, retained-record scans and a mail check can outlast the
+		// control deadline.
 		_ = conn.SetDeadline(time.Time{})
 	}
 	_ = json.NewEncoder(conn).Encode(s.respond(ctx, req))
@@ -273,6 +274,8 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 			binary = "gonn"
 		}
 		return s.admission.CheckgroupsScript(ctx, req.Args, binary)
+	case "mail.check":
+		return s.checkMail(ctx, req.Args)
 	case "peer.purge":
 		return s.purgePeer(ctx, req.Args)
 	case "peer.remove":
