@@ -173,12 +173,12 @@ As a peer, every `CHECK` and `TAKETHIS` gets one of the replies RFC 4644 allows,
 
 As an operator, gonn does not list a `checkgroups` older than one I have already applied for the same scope, as RFC 5537 asks, so a replayed or delayed message cannot undo my last change. (C35)
 
-- When `gonn group control approve` applies a `checkgroups` with a serial, its scope and serial are recorded in `metadata.sqlite` (the schema version rises by one).
+- When the script of a `checkgroups` with a serial has applied it and calls `gonn group control approve --applied`, its scope and serial are recorded in `metadata.sqlite` (the schema version rises by one).
 - A later `checkgroups` for the same scope with a smaller serial, or with none, is not listed (RFC 5537 section 5.2.3). It is logged at `INFO` with the scope and both serials. One with an equal or larger serial is handled as today.
 - Serials are compared as numbers of any length, as T-13 does for pending entries.
 - Scopes are compared as T-13 compares pending entries' scopes. Sub-hierarchies are not matched against their parent's serial.
 - `gonn group control list` (or `--output json`) shows the remembered serial per scope.
-- Only `approve` records the serial; `ignore` does not (operator decision of 2026-12-15).
+- Only `approve --applied` records the serial; `ignore` does not (operator decision of 2026-12-15). A plain `approve` of a `checkgroups` stays refused, since it changes no group.
 
 **Completion evidence.** Package tests in `internal/metadata` for the migration and for recording and reading serials. Package tests for the decision: smaller serial, no serial, equal serial and larger serial, after an approve and after an ignore. A daemon test: a `checkgroups` is approved, and a replay with a smaller serial is not listed after a restart. `go test ./cmd/gonn` for the cli reference.
 
