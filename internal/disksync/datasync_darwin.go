@@ -1,4 +1,6 @@
-package walsync
+//go:build !gonnnosync
+
+package disksync
 
 import "os"
 

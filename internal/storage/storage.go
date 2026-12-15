@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"gonn/internal/disksync"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/sitefile"
@@ -246,7 +247,7 @@ func syncDirectory(path string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(dir.Sync(), dir.Close())
+	return errors.Join(disksync.File(dir), dir.Close())
 }
 
 func stagedBufferPath(path string) string {

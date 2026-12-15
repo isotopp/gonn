@@ -32,11 +32,7 @@ func buildFaultsTestBinary(t *testing.T) string {
 		if faultsBinary.err != nil {
 			return
 		}
-		flags := []string{"-tags", "gonnfaults"}
-		if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
-			flags = append(flags, "-race")
-		}
-		faultsBinary.path, faultsBinary.err = buildGonn(faultsBinary.dir, flags...)
+		faultsBinary.path, faultsBinary.err = buildGonn(faultsBinary.dir, "gonnfaults")
 	})
 	if faultsBinary.err != nil {
 		t.Fatalf("build gonn with gonnfaults: %v", faultsBinary.err)

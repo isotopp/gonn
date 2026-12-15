@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 
 	"go.yaml.in/yaml/v3"
+
+	"gonn/internal/disksync"
 )
 
 // ReplaceYAML publishes one complete configuration file. The generated name
@@ -95,7 +97,7 @@ func stageFile(path string, data []byte) (_ StagedFile, err error) {
 	if _, err := tmp.Write(data); err != nil {
 		return StagedFile{}, err
 	}
-	if err := tmp.Sync(); err != nil {
+	if err := disksync.File(tmp); err != nil {
 		return StagedFile{}, err
 	}
 	if err := tmp.Close(); err != nil {
@@ -131,5 +133,5 @@ var syncDirectory = func(dir string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(file.Sync(), file.Close())
+	return errors.Join(disksync.File(file), file.Close())
 }

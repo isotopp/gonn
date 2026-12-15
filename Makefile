@@ -39,21 +39,33 @@ web-test: ## Run the web app's tests
 # need the tag here.
 FAULTS    := -tags gonnfaults
 
-# The daemon tests run in parallel. They wait on disk syncs more than they
-# use the CPU; on the 18-core M5 Max 18 at a time was fastest, and 54 or
-# more made the daemons' control commands time out. Override with PARALLEL=n.
+# The tests and the daemons they build run without syncing to disk, through
+# the tag gonnnosync (internal/disksync): otherwise they spend most of their
+# time queuing for the disk. SYNC=1 syncs as a release build does. The race
+# run and the load tests always sync, and `make test` runs the packages that
+# do the syncing a second time with it.
+SYNC      ?= 0
+NOSYNC    := $(if $(filter 1,$(SYNC)),,gonnnosync)
+TESTTAGS  := -tags "$(NOSYNC)"
+SYNCED    := ./internal/disksync ./internal/spool ./internal/walsync
+
+# The daemon tests run in parallel. On the 18-core M5 Max 18 at a time was
+# fastest with syncs, and 54 or more made the daemons' control commands time
+# out. Override with PARALLEL=n.
 PARALLEL  ?= 18
 
-test: ## Run all Go tests (about 1 minute on an Apple M5 Max, 18 cores)
-	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) ./...
+test: ## Run all Go tests (about 25 s on an Apple M5 Max, 18 cores); SYNC=1 syncs to disk
+	$(GO) test $(GOFLAGS) $(TESTTAGS) -parallel $(PARALLEL) ./...
 	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
+	$(GO) test $(GOFLAGS) $(SYNCED)
 
 test-internal: ## Run only the internal package tests (fast)
-	$(GO) test $(GOFLAGS) ./internal/...
+	$(GO) test $(GOFLAGS) $(TESTTAGS) ./internal/...
 	$(GO) test $(GOFLAGS) $(FAULTS) ./internal/faults
+	$(GO) test $(GOFLAGS) $(SYNCED)
 
-test-daemon: ## Run only the tests in tests/, which build and run the binary (about 40 s on an Apple M5 Max)
-	$(GO) test $(GOFLAGS) -parallel $(PARALLEL) $(TESTS)/...
+test-daemon: ## Run only the tests in tests/, which build and run the binary (about 20 s on an Apple M5 Max)
+	$(GO) test $(GOFLAGS) $(TESTTAGS) -parallel $(PARALLEL) $(TESTS)/...
 
 # Go's race detector needs cgo on Linux (not on macOS), so the race run
 # enables it there and needs a C compiler. Builds stay CGO_ENABLED=0.
@@ -69,9 +81,9 @@ load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)
 relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS)
 	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
 
-vet: ## Run go vet, also on the gonnfaults build
+vet: ## Run go vet, also on the gonnfaults and gonnnosync builds
 	$(GO) vet $(GOFLAGS) ./...
-	$(GO) vet $(GOFLAGS) $(FAULTS) ./...
+	$(GO) vet $(GOFLAGS) -tags gonnfaults,gonnnosync ./...
 
 fmt: ## Format the Go sources
 	gofmt -w cmd internal tests web

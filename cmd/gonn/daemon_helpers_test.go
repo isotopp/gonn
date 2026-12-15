@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/disksync"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
@@ -50,6 +51,10 @@ func buildControlTestBinary(t *testing.T) string {
 	// several tests, so this is opt-in for checking the streaming paths.
 	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
 		args = append(args, "-race")
+	}
+	// The daemon syncs to disk only if the tests do.
+	if !disksync.Enabled {
+		args = append(args, "-tags", disksync.Tag)
 	}
 	if output, err := exec.Command("go", append(args, ".")...).CombinedOutput(); err != nil {
 		t.Fatalf("build gonn: %v\n%s", err, output)

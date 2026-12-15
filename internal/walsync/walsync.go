@@ -33,6 +33,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gonn/internal/disksync"
 	"gonn/internal/latency"
 )
 
@@ -86,7 +87,7 @@ func Open(ctx context.Context, db *sql.DB, path string, fileSync func(*os.File) 
 	}
 	s := &Syncer{
 		conn: conn, wal: path + "-wal", dir: filepath.Dir(path),
-		fileSync: datasync, dirSync: (*os.File).Sync,
+		fileSync: disksync.Data, dirSync: disksync.File,
 	}
 	if fileSync != nil {
 		s.fileSync, s.dirSync = fileSync, fileSync
