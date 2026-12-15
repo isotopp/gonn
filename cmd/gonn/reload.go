@@ -209,10 +209,10 @@ func (s *daemon) setConfig(args []string) (string, error) {
 }
 
 // reload requires the daemon's mutex. It reads the site's configuration,
-// group file, reader accounts, storage rules and peers again, and
-// activates them all or, on any error, none. A restart-only setting that
-// site.yaml changes keeps its running value; the output and one log line
-// name each.
+// group file, reader accounts, message of the day, storage rules and
+// peers again, and activates them all or, on any error, none. A
+// restart-only setting that site.yaml changes keeps its running value;
+// the output and one log line name each.
 func (s *daemon) reload() (string, error) {
 	cfg, keys, err := site.ReadKeys(s.site)
 	if err != nil {
@@ -227,6 +227,10 @@ func (s *daemon) reload() (string, error) {
 	}
 	defer groupsReload.Discard()
 	readers, err := nntp.LoadReaderAccounts(s.site, s.readers)
+	if err != nil {
+		return "", err
+	}
+	motd, err := nntp.LoadMotd(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -252,6 +256,7 @@ func (s *daemon) reload() (string, error) {
 	}
 	s.activate(change)
 	s.readers = readers
+	s.motd = motd
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
@@ -284,7 +289,7 @@ func (s *daemon) publishSettings() {
 
 // outboundSettings requires the daemon's mutex.
 func (s *daemon) outboundSettings() outbound.Settings {
-	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled, PathIdentity: s.cfg.PathIdentity}
+	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled}
 }
 
 // sessionSettings requires the daemon's mutex. The catalogue comes from
@@ -293,7 +298,7 @@ func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
 		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
-		LoginDeadline: s.cfg.Login.Deadline,
+		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd,
 	}
 }
 

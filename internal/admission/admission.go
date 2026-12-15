@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -99,6 +100,11 @@ type Service struct {
 	now func() time.Time
 }
 
+// Now is the service's clock, the one arrival times are taken from.
+func (a *Service) Now() time.Time {
+	return a.now()
+}
+
 // New builds a Service that files articles into the metadata store and
 // storage the daemon has opened. The daemon closes them.
 func New(options Options) *Service {
@@ -171,8 +177,13 @@ func (a *Service) Offer(ctx context.Context, id string, reserve bool) (counters.
 
 // OfferTransfer is Offer that also reports whether a deferral is due to
 // another transfer of the same ID being in progress, rather than an error.
-// While the admission state stops admission, every offer is deferred.
+// An ID that no article may have (RFC 5536 section 3.1.3) is refused. While
+// the admission state stops admission, every other offer is deferred.
 func (a *Service) OfferTransfer(ctx context.Context, id string, reserve bool) (counters.TransferDisposition, func(), bool) {
+	if !article.ValidMessageID(id) {
+		a.inbound.Record(counters.TransferRefused, 0)
+		return counters.TransferRefused, nil, false
+	}
 	if !a.state.Admits() {
 		return counters.TransferDeferred, nil, false
 	}
@@ -230,14 +241,40 @@ func (a *Service) State() State {
 	return state
 }
 
-// File files an article a peer transferred, and counts the outcome.
-func (a *Service) File(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
-	disposition, err := a.fileArticle(ctx, source, id, raw)
+// Transfer is where a transferred article comes from: the peer's name and
+// the Path identities it is expected to use, with the site's own Path
+// identity, as the session reads them from the settings it files under.
+type Transfer struct {
+	Peer string
+	// Identities are the peer's Path identities (peers.Peer.Identities);
+	// there is at least one.
+	Identities []string
+	// PathIdentity is the site's own.
+	PathIdentity string
+}
+
+// errPathNamesSite refuses an article that has passed through this site.
+var errPathNamesSite = errors.New("Path already names this site")
+
+// maxDateAhead is how far after its arrival a transferred article may be
+// dated (RFC 5537 section 3.6 step 2).
+const maxDateAhead = 24 * time.Hour
+
+// errDateInFuture rejects an article dated later than maxDateAhead allows.
+var errDateInFuture = errors.New("article date is more than 24 hours in the future")
+
+// File files an article a peer transferred, and counts the outcome. It
+// refuses an article whose Path already names the site, rejects one dated
+// more than maxDateAhead after its arrival, and stores an accepted one
+// with the site's identity and a Path diagnostic added (RFC 5537 section
+// 3.2.1).
+func (a *Service) File(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
+	disposition, err := a.fileArticle(ctx, transfer, id, raw)
 	a.inbound.Record(disposition, len(raw))
 	return disposition, err
 }
 
-func (a *Service) fileArticle(ctx context.Context, source, id string, raw []byte) (counters.TransferDisposition, error) {
+func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
 	parsed, err := article.Parse(raw)
 	if err != nil {
 		return counters.TransferRejected, err
@@ -245,10 +282,20 @@ func (a *Service) fileArticle(ctx context.Context, source, id string, raw []byte
 	if parsed.MessageID != id {
 		return counters.TransferRejected, errors.New("article Message-ID differs from offer")
 	}
+	if parsed.PathNames([]string{transfer.PathIdentity}) {
+		slog.Debug("article refused: Path names this site", "message-id", id, "peer", transfer.Peer)
+		return counters.TransferRefused, errPathNamesSite
+	}
 	active := a.State()
 	arrived := a.now()
 	if err := validateArticle(active.Articles, len(raw), parsed.PostedAt, arrived); err != nil {
 		return counters.TransferRejected, err
+	}
+	// PostedAt is Injection-Date, or Date without it. Reader posts have
+	// their own check at injection.
+	if parsed.PostedAt.After(arrived.Add(maxDateAhead)) {
+		slog.Debug("article rejected: date too far in the future", "message-id", id, "peer", transfer.Peer)
+		return counters.TransferRejected, errDateInFuture
 	}
 
 	var filed []string
@@ -264,8 +311,12 @@ func (a *Service) fileArticle(ctx context.Context, source, id string, raw []byte
 	if !found {
 		return counters.TransferDeferred, errors.New("article storage has no matching rule")
 	}
+	raw, parsed, err = article.RelayPath(raw, parsed, transfer.PathIdentity, transfer.Identities)
+	if err != nil {
+		return counters.TransferDeferred, err
+	}
 
-	incoming := Article{Source: source, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination}
+	incoming := Article{Source: transfer.Peer, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination}
 	committed, err := a.Commit(ctx, active, incoming)
 	a.Finish(ctx, incoming, committed)
 	return committed.Result, err

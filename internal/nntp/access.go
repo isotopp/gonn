@@ -29,6 +29,8 @@ type Settings struct {
 	// LoginDeadline is how long a session may take from its accept to a
 	// successful login. Zero selects site.DefaultLoginDeadline.
 	LoginDeadline time.Duration
+	// Motd is the message of the day LIST MOTD gives.
+	Motd Motd
 }
 
 // Access holds the published Settings and the post lock, shared by the
@@ -114,10 +116,22 @@ type readerView struct {
 	policy       groups.Policy
 	catalogue    groups.Catalogue
 	pathIdentity string
+	motd         Motd
+}
+
+// everyGroup is the policy of transit, which serves articles from every
+// carried group.
+var everyGroup, _ = groups.Compile("*")
+
+// transitView is what transit's HEAD and STAT read through: every carried
+// group.
+func (a *Access) transitView() readerView {
+	settings := a.current()
+	return readerView{policy: everyGroup, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity}
 }
 
 func (a *Access) readerView(identity readerIdentity) (readerView, bool) {
 	settings := a.current()
 	policy, ok := settings.readerAccess(identity)
-	return readerView{policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity}, ok
+	return readerView{policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity, motd: settings.Motd}, ok
 }

@@ -1,9 +1,13 @@
-// Package admission files articles. It checks a peer's offer against
-// history and reserves the Message-ID while the transfer runs, checks the
-// article against the site's article settings and the carried catalogue,
-// stores it and records it in history (applying a cancel or supersedes it
-// carries), queues it for delivery, and keeps newgroup and rmgroup control
-// messages for the operator's review. It files reader posts once the
+// Package admission files articles. It refuses a peer's offer of a
+// Message-ID no article may have (RFC 5536 section 3.1.3), checks it
+// against history and reserves the Message-ID while the transfer runs,
+// refuses an article whose Path already names the site, rejects one dated
+// too far in the future, checks the article against the site's article
+// settings and the carried catalogue, adds the site and a Path diagnostic
+// to Path (RFC 5537 section 3.2.1), stores it and records it in history
+// (applying a cancel or supersedes it carries), queues it for delivery,
+// and keeps newgroup, rmgroup and checkgroups control messages for the
+// operator's review. It files reader posts once the
 // reader session has checked the reader. It also runs the daily expiry,
 // on demand (Expire) and on the schedule of the article settings
 // (WatchExpiry).
@@ -26,14 +30,28 @@
 // control messages, which the metadata store keeps: accepting a control
 // message makes it pending without the daemon, with one write to the
 // store and none to the group file, and the daemon changes the catalogue
-// through SetGroup, RemoveGroup, ReviewControl and a groups reload. Each
-// checks and saves under the groups lock in one step. So admission never
+// through SetGroup, DescribeGroup, RemoveGroup, ApplyGroups, ReviewControl
+// and a groups reload. Each checks and saves under the groups lock in one step. So admission never
 // takes the daemon's mutex.
+//
+// # Creation times
+//
+// The metadata store keeps when each carried group was added and by
+// whom. Each change of the catalogue records it after the group file is
+// saved: the creator operator for a command, a group apply and a groups
+// reload, and the Sender, else the From, of an approved newgroup. A
+// reload keeps the times of the groups that stay. The group file stays
+// the catalogue: a failed write is logged, and TimeCarriedGroups at the
+// next start times a group without a row with the creator gonn.
 //
 // # Pending control messages
 //
 // One newgroup and one rmgroup are pending per group: a newer one replaces
-// the older. Beyond the limit (GONN_MAX_PENDING_CONTROLS) a control for a
+// the older. One checkgroups is pending per scope; its script records its
+// serial once applied, and a later one for the scope that is older is not
+// listed. A newgroup keeps the description its body gives, if valid
+// (newgroupDescription), and approving it sets that description. Beyond
+// the limit (GONN_MAX_PENDING_CONTROLS) a control for a
 // new group is not listed, and a warning is logged at most once a minute;
 // the article is filed and relayed all the same. A write error is logged
 // and leaves the article accepted. It does not change the admission state,
@@ -60,8 +78,9 @@
 // prepares the groups before storage, and publishes the article settings
 // while it holds both). The settings lock comes after all of these.
 // Storage and the metadata store are otherwise called with no lock of the
-// Service held, apart from the pending control messages, which are
-// written and read in the store under the groups lock. The group and
+// Service held, apart from the pending control messages and the groups'
+// creation times, which are written and read in the store under the
+// groups lock. The group and
 // control message commands run without the daemon's mutex. Nothing in this package takes the daemon's mutex.
 //
 // One exception, during a reload only: after the groups commit, the

@@ -59,23 +59,24 @@ type activeNNTPListener struct {
 // Service is the transit or the reader NNTP service: its listeners and
 // their sessions. Use New to create one.
 type Service struct {
-	role      Role
-	ctx       context.Context
-	cancel    context.CancelFunc
-	tls       *tls.Config
-	admission *admission.Service
-	access    *Access
-	flow      *peerflow.Flow
-	history   *metadata.Store
-	storage   *storage.Manager
-	bindings  map[nntpListenerKey]activeNNTPListener
-	sessions  chan struct{}
-	logins    *waitingLogins // Sessions that have not logged in.
-	refusals  chan struct{}  // Refused connections being greeted.
-	auth      chan struct{}
-	ingest    chan struct{} // Limits concurrent article filings.
-	syncNow   func(context.Context) error
-	workers   sync.WaitGroup
+	role       Role
+	ctx        context.Context
+	cancel     context.CancelFunc
+	tls        *tls.Config
+	admission  *admission.Service
+	access     *Access
+	flow       *peerflow.Flow
+	history    *metadata.Store
+	storage    *storage.Manager
+	bindings   map[nntpListenerKey]activeNNTPListener
+	sessions   chan struct{}
+	logins     *waitingLogins // Sessions that have not logged in.
+	refusals   chan struct{}  // Refused connections being greeted.
+	refusalLog *refusalLog
+	auth       chan struct{}
+	ingest     chan struct{} // Limits concurrent article filings.
+	syncNow    func(context.Context) error
+	workers    sync.WaitGroup
 
 	failures *loginguard.Counter // Failed logins, shared with the other services.
 }
@@ -127,18 +128,19 @@ func New(ctx context.Context, options Options) *Service {
 			MinVersion:     tls.VersionTLS12,
 			GetCertificate: options.Certificate,
 		},
-		admission: options.Admission,
-		access:    options.Access,
-		flow:      options.Flow,
-		history:   options.History,
-		storage:   options.Storage,
-		sessions:  make(chan struct{}, options.SessionLimit),
-		logins:    newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
-		failures:  failures,
-		refusals:  make(chan struct{}, maxRefusals),
-		auth:      make(chan struct{}, maxNNTPAuth),
-		ingest:    make(chan struct{}, options.IngestLimit),
-		syncNow:   options.SyncNow,
+		admission:  options.Admission,
+		access:     options.Access,
+		flow:       options.Flow,
+		history:    options.History,
+		storage:    options.Storage,
+		sessions:   make(chan struct{}, options.SessionLimit),
+		logins:     newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
+		failures:   failures,
+		refusals:   make(chan struct{}, maxRefusals),
+		refusalLog: newRefusalLog(options.Role, time.Now),
+		auth:       make(chan struct{}, maxNNTPAuth),
+		ingest:     make(chan struct{}, options.IngestLimit),
+		syncNow:    options.SyncNow,
 	}
 }
 

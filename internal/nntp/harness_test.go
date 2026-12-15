@@ -46,6 +46,9 @@ const (
 	readerSecret   = "reader-secret"
 	disabledReader = "disabled"
 	pathIdentity   = "news.example"
+	// feedIdentity is the feed's Path identity, which feedArticle's Path
+	// starts with.
+	feedIdentity = "upstream.example"
 )
 
 // The carried groups of every test site. The reader sees local.* but not
@@ -56,6 +59,9 @@ const (
 	emptyGroup     = "local.empty"
 	moderatedGroup = "local.moderated"
 	readerGroups   = "local.*,!local.hidden"
+	// carriedDescription has 8-bit bytes, which LIST NEWSGROUPS passes
+	// on unchanged (RFC 3977 §7.6.6). The empty group has none.
+	carriedDescription = "Carried\t\xdcber, C# and UTF-8 \xc3\xa4"
 )
 
 // fixtures are made once for the test binary: hashing a password and making
@@ -111,7 +117,7 @@ func makeFixtures(dir string) error {
 		return err
 	}
 	if fixtures.registry, err = peers.NewRegistry([]peers.Peer{
-		{Name: feedPeer, Inbound: &peers.Inbound{Username: feedUser, Verifier: verifier}},
+		{Name: feedPeer, Inbound: &peers.Inbound{Username: feedUser, Verifier: verifier}, PathIdentities: []string{feedIdentity}},
 	}); err != nil {
 		return err
 	}
@@ -152,6 +158,9 @@ type siteOptions struct {
 	// failures is the login failure counter; nil selects one that never
 	// delays or locks out, so failed logins in one test cost nothing more.
 	failures *loginguard.Counter
+	// now is admission's clock, the one of arrival times; nil selects
+	// time.Now.
+	now func() time.Time
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -178,7 +187,8 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	}
 	t.Cleanup(func() { _ = manager.Close() })
 	catalogue, err := groups.NewCatalogue([]groups.Group{
-		{Name: carriedGroup}, {Name: hiddenGroup}, {Name: emptyGroup}, {Name: moderatedGroup, Moderated: true},
+		{Name: carriedGroup, Description: carriedDescription}, {Name: hiddenGroup, Description: "Hidden"}, {Name: emptyGroup},
+		{Name: moderatedGroup, Moderated: true, Description: "Announcements"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -190,6 +200,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		t: t, history: history, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: history, Storage: manager, Delivery: delivery, Articles: articles, Groups: catalogue,
+			Now: options.now,
 		}),
 		settings: nntp.Settings{
 			Registry: fixtures.registry, Readers: fixtures.readers, ReaderEnabled: true, Catalogue: catalogue,
@@ -214,7 +225,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 // file files a feed article as a transit session would.
 func (s *testSite) file(id, newsgroups, body string) {
 	s.t.Helper()
-	disposition, err := s.admission.File(context.Background(), feedPeer, id, []byte(feedArticle(id, newsgroups, body)))
+	disposition, err := s.admission.File(context.Background(), admission.Transfer{Peer: feedPeer, Identities: []string{feedIdentity}, PathIdentity: pathIdentity}, id, []byte(feedArticle(id, newsgroups, body)))
 	if disposition != counters.TransferAccepted {
 		s.t.Fatalf("file %s: %v, %v", id, disposition, err)
 	}

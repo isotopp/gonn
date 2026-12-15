@@ -1,4 +1,5 @@
 up
+path identities: up
 inbound: active (up-login)
 outbound: disabled
 outbound queue: 0 waiting

@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/nntpwire"
 )
@@ -127,7 +126,7 @@ func (s *nntpSession) queueReply(reply nntpReply) {
 func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 	start := time.Now()
 	id := strings.Trim(args, " \t")
-	if !article.ValidMessageID(id) {
+	if !nntpwire.ValidMessageID(id) {
 		s.queueReply(nntpReply{code: 501, text: "Expected a Message-ID"})
 		return false, nil
 	}
@@ -151,7 +150,7 @@ func (s *nntpSession) pipelineCheck(args string) (bool, error) {
 // so the session can read the next article meanwhile.
 func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	id := strings.Trim(args, " \t")
-	if !article.ValidMessageID(id) {
+	if !nntpwire.ValidMessageID(id) {
 		if err := s.discardArticle(); err != nil {
 			return true, err
 		}
@@ -184,7 +183,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	earlier := pipe.transfers[id]
 	pipe.transfers[id] = finished
 	pipe.mu.Unlock()
-	ctx, peer, link, workers := s.service.ctx, s.identity.Peer, s.inbound, s.service.ingest
+	ctx, transfer, link, workers := s.service.ctx, s.transfer(), s.inbound, s.service.ingest
 	go func() {
 		defer func() {
 			pipe.mu.Lock()
@@ -204,7 +203,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 				return disposition, pending, nil
 			}
 			defer release()
-			disposition, err := admission.File(ctx, peer, id, raw)
+			disposition, err := admission.File(ctx, transfer, id, raw)
 			return disposition, false, err
 		})
 		<-workers

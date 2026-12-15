@@ -1,0 +1,11 @@
+# case: Two Subject header fields
+# rfc: RFC 5536 section 3.1 (exactly one of each)
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+Subject: a second subject
+
+Transit corpus case {{TAG}}, run {{RUN}}.

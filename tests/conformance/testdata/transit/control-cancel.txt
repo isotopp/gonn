@@ -1,0 +1,11 @@
+# case: A cancel control message for an article neither site has
+# rfc: RFC 5537 section 5.3
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: cmsg cancel {{ID never-posted}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+Control: cancel {{ID never-posted}}
+
+Cancel of an article that was never posted, run {{RUN}}.

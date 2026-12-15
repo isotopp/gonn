@@ -1,0 +1,22 @@
+# case: Optional header fields with valid contents
+# rfc: RFC 5536 section 3.2
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+Organization: Conformance harness
+References: <earlier.{{RUN}}@conformance.test>
+Followup-To: local.two
+Expires: {{DATE +240h}}
+Summary: An article with the optional header fields
+Keywords: conformance, transit
+User-Agent: gonn-conformance/1.0
+Injection-Date: {{DATE}}
+Injection-Info: origin.conformance.test; posting-host="192.0.2.1"
+MIME-Version: 1.0
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: 7bit
+
+Transit corpus case {{TAG}}, run {{RUN}}.

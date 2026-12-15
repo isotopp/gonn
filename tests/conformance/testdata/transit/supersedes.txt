@@ -1,0 +1,11 @@
+# case: Supersedes for an article neither site has
+# rfc: RFC 5537 section 5.4 and RFC 5536 section 3.2.12
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+Supersedes: {{ID never-posted-superseded}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

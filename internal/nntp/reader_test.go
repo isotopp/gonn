@@ -27,8 +27,8 @@ func TestReaderCommandsBeforeLogin(t *testing.T) {
 		c.expectLine("501 Expected MODE READER")
 	}
 	for _, command := range []string{
-		"ARTICLE 1", "BODY 1", "GROUP " + carriedGroup, "HDR Subject", "HEAD 1", "LAST", "LIST", "LISTGROUP",
-		"NEWGROUPS 20260101 000000", "NEWNEWS * 20260101 000000", "NEXT", "OVER", "POST", "STAT 1", "XOVER",
+		"ARTICLE 1", "BODY 1", "DATE", "GROUP " + carriedGroup, "HDR Subject", "HEAD 1", "LAST", "LIST", "LISTGROUP",
+		"NEWGROUPS 20260101 000000", "NEWNEWS * 20260101 000000", "NEXT", "OVER", "POST", "STAT 1", "XHDR Subject", "XOVER",
 	} {
 		c.write(command + "\r\n")
 		c.expectLine("480 Authentication required")
@@ -47,7 +47,7 @@ func TestReaderCommandsAfterLogin(t *testing.T) {
 	c := newTestSite(t, nntp.ReaderRole, siteOptions{}).reader()
 	c.do("MODE READER", 200)
 	// Commands the reader service lists but does not implement.
-	for _, command := range []string{"HDR Subject", "LAST", "NEWGROUPS 20260101 000000", "NEWNEWS * 20260101 000000", "NEXT"} {
+	for _, command := range []string{"NEWNEWS * 20260101 000000"} {
 		c.write(command + "\r\n")
 		c.expectLine("500 Command unavailable")
 	}
@@ -102,7 +102,13 @@ func TestReaderList(t *testing.T) {
 	expectLines(t, c.doBlock("LIST ACTIVE local.*,!local.e*", "215 List of newsgroups follows"), all[0], all[2])
 	expectLines(t, c.doBlock("LIST ACTIVE *,!local.*,local.carri?d", "215 List of newsgroups follows"), all[0])
 	expectLines(t, c.doBlock("LIST ACTIVE "+hiddenGroup, "215 List of newsgroups follows"))
-	expectLines(t, c.doBlock("LIST NEWSGROUPS local.*", "215 Group descriptions follow"))
+	// RFC 3977 §7.6.6: name, TAB, description, for the visible groups
+	// with one; " (Moderated)" for a moderated group (RFC 5537 §4.2).
+	newsgroups := []string{carriedGroup + "\t" + carriedDescription, moderatedGroup + "\tAnnouncements (Moderated)"}
+	expectLines(t, c.doBlock("LIST NEWSGROUPS", "215 Group descriptions follow"), newsgroups...)
+	expectLines(t, c.doBlock("list newsgroups local.*,!local.c*", "215 Group descriptions follow"), newsgroups[1])
+	expectLines(t, c.doBlock("LIST NEWSGROUPS "+hiddenGroup+","+emptyGroup, "215 Group descriptions follow"))
+	c.do("LIST NEWSGROUPS local.[a-z]*", 501)
 	expectLines(t, c.doBlock("LIST OVERVIEW.FMT", "215 Overview format follows"),
 		"Subject:", "From:", "Date:", "Message-ID:", "References:", ":bytes", ":lines")
 	for _, wildmat := range []string{"local.*,,local.carried", "!local.*", "local.[a-z]*", `local.\*`, "local.*,!", "a!b", "local.\xff"} {
@@ -149,6 +155,27 @@ func TestReaderOverview(t *testing.T) {
 	}
 }
 
+// An empty range or a number not in the group: OVER answers 423 (RFC 3977
+// §8.3.2), XOVER answers 420 (RFC 2980 §2.8), as XHDR does.
+func TestReaderOverviewEmptyRange(t *testing.T) {
+	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s.file("<one@example.net>", carriedGroup, "one\r\n")
+	c := s.reader()
+	c.do("GROUP "+carriedGroup, 211)
+	for _, args := range []string{"2", "2-", "999999999", "2-1"} {
+		c.write("OVER " + args + "\r\n")
+		c.expectLine("423 No articles in that range")
+		c.write("XOVER " + args + "\r\n")
+		c.expectLine("420 No articles in that range")
+	}
+	c.do("GROUP "+emptyGroup, 211)
+	c.do("OVER 1-", 423)
+	c.do("XOVER 1-", 420)
+	// Without a current article both keep 420.
+	c.do("OVER", 420)
+	c.do("XOVER", 420)
+}
+
 // ARTICLE, HEAD, BODY and STAT of RFC 3977 §6.2, by Message-ID, by number
 // and by the current article. An article is found only through a group the
 // reader may see, and its Xref lists only those.
@@ -167,6 +194,17 @@ func TestReaderRetrieval(t *testing.T) {
 	c.write("STAT " + hidden + "\r\n")
 	c.expectLine("430 No article with that Message-ID")
 	c.do("STAT <unknown@example.net>", 430)
+	// <x.y> is a message-id of RFC 3977 §9.8, though no article can have it
+	// (RFC 5536 §3.1.3), so it is unknown, not a syntax error (§6.2).
+	for _, command := range []string{"ARTICLE", "BODY", "HEAD", "STAT"} {
+		c.exchange(command+" <x.y>", "430 No article with that Message-ID")
+		c.exchange(command+" <x y>", "501 Expected an article number or Message-ID")
+		c.exchange(command+" x.y", "501 Expected an article number or Message-ID")
+	}
+	for _, command := range []string{"OVER", "XOVER"} {
+		c.exchange(command+" <x.y>", "503 Overview by Message-ID unavailable")
+		c.exchange(command+" <x y>", "501 Invalid article range")
+	}
 	for _, bad := range []string{"STAT x", "STAT 0", "STAT -1", "ARTICLE 1-2"} {
 		c.write(bad + "\r\n")
 		c.expectLine("501 Expected an article number or Message-ID")

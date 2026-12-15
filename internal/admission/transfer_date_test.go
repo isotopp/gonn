@@ -1,0 +1,139 @@
+package admission_test
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/admission"
+	"gonn/internal/article"
+	"gonn/internal/counters"
+	"gonn/internal/groups"
+	"gonn/internal/metadata"
+	"gonn/internal/site"
+	"gonn/internal/spool"
+	"gonn/internal/storage"
+)
+
+// transferSite is an admission service with storage, a carried group and
+// a fixed clock, for filing transferred articles.
+type transferSite struct {
+	t       *testing.T
+	history *metadata.Store
+	service *admission.Service
+	now     time.Time
+}
+
+const transferGroup = "local.test"
+
+func newTransferSite(t *testing.T) *transferSite {
+	t.Helper()
+	dir := t.TempDir()
+	storageDir := filepath.Join(dir, "storage")
+	if err := os.Mkdir(storageDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	history, err := metadata.Open(t.Context(), filepath.Join(storageDir, metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = history.Close() })
+	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := storage.Open(dir, storageDir, spool.Options{}, history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = manager.Close() })
+	catalogue, err := groups.NewCatalogue([]groups.Group{{Name: transferGroup}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &transferSite{t: t, history: history, now: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}
+	s.service = admission.New(admission.Options{
+		Site: dir, History: history, Storage: manager, Delivery: discardDelivery{}, Articles: site.DefaultArticleSettings(),
+		Groups: catalogue, Now: func() time.Time { return s.now },
+	})
+	return s
+}
+
+// file files an article with the given extra date headers from a peer.
+func (s *transferSite) file(id, dates string) (counters.TransferDisposition, error) {
+	s.t.Helper()
+	raw := "Path: upstream.example!not-for-mail\r\n" +
+		"From: Poster <poster@example.net>\r\n" +
+		"Newsgroups: " + transferGroup + "\r\n" +
+		"Subject: Date test\r\n" +
+		"Message-ID: " + id + "\r\n" +
+		dates + "\r\nbody\r\n"
+	transfer := admission.Transfer{Peer: "upstream", Identities: []string{"upstream.example"}, PathIdentity: "news.example"}
+	return s.service.File(s.t.Context(), transfer, id, []byte(raw))
+}
+
+func (s *transferSite) date(name string, ahead time.Duration) string {
+	return name + ": " + s.now.Add(ahead).Format(time.RFC1123Z) + "\r\n"
+}
+
+type discardDelivery struct{}
+
+func (discardDelivery) Enqueue(_ context.Context, _ string, _ article.Parsed, _ time.Time) {}
+func (discardDelivery) ExpireQueues(context.Context, time.Time) (int64, error)             { return 0, nil }
+
+// RFC 5537 section 3.6 step 2: a relaying agent rejects an article whose
+// Injection-Date, or Date without it, is more than 24 hours after its
+// arrival. Exactly 24 hours ahead is accepted; the refusal counts as
+// rejected, is logged at DEBUG with the Message-ID, and files nothing.
+func TestFileRejectsArticlesDatedMoreThanADayAhead(t *testing.T) {
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	s := newTransferSite(t)
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		id, dates string
+		want      counters.TransferDisposition
+	}{
+		{"<date-24h@example.net>", s.date("Date", day), counters.TransferAccepted},
+		{"<date-24h1s@example.net>", s.date("Date", day+time.Second), counters.TransferRejected},
+		{"<injection-24h@example.net>", s.date("Date", 0) + s.date("Injection-Date", day), counters.TransferAccepted},
+		{"<injection-24h1s@example.net>", s.date("Date", 0) + s.date("Injection-Date", day+time.Second), counters.TransferRejected},
+		// Injection-Date decides over Date, both ways.
+		{"<injection-decides-past@example.net>", s.date("Date", 2*day) + s.date("Injection-Date", 0), counters.TransferAccepted},
+		{"<injection-decides-future@example.net>", s.date("Date", 0) + s.date("Injection-Date", 2*day), counters.TransferRejected},
+	} {
+		got, err := s.file(c.id, c.dates)
+		if got != c.want {
+			t.Errorf("%s: %v (%v), want %v", c.id, got, err, c.want)
+		}
+		known, kerr := s.history.Known(t.Context(), c.id)
+		if kerr != nil {
+			t.Fatal(kerr)
+		}
+		if known != (c.want == counters.TransferAccepted) {
+			t.Errorf("%s: known in history = %v", c.id, known)
+		}
+		if c.want == counters.TransferRejected {
+			if err == nil || !strings.Contains(err.Error(), "24 hours in the future") {
+				t.Errorf("%s: error %v, want the future date named", c.id, err)
+			}
+			if !strings.Contains(buf.String(), "message-id="+c.id) {
+				t.Errorf("%s not logged:\n%s", c.id, buf.String())
+			}
+		}
+	}
+	snapshot := s.service.Counters()
+	if snapshot.Accepted != 3 || snapshot.Rejected != 3 {
+		t.Fatalf("accepted %d, rejected %d, want 3 and 3", snapshot.Accepted, snapshot.Rejected)
+	}
+	if !strings.Contains(buf.String(), "level=DEBUG") {
+		t.Fatalf("not logged at DEBUG:\n%s", buf.String())
+	}
+}

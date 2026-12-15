@@ -122,7 +122,7 @@ func TestCapabilityKeyword(t *testing.T) {
 func TestCapabilitiesInEachState(t *testing.T) {
 	transit := newTestSite(t, nntp.TransitRole, siteOptions{})
 	reader := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	readerList := []string{"READER", "OVER", "LIST ACTIVE NEWSGROUPS OVERVIEW.FMT"}
+	readerList := []string{"READER", "HDR", "OVER", "LIST ACTIVE ACTIVE.TIMES COUNTS NEWSGROUPS HEADERS OVERVIEW.FMT MOTD"}
 	expect := func(t *testing.T, c *client, want ...string) {
 		t.Helper()
 		if got := c.capabilities(); !slices.Equal(got, append([]string{"VERSION 2"}, want...)) {
@@ -159,10 +159,13 @@ func TestEncryptionRequired(t *testing.T) {
 			c := newTestSite(t, role, siteOptions{}).dial(false)
 			for _, command := range []string{
 				"AUTHINFO USER " + feedUser, "AUTHINFO PASS " + feedSecret, "IHAVE <id@example.net>",
-				"CHECK <id@example.net>", "MODE STREAM", "MODE READER", "GROUP " + carriedGroup, "LIST",
+				"CHECK <id@example.net>", "MODE STREAM", "GROUP " + carriedGroup, "LIST",
 				"POST", "ARTICLE 1", "UNKNOWN",
 			} {
 				c.do(command, 483)
+			}
+			if role == nntp.ReaderRole { // Transit answers 502 and closes.
+				c.do("MODE READER", 483)
 			}
 			c.do("QUIT", 205)
 		})

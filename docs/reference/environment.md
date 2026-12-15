@@ -68,7 +68,7 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 |---|---|---|---|---|
 | `GONN_THREADS` | `concurrency.threads` | restart | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
 | `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | restart | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets a `400` greeting and is closed. |
+| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
 | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_METADATA_READERS` | `concurrency.metadata-readers` | restart | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
 | `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
@@ -162,7 +162,7 @@ INFO login lockout ended addr=2001:db8:1:2::/64
 | `GONN_CHECKGROUPS_MAX_LINES` | `controls.checkgroups-max-lines` | restart | `20000` | Most lines in a `checkgroups` body that is listed. A positive integer. |
 | `GONN_MAX_PENDING_CHECKGROUPS_BYTES` | `controls.max-pending-checkgroups-bytes` | restart | `64MiB` | Most bytes of group lists stored for all pending `checkgroups` together. A size. |
 
-A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date` ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
+A feed's `newgroup` or `rmgroup` that would change the catalogue becomes pending in `metadata.sqlite`, one entry per command and group: a newer one replaces the older. A `checkgroups` becomes pending once per scope, replacing an older one by its serial or `Date`, unless a newer one was applied ([CLI reference](cli.md#pending-checkgroups)). Once `GONN_MAX_PENDING_CONTROLS` entries are pending, a control message for a new command and group is not listed; one that replaces a pending entry still is. The article is filed and relayed either way. While the list is full, gonn logs at most one warning a minute:
 
 ```text
 WARN pending control list full, control messages are not listed limit=10000 message-id=<flood@example.net> command=newgroup group=alt.flood

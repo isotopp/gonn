@@ -59,6 +59,9 @@ func (s *reviewSite) start(limit int) {
 	if err := admission.MovePendingControls(s.t.Context(), s.dir, s.history, catalogue, pending); err != nil {
 		s.t.Fatal(err)
 	}
+	if err := admission.TimeCarriedGroups(s.t.Context(), s.history, catalogue, s.clock()); err != nil {
+		s.t.Fatal(err)
+	}
 	s.service = admission.New(admission.Options{
 		Site: s.dir, History: s.history, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
 		Checkgroups: s.checkgroups, MaxPendingCheckgroupsBytes: s.checkgroupsCap,
@@ -91,7 +94,7 @@ func (s *reviewSite) list(args ...string) string {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	return listed
+	return listed.Text()
 }
 
 func (s *reviewSite) groupFile() string {

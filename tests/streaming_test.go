@@ -64,8 +64,8 @@ func TestStreamingTakeThisPipeline(t *testing.T) {
 	if err != nil || stored.Body == nil {
 		t.Fatalf("accepted transfer not filed: %+v, %v", stored, err)
 	}
-	if got, err := buffer.Read(stored.Body.Token); err != nil || !bytes.Equal(got, []byte(raw)) {
-		t.Fatalf("stored article = %q, %v; want original %q", got, err, raw)
+	if got, err := buffer.Read(stored.Body.Token); err != nil || !bytes.Equal(got, []byte(relayedArticle(raw, defaultPathIdentity))) {
+		t.Fatalf("stored article = %q, %v; want the original with the site in Path %q", got, err, raw)
 	}
 	for _, id := range []string{mismatched, "<Wrong@Example.NET>"} {
 		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {

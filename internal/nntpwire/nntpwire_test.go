@@ -142,3 +142,32 @@ func TestSplitToken(t *testing.T) {
 		}
 	}
 }
+
+// The message-id of RFC 3977 section 9.8: "<" 1*248A-NOTGT ">", with
+// A-NOTGT = %x21-3D / %x3F-7E.
+func TestValidMessageID(t *testing.T) {
+	for id, want := range map[string]bool{
+		"<x@example.net>":                    true,
+		"<x.y>":                              true,
+		"<x>":                                true,
+		"<!<=?~>":                            true,
+		"<" + strings.Repeat("x", 248) + ">": true,
+		"<" + strings.Repeat("x", 249) + ">": false,
+		"":                                   false,
+		"<":                                  false,
+		"<>":                                 false,
+		"x.y":                                false,
+		"<x.y":                               false,
+		"x.y>":                               false,
+		"<x>y>":                              false,
+		"<x y>":                              false,
+		"<x\ty>":                             false,
+		"<x\x7f>":                            false,
+		"<\u00e4>":                           false,
+		"<x> <y>":                            false,
+	} {
+		if got := nntpwire.ValidMessageID(id); got != want {
+			t.Errorf("ValidMessageID(%q) = %t, want %t", id, got, want)
+		}
+	}
+}

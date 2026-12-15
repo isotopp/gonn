@@ -1,0 +1,10 @@
+# case: Raw UTF-8 in Subject and From
+# rfc: RFC 5536 section 2.2 (header fields are US-ASCII)
+Path: origin.conformance.test!not-for-mail
+From: Jörg Ärger <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}} Grüße
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

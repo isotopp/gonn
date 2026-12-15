@@ -1,0 +1,11 @@
+# case: A header field line of 1200 octets
+# rfc: RFC 5536 section 2.2 (MAY accept more than 998)
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+Summary: {{X*1191}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.

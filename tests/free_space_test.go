@@ -45,6 +45,8 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 			defer conn.Close()
 			sendNNTPCommand(t, conn, reader, "IHAVE <while-low@example.net>", 436)
 			sendNNTPCommand(t, conn, reader, "CHECK <while-low@example.net>", 431)
+			// An ID no article may have is refused, not deferred.
+			sendNNTPCommand(t, conn, reader, "CHECK <x.y>", 438)
 			news, read := s.newsreader()
 			defer news.Close()
 			awaitReply(t, startPost(t, news, read, readerPostText("<post-while-low@submit.example.net>", "", "refused")), "441")

@@ -138,47 +138,6 @@ func (s *nntpSession) run() {
 	}
 }
 
-func (s *nntpSession) command(command, args string) (bool, error) {
-	switch command {
-	case "CAPABILITIES":
-		if keyword := strings.Trim(args, " \t"); keyword != "" && !validCapabilityKeyword(keyword) {
-			return false, s.reply(501, "Invalid capability keyword")
-		}
-		return false, s.capabilities()
-	case "QUIT":
-		if args != "" {
-			return false, s.reply(501, "QUIT takes no arguments")
-		}
-		return true, s.reply(205, "Connection closing")
-	case "STARTTLS":
-		if s.encrypted {
-			return false, s.reply(502, "TLS is already active")
-		}
-		if args != "" {
-			return false, s.reply(501, "STARTTLS takes no arguments")
-		}
-		// Any read-ahead bytes were sent before the TLS handshake. They
-		// must never become commands on the authenticated stream.
-		if s.reader.Buffered() != 0 {
-			return true, s.reply(580, "Cannot initiate TLS")
-		}
-		if err := s.reply(382, "Continue with TLS negotiation"); err != nil {
-			return true, err
-		}
-		return false, s.secure()
-	}
-	if !s.encrypted {
-		return command == "TAKETHIS", s.reply(483, "Encryption required")
-	}
-	if command == "AUTHINFO" {
-		return s.authInfo(args)
-	}
-	if s.service.role == ReaderRole {
-		return s.readerCommand(command, args)
-	}
-	return s.transitCommand(command, args)
-}
-
 func (s *nntpSession) authInfo(args string) (bool, error) {
 	if s.authenticated() {
 		return false, s.reply(502, "Already authenticated")
@@ -329,7 +288,7 @@ func (s *nntpSession) capabilities() error {
 		extra = "IHAVE\r\nSTREAMING\r\n"
 	}
 	if s.encrypted && s.service.role == ReaderRole {
-		extra += "READER\r\nOVER\r\nLIST ACTIVE NEWSGROUPS OVERVIEW.FMT\r\n"
+		extra += "READER\r\nHDR\r\nOVER\r\n" + listCapability() + "\r\n"
 		if _, ok := s.service.access.readerAccess(s.readerIdentity); ok {
 			extra += "POST\r\n"
 		}
@@ -337,41 +296,6 @@ func (s *nntpSession) capabilities() error {
 	s.drainPipeline()
 	_, err := fmt.Fprintf(s.conn, "101 Capability list follows\r\nVERSION 2\r\n%s.\r\n", extra)
 	return err
-}
-
-func (s *nntpSession) transitCommand(command, args string) (bool, error) {
-	switch command {
-	case "MODE":
-		variant, extra := nntpwire.SplitToken(args)
-		if strings.EqualFold("STREAM", variant) {
-			if strings.Trim(extra, " \t") != "" {
-				return false, s.reply(501, "MODE STREAM takes no arguments")
-			}
-			if s.identity.Peer == "" {
-				return false, s.reply(480, "Authentication required")
-			}
-			return false, s.reply(203, "Streaming permitted")
-		}
-	case "IHAVE", "CHECK", "TAKETHIS", "POST", "ARTICLE", "HEAD", "BODY", "STAT",
-		"GROUP", "LISTGROUP", "NEXT", "LAST", "OVER", "HDR", "NEWNEWS":
-		if s.identity.Peer == "" {
-			return command == "TAKETHIS", s.reply(480, "Authentication required")
-		}
-	}
-	switch command {
-	case "IHAVE":
-		if !s.service.flow.BeginInbound(s.inbound, true) {
-			return true, s.reply(400, "Inbound feed temporarily unavailable")
-		}
-		defer s.service.flow.FinishInbound(s.inbound)
-		return false, s.ihave(args)
-	case "TAKETHIS":
-		return s.pipelineTake(args)
-	case "CHECK":
-		return s.pipelineCheck(args)
-	default:
-		return false, s.reply(500, "Command unavailable")
-	}
 }
 
 func (s *nntpSession) reply(code int, text string) error {

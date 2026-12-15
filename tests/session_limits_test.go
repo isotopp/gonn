@@ -54,7 +54,7 @@ func TestSessionsThatHaveNotLoggedInUseAtMostHalfTheSessions(t *testing.T) {
 	setDaemonEnv(t, "GONN_MAX_SESSIONS", "4")
 	s := newSyncRoundSite(t)
 	implicit, startTLS := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")
-	const half, full = "Too many sessions waiting for login", "Too many sessions"
+	const half, full = "Too many sessions waiting for login", "Too many connections"
 	login := func(conn net.Conn, reader *bufio.Reader) {
 		t.Helper()
 		readerFixtureAuth(t, conn, reader, "reader-fixture", "fixture-reader", 281)

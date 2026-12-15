@@ -85,3 +85,15 @@ func SplitToken(value string) (token, rest string) {
 	}
 	return value, ""
 }
+
+// ValidMessageID reports whether id has the syntax of a message-id in NNTP
+// commands (RFC 3977 section 9.8). It allows more than article.ValidMessageID
+// does: "<x.y>" is a valid argument, but no article can have it.
+func ValidMessageID(id string) bool {
+	if len(id) < 3 || len(id) > 250 || id[0] != '<' || id[len(id)-1] != '>' {
+		return false
+	}
+	return strings.IndexFunc(id[1:len(id)-1], func(r rune) bool {
+		return r < '!' || r > '~' || r == '>'
+	}) < 0
+}

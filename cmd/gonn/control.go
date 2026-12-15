@@ -158,6 +158,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		return s.readers.List(), true, nil
 	case "group.list":
 		return s.admission.ListGroups(), true, nil
+	case "controlmsg.list":
+		list, err := s.admission.ListControls(ctx, req.Args)
+		return list, true, err
 	default:
 		return nil, false, nil
 	}
@@ -179,11 +182,12 @@ func (s *daemon) listBuffers(ctx context.Context, args []string) (textReply, err
 // changesReaderPostPolicy identifies control operations that can change the
 // account, catalogue, or site settings a post was authorized under. They
 // are also all the operations that change the NNTP sessions' settings
-// other than the peer registry, which publishPeerRegistry publishes; handle
-// publishes the session settings after each of them.
+// other than the peer registry, which publishPeerRegistry publishes, and
+// the message of the day, which motdAction publishes; handle publishes the
+// session settings after each of them.
 func changesReaderPostPolicy(action string) bool {
 	switch action {
-	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply",
+	case "reload", "config.set", "group.add", "group.moderate", "group.remove", "group.apply", "group.describe",
 		"controlmsg.approve", "user.add", "user.rotate", "user.groups",
 		"user.enable", "user.disable", "user.remove":
 		return true
@@ -245,14 +249,16 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		return s.admission.SetGroup(req.Args, true)
 	case "group.moderate":
 		return s.admission.SetGroup(req.Args, false)
+	case "group.describe":
+		return s.admission.DescribeGroup(req.Args)
 	case "group.remove":
 		return s.admission.RemoveGroup(req.Args)
 	case "group.apply":
 		return s.admission.ApplyGroups(req.Args)
-	case "controlmsg.list":
-		return s.admission.ListControls(ctx, req.Args)
 	case "controlmsg.approve":
 		return s.admission.ReviewControl(ctx, req.Args, true)
+	case "controlmsg.applied":
+		return s.admission.RecordAppliedCheckgroups(ctx, req.Args)
 	case "controlmsg.ignore":
 		return s.admission.ReviewControl(ctx, req.Args, false)
 	case "controlmsg.checkgroups":
@@ -287,6 +293,8 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.showSources(), nil
 	case "config.set":
 		return s.setConfig(req.Args)
+	case "motd.show", "motd.set", "motd.clear":
+		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.enable", "user.disable", "user.remove":
 		next, err := s.readers.Change(s.site, req.Action, req.Args)
 		if err != nil {

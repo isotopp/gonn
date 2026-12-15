@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"gonn/internal/article"
@@ -29,49 +29,80 @@ func isCheckgroups(parsed article.Parsed) bool {
 
 // rememberCheckgroups makes an accepted checkgroups pending for its scope,
 // in place of a pending checkgroups for the same scope that is older: a
-// lower serial when both have one, otherwise an earlier Date. One that is
-// not valid, has no scope, or whose body exceeds the limits is not listed.
-// It is listed even when it would change nothing, so the operator sees
-// each one; the script then holds no change lines.
+// lower serial when both have one, otherwise an earlier Date; one without
+// a serial never replaces one with a serial (RFC 5537 §5.2.3). One older
+// than the last checkgroups applied for the scope, by its serial or for
+// want of one, is not listed and is logged. Its body is
+// the application/news-checkgroups entity, the whole body or inside
+// multipart/mixed, or the whole body without MIME structure (§5.2.3). One
+// that is not valid, has no scope, whose body exceeds the limits, or whose
+// multipart/mixed body holds no such entity is not listed. It is listed
+// even when it would change nothing, so the operator sees each one; the
+// script then holds no change lines. Dropped descriptions are logged, and
+// so is a checkgroups that cannot be read, except one over the limits.
 func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed, raw []byte) {
 	if !article.ValidMessageID(parsed.MessageID) {
 		return
 	}
-	var body []byte
-	if end := bytes.Index(raw, []byte("\r\n\r\n")); end >= 0 {
-		body = raw[end+4:]
+	body, found, err := article.Entity(parsed.Headers, articleBody(raw), "application/news-checkgroups")
+	if err != nil {
+		logUnreadCheckgroups(parsed.MessageID, err)
+		return
+	}
+	if !found {
+		body = articleBody(raw)
 	}
 	message, err := checkgroups.Parse(parsed.Headers.Get("Control"), body, a.checkgroupsLimits)
 	if err != nil {
+		// A body over the limits is left out on purpose, without a log line.
+		if !errors.Is(err, checkgroups.ErrTooLarge) {
+			logUnreadCheckgroups(parsed.MessageID, err)
+		}
 		return
 	}
-	sender := parsed.Headers.Get("Sender")
-	if sender == "" {
-		sender = parsed.Headers.Get("From")
+	if message.InvalidDescriptions > 0 {
+		slog.Info("checkgroups descriptions not used", "message-id", parsed.MessageID,
+			"scope", message.Scope.String(), "count", message.InvalidDescriptions,
+			"reason", "they break the description rules")
 	}
+	sender := controlSender(parsed)
+	// The lock keeps an approval of the scope from falling between the
+	// check and the write.
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
+	applied, err := a.history.AppliedCheckgroupsSerial(context.WithoutCancel(ctx), message.Scope.String())
+	if err != nil {
+		slog.Warn("read the applied checkgroups serial, checkgroups not listed", "message-id", parsed.MessageID, "error", err)
+		return
+	}
+	if checkgroups.OlderSerial(message.Serial, applied) {
+		serial := message.Serial
+		if serial == "" {
+			serial = "none"
+		}
+		slog.Info("checkgroups older than the applied one, not listed", "message-id", parsed.MessageID,
+			"scope", message.Scope.String(), "serial", serial, "applied-serial", applied)
+		return
+	}
 	a.putPendingControl(ctx, metadata.PendingControl{
-		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID,
+		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID, Sender: sender,
 		Checkgroups: &metadata.PendingCheckgroups{
-			Serial: message.Serial, Posted: parsed.PostedAt, Sender: sender, Skipped: message.Skipped, Groups: message.Groups,
+			Serial: message.Serial, Posted: parsed.PostedAt, Skipped: message.Skipped, Groups: message.Groups,
 		},
 	}, "scope", message.Scope.String())
 }
 
-// writeCheckgroupsListing ends a list line for a checkgroups with its
-// serial and the scope hierarchies new to the site.
-func writeCheckgroupsListing(output *strings.Builder, carried checkgroups.CarriedSet, control metadata.PendingControl) {
-	if serial := control.Checkgroups.Serial; serial >= 0 {
-		output.WriteString(" #" + strconv.FormatInt(serial, 10))
+func logUnreadCheckgroups(id string, reason error) {
+	slog.Info("checkgroups not read, not listed", "message-id", id, "reason", reason)
+}
+
+// articleBody returns the body of a raw article, after the blank line
+// that ends its headers; nil without one.
+func articleBody(raw []byte) []byte {
+	if end := bytes.Index(raw, []byte("\r\n\r\n")); end >= 0 {
+		return raw[end+4:]
 	}
-	scope, err := checkgroups.ParseScope(control.Scope)
-	if err != nil {
-		return
-	}
-	if fresh := carried.NewHierarchies(scope); len(fresh) > 0 {
-		output.WriteString(" (new to this site: " + strings.Join(fresh, " ") + ")")
-	}
+	return nil
 }
 
 // CheckgroupsScript prints the shell script that applies the pending
@@ -98,9 +129,10 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 	if err != nil {
 		return "", err
 	}
-	// Only validated names may enter the script's change lines.
+	// Only validated names and descriptions may enter the script's change
+	// lines.
 	for _, group := range cg.Groups {
-		if !groups.ValidName(group.Name) || !scope.Contains(group.Name) {
+		if !groups.ValidName(group.Name) || !scope.Contains(group.Name) || groups.CheckDescription(group.Description) != nil {
 			return "", fmt.Errorf("pending checkgroups %q lists an invalid group %q", id, group.Name)
 		}
 	}
@@ -111,7 +143,7 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 	catalogue := a.Groups()
 	return checkgroups.Script(checkgroups.ScriptInput{
 		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: cg.Posted,
-		Sender: cg.Sender, Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
+		Sender: control.Sender, Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
 		Changes: checkgroups.Changes(catalogue, scope, cg.Groups),
 	}), nil
 }

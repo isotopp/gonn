@@ -42,10 +42,10 @@ flowchart LR
 ```
 
 1. **Offer.** An upstream peer offers an article by its Message-ID. gonn answers whether it wants it. It refuses an article it already knows, one for no carried group, one that is too old or too large, and one another peer is sending at that moment.
-2. **Admission.** gonn reads the article and checks its headers. A reader's post goes through the same checks, plus the reader's posting rules.
+2. **Admission.** gonn reads the article and checks its headers. It refuses an article whose `Path` already names the site, and adds its own name to the `Path` of one it accepts. A reader's post goes through the same checks, plus the reader's posting rules, and gets `.POSTED` in its `Path`.
 3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf** and records the Message-ID in **history**, the overview data, and an article number in each carried group the article names.
 4. **Queueing.** For every downstream peer whose **effective subscription** matches at least one of the article's groups, gonn adds the Message-ID to that peer's **outbound queue**. This decision is made once, at arrival.
-5. **Delivery.** gonn keeps a connection open to each downstream peer that has work waiting and sends queued articles, newest first. It adds its own name to `Path` on the way out and never sends an article back to a site already in its `Path`.
+5. **Delivery.** gonn keeps a connection open to each downstream peer that has work waiting and sends queued articles, newest first. It sends the article as stored and never sends an article back to a site already in its `Path`.
 6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the buffers.
 
 ## Ideas you will meet again

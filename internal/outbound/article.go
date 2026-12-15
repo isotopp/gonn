@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"strings"
 
 	"gonn/internal/article"
 	"gonn/internal/spool"
@@ -23,16 +22,19 @@ func (s *Service) readStoredArticle(ctx context.Context, id string) ([]byte, err
 	return s.storage.ReadArticle(token)
 }
 
-// outboundArticleBytes changes only the Path and Xref header fields. Working
-// on encoded lines preserves the spelling and folding of all other headers.
-func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
+// outboundArticleBytes drops the Xref header field and sends the rest as
+// stored: admission added the site's identity to Path when it accepted
+// the article (RFC 5537 section 3.2.1), and a local post carries it from
+// injection. Working on encoded lines preserves the spelling and folding of
+// all other headers.
+func outboundArticleBytes(raw []byte) ([]byte, error) {
 	crlf := []byte("\r\n")
 	end := bytes.Index(raw, []byte("\r\n\r\n"))
 	if end < 0 {
 		return nil, errors.New("retained article has no header separator")
 	}
 	headers := raw[:end]
-	result := make([]byte, 0, len(raw)+len(pathIdentity)+1)
+	result := make([]byte, 0, len(raw))
 	pathWritten, skip := false, false
 	for len(headers) > 0 {
 		line, rest, _ := bytes.Cut(headers, crlf)
@@ -52,23 +54,6 @@ func outboundArticleBytes(raw []byte, pathIdentity string) ([]byte, error) {
 			if kind == article.HeaderPath {
 				if pathWritten {
 					return nil, errors.New("retained article has duplicate Path headers")
-				}
-				at := offset
-				for at < len(line) && (line[at] == ' ' || line[at] == '\t') {
-					at++
-				}
-				identity, tail, _ := strings.Cut(string(line[at:]), "!")
-				// The local injector has already added our Path identity.
-				diagnostic, _, _ := strings.Cut(tail, "!")
-				posted := diagnostic == ".POSTED" || strings.HasPrefix(diagnostic, ".POSTED.")
-				if !strings.EqualFold(identity, pathIdentity) || !posted {
-					result = append(result, line[:at]...)
-					if at == offset {
-						result = append(result, ' ')
-					}
-					result = append(result, pathIdentity...)
-					result = append(result, '!')
-					line = line[at:]
 				}
 				pathWritten = true
 			}

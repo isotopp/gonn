@@ -69,6 +69,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	const username = "overview-reader"
 	const verifier = "authenticated-fixture"
 	service := &Service{
+		role: ReaderRole,
 		access: NewAccess(Settings{
 			ReaderEnabled: true, Catalogue: catalogue,
 			Readers: ReaderAccounts{username: {Verifier: verifier, policy: policy}},
@@ -86,13 +87,13 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	}
 	session := &nntpSession{
 		ctx: ctx, service: service,
-		conn: serverConn, readerGroup: visible,
+		conn: serverConn, encrypted: true, readerGroup: visible,
 		readerIdentity: readerIdentity{username: username, verifier: verifier},
 	}
 	done := make(chan error, 1)
 	go func() {
 		defer serverConn.Close()
-		_, err := session.readerCommand("OVER", "1-2")
+		_, err := session.command("OVER", "1-2")
 		done <- err
 	}()
 

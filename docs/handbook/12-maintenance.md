@@ -18,6 +18,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 | Quarterly | Rotate peer, management, and metrics credentials | Chapters 8, 9, 11 |
 | Quarterly | Test a restore | Chapter 13 |
 | On each release | Upgrade | Chapter 16 |
+| Before planned downtime | Tell readers | `gonn motd set` (chapter 10) |
 
 ## Expiry
 
@@ -75,7 +76,7 @@ A replacement that cannot be loaded logs `TLS certificate refresh failed`, and t
 gonn group control list --site /var/lib/gonn
 ```
 
-Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints only `pending: 0 of at most 10000`. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
+Review the list weekly (chapter 7). Approve or ignore each `newgroup` and `rmgroup`. For a `checkgroups`, print its script with `gonn group control checkgroups`, read and edit it, and run it, or ignore the entry. The first line of the list counts the entries against `GONN_MAX_PENDING_CONTROLS`; an empty list prints `pending: 0 of at most 10000`. Lines that start with `applied checkgroups` are serials gonn remembers, not work for you. If the journal shows `pending control list full` or `pending checkgroups exceed their size cap`, new messages are not being listed: clear the list. gonn does not verify PGP signatures, so check that a message comes from the hierarchy's usual administrator before you act on it.
 
 Also look for `login failed` and `login lockout started` lines in the journal (chapter 15). A steady stream from one address is someone guessing; fail2ban can block it.
 
@@ -129,6 +130,17 @@ Disable reader accounts nobody uses, and remove management logins for people who
 - management logins (`gonn peer user rotate`);
 - the metrics token (replace the file; chapter 11).
 
+## Message of the day
+
+Before planned downtime or a change readers will notice, set the message of the day, which newsreaders get from `LIST MOTD`, and clear it afterwards:
+
+```sh
+echo "gonn restarts on Sunday at 06:00 UTC for an upgrade." | gonn motd set --site /var/lib/gonn
+gonn motd clear --site /var/lib/gonn
+```
+
+See [chapter 10](10-readers.md#message-of-the-day).
+
 ## The daily report
 
 [`examples/systemd/gonn-report.service`](../examples/systemd/gonn-report.service) and [`gonn-report.timer`](../examples/systemd/gonn-report.timer) write a summary to the journal every morning: `gonn stats`, every peer's status, pending control messages, and the buffers. Install and enable them:
@@ -144,7 +156,7 @@ The service runs as the daemon user, so it can reach the control socket. Use the
 
 ```text
 # crontab -u gonn -e
-0 7 * * 1  /usr/local/bin/gonn group control list --site /var/lib/gonn | grep -v '^pending: 0 '
+0 7 * * 1  /usr/local/bin/gonn group control list --site /var/lib/gonn | grep -v -e '^pending: 0 ' -e '^applied '
 ```
 
 Cron mails the output to the `gonn` user if mail is set up. The `grep` drops the count line of an empty list, so nothing is sent when nothing waits.

@@ -283,7 +283,7 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 		Site: dir, QueueRoot: filepath.Join(dir, "peers"), StreamWindow: window,
 		Flow: peerflow.New(registry), History: history,
 		Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"test": buffer}, history),
-		Settings: outbound.Settings{Registry: registry, TransitEnabled: true, PathIdentity: fakeIdentity},
+		Settings: outbound.Settings{Registry: registry, TransitEnabled: true},
 	})
 	// The daemon makes a peer's directory when it adds the peer.
 	if err := os.MkdirAll(filepath.Join(dir, "peers", fakePeer), 0o700); err != nil {
@@ -426,18 +426,19 @@ func (h *harness) wantRoundTrips(command counters.Command, want int64) {
 	}
 }
 
-// storedArticle is an article as filed: it carries the upstream's Path and
-// an Xref, and a body line that needs dot-stuffing.
+// storedArticle is an article as filed: its Path names this site, as
+// admission stores it, it carries an Xref, and a body line needs
+// dot-stuffing.
 func storedArticle(id string) string {
-	return "Path: upstream!not-for-mail\r\nFrom: poster@example.net\r\nNewsgroups: " + fakeGroup + "\r\n" +
+	return "Path: " + fakeIdentity + "!!upstream!not-for-mail\r\nFrom: poster@example.net\r\nNewsgroups: " + fakeGroup + "\r\n" +
 		"Subject: fixture\r\nMessage-ID: " + id + "\r\nXref: upstream " + fakeGroup + ":1\r\n\r\n" +
 		".leading dot\r\nbody\r\n"
 }
 
-// sentArticle is the article as delivered: our Path identity added, the
-// Xref dropped.
+// sentArticle is the article as delivered: the stored Path unchanged,
+// the Xref dropped.
 func sentArticle(id string) string {
-	return "Path: " + fakeIdentity + "!upstream!not-for-mail\r\nFrom: poster@example.net\r\nNewsgroups: " + fakeGroup + "\r\n" +
+	return "Path: " + fakeIdentity + "!!upstream!not-for-mail\r\nFrom: poster@example.net\r\nNewsgroups: " + fakeGroup + "\r\n" +
 		"Subject: fixture\r\nMessage-ID: " + id + "\r\n\r\n" +
 		".leading dot\r\nbody\r\n"
 }

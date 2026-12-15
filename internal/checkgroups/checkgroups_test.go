@@ -23,10 +23,16 @@ func group(name string, moderated bool) groups.Group {
 	return groups.Group{Name: name, Moderated: moderated}
 }
 
-// The body lists one group per line with a description; only the name and
-// the " (Moderated)" suffix are used. Lines whose name breaks the group
-// name rules, repeats an earlier line, or lies outside the scope are
-// skipped and counted. Blank lines are not counted.
+func described(name string, moderated bool, description string) groups.Group {
+	return groups.Group{Name: name, Moderated: moderated, Description: description}
+}
+
+// The body lists one group per line with a description (RFC 5537 §4.3);
+// the " (Moderated)" suffix marks a moderated group. A description that
+// breaks the character rules is dropped and counted, and the group is
+// kept. Lines whose name breaks the group name rules, repeats an earlier
+// line, or lies outside the scope are skipped and counted. Blank lines
+// are not counted.
 func TestParseBody(t *testing.T) {
 	message, err := checkgroups.Parse("checkgroups comp #42", body(
 		"comp.lang.go\tThe Go programming language.",
@@ -37,6 +43,9 @@ func TestParseBody(t *testing.T) {
 		"",
 		"comp.mod\tNot moderated (moderated)",
 		"comp.Upper\tExisting names may have capitals",
+		"comp.ctl\tA control \x01 character",
+		"comp.inner\t(Moderated) inside (Moderated)",
+		"comp.latin\tCaf\xe9 \xff",
 		"comp..empty\tEmpty component",
 		"comp.x$(touch owned)\tShell in the name",
 		"comp.lang.go\tA repeat",
@@ -48,17 +57,23 @@ func TestParseBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []groups.Group{
-		group("comp.Upper", false), group("comp.bare", false), group("comp.lang.c", true), group("comp.lang.go", false),
-		group("comp.mod", false), group("comp.os.linux", false), group("comp.std.c", true),
+		described("comp.Upper", false, "Existing names may have capitals"), group("comp.bare", false),
+		group("comp.ctl", false), group("comp.inner", true),
+		described("comp.lang.c", true, "The C language."), described("comp.lang.go", false, "The Go programming language."),
+		described("comp.latin", false, "Caf\xe9 \xff"), described("comp.mod", false, "Not moderated (moderated)"),
+		described("comp.os.linux", false, "Linux, spaces before the description"), group("comp.std.c", true),
 	}
 	if !reflect.DeepEqual(message.Groups, want) {
-		t.Errorf("groups = %v, want %v", message.Groups, want)
+		t.Errorf("groups = %+v, want %+v", message.Groups, want)
 	}
 	if message.Skipped != 6 {
 		t.Errorf("skipped = %d, want 6", message.Skipped)
 	}
-	if message.Serial != 42 || message.Scope.String() != "comp" {
-		t.Errorf("serial %d, scope %q", message.Serial, message.Scope)
+	if message.InvalidDescriptions != 2 {
+		t.Errorf("invalid descriptions = %d, want 2", message.InvalidDescriptions)
+	}
+	if message.Serial != "42" || message.Scope.String() != "comp" {
+		t.Errorf("serial %q, scope %q", message.Serial, message.Scope)
 	}
 }
 
@@ -68,7 +83,7 @@ func TestParseLineEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []groups.Group{group("a.one", false), group("a.two", true)}; !reflect.DeepEqual(message.Groups, want) {
+	if want := []groups.Group{described("a.one", false, "x"), described("a.two", true, "mod")}; !reflect.DeepEqual(message.Groups, want) {
 		t.Fatalf("groups = %v", message.Groups)
 	}
 }
@@ -82,18 +97,22 @@ func TestScope(t *testing.T) {
 		control string
 		body    []byte
 		scope   string
-		serial  int64
+		serial  string
 		in, out []string
 	}{
-		{"checkgroups", body("comp.lang.go\tx", "news.admin\tx", "comp.os\tx"), "comp news", -1,
+		{"checkgroups", body("comp.lang.go\tx", "news.admin\tx", "comp.os\tx"), "comp news", "",
 			[]string{"comp", "comp.lang.go", "news.groups"}, []string{"compx", "comps.lang", "alt.comp", "de.comp"}},
-		{"Checkgroups de.comp", body("de.comp.lang.go\tx"), "de.comp", -1,
+		{"Checkgroups de.comp", body("de.comp.lang.go\tx"), "de.comp", "",
 			[]string{"de.comp", "de.comp.os"}, []string{"de", "de.compx", "de.alt"}},
-		{"checkgroups de !de.alt #7", body("de.comp\tx"), "!de.alt de", 7,
+		{"checkgroups de !de.alt #7", body("de.comp\tx"), "!de.alt de", "7",
 			[]string{"de", "de.comp", "de.alternative"}, []string{"de.alt", "de.alt.test", "alt"}},
-		{"checkgroups  news\tcomp  comp  #0000000012", nil, "comp news", 12,
+		{"checkgroups  news\tcomp  comp  #0000000012", nil, "comp news", "12",
 			[]string{"news.admin", "comp.x"}, []string{"misc"}},
-		{"checkgroups #9999999999", body("a.b\tx"), "a", 9999999999, []string{"a.b"}, []string{"b"}},
+		{"checkgroups #9999999999", body("a.b\tx"), "a", "9999999999", []string{"a.b"}, []string{"b"}},
+		// RFC 5537 §5.2.3: no upper limit on a serial.
+		{"checkgroups a #00123456789012345678901234567890", body("a.b\tx"), "a", "123456789012345678901234567890",
+			[]string{"a.b"}, nil},
+		{"checkgroups a #000", nil, "a", "0", []string{"a.b"}, nil},
 	} {
 		message, err := checkgroups.Parse(test.control, test.body, checkgroups.Limits{})
 		if err != nil {
@@ -101,7 +120,7 @@ func TestScope(t *testing.T) {
 			continue
 		}
 		if got := message.Scope.String(); got != test.scope || message.Serial != test.serial {
-			t.Errorf("%q: scope %q serial %d, want %q %d", test.control, got, message.Serial, test.scope, test.serial)
+			t.Errorf("%q: scope %q serial %q, want %q %q", test.control, got, message.Serial, test.scope, test.serial)
 		}
 		for _, name := range test.in {
 			if !message.Scope.Contains(name) {
@@ -127,7 +146,6 @@ func TestParseRefuses(t *testing.T) {
 		"newgroup comp.lang.go",
 		"checkgroupsx comp",
 		"checkgroups comp #",
-		"checkgroups comp #12345678901",
 		"checkgroups comp #12a",
 		"checkgroups #1 comp",
 		"checkgroups #1 #2",
@@ -194,7 +212,8 @@ func TestLimits(t *testing.T) {
 // Changes lists one change per difference inside the scope: adds of
 // listed groups not carried, moderation changes, and removals of carried
 // groups inside the scope the message does not list. Groups outside the
-// scope are never named.
+// scope are never named. Descriptions are compared in
+// TestChangesDescriptions.
 func TestChanges(t *testing.T) {
 	message, err := checkgroups.Parse("checkgroups de !de.alt", body(
 		"de.comp.lang.go\tx", "de.comp.os\tx (Moderated)", "de.new\tx (Moderated)", "de.same\tx", "de.alt.ignored\tx"), checkgroups.Limits{})
@@ -202,14 +221,15 @@ func TestChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	carried, err := groups.NewCatalogue([]groups.Group{
-		group("de.comp.lang.go", true), group("de.comp.os", true), group("de.same", false), group("de.gone", false),
+		described("de.comp.lang.go", true, "x"), described("de.comp.os", true, "x"), described("de.same", false, "x"),
+		group("de.gone", false),
 		group("de", false), group("de.alt.kept", false), group("dex.kept", false), group("comp.kept", false),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []checkgroups.Change{
-		{Command: "add", Name: "de.new", Moderated: true},
+		{Command: "add", Name: "de.new", Moderated: true, Description: "x"},
 		{Command: "remove", Name: "de"},
 		{Command: "remove", Name: "de.gone"},
 		{Command: "moderate", Name: "de.comp.lang.go", Moderated: false},
@@ -249,7 +269,7 @@ func TestScript(t *testing.T) {
 	site := filepath.Join(dir, "my site's {dir}")
 	id := "<x'`touch${IFS}owned`'$(touch${IFS}owned)@example.net>"
 	script := checkgroups.Script(checkgroups.ScriptInput{
-		Site: site, Binary: filepath.Join(dir, "bin", "go'nn"), MessageID: id, Scope: scope, Serial: 42,
+		Site: site, Binary: filepath.Join(dir, "bin", "go'nn"), MessageID: id, Scope: scope, Serial: "42",
 		Date: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Sender: "Evil\n touch owned\r; $(touch owned)",
 		Skipped: 3, New: []string{"comp"},
 		Changes: []checkgroups.Change{
@@ -264,9 +284,9 @@ func TestScript(t *testing.T) {
 	for _, want := range []string{
 		"# Scope: comp\n", "# Serial: 42\n", "# Message-ID: " + id + "\n", "# Skipped lines: 3",
 		"# WARNING: this site carries no group in comp",
-		"# Changes: 2 to add, 1 to remove, 1 to re-moderate\n",
+		"# Changes: 2 to add, 1 to remove, 1 to re-moderate, 0 to describe\n",
 		"\"$GONN\" group apply --site \"$SITE\" <<'EOF'\nadd comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\nEOF\n",
-		"\"$GONN\" group control ignore --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
+		"\"$GONN\" group control approve --applied --site \"$SITE\" '<x'\\''`touch${IFS}owned`'\\''$(touch${IFS}owned)@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -300,7 +320,7 @@ func TestScript(t *testing.T) {
 	}
 	want := "[group][apply][--site][" + site + "]\n" +
 		"add comp.new moderated\nadd comp.plain\nremove comp.old\nmoderate comp.mod false\n" +
-		"[group][control][ignore][--site][" + site + "][" + id + "]\n"
+		"[group][control][approve][--applied][--site][" + site + "][" + id + "]\n"
 	if string(got) != want {
 		t.Errorf("recorded:\n%s\nwant:\n%s", got, want)
 	}
@@ -328,15 +348,139 @@ func TestScriptWithoutChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := checkgroups.Script(checkgroups.ScriptInput{
-		Site: "/site", Binary: "/bin/gonn", MessageID: "<a@b>", Scope: scope, Serial: -1, Sender: "x@example.net",
+		Site: "/site", Binary: "/bin/gonn", MessageID: "<a@b>", Scope: scope, Sender: "x@example.net",
 	})
 	for _, want := range []string{"# Scope: comp news\n", "# Serial: none\n", "# Skipped lines: 0",
-		"# Changes: 0 to add, 0 to remove, 0 to re-moderate\n", "<<'EOF'\nEOF\n"} {
+		"# Changes: 0 to add, 0 to remove, 0 to re-moderate, 0 to describe\n", "<<'EOF'\nEOF\n"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
 		}
 	}
 	if strings.Contains(script, "WARNING") {
 		t.Errorf("script warns without a new hierarchy:\n%s", script)
+	}
+}
+
+// A listed group's description goes on its add line. A carried group
+// whose description differs gets a describe line, after the moderation
+// changes; an unchanged one gets none, and nor does a listed group
+// without a description, so a dropped description never clears one
+// (RFC 5537 §5.2.3).
+func TestChangesDescriptions(t *testing.T) {
+	message, err := checkgroups.Parse("checkgroups local", body(
+		"local.new\tA new group",
+		"local.newmod\tModerated from the start (Moderated)",
+		"local.bare",
+		"local.changed\tThe new text",
+		"local.same\tThe same text",
+		"local.mod\tNow moderated and described (Moderated)",
+		"local.kept\tA \x01 bad description",
+		"local.first\tDescribed at last",
+	), checkgroups.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	carried, err := groups.NewCatalogue([]groups.Group{
+		described("local.changed", false, "The old text"), described("local.same", false, "The same text"),
+		described("local.mod", false, "Old"), described("local.kept", false, "Kept"), group("local.first", false),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []checkgroups.Change{
+		{Command: "add", Name: "local.bare"},
+		{Command: "add", Name: "local.new", Description: "A new group"},
+		{Command: "add", Name: "local.newmod", Moderated: true, Description: "Moderated from the start"},
+		{Command: "moderate", Name: "local.mod", Moderated: true},
+		{Command: "describe", Name: "local.changed", Description: "The new text"},
+		{Command: "describe", Name: "local.first", Description: "Described at last"},
+		{Command: "describe", Name: "local.mod", Description: "Now moderated and described"},
+	}
+	got := checkgroups.Changes(carried, message.Scope, message.Groups)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("changes = %+v, want %+v", got, want)
+	}
+	var lines []string
+	for _, change := range got {
+		lines = append(lines, change.String())
+	}
+	wantLines := []string{
+		"add local.bare",
+		"add local.new unmoderated A new group",
+		"add local.newmod moderated Moderated from the start",
+		"moderate local.mod true",
+		"describe local.changed The new text",
+		"describe local.first Described at last",
+		"describe local.mod Now moderated and described",
+	}
+	if !reflect.DeepEqual(lines, wantLines) {
+		t.Fatalf("lines = %q, want %q", lines, wantLines)
+	}
+}
+
+// The script carries the descriptions on its add and describe lines; a
+// description that starts with "moderated" is safe behind the flag. A
+// description that is not UTF-8 cannot pass group apply's JSON request,
+// so it is left out: the add line goes without it, the describe line is
+// dropped, and a header line names the groups. So is one that starts
+// with "#", which group apply would read as a comment.
+func TestScriptDescriptions(t *testing.T) {
+	scope, err := checkgroups.ParseScope("local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := checkgroups.Script(checkgroups.ScriptInput{
+		Site: "/site", Binary: "/bin/gonn", MessageID: "<a@b>", Scope: scope, Serial: "123456789012345678901234567890",
+		Changes: []checkgroups.Change{
+			{Command: "add", Name: "local.a", Description: "moderated by nobody, $(touch owned) 'quoted'"},
+			{Command: "add", Name: "local.latin", Moderated: true, Description: "Caf\xe9"},
+			{Command: "describe", Name: "local.b", Description: "EOF"},
+			{Command: "describe", Name: "local.c", Description: "Stra\xdfe"},
+			{Command: "describe", Name: "local.utf", Description: "Stra\u00dfe"},
+			{Command: "add", Name: "local.hash", Description: "#1 group"},
+			{Command: "describe", Name: "local.hash2", Description: "# start"},
+			{Command: "describe", Name: "local.csharp", Description: "C# inside"},
+		},
+	})
+	for _, want := range []string{
+		"# Serial: 123456789012345678901234567890\n",
+		"# Changes: 3 to add, 0 to remove, 0 to re-moderate, 3 to describe\n",
+		"# Descriptions left out, not UTF-8 or starting with #: local.latin, local.c, local.hash, local.hash2\n",
+		"<<'EOF'\nadd local.a unmoderated moderated by nobody, $(touch owned) 'quoted'\nadd local.latin moderated\n" +
+			"describe local.b EOF\ndescribe local.utf Stra\u00dfe\nadd local.hash\ndescribe local.csharp C# inside\nEOF\n",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("script lacks %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "\xe9") || strings.Contains(script, "\xdf") {
+		t.Errorf("script holds bytes that are not UTF-8:\n%q", script)
+	}
+}
+
+// Serials compare as numbers of any length; a checkgroups without one is
+// older than any with one (RFC 5537 §5.2.3).
+func TestOlderSerial(t *testing.T) {
+	for _, tc := range []struct {
+		serial, than string
+		want         bool
+	}{
+		{"4", "5", true},
+		{"", "5", true},
+		{"", "0", true},
+		{"5", "5", false},
+		{"005", "5", false},
+		{"4", "005", true},
+		{"6", "5", false},
+		{"10", "9", false},
+		{"9", "10", true},
+		{"99999999999999999999", "100000000000000000000", true},
+		{"100000000000000000000", "99999999999999999999", false},
+		{"4", "", false},
+		{"", "", false},
+	} {
+		if got := checkgroups.OlderSerial(tc.serial, tc.than); got != tc.want {
+			t.Errorf("OlderSerial(%q, %q) = %v, want %v", tc.serial, tc.than, got, tc.want)
+		}
 	}
 }

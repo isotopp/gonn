@@ -85,27 +85,28 @@ func TestCheckgroupsLimitsFromOptions(t *testing.T) {
 	logged := captureLog(t)
 	s := newReviewSite(t, 100)
 	s.checkgroups = checkgroups.Limits{Lines: 2}
-	s.checkgroupsCap = 30
+	s.checkgroupsCap = 38
 	s.start(100)
 	day := time.Unix(1740000000, 0)
-	// Stored as 18 bytes, within the cap, but 3 lines.
+	// Stored with their descriptions, as 24 bytes, within the cap, but 3 lines.
 	s.acceptCheckgroups("<three@example.net>", "checkgroups d", day, "d.one\tx\r\nd.two\tx\r\nd.six\tx\r\n")
-	s.acceptCheckgroups("<a@example.net>", "checkgroups a", day, "a.one\tx\r\na.two\tx\r\n")   // 12 bytes stored
-	s.acceptCheckgroups("<b@example.net>", "checkgroups b", day, "b.one\tx\r\nb.three\tx\r\n") // 14 bytes, 26 in all
-	s.acceptCheckgroups("<c@example.net>", "checkgroups c", day, "c.one\tx\r\n")               // 6 bytes, 32 in all
+	s.acceptCheckgroups("<a@example.net>", "checkgroups a", day, "a.one\tx\r\na.two\tx\r\n")   // 16 bytes stored
+	s.acceptCheckgroups("<b@example.net>", "checkgroups b", day, "b.one\tx\r\nb.three\tx\r\n") // 18 bytes, 34 in all
+	s.acceptCheckgroups("<c@example.net>", "checkgroups c", day, "c.one\tx\r\n")               // 8 bytes, 42 in all
 	if got := s.list(); got != "pending: 2 of at most 100\n"+
 		"<a@example.net>\tcheckgroups a (new to this site: a)\n"+
 		"<b@example.net>\tcheckgroups b (new to this site: b)\n" {
 		t.Fatalf("list = %q", got)
 	}
-	if logged.count("pending checkgroups exceed their size cap") != 1 || logged.count(" cap-bytes=30 ") != 1 {
-		t.Fatal("want one size warning naming cap-bytes=30")
+	if logged.count("pending checkgroups exceed their size cap") != 1 || logged.count(" cap-bytes=38 ") != 1 {
+		t.Fatal("want one size warning naming cap-bytes=38")
 	}
 }
 
 // The script holds the differences inside the scope, printing it changes
-// nothing, and approve refuses a checkgroups and names the command.
-func TestCheckgroupsScriptAndApprove(t *testing.T) {
+// nothing, approve refuses a checkgroups and names the command, and
+// ignoring it dismisses it.
+func TestCheckgroupsScriptAndReview(t *testing.T) {
 	s := newReviewSite(t, 100)
 	for _, name := range []string{"comp.lang.go", "comp.old", "misc.kept"} {
 		s.carry(name)
@@ -122,9 +123,9 @@ func TestCheckgroupsScriptAndApprove(t *testing.T) {
 		"SITE=${GONN_SITE:-'" + site + "'}\n", "GONN=${GONN:-'/usr/local/bin/gonn'}\n",
 		"# Scope: comp\n", "# Serial: none\n", "# Sender: Hierarchy Admin <admin@example.net>\n",
 		"# Message-ID: <cg@example.net>\n", "# Skipped lines: 1 ",
-		"# Changes: 1 to add, 1 to remove, 1 to re-moderate\n",
-		"<<'EOF'\nadd comp.new\nremove comp.old\nmoderate comp.lang.go true\nEOF\n",
-		"\"$GONN\" group control ignore --site \"$SITE\" '<cg@example.net>'\n",
+		"# Changes: 1 to add, 1 to remove, 1 to re-moderate, 1 to describe\n",
+		"<<'EOF'\nadd comp.new unmoderated New\nremove comp.old\nmoderate comp.lang.go true\ndescribe comp.lang.go Go\nEOF\n",
+		"\"$GONN\" group control approve --applied --site \"$SITE\" '<cg@example.net>'\n",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
@@ -140,7 +141,7 @@ func TestCheckgroupsScriptAndApprove(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "gonn group control checkgroups") {
 		t.Fatalf("approve = %v", err)
 	}
-	if s.groupFile() != before || !strings.Contains(s.list(), "<cg@example.net>") {
+	if s.groupFile() != before || !strings.Contains(s.list(), "<cg@example.net>") || strings.Contains(s.list(), "applied checkgroups") {
 		t.Fatal("a refused approve changed the site")
 	}
 	if _, err := s.service.CheckgroupsScript(t.Context(), []string{"<missing@example.net>"}, "gonn"); err == nil {
@@ -166,7 +167,7 @@ func TestCheckgroupsScriptWarnsOfNewHierarchy(t *testing.T) {
 	s.acceptCheckgroups("<cg@example.net>", "checkgroups de comp #3", time.Unix(1740000000, 0), "de.alt\tx\r\ncomp.lang.go\tGo\r\n")
 	script := s.script("<cg@example.net>")
 	for _, want := range []string{"# Scope: comp de\n", "# Serial: 3\n", "# WARNING: this site carries no group in de;",
-		"<<'EOF'\nadd de.alt\nEOF\n"} {
+		"<<'EOF'\nadd de.alt unmoderated x\ndescribe comp.lang.go Go\nEOF\n"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
 		}

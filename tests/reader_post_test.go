@@ -251,7 +251,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		ihaveArticle(transitID, "local.three,local.five,local.six", time.Now(), "", body), 235)
 	forwarded := firstPeer.receive(t)
 	if forwarded.kind != "article" || forwarded.id != transitID ||
-		!strings.Contains(string(forwarded.raw), "Path: submit.example.net!source.example!!other.example!.POSTED!not-for-mail\r\n") {
+		!strings.Contains(string(forwarded.raw), "Path: submit.example.net!.MISMATCH.upstream!source.example!!other.example!.POSTED!not-for-mail\r\n") {
 		t.Fatalf("reader posting settings disrupted normal transit: %+v", forwarded)
 	}
 	waitDownstreamQueueEmpty(t, site)

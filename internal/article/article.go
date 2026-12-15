@@ -21,8 +21,26 @@ type Parsed struct {
 	Headers    textproto.MIMEHeader
 	MessageID  string
 	Newsgroups []string
-	Path       []string
-	PostedAt   time.Time
+	// Path holds the Path identities that show which agents have seen the
+	// article, leftmost first: not the tail entry, not the diagnostics,
+	// and none after a POSTED diagnostic (RFC 5537 sections 3.2 and 3.6).
+	Path     []string
+	PostedAt time.Time
+}
+
+// PathNames reports whether any of identities is one of the article's
+// Path identities, compared without case. The Path identities are those
+// in Path, so the tail entry and those after a POSTED diagnostic do not
+// count (RFC 5537 section 3.6).
+func (p Parsed) PathNames(identities []string) bool {
+	for _, entry := range p.Path {
+		for _, identity := range identities {
+			if strings.EqualFold(entry, identity) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Parse verifies the mandatory Netnews fields and extracts their values.
@@ -128,17 +146,31 @@ func parsePath(value string) ([]string, error) {
 	}
 	parts = parts[:len(parts)-1]
 	var identities []string
+	posted := false
 	for i := 0; i < len(parts); i++ {
 		identity := strings.TrimSpace(parts[i])
 		if !ValidPathIdentity(identity) {
 			return nil, errors.New("invalid Path identity")
 		}
-		identities = append(identities, identity)
-		if i+1 < len(parts) && isPathDiagnostic(strings.TrimSpace(parts[i+1])) {
-			i++
+		if !posted {
+			identities = append(identities, identity)
+		}
+		if i+1 < len(parts) {
+			if diagnostic := strings.TrimSpace(parts[i+1]); isPathDiagnostic(diagnostic) {
+				posted = posted || isPostedDiagnostic(diagnostic)
+				i++
+			}
 		}
 	}
 	return identities, nil
+}
+
+// isPostedDiagnostic reports whether a Path diagnostic is the POSTED one
+// an injecting agent adds, alone or with the source's name or address
+// (RFC 5537 section 3.2.1, step 2).
+func isPostedDiagnostic(diagnostic string) bool {
+	keyword, _, _ := strings.Cut(strings.TrimPrefix(diagnostic, "."), ".")
+	return strings.HasPrefix(diagnostic, ".") && keyword == "POSTED"
 }
 
 // ValidPathIdentity reports whether an identity can be used in the Path trace.

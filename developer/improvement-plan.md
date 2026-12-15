@@ -25,7 +25,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 ## Order
 
 1. **Epic: operator interface** (`developer/done/2026-12-13-operator-interface/`). Configuration shape and command-line shape together. Done 2026-12-14: sixteen tickets, final review and demo; merged into `main`.
-2. **Epic: protocol conformance** (`developer/2026-12-13-protocol-conformance/`). Static review and the test-INN setup (`inn-setup.md`) written 2026-12-13; the comparison runs wait for that setup.
+2. **Epic: protocol conformance** (`developer/done/2026-12-13-protocol-conformance/`). Done 2026-12-15: a harness that compares gonn with a test INN (`tests/conformance`), the missing reader commands and `LIST` keywords, `Path` updated on acceptance, group creation times and descriptions, a message of the day, and the differences from INN documented; twenty-one tickets, final review and demo; merged into `main`.
 3. **Epic: test review** (`developer/done/2026-12-13-test-review/`). Done 2026-12-14: `make test-race` from 57 minutes to about 4.5 and `make check` to under a minute, package tests for the packages that had only daemon tests, failure-path tests, and a Linux run on ext4 and XFS; thirteen tickets, final review and demo; merged into `main`.
 
 ## Small open items
@@ -36,6 +36,7 @@ gonn is a single-binary Usenet transit and reader server in the style of INN. It
 - A deferral caused by an error on `TAKETHIS` still closes the session, since RFC 4644 has no "retry later" reply for it.
 - Mutual TLS for peers: a client certificate per peer, as a stronger peer identity than a login where addresses say nothing (cloud hosting). Low priority, no deadline (decided 2026-12-14 in the security-review grilling, which rejected address allowlists).
 - Mutation testing with [Gremlins](https://github.com/go-gremlins/gremlins). The test-review agents checked their new package tests with 5 to 30 hand mutations each; a tool would try every mutation its operators allow and list the survivors. Run it once on `internal/peerflow` (installed with `go install`, not vendored; `GOFLAGS=-mod=vendor`; package tests only, never `tests/`), record the score and the run time, then decide on a `make mutate PKG=...` target (decided 2026-12-14).
+- Forget an applied `checkgroups` serial. If one with a wrong, very high serial is applied, later ones for its scope are not listed, and only an `INFO` line says so. A command such as `gonn group control forget <scope>` would repair it (protocol-conformance final review, P11; proposed, not decided).
 
 ## Epics
 
@@ -84,6 +85,17 @@ Done means a measured run of at most about 5 minutes with no test dropped, and t
 - Coverage gaps, especially recovery and failure paths: disk full, a corrupt database, a failed sync.
 
 Outcome (2026-12-14, `developer/done/2026-12-13-test-review/`): `make test-race` takes 257–269 s and `make check` about 40–55 s on the Apple M5 Max, against 3,436 s and about 240 s at the start. The daemon tests run 18 at a time (`PARALLEL` in the `Makefile`), each test configures its daemon's environment directly, and sites are cloned from a template instead of running `gonn init` (and writing a 1 GiB buffer) per test. Every wait on a daemon goes through one stretched guard or waits on a condition. `nntp`, `management`, `outbound`, `peers`, `password` and `peerflow` have package tests (coverage 55–100%), and the detailed daemon tests they cover moved there; five daemon test names went, each accounted for in `test-list-after.txt`. Failure paths now tested: a metadata batch failing midway, a corrupt queue database, a damaged `site.yaml` or peer file on reload, a corrupt metadata database at start. Two gaps found are in the small items above.
+
+### Moderated groups and mail
+
+Recorded 2026-12-14 in the protocol-conformance epic (finding C13). gonn refuses every reader post to a moderated group, including posts that carry `Approved`. RFC 5537 section 3.5 step 7 allows the refusal only because gonn cannot forward. To do:
+
+- Forward a post without `Approved` to the moderator of the leftmost moderated group by mail (RFC 5537 section 3.5.1), with the submission address from a moderators list (INN's `moderators` file, with a default such as `%s@moderators.isc.org`).
+- Accept `Approved` posts from accounts allowed to approve for the group.
+- `LIST MODERATORS` (RFC 6048 section 2.4).
+- On transit, refuse an article without `Approved` to a carried moderated group (RFC 5537 section 3.6 step 6, a MAY the RFC strongly encourages; protocol-conformance finding C30, draft story US-14 in its `reports/T-14.md`). Question: are control messages to a moderated group exempt?
+- `LIST ACTIVE` status `m` once moderation works (finding C22; `n` is right while gonn forwards nothing).
+- Questions: how gonn sends mail (SMTP relay settings, or a sendmail command), what is logged and retried when mail fails, and the abuse risk of a server that sends mail for its readers.
 
 ### Further reviews to consider later
 

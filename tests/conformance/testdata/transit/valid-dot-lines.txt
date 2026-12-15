@@ -1,0 +1,15 @@
+# case: Body lines that start with a dot, and a lone dot
+# rfc: RFC 3977 section 3.1.1
+Path: origin.conformance.test!not-for-mail
+From: Harness <harness@conformance.test>
+Newsgroups: local.one
+Subject: conformance {{TAG}}
+Message-ID: {{ID}}
+Date: {{DATE}}
+
+Transit corpus case {{TAG}}, run {{RUN}}.
+.leading dot
+.
+..
+..two dots
+last line

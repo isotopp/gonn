@@ -8,9 +8,9 @@
 //
 // # Settings
 //
-// Sessions check logins, reader access and reader posts against the peer
-// registry, the reader accounts, whether the reader service is enabled, the
-// carried catalogue, the path identity and the complaints address. The
+// Sessions work from the peer registry, the reader accounts, whether the
+// reader service is enabled, the carried catalogue, the path identity, the
+// complaints address, the login deadline and the message of the day. The
 // daemon owns them and hands them over with Access.Publish after every
 // change, in one step; the Access, shared by both services, keeps the last
 // copy and reads it under its own lock, so the sessions never take the
