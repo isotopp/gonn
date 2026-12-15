@@ -251,10 +251,18 @@ type Transfer struct {
 // errPathNamesSite refuses an article that has passed through this site.
 var errPathNamesSite = errors.New("Path already names this site")
 
+// maxDateAhead is how far after its arrival a transferred article may be
+// dated (RFC 5537 section 3.6 step 2).
+const maxDateAhead = 24 * time.Hour
+
+// errDateInFuture rejects an article dated later than maxDateAhead allows.
+var errDateInFuture = errors.New("article date is more than 24 hours in the future")
+
 // File files an article a peer transferred, and counts the outcome. It
-// refuses an article whose Path already names the site, and stores an
-// accepted one with the site's identity and a Path diagnostic added
-// (RFC 5537 section 3.2.1).
+// refuses an article whose Path already names the site, rejects one dated
+// more than maxDateAhead after its arrival, and stores an accepted one
+// with the site's identity and a Path diagnostic added (RFC 5537 section
+// 3.2.1).
 func (a *Service) File(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
 	disposition, err := a.fileArticle(ctx, transfer, id, raw)
 	a.inbound.Record(disposition, len(raw))
@@ -277,6 +285,12 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	arrived := a.now()
 	if err := validateArticle(active.Articles, len(raw), parsed.PostedAt, arrived); err != nil {
 		return counters.TransferRejected, err
+	}
+	// PostedAt is Injection-Date, or Date without it. Reader posts have
+	// their own check at injection.
+	if parsed.PostedAt.After(arrived.Add(maxDateAhead)) {
+		slog.Debug("article rejected: date too far in the future", "message-id", id, "peer", transfer.Peer)
+		return counters.TransferRejected, errDateInFuture
 	}
 
 	var filed []string
