@@ -68,6 +68,10 @@ func (s *Service) Post(ctx context.Context, identity Identity, post Post) (Poste
 	received := time.Now()
 	posted, mail, err := s.checkAndFile(ctx, identity, post)
 	if mail != nil {
+		if mail.unsendable == nil {
+			// The moderator publishes it under the same Message-ID.
+			s.noted(ctx, identity, mail.post.Parsed.MessageID)
+		}
 		posted = Posted{MessageID: mail.post.Parsed.MessageID, ToModerator: true}
 		if err := s.sendToModerator(ctx, mail); err != nil {
 			return posted, &PostError{text: forwardFailure(err, mail.group.Name), cause: err}
@@ -80,6 +84,26 @@ func (s *Service) Post(ctx context.Context, identity Identity, post Post) (Poste
 		return posted, err
 	}
 	return posted, nil
+}
+
+// NotePosts sets a function that is told of each post that was filed or goes
+// to a moderator, over any interface, so that replies to it can be found
+// later. Post calls it without a lock and waits for it, so it must end soon,
+// also without an answer. It cannot refuse a post. ctx does not end with the
+// poster's connection.
+func (s *Service) NotePosts(note func(ctx context.Context, accountID, messageID string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notePost = note
+}
+
+func (s *Service) noted(ctx context.Context, identity Identity, messageID string) {
+	s.mu.Lock()
+	note := s.notePost
+	s.mu.Unlock()
+	if note != nil {
+		note(context.WithoutCancel(ctx), identity.accountID, messageID)
+	}
 }
 
 // checkAndFile files a post, or returns what is needed to mail it.
@@ -110,6 +134,7 @@ func (s *Service) checkAndFile(ctx context.Context, identity Identity, post Post
 		return Posted{}, nil, refused(err)
 	}
 	s.admission.Finish(ctx, incoming, committed)
+	s.noted(ctx, identity, incoming.Parsed.MessageID)
 	// The post is committed and its deliveries are queued. A local post
 	// exists nowhere else, so it is confirmed only once a sync round has
 	// written it out (ADR 0001 of the durability epic). If the round

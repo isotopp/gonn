@@ -1,18 +1,23 @@
 {
   "group": "local.talk",
-  "through": 5,
+  "through": 6,
   "olderUnread": 0,
+  "hidden": 1,
+  "hiddenArticles": [[6, 6]],
   "threads": [
     {
+      "root": "<tea@example.net>",
       "subject": "Re: Tee für alle",
       "startMissing": true,
       "older": 1,
+      "why": {"rule": 1},
       "articles": [
         {"number": 2, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 1, "depth": 0, "state": "selected"},
-        {"number": 4, "from": "Jürgen", "date": "2026-12-16T09:00:00Z", "lines": 2, "depth": 1, "state": "unread"}
+        {"number": 4, "from": "Jürgen", "date": "2026-12-16T09:00:00Z", "lines": 2, "depth": 1, "state": "selected", "why": {"rule": 1}}
       ]
     },
     {
+      "root": "<go@example.net>",
       "subject": "Go 1.28",
       "articles": [
         {"number": 5, "from": "r.sample@example.net", "date": "2026-12-16T08:30:00Z", "lines": 3, "depth": 0, "state": "later"}

@@ -24,13 +24,49 @@ import (
 // of the system. The group has as many read ones before them. An article has
 // about 3 KB, and 20 of them are a thread, so some threads began with read
 // articles.
+//
+// With rules, the user has the most rules and noted posts there can be. Each
+// rule has a long pattern of its own. Some match here, to select or to hide.
 func BenchmarkMenu(b *testing.B) {
 	for _, unread := range []int{1000, 5000} {
-		b.Run(fmt.Sprint(unread), func(b *testing.B) { benchmarkMenu(b, unread) })
+		for _, rules := range []int{0, userdb.MaxRules} {
+			b.Run(fmt.Sprintf("%d/rules=%d", unread, rules), func(b *testing.B) { benchmarkMenu(b, unread, rules) })
+		}
 	}
 }
 
-func benchmarkMenu(b *testing.B, unread int) {
+// addRules adds rules and own posts for a benchmark.
+func addRules(b *testing.B, db *userdb.DB, count int) {
+	b.Helper()
+	if count == 0 {
+		return
+	}
+	for i := range count {
+		rule := userdb.Rule{Effect: userdb.Hide, Field: userdb.BySubject, Value: fmt.Sprintf("Thread %d für alle to read", i)}
+		switch i % 4 {
+		case 0:
+			rule.Effect = userdb.Select
+		case 1:
+			rule.Field, rule.Value = userdb.ByAuthor, fmt.Sprintf("author.%d@example.net", i)
+		case 2:
+			rule.Field, rule.Value = userdb.ByThread, fmt.Sprintf("<%08d.bench@news.example.net>", i)
+		}
+		rule.Groups = fmt.Sprintf("*,!comp.%d.*", i)
+		for j := 0; len(rule.Groups) < 480; j++ {
+			rule.Groups += fmt.Sprintf(",!alt.%d.*", j)
+		}
+		if _, err := db.AddRule(b.Context(), rule); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for i := range userdb.MaxOwnPosts {
+		if err := db.AddOwnPost(b.Context(), fmt.Sprintf("<%08d.mine@news.example.net>", i)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func benchmarkMenu(b *testing.B, unread, rules int) {
 	s, manager := newShelf(b, 64<<20)
 	defer s.close()
 	start := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
@@ -83,7 +119,12 @@ func benchmarkMenu(b *testing.B, unread int) {
 	}}); err != nil {
 		b.Fatal(err)
 	}
+	addRules(b, db, rules)
 	db.Return()
+	query := ""
+	if rules > 0 {
+		query = "?show=hidden" // All articles, so that the work is the same.
+	}
 	handler := readerapi.New(readerapi.Options{
 		Readers: reader.New(reader.Options{Articles: s, Storage: manager}, reader.Settings{Accounts: accounts, Catalogue: catalogue}),
 		Users:   users, Logins: weblogin.New(loginguard.New(loginguard.Options{}, nil, nil), nil),
@@ -92,7 +133,7 @@ func benchmarkMenu(b *testing.B, unread int) {
 	b.ReportAllocs()
 	size := 0
 	for b.Loop() {
-		r := httptest.NewRequestWithContext(b.Context(), "GET", "https://news.example"+menuPath("local.talk", ""), nil)
+		r := httptest.NewRequestWithContext(b.Context(), "GET", "https://news.example"+menuPath("local.talk", query), nil)
 		r.Header.Set("Cookie", "__Secure-gonn-session="+accountID+"."+strings.Repeat("A", 43))
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)

@@ -10,7 +10,7 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `groups.yaml` | Carried-group catalogue | Yes |
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
-| `nnrp/users/*.sqlite` | One database for each web reader: groups, read articles, rules, settings, sessions | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
+| `nnrp/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
 | `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules, if you have changed storage | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |

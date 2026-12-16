@@ -320,8 +320,8 @@ func TestUnusableFileConcernsOneAccount(t *testing.T) {
 					t.Fatal(err)
 				}
 			}},
-			{"too new", "unsupported user database version 2", func() {
-				write("CREATE TABLE settings (name TEXT); PRAGMA user_version = 2")
+			{"too new", "unsupported user database version 99", func() {
+				write("CREATE TABLE settings (name TEXT); PRAGMA user_version = 99")
 			}},
 			{"another program's", "not a gonn user database", func() { write("CREATE TABLE mail (id INTEGER)") }},
 		} {

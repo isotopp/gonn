@@ -38,11 +38,19 @@ type menu struct {
 	Through int64 `json:"through"`
 	// OlderUnread counts the unread articles that the limit or the time
 	// left out.
-	OlderUnread int64        `json:"olderUnread"`
-	Threads     []menuThread `json:"threads"`
+	OlderUnread int64 `json:"olderUnread"`
+	// Hidden counts the threads that rules hid as a whole.
+	Hidden int `json:"hidden"`
+	// HiddenArticles are all unread articles that rules hid, in the form
+	// that POST /marks takes. Finishing the group makes them read too.
+	HiddenArticles [][2]int64   `json:"hiddenArticles"`
+	Threads        []menuThread `json:"threads"`
 }
 
 type menuThread struct {
+	// Root is the Message-ID of the article the thread began with, for a
+	// rule about the thread.
+	Root string `json:"root"`
 	// Subject is that of the first of Articles.
 	Subject string `json:"subject"`
 	// StartMissing says that the thread began with an article that is not
@@ -50,7 +58,10 @@ type menuThread struct {
 	StartMissing bool `json:"startMissing,omitempty"`
 	// Older counts the articles that those in Articles refer to and that
 	// are in the group, but not among them.
-	Older    int           `json:"older,omitempty"`
+	Older int `json:"older,omitempty"`
+	// Why is that of the first of Articles that was selected by a rule or
+	// as an answer, or that of the first one if all are hidden.
+	Why      *reason       `json:"why,omitempty"`
 	Articles []menuArticle `json:"articles"`
 }
 
@@ -63,12 +74,17 @@ type menuArticle struct {
 	Depth int `json:"depth"`
 	// State is unread, selected, later, or with all=1 read.
 	State string `json:"state"`
+	// Hidden marks an article that is there only because of show=hidden.
+	Hidden bool `json:"hidden,omitempty"`
+	// Why is there if a rule hid or selected the article, or if it was
+	// selected as an answer.
+	Why *reason `json:"why,omitempty"`
 }
 
 // getMenu gives the unread threads of a group. It goes in these steps: the
 // reader's marks and the group's numbers say which articles to show; their
-// rows are read (readMenuRow); threads are made of them. Rules of the user
-// that hide or select belong between the last two.
+// rows are read (readMenuRow); threads are made of them; the user's rules say
+// what of them to select and to hide.
 func (s *service) getMenu(c *call, _ none) (any, error) {
 	group, visible := c.View.Group(c.PathValue("group"))
 	if !visible {
@@ -80,6 +96,10 @@ func (s *service) getMenu(c *call, _ none) (any, error) {
 	}
 	ctx := c.Context()
 	marks, err := c.DB.Marks(ctx, group.Name)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := readRulebook(ctx, c.DB, group.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -110,8 +130,9 @@ func (s *service) getMenu(c *call, _ none) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	list, hiddenThreads, hidden := menuThreads(rows, here, marks, rules, options.showHidden)
 	return menu{
-		Group: group.Name, Through: numbers.High, OlderUnread: older, Threads: menuThreads(rows, here, marks),
+		Group: group.Name, Through: numbers.High, OlderUnread: older, Hidden: hiddenThreads, HiddenArticles: pairs(hidden), Threads: list,
 	}, nil
 }
 
@@ -120,6 +141,8 @@ type menuOptions struct {
 	newest int
 	since  time.Time
 	all    bool
+	// showHidden shows what the rules hide.
+	showHidden bool
 }
 
 func parseMenuOptions(query string) (menuOptions, error) {
@@ -146,6 +169,11 @@ func parseMenuOptions(query string) (menuOptions, error) {
 				return options, badRequest(`"all" can only be 1.`)
 			}
 			options.all = true
+		case "show":
+			if value != "hidden" {
+				return options, badRequest(`"show" can only be "hidden".`)
+			}
+			options.showHidden = true
 		default:
 			return options, badRequest("There is no option " + strconv.Quote(name) + ".")
 		}
@@ -323,9 +351,14 @@ func findOlder(ctx context.Context, group reader.Group, through int64, rows []nu
 	return here, nil
 }
 
-// menuThreads sorts the rows into threads. here has the Message-IDs of the
-// older articles in the group.
-func menuThreads(rows []numberedRow, here map[string]bool, marks userdb.Marks) []menuThread {
+// menuThreads sorts the rows into threads, and applies the rules. here has
+// the Message-IDs of the older articles in the group. It also returns the
+// number of threads that are hidden as a whole, and the numbers of the hidden
+// articles that are unread.
+//
+// The rules come after the threads, since a rule for a thread needs all of
+// it, and what is left of a thread keeps its order.
+func menuThreads(rows []numberedRow, here map[string]bool, marks userdb.Marks, rules *rulebook, showHidden bool) (list []menuThread, hiddenThreads int, hidden []int64) {
 	given := make([]threads.Article, len(rows))
 	byNumber := make(map[int64]*menuRow, len(rows))
 	for i := range rows {
@@ -339,17 +372,16 @@ func menuThreads(rows []numberedRow, here map[string]bool, marks userdb.Marks) [
 	for _, mark := range marks.Marked {
 		marked[mark.Number] = string(mark.State)
 	}
-	built := threads.Build(given)
-	list := make([]menuThread, len(built))
-	for i, thread := range built {
+	list = []menuThread{}
+	resort := false // The oldest article of a thread may be gone from it.
+	for _, thread := range threads.Build(given) {
 		first := byNumber[thread.Articles[0].Number]
-		shown := menuThread{
-			Subject:      first.Subject,
-			StartMissing: thread.Root != "" && thread.Root != first.MessageID,
-			Articles:     make([]menuArticle, len(thread.Articles)),
-		}
-		counted := make(map[string]bool)
-		for j, entry := range thread.Articles {
+		ofThread := rules.ofThread(thread, first)
+		articles := make([]menuArticle, len(thread.Articles))
+		missing := make(map[string]bool) // Hidden ones that are not shown.
+		var why *reason
+		allHidden := true
+		for i, entry := range thread.Articles {
 			row := byNumber[entry.Number]
 			state := marked[entry.Number]
 			if inRanges(marks.Read, entry.Number) {
@@ -357,17 +389,97 @@ func menuThreads(rows []numberedRow, here map[string]bool, marks userdb.Marks) [
 			} else if state == "" {
 				state = "unread"
 			}
-			shown.Articles[j] = menuArticle{
-				Number: entry.Number, From: row.From, Date: row.Date, Lines: row.Lines, Depth: entry.Depth, State: state,
+			article := menuArticle{Number: entry.Number, From: row.From, Date: row.Date, Lines: row.Lines, Depth: entry.Depth}
+			article.State, article.Hidden, article.Why = rules.judge(row, ofThread, state)
+			articles[i] = article
+			if !article.Hidden {
+				allHidden = false
+				if why == nil {
+					why = article.Why
+				}
+				continue
 			}
-			for _, id := range row.References {
-				if here[id] && !counted[id] {
+			if state != "read" {
+				hidden = append(hidden, entry.Number)
+			}
+			if !showHidden {
+				missing[row.MessageID] = true
+			}
+		}
+		if allHidden {
+			hiddenThreads++
+			if !showHidden {
+				continue
+			}
+			why = articles[0].Why
+		}
+		if len(missing) > 0 {
+			articles = dropHidden(articles)
+			resort = true
+		}
+		first = byNumber[articles[0].Number]
+		shown := menuThread{
+			Root: cmp.Or(thread.Root, first.MessageID), Subject: first.Subject,
+			StartMissing: thread.Root != "" && thread.Root != first.MessageID, Why: why, Articles: articles,
+		}
+		counted := make(map[string]bool)
+		for _, article := range articles {
+			for _, id := range byNumber[article.Number].References {
+				if (here[id] || missing[id]) && !counted[id] {
 					counted[id] = true
 					shown.Older++
 				}
 			}
 		}
-		list[i] = shown
+		list = append(list, shown)
+	}
+	if resort {
+		sortThreads(list)
+	}
+	return list, hiddenThreads, hidden
+}
+
+// dropHidden takes the hidden articles out of those of a thread, which are in
+// reading order, and counts the depth of the others anew.
+func dropHidden(articles []menuArticle) []menuArticle {
+	var shown []menuArticle
+	var above []int // By depth, how many articles are shown down to there.
+	for _, article := range articles {
+		above = above[:article.Depth]
+		depth := 0
+		if len(above) > 0 {
+			depth = above[len(above)-1]
+		}
+		if article.Hidden {
+			above = append(above, depth)
+			continue
+		}
+		above = append(above, depth+1)
+		article.Depth = depth
+		shown = append(shown, article)
+	}
+	return shown
+}
+
+// sortThreads puts threads in the order of their oldest articles.
+func sortThreads(list []menuThread) {
+	older := func(a, b menuArticle) int {
+		return cmp.Or(a.Date.Compare(b.Date), cmp.Compare(a.Number, b.Number))
+	}
+	oldest := make(map[int64]menuArticle, len(list)) // By a thread's first article.
+	for _, thread := range list {
+		oldest[thread.Articles[0].Number] = slices.MinFunc(thread.Articles, older)
+	}
+	slices.SortFunc(list, func(a, b menuThread) int {
+		return older(oldest[a.Articles[0].Number], oldest[b.Articles[0].Number])
+	})
+}
+
+// pairs returns article numbers as ranges for an answer.
+func pairs(numbers []int64) [][2]int64 {
+	list := [][2]int64{}
+	for _, r := range toRanges(numbers) {
+		list = append(list, [2]int64{r.First, r.Last})
 	}
 	return list
 }

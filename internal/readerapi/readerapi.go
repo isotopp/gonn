@@ -103,6 +103,7 @@ func New(options Options) http.Handler {
 		readers: options.Readers, users: options.Users, logins: options.Logins, mux: http.NewServeMux(),
 		places: places{counters: web}, web: web,
 	}
+	noteOwnPosts(options.Readers, options.Users)
 	s.route("POST /session", s.logIn)
 	handle(s, "GET /session", (*service).getSession)
 	handle(s, "DELETE /session", (*service).logOut)
@@ -117,6 +118,10 @@ func New(options Options) http.Handler {
 	handle(s, "GET /groups/{group}/articles/{number}/parts/{part}", (*service).getPart)
 	handle(s, "GET /groups/{group}/articles/{number}/source", (*service).getSource)
 	handle(s, MenuCall, (*service).getMenu)
+	handle(s, "GET /rules", (*service).getRules)
+	handle(s, "POST /rules", (*service).postRule)
+	handle(s, "PUT /rules/{id}", (*service).putRule)
+	handle(s, "DELETE /rules/{id}", (*service).deleteRule)
 	s.unrouted = web.Call(otherCall)
 	return s
 }

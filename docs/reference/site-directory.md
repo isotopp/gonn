@@ -97,7 +97,7 @@ Without the file there is no list, and `LIST MODERATORS` answers `503`; a file w
 
 ## The readers' databases
 
-`nnrp/users/` holds one SQLite database for each web reader, with their groups, read and marked articles, rules, settings (at most 64 KiB) and sessions. Its name is the account's `account-id`, so a new account with an old name starts empty. Only the daemon uses the files. It opens one when its reader needs it, closes it after ten minutes without use, and keeps at most 64 open.
+`nnrp/users/` holds one SQLite database for each web reader, with their groups, read and marked articles, rules, the Message-IDs of their newest 2,000 posts, settings (at most 64 KiB) and sessions. Its name is the account's `account-id`, so a new account with an old name starts empty. Only the daemon uses the files. It opens one when its reader needs it, closes it after ten minutes without use, and keeps at most 64 open.
 
 gonn deletes a database with its account:
 

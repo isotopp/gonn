@@ -30,9 +30,10 @@
 // for writing by HoldPosts, which the daemon calls before a change to what a
 // post is authorized under. So a post sees the reader's policy, the
 // catalogue and the settings of one moment. The settings lock guards the
-// published Settings, and nothing else is taken while it is held. The
-// counter of the post limits (postlimit.Counter) has a lock of its own, held
-// only within a call, so a slot can be given back without the post lock.
+// published Settings and the function of NotePosts, and nothing else is taken
+// while it is held. The counter of the post limits (postlimit.Counter) has a
+// lock of its own, held only within a call, so a slot can be given back
+// without the post lock.
 //
 // A post for a moderator is mailed without any lock. While the post lock is
 // held, the post is checked, and the address, the mail settings and the
@@ -84,6 +85,7 @@ type Service struct {
 	posts    sync.RWMutex
 	mu       sync.Mutex
 	settings Settings
+	notePost func(ctx context.Context, accountID, messageID string)
 
 	counter   *postlimit.Counter    // Posts of each account in the last hour.
 	submitter *submission.Submitter // Mails posts to moderators.
