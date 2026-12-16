@@ -28,7 +28,9 @@ type menuRow struct {
 	Subject   string
 	// From is the author's name, or the address of one without a name.
 	From string
-	Date time.Time
+	// SubjectKey and AuthorKey are what rules compare.
+	SubjectKey, AuthorKey string
+	Date                  time.Time
 	// References are those that threads.References returns.
 	References []string
 	Lines      int
@@ -51,9 +53,14 @@ func readMenuRow(ctx context.Context, group reader.Group, entry articles.GroupAr
 func newMenuRow(found reader.Article) menuRow {
 	header, body, _ := bytes.Cut(found.Raw, []byte("\r\n\r\n"))
 	fields := menuFields(header)
+	subject := decodeField("Subject", fields["subject"])
+	// Not the decoded field: there an encoded name could pass for an address.
+	_, address := splitAuthor(string(fields["from"]))
 	return menuRow{
 		MessageID:  found.MessageID,
-		Subject:    clip(decodeField("Subject", fields["subject"]), maxMenuSubject),
+		Subject:    clip(subject, maxMenuSubject),
+		SubjectKey: subjectKey(subject),
+		AuthorKey:  authorKey(clip(address, maxRuleAddress+1)),
 		From:       clip(authorName(decodeField("From", fields["from"])), maxMenuFrom),
 		Date:       menuDate(string(fields["date"]), string(fields["injection-date"])),
 		References: threads.References(string(fields["references"]), string(fields["in-reply-to"])),
@@ -125,6 +132,19 @@ func menuDate(date, injectionDate string) time.Time {
 // or the address if there is no name. A name that looks like an address
 // itself comes with the real one: it returns the whole field.
 func authorName(from string) string {
+	shown, mailbox := splitAuthor(from)
+	switch {
+	case shown == "":
+		return mailbox
+	case strings.Contains(shown, "@"):
+		return from
+	}
+	return shown
+}
+
+// splitAuthor returns the name and the address of the first author in a From
+// field. Each is empty if it is missing.
+func splitAuthor(from string) (shown, mailbox string) {
 	var name, address, comment strings.Builder
 	var quoted, escaped, inAddress, hasAddress bool
 	comments := 0
@@ -169,7 +189,7 @@ scan:
 			out().WriteRune(r)
 		}
 	}
-	shown, mailbox := strings.TrimSpace(name.String()), strings.TrimSpace(address.String())
+	shown, mailbox = strings.TrimSpace(name.String()), strings.TrimSpace(address.String())
 	if !hasAddress {
 		// What stands outside of the comments is the address.
 		shown, mailbox = "", shown
@@ -177,13 +197,7 @@ scan:
 	if shown == "" {
 		shown = strings.TrimSpace(comment.String())
 	}
-	switch {
-	case shown == "":
-		return mailbox
-	case strings.Contains(shown, "@"):
-		return from
-	}
-	return shown
+	return shown, mailbox
 }
 
 // clip returns at most limit characters of a text, the last one an ellipsis

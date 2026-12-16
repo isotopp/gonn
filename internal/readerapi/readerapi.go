@@ -68,6 +68,7 @@ type service struct {
 // Prefix included, over HTTPS.
 func New(options Options) http.Handler {
 	s := &service{readers: options.Readers, users: options.Users, logins: options.Logins, mux: http.NewServeMux()}
+	noteOwnPosts(options.Readers, options.Users)
 	s.route("POST /session", s.logIn)
 	handle(s, "GET /session", (*service).getSession)
 	handle(s, "DELETE /session", (*service).logOut)
@@ -82,5 +83,9 @@ func New(options Options) http.Handler {
 	handle(s, "GET /groups/{group}/articles/{number}/parts/{part}", (*service).getPart)
 	handle(s, "GET /groups/{group}/articles/{number}/source", (*service).getSource)
 	handle(s, "GET /groups/{group}/menu", (*service).getMenu)
+	handle(s, "GET /rules", (*service).getRules)
+	handle(s, "POST /rules", (*service).postRule)
+	handle(s, "PUT /rules/{id}", (*service).putRule)
+	handle(s, "DELETE /rules/{id}", (*service).deleteRule)
 	return s
 }

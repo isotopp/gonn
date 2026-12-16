@@ -23,6 +23,10 @@ All paths are below `/readers/api/v1`. Every call but the login needs a [session
 | [`GET /groups/{group}/articles/{number}/source`](#get-groupsgrouparticlesnumbersource) | The article as it is stored |
 | [`POST /marks`](#post-marks) | Make articles of a group read, unread, selected or later |
 | [`GET /later`](#get-later) | The articles kept for later, over all groups |
+| [`GET /rules`](#get-rules) | The user's rules, which select and hide threads and authors |
+| [`POST /rules`](#post-rules) | Add a rule |
+| [`PUT /rules/{id}`](#put-rulesid) | Replace a rule |
+| [`DELETE /rules/{id}`](#delete-rulesid) | Delete a rule |
 | [`GET /settings`](#get-settings) | The user's settings |
 | [`PUT /settings`](#put-settings) | Change some of the user's settings |
 
@@ -56,6 +60,7 @@ An error has one form. `code` stays the same between versions. `text` is for peo
 | `404` | `not_found` | What the path or the body names does not exist, is gone, or the account may not see it. The reply does not tell which. Also an unknown path. |
 | `405` | `wrong_method` | `Allow` has the methods the path takes |
 | `409` | `changed` | Another device has [changed the subscriptions](#put-subscriptions) |
+| `409` | `too_many_rules` | The user has 1,000 [rules](#post-rules) already |
 | `413` | `too_large` | The body is too large, or has more than the call takes |
 | `415` | `not_json` | The content type is missing or not JSON |
 | `429` | `locked_out` | The client's address is locked out after failed logins. `Retry-After` has the length of a lockout in seconds. |
@@ -176,19 +181,24 @@ The answer has the same form, with the new version. An empty list ends all subsc
 ```json
 {
   "group": "local.talk",
-  "through": 5,
+  "through": 6,
   "olderUnread": 0,
+  "hidden": 1,
+  "hiddenArticles": [[6, 6]],
   "threads": [
     {
+      "root": "<tea@example.net>",
       "subject": "Re: Tee für alle",
       "startMissing": true,
       "older": 1,
+      "why": {"rule": 1},
       "articles": [
         {"number": 2, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 1, "depth": 0, "state": "selected"},
-        {"number": 4, "from": "Jürgen", "date": "2026-12-16T09:00:00Z", "lines": 2, "depth": 1, "state": "unread"}
+        {"number": 4, "from": "Jürgen", "date": "2026-12-16T09:00:00Z", "lines": 2, "depth": 1, "state": "selected", "why": {"rule": 1}}
       ]
     },
     {
+      "root": "<go@example.net>",
       "subject": "Go 1.28",
       "articles": [
         {"number": 5, "from": "r.sample@example.net", "date": "2026-12-16T08:30:00Z", "lines": 3, "depth": 0, "state": "later"}
@@ -202,15 +212,19 @@ The answer has the same form, with the new version. An empty list ends all subsc
 |---|---|
 | `through` | The group's highest article number when the menu was begun. Nothing above it is in the menu, so "mark all read" means up to here. |
 | `olderUnread` | How many unread articles the options `newest` and `since` left out. Like `unread` in the list of groups, it can be too high by articles that are gone. It is `0` if nothing was left out. |
+| `hidden` | How many threads are not shown because [rules](#rules) hid all their articles |
+| `hiddenArticles` | The unread articles that rules hid, also single ones in threads that are shown, as ranges `[first, last]`. Send them as `read` with the others to [finish the group](#hidden-articles). |
 | `threads` | In the order of their oldest article in the answer. Empty if there is nothing to show. |
 
 Each thread has
 
 | Field | Meaning |
 |---|---|
+| `root` | The Message-ID of the article the thread began with, as far as the references tell. It is the `value` for a [rule](#post-rules) about the thread. |
 | `subject` | The decoded subject of the first article in `articles`, with its "Re:" |
-| `startMissing` | `true` if the thread began with an article that is not in the answer: it was read, is older than the options allow, or is not here. Left out otherwise. |
+| `startMissing` | `true` if the thread began with an article that is not in the answer: it was read, was hidden, is older than the options allow, or is not here. Left out otherwise. |
 | `older` | How many articles that those in `articles` name in `References`, or `In-Reply-To` without it, are in this group but not in the answer. Left out if there are none. With `startMissing` and no `older`, nothing of the beginning is here. Read answers that no article in the menu refers to are not counted. |
+| `why` | Why articles of the thread are selected: the `why` of the first of them that a rule or a reply selected. If all are hidden, with `show=hidden`, that of the first article. Left out if there is no such article. |
 | `articles` | In reading order: each before its answers |
 
 and each article
@@ -222,7 +236,9 @@ and each article
 | `date` | When it was sent, in UTC. `Date` can be any date if the article has an `Injection-Date`. So `Injection-Date` is used instead if `Date` is more than a day later, or before 1970. |
 | `lines` | The lines of the body as it is stored, attachments included |
 | `depth` | How many articles in the answer are above it. If the article it answers is missing, the nearest one above that counts. |
-| `state` | `unread`, `selected`, `later`, or with `all=1` also `read` |
+| `state` | `unread`, `selected`, `later`, or with `all=1` also `read`. A selected article was marked by the user, or was selected now, and then it has `why`. |
+| `why` | Why it is selected or hidden, if the user did not mark it himself. `{"rule": 12}` names the rule. `{"answersOwn": true}` means that it [answers a post of the user](#replies-to-the-users-own-posts); it can have both. |
+| `hidden` | `true` for an article that a rule hides. Only with `show=hidden`; left out otherwise. |
 
 Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. Subjects are cut at 200 characters and names at 80, with `…` as the last one. Asking changes nothing.
 
@@ -231,6 +247,9 @@ Threads follow `References`, and articles without them join by subject (RFC 5256
 | `newest=500` | At most so many articles, the newest by number: 1 to 5,000. Without it 5,000. |
 | `since=2026-12-16T08:00:00Z` | Of these, only those whose `date` is at this time (RFC 3339) or later. A plus sign in the time is written `%2B`. |
 | `all=1` | Read articles too. They count for `newest`, but not for `olderUnread`. |
+| `show=hidden` | What the rules hide is in its place too, with `hidden` and `why`. The fields `hidden` and `hiddenArticles` of the menu stay the same. |
+
+Hidden articles count for `newest`, and those left out by the options are not in `hiddenArticles`.
 
 | Status | `code` | Cause |
 |---|---|---|
@@ -403,6 +422,103 @@ The last one marked comes first. Articles that are gone and those in groups the 
 | `subject`, `from`, `date` | As in the [menu of a group](#the-menu-of-a-group) |
 | `since` | When it was marked |
 | `more` | The list was cut off: it has at most 500 articles, and gonn tries at most 10,000 marks for them. Older ones come up when newer ones are read. |
+
+## Rules
+
+A rule selects or hides articles, by thread, subject or author. Rules are applied when a [menu](#the-menu-of-a-group) is made. They store no marks, so a new, changed or deleted rule counts with the next menu, also for articles that are here already.
+
+### `GET /rules`
+
+```json
+{
+  "rules": [
+    {"id": 1, "effect": "select", "field": "thread", "value": "<tea@example.net>", "groups": "local.talk", "expires": null},
+    {"id": 2, "effect": "hide", "field": "subject", "value": "Make money fast", "groups": "*", "expires": null},
+    {"id": 3, "effect": "hide", "field": "author", "value": "Loud@example.com", "groups": "local.*,!local.test", "expires": "2027-01-15T00:00:00Z"}
+  ]
+}
+```
+
+They come in the order in which they were added.
+
+| Field | Meaning |
+|---|---|
+| `id` | Names the rule in paths and in `why`. No later rule gets the ID of a deleted one. |
+| `effect` | `select` or `hide` |
+| `field` | What is compared with `value`: `thread`, `subject` or `author` |
+| `value` | See below |
+| `groups` | The groups the rule holds in, as a pattern like that of an account: names, hierarchies such as `comp.lang.*`, `*` for all, with commas between them, and `!` to leave some out. The most specific one counts. |
+| `expires` | When the rule ends, in whole seconds. `null` for never. |
+
+An expired rule has no effect. It stays in the list for 30 days and is then deleted.
+
+### `POST /rules`
+
+```json
+{"effect": "hide", "field": "author", "value": "Max Loud <Loud@example.com>", "groups": "local.*,!local.test", "expires": "2027-01-15T00:00:00Z"}
+```
+
+The answer is the rule as gonn keeps it:
+
+```json
+{"id": 3, "effect": "hide", "field": "author", "value": "Loud@example.com", "groups": "local.*,!local.test", "expires": "2027-01-15T00:00:00Z"}
+```
+
+`expires` can be missing; all other fields are needed. A rule that differs from a present one only in `expires` is not added. The present one gets the new end, so the call can be sent again after a lost answer.
+
+| `field` | `value` | Matches |
+|---|---|---|
+| `thread` | A Message-ID with its brackets: the `root` of a thread in the menu | The whole thread, also what arrives later. gonn compares the root, the roots of threads joined to it by their subject, the first article that the menu has of it, and what that article names as its beginning. |
+| `subject` | A subject, which can have "Re:" and can be one that a menu has cut off | Each article with the same base subject: without "Re:", "Aw:", "Fwd:" and labels in brackets before it. Case does not matter. The first 150 characters count. |
+| `author` | An address, or a whole `From` field with one, of which the address is kept | Each article whose first author has this address. Case does not matter, and neither does the name. A menu shows only names; the address is in the `From` header of the [article](#get-groupsgrouparticlesnumber). |
+
+gonn compares whole values and never parts of them.
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `bad_request` | A field is missing or not as above, `expires` is not in the future, or `groups` is not valid, selects no group, or has more than 500 characters |
+| `409` | `too_many_rules` | The user has 1,000 rules already. Expired ones count until they are deleted. |
+
+A pattern may name groups that do not exist or that the account may not see. The answer is the same for all, so it tells nothing about them.
+
+### `PUT /rules/{id}`
+
+Replaces the rule. The body and the answer are those of `POST /rules`. If there is no rule with this ID, the answer is `404` `not_found`.
+
+### `DELETE /rules/{id}`
+
+The reply is `204`, or `404` `not_found` if there is no rule with this ID.
+
+### Which one wins
+
+For each article, the first of these counts:
+
+1. **What the user marked himself.** An article marked selected or later is never hidden, and a rule does not change its mark.
+2. **What selects:** a rule, or that it answers a post of the user.
+3. **What hides.**
+
+So selecting beats hiding. A rule that hides is often broad, and one that selects is its exception: hide a noisy thread, but not what one author writes in it. And an article shown by mistake costs a glance, while one hidden by mistake is never noticed.
+
+If several rules select an article, `why` names one for the thread before one for the subject and one for the author, and the oldest of each kind. The same holds for rules that hide.
+
+Rules leave read articles read: with `all=1` they are not selected again, but a rule hides them as it hides others. An article that a rule selects is selected in each menu until it is read. `unread` in `POST /marks` does not change that.
+
+### Hidden articles
+
+A rule does not mark anything read. Hidden articles count in `unread` of [`GET /groups`](#get-groups), and come back when the rule ends or is deleted. They become read when the app finishes the group: it sends the ranges of `hiddenArticles` together with the articles the user saw, as `read` in [`POST /marks`](#post-marks).
+
+In a thread of which only some articles are hidden, the others keep their order, and `depth` counts only those that are shown. The hidden ones count in `older` if the others refer to them.
+
+### Replies to the user's own posts
+
+An article that answers a post of the user directly is selected without a rule. Which article it answers is what `answers` says in the [article](#get-groupsgrouparticlesnumber). The user's own answers to himself are not selected.
+
+gonn notes the Message-ID of each post of the account in the user's database when it is posted, here or over NNTP, also one that goes to a moderator. The limits:
+
+- The newest 2,000 posts are noted.
+- Posts from before the account's first login here are not known, nor those made at another server.
+- If the database cannot be written within two seconds, the post goes out without the note.
+- `References` is written by strangers. Who puts the Message-ID of the user's post last into it gets this one article selected, also one that a rule would hide.
 
 ## Settings
 

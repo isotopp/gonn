@@ -1,0 +1,7 @@
+{
+  "rules": [
+    {"id": 1, "effect": "select", "field": "thread", "value": "<tea@example.net>", "groups": "local.talk", "expires": null},
+    {"id": 2, "effect": "hide", "field": "subject", "value": "Make money fast", "groups": "*", "expires": null},
+    {"id": 3, "effect": "hide", "field": "author", "value": "Loud@example.com", "groups": "local.*,!local.test", "expires": "2027-01-15T00:00:00Z"}
+  ]
+}

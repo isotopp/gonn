@@ -148,10 +148,15 @@ type menuAnswer struct {
 	Group       string
 	Through     int64
 	OlderUnread int64
-	Threads     []struct {
+	// Hidden counts threads.
+	Hidden         int
+	HiddenArticles [][2]int64
+	Threads        []struct {
+		Root         string
 		Subject      string
 		StartMissing bool
 		Older        int
+		Why          reason
 		Articles     []struct {
 			Number int64
 			From   string
@@ -159,8 +164,27 @@ type menuAnswer struct {
 			Lines  int
 			Depth  int
 			State  string
+			Hidden bool
+			Why    reason
 		}
 	}
+}
+
+type reason struct {
+	Rule       int64
+	AnswersOwn bool
+}
+
+// String is the number of the rule, and "me" for an answer to alice.
+func (r reason) String() string {
+	var text string
+	if r.Rule != 0 {
+		text = fmt.Sprint(r.Rule)
+	}
+	if r.AnswersOwn {
+		text += "me"
+	}
+	return text
 }
 
 // numbers are the numbers of all articles in the answer, in their order.
@@ -175,7 +199,8 @@ func (m menuAnswer) numbers() []int64 {
 }
 
 // outline is the threads in short: the number of each article, after a dot
-// for each step of its depth, then "S" or "L" or "R" for its state.
+// for each step of its depth, then "S" or "L" or "R" for its state, "H" if it
+// is hidden, and why.
 func (m menuAnswer) outline() string {
 	var threads []string
 	for _, thread := range m.Threads {
@@ -186,7 +211,10 @@ func (m menuAnswer) outline() string {
 			if !known {
 				mark = "?" + article.State
 			}
-			words = append(words, strings.Repeat(".", article.Depth)+fmt.Sprint(article.Number)+mark)
+			if article.Hidden {
+				mark += "H"
+			}
+			words = append(words, strings.Repeat(".", article.Depth)+fmt.Sprint(article.Number)+mark+article.Why.String())
 		}
 		threads = append(threads, strings.Join(words, " "))
 	}

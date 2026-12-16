@@ -17,18 +17,21 @@ import (
 )
 
 // Threads with decoded names and subjects, the beginning of one read, and the
-// state of each article. Asking changes nothing.
+// state of each article. Rules select and hide. Asking changes nothing.
 func TestMenu(t *testing.T) {
 	testMenu(t, func(t *testing.T, m *menuReader) {
-		m.file("<tea@x>", "local.talk", "Wed, 16 Dec 2026 08:00:00 +0000",
+		m.file("<tea@example.net>", "local.talk", "Wed, 16 Dec 2026 08:00:00 +0000",
 			"From: =?utf-8?Q?J=C3=BCrgen?= <juergen@example.net>\nSubject: Tee =?iso-8859-1?Q?f=FCr?= alle\n\nWhich?\n")
-		m.file("<yes@x>", "local.talk", "Wed, 16 Dec 2026 09:10:00 +0100",
-			"From: t.person@example.net (T. Person)\nSubject: Re: Tee =?utf-8?B?ZsO8cg==?=\n alle\nReferences: <tea@x>\n\nGreen.\n")
-		m.file("<spam@x>", "local.talk", "Wed, 16 Dec 2026 08:20:00 +0000", "From: s@example.net\nSubject: Buy\n\nNow.\n")
-		m.file("<thanks@x>", "local.talk", "Wed, 16 Dec 2026 09:00:00 +0000",
-			"From: =?utf-8?Q?J=C3=BCrgen?= <juergen@example.net>\nSubject: Thanks (was: Tee)\nReferences: <tea@x>\n <yes@x>\n\nThank\nyou.\n")
-		m.file("<go@x>", "local.talk", "Wed, 16 Dec 2026 08:30:00 +0000", "From: r.sample@example.net\nSubject: Go 1.28\n\na\nb\nc\n")
-		m.cancel("<spam@x>")
+		m.file("<yes@example.net>", "local.talk", "Wed, 16 Dec 2026 09:10:00 +0100",
+			"From: t.person@example.net (T. Person)\nSubject: Re: Tee =?utf-8?B?ZsO8cg==?=\n alle\nReferences: <tea@example.net>\n\nGreen.\n")
+		m.file("<spam@example.net>", "local.talk", "Wed, 16 Dec 2026 08:20:00 +0000", "From: s@example.net\nSubject: Buy\n\nNow.\n")
+		m.file("<thanks@example.net>", "local.talk", "Wed, 16 Dec 2026 09:00:00 +0000",
+			"From: =?utf-8?Q?J=C3=BCrgen?= <juergen@example.net>\nSubject: Thanks (was: Tee)\nReferences: <tea@example.net>\n <yes@example.net>\n\nThank\nyou.\n")
+		m.file("<go@example.net>", "local.talk", "Wed, 16 Dec 2026 08:30:00 +0000", "From: r.sample@example.net\nSubject: Go 1.28\n\na\nb\nc\n")
+		m.file("<money@example.net>", "local.talk", "Wed, 16 Dec 2026 08:40:00 +0000", "From: s@example.net\nSubject: Make money fast\n\nNow.\n")
+		m.cancel("<spam@example.net>")
+		m.rule("select", "thread", "<tea@example.net>", "local.talk")
+		m.rule("hide", "subject", "Make money fast", "*")
 		m.mark(userdb.Change{Read: []userdb.Range{{First: 1, Last: 1}},
 			Selected: []userdb.Range{{First: 2, Last: 2}}, Later: []userdb.Range{{First: 5, Last: 5}}})
 
@@ -36,13 +39,13 @@ func TestMenu(t *testing.T) {
 			m.expect(200, "", "GET", menuPath("local.talk", ""), "", m.cookie).isExample(t, "menu.json")
 		}
 		all := m.menu("local.talk", "?all=1")
-		if got := all.outline(); got != "1R .2S ..4 | 5L" {
+		if got := all.outline(); got != "1R .2S ..4S1 | 5L" {
 			t.Errorf("with all=1: %s", got)
 		}
 		if first := all.Threads[0]; first.Subject != "Tee für alle" || first.StartMissing || first.Older != 0 {
 			t.Errorf("the whole thread: %+v", first)
 		}
-		if got := m.expect(200, "", "GET", menuPath("local.other", ""), "", m.cookie); got.body != `{"group":"local.other","through":0,"olderUnread":0,"threads":[]}`+"\n" {
+		if got := m.expect(200, "", "GET", menuPath("local.other", ""), "", m.cookie); got.body != `{"group":"local.other","through":0,"olderUnread":0,"hidden":0,"hiddenArticles":[],"threads":[]}`+"\n" {
 			t.Errorf("an empty group: %s", got.body)
 		}
 	})
