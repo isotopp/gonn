@@ -50,15 +50,18 @@ The examples below are laid out to be read. gonn sends an answer on one line, an
 | Requests of a user at once, over all his devices | 8 | `429` `too_many_requests` |
 | Requests of a user at once, with those whose replies are still being sent | 32 | `429` `too_many_requests` |
 | Requests of all users at once | 64 | `503` `busy` |
+| The same, for a user who has a request running | 32 | `503` `busy` |
 | Size of a body | 1 MiB, unless the call says otherwise | `413` `too_large` |
 | Time to send a request | 15 s | The connection ends, or the reply is an error |
 | Time to take each 16 KiB of a reply | 15 s | The reply is cut off |
 
-A request counts for its user from the moment its session is found valid, also while its body arrives, and for the site once the body is there. It counts for neither once its answer is ready, except among the 32. A request without a session and a login do not count.
+A request counts for its user from the moment its session is found valid, also while its body arrives, and for the site once the body is there. It counts for neither once its answer is ready, except among the 32 of its user. A request without a session and a login do not count.
+
+The second half of the 64 is for users who have no request running, so a few who ask without a pause cannot keep the others out.
 
 gonn refuses a request over the limit at once and does nothing of what it asked. `Retry-After` is 1 second. So an app can send the same request again, also one that changes something.
 
-**What an app should do.** A browser sends many requests at once over HTTP/2, for example when the images of an article load, and does not repeat an `<img>` that got `429`. An app should therefore
+**What an app should do.** A browser sends many requests at once over HTTP/2, for example when the images of an article load, and does not repeat an `<img>` that got `429` or `503`. An app should therefore
 
 - have at most 4 requests for attachments on their way, and load the next one when one is done, or only those on the screen. This leaves places for what the user does next, and for his other devices,
 - wait for the answer to `POST /marks` before it sends the next one. They are carried out one after the other anyway,
