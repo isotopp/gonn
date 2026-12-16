@@ -73,7 +73,7 @@ func TestAddedMemberBecomesCurrentAtTheWritePoint(t *testing.T) {
 	if err := extra.Close(); err != nil {
 		t.Fatal(err)
 	}
-	db := f.openMetadata()
+	db := f.openArticles()
 	first := -1
 	var before ringPlace
 	for i := 0; i <= next; i++ {

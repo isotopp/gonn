@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/article"
+	"gonn/internal/articles"
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
@@ -32,11 +33,29 @@ type Delivery interface {
 	ExpireQueues(ctx context.Context, now time.Time) (int64, error)
 }
 
+// ArticleStore is what admission needs from the article store.
+type ArticleStore interface {
+	// Record files an article or a history-only entry. The store runs apply
+	// in the same transaction, for the withdrawals the article carries and
+	// its ownership.
+	Record(ctx context.Context, article articles.Article, expiresHeader string, apply func(articles.Filing) error) error
+	// Remember adds a history entry without a body.
+	Remember(ctx context.Context, entry articles.History) error
+	KnownForOffer(ctx context.Context, id string, now time.Time) (bool, error)
+	Token(ctx context.Context, messageID string) (spool.Token, error)
+	OwnedPostKey(ctx context.Context, id, accountID string, now time.Time) ([32]byte, bool, error)
+	PruneAbsentHistory(ctx context.Context, cutoff time.Time, limit int) (int64, error)
+	PruneOwnedPosts(ctx context.Context, now time.Time, limit int) (int64, error)
+}
+
 // Options are what New needs to build a Service.
 type Options struct {
 	// Site is the site directory; the group file is relative to it.
-	Site     string
-	History  *metadata.Store
+	Site    string
+	History ArticleStore
+	// Controls keeps the pending control messages, the group creations and
+	// the applied checkgroups.
+	Controls *metadata.Store
 	Storage  *storage.Manager
 	Delivery Delivery
 	// Articles and Groups are the first published settings and the
@@ -69,7 +88,8 @@ type Options struct {
 // group control messages for review, and runs the daily expiry.
 type Service struct {
 	site     string
-	history  *metadata.Store
+	history  ArticleStore
+	controls *metadata.Store
 	storage  *storage.Manager
 	delivery Delivery
 	inbound  counters.Inbound
@@ -111,7 +131,7 @@ func (a *Service) Now() time.Time {
 	return a.now()
 }
 
-// New builds a Service that files articles into the metadata store and
+// New builds a Service that files articles into the article store and the
 // storage the daemon has opened. The daemon closes them.
 func New(options Options) *Service {
 	state := options.State
@@ -131,7 +151,7 @@ func New(options Options) *Service {
 		maxCheckgroupsBytes = metadata.DefaultMaxPendingCheckgroupsBytes
 	}
 	return &Service{
-		site: options.Site, history: options.History, storage: options.Storage, delivery: options.Delivery, state: state,
+		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending:  make(map[string]struct{}),
 		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
@@ -386,9 +406,9 @@ func (a *Service) remember(ctx context.Context, decided decision, id string, arr
 	if !decided.final {
 		return
 	}
-	err := a.history.Remember(ctx, metadata.History{MessageID: id, PostedAt: arrived, ArrivedAt: arrived})
+	err := a.history.Remember(ctx, articles.History{MessageID: id, PostedAt: arrived, ArrivedAt: arrived})
 	a.state.MetadataWrite(err)
-	if err != nil && !errors.Is(err, metadata.ErrKnown) {
+	if err != nil && !errors.Is(err, articles.ErrKnown) {
 		slog.Warn("rejected article not entered in history", "message-id", id, "error", err)
 	}
 }
@@ -479,7 +499,7 @@ type Article struct {
 	Arrived     time.Time
 	Filed       []string
 	Destination string
-	ownership   *metadata.PostOwnership
+	ownership   *articles.PostOwnership
 	withdrawal  *readerWithdrawal
 }
 
@@ -496,7 +516,7 @@ type Committed struct {
 func (a *Service) Commit(ctx context.Context, active State, incoming Article) (Committed, error) {
 	parsed := incoming.Parsed
 	id := parsed.MessageID
-	entry := metadata.Article{History: metadata.History{MessageID: id, ArrivedAt: incoming.Arrived, PostedAt: parsed.PostedAt}}
+	entry := articles.Article{History: articles.History{MessageID: id, ArrivedAt: incoming.Arrived, PostedAt: parsed.PostedAt}}
 	if incoming.Destination != "trash" {
 		var protected spool.Token
 		if incoming.withdrawal != nil && parsed.Headers.Get("Supersedes") != "" {
@@ -523,9 +543,9 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 		}
 		defer release()
 		headers := parsed.Headers
-		entry.Body = &metadata.BodyMetadata{
+		entry.Body = &articles.BodyMetadata{
 			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.Filed,
-			Headers: metadata.Headers{
+			Headers: articles.Headers{
 				From:       headers.Get("From"),
 				Date:       headers.Get("Date"),
 				Subject:    headers.Get("Subject"),
@@ -534,7 +554,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 		}
 	}
 
-	recorded := a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
+	recorded := a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing articles.Filing) error {
 		if request := incoming.withdrawal; request != nil {
 			// A target ID can be reused once its ownership expires. Recheck
 			// the key under the write lock before publishing the withdrawal.
@@ -576,7 +596,7 @@ func (a *Service) Finish(ctx context.Context, incoming Article, committed Commit
 }
 
 func filingResult(err error) (counters.TransferDisposition, error) {
-	if errors.Is(err, metadata.ErrKnown) || errors.Is(err, errReaderWithdrawalNotOwned) {
+	if errors.Is(err, articles.ErrKnown) || errors.Is(err, errReaderWithdrawalNotOwned) {
 		return counters.TransferRejected, err
 	}
 	if err != nil {

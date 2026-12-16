@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/articles"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/peerflow"
@@ -58,6 +59,20 @@ type activeNNTPListener struct {
 	endpoint  *nntpListener
 }
 
+// ArticleStore is what the sessions need from the article store. Offers and
+// posts go through admission.
+type ArticleStore interface {
+	GroupArticles(ctx context.Context, group string, first, last int64, limit int) ([]articles.GroupArticle, error)
+	PreviousGroupArticle(ctx context.Context, group string, before int64) (articles.GroupArticle, bool, error)
+	GroupWatermarks(ctx context.Context, group string) (articles.GroupWatermarks, error)
+	GroupSummary(ctx context.Context, group string) (articles.GroupSummary, error)
+	IndexedArticle(ctx context.Context, messageID string) (articles.IndexedArticle, error)
+	// ArrivalsSince returns a page of the articles that arrived at or after
+	// since, newest first, and the before of the next page, 0 after the
+	// last one.
+	ArrivalsSince(ctx context.Context, since time.Time, before int64, limit int) (arrivals []articles.Arrival, next int64, err error)
+}
+
 // Service is the transit or the reader NNTP service: its listeners and
 // their sessions. Use New to create one.
 type Service struct {
@@ -68,7 +83,8 @@ type Service struct {
 	admission  *admission.Service
 	access     *Access
 	flow       *peerflow.Flow
-	history    *metadata.Store
+	history    ArticleStore
+	controls   *metadata.Store
 	storage    *storage.Manager
 	bindings   map[nntpListenerKey]activeNNTPListener
 	sessions   chan struct{}
@@ -98,8 +114,10 @@ type Options struct {
 	Access    *Access
 	Admission *admission.Service
 	Flow      *peerflow.Flow
-	History   *metadata.Store
-	Storage   *storage.Manager
+	History   ArticleStore
+	// Controls keeps the creation times of the groups.
+	Controls *metadata.Store
+	Storage  *storage.Manager
 	// SessionLimit bounds the open sessions, IngestLimit the concurrent
 	// article filings. Sessions that have not logged in may use half of
 	// SessionLimit, and LoginSessionsPerAddress of them may come from one
@@ -156,6 +174,7 @@ func New(ctx context.Context, options Options) *Service {
 		access:     options.Access,
 		flow:       options.Flow,
 		history:    options.History,
+		controls:   options.Controls,
 		storage:    options.Storage,
 		sessions:   make(chan struct{}, options.SessionLimit),
 		logins:     newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),

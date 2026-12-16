@@ -16,49 +16,6 @@ import (
 // directory.
 const Filename = "metadata.sqlite"
 
-// ErrKnown means an article with the exact Message-ID already has history or live post ownership.
-var ErrKnown = errors.New("message ID already in history")
-
-// ErrUnknown means the requested Message-ID is absent from history.
-var ErrUnknown = errors.New("message ID not in history")
-
-// History records the exact Message-ID, validated posting time and the receipt
-// time, which can precede filing. Numbering follows successful filing order.
-type History struct {
-	MessageID string
-	PostedAt  time.Time
-	ArrivedAt time.Time
-}
-
-// Headers holds the values used for display and lookup. File preserves the
-// first 512 bytes of each value without interpreting its encoding.
-type Headers struct {
-	From       string
-	Date       string
-	Subject    string
-	Newsgroups string
-}
-
-// BodyMetadata identifies a spool record and the groups associated with it.
-// Newsgroups is the full parsed set and FiledGroups is the locally filed subset.
-// The token may have become stale since filing. Unavailable marks an explicit
-// expiry while the record still has metadata references.
-type BodyMetadata struct {
-	Token       spool.Token
-	Newsgroups  []string
-	FiledGroups []string
-	Headers     Headers
-	ExpiresAt   *time.Time
-	Unavailable bool
-}
-
-// Article combines known history with any retained body metadata. A
-// history-only article has a nil Body.
-type Article struct {
-	History
-	Body *BodyMetadata
-}
-
 const insertHistorySQL = `
 INSERT INTO history (message_id, posted_at, posted_ns, arrived_at, arrived_ns)
 VALUES (?, ?, ?, ?, ?)
@@ -107,7 +64,7 @@ func (s *Store) File(ctx context.Context, article Article, expiresHeader string)
 // Concurrent calls share transactions, each in its own savepoint, so a
 // failure rolls back only that call's changes. The callback runs on the
 // filing goroutine and must not wait for another Record call.
-func (s *Store) Record(ctx context.Context, article Article, expiresHeader string, apply func(*Filing) error) error {
+func (s *Store) Record(ctx context.Context, article Article, expiresHeader string, apply func(Filing) error) error {
 	return s.filings.Do(ctx, &recordRequest{ctx: ctx, article: article, expiresHeader: expiresHeader, apply: apply})
 }
 
@@ -115,7 +72,7 @@ type recordRequest struct {
 	ctx           context.Context
 	article       Article
 	expiresHeader string
-	apply         func(*Filing) error
+	apply         func(Filing) error
 }
 
 func (s *Store) recordBatch(requests []*recordRequest) []error {
@@ -129,7 +86,7 @@ func (s *Store) recordBatch(requests []*recordRequest) []error {
 	})
 }
 
-func record(ctx context.Context, tx writeTx, article Article, expiresHeader string, apply func(*Filing) error) error {
+func record(ctx context.Context, tx writeTx, article Article, expiresHeader string, apply func(Filing) error) error {
 	id, err := insertHistory(ctx, tx, article.History)
 	if err != nil {
 		return err
@@ -150,7 +107,7 @@ func record(ctx context.Context, tx writeTx, article Article, expiresHeader stri
 		}
 	}
 	if apply != nil {
-		return apply(&Filing{ctx: ctx, tx: tx})
+		return apply(&filing{ctx: ctx, tx: tx})
 	}
 	return nil
 }

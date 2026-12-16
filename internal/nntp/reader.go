@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gonn/internal/articles"
 	"gonn/internal/groups"
-	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 )
 
@@ -89,7 +89,7 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, co
 	}
 	numbers.last = min(numbers.last, stats.High)
 	output := bufio.NewWriter(s.conn)
-	if err := s.walkReaderNumbers(ctx, numbers, func(entry metadata.GroupArticle) error {
+	if err := s.walkReaderNumbers(ctx, numbers, func(entry articles.GroupArticle) error {
 		_, err := fmt.Fprintf(output, "%d\r\n", entry.Number)
 		return err
 	}); err != nil {
@@ -281,7 +281,7 @@ func (patterns readerWildmat) match(name string) bool {
 	return false
 }
 
-func (s *nntpSession) walkReaderNumbers(ctx context.Context, numbers readerRange, visit func(metadata.GroupArticle) error) error {
+func (s *nntpSession) walkReaderNumbers(ctx context.Context, numbers readerRange, visit func(articles.GroupArticle) error) error {
 	const batch = 128
 	for numbers.first <= numbers.last {
 		page, err := s.service.history.GroupArticles(ctx, s.readerGroup, numbers.first, numbers.last, batch)

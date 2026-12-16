@@ -18,17 +18,9 @@ CREATE TABLE owned_posts (
 CREATE INDEX owned_posts_by_expiry ON owned_posts (expires_at, expires_ns);
 `
 
-// PostOwnership holds the private withdrawal key and independent deadline of
-// an injected article. Only local reader filing supplies this metadata.
-type PostOwnership struct {
-	AccountID string
-	Key       [32]byte
-	ExpiresAt time.Time
-}
-
 // RecordOwner saves ownership in the article's filing transaction. A still
 // owned Message-ID cannot be reused even if its ordinary history has expired.
-func (f *Filing) RecordOwner(history History, owner PostOwnership) error {
+func (f *filing) RecordOwner(history History, owner PostOwnership) error {
 	if owner.AccountID == "" || !owner.ExpiresAt.After(history.ArrivedAt) {
 		return errors.New("post ownership requires an account and a future expiry")
 	}
@@ -72,7 +64,7 @@ func (s *Store) OwnedPostKey(ctx context.Context, id, accountID string, now time
 }
 
 // OwnedPostKey rechecks the owner and key inside an article filing transaction.
-func (f *Filing) OwnedPostKey(id, accountID string, now time.Time) ([32]byte, bool, error) {
+func (f *filing) OwnedPostKey(id, accountID string, now time.Time) ([32]byte, bool, error) {
 	return ownedPostKey(f.ctx, f.tx, id, accountID, now)
 }
 

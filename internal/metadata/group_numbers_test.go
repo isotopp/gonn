@@ -111,7 +111,7 @@ func TestGroupNumbersRollBackWithFiling(t *testing.T) {
 		},
 	}
 	rollback := errors.New("rollback fixture")
-	err = store.Record(ctx, entry, "", func(*Filing) error { return rollback })
+	err = store.Record(ctx, entry, "", func(Filing) error { return rollback })
 	if !errors.Is(err, rollback) {
 		t.Fatalf("record returned %v, want %v", err, rollback)
 	}
@@ -150,9 +150,9 @@ func TestPreviousGroupArticleSkipsUnavailable(t *testing.T) {
 				Newsgroups: []string{group}, FiledGroups: []string{group},
 			},
 		}
-		withdraw := func(*Filing) error { return nil }
+		withdraw := func(Filing) error { return nil }
 		if i == 2 {
-			withdraw = func(f *Filing) error { return f.Withdraw("<two@example.net>") }
+			withdraw = func(f Filing) error { return f.Withdraw("<two@example.net>") }
 		}
 		if err := store.Record(ctx, entry, "", withdraw); err != nil {
 			t.Fatal(err)

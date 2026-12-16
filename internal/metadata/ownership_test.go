@@ -64,7 +64,7 @@ VALUES ('<legacy@example.net>', 1740123000, 0, 1740123001, 0);
 	}
 	owned := PostOwnership{AccountID: owner, Key: key, ExpiresAt: deadline}
 	rollback := errors.New("fixture transaction failure")
-	if err := db.Record(ctx, entry, "", func(f *Filing) error {
+	if err := db.Record(ctx, entry, "", func(f Filing) error {
 		if err := f.RecordOwner(entry.History, owned); err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ VALUES ('<legacy@example.net>', 1740123000, 0, 1740123001, 0);
 	if known, err := db.Known(ctx, id); err != nil || known {
 		t.Fatalf("rolled-back post entered history: %v, %v", known, err)
 	}
-	if err := db.Record(ctx, entry, "", func(f *Filing) error {
+	if err := db.Record(ctx, entry, "", func(f Filing) error {
 		return f.RecordOwner(entry.History, owned)
 	}); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ VALUES ('<legacy@example.net>', 1740123000, 0, 1740123001, 0);
 		t.Fatalf("ordinary filing reused a still-owned Message-ID: %v", err)
 	}
 	other := PostOwnership{AccountID: "different-account", Key: [32]byte{4}, ExpiresAt: deadline}
-	if err := db.Record(ctx, replacement, "", func(f *Filing) error {
+	if err := db.Record(ctx, replacement, "", func(f Filing) error {
 		return f.RecordOwner(replacement.History, other)
 	}); !errors.Is(err, ErrKnown) {
 		t.Fatalf("filing reused a still-owned Message-ID: %v", err)

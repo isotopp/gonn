@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 )
 
 // clearOverwritten clears references whose records a member of metabuf has
@@ -13,11 +13,11 @@ import (
 // they were cleared for the withdrawal, whatever happened to their records
 // later. An empty metabuf, for a buffer outside every metabuf, moves no
 // horizon.
-func clearOverwritten(ctx context.Context, history *metadata.Store, metabuf string, refs []metadata.BufferReference) (int64, error) {
+func clearOverwritten(ctx context.Context, history ArticleStore, metabuf string, refs []articles.BufferReference) (int64, error) {
 	if metabuf == "" {
 		return history.ClearBodyReferences(ctx, refs)
 	}
-	var withdrawn, overwritten []metadata.BufferReference
+	var withdrawn, overwritten []articles.BufferReference
 	for _, ref := range refs {
 		if ref.Unavailable {
 			withdrawn = append(withdrawn, ref)

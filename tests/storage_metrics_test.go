@@ -152,7 +152,7 @@ func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "remove", "--automatic", "medium")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "default")
 
-	db := f.openMetadata()
+	db := f.openArticles()
 	horizonArticle, err := db.Lookup(t.Context(), ringID(17))
 	db.Close()
 	if err != nil {

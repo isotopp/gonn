@@ -63,7 +63,7 @@ func (s *reviewSite) start(limit int) {
 		s.t.Fatal(err)
 	}
 	s.service = admission.New(admission.Options{
-		Site: s.dir, History: s.history, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
+		Site: s.dir, History: s.history, Controls: s.history, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
 		Checkgroups: s.checkgroups, MaxPendingCheckgroupsBytes: s.checkgroupsCap,
 	})
 }
