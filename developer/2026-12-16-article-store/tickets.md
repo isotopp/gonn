@@ -35,6 +35,8 @@ flowchart TB
 
 T-08 was planned as a gate. The operator has approved it in advance (2026-12-16), whatever it measures, so work goes on after it. **Its result must be presented in the final summary of the epic.**
 
+**Merges into `main`** (operator, 2026-12-16): the first after T-07 has passed its checks, before T-08. T-08 to T-13 follow as they finish. The epic `reader-interface` merges after that and adjusts to this one; this epic does not adjust to it.
+
 ## Integration
 
 - Integration branch: `epic/article-store`, from `main` **after the closeout epic has merged**. That epic changes the load test, the recovery tests, the outbound service and much of the documentation.
@@ -174,6 +176,7 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 - The fault hooks work for the store `articles`: hold or fail its sync, and fail its writes.
 - The test helper reads a copy of the store while a daemon runs, because only one process may open it.
 - The recovery tests copy and restore the new store.
+- gonn stops within its usual time while a filing waits for space on a full disk. This was part of T-09, and is here because T-07 goes into `main`.
 
 **Evidence.** All daemon tests pass. The three tests that expect an ID to be forgotten at once follow the weekly rule, and the report lists every test that changed and why. `make test-race` passes. The Mac numbers of T-02 are repeated: at least four times the baseline with 10 million entries.
 
