@@ -48,34 +48,36 @@ func (d *DB) AddSession(ctx context.Context, secretHash [sha256.Size]byte, passw
 // writes the time only once an hour, and then says that it renewed the
 // session. Without the session, or after SessionLifetime without use, the
 // error is ErrNoSession.
+//
+// A time that cannot be written, as on a full disk, is logged and no error,
+// so that the user can still read. The next use tries again.
 func (d *DB) UseSession(ctx context.Context, secretHash [sha256.Size]byte) (passwordMark string, renewed bool, err error) {
 	now := time.Now()
+	var mark []byte
+	var unused time.Duration
 	err = d.transact(ctx, func(tx *sql.Tx) error {
-		var mark []byte
 		var lastUsed int64
 		err := tx.QueryRowContext(ctx, "SELECT password, last_used FROM sessions WHERE secret_hash = ?", secretHash[:]).Scan(&mark, &lastUsed)
-		unused := now.Sub(time.Unix(lastUsed, 0))
+		unused = now.Sub(time.Unix(lastUsed, 0))
 		if errors.Is(err, sql.ErrNoRows) || err == nil && unused >= SessionLifetime {
 			return ErrNoSession
 		}
-		if err != nil {
-			return err
-		}
-		passwordMark = string(mark)
-		if unused < sessionUseInterval {
-			return nil
-		}
-		renewed = true
-		if err := expireSessions(ctx, tx, now); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, "UPDATE sessions SET last_used = ? WHERE secret_hash = ?", now.Unix(), secretHash[:])
 		return err
 	})
 	if err != nil {
 		return "", false, err
 	}
-	return passwordMark, renewed, nil
+	if unused < sessionUseInterval {
+		return string(mark), false, nil
+	}
+	err = d.transact(ctx, func(tx *sql.Tx) error {
+		if err := expireSessions(ctx, tx, now); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE sessions SET last_used = ? WHERE secret_hash = ?", now.Unix(), secretHash[:])
+		return err
+	})
+	return string(mark), err == nil, nil
 }
 
 // RemoveSession ends a session. A missing one is no error.

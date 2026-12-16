@@ -2,8 +2,10 @@ package userdb_test
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -48,6 +50,36 @@ func TestSessionEndsWithoutUse(t *testing.T) {
 		time.Sleep(userdb.SessionLifetime)
 		if _, _, err := db.UseSession(t.Context(), sessionHash("phone")); !errors.Is(err, userdb.ErrNoSession) {
 			t.Fatalf("after 30 days without use: %v; want ErrNoSession", err)
+		}
+	})
+}
+
+// A session can be used although the time of its use cannot be written, such
+// as on a full disk: reading must go on there.
+func TestSessionIsUsableWithoutItsRenewal(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		set := userdb.Open(dir)
+		defer closeSet(t, set)
+		db := borrow(t, set, alice)
+		defer db.Return()
+		if err := db.AddSession(t.Context(), sessionHash("phone"), "mark"); err != nil {
+			t.Fatal(err)
+		}
+		file, err := sql.Open("sqlite", filepath.Join(dir, alice+".sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if _, err := file.ExecContext(t.Context(), "CREATE TRIGGER full BEFORE UPDATE ON sessions BEGIN SELECT RAISE(FAIL, 'disk is full'); END"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * time.Hour)
+		for range 2 {
+			if mark, renewed, err := db.UseSession(t.Context(), sessionHash("phone")); err != nil || mark != "mark" || renewed {
+				t.Errorf("UseSession = %q, %v, %v; want the mark, not renewed", mark, renewed, err)
+			}
 		}
 	})
 }
