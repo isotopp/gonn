@@ -9,14 +9,6 @@ import (
 	"gonn/internal/spool"
 )
 
-// BufferArticle is a reference to a cycbuff record with its history times.
-type BufferArticle struct {
-	HistoryID int64
-	Token     spool.Token
-	PostedAt  time.Time
-	ArrivedAt time.Time
-}
-
 // CountBufferReferences counts the references to a cycbuff, including
 // withdrawn and overwritten articles that are still referenced. SQLite
 // answers it from the articles_by_buffer index.

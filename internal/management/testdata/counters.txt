@@ -37,6 +37,9 @@ sync rounds: 3
 sync round waiting: 2
 sync round p50: 1.75ms
 sync round p99: 49.1ms
+database articles syncs: 3
+database articles sync p50: 3.5ms
+database articles sync p99: 4.97ms
 database metadata syncs: 2
 database metadata sync p50: 1.5ms
 database metadata sync p99: 1.99ms

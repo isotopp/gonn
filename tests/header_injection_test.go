@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"gonn/internal/article"
-	"gonn/internal/metadata"
 	"gonn/internal/spool"
 )
 
@@ -168,29 +167,25 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	buffer, err := spool.Open(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer buffer.Close()
-	record, err := db.Lookup(t.Context(), folded)
-	if err != nil || record.Body == nil {
-		t.Fatalf("folded article metadata = %+v, %v", record, err)
+	token, err := db.Token(t.Context(), folded)
+	if err != nil {
+		t.Fatalf("folded article: %v", err)
 	}
-	raw, err := buffer.Read(record.Body.Token)
+	raw, err := buffer.Read(token)
 	if err != nil || string(raw) != relayedArticle(accepted, defaultPathIdentity) {
 		t.Fatalf("stored article = %q, %v; want the original with the site in Path %q", raw, err, accepted)
 	}
 	checkSmuggledFold(t, raw, "gonn!.MISMATCH.upstream!source.example!!other.example!.POSTED!not-for-mail", "")
 	for id := range refused {
 		// History may have the Message-ID, but not an article.
-		if entry, err := db.Lookup(t.Context(), id); err != nil && !errors.Is(err, metadata.ErrUnknown) || entry.Body != nil {
-			t.Errorf("refused %s was stored: %+v, %v", id, entry, err)
+		if _, err := db.Token(t.Context(), id); !errors.Is(err, spool.ErrUnavailable) {
+			t.Errorf("refused %s was stored: %v", id, err)
 		}
 	}
 }

@@ -8,8 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
-
+	"gonn/internal/articles"
 	"gonn/internal/spool"
 )
 
@@ -74,15 +73,15 @@ rules:
 		}
 		release()
 		day := time.Duration(i) * 24 * time.Hour
-		article := metadata.Article{
-			History: metadata.History{
+		article := articles.Article{
+			History: articles.History{
 				MessageID: id,
 				PostedAt:  time.Date(2026, time.November, 29, 12, 34, 56, 0, time.UTC).Add(day),
 				ArrivedAt: time.Date(2026, time.November, 29, 12, 35, 10, 91234, time.UTC).Add(day),
 			},
-			Body: &metadata.BodyMetadata{Token: token, Newsgroups: []string{"local.test"}, FiledGroups: []string{"local.test"}},
+			Body: &articles.BodyMetadata{Token: token, Newsgroups: []string{"local.test"}, FiledGroups: []string{"local.test"}},
 		}
-		if err := site.history.File(t.Context(), article, ""); err != nil {
+		if err := site.history.Record(t.Context(), article, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

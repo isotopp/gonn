@@ -17,8 +17,16 @@ export CGO_ENABLED = 0
 # Load test settings; override on the command line, e.g. make load ARTICLES=50000.
 ARTICLES  ?= 20000
 CONNS     ?= 4
+# Optional: RANDOM_IDS=1 for random Message-IDs, GROUPS=n for n groups with
+# uneven traffic, PREFILL=dir for a copy of a site made by `make prefill`.
+LOADENV    = GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) \
+	$(if $(RANDOM_IDS),GONN_LOAD_RANDOM_IDS=$(RANDOM_IDS)) \
+	$(if $(GROUPS),GONN_LOAD_GROUPS=$(GROUPS)) \
+	$(if $(PREFILL),GONN_LOAD_PREFILL="$(abspath $(PREFILL))")
+# History entries that `make prefill` writes.
+ENTRIES   ?= 10000000
 
-.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load vet fmt fmt-check check vulncheck clean
+.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load prefill vet fmt fmt-check check vulncheck clean
 
 all: check build ## Format check, vet, test and build
 
@@ -47,7 +55,7 @@ FAULTS    := -tags gonnfaults
 SYNC      ?= 0
 NOSYNC    := $(if $(filter 1,$(SYNC)),,gonnnosync)
 TESTTAGS  := -tags "$(NOSYNC)"
-SYNCED    := ./internal/disksync ./internal/spool ./internal/walsync
+SYNCED    := ./internal/disksync ./internal/pebblefs ./internal/spool ./internal/walsync
 
 # The daemon tests run in parallel. On the 18-core M5 Max 18 at a time was
 # fastest with syncs, and 54 or more made the daemons' control commands time
@@ -75,11 +83,14 @@ test-race: ## Run all tests with the race detector, daemons race-built too (abou
 	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
 	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
-load: ## Measure transit ingest in articles/s (ARTICLES, CONNS)
-	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
+load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL)
+	$(LOADENV) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
 
-relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS)
-	GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
+relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL)
+	$(LOADENV) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
+
+prefill: build ## Make a site with a large history for the load tests in PREFILL=dir (ENTRIES; 10 million take about 40 seconds and 0.8 GB of memory)
+	$(GO) run $(GOFLAGS) ./tests/prefill -gonn ./$(BINARY) -site "$(PREFILL)" -entries $(ENTRIES)
 
 vet: ## Run go vet, also on the gonnfaults and gonnnosync builds
 	$(GO) vet $(GOFLAGS) ./...

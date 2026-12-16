@@ -152,12 +152,9 @@ func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "remove", "--automatic", "medium")
 	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "retire", "default")
 
-	db := f.openMetadata()
-	horizonArticle, err := db.Lookup(t.Context(), ringID(17))
+	db := f.openArticles()
+	horizonArrived := db.arrival(t, horizon)
 	db.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	stats := waitStatsLine(t, f.binary, f.site, "storage metabuf ring articles", "13")
 	for name, want := range map[string]string{
@@ -166,7 +163,7 @@ func TestStatsGroupCycbuffsByMetabuf(t *testing.T) {
 		"storage metabuf ring newest posted":      posted(30).Format(time.RFC3339),
 		"storage metabuf ring current member":     "large",
 		"storage metabuf ring horizon":            fmt.Sprint(horizon),
-		"storage metabuf ring horizon arrived":    horizonArticle.ArrivedAt.Format(time.RFC3339),
+		"storage metabuf ring horizon arrived":    horizonArrived.Format(time.RFC3339),
 		"storage metabuf default members":         "default",
 		"storage metabuf default articles":        "0",
 		"storage metabuf default oldest posted":   "none",

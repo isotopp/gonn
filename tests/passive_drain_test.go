@@ -25,6 +25,7 @@ func (f *ringFixture) sweep() {
 	}
 	_ = server.outbound.Close()
 	_ = server.history.Close()
+	_ = server.controls.Close()
 	_ = server.storage.Close()
 	f.start()
 }
@@ -40,7 +41,7 @@ func (f *ringFixture) historyIDs(ids map[int]int64, first, last int) {
 // expectReferenced checks that the fixture articles still have a token.
 func (f *ringFixture) expectReferenced(first, last int) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	for i := first; i <= last; i++ {
 		if _, err := db.Token(f.t.Context(), ringID(i)); err != nil {
@@ -53,7 +54,7 @@ func (f *ringFixture) expectReferenced(first, last int) {
 // their reference is cleared, and expiry may have pruned their history.
 func (f *ringFixture) expectGone(first, last int) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	for i := first; i <= last; i++ {
 		if token, err := db.Token(f.t.Context(), ringID(i)); err == nil {

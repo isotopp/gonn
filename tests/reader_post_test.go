@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"gonn/internal/article"
-	"gonn/internal/metadata"
 	"gonn/internal/nntp"
 	"gonn/internal/outbound"
 )
@@ -114,11 +113,6 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	const overDefault = "<reader-over-default@example.net>"
 	submit(proto("local.one,local.two,local.three,local.four,local.five,local.six", "Message-ID: "+overDefault+"\r\n", body), 441)
 	control("config", "set", "articles.crosspost-limit", "2")
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
 	accounts, err := nntp.ReadReaderAccounts(site)
 	if err != nil {
 		t.Fatal(err)
@@ -126,11 +120,9 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	accountID := accounts["reader-fixture"].AccountID
 	checkLock := func(id string, body article.Parsed, head []string, wantClient ...string) {
 		t.Helper()
-		entry, err := db.Lookup(t.Context(), id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		key, found, err := db.OwnedPostKey(t.Context(), id, accountID, entry.ArrivedAt)
+		db := openArticles(t, site)
+		defer db.Close()
+		key, found, err := db.OwnedPostKey(t.Context(), id, accountID, time.Now())
 		if err != nil || !found {
 			t.Fatalf("published ID %s has no owner key: %v, %v", id, found, err)
 		}
@@ -166,6 +158,8 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	checkLock(a.id, parsed, browseLines(t, conn, read, "HEAD "+a.id, "221"))
 	checkUnknown := func(id string) {
 		t.Helper()
+		db := openArticles(t, site)
+		defer db.Close()
 		if known, err := db.Known(t.Context(), id); known || err != nil {
 			t.Fatalf("rejected post %s entered history: %v, %v", id, known, err)
 		}
@@ -298,7 +292,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		}
 		checkLock(test.published, parsed, headers, clientLock, secondLock)
 		if test.supplied != test.published {
-			if _, found, err := db.OwnedPostKey(t.Context(), test.supplied, accountID, time.Now()); err != nil || found {
+			if _, found, err := openArticles(t, site).OwnedPostKey(t.Context(), test.supplied, accountID, time.Now()); err != nil || found {
 				t.Fatalf("unpublished ID %s has an owner record: %v, %v", test.supplied, found, err)
 			}
 		}

@@ -59,7 +59,7 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 
 	// The feeder streams until the connection breaks; the test kills the
 	// daemon once killAfter articles are acknowledged, with more in flight.
-	const feedLimit = 1000
+	const feedLimit = 5000
 	const killAfter = 200
 	acked := feedUntilKilled(t, binary, site, feedLimit, killAfter, kill)
 	if len(acked) < killAfter || len(acked) >= feedLimit {

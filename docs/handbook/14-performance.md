@@ -73,6 +73,15 @@ GONN_LOAD_ARTICLES=20000 go test -mod=vendor -count=1 -run 'TestTransitLoad$' -v
 
 `make load` runs the same test, and `make relay-load` runs `TestRelayLoad`. Both take `ARTICLES` and `CONNS`, for example `make load ARTICLES=50000 CONNS=4`.
 
+A site with months of history is slower than an empty one, because Message-IDs are random and the history index is large. To measure that, fill a site first, then use copies of it. Ten million entries take about a minute, 3.5 GB of memory and 2.5 GB of disk space:
+
+```sh
+make prefill PREFILL=/var/tmp/history ENTRIES=10000000
+make load ARTICLES=100000 RANDOM_IDS=1 GROUPS=500 PREFILL=/var/tmp/history
+```
+
+`tests/load-compare.sh` runs these loads several times, for one revision of gonn or alternating between two, and prints medians and ranges. Its first lines describe the settings.
+
 ```text
 load_test.go:38: 20000 of 20000 articles accepted over 1 connections in 894ms: 22363 articles/s, 45.1 MB/s
 ```
@@ -85,6 +94,10 @@ Options, as environment variables:
 | `GONN_LOAD_CONNS` | Parallel connections | 1 |
 | `GONN_LOAD_BODY` | Body size in bytes | 2048 |
 | `GONN_LOAD_BUFFER` | Buffer size; small values make it wrap during the run | `1GiB` |
+| `GONN_LOAD_RANDOM_IDS` | 1 for random Message-IDs instead of numbered ones | 0 |
+| `GONN_LOAD_GROUPS` | Number of groups, with uneven traffic; 0 puts all articles into one | 0 |
+| `GONN_LOAD_PREFILL` | A site with a large history, made by `make prefill`; the test uses a copy | |
+| `GONN_LOAD_BINARY` | The gonn executable to measure | built from the source tree |
 | `GONN_LOAD_RTT` | For `TestRelayLoad`: added round trip in milliseconds | 0 |
 | `GONN_LOAD_OUTBOUND_CONNS` | For `TestRelayLoad`: agreed number of connections to the second daemon | 4 |
 

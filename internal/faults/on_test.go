@@ -267,6 +267,39 @@ func TestFreeSpaceFault(t *testing.T) {
 	}
 }
 
+// The hooks for a store that opens its files itself get the name of the file.
+func TestStoreHooks(t *testing.T) {
+	dir := t.TempDir()
+	set := faults.Open(dir)
+	sync, write, space := set.StoreSync("articles"), set.StoreWrite("articles"), set.StoreSpace("articles")
+	if err := errors.Join(sync("1.log"), write("1.log")); err != nil {
+		t.Fatalf("without a fault: %v", err)
+	}
+	writeFaults(t, dir, "sync articles fail EROFS", "write articles EDQUOT", "space articles 12345")
+	var pathErr *os.PathError
+	if err := sync("1.log"); !errors.Is(err, syscall.EROFS) || !errors.As(err, &pathErr) || pathErr.Op != "sync" || pathErr.Path != "1.log" {
+		t.Errorf("sync: %v", err)
+	}
+	if err := write("1.log"); !errors.Is(err, syscall.EDQUOT) || !errors.As(err, &pathErr) || pathErr.Op != "write" || pathErr.Path != "1.log" {
+		t.Errorf("write: %v", err)
+	}
+	if free, err := space(dir); err != nil || free != 12345 {
+		t.Errorf("space = %d, %v", free, err)
+	}
+	writeFaults(t, dir, "sync articles hold")
+	done := make(chan error, 1)
+	go func() { done <- sync("1.log") }()
+	select {
+	case err := <-done:
+		t.Fatalf("held sync returned %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	writeFaults(t, dir)
+	if err := <-done; err != nil {
+		t.Errorf("sync after the hold was lifted: %v", err)
+	}
+}
+
 func TestInvalidLinesAreIgnored(t *testing.T) {
 	dir := t.TempDir()
 	set := faults.Open(dir)

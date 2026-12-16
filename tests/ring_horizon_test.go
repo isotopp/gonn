@@ -7,7 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/spool"
 )
 
@@ -26,7 +27,7 @@ func (f *ringFixture) historyID(i int) int64 {
 // references it.
 func (f *ringFixture) reference(i int) (int64, bool) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	for id := range f.members {
 		refs, err := db.BufferReferencesAfter(f.t.Context(), id, 0, math.MaxInt64, 1000)
@@ -44,12 +45,12 @@ func (f *ringFixture) reference(i int) (int64, bool) {
 
 func (f *ringFixture) expectHorizon(want int64) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	expectHorizon(f.t, db, want)
 }
 
-func expectHorizon(t *testing.T, db *metadata.Store, want int64) {
+func expectHorizon(t *testing.T, db articleStore, want int64) {
 	t.Helper()
 	if got, err := db.MetabufHorizon(t.Context(), "ring"); err != nil || got != want {
 		t.Fatalf("ring horizon = %d, %v; want %d", got, err, want)
@@ -119,13 +120,23 @@ func TestWithdrawalsAndDrainsKeepRingHorizon(t *testing.T) {
 
 // expectCleared checks that the fixture articles no longer have a body
 // reference.
-func (f *ringFixture) expectCleared(articles ...int) {
+func (f *ringFixture) expectCleared(cleared ...int) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
-	for _, i := range articles {
-		if article, err := db.Lookup(f.t.Context(), ringID(i)); err != nil || article.Body != nil {
-			f.t.Errorf("%s reference was not cleared: %+v, %v", ringID(i), article.Body, err)
+	for _, i := range cleared {
+		if known, article := articlestest.Lookup(f.t, db.Store, ringID(i)); !known || article != nil {
+			f.t.Errorf("%s: known %v, article %+v; want history without a body", ringID(i), known, article)
+		}
+		for buffer := range f.members {
+			if err := db.VisitBufferReferences(f.t.Context(), buffer, func(ref articles.BufferReference) error {
+				if ref.MessageID == ringID(i) {
+					f.t.Errorf("%s reference was not cleared: %+v", ringID(i), ref)
+				}
+				return nil
+			}); err != nil {
+				f.t.Fatal(err)
+			}
 		}
 		if _, err := db.Token(f.t.Context(), ringID(i)); !errors.Is(err, spool.ErrUnavailable) {
 			f.t.Errorf("%s token lookup = %v; want unavailable", ringID(i), err)
@@ -200,7 +211,7 @@ func TestTornRecordKeepsRingHorizon(t *testing.T) {
 // token returns the storage token of fixture article i.
 func (f *ringFixture) token(i int) spool.Token {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	token, err := db.Token(f.t.Context(), ringID(i))
 	if err != nil {

@@ -24,6 +24,8 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/article"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/loginguard"
@@ -140,7 +142,7 @@ func makeFixtures(dir string) error {
 	return nil
 }
 
-// testSite is one service with its collaborators: a metadata store and a
+// testSite is one service with its collaborators: its stores and a
 // cycbuff in a temporary directory, admission over them, the peer flow,
 // and a delivery that records what is queued.
 type testSite struct {
@@ -149,7 +151,8 @@ type testSite struct {
 	access    *nntp.Access
 	flow      *peerflow.Flow
 	admission *admission.Service
-	history   *metadata.Store
+	history   *articles.Store
+	controls  *metadata.Store
 	delivery  *recordedDelivery
 	service   *nntp.Service
 	now       func() time.Time
@@ -182,11 +185,12 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	if err := os.Mkdir(storageDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.Open(context.Background(), filepath.Join(storageDir, metadata.Filename))
+	controls, err := metadata.Open(context.Background(), filepath.Join(storageDir, metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = history.Close() })
+	t.Cleanup(func() { _ = controls.Close() })
+	history := articlestest.Open(t, storageDir, articles.Options{})
 	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -202,13 +206,13 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	articles := site.DefaultArticleSettings()
-	articles.MaxBytes = maxArticleBytes
+	limits := site.DefaultArticleSettings()
+	limits.MaxBytes = maxArticleBytes
 	delivery := &recordedDelivery{}
 	s := &testSite{
-		t: t, history: history, delivery: delivery, flow: peerflow.New(fixtures.registry),
+		t: t, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
-			Site: dir, History: history, Storage: manager, Delivery: delivery, Articles: articles, Groups: catalogue,
+			Site: dir, History: history, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
 			Now: options.now, State: options.state,
 		}),
 		settings: nntp.Settings{
@@ -226,7 +230,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		failures = loginguard.New(loginguard.Options{DelayAfter: 1000}, nil, nil)
 	}
 	s.service = nntp.New(context.Background(), nntp.Options{
-		Role: role, Access: s.access, Admission: s.admission, Flow: s.flow, History: history, Storage: manager,
+		Role: role, Access: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: controls, Storage: manager,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
 		SessionLimit: 32, LoginSessionsPerAddress: 32, IngestLimit: 4,
 		SyncNow: options.syncNow, LoginFailures: failures, PostCounter: options.posts,
@@ -259,11 +263,8 @@ func (s *testSite) filed(id string) bool {
 // Message-ID in history.
 func (s *testSite) stored(id string) bool {
 	s.t.Helper()
-	entry, err := s.history.Lookup(context.Background(), id)
-	if err != nil && !errors.Is(err, metadata.ErrUnknown) {
-		s.t.Fatal(err)
-	}
-	return entry.Body != nil
+	_, article := articlestest.Lookup(s.t, s.history, id)
+	return article != nil
 }
 
 // recordedDelivery stands in for outbound delivery: it records the

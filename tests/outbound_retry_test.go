@@ -136,7 +136,8 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 // wires them, without its listeners or control socket. Tests drive the
 // services in process through it.
 type retryTestDaemon struct {
-	history   *metadata.Store
+	history   articleStore
+	controls  *metadata.Store
 	storage   *storage.Manager
 	outbound  *outbound.Service
 	admission *admission.Service
@@ -148,11 +149,12 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.OpenWithOptions(t.Context(), filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), metadata.Options{})
+	history := openArticles(t, siteDir)
+	controls, err := metadata.Open(t.Context(), filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = history.Close() })
+	t.Cleanup(func() { _ = controls.Close() })
 	storageManager, err := storage.Open(siteDir, sitefile.Path(siteDir, cfg.Paths.Storage), spool.Options{}, history)
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +164,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &retryTestDaemon{history: history, storage: storageManager}
+	server := &retryTestDaemon{history: history, controls: controls, storage: storageManager}
 	flow := peerflow.New(registry)
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: queue.Options{},
@@ -171,7 +173,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	})
 	t.Cleanup(func() { _ = server.outbound.Close() })
 	server.admission = admission.New(admission.Options{
-		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound, Articles: cfg.Articles,
+		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound, Articles: cfg.Articles,
 	})
 	return server
 }

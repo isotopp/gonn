@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/spool"
 )
 
@@ -23,7 +23,7 @@ var (
 // pass the turn end, the next active member in list order becomes current
 // first. A turn therefore never overwrites its own records: each member
 // overwrites only its previous contents, oldest first. The current member
-// and its turn end are kept in the metadata database and written before the
+// and its turn end are kept in the article store and written before the
 // first article goes to a new current member.
 //
 // Each metabuf has its own turn lock, metabufTurn.mu, held from choosing
@@ -41,7 +41,7 @@ var (
 // while taking another lock. The package documentation gives the whole
 // order, with the daemon's mutex above it.
 type metabufRotation struct {
-	history *metadata.Store
+	history ArticleStore
 	mu      sync.Mutex // guards turns
 	turns   map[string]*metabufTurn
 }
@@ -59,7 +59,7 @@ type metabufTurn struct {
 	generation uint64
 }
 
-func newMetabufRotation(history *metadata.Store) *metabufRotation {
+func newMetabufRotation(history ArticleStore) *metabufRotation {
 	return &metabufRotation{history: history, turns: make(map[string]*metabufTurn)}
 }
 
@@ -171,7 +171,7 @@ func (r *metabufRotation) load(ctx context.Context, turn *metabufTurn, storage S
 func (r *metabufRotation) switchTo(ctx context.Context, turn *metabufTurn, metabuf, member string, buffer *Buffer) error {
 	_, capacity := buffer.Fill()
 	end := buffer.End() + capacity
-	if err := r.history.SetMetabufTurn(ctx, metabuf, metadata.MetabufTurn{Member: member, End: end}); err != nil {
+	if err := r.history.SetMetabufTurn(ctx, metabuf, articles.MetabufTurn{Member: member, End: end}); err != nil {
 		return err
 	}
 	if turn.loaded && turn.member != member {
@@ -350,7 +350,7 @@ func (s Snapshot) activeMembers(metabuf string) []string {
 // switch was recorded, hands off to the next active member, as the
 // retirement would have. Otherwise the metabuf starts over with its first
 // active member. It only reads, so stats can use it without the turn lock.
-func (s Snapshot) recoveredMember(metabuf string, active []string, recorded metadata.MetabufTurn, found bool) (member string, usable bool) {
+func (s Snapshot) recoveredMember(metabuf string, active []string, recorded articles.MetabufTurn, found bool) (member string, usable bool) {
 	switch {
 	case !found:
 		return active[0], false

@@ -1,14 +1,14 @@
 package tests
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
@@ -24,6 +24,17 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := spool.Create(defaultPath, 16<<10); err != nil {
+		t.Fatal(err)
+	}
+	// History goes by the week in which an article arrived, and the daemon
+	// files with today's date. So this entry is put there before it starts.
+	const forgotten = "<forgotten@example.net>"
+	longAgo := time.Now().AddDate(0, 0, -200)
+	db := openArticles(t, site)
+	if err := db.Remember(t.Context(), articles.History{MessageID: forgotten, PostedAt: longAgo, ArrivedAt: longAgo}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 	stop := startControlTestDaemon(t, binary, site)
@@ -89,20 +100,20 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	}
 	controlTestCommand(t, binary, site, false, "config", "set", "articles.expire-at", "25:99")
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.expire-at", "04:05")
-	controlTestCommand(t, binary, site, true, "storage", "expire")
-	db, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
+	sendNNTPCommand(t, conn, reader, "IHAVE "+forgotten, 435)
+	if out := controlTestCommand(t, binary, site, true, "storage", "expire"); !strings.Contains(out, ", 1 weeks of history,") {
+		t.Fatalf("storage expire = %q; want one week of history forgotten", out)
 	}
-	defer db.Close()
-	for _, id := range []string{wrappedOld, retired} {
-		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
-			t.Fatalf("expired old article %s still has history: %v", id, err)
+	db = openArticles(t, site)
+	if known, _ := articlestest.Lookup(t, db.Store, forgotten); known {
+		t.Fatalf("%s is still in history after its week expired", forgotten)
+	}
+	// The others arrived this week, so their history stays, whatever their
+	// dates are.
+	for _, id := range []string{wrappedOld, retired, wrappedRecent} {
+		if known, article := articlestest.Lookup(t, db.Store, id); !known || article != nil {
+			t.Fatalf("%s: known %v, article %+v; want history without a body", id, known, article)
 		}
-	}
-	recent, err := db.Lookup(t.Context(), wrappedRecent)
-	if err != nil || recent.Body != nil {
-		t.Fatalf("recent wrapped article = %+v, %v; want history without a body reference", recent, err)
 	}
 	if _, err := db.Token(t.Context(), kept); err != nil {
 		t.Fatalf("expiry discarded an old body in an active cycbuff: %v", err)
@@ -115,7 +126,8 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	}
 
 	sendNNTPCommand(t, conn, reader, "IHAVE "+wrappedRecent, 435)
-	offerArticle(t, conn, reader, wrappedOld, ihaveArticle(wrappedOld, "local.carried", old, "", "older than cutoff\r\n"), 437)
+	// An article that history has forgotten is refused for its date.
+	offerArticle(t, conn, reader, forgotten, ihaveArticle(forgotten, "local.carried", longAgo, "", "older than cutoff\r\n"), 437)
 	// The 3.6 KiB wrap fixture was overwritten by the later retired
 	// article, so expiry cleared every physical reference from default.
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "remove", "default")

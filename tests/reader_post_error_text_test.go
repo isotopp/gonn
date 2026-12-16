@@ -1,8 +1,10 @@
 package tests
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A reader post that fails in storage gets fixed text, and the details go
@@ -12,19 +14,35 @@ import (
 // state.
 func TestReaderPostStorageFailureRevealsNoDetail(t *testing.T) {
 	t.Parallel()
-	for _, store := range []string{"cycbuff:default", "metadata"} {
+	for store, fault := range map[string]string{"cycbuff:default": "write cycbuff:default ENOSPC", "articles": "space articles 0"} {
 		t.Run(store, func(t *testing.T) {
+			setDaemonEnv(t, "GONN_MIN_FREE", "0")
 			s := newPostFaultSite(t)
 			conn, read := s.newsreader()
 			defer conn.Close()
 
-			setFaults(t, s.site, "write "+store+" ENOSPC")
-			id := "<error-text-" + strings.ReplaceAll(store, ":", "-") + "@example.net>"
-			reply := awaitReply(t, startPost(t, conn, read, readerPostText(id, "", "fails in storage\r\n")), "441")
+			// The article store looks at the free space twice a second, so
+			// post until one gets the code.
+			posts := 0
+			postUntil := func(code string) (id, reply string) {
+				waitUntil(t, "a post to get "+code, func() (bool, any) {
+					posts++
+					id = fmt.Sprintf("<error-text-%d@example.net>", posts)
+					select {
+					case reply = <-startPost(t, conn, read, readerPostText(id, "", "fails in storage\r\n")):
+					case <-time.After(daemonGuard()):
+						t.Fatal("no reply to a post")
+					}
+					return strings.HasPrefix(reply, code+" "), reply
+				})
+				return id, reply
+			}
+			setFaults(t, s.site, fault)
+			id, reply := postUntil("441")
 			if reply != "441 Posting temporarily unavailable\r\n" {
 				t.Errorf("reply %q; want the fixed 441 text", reply)
 			}
-			for _, detail := range []string{s.site, "/", "cycbuff", "buffer", "metadata", "sqlite", "SQLite", "space", "disk"} {
+			for _, detail := range []string{s.site, "/", "cycbuff", "buffer", "metadata", "sqlite", "SQLite", "article store", "pebble", "space", "disk"} {
 				if strings.Contains(reply, detail) {
 					t.Errorf("reply %q reveals %q", reply, detail)
 				}
@@ -35,6 +53,8 @@ func TestReaderPostStorageFailureRevealsNoDetail(t *testing.T) {
 			}
 
 			setFaults(t, s.site)
+			postUntil("240")
+			// The failed post left nothing, so its Message-ID can be used.
 			awaitReply(t, startPost(t, conn, read, readerPostText(id, "", "stored once the fault is lifted\r\n")), "240")
 		})
 	}

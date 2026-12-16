@@ -100,7 +100,7 @@ Before login, `MODE STREAM` and the reader commands transit does not offer (`ART
 
 ### Rejected articles
 
-An offer has only the Message-ID, so gonn can judge an article only after it has been transferred once. When it then decides against the article, it enters the Message-ID in history, without a body, and refuses the next offer, from any peer, with `435` or `438`. The entry expires one [history window](site-yaml.md#articles) after the article arrived, whatever the article's own date is.
+An offer has only the Message-ID, so gonn can judge an article only after it has been transferred once. When it then decides against the article, it enters the Message-ID in history, without a body, and refuses the next offer, from any peer, with `435` or `438`. The entry expires with the [week](site-yaml.md#articles) in which the article arrived, one history window later, whatever the article's own date is.
 
 | Rejected because | In history |
 |---|---|
@@ -211,7 +211,7 @@ Nothing is filed or relayed.
 | `240` | `Article sent to the moderator for approval <message-id>` | The mail server took the post for the moderator. It is not published yet; see [posts to moderated groups](#posts-to-moderated-groups) |
 | `441` | `Posting failed: <reason>` | Post refused; see [reasons for refusing a post](#reasons-for-refusing-a-post) |
 | `441` | `Posting failed: posts per hour are limited to <n>; the next is possible at <date> <time> UTC` | The account reached its [post limit](site-yaml.md#post-limits). For the limit of posts forwarded to moderators, the text starts with `posts to moderated groups per hour`. |
-| `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
+| `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer, the article store or `metadata.sqlite`; try again. The post may still have been filed. |
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `Unexpected overview format argument` (`LIST OVERVIEW.FMT` with an argument), `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `POST takes no arguments`, `Expected MODE READER`, `Expected an article number or Message-ID`, `Invalid date or time` | Syntax errors |
 
 `NEWGROUPS date time [GMT]` lists, in `LIST ACTIVE` format, the groups the account may see that were created at or after the date and time. The date has 8 digits (`yyyymmdd`) or 6 (`yymmdd`, in the current century if `yy` is not after the current year, else in the previous one), the time 6 (`hhmmss`, seconds up to 60). With `GMT` the time is UTC, without it the server's local time. Any other argument gets `501 Invalid date or time`. An empty list is a valid answer.

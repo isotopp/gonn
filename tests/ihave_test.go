@@ -4,17 +4,18 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/tls"
-	"database/sql"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/spool"
 )
 
@@ -57,42 +58,36 @@ func TestIHAVEAdmission(t *testing.T) {
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	buffer, err := spool.Open(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer buffer.Close()
-	record, err := db.Lookup(t.Context(), acceptedID)
-	if err != nil || record.Body == nil {
-		t.Fatalf("retained metadata = %+v, %v", record, err)
+	_, record := articlestest.Lookup(t, db.Store, acceptedID)
+	if record == nil {
+		t.Fatal("the accepted article has no body")
 	}
-	if !record.PostedAt.Equal(now) ||
-		!reflect.DeepEqual(record.Body.Newsgroups, []string{"local.carried", "local.keep", "local.drop"}) ||
-		!reflect.DeepEqual(record.Body.FiledGroups, []string{"local.carried"}) {
-		t.Fatalf("unexpected crosspost metadata: %+v, %+v", record, record.Body)
+	if posted := db.reference(t, acceptedID).PostedAt; !posted.Equal(now) ||
+		!reflect.DeepEqual(record.Memberships, []articles.GroupMembership{{Group: "local.carried", Number: 1}}) {
+		t.Fatalf("unexpected crosspost metadata: posted %s, %+v", posted, record)
 	}
-	raw, err := buffer.Read(record.Body.Token)
+	raw, err := buffer.Read(record.Token)
 	if err != nil || !bytes.Equal(raw, []byte(relayedArticle(accepted, defaultPathIdentity))) {
 		t.Fatalf("stored article = %q, %v; want the original with the site in Path %q", raw, err, accepted)
 	}
-	trash, err := db.Lookup(t.Context(), trashID)
-	if err != nil || trash.Body != nil {
-		t.Fatalf("trash metadata = %+v, %v; want history only", trash, err)
-	}
-	rejected, err := db.Lookup(t.Context(), tooOld)
-	if err != nil || rejected.Body != nil {
-		t.Fatalf("metadata of the rejected %s = %+v, %v; want history only", tooOld, rejected, err)
+	for _, id := range []string{trashID, tooOld} {
+		if known, article := articlestest.Lookup(t, db.Store, id); !known || article != nil {
+			t.Fatalf("%s: known %v, article %+v; want history only", id, known, article)
+		}
 	}
 }
 
 func TestIHAVEStorageFailureCanRetry(t *testing.T) {
 	t.Parallel()
-	binary := buildControlTestBinary(t)
+	// The free space is the article store's own limit here.
+	setDaemonEnv(t, "GONN_MIN_FREE", "0")
+	binary := buildFaultsTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
 	stop := startControlTestDaemon(t, binary, site)
@@ -100,27 +95,21 @@ func TestIHAVEStorageFailureCanRetry(t *testing.T) {
 	configureIHAVEPeer(t, binary, site)
 	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 
-	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	const id = "<storage-retry@example.net>"
-	_, err = db.ExecContext(t.Context(), `
-CREATE TRIGGER fixture_storage_failure BEFORE INSERT ON articles
-BEGIN SELECT RAISE(ABORT, 'fixture temporarily cannot file article'); END`)
-	if err != nil {
-		t.Fatal(err)
-	}
 	conn, reader := dialIHAVEPeer(t, binary, site)
 	defer conn.Close()
+	setFaults(t, site, "space articles 0")
+	offerUntil(t, conn, reader, "full", 436)
+
+	const id = "<storage-retry@example.net>"
 	raw := ihaveArticle(id, "local.carried", time.Now(), "", "retry this body\r\n")
 	offerArticle(t, conn, reader, id, raw, 436)
-
-	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER fixture_storage_failure"); err != nil {
-		t.Fatal(err)
-	}
-	offerArticle(t, conn, reader, id, raw, 235)
+	setFaults(t, site)
+	// The article itself is tried again until there is space.
+	waitUntil(t, "the article to be filed", func() (bool, any) {
+		sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
+		line := sendArticle(t, conn, reader, raw)
+		return strings.HasPrefix(line, "235 "), line
+	})
 	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 435)
 }
 
@@ -172,6 +161,20 @@ func relayedArticle(raw, identity string) string {
 	return strings.Replace(raw, "Path: ", "Path: "+identity+"!.MISMATCH.upstream!", 1)
 }
 
+// offerUntil offers new articles until one gets the reply code, because the
+// article store looks at the free space only twice a second.
+func offerUntil(t *testing.T, conn net.Conn, reader *bufio.Reader, prefix string, code int) {
+	t.Helper()
+	n := 0
+	waitUntil(t, fmt.Sprintf("an article to get %d", code), func() (bool, any) {
+		n++
+		id := fmt.Sprintf("<%s-until-%d@example.net>", prefix, n)
+		sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
+		line := sendArticle(t, conn, reader, ihaveArticle(id, "local.carried", time.Now(), "", "tried\r\n"))
+		return strings.HasPrefix(line, strconv.Itoa(code)+" "), line
+	})
+}
+
 func offerArticle(t *testing.T, conn net.Conn, reader *bufio.Reader, id, raw string, want int) {
 	t.Helper()
 	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
@@ -179,6 +182,23 @@ func offerArticle(t *testing.T, conn net.Conn, reader *bufio.Reader, id, raw str
 }
 
 func sendIHAVEBody(t *testing.T, conn net.Conn, reader *bufio.Reader, raw string, want int) {
+	t.Helper()
+	writeArticle(t, conn, raw)
+	expectNNTPResponse(t, reader, want)
+}
+
+// sendArticle sends the article of a command and returns the reply.
+func sendArticle(t *testing.T, conn net.Conn, reader *bufio.Reader, raw string) string {
+	t.Helper()
+	writeArticle(t, conn, raw)
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	return line
+}
+
+func writeArticle(t *testing.T, conn net.Conn, raw string) {
 	t.Helper()
 	var wire strings.Builder
 	for line := range strings.SplitAfterSeq(raw, "\r\n") {
@@ -190,5 +210,4 @@ func sendIHAVEBody(t *testing.T, conn net.Conn, reader *bufio.Reader, raw string
 	if _, err := fmt.Fprint(conn, wire.String(), ".\r\n"); err != nil {
 		t.Fatal(err)
 	}
-	expectNNTPResponse(t, reader, want)
 }

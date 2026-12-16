@@ -16,6 +16,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
 	"gonn/internal/control"
 	"gonn/internal/disksync"
 	"gonn/internal/faults"
@@ -135,8 +136,9 @@ type daemon struct {
 	mail      submission.Settings
 	submitter *submission.Submitter
 
-	history *metadata.Store
-	storage *storage.Manager
+	articles *articles.Store
+	controls *metadata.Store
+	storage  *storage.Manager
 	// state is the admission state, which gonn storage check fails when
 	// it finds the metadata database damaged.
 	state      *admissionstate.Tracker
@@ -213,19 +215,19 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	hooks := faults.Open(siteDir)
 	hashWithFaults(hooks)
-	history, err := openMetadata(ctx, siteDir, cfg, metadataWithFaults(hooks, settings.MetadataOptions()))
+	controls, err := openControlStore(ctx, siteDir, cfg, metadataWithFaults(hooks, settings.MetadataOptions()))
 	if err != nil {
 		return err
 	}
-	defer history.Close()
+	defer controls.Close()
 	if settings.CheckMetadataAtStart {
-		if err := checkMetadataAtStart(ctx, history); err != nil {
+		if err := checkMetadataAtStart(ctx, controls); err != nil {
 			return err
 		}
 	}
 	// Control messages an older group file lists pending move to the
 	// metadata store before the sync round and the services start.
-	if err := admission.MovePendingControls(ctx, siteDir, history, catalogue, groupControls); err != nil {
+	if err := admission.MovePendingControls(ctx, siteDir, controls, catalogue, groupControls); err != nil {
 		return err
 	}
 	// Every carried group has a creation time: one without, at the upgrade
@@ -233,9 +235,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The group file is the catalogue, so a failure does not stop the
 	// start; with metadata.check-at-start off, a damaged database is found
 	// by the next write or check, and the next start times the groups.
-	if err := admission.TimeCarriedGroups(ctx, history, catalogue, time.Now()); err != nil {
+	if err := admission.TimeCarriedGroups(ctx, controls, catalogue, time.Now()); err != nil {
 		slog.Warn("record group creation times", "error", err)
 	}
+	history, err := openArticleStore(ctx, siteDir, cfg, articlesWithFaults(hooks, settings.ArticleOptions()))
+	if err != nil {
+		return err
+	}
+	defer closeArticleStore(history)
 	var round siteRound
 	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
 	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)
@@ -276,7 +283,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), history: history, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -286,16 +293,16 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer server.outbound.Close()
 	// The final round runs once the services and workers that write have
 	// stopped, and before the stores close: the deferred calls run in
-	// reverse order.
+	// reverse order. So every filing has ended before the article store
+	// closes, and closing it cuts none off.
 	var checkFreeSpace func()
 	if settings.MinFree > 0 {
-		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadata.Filename),
-			server.outbound, state).run
+		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, storageDir, server.outbound, state).run
 	}
-	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, server.outbound, state, checkFreeSpace)
+	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, controls, server.outbound, state, checkFreeSpace)
 	defer round.stop()
 	server.admission = admission.New(admission.Options{
-		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound,
+		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 	})
@@ -310,7 +317,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer server.reader.Close()
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
-		Admission: server.admission, History: history, Storage: storageManager, Outbound: server.outbound,
+		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		SyncRounds: server.rounds, LoginFailures: server.logins,
 	})
 	server.management.SetLoginWait(cfg.Management.LoginWait)
@@ -338,26 +345,49 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 // checkMetadataAtStart runs the metadata database's integrity check
 // (metadata.check-at-start) and logs how long it took. A damaged database
 // stops the start; the file stays as it is, for the operator to restore.
-func checkMetadataAtStart(ctx context.Context, history *metadata.Store) error {
+func checkMetadataAtStart(ctx context.Context, controls *metadata.Store) error {
 	started := time.Now()
-	if err := history.QuickCheck(ctx); err != nil {
+	if err := controls.QuickCheck(ctx); err != nil {
 		return err
 	}
 	slog.Info("metadata database checked", "took", time.Since(started).Round(time.Millisecond))
 	return nil
 }
 
-// openMetadata opens the site's metadata store, which holds article
-// history, the storage references, and the metabuf state. The daemon owns
+// openArticleStore opens storage/articles.pebble, which holds the history and
+// group numbers of the articles, their owners, the storage references, and
+// the metabuf state. A site without one gets an empty one. The daemon owns the
+// store, and each subsystem uses the part of it that it names as its
+// ArticleStore. On a full disk it waits for space until ctx ends.
+func openArticleStore(ctx context.Context, siteDir string, cfg site.Config, options articles.Options) (*articles.Store, error) {
+	return articles.Open(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), articles.Dirname), options)
+}
+
+// articleCloseLimit is how long the article store may take to close. It has
+// nothing to wait for then but a last sync, so only a disk that does not
+// answer takes longer, and the files are then as after a kill. It is half of
+// what the systemd unit in docs/examples gives gonn to stop.
+const articleCloseLimit = 30 * time.Second
+
+func closeArticleStore(store *articles.Store) {
+	ctx, cancel := context.WithTimeout(context.Background(), articleCloseLimit)
+	defer cancel()
+	if err := store.Close(ctx); err != nil {
+		slog.Error("close article store", "error", err)
+	}
+}
+
+// openControlStore opens metadata.sqlite, which holds the pending control
+// messages, the group creations and the applied checkgroups. The daemon owns
 // it and passes it to the subsystems that use it.
-func openMetadata(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
+func openControlStore(ctx context.Context, siteDir string, cfg site.Config, options metadata.Options) (*metadata.Store, error) {
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
 
 func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Service {
 	return nntp.New(ctx, nntp.Options{
 		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
-		Flow: s.flow, History: s.history, Storage: s.storage,
+		Flow: s.flow, History: s.articles, Controls: s.controls, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
 		IngestLimit: s.runtime.IngestLimit(),
 		SyncNow:     postSync(s.rounds), LoginFailures: s.logins, Submitter: s.submitter,

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/sitefile"
 )
 
@@ -155,7 +155,7 @@ func (m *Manager) ListRetained(ctx context.Context, name string, historyWindow t
 		return RetainedArticles{}, err
 	}
 	retained := RetainedArticles{Buffer: name, Articles: []RetainedArticle{}}
-	_, err = m.visitRetained(ctx, buffer, func(ref metadata.BufferReference) {
+	_, err = m.visitRetained(ctx, buffer, func(ref articles.BufferReference) {
 		retained.Articles = append(retained.Articles, RetainedArticle{
 			MessageID: ref.MessageID, Posted: ref.PostedAt, PostingCutoff: ref.PostedAt.Add(historyWindow),
 		})

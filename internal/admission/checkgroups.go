@@ -70,7 +70,7 @@ func (a *Service) rememberCheckgroups(ctx context.Context, parsed article.Parsed
 	// check and the write.
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
-	applied, err := a.history.AppliedCheckgroupsSerial(context.WithoutCancel(ctx), message.Scope.String())
+	applied, err := a.controls.AppliedCheckgroupsSerial(context.WithoutCancel(ctx), message.Scope.String())
 	if err != nil {
 		slog.Warn("read the applied checkgroups serial, checkgroups not listed", "message-id", parsed.MessageID, "error", err)
 		return
@@ -114,7 +114,7 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 		return "", errors.New("expected one pending control Message-ID")
 	}
 	id := args[0]
-	control, found, err := a.history.PendingControl(ctx, id)
+	control, found, err := a.controls.PendingControl(ctx, id)
 	if err != nil {
 		return "", err
 	}

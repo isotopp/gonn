@@ -15,18 +15,21 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/article"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/metadata"
 )
 
-// reviewSite is an admission service over a site directory and its
-// metadata store, with a clock the test sets.
+// reviewSite is an admission service over a site directory and its stores,
+// with a clock the test sets.
 type reviewSite struct {
-	t       *testing.T
-	dir     string
-	history *metadata.Store
-	service *admission.Service
+	t        *testing.T
+	dir      string
+	history  *articles.Store
+	controls *metadata.Store
+	service  *admission.Service
 	// checkgroups and checkgroupsCap are the checkgroups limits start
 	// passes; zero selects the defaults.
 	checkgroups    checkgroups.Limits
@@ -38,15 +41,23 @@ type reviewSite struct {
 
 func newReviewSite(t *testing.T, limit int) *reviewSite {
 	t.Helper()
-	s := &reviewSite{t: t, dir: t.TempDir(), now: time.Unix(1740123000, 0)}
-	history, err := metadata.Open(t.Context(), filepath.Join(s.dir, "metadata.sqlite"))
+	s := openReviewSite(t, t.TempDir())
+	s.start(limit)
+	return s
+}
+
+// openReviewSite opens the stores of a site in dir, for start.
+func openReviewSite(t *testing.T, dir string) *reviewSite {
+	t.Helper()
+	controls, err := metadata.Open(t.Context(), filepath.Join(dir, "metadata.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = history.Close() })
-	s.history = history
-	s.start(limit)
-	return s
+	t.Cleanup(func() { _ = controls.Close() })
+	return &reviewSite{
+		t: t, dir: dir, history: articlestest.Open(t, dir, articles.Options{}), controls: controls,
+		now: time.Unix(1740123000, 0),
+	}
 }
 
 // start makes a new service from the site's group file, as the daemon does.
@@ -56,14 +67,14 @@ func (s *reviewSite) start(limit int) {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	if err := admission.MovePendingControls(s.t.Context(), s.dir, s.history, catalogue, pending); err != nil {
+	if err := admission.MovePendingControls(s.t.Context(), s.dir, s.controls, catalogue, pending); err != nil {
 		s.t.Fatal(err)
 	}
-	if err := admission.TimeCarriedGroups(s.t.Context(), s.history, catalogue, s.clock()); err != nil {
+	if err := admission.TimeCarriedGroups(s.t.Context(), s.controls, catalogue, s.clock()); err != nil {
 		s.t.Fatal(err)
 	}
 	s.service = admission.New(admission.Options{
-		Site: s.dir, History: s.history, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
+		Site: s.dir, History: s.history, Controls: s.controls, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
 		Checkgroups: s.checkgroups, MaxPendingCheckgroupsBytes: s.checkgroupsCap,
 	})
 }
@@ -248,12 +259,7 @@ func TestPendingControlsMoveOutOfTheGroupFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "groups.yaml"), []byte(legacyGroupFile), 0600); err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.Open(t.Context(), filepath.Join(dir, "metadata.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer history.Close()
-	s := &reviewSite{t: t, dir: dir, history: history, now: time.Unix(1740123000, 0)}
+	s := openReviewSite(t, dir)
 	s.start(1)
 
 	const want = "pending: 3 of at most 1\n" +

@@ -16,7 +16,7 @@ import (
 
 func (s *reviewSite) creations() map[string]metadata.GroupCreation {
 	s.t.Helper()
-	list, err := s.history.GroupCreations(s.t.Context())
+	list, err := s.controls.GroupCreations(s.t.Context())
 	if err != nil {
 		s.t.Fatal(err)
 	}

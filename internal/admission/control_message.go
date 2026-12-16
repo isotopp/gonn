@@ -139,7 +139,7 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
 	catalogue, pending, err := ReadGroups(a.site)
 	if err == nil {
-		err = movePendingControls(context.Background(), a.site, a.history, catalogue, pending, a.now())
+		err = movePendingControls(context.Background(), a.site, a.controls, catalogue, pending, a.now())
 	}
 	if err != nil {
 		a.groupsMu.Unlock()
@@ -176,11 +176,11 @@ func (r *GroupsReload) Discard() {
 // file once with catalogue alone. With nothing pending it does nothing.
 // If it stops before the rewrite, the next start moves the same messages
 // again, which changes nothing in the store.
-func MovePendingControls(ctx context.Context, site string, history *metadata.Store, catalogue groups.Catalogue, pending []ControlMessage) error {
-	return movePendingControls(ctx, site, history, catalogue, pending, time.Now())
+func MovePendingControls(ctx context.Context, site string, store *metadata.Store, catalogue groups.Catalogue, pending []ControlMessage) error {
+	return movePendingControls(ctx, site, store, catalogue, pending, time.Now())
 }
 
-func movePendingControls(ctx context.Context, site string, history *metadata.Store, catalogue groups.Catalogue,
+func movePendingControls(ctx context.Context, site string, store *metadata.Store, catalogue groups.Catalogue,
 	pending []ControlMessage, now time.Time) error {
 	if len(pending) == 0 {
 		return nil
@@ -193,10 +193,10 @@ func movePendingControls(ctx context.Context, site string, history *metadata.Sto
 			Received: now.Add(time.Duration(i)),
 		}
 	}
-	if err := history.ImportPendingControls(ctx, controls); err != nil {
+	if err := store.ImportPendingControls(ctx, controls); err != nil {
 		return fmt.Errorf("move pending control messages to the metadata database: %w", err)
 	}
-	if err := history.Sync(ctx); err != nil {
+	if err := store.Sync(ctx); err != nil {
 		return fmt.Errorf("move pending control messages to the metadata database: %w", err)
 	}
 	if err := writeGroups(site, catalogue); err != nil {
@@ -394,13 +394,14 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, scopeKey, scope string) {
 	if !a.state.WritesMetadata() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
-			"error", "the metadata database failed")
+			"error", a.state.Snapshot().Reason)
 		return
 	}
 	now := a.now()
 	control.Received = now
 	// The session may end before the write; the article is already filed.
-	result, err := a.history.PutPendingControl(context.WithoutCancel(ctx), control, a.maxPending, a.maxCheckgroupsBytes)
+	result, err := a.controls.PutPendingControl(context.WithoutCancel(ctx), control, a.maxPending, a.maxCheckgroupsBytes)
+	a.state.ControlWrite(err)
 	if err != nil {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID, "error", err)
 		return
@@ -513,15 +514,15 @@ func (a *Service) ListControls(ctx context.Context, args []string) (ControlList,
 	default:
 		return ControlList{}, errors.New("expected at most a limit")
 	}
-	count, err := a.history.CountPendingControls(ctx)
+	count, err := a.controls.CountPendingControls(ctx)
 	if err != nil {
 		return ControlList{}, err
 	}
-	controls, err := a.history.PendingControls(ctx, limit)
+	controls, err := a.controls.PendingControls(ctx, limit)
 	if err != nil {
 		return ControlList{}, err
 	}
-	applied, err := a.history.AppliedCheckgroups(ctx)
+	applied, err := a.controls.AppliedCheckgroups(ctx)
 	if err != nil {
 		return ControlList{}, err
 	}
@@ -559,7 +560,7 @@ func (a *Service) RecordAppliedCheckgroups(ctx context.Context, args []string) (
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	id := args[0]
-	control, found, err := a.history.PendingControl(ctx, id)
+	control, found, err := a.controls.PendingControl(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -569,7 +570,9 @@ func (a *Service) RecordAppliedCheckgroups(ctx context.Context, args []string) (
 	if control.Checkgroups == nil {
 		return "", fmt.Errorf("%s is a %s, not a checkgroups; approve it without --applied", id, control.Kind)
 	}
-	if _, err := a.history.ApplyPendingCheckgroups(ctx, id); err != nil {
+	_, err = a.controls.ApplyPendingCheckgroups(ctx, id)
+	a.state.ControlWrite(err)
+	if err != nil {
 		return "", err
 	}
 	return id + "\n", nil
@@ -585,7 +588,8 @@ func (a *Service) ForgetAppliedCheckgroups(ctx context.Context, args []string) (
 	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
-	serial, err := a.history.ForgetAppliedCheckgroups(ctx, scope.String())
+	serial, err := a.controls.ForgetAppliedCheckgroups(ctx, scope.String())
+	a.state.ControlWrite(err)
 	if err != nil {
 		return "", err
 	}
@@ -608,7 +612,7 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	id := args[0]
-	control, found, err := a.history.PendingControl(ctx, id)
+	control, found, err := a.controls.PendingControl(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -662,7 +666,9 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		}
 		a.recordGroupChanges(added, removed, creator)
 	}
-	if _, err := a.history.DeletePendingControl(ctx, id); err != nil {
+	_, err = a.controls.DeletePendingControl(ctx, id)
+	a.state.ControlWrite(err)
+	if err != nil {
 		return "", err
 	}
 	return id + "\n", nil

@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"time"
 
+	"gonn/internal/articles"
 	"gonn/internal/checkgroups"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
@@ -21,7 +22,7 @@ type Runtime struct {
 	// follows the CPU count and any container CPU limit.
 	Threads int
 	// IngestWorkers limits articles being filed at once across all transit
-	// sessions. Filings mostly wait for the shared database transaction, so
+	// sessions. Filings mostly wait for the commit they share, so
 	// the default is several per thread.
 	IngestWorkers   int
 	MaxSessions     int
@@ -36,9 +37,9 @@ type Runtime struct {
 	// recounted for gonn stats. Zero selects DefaultStorageMetricsInterval.
 	StorageMetricsInterval time.Duration
 	// MinFree is the free space, in bytes, below which a filesystem holding
-	// metadata.sqlite or a peer queue pauses admission. Zero turns the
-	// check off; RuntimeFrom sets DefaultMinFree unless disk.min-free says
-	// otherwise.
+	// the article store, metadata.sqlite or a peer queue pauses admission.
+	// Zero turns the check off; RuntimeFrom sets DefaultMinFree unless
+	// disk.min-free says otherwise.
 	MinFree int64
 	// Login sets the login failure counter. RuntimeFrom starts from
 	// loginguard.DefaultOptions; a zero LockoutAfter turns the address
@@ -114,6 +115,11 @@ func (s Runtime) StreamWindow() int {
 		return s.OutboundWindow
 	}
 	return DefaultOutboundWindow
+}
+
+// ArticleOptions are the options for opening the article store.
+func (s Runtime) ArticleOptions() articles.Options {
+	return articles.Options{BatchSize: s.WriteBatch}
 }
 
 // MetadataOptions are the options for opening the metadata store.

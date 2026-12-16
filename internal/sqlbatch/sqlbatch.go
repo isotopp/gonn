@@ -93,11 +93,11 @@ func (b *Batcher[R]) Submit(ctx context.Context, item R) func() error {
 		return func() error { return ErrClosed }
 	}
 	b.queue = append(b.queue, request)
-	b.mu.Unlock()
-	select {
+	select { // Before the unlock, because Close closes the channel.
 	case b.wake <- struct{}{}:
 	default:
 	}
+	b.mu.Unlock()
 	return func() error { return <-request.done }
 }
 

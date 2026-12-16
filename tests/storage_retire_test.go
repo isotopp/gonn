@@ -11,8 +11,8 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/article"
+	"gonn/internal/articles"
 	"gonn/internal/counters"
-	"gonn/internal/metadata"
 )
 
 // Retiring the current member ends its turn at once: the next active member
@@ -93,7 +93,7 @@ func TestRetiringMembersWhileFeedsFile(t *testing.T) {
 	last := base + feeds*perFeed
 	f.file(last, last)
 
-	db := f.openMetadata()
+	db := f.openArticles()
 	filed := map[string]int{}
 	for i := 0; i <= last; i++ {
 		place, _ := f.place(db, i)
@@ -113,7 +113,7 @@ func TestRetiringMembersWhileFeedsFile(t *testing.T) {
 // append before the retirement, retries in the metabuf's new current member
 // instead of being deferred. The race is too narrow to provoke over the
 // network, so the test files through the daemon's admission in process and
-// holds the metadata store, which keeps an earlier filing inside the
+// holds the article store, which keeps an earlier filing inside the
 // member's gate while the retirement waits for it.
 func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 	f := newRingFixtureOf(t, []ringMember{{"first", 2, 0}, {"second", 4, 0}, {"third", 4, 0}}, "ring fixture\r\n")
@@ -139,22 +139,22 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 		err    error
 	}
 
-	// Hold the metadata store, so the next filing keeps second's gate.
+	// Hold the article store, so the next filing keeps second's gate.
 	held, hold := make(chan struct{}), make(chan struct{})
 	// A failed wait releases the store too, so the test ends.
 	release := sync.OnceFunc(func() { close(hold) })
 	defer release()
 	holder := make(chan error, 1)
 	go func() {
-		holder <- server.history.Record(t.Context(), metadata.Article{History: metadata.History{
-			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}}, "",
-			func(*metadata.Filing) error { close(held); <-hold; return nil })
+		holder <- server.history.Record(t.Context(), articles.Article{History: articles.History{
+			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}},
+			func(articles.Filing) error { close(held); <-hold; return nil })
 	}()
 	<-held
 	earlier := make(chan outcome, 1)
 	go func() { c, err := commit(3, intake.State()); earlier <- outcome{c, err} }()
 	// It holds second's gate once it waits to record its metadata.
-	waitForGoroutine(t, "", "gonn/internal/metadata.(*Store).Record", "gonn/internal/admission.(*Service).Commit")
+	waitForGoroutine(t, "", recordFrame, "gonn/internal/admission.(*Service).Commit")
 	// The later filing reads its snapshot before the retirement, which
 	// then waits for the earlier filing to leave second's gate.
 	snapshot := intake.State()

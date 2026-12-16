@@ -139,8 +139,8 @@ func TestReaderPostIsAnsweredAfterASyncRound(t *testing.T) {
 	took := time.Since(started)
 	got := s.counts().minus(before)
 	t.Logf("post answered in %s: %+v", took.Round(time.Millisecond), got)
-	if got.rounds < 1 || got.cycbuff < 1 || got.metadata < 1 || got.queue < 1 {
-		t.Errorf("no round synced the cycbuff, metadata and queue before the 240: %+v", got)
+	if got.rounds < 1 || got.cycbuff < 1 || got.articles < 1 || got.queue < 1 {
+		t.Errorf("no round synced the cycbuff, articles and queue before the 240: %+v", got)
 	}
 	stats := s.control("stats")
 	for _, line := range []string{"reader post p50", "reader post p99"} {
@@ -160,18 +160,18 @@ func TestReaderPostWaitsForAHeldSync(t *testing.T) {
 	defer other.Close()
 
 	const id = "<held-post@submit.example.net>"
-	setFaults(t, s.site, "sync metadata hold")
+	setFaults(t, s.site, "sync articles hold")
 	reply := startPost(t, conn, read, readerPostText(id, "", "waits for its round"))
 	waitFiled(t, other, otherRead, id)
 	expectNoReply(t, reply, daemonWait(500*time.Millisecond))
 	if got := s.counts(); got.rounds != 0 {
-		t.Fatalf("a round finished while the metadata sync was held: %+v", got)
+		t.Fatalf("a round finished while the articles sync was held: %+v", got)
 	}
 
 	setFaults(t, s.site)
 	awaitReply(t, reply, "240")
-	if got := s.counts(); got.rounds < 1 || got.metadata < 1 {
-		t.Errorf("the post was answered before a round synced metadata: %+v", got)
+	if got := s.counts(); got.rounds < 1 || got.articles < 1 {
+		t.Errorf("the post was answered before a round synced articles: %+v", got)
 	}
 }
 
@@ -182,18 +182,18 @@ func TestReaderPostFailsWhenTheSyncFails(t *testing.T) {
 	defer conn.Close()
 
 	const id = "<failed-sync@submit.example.net>"
-	setFaults(t, s.site, "sync metadata fail")
+	setFaults(t, s.site, "sync articles fail")
 	line := awaitReply(t, startPost(t, conn, read, readerPostText(id, "", "not confirmed")), "441")
 	if !strings.Contains(line, "temporarily") {
 		t.Errorf("reply %q; want a temporary failure", line)
 	}
-	if lines := waitLogLines(t, s.log, "ERROR sync failed store=metadata"); len(lines) != 1 {
-		t.Errorf("want one failed metadata sync in the log, got:\n%s", strings.Join(s.log.lines(), "\n"))
+	if lines := waitLogLines(t, s.log, "ERROR sync failed store=articles"); len(lines) != 1 {
+		t.Errorf("want one failed articles sync in the log, got:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 	// The post stays filed, and may still become durable in a later round.
 	browseResponse(t, conn, read, "STAT "+id, "223")
 
-	// The database keeps its failed sync until a restart, so posts are
+	// The article store keeps its failed sync until a restart, so posts are
 	// not confirmed even once the fault is lifted.
 	setFaults(t, s.site)
 	awaitReply(t, startPost(t, conn, read, readerPostText("<after-failure@submit.example.net>", "", "still not confirmed")), "441")
@@ -220,8 +220,8 @@ func TestReaderPostIsConfirmedAfterAFailedQueueSync(t *testing.T) {
 	const later = "<after-queue-failure@submit.example.net>"
 	before := s.counts()
 	awaitReply(t, startPost(t, conn, read, readerPostText(later, "", "confirmed")), "240")
-	if got := s.counts().minus(before); got.rounds < 1 || got.cycbuff < 1 || got.metadata < 1 {
-		t.Errorf("the post was answered before a round synced the cycbuff and metadata: %+v", got)
+	if got := s.counts().minus(before); got.rounds < 1 || got.cycbuff < 1 || got.articles < 1 {
+		t.Errorf("the post was answered before a round synced the cycbuff and articles: %+v", got)
 	}
 	for _, id := range []string{first, later} {
 		browseLines(t, conn, read, "ARTICLE "+id, "220")
@@ -248,17 +248,18 @@ func TestConcurrentReaderPostsShareRounds(t *testing.T) {
 	}
 	id := func(i int) string { return fmt.Sprintf("<shared-%d@submit.example.net>", i) }
 
-	// The first post starts a round, which is held in the metadata sync.
+	// The first post starts a round, which is held in the sync of the queue.
 	// The others are filed while it is held, so they all wait for the
-	// next round.
-	setFaults(t, s.site, "sync metadata hold")
+	// next round. A held sync of the article store would not do: it writes
+	// nothing while it syncs its log, so the others would not be filed.
+	setFaults(t, s.site, "sync queue:down hold")
 	var replies []<-chan string
 	replies = append(replies, startPost(t, posters[0].conn, posters[0].read, readerPostText(id(0), "", "first")))
 	waitFiled(t, watch, watchRead, id(0))
-	// The round has synced the cycbuff once it reached the held sync.
+	// The round has synced the article store once it reached the held sync.
 	waitUntil(t, "the first post's round to reach the held sync", func() (bool, any) {
 		got := s.counts()
-		return got.cycbuff > 0, got
+		return got.articles > 0, got
 	})
 	for i := 1; i < posts; i++ {
 		replies = append(replies, startPost(t, posters[i].conn, posters[i].read, readerPostText(id(i), "", "shares a round")))
@@ -297,18 +298,18 @@ func TestReaderCancelWaitsForASyncRound(t *testing.T) {
 	awaitReply(t, startPost(t, conn, read, readerPostText(target, "", "to be cancelled")), "240")
 	before := s.counts()
 
-	setFaults(t, s.site, "sync metadata hold")
+	setFaults(t, s.site, "sync articles hold")
 	reply := startPost(t, conn, read, readerPostText(cancel, "Control: cancel "+target+"\r\n", "cancel"))
 	waitFiled(t, other, otherRead, cancel)
 	expectNoReply(t, reply, daemonWait(500*time.Millisecond))
 	if got := s.counts().minus(before); got.rounds != 0 {
-		t.Fatalf("a round finished while the metadata sync was held: %+v", got)
+		t.Fatalf("a round finished while the articles sync was held: %+v", got)
 	}
 
 	setFaults(t, s.site)
 	awaitReply(t, reply, "240")
-	if got := s.counts().minus(before); got.rounds < 1 || got.metadata < 1 {
-		t.Errorf("the cancel was answered before a round synced metadata: %+v", got)
+	if got := s.counts().minus(before); got.rounds < 1 || got.articles < 1 {
+		t.Errorf("the cancel was answered before a round synced articles: %+v", got)
 	}
 	browseResponse(t, conn, read, "STAT "+target, "430")
 }

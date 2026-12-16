@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/nntp"
 
 	"gonn/internal/site"
@@ -119,7 +119,8 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	controlTestCommand(t, binary, siteDir, true, "reader", "rotate", "reader-fixture", "--password-file", secret)
 	set("reader.enabled", "true")
 	stop()
-	defer startControlTestDaemon(t, binary, siteDir)()
+	stop = sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
+	t.Cleanup(stop)
 	users := controlTestCommand(t, binary, siteDir, true, "reader", "list")
 	if users != "disabled-fixture\tdisabled\t\nreader-fixture\tenabled\tcomp.*,!comp.test\n" {
 		t.Fatalf("unexpected saved accounts: %q", users)
@@ -138,16 +139,10 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if accounts["reader-fixture"].AccountID != accountID {
 		t.Fatal("password rotation or restart changed persisted account identity")
 	}
-	ownership, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ownership.Close()
-	entry, err := ownership.Lookup(t.Context(), owned)
-	if err != nil {
-		t.Fatal(err)
-	}
-	deadline := entry.ArrivedAt.Add(2 * time.Hour)
+	ownership := openArticles(t, siteDir)
+	reference := ownership.reference(t, owned)
+	arrived := ownership.arrival(t, reference.HistoryID)
+	deadline := arrived.Add(2 * time.Hour)
 	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, accountID, deadline.Add(-time.Nanosecond)); err != nil || !found {
 		t.Fatalf("ownership lost after rotation and restart or changed retention: %v, %v", found, err)
 	}
@@ -184,28 +179,31 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if newID == "" || newID == accountID {
 		t.Fatal("recreated login reused its old account identity")
 	}
-	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, newID, entry.ArrivedAt); err != nil || found {
+	// The daemon holds the article store open, so the store is changed while
+	// the daemon is stopped.
+	conn.Close()
+	stop()
+	ownership = openArticles(t, siteDir)
+	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, newID, arrived); err != nil || found {
 		t.Fatalf("recreated login inherited earlier post ownership: %v, %v", found, err)
 	}
 
-	var refs []metadata.BufferReference
-	if err := ownership.VisitBufferReferences(t.Context(), entry.Body.Token.BufferID, func(ref metadata.BufferReference) error {
-		if ref.MessageID == owned {
-			refs = append(refs, ref)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if count, err := ownership.ClearBodyReferences(t.Context(), refs); err != nil || count != 1 {
+	if count, err := ownership.ClearBodyReferences(t.Context(), []articles.BufferReference{reference}); err != nil || count != 1 {
 		t.Fatalf("clear body while retaining ownership: %d, %v", count, err)
 	}
-	if _, err := ownership.PruneAbsentHistory(t.Context(), entry.ArrivedAt.Add(time.Nanosecond), 10); err != nil {
-		t.Fatal(err)
+	// The week of the arrival has passed, with the day that an article can be
+	// dated ahead.
+	if weeks, err := ownership.PruneHistory(t.Context(), arrived.AddDate(0, 0, 8)); err != nil || weeks != 1 {
+		t.Fatalf("prune history = %d weeks, %v", weeks, err)
 	}
 	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
 		t.Fatalf("ordinary history remains before retry: %v, %v", known, err)
 	}
+	if err := ownership.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(startControlTestDaemon(t, binary, siteDir))
+	restarted = controlTestCommand(t, binary, siteDir, true, "stats")
 
 	transitConn, transitReader := dialIHAVEPeer(t, binary, siteDir)
 	defer transitConn.Close()
@@ -218,7 +216,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	browseResponse(t, replacementConn, replacementReader, "POST", "340")
 	sendIHAVEBody(t, replacementConn, replacementReader, "Message-ID: "+owned+"\r\nFrom: Reader <reader@example.net>\r\n"+
 		"Newsgroups: local.carried\r\nSubject: Reused Message-ID\r\n\r\nno new publication\r\n", 441)
-	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
+	if known, err := openArticles(t, siteDir).Known(t.Context(), owned); err != nil || known {
 		t.Fatalf("a reused ID was published while ownership remained: %v, %v", known, err)
 	}
 

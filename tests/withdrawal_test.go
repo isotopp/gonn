@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
 	"gonn/internal/spool"
 
 	"gonn/internal/site"
@@ -74,15 +73,11 @@ func TestCancelLocalWithdrawalAndOrdinaryRelay(t *testing.T) {
 
 	article("<cancel-no-key@example.net>", "local.carried", "Control: cancel "+locked+"\r\n")
 
-	db, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Token(t.Context(), locked); err != nil {
+	if _, err := openArticles(t, siteDir).Token(t.Context(), locked); err != nil {
 		t.Fatalf("invalid key withdrew locked target: %v", err)
 	}
 	article("<cancel-locked@example.net>", "local.carried", "Control: cancel "+locked+"\r\nCancel-Key: future:abc (ignored) sha256:"+keyText+"\r\n")
+	db := openArticles(t, siteDir)
 	for _, id := range []string{unlocked, locked} {
 		if _, err := db.Token(t.Context(), id); !errors.Is(err, spool.ErrUnavailable) {
 			t.Fatalf("withdrawn target %s returned %v", id, err)
