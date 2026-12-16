@@ -81,7 +81,7 @@ func TestConnectionLogKeepsAdditionalConnectionsApart(t *testing.T) {
 	peer := peers.Peer{Name: "down", Outbound: &peers.Outbound{Address: "down.example:563", Connections: 3}}
 	changed := peers.Peer{Name: "down", Outbound: &peers.Outbound{Address: "down.example:563", Connections: 2}}
 	refused := errors.New("downstream greeting refused (status 400)")
-	const warning = "level=WARN msg=\"additional outbound connection refused\" peer=down address=down.example:563 open="
+	const warning = "level=WARN msg=\"additional outbound connection failed\" peer=down address=down.example:563 open="
 
 	for _, step := range []struct {
 		name  string

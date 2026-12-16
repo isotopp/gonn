@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -396,7 +397,7 @@ func TestFurtherConnectionRefused(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
-	const refusal = "level=WARN msg=\"additional outbound connection refused\" peer=" + fakePeer
+	const refusal = "level=WARN msg=\"additional outbound connection failed\" peer=" + fakePeer
 
 	h := newHarness(t, harnessOptions{})
 	ids := h.addMany(100)
@@ -437,6 +438,54 @@ func TestFurtherConnectionRefused(t *testing.T) {
 	}
 }
 
+// TestBrokenConnectionIsReplacedAfterRefusal has the downstream take two
+// connections and refuse a third. When one of the two breaks, gonn replaces
+// it after the retry delay, but tries the third only after its minute.
+func TestBrokenConnectionIsReplacedAfterRefusal(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, harnessOptions{})
+	h.addMany(100)
+	m := newMarket(false)
+	m.slow = make(chan struct{}) // Holds the second session.
+	hold := make(chan struct{})  // Holds the replacement.
+	unblock := sync.OnceFunc(func() { close(m.slow); close(hold) })
+	t.Cleanup(unblock)
+	var asked atomic.Int32
+	m.breaks = func(string) bool {
+		if asked.Add(1) == 1 {
+			return true
+		}
+		<-hold
+		return false
+	}
+	m.serve(h, 2)
+	h.peer.play(func(w *wire) error {
+		if err := w.expect("CAPABILITIES"); err != nil {
+			return err
+		}
+		return w.send("400 Too many connections")
+	})
+	m.serve(h, 10)
+	h.start()
+	h.waitAccepted(3)
+	h.waitOpen(2)
+	m.release()
+	h.waitOpen(1)
+
+	for range 3 {
+		h.offset.Add(int64(5 * time.Second))
+		h.settle()
+	}
+	if got := h.peer.sessions.Load(); got != 4 {
+		t.Fatalf("%d sessions within a minute of the refusal, want 4: two, the refused one and a replacement", got)
+	}
+	h.waitOpen(2)
+	h.offset.Add(int64(time.Minute))
+	h.waitAccepted(5)
+	unblock()
+	h.drainWithRetries()
+}
+
 // logBuffer is a log a test reads while delivery writes it.
 type logBuffer struct {
 	mu  sync.Mutex
@@ -456,7 +505,7 @@ func (b *logBuffer) String() string {
 }
 
 // TestFencesHoldForAllConnections has a transfer open on each of two
-// connections and pauses, purges, or changes the agreement. Both transfers
+// connections and pauses or purges. Both transfers
 // finish and count, and nothing more is offered under the old agreement.
 func TestFencesHoldForAllConnections(t *testing.T) {
 	t.Parallel()

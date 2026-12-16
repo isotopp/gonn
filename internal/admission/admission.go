@@ -335,7 +335,8 @@ func (a *Service) RejectTransfer(ctx context.Context, id string, err error) {
 }
 
 // decision is what admission decided about a transferred article. The
-// functions below make every rejection, so each says whether it is final.
+// functions below make every decision but a filing's own result. That is
+// never final: the article is in history already, or may come again.
 type decision struct {
 	disposition counters.TransferDisposition
 	err         error
@@ -355,7 +356,7 @@ func rejected(err error) decision {
 }
 
 // rejectedCopy turns down what the peer sent without deciding on the
-// article it offered, of which another copy may be good.
+// article it offered, of which another copy or a later transfer may be good.
 func rejectedCopy(err error) decision {
 	return decision{disposition: counters.TransferRejected, err: err}
 }
@@ -447,7 +448,10 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	committed, err := a.Commit(ctx, active, incoming)
 	a.Finish(ctx, incoming, committed)
 	if errors.Is(err, spool.ErrRecordDoesNotFit) {
-		// Too large as well: the buffer is too small for every peer's copy.
+		if a.State().Storage.Fits(destination, len(raw)) {
+			return rejectedCopy(err) // It may come again on a larger buffer's turn.
+		}
+		// Too large as well, for every peer's copy.
 		return rejected(err)
 	}
 	// The only other rejection is ErrKnown: history has the ID already.

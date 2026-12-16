@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -15,6 +17,7 @@ import (
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/site"
+	"gonn/internal/spool"
 )
 
 // offer is the disposition of an offer that reserves nothing, as a CHECK is.
@@ -128,6 +131,44 @@ func TestFileForgetsRejectedCopies(t *testing.T) {
 				t.Fatalf("good copy = %v, %v; want accepted", got, err)
 			}
 		})
+	}
+}
+
+// An article too large for the buffer whose turn it is, but not for another
+// of the same metabuf, is still wanted: it fits on the other's turn.
+func TestFileForgetsArticlesAnotherBufferCouldHold(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "storage"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := spool.Create(filepath.Join(dir, "storage", "large.cycbuff"), 2<<20); err != nil {
+		t.Fatal(err)
+	}
+	const config = "buffers:\n  - {name: default, size: 1MiB}\n  - {name: large, size: 2MiB}\n" +
+		"metabufs:\n  - {name: default, members: [default, large]}\n" +
+		"rules:\n  - {name: default, groups: '*', to: default}\n"
+	if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := newTransferSiteIn(t, dir, metadata.Options{})
+	settings := site.DefaultArticleSettings()
+	settings.MaxBytes = 4 << 20
+	s.service.PublishArticles(settings)
+	for _, c := range []struct {
+		id   string
+		size int
+		want counters.TransferDisposition
+	}{
+		{"<fits-large@example.net>", 3 << 19, counters.TransferWanted},
+		{"<fits-none@example.net>", 3 << 20, counters.TransferRefused},
+	} {
+		raw := replaced("body\r\n", strings.Repeat("x", c.size)+"\r\n")(s, c.id)
+		if got, err := s.fileRaw(c.id, raw); got != counters.TransferRejected || !errors.Is(err, spool.ErrRecordDoesNotFit) {
+			t.Fatalf("%s = %v, %v; want rejected as too large for the buffer", c.id, got, err)
+		}
+		if got := s.offer(c.id); got != c.want {
+			t.Errorf("second offer of %s = %v, want %v", c.id, got, c.want)
+		}
 	}
 }
 
