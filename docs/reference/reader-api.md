@@ -1,6 +1,6 @@
 # Reader API reference
 
-The web newsreader talks to gonn through this interface: JSON over HTTPS, below `/readers/api/v1/` on the [management listener](management-api.md#listener). It is there while [`web.enabled` and `web.readers`](site-yaml.md#web-service) are on; otherwise every path answers `404`. `reader.enabled` switches only the NNTP service for newsreaders, so an account works for whichever of the two is on.
+This is the interface for a newsreader in the browser: JSON over HTTPS, below `/readers/api/v1/` on the [management listener](management-api.md#listener). **That newsreader is still to be written**, and `/readers/` shows only a page that says so. Until then, use the interface with `curl` or a program of your own. [Chapter 10 of the handbook](../handbook/10-readers.md#the-web-interface-for-readers) says how to switch it on. The calls are there while [`web.enabled` and `web.readers`](site-yaml.md#web-service) are on; otherwise every path answers `404`. `reader.enabled` switches only NNTP.
 
 A user logs in with a [reader account](cli.md#gonn-reader). What he sees of groups and articles is what the account may see over NNTP. His subscriptions, marks and settings are kept by gonn, so they are the same on all his devices.
 
@@ -271,7 +271,7 @@ and each article
 | `why` | Why it is selected or hidden, if the user did not mark it himself. `{"rule": 12}` names the rule. `{"answersOwn": true}` means that it [answers a post of the user](#replies-to-the-users-own-posts); it can have both. |
 | `hidden` | `true` for an article that a rule hides. Only with `show=hidden`; left out otherwise. |
 
-Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. Subjects are cut at 200 characters and names at 80, with `…` as the last one. Asking changes nothing.
+Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. The cancel of an article is an article in the group too, with the subject `cmsg cancel` and the Message-ID, and is in the menu like any other. Subjects are cut at 200 characters and names at 80, with `…` as the last one. Asking changes nothing.
 
 | Option | Meaning |
 |---|---|
@@ -687,53 +687,77 @@ gonn uses only `post-identity` itself, for the `From` header of posts. The other
 
 ## A visit with `curl`
 
-Replace the address, the group and the article numbers by those of your site. Write the body of [`POST /session`](#post-session) with your username and password into a file `login.json` that only you can read, so that they are not in the shell's history.
+This visit posts two articles and cancels them, so take a group for tests. It needs an account that may post there, and works in Bash and zsh.
 
-Log in. The second line makes a command `call` that sends the cookie. If the site's certificate is self-signed, add `--cacert` with a copy of it (`tls/cert.pem` in the site directory) in both places.
+Go to a new directory that only you can read, and write the file `login.json` there with an editor, so that your password is not in the shell's history. It is the body of [`POST /session`](#post-session):
+
+```sh
+cd "$(mktemp -d)"
+```
+
+Set the address of your site and the group. If the site's certificate is self-signed, also `export CURL_CA_BUNDLE=` with a copy of it (`tls/cert.pem` in the site directory).
 
 ```sh
 api=https://news.example.net:8443/readers/api/v1
+group=local.test
+```
+
+Log in. The first line makes a command `call` that sends the cookie. Whoever has `cookies.txt` is logged in.
+
+```sh
 call() { curl -sS -b cookies.txt -H 'Content-Type: application/json' "$@"; }
 curl -sS -c cookies.txt -H 'Content-Type: application/json' --data @login.json "$api/session"
 ```
 
-Whoever has `cookies.txt` is logged in. Look at all groups and subscribe to one. This replaces the whole list of subscriptions, and needs its version:
+Look at all groups and subscribe to one. This replaces the whole list of subscriptions, and needs its version:
 
 ```sh
 call "$api/groups?all=1"
 version=$(call "$api/groups" | sed 's/.*"version":"\([0-9a-f]*\)".*/\1/')
-call -X PUT --data '{"version": "'$version'", "groups": ["local.talk"]}' "$api/subscriptions"
+call -X PUT --data '{"version": "'$version'", "groups": ["'$group'"]}' "$api/subscriptions"
 call "$api/groups"
 ```
 
-Get the menu, and keep article 3 for later:
-
-```sh
-call "$api/groups/local.talk/menu"
-call --data '{"group": "local.talk", "later": [3]}' "$api/marks"
-```
-
-Read an article by its number and by its Message-ID, and save its attachment under the name it has:
-
-```sh
-call "$api/groups/local.talk/articles/2"
-call "$api/articles/%3Canswer%40example.net%3E"
-call --fail -O -J "$api/groups/local.talk/articles/2/parts/3"
-```
-
-Set your name and address, and answer the article. The second line makes a random key:
+Set your name and address, and post an article. Each post has a random key of its own. The last line takes the Message-ID out of the answer, without its brackets:
 
 ```sh
 call -X PUT --data '{"post-identity": {"name": "Alice Example", "address": "alice@example.net"}}' "$api/settings"
 key=$(openssl rand -hex 16)
-call --data '{"key": "'$key'", "answers": "<answer@example.net>", "subject": "Re: Tea", "text": "Thank you."}' "$api/articles"
+call --data '{"key": "'$key'", "groups": ["'$group'"], "subject": "Tea", "text": "Which tea?"}' "$api/articles" | tee post.json
+post=$(sed 's/.*"messageId":"\\u003c\(.*\)\\u003e".*/\1/' post.json)
 ```
 
-Make the others read, up to `through` of the menu. The new counts show groups with crossposts too:
+Answer it. The answer goes to the same group:
 
 ```sh
-call --data '{"group": "local.talk", "read": [[1, 2], [4, 5]]}' "$api/marks"
+key=$(openssl rand -hex 16)
+call --data '{"key": "'$key'", "answers": "<'$post'>", "subject": "Re: Tea", "text": "> Which tea?\nGreen."}' "$api/articles" | tee answer.json
+answer=$(sed 's/.*"messageId":"\\u003c\(.*\)\\u003e".*/\1/' answer.json)
+```
+
+Get the menu, with both in one thread, and read the answer by its Message-ID and by its number. In a path, the Message-ID is escaped:
+
+```sh
+call "$api/groups/$group/menu" | tee menu.json
+call "$api/articles/%3C$(echo "$answer" | sed 's/@/%40/')%3E" | tee article.json
+number=$(sed 's/.*"groups":\[{"group":"'$group'","number":\([0-9]*\)}\],"answers".*/\1/' article.json)
+call "$api/groups/$group/articles/$number"
+```
+
+Make everything in the menu read, but keep the answer for later:
+
+```sh
+through=$(sed 's/.*"through":\([0-9]*\).*/\1/' menu.json)
+call --data '{"group": "'$group'", "read": [[1, '$through']], "later": ['$number']}' "$api/marks"
 call "$api/later"
+```
+
+Cancel both posts. A cancelled article is gone:
+
+```sh
+call --data '{"messageId": "<'$answer'>"}' "$api/articles/cancel"
+call --data '{"messageId": "<'$post'>"}' "$api/articles/cancel"
+call "$api/groups/$group/articles/$number"
 ```
 
 Log out:
@@ -743,7 +767,13 @@ call -X DELETE "$api/session"
 rm cookies.txt login.json
 ```
 
+An attachment has a number in `parts` of its article. This saves part 3 of article 2 under the name it has; without `--fail`, an error would be saved as a file:
+
+```sh
+call --fail -O -J "$api/groups/$group/articles/2/parts/3"
+```
+
 ## See also
 
-- [`site.yaml`: behind a reverse proxy](site-yaml.md#behind-a-reverse-proxy)
+- [Handbook: the web interface for readers](../handbook/10-readers.md#the-web-interface-for-readers), and [behind a reverse proxy](../handbook/05-configuration.md#behind-a-reverse-proxy)
 - [Management API reference](management-api.md), for the listener and the peers' interface
