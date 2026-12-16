@@ -94,6 +94,21 @@ func TestNewgroups(t *testing.T) {
 		c.doBlock("LIST ACTIVE", "215 List of newsgroups follows")...)
 }
 
+// With GMT, the century rule goes by the year in UTC. West of Greenwich
+// the new year has begun there some hours before it begins here.
+func TestNewgroupsCenturyAtNewYear(t *testing.T) {
+	now := time.Date(2027, 1, 1, 1, 0, 0, 0, time.UTC).In(time.FixedZone("UTC-5", -5*60*60))
+	s := newTestSite(t, nntp.ReaderRole, siteOptions{now: func() time.Time { return now }})
+	if err := s.history.RecordGroupChanges(context.Background(), []string{emptyGroup}, nil, "operator", emptyCreated); err != nil {
+		t.Fatal(err)
+	}
+	c := s.reader()
+	const reply = "231 List of new newsgroups follows"
+	expectLines(t, c.doBlock("NEWGROUPS 270101 000000 GMT", reply))
+	// Here it is still 2026, so 27 without GMT is 1927.
+	expectLines(t, c.doBlock("NEWGROUPS 270101 000000", reply), emptyGroup+" 0 1 y")
+}
+
 // NEWGROUPS with arguments RFC 3977 §7.3.1 does not allow answers 501
 // (§3.2.1), and leaves the session usable.
 func TestNewgroupsInvalidArguments(t *testing.T) {
