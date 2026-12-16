@@ -79,7 +79,7 @@ Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at on
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
 - the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
-All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. **(gap: gonn cannot place individual buffers on different filesystems.)**
+All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
 
 ### Copy-on-write filesystems: ZFS and Btrfs
 

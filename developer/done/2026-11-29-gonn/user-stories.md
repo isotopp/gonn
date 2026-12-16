@@ -6,7 +6,7 @@ A Usenet site operator wants a Go replacement for INN that exchanges articles wi
 
 Delivery proceeds in three stages: transit relay, authenticated NNRP reading, then NNRP posting. The transit stage first proves relay with operator-managed subscriptions. It is complete when peers can also manage those subscriptions through REST and the app.
 
-The operator approved this story set on 2026-11-29. Story IDs are stable within this epic. See the [epic glossary](GLOSSARY.md) and [ordered future work](future-work.md).
+The operator approved this story set on 2026-11-29. Story IDs are stable within this epic. See the [epic glossary](GLOSSARY.md) and [ordered future work](../../future-work.md).
 
 ## Out of scope
 
@@ -317,7 +317,7 @@ As an authenticated poster, I can use NNRP to cancel or supersede an article I p
 - Wire references are [NNTP](https://www.rfc-editor.org/rfc/rfc3977.html), [TLS for NNTP](https://www.rfc-editor.org/rfc/rfc8143.html), [NNTP authentication](https://www.rfc-editor.org/rfc/rfc4643.html), [streaming feeds](https://www.rfc-editor.org/rfc/rfc4644.html), [Netnews article format](https://www.rfc-editor.org/rfc/rfc5536.html), [Netnews architecture](https://www.rfc-editor.org/rfc/rfc5537.html), and [Cancel-Lock](https://www.rfc-editor.org/rfc/rfc8315.html).
 - Treat ignoring `Distribution` as an explicit site policy that differs from RFC 5537 §3.6. Verify `Supersedes` admission and local withdrawal against the INN fixture in `auth` mode.
 - INN's cyclic storage and metadata expiry behavior is reference material for the gonn lifecycle. See [INN storage methods](https://www.eyrie.org/~eagle/software/inn/docs/storage.conf.html#STORAGE-METHODS) and [INN expiry policy](https://www.eyrie.org/~eagle/software/inn/docs-2.7/expire.ctl.html).
-- Use the [future-work list](future-work.md) for deferred capabilities.
+- Use the [future-work list](../../future-work.md) for deferred capabilities.
 
 ## OPEN QUESTIONS
 

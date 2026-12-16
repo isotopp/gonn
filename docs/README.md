@@ -102,7 +102,7 @@ Decisions to make before installing, as a checklist.
 - Path identity: choose the fully qualified Netnews name once. It appears in `Path`, generated Message-IDs, and peer names.
 - Hostnames, DNS, reverse DNS (it appears in `Injection-Info`).
 - Which listeners face the network and which stay on loopback; port plan (563/119 conventions versus gonn's loopback defaults 1563/1119/1564/1118).
-- Hardware sizing: disk for buffers, SSD versus spinning disk, RAM, CPU. Rough numbers from `developer/improvement-plan.md` measurements.
+- Hardware sizing: disk for buffers, SSD versus spinning disk, RAM, CPU. Rough numbers from the [load baseline](../developer/done/2026-12-13-latency-percentiles/baseline.md).
 - Retention targets and how they translate into buffer sizes (see 06).
 - Group selection: which hierarchies to carry.
 - Who the first peers are and whether you can get a full feed.
@@ -162,7 +162,7 @@ How configuration works, not a list of keys (that is `reference/site-yaml.md`).
 
 - The carried-group catalogue: `group add`, `list`, `moderate`, `remove`.
 - Group pattern syntax (exact, `hier.*`, `*`, `!`), precedence and ties. Used by groups, storage rules, subscriptions, and reader accounts, so this chapter is the canonical explanation and others link here.
-- Bootstrapping a catalogue from an upstream's active list. **(gap: no import command; document a scripted approach.)**
+- Bootstrapping a catalogue from an upstream's active list. A scripted approach: gonn has no import command.
 - Reviewing `newgroup` and `rmgroup`: `group control list`, `approve`, `ignore`. How often to review (see 12).
 - Pending controls in `metadata.sqlite`, `GONN_MAX_PENDING_CONTROLS`, and the `checkgroups` script workflow (`group control checkgroups`, `group apply`) with an example.
 - Moderated groups: the way of a post to the moderator and back, wrapped and plain mail and how to choose, articles from peers without `Approved`, descriptions. The setup is in 10.
@@ -227,7 +227,7 @@ The longest chapter. A peer relationship has two directions, and each needs work
   - posts that could not be mailed to a moderator, and posts over a limit;
   - restarts: `gonn_start_time_seconds`.
 - Suggested alerts with thresholds in `examples/prometheus/alerts.yml`: feed stopped, backlog growing, peer refusing everything, writer saturated, certificate close to expiry (via a blackbox probe), daemon down.
-- Logs: gonn logs with `slog` to standard error; what the startup settings line shows; what to grep for. **(gap: no log level or format setting.)**
+- Logs: gonn logs with `slog` to standard error; what the startup settings line shows; what to grep for.
 - Dashboards: a suggested Grafana layout. **(gap: no shipped dashboard.)**
 - External checks: TLS handshake and NNTP greeting on each public listener.
 
@@ -254,7 +254,7 @@ A schedule an operator can copy, and what each job does.
 
 - What must be backed up: `site.yaml`, `storage.yaml`, `readers.yaml`, the peers directory (credentials, subscriptions, queues), TLS material, `metadata.sqlite`.
 - What is usually not worth backing up: buffers (large, refilled by the feed), with the trade-off spelled out.
-- Taking a consistent SQLite copy while the daemon runs. **(gap: no built-in backup command; document the SQLite online backup with `sqlite3 .backup` or a brief stop.)**
+- Taking a consistent SQLite copy while the daemon runs. gonn has no backup command: document the SQLite online backup with `sqlite3 .backup` or a brief stop.
 - Crash recovery: what gonn does on restart after a crash, what a process crash and a power loss can lose (sync round, reservation), the disagreements between the stores a power loss can leave and how each is handled, why buffers and `metadata.sqlite` must be restored from the same moment, and how to verify the site afterwards.
 - Disk loss: rebuilding a site from backup, re-creating buffers, catching up from peers.
 - Moving a site to a new host.
@@ -266,7 +266,7 @@ A schedule an operator can copy, and what each job does.
 - `GONN_THREADS`, `GONN_INGEST_WORKERS`, `GONN_MAX_SESSIONS`, `GONN_METADATA_READERS`, `GONN_WRITE_BATCH`, `GONN_OUTBOUND_WINDOW`: when to change each, and the metric that tells you.
 - The opt-in load test (`GONN_LOAD_ARTICLES`) as a capacity check on new hardware.
 - Linux versus macOS sync behaviour.
-- Source: the measurements and status notes in `developer/improvement-plan.md`.
+- Source: the [load baseline](../developer/done/2026-12-13-latency-percentiles/baseline.md).
 
 ### 15 Security
 
@@ -367,28 +367,18 @@ Order follows what a new operator needs first, then what a running site needs.
 
 ## Gaps found while writing
 
-Operators will ask about these. The handbook documents the workaround; each is a candidate for `developer/` follow-up.
+The handbook documents the workaround for each. What is planned or kept for later is in [`developer/future-work.md`](../developer/future-work.md).
 
 - No container image.
-- No command to import a carried-group catalogue from an upstream's `active` file (chapter 7 shows an `awk` workaround).
-- No way to place individual buffers on different filesystems; all live in `paths.storage`.
 - No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.
+- gonn cannot check that an `Approved` header is genuine (chapter 15).
 - No bulk reader provisioning (chapter 10 shows a shell loop).
 - The reader service lacks `NEWNEWS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - gonn has no tool for moderators. They read mail, and post with their own software or the small program in the handout.
-- gonn cannot check that an `Approved` header is genuine (chapter 15).
-- No log line when an article from a peer is refused for lack of `Approved`; only the `rejected` count shows it.
-- No built-in backup of the metadata database and configuration.
-- No way to recreate an empty buffer for an existing site; a configuration-only restore borrows `default.cycbuff` from a temporary `gonn init` (chapter 13).
-- Metadata schema upgrades are one-way; going back needs the database copy taken before the upgrade.
-- No log level or format setting.
 - The opt-in load test always creates its site under `/tmp`, so it cannot measure another disk without remounting.
-- No log line when an outbound connection or login fails. A stuck outbound feed shows only as a growing waiting count (chapter 8).
-- No early refusal of articles in uncarried groups: gonn rejects them only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
-- `storage buffer drain` accepts an active buffer and empties it without confirmation; chapter 6 warns about it.
-- No single command to delete a peer; removing both directions leaves an `inactive` peer and its directory.
+- gonn rejects articles in uncarried groups only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
 - No Grafana dashboard (chapter 11 suggests a layout).
-- Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`, although the metric's help text says they are.
-- No log line or metric when scheduled expiry succeeds, so an operator cannot confirm it ran.
 - No changelog or release notes.
+
+Decided against on 2026-12-16: a backup command, importing an `active` file (a `checkgroups` script does it), placing buffers on different filesystems, recreating an empty buffer for an existing site (chapter 13 borrows one from a temporary `gonn init`), and a log level or format setting.

@@ -1,6 +1,6 @@
 # Test review: user stories
 
-Planning input: [test-review.md](test-review.md) (findings T1–T8, 2026-12-13) and the operator's goal of 2026-12-14 in [the improvement plan](../../improvement-plan.md#test-review): bring `make test-race` down by a factor of 10.
+Planning input: [test-review.md](test-review.md) (findings T1–T8, 2026-12-13) and the operator's goal of 2026-12-14 in the improvement plan (`developer/improvement-plan.md`, last at `ba87992`): bring `make test-race` down by a factor of 10.
 
 ## Problem statement
 

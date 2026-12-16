@@ -59,7 +59,7 @@ Check the username and password. After several wrong passwords, the server answe
 
 Your newsreader shows the groups you can read when you subscribe. You see only groups that this server carries **and** that your account allows. If a group you expect is missing, the server may not carry it, or your account may not include it; ask `<contact>`.
 
-Some newsreaders can "check for new groups". This server does not support that check, and the newsreader may show an error. Use the subscribe list instead; it is always up to date.
+Some newsreaders can "check for new groups". They then show the groups added since the last check, if your account may read them.
 
 ## Old articles
 

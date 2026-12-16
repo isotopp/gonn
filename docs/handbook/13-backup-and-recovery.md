@@ -25,7 +25,7 @@ Also keep copies of files outside the site directory: the systemd unit and drop-
 
 The backups contain password verifiers, outbound peer passwords, the mail password, and the TLS key. Encrypt them, and restrict who can read them.
 
-**(gap: gonn has no backup command.)** The methods below use standard tools.
+gonn has no backup command of its own. The methods below use standard tools.
 
 ## Should you back up the buffers?
 

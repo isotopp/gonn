@@ -71,7 +71,7 @@ comp.lang.c.moderated 0000000987 0000000001 m
 
 The fourth field is the posting status: `y` for unmoderated, `m` for moderated. Other values (`n`, `x`, `j`, `=...`) mark groups that are closed, removed, junk, or aliases.
 
-**(gap: gonn has no command to import an `active` file.)** Generate `groups.yaml` from it instead. This keeps the `y` and `m` groups and drops the rest:
+For a hierarchy that publishes a `checkgroups` message, the script gonn makes from it adds the whole list ([`checkgroups`](#checkgroups)). From an `active` file, generate `groups.yaml`. This keeps the `y` and `m` groups and drops the rest:
 
 ```sh
 awk 'BEGIN { print "groups:" }

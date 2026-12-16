@@ -1,0 +1,97 @@
+# gonn future work
+
+This is the one list of work that is not done. It replaces `developer/improvement-plan.md` and the future-work list of the first epic (both last at `ba87992`), sorted with the operator on 2026-12-16. Finished epics are in `developer/done/`, each with its reviews, reports and measurements.
+
+## Next
+
+Two epics, in this order, before the project takes a new direction.
+
+### 1. Closeout
+
+Planned in [`2026-12-16-closeout/`](2026-12-16-closeout/user-stories.md):
+
+- More than one outbound connection per peer.
+- `NEWNEWS` on the reader service.
+- Rejected articles: enter their Message-IDs in history, so that they are not transferred again.
+- A full review of `docs/`, last, against the finished code.
+
+### 2. Container image
+
+A full epic (decided 2026-12-16): the production site will be built from this image, so it has to fit that site and not only run gonn. Planning starts with grilling the operator. Questions to bring:
+
+- The production site itself: host and container runtime (Docker, Podman, Kubernetes), disks, network, peers and their feed size, readers, and who operates it.
+- Base image: none (`scratch`, since the binary is static), distroless, or a small distribution with a shell.
+- The site directory as a volume: who creates it (`gonn init`), under which user, and how the first start works without a shell.
+- Settings from the environment and secrets from files.
+- The buffers, `metadata.sqlite` and the sync round on a container volume, and stopping within the grace period.
+- Listeners on all interfaces inside the container, while the defaults are loopback; the control socket and `docker exec gonn ...`.
+- TLS certificates from outside, and their renewal.
+- A health check, the metrics listener, and logs.
+- Platforms (`linux/amd64`, `linux/arm64`), tags and versions, where the image is published, and who builds it without CI.
+- Tests: a run of the image against the INN fixture, and an upgrade to a new image on the same volume.
+- A handbook chapter and a compose example.
+
+## Later
+
+Small, kept on the list without a date:
+
+- **Mutation testing** with [Gremlins](https://github.com/go-gremlins/gremlins). Run it once on `internal/peerflow` (installed with `go install`, not vendored; `GOFLAGS=-mod=vendor`; package tests only, never `tests/`), record the score and the run time, then decide on a `make mutate PKG=...` target.
+- **A flaky daemon test.** `TestOverwritesInARetiredMemberRaiseRingHorizon/wrap_sweep` failed once in five runs on 2026-12-16: the daemon found `default.cycbuff` still locked just after the test had closed it. Probably another test running in parallel started a process at that moment, which inherits the lock until it runs its program; `ringFixture.sweep` opens the buffers inside the test process.
+- **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
+
+## Backlog
+
+Larger, each an epic or more:
+
+- **PGP support.** Probably three epics, on one vendored OpenPGP library and a store for keys:
+  - sign the articles readers post here;
+  - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here;
+  - verify signed control messages (`X-PGP-Sig`, as INN's `pgpverify` does); one that checks out skips the approval queue.
+
+  Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
+- **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
+- **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
+- **Bulk reader creation.** The handbook shows a shell loop.
+- **Operator cancel:** a command to withdraw a reader's post without acting as the account.
+- **Grafana dashboard.** The handbook suggests a layout.
+- **Changelog** and release notes.
+
+## To go through
+
+Not sorted yet. The operator goes through these later.
+
+From the first epic's list of 2026-11-29:
+
+- **Subscription coverage explorer.** Show which groups match the requested and effective patterns, and let a peer look up whether a group qualifies.
+- **Web review of group control messages:** a site-operator view of the pending `newgroup`, `rmgroup` and `checkgroups`.
+- **Age-based expiry for active cycbuffs.** Whether to honor `Expires`, and whether active buffers should have age limits beside wraparound.
+- **External identity providers.** When a deployment needs federation; peer management, transit and NNRP keep separate permissions.
+- **Replicated article storage.** Only if one site needs its storage on several machines. NATS JetStream was examined and not adopted; the [ADR](done/2026-12-13-nats-jetstream-storage/adr/0001-no-jetstream-article-storage.md) records why, and when to try it.
+- **Exact lookup of long indexed headers.** A full-value digest, if exact subject or author lookups justify it; first settle whether comparisons are byte-exact or on decoded values.
+
+From the gaps list in [`docs/README.md`](../docs/README.md#gaps-found-while-writing):
+
+- gonn has no tool for moderators.
+- The load test always creates its site under `/tmp`, so it cannot measure another disk.
+
+## Decisions
+
+These hold for all work on gonn.
+
+- **No cgo.** gonn stays on `modernc.org/sqlite`, although SQLite is the ingest bottleneck and `mattn/go-sqlite3` would be faster (2026-12-11). The one exception is `make test-race` on Linux, where Go's race detector needs cgo and a C compiler (2026-12-14).
+- **No CI for now.** The `Makefile` holds the checks: `make check` before a merge, `make test-race`, `make load` and `make relay-load` (2026-12-11), and `make vulncheck` by hand before a release and after a dependency or Go update, since it needs network access (2026-12-14).
+- **Load check before an ingest change.** Before merging a change to the ingest path (NNTP transit, admission, filing, the spool, the metadata writes or the sync round), run `make load` and `make relay-load`, compare with the [baseline](done/2026-12-13-latency-percentiles/baseline.md) on the same machine, and record the numbers in the epic (2026-12-14).
+- **Tests run without disk syncs**, through the tag `gonnnosync` (`internal/disksync`); release builds never have it. Real syncs stay covered by `internal/disksync`, `internal/spool` and `internal/walsync`, by `make test-race` and the load tests, and by `make check SYNC=1` (2026-12-15).
+- **No `src/` tree.** Unit tests stay next to their code; black-box tests that build and run the daemon live in `tests/` (2026-12-11).
+- **Settings:** a flag beats an environment variable, and a variable beats `site.yaml`. Commands that save a YAML file keep the operator's comments (2026-12-11).
+- **Reviews become epics.** A review lists ranked findings with file and line. The operator picks from them, and the picks become `user-stories.md`, then `tickets.md`, then worktrees, under the specialization workflow.
+
+## Accepted or dropped
+
+Not open any more; listed so they are not raised again.
+
+- A deferral caused by an error on `TAKETHIS` closes the session, since RFC 4644 has no "retry later" reply for it. Accepted (2026-12-16).
+- `make test-daemon` may take about 40 s; the 30 s target is dropped (2026-12-16).
+- The `gonn` command's control timeout stays at 5 s (`internal/control.Timeout`), although more than about 50 daemon tests at once run into it (2026-12-16).
+- No backup command, no `active` file import (a `checkgroups` script does it), no placing of buffers on different filesystems, no command to recreate an empty buffer, no log level or format setting (2026-12-16).
+- No admission of peers by address: rejected in the security review (2026-12-14).

@@ -2,7 +2,7 @@
 
 Review date: 2026-12-13, at commit `524d0e6` (the package-split merge).
 Scope and threat model come from the "Security review" section of
-[the improvement plan](../../improvement-plan.md#security-review): an
+the improvement plan (`developer/improvement-plan.md`, last at `ba87992`): an
 internet-facing Usenet server with transit peers and readers.
 
 This is the planning input for the epic. The operator picks which
