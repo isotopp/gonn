@@ -16,7 +16,7 @@ import (
 )
 
 // schemaVersion is the user_version of a user database.
-const schemaVersion = 1
+const schemaVersion = 2
 
 const schema = `
 CREATE TABLE subscriptions (
@@ -40,13 +40,21 @@ CREATE TABLE marks (
 	PRIMARY KEY (name, number)
 ) STRICT, WITHOUT ROWID;
 
+-- A rule that another device still shows must not become another one, so no
+-- ID is used again.
 CREATE TABLE rules (
-	id      INTEGER PRIMARY KEY,
+	id      INTEGER PRIMARY KEY AUTOINCREMENT,
 	effect  TEXT NOT NULL CHECK (effect IN ('select', 'hide')),
 	field   TEXT NOT NULL CHECK (field IN ('thread', 'subject', 'author')),
 	value   TEXT NOT NULL,
 	groups  TEXT NOT NULL,          -- pattern, '*' for all
 	expires INTEGER                 -- NULL: permanent
+) STRICT;
+
+-- What the user posted, over any interface, in the order of posting.
+CREATE TABLE own_posts (
+	position   INTEGER PRIMARY KEY,
+	message_id TEXT NOT NULL UNIQUE
 ) STRICT;
 
 CREATE TABLE sessions (
