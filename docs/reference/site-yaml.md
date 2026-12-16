@@ -1,6 +1,6 @@
 # `site.yaml` reference
 
-`site.yaml` in the site directory holds the site-wide settings. Every key below can be read with `gonn config show`. Keys marked **live** can be changed with
+`site.yaml` in the site directory holds the site-wide settings. `gonn config show --sources` lists every key below with its value in use, except the [`paths`](#paths) keys. `gonn config show` prints the settings in the form of the file, `paths` included, and leaves out optional keys that are not set. Keys marked **live** can be changed with
 
 ```sh
 gonn config set --site /var/lib/gonn <key> <value>
@@ -8,7 +8,7 @@ gonn config set --site /var/lib/gonn <key> <value>
 
 and take effect at once; `gonn config set --help` lists them. The others are changed by editing the file: **reload** keys with `gonn reload`, **restart** keys with a restart of `gonn serve`. The [runtime settings](#runtime-settings) are restart keys. `config set` refuses a key that is not a setting and a restart key.
 
-Every key outside [`paths`](#paths) also has a variable and a `gonn serve` flag, named like the key: `articles.max-bytes` has `GONN_ARTICLES_MAX_BYTES` and `--articles.max-bytes`. The flag beats the variable, which beats `site.yaml`, also after a `reload`; `gonn config show` prints the effective values, and `config set` saves the key to the file without making it the value in use while a flag or variable sets it. The [environment variable reference](environment.md) lists the variables.
+Every key outside [`paths`](#paths) also has a variable and a `gonn serve` flag, named like the key: `articles.max-bytes` has `GONN_ARTICLES_MAX_BYTES` and `--articles.max-bytes`. Only the variables of the runtime settings have other names. The flag beats the variable, which beats `site.yaml`, also after a `reload`; `gonn config show` prints the effective values, and `config set` saves the key to the file without making it the value in use while a flag or variable sets it. The [environment variable reference](environment.md) lists the variables.
 
 The file must contain exactly one YAML document. Unknown keys are errors. `config set` saves only the values that changed and keeps comments and key order, writing two-space indentation; it refuses to save over a file that does not parse. A key it adds goes at the end of its section, after the commented-out defaults `init` wrote, which stay. The handbook chapter on [configuration](../handbook/05-configuration.md) explains how changes are applied.
 
@@ -190,7 +190,7 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
 | `articles.max-bytes` | integer, bytes | `131072` | live | Largest article accepted from peers or readers. |
-| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. Also the posting cutoff for retired buffers. |
+| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and how old an accepted article may be, by its `Injection-Date`, or `Date` without it. Also the posting cutoff for retired buffers. |
 | `articles.expire-at` | `HH:MM` | `03:14` | live | Daily expiry time, server-local. |
 | `articles.crosspost-limit` | integer | `5` | live | Most distinct groups in a reader post. |
 | `articles.owner-withdrawal-window` | duration | `720h` | live | How long a reader can cancel or supersede their own post. Applies to posts made after the change. |
@@ -298,7 +298,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
-All are required.
+All are required. Unlike the runtime settings, a changed path makes `reload` fail with `changes to site data paths require a daemon restart`, and nothing is applied; so restart after changing one.
 
 ## Types
 

@@ -108,11 +108,11 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Ready for removal.** A retired buffer that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such buffers.
 
-**Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, and post ownership.
+**Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, post ownership, pending controls, and the creation times of groups.
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 
-**History window.** How long history remembers a Message-ID, 90 days by default. It is also the oldest posting date the site accepts.
+**History window.** How long history remembers a Message-ID, 90 days by default. It is also how old an article may be, by its posting date, to be accepted.
 
 **Expiry.** Removing stale references: history past its window, overview for overwritten articles, and old queue work. gonn runs it daily.
 

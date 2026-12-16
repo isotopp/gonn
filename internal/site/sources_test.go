@@ -2,6 +2,8 @@ package site
 
 import (
 	"testing"
+
+	"gonn/internal/submission"
 )
 
 // originOf finds key in origins.
@@ -46,6 +48,29 @@ func TestASiteKeyInSiteYAMLComesFromSiteYAMLEvenAtItsDefault(t *testing.T) {
 	}
 	if len(origins) != len(siteTable) {
 		t.Errorf("SiteSources gave %d settings; want the %d of the site configuration", len(origins), len(siteTable))
+	}
+}
+
+// A duration init writes commented out is absent from most files, and its
+// field is then zero; the value in use is the default, so that is shown.
+func TestAnAbsentDurationShowsItsDefaultAsTheValueInUse(t *testing.T) {
+	file, keys, err := ReadKeys(writeSite(t, minimalSite))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Effective(file, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origins := SiteSources(cfg, keys, nil, nil)
+	for _, want := range []Origin{
+		{Key: "management.login-wait", Value: cfg.Management.LoginWaitTime().String(), Source: FromDefault},
+		{Key: "login.deadline", Value: cfg.Login.LoginDeadline().String(), Source: FromDefault},
+		{Key: "mail.timeout", Value: submission.DefaultTimeout.String(), Source: FromDefault},
+	} {
+		if got := originOf(t, origins, want.Key); got != want {
+			t.Errorf("%s: got %+v; want %+v", want.Key, got, want)
+		}
 	}
 }
 
