@@ -64,7 +64,7 @@ Peers are identified by their login, not by their address. gonn has no list of a
 
 ## Logins
 
-Transit, reader and management logins are defended in the same way.
+Transit, reader and management logins are defended in the same way. Management stands for both web apps here: the peers' logins and those of web readers.
 
 **Every login costs the same.** Each attempt with a well-formed password runs one Argon2id password check, also when the name is unknown or the reader is disabled; those are checked against a dummy verifier made at start. The reply is the same in each case (`481 Authentication rejected` on NNTP, `401` on management), so neither the reply nor its timing tells an attacker whether a name exists.
 
@@ -101,6 +101,8 @@ The connection is closed after the greeting. A session stops counting against th
 
 **Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One of them guessing, or a misconfigured newsreader retrying a wrong password, can lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.
 
+**Reverse proxies.** Behind a reverse proxy, all users of the web apps share its address, unless `web.trusted-proxies` names it ([`site.yaml` reference](../reference/site-yaml.md#behind-a-reverse-proxy)). Without it, 20 wrong passwords from anyone lock out all of them, and fail2ban would block the proxy.
+
 The settings are [runtime settings](05-configuration.md#runtime-tuning), listed in the [environment reference](../reference/environment.md#login-failures). Set them in the section `login` of `site.yaml` or as variables in the systemd unit, and restart.
 
 ### The log lines
@@ -113,7 +115,7 @@ Each failed login, a refused one included, logs one line:
 2026/12/14 15:07:23 WARN login failed service=management user="evil addr=192.0.2.1 \"x" addr=127.0.0.1
 ```
 
-`service` is `transit`, `reader` or `management`, and `addr` is the client's address. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
+`service` is `transit`, `reader`, `management` for the peers' web app, or `web-reader` for the newsreader, and `addr` is the client's address. The name is cut to 64 bytes and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a field or a line. A lockout logs its start and its end once each, with the address as counted (an IPv6 address as its /64):
 
 ```text
 2026/12/14 15:06:40 WARN login lockout started addr=127.0.0.1 until=2026-12-14T15:07:10.745+01:00
@@ -128,7 +130,7 @@ gonn's own lockout lasts minutes and is forgotten on restart. To block an addres
 
 ```ini
 [Definition]
-failregex = WARN login failed service=(?:transit|reader|management) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
+failregex = WARN login failed service=(?:transit|reader|management|web-reader) user=(?:"(?:[^"\\]|\\.)*"|[^"\s]+) addr=<ADDR>$
 datepattern = ^%%Y/%%m/%%d %%H:%%M:%%S
 journalmatch = _SYSTEMD_UNIT=gonn.service
 ```
@@ -236,6 +238,7 @@ gonn refuses articles whose header block could be read in two ways (the [malform
 - [ ] TLS key, metrics token file and mail password file mode `0600`, owned by the daemon user
 - [ ] A mail account for gonn alone, if you carry moderated groups
 - [ ] fail2ban watching the `login failed` lines, with shared NAT addresses in `ignoreip`
+- [ ] `web.trusted-proxies` set, if the web apps are behind a reverse proxy, to that proxy alone
 - [ ] Firewall: transit limited to peers where possible
 - [ ] Every peer and person has an own login; only moderators have `moderates` patterns in `gonn reader list`
 - [ ] Backups encrypted

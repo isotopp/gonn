@@ -154,12 +154,12 @@ Each service has an `enabled` switch and one or more addresses:
 |---|---|---|
 | Transit | `transit.enabled`, `transit.implicit-tls`, `transit.starttls` | on, `127.0.0.1:1564`, `127.0.0.1:1118` |
 | Reader | `reader.enabled`, `reader.implicit-tls`, `reader.starttls` | off, `127.0.0.1:1563`, `127.0.0.1:1119` |
-| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers` | off, `127.0.0.1:8443`, on, off |
+| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, none |
 | Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
 
 The transit and reader services can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
 
-The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/`, and `web.readers` the newsreader at `/readers/`, which is only a placeholder page so far. `/` links to what is on, and an app that is off answers `404`.
+The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/`, and `web.readers` the newsreader at `/readers/`, which is only a placeholder page so far. `/` links to what is on, and an app that is off answers `404`. If a reverse proxy stands before the listener, set `web.trusted-proxies`; the [`site.yaml` reference](../reference/site-yaml.md#behind-a-reverse-proxy) says what else the proxy needs.
 
 The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). If you run transit and reader on the same host, they need different ports or different addresses.
 

@@ -1,0 +1,144 @@
+// Package weblogin is what the web interfaces of gonn share when they check
+// a password: the slots for password hashes, the failure counter with its
+// delays and lockouts, the log line of a failure, and the address a request
+// comes from, also behind a reverse proxy.
+//
+// The daemon's web listener has one Gate. So the peers' and the readers'
+// logins together hash at most maxHashes passwords at once.
+//
+// The package knows neither accounts nor replies: its caller checks the
+// password and writes the answer.
+package weblogin
+
+import (
+	"net/http"
+	"net/netip"
+	"sync/atomic"
+	"time"
+
+	"gonn/internal/loginguard"
+)
+
+const (
+	// maxHashes is how many password hashes run at once. Each takes 64 MiB.
+	maxHashes = 4
+	// replyTime is the time left to read the request and write the reply
+	// after a login waited, as the server's ReadTimeout and WriteTimeout
+	// allow without a wait.
+	replyTime = 15 * time.Second
+)
+
+// Gate is the way in for logins. It is safe for concurrent use.
+type Gate struct {
+	failures *loginguard.Counter
+	stopping <-chan struct{}
+	slots    chan struct{}
+	wait     atomic.Int64
+	proxies  atomic.Pointer[[]netip.Prefix]
+}
+
+// New returns a Gate that counts failures in failures. When stopping is
+// closed, the waiting logins end. Until SetWait is called, a login does not
+// wait for a slot.
+func New(failures *loginguard.Counter, stopping <-chan struct{}) *Gate {
+	return &Gate{failures: failures, stopping: stopping, slots: make(chan struct{}, maxHashes)}
+}
+
+// SetWait sets how long a login waits for a slot (web.login-wait). It
+// applies to logins that start waiting after the call.
+func (g *Gate) SetWait(wait time.Duration) { g.wait.Store(int64(wait)) }
+
+// Refusal says why a login was refused, with an HTTP status and a text for
+// the client.
+type Refusal struct {
+	// Status is 401 for an unknown name or a wrong password, which are not
+	// told apart, 429 for an address that is locked out, and 503 when there
+	// was no slot in time, or the service stopped.
+	Status int
+	Text   string
+	// RetryAfter is the time after which to try again, or zero for a 401.
+	RetryAfter time.Duration
+}
+
+// RetryAfterSeconds is RetryAfter for the header of that name, rounded up.
+func (r *Refusal) RetryAfterSeconds() int {
+	return int((r.RetryAfter + time.Second - 1) / time.Second)
+}
+
+// Check lets a login through to verify, which looks up name and checks the
+// password with one hash, also for an unknown name. It waits first as long as
+// the failure counter asks, then for a slot, and counts and logs the result;
+// service names the interface in the log. It returns nil when verify accepts
+// the login. A wait moves the request's deadlines on, so it does not cut the
+// reply short.
+func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name string, verify func() bool) *Refusal {
+	addr := g.ClientAddress(r)
+	delay, lockedOut := g.failures.Check(addr, name)
+	if lockedOut {
+		loginguard.LogFailure(service, name, addr)
+		return &Refusal{http.StatusTooManyRequests, "Too many failed logins", g.failures.Options().Lockout}
+	}
+	// The delay is waited without a slot. The slot comes before the lookup,
+	// so an unknown name waits and hashes as a known one does.
+	if !g.waitDelay(w, r, delay) || !g.acquire(w, r) {
+		return &Refusal{http.StatusServiceUnavailable, "Authentication temporarily unavailable", time.Second}
+	}
+	defer func() { <-g.slots }()
+	if !verify() {
+		loginguard.LogFailure(service, name, addr)
+		g.failures.Fail(addr, name)
+		return &Refusal{Status: http.StatusUnauthorized, Text: "Wrong user name or password"}
+	}
+	g.failures.Succeed(addr, name)
+	return nil
+}
+
+// waitDelay waits for delay. It returns false if the request ended or the
+// service stopped first.
+func (g *Gate) waitDelay(w http.ResponseWriter, r *http.Request, delay time.Duration) bool {
+	if delay <= 0 {
+		return true
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-r.Context().Done():
+		return false
+	case <-g.stopping:
+		return false
+	}
+	extendDeadlines(w)
+	return true
+}
+
+// acquire takes a slot, so a few clients cannot lock out logins. It returns
+// false if the wait ran out, the request ended or the service stopped.
+func (g *Gate) acquire(w http.ResponseWriter, r *http.Request) bool {
+	select {
+	case g.slots <- struct{}{}:
+		return true
+	default:
+	}
+	timer := time.NewTimer(time.Duration(g.wait.Load()))
+	defer timer.Stop()
+	acquired := false
+	select {
+	case g.slots <- struct{}{}:
+		acquired = true
+	case <-timer.C:
+	case <-r.Context().Done():
+		return false
+	case <-g.stopping:
+		return false
+	}
+	extendDeadlines(w)
+	return acquired
+}
+
+func extendDeadlines(w http.ResponseWriter) {
+	controller := http.NewResponseController(w)
+	deadline := time.Now().Add(replyTime)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline)
+}

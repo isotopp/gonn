@@ -328,7 +328,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: articles, Controls: controls, Storage: storageManager, Outbound: server.outbound,
-		SyncRounds: server.rounds, LoginFailures: server.logins,
+		SyncRounds: server.rounds, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
 	listeners, err := server.prepareListeners(cfg)

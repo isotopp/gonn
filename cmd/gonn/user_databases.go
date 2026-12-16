@@ -74,6 +74,9 @@ func (s *daemon) changeReaders(action string, args []string) (string, error) {
 	}
 	s.readers = next
 	if action == "user.remove" {
+		// A web login under way sees first that the account is gone, so it
+		// does not make the database again.
+		s.readerCore.Publish(s.readerSettings())
 		if err := s.users.Remove(before[args[0]].AccountID); err != nil {
 			return "", fmt.Errorf("removed reader %q, but not its database, which the next start tries again: %w", args[0], err)
 		}

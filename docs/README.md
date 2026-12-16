@@ -48,6 +48,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | [Metrics](reference/metrics.md) | The lines of `gonn stats`, the Prometheus series, the admission state |
 | [NNTP responses](reference/nntp-responses.md) | The replies gonn sends and why, and the differences from INN |
 | [Management API](reference/management-api.md) | The HTTPS endpoints for peers |
+| [Reader API](reference/reader-api.md) | The HTTPS calls of the web newsreader |
 | [Glossary](reference/glossary.md) | The terms these pages use |
 
 ## Examples

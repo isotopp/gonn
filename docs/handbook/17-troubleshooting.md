@@ -186,7 +186,9 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 | `403` | The login belongs to another peer. |
 | `412` | Read the subscription again before saving. |
 
-See the [management API reference](../reference/management-api.md) for all codes.
+If `429` hits many users at once, they may be behind a reverse proxy that `web.trusted-proxies` does not name.
+
+See the [management API reference](../reference/management-api.md) and the [reader API reference](../reference/reader-api.md#errors) for all codes.
 
 ## Logins are refused or slow
 
