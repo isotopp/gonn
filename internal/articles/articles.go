@@ -2,6 +2,9 @@
 // body locators, group numbers and ownership. The stores and their callers
 // share these types, so a caller does not depend on the database that holds
 // them. Each caller names the operations it needs in an interface of its own.
+//
+// Store is the new store, on Pebble. Until the daemon uses it, the articles
+// are in the SQLite store of package metadata.
 package articles
 
 import (
