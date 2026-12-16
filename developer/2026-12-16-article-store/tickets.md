@@ -43,7 +43,7 @@ T-08 is a gate: if the result on Linux is below the limit in US-01, work stops t
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 | merged, verified (see reports/T-01.md) | see log |
+| T-01 | merged, verified (see reports/T-01.md) | `10f9979` |
 | T-02 | code merged; baseline open (see reports/T-02.md) | `8433b3d` |
 | T-03 | in progress | |
 | T-06 | merged, verified; 5 % limit not yet measured (see reports/T-06.md) | `ad8e770` |
