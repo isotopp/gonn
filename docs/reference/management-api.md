@@ -1,14 +1,16 @@
 # Management HTTPS API reference
 
-The management listener serves the peer subscription API, the subscription web app, and optionally authenticated Prometheus metrics. Chapter 9 of the handbook explains how to use it; this page lists every endpoint and response.
+The management listener serves the peers' subscription app and its API, the newsreader, and optionally authenticated Prometheus metrics. Chapter 9 of the handbook explains how to use the subscription part; this page lists every endpoint and response.
 
 ## Listener
 
 | Setting | Default | Notes |
 |---|---|---|
-| `management.enabled` | `false` | Turning it off closes the listener and rejects requests still in progress at their next check. |
-| `management.address` | `127.0.0.1:8443` | Host and port. Use `[::]:8443` for all addresses. |
-| `management.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-subscription-endpoints). |
+| `web.enabled` | `false` | Turning it off closes the listener and rejects requests still in progress at their next check. |
+| `web.address` | `127.0.0.1:8443` | Host and port. Use `[::]:8443` for all addresses. |
+| `web.peers` | `true` | Offers the subscription app and its API at `/peers/`. Turning it off rejects requests still in progress at their next check. |
+| `web.readers` | `false` | Offers the newsreader at `/readers/`. |
+| `web.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-subscription-endpoints). |
 
 The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or later), HTTP/1.1 and HTTP/2. A plain HTTP request gets `400`. Timeouts: 5 s to read headers, 15 s to read a request, 15 s to write a response, 60 s idle. Headers are limited to 16 KiB.
 
@@ -18,11 +20,25 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 
 | Method and path | Authentication | Purpose |
 |---|---|---|
-| `GET /` | none | The subscription web app (HTML) |
-| `GET /assets/{name}` | none | The web app's scripts and styles |
-| `GET /api/v1/peers/{peer}/subscription` | peer login | Read a peer's subscription |
-| `PUT /api/v1/peers/{peer}/subscription` | peer login | Change the peer's request |
+| `GET /` | none | A page with links to the apps that are on |
+| `GET /start.css` | none | The stylesheet of that page |
+| `GET /peers/` | none | The subscription web app (HTML) |
+| `GET /peers/assets/{name}` | none | The web app's scripts and styles |
+| `GET /peers/api/v1/{peer}/subscription` | peer login | Read a peer's subscription |
+| `PUT /peers/api/v1/{peer}/subscription` | peer login | Change the peer's request |
+| `GET /readers/` | none | The newsreader (HTML). It is only a placeholder page so far. |
+| `GET /readers/assets/{name}` | none | The newsreader's scripts and styles |
 | `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |
+
+Every path under `/peers/` answers `404` while `web.peers` is off, and every path under `/readers/` while `web.readers` is off. `/peers` and `/readers` redirect (`307`) to the form with the slash.
+
+The pages and their files load nothing from other hosts and have no inline scripts or styles. They are sent with `X-Content-Type-Options: nosniff` and this `Content-Security-Policy`:
+
+```text
+default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+```
+
+A browser checks the pages and `/start.css` again on each visit (`Cache-Control: no-cache`). It keeps the files under `assets/` for a year, since a changed file gets a new name.
 
 ## Authentication for subscription endpoints
 
@@ -31,13 +47,13 @@ HTTP Basic, with either:
 - the peer's inbound feed username and password, or
 - a dedicated management user created with `gonn peer user add <peer> <username>`.
 
-Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once. A further login waits up to 20 seconds (`management.login-wait` in `site.yaml`) for one to finish, and then gets `503` with `Retry-After: 1`.
+Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once. A further login waits up to 20 seconds (`web.login-wait` in `site.yaml`) for one to finish, and then gets `503` with `Retry-After: 1`.
 
 Failed logins are counted together with transit and reader logins, per source address and per username ([login failures](environment.md#login-failures)). After repeated failures a login is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`, which takes no password check slot. An address locked out after more failures gets `429` at once, without a password check, with `Retry-After` set to `GONN_LOGIN_LOCKOUT` in seconds, an upper bound on the time left. Each failure, refused ones included, is logged.
 
 Every subscription response carries `Cache-Control: no-store`. A `401` carries `WWW-Authenticate: Basic realm="gonn peer subscriptions", charset="UTF-8"`.
 
-## `GET /api/v1/peers/{peer}/subscription`
+## `GET /peers/api/v1/{peer}/subscription`
 
 Returns `200` with `Content-Type: application/json` and a strong `ETag`:
 
@@ -64,7 +80,7 @@ Returns `200` with `Content-Type: application/json` and a strong `ETag`:
 
 The ETag is a SHA-256 of the response body. It changes when any pattern changes or when the catalogue changes which groups are selected.
 
-## `PUT /api/v1/peers/{peer}/subscription`
+## `PUT /peers/api/v1/{peer}/subscription`
 
 Request headers:
 
@@ -87,9 +103,9 @@ On success, the request is saved to `requested.yaml` and `effective.yaml`, appli
 | `400` | `Client sent an HTTP request to an HTTPS server.` | Plain HTTP request |
 | `400` | `expected a JSON object containing only a requested string` | Malformed body |
 | `400` | `requested groups: invalid group pattern "..."` | Invalid pattern |
-| `401` | `Authentication required` | Missing or wrong credentials, or the login was removed, or management was disabled during the request |
+| `401` | `Authentication required` | Missing or wrong credentials, or the login was removed, or the listener or `web.peers` was turned off during the request |
 | `403` | `Forbidden` | The login belongs to another peer |
-| `404` | `404 page not found` | Invalid peer name in the path, or unknown path |
+| `404` | `404 page not found` | Invalid peer name in the path, unknown path, or an app that is off |
 | `405` | `method not allowed` | Method other than `GET` or `PUT`; `Allow: GET, PUT` |
 | `412` | `reload the subscription before saving` | `If-Match` stale, weak, `*`, a list, or repeated |
 | `413` | `http: request body too large` | Body larger than 64 KiB |
@@ -97,13 +113,13 @@ On success, the request is saved to `requested.yaml` and `effective.yaml`, appli
 | `428` | `If-Match is required` | `PUT` without `If-Match` |
 | `429` | `Too many failed logins` | The client's address is locked out after repeated failed logins; `Retry-After` gives `GONN_LOGIN_LOCKOUT` in seconds |
 | `500` | `Could not process peer subscription` | Server error; logged as `manage peer subscription` |
-| `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole time the login waited (`management.login-wait`, 20 seconds by default), or the daemon began to stop while the login waited |
+| `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole time the login waited (`web.login-wait`, 20 seconds by default), or the daemon began to stop while the login waited |
 | `503` | `Management service stopping` | Daemon shutting down |
 
 ## Examples
 
 ```sh
-url=https://news.example.net:8443/api/v1/peers/downstream.example.com/subscription
+url=https://news.example.net:8443/peers/api/v1/downstream.example.com/subscription
 curl -s -u downstream-admin -D headers.txt "$url"
 etag=$(awk -F': ' 'tolower($1) == "etag" { print $2 }' headers.txt | tr -d '\r')
 curl -s -u downstream-admin -X PUT -H "If-Match: $etag" \

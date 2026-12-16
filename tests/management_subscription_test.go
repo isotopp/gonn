@@ -41,13 +41,13 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	const initialLimit = "local.before,local.alpha,local.beta"
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "limit", "down", initialLimit)
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "request", "down", "local.before")
-	controlTestCommand(t, binary, site, true, "config", "set", "management.address", "127.0.0.1:0")
-	controlTestCommand(t, binary, site, true, "config", "set", "management.enabled", "true")
+	controlTestCommand(t, binary, site, true, "config", "set", "web.address", "127.0.0.1:0")
+	controlTestCommand(t, binary, site, true, "config", "set", "web.enabled", "true")
 	for _, name := range []string{"local.before", "local.alpha", "local.beta", "local.future"} {
 		controlTestCommand(t, binary, site, true, "group", "add", name)
 	}
 	status := controlTestCommand(t, binary, site, true, "stats")
-	endpoint := "https://" + transitTestAddress(t, status, "management HTTPS") + "/api/v1/peers/down/subscription"
+	endpoint := "https://" + transitTestAddress(t, status, "management HTTPS") + "/peers/api/v1/down/subscription"
 
 	clients := make([]*http.Client, 2)
 	for i := range clients {
@@ -171,7 +171,7 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	stop()
 	t.Cleanup(startControlTestDaemon(t, binary, site))
 	status = controlTestCommand(t, binary, site, true, "stats")
-	endpoint = "https://" + transitTestAddress(t, status, "management HTTPS") + "/api/v1/peers/down/subscription"
+	endpoint = "https://" + transitTestAddress(t, status, "management HTTPS") + "/peers/api/v1/down/subscription"
 	active, restartETag := get(clients[0])
 	if active.Allowed != "local.before" || active.Effective != afterLimit.Effective {
 		t.Fatalf("restart did not preserve the last complete effective subscription: %+v", active)

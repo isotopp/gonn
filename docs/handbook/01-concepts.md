@@ -18,7 +18,7 @@ A running site offers up to four services. Each can be switched on or off, and e
 |---|---|---|---|
 | Transit | Other news servers (peers) | NNTP over TLS: implicit TLS or mandatory STARTTLS | On, loopback only (ports 1564 and 1118) |
 | Reader | People with a newsreader | NNTP over TLS, `AUTHINFO USER/PASS` | Off (ports 1563 and 1119) |
-| Management | Peer administrators, Prometheus | HTTPS: REST API, a web app, `/metrics` | Off (port 8443) |
+| Management | Peer administrators, Prometheus | HTTPS: a web app for each group of users, REST API, `/metrics` | Off (port 8443) |
 | Metrics | Prometheus on a trusted network | Plain HTTP, no authentication | Off (port 9564) |
 
 Every NNTP and HTTPS service uses the same TLS certificate. gonn never accepts a password over an unencrypted connection.

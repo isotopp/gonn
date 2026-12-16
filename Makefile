@@ -1,8 +1,9 @@
 # gonn build and test targets. Run `make help` for the list.
 #
-# The Go build uses the vendor tree and no cgo. The peer subscription app in
-# web/ is built with npm; its output in web/dist is committed and embedded,
-# so `make build` works without npm. Run `make web` after changing web/src.
+# The Go build uses the vendor tree and no cgo. The web apps in web/peers and
+# web/readers are built with npm; their output in web/dist is committed and
+# embedded, so `make build` works without npm. Run `make web` after changing
+# one.
 
 GO        ?= go
 GOFLAGS   ?= -mod=vendor
@@ -36,10 +37,10 @@ help: ## List the targets
 build: ## Build ./gonn
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BINARY) $(PKG)
 
-web: ## Rebuild the embedded web app in web/dist
+web: ## Rebuild the embedded web apps in web/dist
 	cd web && npm ci && npm run build
 
-web-test: ## Run the web app's tests
+web-test: ## Run the web apps' tests
 	cd web && npm ci && npm test
 
 # The fault hooks of the daemon tests compile only with this tag. The daemon

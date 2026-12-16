@@ -11,7 +11,7 @@ scrape_configs:
           site: news.example.net
 
   # The authenticated endpoint on the management HTTPS listener
-  # (management.address, management.enabled, metrics.token-file).
+  # (web.address, web.enabled, metrics.token-file).
   # Copy the token to a file readable by Prometheus.
   - job_name: gonn-https
     scheme: https

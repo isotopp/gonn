@@ -29,8 +29,8 @@ func TestSubscriptionStartupRecoversFromInvalidSources(t *testing.T) {
 	configureSubscriptionPeer(t, binary, site)
 	runSubscriptionCLI(t, binary, site, true, "limit", "down", "comp.*")
 	runSubscriptionCLI(t, binary, site, true, "request", "down", "comp.original")
-	controlTestCommand(t, binary, site, true, "config", "set", "management.address", "127.0.0.1:0")
-	controlTestCommand(t, binary, site, true, "config", "set", "management.enabled", "true")
+	controlTestCommand(t, binary, site, true, "config", "set", "web.address", "127.0.0.1:0")
+	controlTestCommand(t, binary, site, true, "config", "set", "web.enabled", "true")
 	stop()
 
 	dir := filepath.Join(site, "peers", "down")
@@ -79,8 +79,8 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	configureBidirectionalInbound(t, binary, siteDir)
 	configureSubscriptionPeer(t, binary, siteDir)
 	control(true, "group", "add", "local.old")
-	control(true, "config", "set", "management.address", "127.0.0.1:0")
-	control(true, "config", "set", "management.enabled", "true")
+	control(true, "config", "set", "web.address", "127.0.0.1:0")
+	control(true, "config", "set", "web.enabled", "true")
 	control(true, "config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control(true, "config", "set", "reader.starttls", "127.0.0.1:0")
 	control(true, "config", "set", "reader.enabled", "true")
@@ -118,7 +118,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		{"certificate", func(cfg *site.Config) { cfg.TLS.Key = "missing.pem" }},
 		{"transit", func(cfg *site.Config) { cfg.Transit.Implicit = address }},
 		{"reader", func(cfg *site.Config) { cfg.Reader.Implicit = address }},
-		{"management", func(cfg *site.Config) { cfg.Management.Address = address }},
+		{"management", func(cfg *site.Config) { cfg.Web.Address = address }},
 	} {
 		t.Run(failure.name, func(t *testing.T) {
 			cfg := beforeCfg
@@ -178,7 +178,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg := beforeCfg
-		cfg.Management.Address = candidate.Addr().String()
+		cfg.Web.Address = candidate.Addr().String()
 		candidate.Close()
 		if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
 			t.Fatal(err)
@@ -194,7 +194,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		if after := controlTestCommand(t, binary, siteDir, true, "stats"); statsListeners(after) != statsListeners(status) {
 			t.Fatalf("failed subscription staging changed listeners: %q", after)
 		}
-		released, err := net.Listen("tcp", cfg.Management.Address)
+		released, err := net.Listen("tcp", cfg.Web.Address)
 		if err != nil {
 			t.Fatalf("prepared management listener remained bound: %v", err)
 		}
@@ -214,7 +214,7 @@ func subscriptionFixtureHTTP(t *testing.T, site, status string) (*http.Client, s
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
 	client := &http.Client{Transport: transport, Timeout: daemonGuard()}
-	return client, "https://" + transitTestAddress(t, status, "management HTTPS") + "/api/v1/peers/down/subscription"
+	return client, "https://" + transitTestAddress(t, status, "management HTTPS") + "/peers/api/v1/down/subscription"
 }
 
 func getSubscriptionFixture(t *testing.T, client *http.Client, endpoint string) subscriptionHTTPReply {

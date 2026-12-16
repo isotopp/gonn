@@ -8,8 +8,8 @@
 
 | | |
 |---|---|
-| Web page | `https://<host>:<port>/` |
-| API address | `https://<host>:<port>/api/v1/peers/<your peer name>/subscription` |
+| Web page | `https://<host>:<port>/peers/` |
+| API address | `https://<host>:<port>/peers/api/v1/<your peer name>/subscription` |
 | Your peer name | `<your peer name>` |
 | Username | `<username>` (the password is sent separately) |
 | Contact | `<name, email>` |
@@ -60,7 +60,7 @@ Use HTTP Basic authentication over HTTPS. Read the current subscription:
 
 ```sh
 curl -s -u '<username>' -D headers.txt \
-    https://<host>:<port>/api/v1/peers/<your peer name>/subscription
+    https://<host>:<port>/peers/api/v1/<your peer name>/subscription
 ```
 
 ```json
@@ -81,7 +81,7 @@ etag=$(awk -F': ' 'tolower($1) == "etag" { print $2 }' headers.txt | tr -d '\r')
 curl -s -u '<username>' -X PUT \
     -H "If-Match: $etag" -H 'Content-Type: application/json' \
     -d '{"requested":"comp.lang.*,sci.math"}' \
-    https://<host>:<port>/api/v1/peers/<your peer name>/subscription
+    https://<host>:<port>/peers/api/v1/<your peer name>/subscription
 ```
 
 A successful save returns `200`, the new subscription, and a new ETag. Other replies:

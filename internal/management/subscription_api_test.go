@@ -323,7 +323,10 @@ func TestAChangeBeforeTheStoreDecidesThePut(t *testing.T) {
 			d.registry, _ = d.registry.WithPeer(peer)
 		}, http.StatusUnauthorized},
 		{"management disabled", func(t *testing.T, h *harness, d *fakeDaemon) {
-			d.enabled = false
+			d.web.Enabled = false
+		}, http.StatusUnauthorized},
+		{"the peers' app switched off", func(t *testing.T, h *harness, d *fakeDaemon) {
+			d.web.Peers = false
 		}, http.StatusUnauthorized},
 		{"a newly selected group", func(t *testing.T, h *harness, d *fakeDaemon) {
 			h.reloadGroups(append(slices.Clone(fixtureGroups), "local.alpha.new"))

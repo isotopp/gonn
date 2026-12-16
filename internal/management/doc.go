@@ -1,7 +1,8 @@
-// Package management serves the HTTPS management API, where a peer's
-// dedicated login reads and changes the peer's requested subscription, the
-// subscription app (the built assets of gonn/web), and the metrics: over
-// HTTPS with a bearer token, and over plain HTTP on a listener of its own.
+// Package management serves the web apps (the built assets of gonn/web),
+// each under its own prefix while it is switched on; the peers' API below
+// /peers/, where a peer's dedicated login reads and changes the peer's
+// requested subscription; and the metrics: over HTTPS with a bearer token,
+// and over plain HTTP on a listener of its own.
 // It renders the counters as the stats text and in the Prometheus format.
 // It also owns the peer directories: it reads the peer registry from the
 // identity and subscription files (LoadPeerRegistry), builds the peer
@@ -13,13 +14,14 @@
 //
 // Each Service owns its two listeners, which a reload changes in two steps:
 // PrepareHTTPS and PrepareMetrics bind the new endpoints, and the Change is
-// then committed or discarded.
+// then committed or discarded. Committing also replaces the routes of the
+// HTTPS listener, so a switched web app does not need a new listener.
 //
 // # Daemon state
 //
-// The handlers read the peer registry, whether management is enabled, the
-// metrics token file and the peer directory, and a subscription update
-// publishes a new registry. The daemon owns them. The handlers reach them
+// The handlers read the peer registry, the web settings, the metrics token
+// file and the peer directory, and a subscription update publishes a new
+// registry. The daemon owns them. The handlers reach them
 // only through Options.Locked, which the daemon implements by taking its
 // mutex and calling back with a Daemon value. Each callback is one section
 // under the daemon's mutex, the same sections the handlers held before the

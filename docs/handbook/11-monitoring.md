@@ -117,7 +117,7 @@ For a Prometheus elsewhere, use `/metrics` on the management listener with a bea
 umask 077
 openssl rand -hex 32 > /var/lib/gonn/metrics.token
 gonn config set --site /var/lib/gonn metrics.token-file metrics.token
-gonn config set --site /var/lib/gonn management.enabled true
+gonn config set --site /var/lib/gonn web.enabled true
 ```
 
 The file is read on every request; replace it to rotate the token, no reload needed. Give Prometheus a copy. Peer management logins cannot read metrics.
