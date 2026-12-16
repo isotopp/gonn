@@ -71,10 +71,16 @@ type Outbound struct {
 	TLSMode     string        `yaml:"tls-mode,omitempty"`
 	TLSCA       string        `yaml:"tls-ca,omitempty"`
 	TLSName     string        `yaml:"tls-name,omitempty"`
+	// Connections is the agreed number; see ConnectionLimit.
+	Connections Connections `yaml:"connections,omitempty"`
 }
 
 const (
 	DefaultQueueWindow = 7 * 24 * time.Hour
+	// DefaultConnections is the connection limit of an agreement that
+	// names none, and MaxConnections the largest it may name.
+	DefaultConnections = 4
+	MaxConnections     = 16
 	OutboundImplicit   = "implicit"
 	OutboundStartTLS   = "starttls"
 )
@@ -84,6 +90,33 @@ func (o Outbound) QueueRetention() time.Duration {
 		return DefaultQueueWindow
 	}
 	return o.QueueWindow
+}
+
+// ConnectionLimit returns the largest number of connections to open to the
+// peer at a time.
+func (o Outbound) ConnectionLimit() int {
+	if o.Connections == 0 {
+		return DefaultConnections
+	}
+	return int(o.Connections)
+}
+
+// Connections is the number of connections an outbound agreement names, 1
+// to MaxConnections, or 0 when it names none.
+type Connections int
+
+// ErrConnections reports a number of connections out of range.
+var ErrConnections = fmt.Errorf("outbound connections must be in the range 1–%d", MaxConnections)
+
+// UnmarshalText reads the number from a command or a peer file. It refuses
+// a 0, which would otherwise pass for no number.
+func (c *Connections) UnmarshalText(text []byte) error {
+	value, err := strconv.Atoi(string(text))
+	if err != nil || value < 1 || value > MaxConnections {
+		return ErrConnections
+	}
+	*c = Connections(value)
+	return nil
 }
 
 // FeedIdentity grants rights for one configured peer after inbound
@@ -244,6 +277,9 @@ func validate(p Peer) error {
 		}
 		if out.QueueWindow < 0 {
 			return errors.New("outbound queue-window must be positive")
+		}
+		if out.Connections < 0 || out.Connections > MaxConnections {
+			return ErrConnections
 		}
 		if !password.ValidUsername(out.Username) {
 			return errors.New("invalid outbound username")
