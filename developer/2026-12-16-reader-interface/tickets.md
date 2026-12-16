@@ -9,8 +9,9 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 | T-01 | merged, verified ([report](reports/T-01.md)) | `ae5886a` |
 | T-02 | merged, verified ([report](reports/T-02.md)) | `8a37afa` |
 | T-09 | merged, verified ([report](reports/T-09.md)) | `c8caf21` |
-| T-03 to T-05 | in progress | |
-| T-06 to T-08, T-10 to T-19 | not started | |
+| T-05 | merged, verified ([report](reports/T-05.md)) | `c97f57d` |
+| T-03, T-04, T-08 | in progress | |
+| T-06, T-07, T-10 to T-19 | not started | |
 
 The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. This branch contains that epic up to its T-06 (`ad8e770`), the interface in front of the metadata, and merges into `main` only after that epic. Decisions made while the operator is away are in [`decisions.md`](decisions.md). Worktrees and branches are kept.
 
@@ -132,7 +133,7 @@ US-06. Prerequisites: T-02, T-03, T-05. *Race.*
 - Session secrets have 256 random bits; the database holds the SHA-256. The time of last use is written at most once an hour.
 - A session holds the account ID and a mark of the password it was made with. So a changed password ends it without a list of sessions.
 - Login uses the existing guard and the slots for password checks. `web.trusted-proxies` takes addresses and networks; the address counts from the right of `X-Forwarded-For`, up to the first that is not trusted.
-- The cookie carries the account ID beside the secret, so gonn opens only that user's database. An unknown ID opens and creates nothing.
+- The cookie carries the account ID beside the secret, so gonn opens only that user's database. An unknown ID opens and creates nothing. After the database is borrowed at login, the account is checked again, since it may have been removed in between.
 
 **Evidence.** Package tests through HTTPS: login, each way a session ends, other sites, forged and repeated proxy headers, invented cookies. Daemon test: a session survives a restart; failed logins over NNTP and the web lock together.
 
