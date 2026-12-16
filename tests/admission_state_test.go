@@ -211,6 +211,7 @@ func TestAFailedStoreStopsAdmissionUntilRestart(t *testing.T) {
 		{"metadata", "write metadata EROFS", "injected EROFS", addGroup},
 	} {
 		t.Run(c.fault, func(t *testing.T) {
+			t.Parallel()
 			reason := map[string]string{"articles": "article store failed", "metadata": "metadata database failed"}[c.store]
 			s := newAdmissionSite(t)
 			setFaults(t, s.site, c.fault)
@@ -264,6 +265,7 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 	t.Parallel()
 	for _, errno := range []string{"EIO", "EROFS"} {
 		t.Run(errno, func(t *testing.T) {
+			t.Parallel()
 			s := newAdmissionSite(t)
 			s.control("config", "set", "articles.owner-withdrawal-window", "1ns")
 			news, read := s.newsreader()

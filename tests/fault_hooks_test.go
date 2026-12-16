@@ -116,6 +116,7 @@ func TestFaultHoldsAStoreSync(t *testing.T) {
 	t.Parallel()
 	for _, store := range faultStores {
 		t.Run(store, func(t *testing.T) {
+			t.Parallel()
 			s := newFaultSite(t)
 			setFaults(t, s.site, "sync "+store+" hold")
 			accepted := s.change(t, store, "held")
@@ -147,6 +148,7 @@ func TestFaultFailsAStoreSync(t *testing.T) {
 	t.Parallel()
 	for _, store := range faultStores {
 		t.Run(store, func(t *testing.T) {
+			t.Parallel()
 			s := newFaultSite(t)
 			failed := "ERROR sync failed store=" + store
 

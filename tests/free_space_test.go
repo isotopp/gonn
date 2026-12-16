@@ -24,6 +24,7 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 	t.Parallel()
 	for _, store := range []string{"articles", "metadata", "queue:down"} {
 		t.Run(store, func(t *testing.T) {
+			t.Parallel()
 			s := newAdmissionSite(t)
 			if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=1073741824") {
 				t.Fatalf("want the default GONN_MIN_FREE in the runtime settings, got:\n%s", strings.Join(lines, "\n"))
