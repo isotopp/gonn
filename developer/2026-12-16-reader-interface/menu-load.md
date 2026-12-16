@@ -8,7 +8,7 @@ Measured on 2026-12-16 for US-14 (T-13), on the Apple M5 Max (18 cores, 128 GB, 
 - **20 readers at the same moment** stay within the targets with a warm cache. From a daemon that has just started they miss them: up to 175 ms for 1,000 and 0.9 s for 5,000.
 - **On today's store (SQLite), a single reader of the newest articles is within the targets with a warm cache.** 20 at once miss them by far: 1.7 s for 1,000 and 6 s for 5,000. With the worst case, one round of 20 in three had no answer at all, because the listener ends a reply after 15 s.
 - **So no cache of decoded rows was built.** This epic is merged into `main` only after the epic `article-store`, so no reader will meet the menu on SQLite.
-- **The Pebble numbers come from a temporary build.** They have to be confirmed with the real daemon; see "What would change the answer".
+- **Confirmed on 2026-12-17 with the real daemon on the article store** (`8df84cd` with `main` at `bfb21fc`): see "On the article store".
 
 ## Method
 
@@ -121,3 +121,30 @@ What it would cost (estimates from the articles of this measurement, not measure
 **When to ask again:** if the buffers are on a slow disk. A cold menu of 5,000 makes 5,000 random reads, four at a time. To stay below 500 ms, a read may take about **0.3 ms**. Any NVMe disk and most SATA SSDs should do that. A spinning disk needs about 8 ms. Then 1,000 articles would take some 2 s, and 5,000 some 10 s, near the limit of 15 s after which there is no answer.
 
 Before a table, two cheaper things should be tried on such a disk: read the articles in the order of their place in the buffer, and more than four at a time. `make menu-load` on the test server's SATA volume would show whether it matters.
+
+## On the article store
+
+`make menu-load` on 2026-12-17 on the epic branch with the article store of `main`. The machine was busy, with load averages of 18 to 27.
+
+| Unread articles | Users at once | File cache | Median | Slowest | Menus | Read from disk for each | Load average |
+|---|---|---|---|---|---|---|---|
+| the newest 5,000 | 1 | warm | 37 ms | 43 ms | 10 | 0.0 MB | 26.63 to 26.63 |
+| the newest 5,000 | 20 | warm | 397 ms | 432 ms | 60 | 0.0 MB | 26.63 to 26.02 |
+| the newest 1,000 | 1 | warm | 11 ms | 12 ms | 10 | 0.0 MB | 26.02 to 26.02 |
+| the newest 1,000 | 20 | warm | 73 ms | 85 ms | 60 | 0.0 MB | 26.02 to 26.02 |
+| 5,000, for each user others | 20 | warm | 372 ms | 458 ms | 60 | 0.0 MB | 26.02 to 26.02 |
+| 5,000, one in 20 | 1 | warm | 51 ms | 52 ms | 10 | 0.0 MB | 26.02 to 24.65 |
+| 5,000, one in 20 | 20 | warm | 426 ms | 493 ms | 60 | 0.0 MB | 24.65 to 24.65 |
+| 5,000 replies to 5,000 read ones | 1 | warm | 46 ms | 52 ms | 10 | 0.0 MB | 24.65 to 24.65 |
+| 5,000 replies to 5,000 read ones | 20 | warm | 359 ms | 404 ms | 60 | 0.0 MB | 24.65 to 24.65 |
+| the newest 5,000 | 1 | cold | 190 ms | 258 ms | 10 | 93.3 MB | 23.24 to 21.70 |
+| the newest 5,000 | 20 | cold | 537 ms | 847 ms | 60 | 4.8 MB | 21.70 to 21.70 |
+| the newest 1,000 | 1 | cold | 52 ms | 61 ms | 10 | 28.1 MB | 21.70 to 20.44 |
+| the newest 1,000 | 20 | cold | 152 ms | 158 ms | 60 | 1.5 MB | 20.44 to 20.44 |
+| 5,000, for each user others | 20 | cold | 795 ms | 875 ms | 60 | 67.9 MB | 20.44 to 20.32 |
+| 5,000, one in 20 | 1 | cold | 234 ms | 248 ms | 10 | 153.1 MB | 20.32 to 19.10 |
+| 5,000, one in 20 | 20 | cold | 647 ms | 726 ms | 60 | 7.9 MB | 19.10 to 19.10 |
+| 5,000 replies to 5,000 read ones | 1 | cold | 134 ms | 197 ms | 10 | 54.3 MB | 19.10 to 17.89 |
+| 5,000 replies to 5,000 read ones | 20 | cold | 557 ms | 709 ms | 60 | 2.7 MB | 17.89 to 19.10 |
+
+With a warm cache all are within the targets (100 ms for 1,000 and 500 ms for 5,000), also the slowest with 20 users at the same moment. From a daemon that has just started, one reader is within them and 20 at once miss them: up to 158 ms and 875 ms. So there is still no cache of rows.
