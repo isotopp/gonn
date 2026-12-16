@@ -46,7 +46,7 @@ func goldenCountersFixture() counters.Snapshot {
 	c.Peers[0].Accepted, c.Peers[0].Refused, c.Peers[0].Deferred, c.Peers[0].Waiting = 7, 1, 2, 5
 	stuck := counters.Peer{Name: "stuck.example", WaitingErr: errors.New("open queue:\nlocked")}
 	stuck.RoundTrips[counters.CommandIHAVE] = observed(2 * time.Second)
-	c.Peers = append(c.Peers, stuck)
+	c.Peers = []counters.Peer{c.Peers[0], stuck}
 	return c
 }
 
@@ -121,6 +121,7 @@ func TestCountersJSON(t *testing.T) {
 			Accepted     int64                            `json:"accepted"`
 			Waiting      *int64                           `json:"waiting"`
 			WaitingError string                           `json:"waiting_error"`
+			Open         *int                             `json:"open_connections"`
 			RoundTrips   map[string]struct{ Count int64 } `json:"round_trips"`
 		} `json:"outbound"`
 	}
@@ -149,7 +150,8 @@ func TestCountersJSON(t *testing.T) {
 	case got.SyncRounds != 3 || len(got.Databases) != 2 || got.Databases[1].Peer != "down.example":
 		t.Errorf("sync rounds %d, databases %+v", got.SyncRounds, got.Databases)
 	case len(got.Outbound) != 2 || *got.Outbound[0].Waiting != 5 || got.Outbound[1].Waiting != nil ||
-		got.Outbound[1].WaitingError != "open queue:\nlocked" || got.Outbound[1].RoundTrips["ihave"].Count != 1:
+		got.Outbound[1].WaitingError != "open queue:\nlocked" || got.Outbound[1].RoundTrips["ihave"].Count != 1 ||
+		got.Outbound[0].Open == nil || *got.Outbound[0].Open != 3 || got.Outbound[1].Open == nil || *got.Outbound[1].Open != 0:
 		t.Errorf("outbound %+v", got.Outbound)
 	}
 }

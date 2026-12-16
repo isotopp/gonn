@@ -97,7 +97,7 @@ func testPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T, streaming bool) {
 	send(active)
 	expectPeerFlowOffer(t, offered, active)
 	controlTestCommand(t, binary, site, true, "peer", "pause", "down", "outbound")
-	expectPeerFlowStatus(t, binary, site, "inbound: active", "outbound: paused", "outbound in flight: 1")
+	expectPeerFlowStatus(t, binary, site, "inbound: active", "outbound: paused", "outbound connections: 1 open, at most 4", "outbound in flight: 1")
 
 	down, downReader := dialPeerFlowInbound(t, binary, site, 281)
 	defer down.Close()
@@ -113,6 +113,7 @@ func testPeerPauseOutboundAndPurgeOnlyWaiting(t *testing.T, streaming bool) {
 
 	allowFinish()
 	expectRetryFixture(t, finished, "in-flight transfer")
+	expectPeerFlowStatus(t, binary, site, "outbound connections: 0 open, at most 4")
 	controlTestCommand(t, binary, site, true, "peer", "resume", "down", "outbound")
 	send(newWork)
 	expectPeerFlowOffer(t, offered, newWork)

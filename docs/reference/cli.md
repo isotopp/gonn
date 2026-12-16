@@ -75,6 +75,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `name`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
+| `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
 
 `gonn stats --output json` holds the same values as the text form ([metrics reference](metrics.md#gonn-stats)), in this shape. A *latency* is `{"count": <observations>, "p50_seconds": <number or null>, "p99_seconds": <number or null>}`, with `null` while nothing was observed; *by command* is an object with one latency each for `ihave`, `check` and `takethis`.
 
@@ -93,7 +94,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
 | `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `metadata` or `queue`, `peer` names a queue's peer and is left out for `metadata`. |
-| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), and `round_trips`, by command. |
+| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
 | `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
 | `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
 
@@ -353,7 +354,7 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | Command | Does |
 |---|---|
 | `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. The JSON form also has each peer's Path identities. |
-| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, the largest number of outbound connections, queue size, transfers in progress. |
+| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, the open outbound connections and the largest number of them, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login. `--path-identity` as for `peer outbound set`. |
 | `peer inbound remove <peer> [--yes]` | Remove the inbound agreement. Asks first on a terminal. |
 | `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--connections <n>] [--path-identity <name>]…` | Create the outbound agreement, or change it. With only the peer and at least one option, as in `peer outbound set <peer> --connections 8`, the address, username and password stay as they are. TLS options left out keep their values; an empty value clears one. `--connections` is the largest number of connections to open to the peer, 1 to 16; a new agreement has 4, and leaving it out keeps the number. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |

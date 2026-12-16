@@ -24,6 +24,19 @@ Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 
 | Relay to another gonn, 40 ms round trip, default window | about 3,300 articles/s |
 | Relay, 40 ms, window 1,024 | about 5,700 articles/s |
 
+### Several connections to a peer
+
+Measured on the same laptop, three runs each, in articles per second; the details are in `developer/2026-12-16-closeout/reports/T-02.md`:
+
+| Peer | 1 connection | 4 connections |
+|---|---|---|
+| Takes 1 ms for each command, one at a time on each connection; streaming | 437 | 1,454 |
+| The same, `IHAVE` | 778 | 2,462 |
+| Another gonn, 40 ms round trip | 3,262 | 6,088 |
+| Another gonn, loopback | 10,585 | 11,328 |
+
+The peer that works through each connection on one thread gains most. Over a long round trip the gain is smaller, and on loopback it is about 7 %. The number is a setting of the peer's agreement, not of the environment; [chapter 8](08-peers.md#5-choose-the-number-of-connections) says how to agree on it.
+
 ### What the sync round costs
 
 The same runs were made against `4243636`, the commit before the sync round, alternating the two in each round:
@@ -87,11 +100,11 @@ Options, as environment variables:
 | `reader post p99` high | Each post waits for a sync round | Look at `sync round p99`; a post costs one round. |
 | `transit takethis reply p99` high, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
 | `transit takethis reply p99` high and `filing batch p99` high | The filing writer's transactions are slow | Faster disk for `metadata.sqlite`. |
-| `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream; gonn cannot fix it. |
+| `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream. If it handles each connection on one thread and `gonn peer status` shows the agreed number open, agree on more connections. |
 | Connections get `400 Too many connections` | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
 | Connections get `400 Too many sessions waiting for login` (`... from your address`) | Half of `GONN_MAX_SESSIONS` (or `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` from one address) have connected but not logged in | Find the client that connects without logging in. Raise `GONN_MAX_SESSIONS`, or the per-address limit for many clients behind one address. |
 | Logins answered late, or `400 Authentication temporarily unavailable` | All four password checks of the service were busy; a login waits for one until its login deadline, 20 s after connecting by default (`login.deadline`) | Many logins at once, or someone guessing: look for `login failed` lines (chapter 15). |
-| `gonn_outbound_waiting` grows for a distant peer whose link is not full | Window too small for the round trip | Raise `GONN_OUTBOUND_WINDOW`. |
+| `gonn_outbound_waiting` grows for a distant peer whose link is not full | Too few offers outstanding for the round trip | Agree on more connections (`--connections`), which concerns this peer alone, or raise `GONN_OUTBOUND_WINDOW`, which holds for each connection to every peer. |
 | Readers slow while the feed runs | Too few database readers | Raise `GONN_METADATA_READERS`. |
 | CPU saturated | More work than cores | Raise `GONN_THREADS` if it was set lower than the core count; otherwise more cores. |
 

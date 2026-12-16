@@ -177,7 +177,7 @@ A peer that refuses a further connection while others are open has a message of 
 WARN additional outbound connection refused peer=downstream.example.com address=downstream.example.com:563 open=2 error="downstream greeting refused (status 400)"
 ```
 
-Set `--connections` to the number the peer allows, and the message stops.
+[Choose the number of connections](#5-choose-the-number-of-connections) says what to do about it.
 
 gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for each of the two messages. After you change the outbound agreement, the next failure is logged at once. A peer that takes the login but then breaks off or defers every article is not logged; it shows as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
 
@@ -187,7 +187,7 @@ downstream.example.com
 path identities: downstream.example.com
 inbound: disabled
 outbound: active (downstream.example.com:563 as news-example-net)
-outbound connections: at most 4
+outbound connections: 1 open, at most 4
 outbound queue: 0 waiting
 outbound in flight: 0
 ```
@@ -201,6 +201,7 @@ outbound downstream.example.com refused: 97
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 0
+outbound downstream.example.com open connections: 1
 ```
 
 `accepted` counts articles the peer took, `refused` those it already had or did not want, and `deferred` those it asked you to send later. `not queued` counts articles gonn accepted for the peer but could not put in its queue, so the peer will not get them from you; it should stay at 0 (chapter 17).
@@ -213,6 +214,32 @@ openssl s_client -connect downstream.example.com:119 -starttls nntp -verify_retu
 ```
 
 If the peer runs INN, see [Peering with INN](#peering-with-inn).
+
+### 5. Choose the number of connections
+
+The default of 4 suits most peers. gonn opens a second connection only under a backlog, so a small feed stays on one whatever the number. More connections help in two cases:
+
+- **The peer handles each connection on one thread and is slow to answer.** Several connections give it work for several threads.
+- **The round trip is long.** Each connection has its own offers outstanding, so together they carry more per round trip.
+
+They help little when the peer is near and fast, or when its disk or one shared lock sets the pace. [Chapter 14](14-performance.md#several-connections-to-a-peer) has measurements.
+
+**Agree on the number with the peer.** Ask how many connections it accepts from you, and set that number or a lower one. Count every connection you make to it, also those of other programs. gonn never opens more than the agreed number.
+
+```sh
+gonn peer outbound set --site /var/lib/gonn downstream.example.com --connections 2
+```
+
+**See what is open.** `gonn peer status` shows the open connections beside the agreed number; `gonn stats` and the metric `gonn_outbound_connections` have the open number too. What it tells you:
+
+| Open connections | Meaning |
+|---|---|
+| 0, nothing waiting | Normal: the last one closed after 30 seconds without work. |
+| 0, articles waiting | The direction is paused, or gonn cannot connect or log in. Look for `outbound connection failed`. |
+| Fewer than agreed | Normal, as long as the number of waiting articles stays small. If it grows, look for `additional outbound connection refused`. |
+| The agreed number for hours, and more and more articles waiting | The peer does not keep up. Agree on more connections, or look for the limit at the peer (chapter 14). |
+
+**`additional outbound connection refused`** means that the peer serves the open connections but did not take one more. Most often you have reached its limit; the `error` gives the reason. No article is lost or delayed by the refusal itself, but the feed is slower than you agreed. Ask the peer to raise its limit, or set `--connections` to the number it allows, and the message stops.
 
 ## Setting up both directions
 

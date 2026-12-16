@@ -167,6 +167,9 @@ type PeerStatus struct {
 	PeerDirections
 	OutboundQueueWaiting int64 `json:"outbound_queue_waiting"`
 	OutboundInFlight     int64 `json:"outbound_in_flight"`
+	// OutboundOpenConnections is the number of connections open now;
+	// Outbound.Connections is the most there may be.
+	OutboundOpenConnections int `json:"outbound_open_connections"`
 }
 
 // Text describes the peer on six lines, and on one more the connections
@@ -178,7 +181,7 @@ func (s PeerStatus) Text() string {
 	}
 	if s.Outbound != nil {
 		outbound = fmt.Sprintf("%s (%s as %s)", directionState(s.Outbound.Paused), s.Outbound.Address, s.Outbound.Username)
-		outbound += fmt.Sprintf("\noutbound connections: at most %d", s.Outbound.Connections)
+		outbound += fmt.Sprintf("\noutbound connections: %d open, at most %d", s.OutboundOpenConnections, s.Outbound.Connections)
 	}
 	return fmt.Sprintf("%s\npath identities: %s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
 		s.Name, strings.Join(s.PathIdentities, ", "), inbound, outbound, s.OutboundQueueWaiting, s.OutboundInFlight)

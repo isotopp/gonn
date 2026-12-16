@@ -41,6 +41,7 @@ outbound downstream.example.com refused: 51302
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 12
+outbound downstream.example.com open connections: 1
 outbound downstream.example.com ihave round trip p50: none
 outbound downstream.example.com ihave round trip p99: none
 outbound downstream.example.com check round trip p50: 24.1ms
@@ -56,7 +57,7 @@ Read it from the top:
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
 - **Latency.** The `p50` and `p99` lines are the median and the slowest percent since start, estimated from histogram buckets. `transit ... reply` is how long upstream peers wait for an answer once they have sent an article (or a `CHECK`); it grows when the writer or the disk falls behind. A `takethis` p99 far above its p50 points at slow syncs or a busy writer: compare `filing batch` and `spool ... sync`.
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
-- **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`.
+- **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
 
@@ -136,6 +137,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
 | Delivery per peer | `rate(gonn_outbound_replies_total{result="accepted"}[5m])` | Follows the incoming feed and the peer's subscription |
 | Backlog per peer | `gonn_outbound_waiting` | Small and not growing |
+| Connections per peer | `gonn_outbound_connections` | 0 or 1 for a small feed; more while there is a backlog ([chapter 8](08-peers.md#5-choose-the-number-of-connections)) |
 | Articles lost to a peer | `increase(gonn_outbound_not_queued_total[1h])` | Zero |
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
@@ -241,7 +243,7 @@ The log level and format are fixed. gonn has no debug logging you can turn on, a
 **(gap: gonn ships no Grafana dashboard.)** A useful layout, one row each:
 
 1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second; p50 and p99 reply time per transit command.
-2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` per peer; p50 round trip per peer.
+2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` and `gonn_outbound_connections` per peer; p50 round trip per peer.
 3. **Storage**: writer busy ratio; p50 and p99 sync time per buffer; p99 filing batch time; filing items per batch.
 4. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, certificate days left, probe results.
 

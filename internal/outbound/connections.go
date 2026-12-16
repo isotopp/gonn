@@ -176,7 +176,7 @@ func (d *peerDelivery) run() error {
 }
 
 // open is the number of connections that are logged in. It changes only in
-// handle, when a connection reports, and in closeIdle.
+// handle, when a connection reports, and in closeIdle; both publish it.
 func (d *peerDelivery) open() int {
 	n := 0
 	for _, c := range d.connections {
@@ -185,6 +185,12 @@ func (d *peerDelivery) open() int {
 		}
 	}
 	return n
+}
+
+// publishOpen shows the number of open connections to other goroutines. run
+// returns only after the last connection has ended, so it leaves 0 behind.
+func (d *peerDelivery) publishOpen() {
+	d.service.stats.ForPeer(d.peer.Name).SetConnections(d.open())
 }
 
 // handOut gives every idle connection work and opens connections, as far as
@@ -303,6 +309,7 @@ func (d *peerDelivery) give(c *outboundConnection) {
 // closeIdle closes the connections that have been idle for
 // outboundIdleTime, or every idle one.
 func (d *peerDelivery) closeIdle(all bool) {
+	defer d.publishOpen()
 	at := d.now()
 	for _, c := range d.connections {
 		if c.state != connectionIdle {
@@ -318,6 +325,7 @@ func (d *peerDelivery) closeIdle(all bool) {
 
 // handle takes a connection's report.
 func (d *peerDelivery) handle(event connectionEvent) {
+	defer d.publishOpen()
 	for _, entry := range event.release {
 		delete(d.claimed, entry.MessageID)
 	}

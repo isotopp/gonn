@@ -31,9 +31,9 @@ func latencyFixture() counters.Snapshot {
 	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
 	c.Filings = sqlbatch.Stats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
 	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
-	peer := counters.Peer{Name: "down.example"}
+	peer := counters.Peer{Name: "down.example", Connections: 3}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)
-	c.Peers = []counters.Peer{peer}
+	c.Peers = []counters.Peer{peer, {Name: "idle.example"}}
 	c.ReaderPosts = observed(3*time.Millisecond, 3*time.Millisecond, 300*time.Millisecond)
 	c.PostsOverLimit[postlimit.Posts], c.PostsOverLimit[postlimit.Moderated] = 4, 1
 	c.Forwarded = 5
@@ -68,6 +68,8 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"spool default sync p50: 3.5ms\n",
 		"outbound down.example check round trip p50: 750µs\n",
 		"outbound down.example takethis round trip p99: none\n",
+		"outbound down.example open connections: 3\n",
+		"outbound idle.example open connections: 0\n",
 		"sync rounds: 3\n",
 		"sync round waiting: 2\n",
 		"sync round p50: 1.75ms\n",
@@ -113,6 +115,9 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_spool_sync_duration_seconds_bucket{buffer="default",le="0.005"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_bucket{peer="down.example",command="check",le="0.001"} 1` + "\n",
 		`gonn_outbound_round_trip_seconds_count{peer="down.example",command="takethis"} 0` + "\n",
+		"# TYPE gonn_outbound_connections gauge\n",
+		`gonn_outbound_connections{peer="down.example"} 3` + "\n",
+		`gonn_outbound_connections{peer="idle.example"} 0` + "\n",
 		"# TYPE gonn_sync_rounds_total counter\n",
 		"gonn_sync_rounds_total 3\n",
 		"# TYPE gonn_sync_round_waiting gauge\n",

@@ -26,9 +26,10 @@ func (s *daemon) peerStatus(ctx context.Context, args []string) (management.Peer
 		return management.PeerStatus{}, err
 	}
 	return management.PeerStatus{
-		PeerDirections:       management.DirectionsOf(peer),
-		OutboundQueueWaiting: waiting,
-		OutboundInFlight:     int64(len(inFlight)),
+		PeerDirections:          management.DirectionsOf(peer),
+		OutboundQueueWaiting:    waiting,
+		OutboundInFlight:        int64(len(inFlight)),
+		OutboundOpenConnections: s.outbound.OpenConnections(peer.Name),
 	}, nil
 }
 
