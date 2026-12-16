@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
 	"gonn/internal/spool"
-	"gonn/internal/sqlbatch"
 	"gonn/internal/submission"
 	"gonn/internal/walsync"
 )
@@ -240,7 +240,7 @@ type Snapshot struct {
 	// ForwardFailed those that could not be, indexed as submission.Steps.
 	Forwarded     int64
 	ForwardFailed [len(submission.Steps)]int64
-	Filings       sqlbatch.Stats
+	Filings       articles.FilingStats
 	Spools        []Spool
 	Peers         []Peer
 	// SyncRounds counts the finished sync rounds, and SyncRoundDurations

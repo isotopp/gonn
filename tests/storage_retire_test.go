@@ -148,7 +148,7 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 	go func() {
 		holder <- server.history.Record(t.Context(), metadata.Article{History: metadata.History{
 			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}}, "",
-			func(*metadata.Filing) error { close(held); <-hold; return nil })
+			func(metadata.Filing) error { close(held); <-hold; return nil })
 	}()
 	<-held
 	earlier := make(chan outcome, 1)

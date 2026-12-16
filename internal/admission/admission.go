@@ -534,7 +534,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 		}
 	}
 
-	recorded := a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing *metadata.Filing) error {
+	recorded := a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing metadata.Filing) error {
 		if request := incoming.withdrawal; request != nil {
 			// A target ID can be reused once its ownership expires. Recheck
 			// the key under the write lock before publishing the withdrawal.

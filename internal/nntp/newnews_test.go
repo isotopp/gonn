@@ -124,7 +124,7 @@ func TestNewnewsListsOnlyRetrievableArticles(t *testing.T) {
 	arrive(at, expired, carriedGroup)
 	arrive(at, kept, carriedGroup)
 	if err := s.history.Record(ctx, metadata.Article{History: metadata.History{MessageID: bodyless, PostedAt: at, ArrivedAt: at}}, "",
-		func(f *metadata.Filing) error { return f.Withdraw(withdrawn) }); err != nil {
+		func(f metadata.Filing) error { return f.Withdraw(withdrawn) }); err != nil {
 		t.Fatal(err)
 	}
 	entry, err := s.history.Lookup(ctx, expired)

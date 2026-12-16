@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"math"
 	"time"
-
-	"gonn/internal/spool"
 )
 
 // arrivalMargin is how much earlier than the asked time the walk of
@@ -19,15 +17,6 @@ import (
 // covers a small step of the clock. A larger step back hides the articles
 // filed just before it.
 const arrivalMargin = 10 * time.Minute
-
-// Arrival is an article that can still be retrieved as far as the metadata
-// tells, with the groups it is filed in, in Newsgroups order. The spool
-// may have overwritten its record since.
-type Arrival struct {
-	MessageID string
-	Token     spool.Token
-	Groups    []string
-}
 
 // The outer joins keep the rows without a fitting article: the walk needs
 // their IDs and arrival times.
