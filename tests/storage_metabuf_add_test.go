@@ -137,7 +137,9 @@ func TestFilingsRacingAnAddKeepTheNewMemberCurrent(t *testing.T) {
 		defer conn.Close()
 		connections = append(connections, feed{conn, reader})
 	}
-	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "add", "extra", "--size", "1MiB", "--metabuf", "ring")
+	// The new member has room for far more than the feeds file during the sync:
+	// once it is full, its turn ends.
+	controlTestCommand(t, f.binary, f.site, true, "storage", "buffer", "add", "extra", "--size", "32MiB", "--metabuf", "ring")
 	synced := make(chan struct{})
 	var done sync.WaitGroup
 	var filed atomic.Int64
