@@ -33,7 +33,7 @@ Now read and post as `alice`, for example with tin:
 TIN_HOMEDIR="$GONN_SITE" tin -r -g localhost -p 1563 -k -A local.test
 ```
 
-tin suggests your own login name: clear it with Ctrl-U, type `alice`, then the password. In the list of groups, `w` writes a post and Return opens the group. `-k` uses TLS and accepts the self-signed certificate, and `TIN_HOMEDIR` keeps tin's files in `news/`, away from your own.
+tin suggests your own login name: clear it with Ctrl-U, type `alice`, then the password. In the list of groups, `w` writes a post. To see it, quit tin with `q`, start it again, and open the group with Return. `-k` uses TLS and accepts the self-signed certificate, and `TIN_HOMEDIR` keeps tin's files in `news/`, away from your own.
 
 Some builds of tin have no TLS, among them Homebrew's; they answer `Option not enabled`. gonn lets readers in only over TLS, so put `ncat` (from nmap) in between:
 
