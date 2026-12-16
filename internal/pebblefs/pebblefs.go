@@ -75,7 +75,10 @@ import (
 const (
 	// reserve is the free space below which the disk counts as full. The
 	// store's owner stops filing then and leaves the rest to expiry and to
-	// Pebble's flushes and compactions, which are what frees space.
+	// Pebble's flushes and compactions. These free space only at their end,
+	// when Pebble deletes the files that they replace, and need some until
+	// then. A compaction that needs more than is left is held like any other
+	// write, keeps what it has written, and frees nothing.
 	reserve = 10 << 20
 	// retryEvery is the pause before a held write is tried again.
 	retryEvery = 50 * time.Millisecond
@@ -170,7 +173,10 @@ func New(base vfs.FS) *Disk {
 //
 // Opening a database writes, so on a full disk Open waits for space, and
 // State says so meanwhile. It returns an error when the disk fails or ctx
-// ends. After an error nothing more is written.
+// ends. After an error nothing more is written. Pebble may have opened the
+// database all the same, at the moment when ctx ended or behind a held
+// write. The directory then stays locked until the process ends, so a second
+// Open in this process can fail because the database is in use.
 func (d *Disk) Open(ctx context.Context, path string, opts *pebble.Options) (*pebble.DB, error) {
 	if err := checkFormat(d.base, path); err != nil {
 		return nil, err

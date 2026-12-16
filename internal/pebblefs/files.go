@@ -43,9 +43,18 @@ func (f *diskFS) GetDiskUsage(name string) (vfs.DiskUsage, error) {
 	return usage, nil
 }
 
-// Lock creates the lock file. Pebble does this first when it opens a
-// database, and returns the error.
-func (f *diskFS) Lock(name string) (io.Closer, error) { return f.base.Lock(name) }
+// Lock creates the lock file, and waits if there is no space for it. Pebble
+// returns any other error, and it is not a failure of the disk: usually it
+// says that the database is in use.
+func (f *diskFS) Lock(name string) (lock io.Closer, answer error) {
+	f.disk.try("lock", name, func() error {
+		if lock, answer = f.base.Lock(name); vfs.IsNoSpaceError(answer) {
+			return answer
+		}
+		return nil
+	})
+	return lock, answer
+}
 
 // OpenDir opens a directory to sync it. Pebble does this only when it opens
 // a database, and returns the error.
@@ -148,10 +157,9 @@ func (f *diskFS) settleMarker(name string) {
 	_ = opened.Close()
 }
 
-// remove is the one change that is never held: only the sync before the
-// removal of a marker is, on the path that changes the manifest. Pebble deletes files on a
-// goroutine of its own and goes on if that fails: the file is deleted at the
-// next start. If that goroutine were held, deletions would queue up until
+// remove is the one change that is never held, though the sync before the
+// removal of a marker is. Pebble deletes other files on a goroutine of its
+// own and goes on if that fails: the file is deleted at the next start. If that goroutine were held, deletions would queue up until
 // Pebble waits for the queue with the lock that readers need. And on a full
 // disk, deletions are what makes room.
 func (f *diskFS) remove(name string, remove func(string) error) error {
@@ -232,8 +240,12 @@ func (f *file) write(p []byte, write func([]byte) (int, error)) {
 
 // Preallocate reserves space for a log, more than the size of a memtable at
 // once. It is only for speed, so it is left out when it would eat into the
-// space that expiry and compactions need, and its errors do not matter: the
-// write that finds no space is held.
+// space that expiry and compactions need.
+//
+// Ignoring every error is safe. The call changes neither the content nor the
+// size of the file, so nothing is lost if it fails, and Pebble asks for no
+// result. A write that then finds no space is held, and if the disk is
+// broken, the write or the sync that follows reports it.
 func (f *file) Preallocate(offset, length int64) error {
 	if free, err := f.disk.Free(); f.disk.halted() || err == nil && free < uint64(length)+reserve {
 		return nil

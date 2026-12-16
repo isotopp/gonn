@@ -1,6 +1,7 @@
 package pebblefs_test
 
 import (
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -114,6 +115,13 @@ func (f *faultyFS) file(op, name string, open func() (vfs.File, error)) (vfs.Fil
 		return nil, err
 	}
 	return &faultyFile{File: file, fs: f, name: name}, nil
+}
+
+func (f *faultyFS) Lock(name string) (io.Closer, error) {
+	if _, err := f.do("lock", name); err != nil {
+		return nil, err
+	}
+	return f.FS.Lock(name)
 }
 
 // Open is for reading, so it is not in the trace.

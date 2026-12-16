@@ -185,7 +185,7 @@ func TestFullDiskDuringEveryOperation(t *testing.T) {
 
 // Opening writes too. It waits for space, and can be given up.
 func TestFullDiskDuringOpen(t *testing.T) {
-	for _, op := range []string{"mkdir", "create MANIFEST", "create marker", "create .log", "write", "rename OPTIONS"} {
+	for _, op := range []string{"mkdir", "lock", "create MANIFEST", "create marker", "create .log", "write", "rename OPTIONS"} {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
 			base := &faultyFS{FS: newSite(t)}
@@ -326,7 +326,7 @@ func TestFailureDuringEveryOperation(t *testing.T) {
 }
 
 func TestOpenFails(t *testing.T) {
-	for _, op := range []string{"mkdir", "opendir", "create", "write", "sync", "rename"} {
+	for _, op := range []string{"mkdir", "lock", "opendir", "create", "write", "sync", "rename"} {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
 			base := &faultyFS{FS: newSite(t)}
@@ -335,6 +335,19 @@ func TestOpenFails(t *testing.T) {
 				t.Fatalf("Open: %v", err)
 			}
 		})
+	}
+}
+
+// That the database is in use is an answer, not a fault of the disk.
+func TestOpenADatabaseInUse(t *testing.T) {
+	mem := newSite(t)
+	open(t, mem)
+	second := pebblefs.New(mem)
+	if _, err := second.Open(t.Context(), dbPath, options()); !errors.Is(err, syscall.EAGAIN) {
+		t.Errorf("Open: %v", err)
+	}
+	if state, err := second.State(); state != pebblefs.Running {
+		t.Errorf("State() = %v, %v", state, err)
 	}
 }
 
