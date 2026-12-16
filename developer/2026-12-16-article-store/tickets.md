@@ -55,7 +55,7 @@ T-08 was planned as a gate. The operator has approved it in advance (2026-12-16)
 | T-08 | merged: 9.7x on SATA, 10.9x on NVMe (see reports/T-08.md) | `cf337e0` |
 | T-09 | in progress | |
 | T-10 | in progress | |
-| T-11 | in progress | |
+| T-11 | merged before T-09, as it was ready first (see reports/T-11.md) | `60a2a21` |
 | T-12, T-13 | not started | |
 
 ## Shared definition of done
@@ -282,6 +282,7 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 - **T-03: `klauspost/compress` is v1.20.2** instead of Pebble's v1.17.11, as the operator decided. The older version has GO-2026-6865 and makes govulncheck crash.
 - **T-03, for T-09: a compaction that fills the disk keeps it full.** The layer holds the write, so the compaction's partial output stays, also over a restart, because opening needs space too. Pebble alone would give up and delete the output. T-09 either lets compactions fail for lack of space, or documents that the operator must free space outside the store.
 - **T-03, for T-08 and T-09: lack of space that shows only at a sync** makes the store `failed`, not `full`. Test on XFS whether that happens.
+- **T-07, for T-09: `TestFaultFillsTheArticleStore` fails now and then under load.** Another write can find the disk full before the article is filed, which is then deferred, rightly, and not held. T-09 makes the tests of this kind reliable.
 
 ## Notes
 

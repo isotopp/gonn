@@ -30,5 +30,7 @@ The operator is away while the epic is finished. These are the instructions, and
 | 14 | T-07 | A reader post whose sync round finds the disk full gets `441`, although the article is filed | `240` promises that the post is on disk. A failed sync is answered the same way | `articleRound` in `cmd/gonn/sync_round.go` |
 | 15 | T-07 | Filing waits while the store syncs its log. With SQLite it went on | Pebble has one writer for its log, which also syncs. The speed goal is met with it | Nothing in gonn. Less frequent rounds, with `GONN_SYNC_INTERVAL`, make it rarer |
 | 16 | T-07 | Two checks are gone from the tests: the arrival time of a rejected article, and that a long `NEWNEWS` does not hold back the checkpoint of SQLite's log | The new store does not tell the first and has nothing like the second | — |
+| 17 | T-11 | `gonn_article_store_compaction_debt_bytes` stands for the compactions that wait: an estimate of the bytes to rewrite | Pebble has no count of waiting compactions | `CompactionDebt` in `internal/pebblefs/stats.go` |
+| 18 | T-11 | A statistic that cannot be read within half a second is `unknown` in `gonn stats` and absent from the metrics | Pebble does not answer while a write of its list of tables is held | `debtLimit` in the same file |
 
 The worktrees and branches of T-01, T-02 and T-06 had been deleted after their merges, before the instruction to keep them. They were restored from the same commits.
