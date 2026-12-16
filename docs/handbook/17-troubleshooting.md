@@ -64,7 +64,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | Reason | Fix |
 |---|---|
 | `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
-| `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn does not log these. |
+| `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn logs one of these per peer per minute, with the group and the Message-ID. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock. Otherwise the clock where the article was posted is wrong; nothing to do. |
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |

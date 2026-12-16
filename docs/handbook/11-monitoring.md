@@ -201,7 +201,7 @@ At startup gonn logs its runtime settings:
 2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=18 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
-Apart from a few state changes, the daily expiry run and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
+Apart from a few state changes, the daily expiry run, rejected unapproved articles and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -213,6 +213,7 @@ Apart from a few state changes, the daily expiry run and a line for each post ma
 | `post not sent to the moderator` | A reader's post to a moderated group could not be mailed, with the account, the group, the Message-ID, the step and the error. The reader got a `441` ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)). |
 | `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
 | `outbound connection failed`, `outbound connection restored` | gonn could not connect to a peer, verify its TLS certificate or log in, with the peer, the address and the error; and when a connection worked again. The same failure is logged once an hour (chapter 8). |
+| `article rejected: no Approved header for moderated group` | A peer sent an unapproved article for a moderated group you carry, with the group, the Message-ID and the peer. At most one line per peer per minute; the `rejected` count has them all (chapter 17). |
 | `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated. |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
@@ -231,7 +232,7 @@ A post that was mailed logs `INFO post sent to the moderator`. These lines name 
 grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/readers.yaml
 ```
 
-**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log successful logins. Monitor the counters instead.
+The log level and format are fixed. gonn has no debug logging you can turn on, and does not log successful logins. Monitor the counters instead.
 
 ## Dashboards
 

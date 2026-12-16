@@ -122,7 +122,7 @@ An article whose `Injection-Date`, or `Date` without it, is more than 24 hours a
 
 ### Approval
 
-An article whose `Newsgroups` names a moderated group this site carries needs an `Approved` header with at least one mailbox. Without one, the whole article is refused, also when it is crossposted to unmoderated groups: `437 Article rejected: no Approved header for moderated group <name>` to `IHAVE`, with the first such group, and `439` to `TAKETHIS` (RFC 5537 section 3.7). Cancels and group control messages need it too. `CHECK` cannot see the header and answers `238`. gonn cannot tell whether the approval is genuine. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the group and the Message-ID; the article is not remembered, so an approved copy is accepted later.
+An article whose `Newsgroups` names a moderated group this site carries needs an `Approved` header with at least one mailbox. Without one, the whole article is refused, also when it is crossposted to unmoderated groups: `437 Article rejected: no Approved header for moderated group <name>` to `IHAVE`, with the first such group, and `439` to `TAKETHIS` (RFC 5537 section 3.7). Cancels and group control messages need it too. `CHECK` cannot see the header and answers `238`. gonn cannot tell whether the approval is genuine. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `INFO` with the group, the Message-ID and the peer, at most once per peer per minute; the article is not remembered, so an approved copy is accepted later.
 
 ### Path
 

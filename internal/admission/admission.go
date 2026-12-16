@@ -77,6 +77,9 @@ type Service struct {
 
 	mu      sync.Mutex
 	pending map[string]struct{}
+	// unapprovedLogged is when an unapproved article from each peer was
+	// last logged at INFO; mu guards it.
+	unapprovedLogged map[string]time.Time
 
 	// groupsMu guards the catalogue, and is held while the group file or a
 	// pending control message is written and through a groups reload.
@@ -186,6 +189,26 @@ func (a *Service) RecordForwarded() {
 // moderator, by the step that failed.
 func (a *Service) RecordForwardFailed(step submission.Step) {
 	a.inbound.ForwardFailed(step)
+}
+
+// unapprovedLogInterval is how often a peer's unapproved articles in
+// moderated groups are logged at INFO.
+const unapprovedLogInterval = time.Minute
+
+// unapprovedLevel is the level at which the rejection of an unapproved
+// article from peer is logged: INFO at most once per unapprovedLogInterval,
+// so a peer that sends many does not fill the log, and DEBUG otherwise.
+func (a *Service) unapprovedLevel(peer string, at time.Time) slog.Level {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if last, logged := a.unapprovedLogged[peer]; logged && at.Sub(last) < unapprovedLogInterval {
+		return slog.LevelDebug
+	}
+	if a.unapprovedLogged == nil {
+		a.unapprovedLogged = make(map[string]time.Time)
+	}
+	a.unapprovedLogged[peer] = at
+	return slog.LevelInfo
 }
 
 // Offer checks history and prevents simultaneous transfers from filing the
@@ -331,7 +354,8 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	}
 	// Control messages need approval too (RFC 5537 section 5).
 	if moderated != "" && !parsed.Approved() {
-		slog.Debug("article rejected: no Approved header for moderated group", "group", moderated, "message-id", id, "peer", transfer.Peer)
+		slog.Log(ctx, a.unapprovedLevel(transfer.Peer, arrived), "article rejected: no Approved header for moderated group",
+			"group", moderated, "message-id", id, "peer", transfer.Peer)
 		return counters.TransferRejected, fmt.Errorf("no Approved header for moderated group %s", moderated)
 	}
 	if len(filed) == 0 {
