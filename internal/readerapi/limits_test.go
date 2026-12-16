@@ -219,25 +219,46 @@ func TestAUserHasEightRequestsAtOnce(t *testing.T) {
 }
 
 func TestTheSiteHasSixtyFourRequestsAtOnce(t *testing.T) {
-	testCrowd(t, true, 9, func(t *testing.T, c *crowd) {
+	testCrowd(t, true, 37, func(t *testing.T, c *crowd) {
 		var held []<-chan int
-		for user := range 8 {
+		for user := range 4 {
 			held = append(held, c.hold(user, 8))
 		}
-		c.expect(503, "busy", 8, owner, "GET", "session", "")
-		c.expect(503, "busy", 8, owner, "PUT", "word", `"a"`)
+		for user := range 32 {
+			held = append(held, c.hold(4+user, 1))
+		}
+		c.expect(503, "busy", 36, owner, "GET", "session", "")
+		c.expect(503, "busy", 36, owner, "PUT", "word", `"a"`)
 		c.expect(429, "too_many_requests", 1, owner, "GET", "session", "")
 		// Who has no session learns nothing of it, and a login still works.
-		c.expect(401, "no_session", 8, stranger, "GET", "session", "")
-		c.expect(401, "login_failed", 8, stranger, "POST", "session", `{"username":"user8","password":"x"}`)
-		if got := c.web.Snapshot(); got.Running != 64 || got.OverSite != 2 || got.OverUser != 1 || got.Sessions != 9 {
+		c.expect(401, "no_session", 36, stranger, "GET", "session", "")
+		c.expect(401, "login_failed", 36, stranger, "POST", "session", `{"username":"user36","password":"x"}`)
+		if got := c.web.Snapshot(); got.Running != 64 || got.OverSite != 2 || got.OverUser != 1 || got.Sessions != 37 {
 			t.Errorf("running %d, over the limits %d and %d, sessions %d", got.Running, got.OverSite, got.OverUser, got.Sessions)
 		}
 		c.finish(held...)
-		c.expect(200, "", 8, owner, "GET", "session", "")
+		c.expect(200, "", 36, owner, "GET", "session", "")
 		if got := c.web.Snapshot(); got.Running != 0 {
 			t.Errorf("%d still running", got.Running)
 		}
+	})
+}
+
+// The second half of the site's places is for users who have none. Otherwise
+// eight users who ask without a pause would keep everybody else out.
+func TestABusySiteGivesEachUserOnePlace(t *testing.T) {
+	testCrowd(t, true, 6, func(t *testing.T, c *crowd) {
+		var held []<-chan int
+		for user := range 3 {
+			held = append(held, c.hold(user, 8))
+		}
+		held = append(held, c.hold(3, 7), c.hold(4, 1))
+		c.expect(503, "busy", 3, owner, "GET", "session", "")
+		c.expect(503, "busy", 4, owner, "PUT", "word", `"a"`)
+		c.expect(200, "", 5, owner, "GET", "session", "")
+		c.expect(200, "", 5, owner, "PUT", "word", `"a"`)
+		c.finish(held...)
+		c.expect(200, "", 3, owner, "GET", "session", "")
 	})
 }
 
@@ -262,13 +283,10 @@ func TestSlowUploadsHoldOnlyTheirUser(t *testing.T) {
 		synctest.Wait()
 		c.expect(429, "too_many_requests", 1, owner, "GET", "session", "")
 		c.expect(200, "", 8, owner, "GET", "session", "")
+		// One after the other, or they could reach the limit of the site.
 		for _, upload := range uploads {
-			go func() {
-				_, _ = io.WriteString(upload, `"a"`)
-				_ = upload.Close()
-			}()
-		}
-		for range uploads {
+			_, _ = io.WriteString(upload, `"a"`)
+			_ = upload.Close()
 			if status := <-statuses; status != http.StatusOK {
 				t.Errorf("an upload got %d", status)
 			}

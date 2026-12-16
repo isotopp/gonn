@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,6 +46,15 @@ import (
 //   - GONN_LOAD_PREFILL names a site made by tests/prefill, a copy of which
 //     is used. The original does not change.
 //
+// GONN_LOAD_SECONDS ends the feed after that time, also if not all articles
+// were sent.
+//
+// GONN_LOAD_READERS lets that many users of the web newsreader read beside
+// the load, like people in a hurry (webPerson.read). GONN_LOAD_GREEDY adds
+// users who each keep GONN_LOAD_AT_ONCE (default 100) requests for a large
+// menu running. Both are 0 by default. The run should then take half a minute
+// or more, or the readers hardly get to read.
+//
 // GONN_LOAD_BINARY names the gonn binary to measure, instead of one built from
 // this tree. tests/load-compare.sh uses it to compare revisions.
 func TestTransitLoad(t *testing.T) {
@@ -52,11 +62,42 @@ func TestTransitLoad(t *testing.T) {
 	if articles == 0 {
 		t.Skip("set GONN_LOAD_ARTICLES to run the transit load test")
 	}
+	transitLoad(t, articles, webLoadSettings(t))
+}
+
+// loadResult is what a load measured.
+type loadResult struct {
+	// rate is in articles a second.
+	rate float64
+	// use is that of the daemon under test during the load.
+	use processUse
+	// calls are the requests to the web newsreader.
+	calls      webCalls
+	loadBefore string
+}
+
+// transitLoad is the measurement of TestTransitLoad.
+func transitLoad(t *testing.T, articles int, beside webLoad) loadResult {
+	t.Helper()
 	binary := loadBinary(t)
-	site, stop := startLoadSite(t, binary)
+	site, pid, stop := startLoadSite(t, binary)
 	defer stop()
 	prepareLoadStorage(t, binary, site)
-	feedLoad(t, binary, site, articles)
+	readers := newWebReaders(t, binary, site, beside)
+	var watch func() processUse
+	_, rate := feedLoad(t, binary, site, articles, beside.threads, func() {
+		watch = watchProcess(t, pid)
+		readers.start()
+	})
+	result := loadResult{rate: rate, use: watch()}
+	result.report(t)
+	result.calls = readers.stop()
+	return result
+}
+
+func (r loadResult) report(t *testing.T) {
+	t.Helper()
+	t.Logf("the daemon used %.1f s of CPU time and at most %d MB of memory", r.use.cpu.Seconds(), r.use.memory/1e6)
 }
 
 // TestRelayLoad feeds one daemon and measures how fast it forwards the
@@ -71,8 +112,15 @@ func TestRelayLoad(t *testing.T) {
 	if articles == 0 {
 		t.Skip("set GONN_LOAD_ARTICLES to run the relay load test")
 	}
+	relayLoad(t, articles, webLoadSettings(t))
+}
+
+// relayLoad is the measurement of TestRelayLoad. The users of the web
+// newsreader are on the daemon that forwards.
+func relayLoad(t *testing.T, articles int, beside webLoad) loadResult {
+	t.Helper()
 	binary := loadBinary(t)
-	siteDir, stop := startLoadSite(t, binary)
+	siteDir, pid, stop := startLoadSite(t, binary)
 	defer stop()
 	prepareLoadStorage(t, binary, siteDir)
 
@@ -107,9 +155,15 @@ func TestRelayLoad(t *testing.T) {
 	}
 	setDownstream(t, binary, siteDir, address, options...)
 	subscribeDownstream(t, binary, siteDir)
+	readers := newWebReaders(t, binary, siteDir, beside)
 
-	began := time.Now()
-	ids := feedLoad(t, binary, siteDir, articles)
+	var watch func() processUse
+	began, feeding := time.Now(), time.Time{}
+	ids, _ := feedLoad(t, binary, siteDir, articles, beside.threads, func() {
+		feeding = time.Now()
+		watch = watchProcess(t, pid)
+		readers.start()
+	})
 	fed := time.Since(began)
 	store, err := queue.Open(t.Context(), filepath.Join(siteDir, "peers", "down", "outbound.sqlite"))
 	if err != nil {
@@ -133,7 +187,12 @@ func TestRelayLoad(t *testing.T) {
 	}
 	elapsed := time.Since(began)
 	t.Logf("relayed %d articles in %v (feed finished after %v): %.0f articles/s",
-		articles, elapsed.Round(time.Millisecond), fed.Round(time.Millisecond), float64(articles)/elapsed.Seconds())
+		len(ids), elapsed.Round(time.Millisecond), fed.Round(time.Millisecond), float64(len(ids))/elapsed.Seconds())
+	// The line above counts the time in which the articles are made. The
+	// comparison does not.
+	result := loadResult{rate: float64(len(ids)) / time.Since(feeding).Seconds(), use: watch()}
+	result.report(t)
+	result.calls = readers.stop()
 
 	// Every article must have reached the relay, not merely left the queue.
 	conn, reader := dialIHAVEPeer(t, binary, relay)
@@ -168,6 +227,7 @@ func TestRelayLoad(t *testing.T) {
 		_, counters, _ := strings.Cut(stats, "uptime: ")
 		t.Logf("%s counters:\nuptime: %s", name, counters)
 	}
+	return result
 }
 
 // loadBinary returns the gonn binary to measure: GONN_LOAD_BINARY, or one
@@ -192,15 +252,16 @@ func loadBinary(t *testing.T) string {
 
 // startLoadSite starts a daemon on a new site as the load settings
 // describe it, with the peer of configureIHAVEPeer.
-func startLoadSite(t *testing.T, binary string) (site string, stop func()) {
+func startLoadSite(t *testing.T, binary string) (site string, pid int, stop func()) {
 	t.Helper()
 	site = shortControlTestDir(t)
 	initLoadSite(t, binary, site, os.Getenv("GONN_LOAD_PREFILL"))
-	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	process, stopped := startControlTestProcess(t, binary, site)
+	stop = sync.OnceFunc(func() { stopControlTestProcess(t, process, stopped) })
 	t.Cleanup(stop)
 	configureIHAVEPeer(t, binary, site)
 	addLoadGroups(t, binary, site)
-	return site, stop
+	return site, process.Pid, stop
 }
 
 // initLoadSite makes site a new site: a copy of the site prefilled, or an
@@ -366,25 +427,38 @@ func prepareLoadStorage(t *testing.T, binary, site string) {
 	controlTestCommand(t, binary, site, true, "storage", "sync")
 }
 
-// feedLoad streams the articles over GONN_LOAD_CONNS connections, reports
-// the accepted rate, and returns the Message-IDs.
-func feedLoad(t *testing.T, binary, site string, articles int) []string {
+// feedLoad streams the articles over GONN_LOAD_CONNS connections, calling
+// begin just before the first. It reports the accepted rate and returns it
+// with the Message-IDs, which are fewer if GONN_LOAD_SECONDS ended the feed.
+// With threads, the articles answer each other as loadThreads says.
+func feedLoad(t *testing.T, binary, site string, articles int, threads bool, begin func()) (ids []string, rate float64) {
 	t.Helper()
 	conns := loadSetting(t, "GONN_LOAD_CONNS", 1)
 	bodySize := loadSetting(t, "GONN_LOAD_BODY", 2048)
+	seconds := loadSetting(t, "GONN_LOAD_SECONDS", 0)
 	body := strings.Repeat(strings.Repeat("x", 70)+"\r\n", max(1, bodySize/72))
 	now := time.Now()
 	type stream struct {
-		wire  strings.Builder
-		count int
+		wire strings.Builder
+		// starts are the offsets of the articles in wire.
+		starts []int
 	}
 	streams := make([]stream, conns)
-	ids := make([]string, articles)
+	ids = make([]string, articles)
+	for i := range streams {
+		// Growing step by step takes several times the memory.
+		streams[i].wire.Grow((articles/conns + 1) * (len(body) + 500))
+	}
+	var thread loadThreads
 	for i, a := range loadArticles(articles, loadSetting(t, "GONN_LOAD_GROUPS", 0), loadSetting(t, "GONN_LOAD_RANDOM_IDS", 0) != 0) {
 		ids[i] = a.id
 		s := &streams[i%conns]
-		s.wire.WriteString(streamingTestArticle(a.id, ihaveArticle(a.id, a.group, now, "", body)))
-		s.count++
+		s.starts = append(s.starts, s.wire.Len())
+		raw := ihaveArticle(a.id, a.group, now, "", body)
+		if threads {
+			raw = thread.add(a, raw)
+		}
+		s.wire.WriteString(streamingTestArticle(a.id, raw))
 	}
 	type result struct {
 		accepted int
@@ -396,6 +470,7 @@ func feedLoad(t *testing.T, binary, site string, articles int) []string {
 	start.Add(1)
 	var done sync.WaitGroup
 	var began time.Time
+	var cut atomic.Bool
 	for i := range conns {
 		conn, reader := dialIHAVEPeer(t, binary, site)
 		defer conn.Close()
@@ -410,12 +485,26 @@ func feedLoad(t *testing.T, binary, site string, articles int) []string {
 				ready.Done()
 				start.Wait()
 				out := bufio.NewWriterSize(conn, 256<<10)
-				if _, err := out.WriteString(streams[i].wire.String()); err == nil {
+				wire := streams[i].wire.String()
+				if seconds > 0 {
+					for n, at := range streams[i].starts {
+						if time.Since(began) > time.Duration(seconds)*time.Second {
+							break
+						}
+						end := len(wire)
+						if n+1 < len(streams[i].starts) {
+							end = streams[i].starts[n+1]
+						}
+						_, _ = out.WriteString(wire[at:end])
+					}
+					wire = "QUIT\r\n"
+				}
+				if _, err := out.WriteString(wire); err == nil {
 					_ = out.Flush()
 				}
 			}()
 			results[i].other = make(map[string]int)
-			for range streams[i].count {
+			for range streams[i].starts {
 				line, err := reader.ReadString('\n')
 				if err != nil {
 					t.Errorf("connection %d: %v after %d replies", i, err, results[i].accepted)
@@ -423,6 +512,9 @@ func feedLoad(t *testing.T, binary, site string, articles int) []string {
 				}
 				if strings.HasPrefix(line, "239 ") {
 					results[i].accepted++
+				} else if strings.HasPrefix(line, "205 ") { // the answer to QUIT
+					cut.Store(true)
+					break
 				} else {
 					results[i].other[line[:3]]++
 				}
@@ -431,6 +523,7 @@ func feedLoad(t *testing.T, binary, site string, articles int) []string {
 		})
 	}
 	ready.Wait()
+	begin()
 	began = time.Now()
 	start.Done()
 	done.Wait()
@@ -445,14 +538,23 @@ func feedLoad(t *testing.T, binary, site string, articles int) []string {
 			t.Errorf("connection %d: unexpected replies %v", i, r.other)
 		}
 	}
-	rate := float64(accepted) / elapsed.Seconds()
+	rate = float64(accepted) / elapsed.Seconds()
 	t.Logf("%d of %d articles accepted over %d connections in %v: %.0f articles/s, %.1f MB/s",
 		accepted, articles, conns, elapsed.Round(time.Millisecond), rate, rate*float64(len(body))/1e6)
 	t.Logf("connections finished after %s", strings.Join(finished, ", "))
-	if accepted != articles {
+	if accepted != articles && !cut.Load() {
 		t.Fatalf("accepted %d of %d articles", accepted, articles)
 	}
-	return ids
+	if cut.Load() {
+		var sent []string
+		for i, id := range ids {
+			if i/conns < results[i%conns].accepted {
+				sent = append(sent, id)
+			}
+		}
+		ids = sent
+	}
+	return ids, rate
 }
 
 func loadSetting(t *testing.T, name string, fallback int) int {

@@ -334,18 +334,20 @@ func TestConfigSetKeepsTheCommentedDefaultsOfInit(t *testing.T) {
 func startControlTestDaemon(t *testing.T, binary, site string) func() {
 	t.Helper()
 	process, stopped := startControlTestProcess(t, binary, site)
-	return func() {
-		_ = process.Signal(syscall.SIGTERM)
-		select {
-		case err := <-stopped:
-			if err != nil {
-				t.Errorf("stop gonn: %v", err)
-			}
-		case <-time.After(daemonGuard()):
-			_ = process.Kill()
-			<-stopped
-			t.Error("daemon did not stop")
+	return func() { stopControlTestProcess(t, process, stopped) }
+}
+
+func stopControlTestProcess(t *testing.T, process *os.Process, stopped <-chan error) {
+	_ = process.Signal(syscall.SIGTERM)
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Errorf("stop gonn: %v", err)
 		}
+	case <-time.After(daemonGuard()):
+		_ = process.Kill()
+		<-stopped
+		t.Error("daemon did not stop")
 	}
 }
 

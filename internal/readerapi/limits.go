@@ -19,6 +19,10 @@ const (
 	maxOfUser = 32
 	// maxOfSite is how many requests gonn works on at once for all users.
 	maxOfSite = 64
+	// sharedPlaces is how many of those any user may take. While more are
+	// taken, a user gets one only if he has none. So a few users who ask
+	// without a pause cannot keep the others out.
+	sharedPlaces = maxOfSite / 2
 	// workTime is how long a call may take before its reply begins. It is
 	// longer than a mail to a moderator usually takes.
 	workTime = 2 * time.Minute
@@ -49,7 +53,9 @@ type places struct {
 	users   map[string]*userPlaces
 }
 
-type userPlaces struct{ working, all int }
+// userPlaces counts the requests of a user. onSite are those of working that
+// count for the site too.
+type userPlaces struct{ working, onSite, all int }
 
 // place is that of one request.
 type place struct {
@@ -84,11 +90,13 @@ func (p *places) enter(user string) (*place, error) {
 func (p *place) begin() error {
 	p.places.mu.Lock()
 	defer p.places.mu.Unlock()
-	if p.places.working >= maxOfSite {
+	user := p.places.users[p.user]
+	if p.places.working >= maxOfSite || p.places.working >= sharedPlaces && user.onSite > 0 {
 		p.places.counters.OverSite()
 		return errTooManyOfSite
 	}
 	p.places.working++
+	user.onSite++
 	p.ofSite = true
 	p.places.counters.Began()
 	return nil
@@ -101,6 +109,7 @@ func (p *place) finish() {
 	if p.ofSite {
 		p.ofSite = false
 		p.places.working--
+		p.places.users[p.user].onSite--
 		p.places.counters.Ended()
 	}
 	if p.ofUser {
