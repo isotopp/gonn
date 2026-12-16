@@ -41,9 +41,11 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
 | `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
-| `GONN_MANAGEMENT_ENABLED` | `management.enabled` | live | Serve the management HTTPS endpoint. |
-| `GONN_MANAGEMENT_ADDRESS` | `management.address` | live | Management HTTPS listener. |
-| `GONN_MANAGEMENT_LOGIN_WAIT` | `management.login-wait` | live | How long a management login waits for a password check slot before it gets `503`. |
+| `GONN_WEB_ENABLED` | `web.enabled` | live | Serve the web apps and authenticated `/metrics` over HTTPS. |
+| `GONN_WEB_ADDRESS` | `web.address` | live | Management HTTPS listener. |
+| `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' subscription app and API at `/peers/`. |
+| `GONN_WEB_READERS` | `web.readers` | live | Offer the newsreader at `/readers/`. |
+| `GONN_WEB_LOGIN_WAIT` | `web.login-wait` | live | How long a web login waits for a password check slot before it gets `503`. |
 | `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |
 | `GONN_METRICS_ENABLED` | `metrics.enabled` | live | Serve metrics over plain HTTP, without authentication. |
 | `GONN_METRICS_ADDRESS` | `metrics.address` | live | Plain HTTP metrics listener. |
@@ -62,7 +64,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_MAIL_TIMEOUT` | `mail.timeout` | live | Time limit for submitting one mail. |
 | `GONN_MAIL_CA_FILE` | `mail.ca-file` | live | PEM certificates to trust for the mail server in place of the system's. |
 
-The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_MANAGEMENT_ENABLED=true` with no management address anywhere stops the daemon with `management.address is required when management is enabled`.
+The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_WEB_ENABLED=true` with no management address anywhere stops the daemon with `web.address is required when web is enabled`.
 
 ## Site directory
 

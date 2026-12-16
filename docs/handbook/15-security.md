@@ -50,7 +50,7 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 
 - **Transit**: open to your peers' addresses only, if you can. Firewall rules by peer address add a layer the login alone does not.
 - **Reader**: open to your readers. If they are on known networks, restrict it to those.
-- **Management HTTPS**: open to peers who manage their subscriptions, and to Prometheus if it uses the token endpoint. Nothing else is served there except the subscription app and `/metrics`. The app is served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and it loads nothing from other sites: one script and one stylesheet from the listener itself, and its API calls go to the same listener.
+- **Management HTTPS**: open to peers who manage their subscriptions, and to Prometheus if it uses the token endpoint. Nothing else is served there except `/metrics`, the subscription app, the newsreader if `web.readers` is on, and a page with links to the two. They are served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and they load nothing from other sites: their scripts and stylesheets come from the listener itself, and their API calls go to the same listener.
 - **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
   ```text
@@ -70,7 +70,7 @@ Transit, reader and management logins are defended in the same way.
 **Password checks wait for a slot.** At most four checks run at once per service, because each takes 64 MiB of memory. A login that finds all four busy waits:
 
 - On NNTP, until the session's login deadline, 20 seconds after it connected unless `login.deadline` says otherwise. Only then does it get `400 Authentication temporarily unavailable`, and the connection closes.
-- On management, up to 20 seconds (`management.login-wait`), then `503` with `Retry-After: 1`.
+- On management, up to 20 seconds (`web.login-wait`), then `503` with `Retry-After: 1`.
 
 **Sessions that have not logged in are limited.** On each NNTP service:
 

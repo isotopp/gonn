@@ -76,7 +76,7 @@ func TestAnUnknownNameGetsTheReplyOfAWrongSecret(t *testing.T) {
 
 func TestDisabledManagementRefusesAValidLogin(t *testing.T) {
 	h := newHarness(t)
-	h.daemon.set(func(d *fakeDaemon) { d.enabled = false })
+	h.daemon.set(func(d *fakeDaemon) { d.web.Enabled = false })
 	got := h.do(request{path: subscriptionPath("upstream"), name: feedLogin, secret: feedSecret})
 	if got.status != http.StatusUnauthorized || !strings.HasPrefix(got.header.Get("WWW-Authenticate"), "Basic ") {
 		t.Fatalf("a login with management disabled got %d %v, want 401 with a challenge", got.status, got.header)
@@ -299,9 +299,9 @@ func TestMetricsOverHTTPSNeedTheBearerToken(t *testing.T) {
 
 func TestTheSubscriptionAppNeedsNoLogin(t *testing.T) {
 	h := newHarness(t)
-	got := h.do(request{path: "/"})
+	got := h.do(request{path: "/peers/"})
 	if got.status != http.StatusOK || !strings.Contains(got.body, "Peer subscriptions") {
-		t.Fatalf("GET / = %d: %.200s", got.status, got.body)
+		t.Fatalf("GET /peers/ = %d: %.200s", got.status, got.body)
 	}
 	if policy := got.header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'self'") {
 		t.Errorf("the app has Content-Security-Policy %q", policy)

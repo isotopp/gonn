@@ -61,7 +61,7 @@ func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
 		return nil, err
 	}
 	prepared = append(prepared, reader)
-	https, err := s.management.PrepareHTTPS(cfg.Management)
+	https, err := s.management.PrepareHTTPS(cfg.Web)
 	if err != nil {
 		prepared.discard()
 		return nil, err
@@ -163,7 +163,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.cfg = change.cfg
 	s.mail = change.mail
 	s.admission.PublishArticles(change.cfg.Articles)
-	s.management.SetLoginWait(change.cfg.Management.LoginWait)
+	s.management.SetLoginWait(change.cfg.Web.LoginWait)
 	change.listeners.commit()
 	s.warnExposedMetrics()
 }

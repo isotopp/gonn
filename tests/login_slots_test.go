@@ -25,7 +25,7 @@ const hashStarted = "password hash started"
 // log in by default (login.deadline).
 const nntpLoginDeadline = 20 * time.Second
 
-// shortLoginWait is the login.deadline and management.login-wait that the
+// shortLoginWait is the login.deadline and web.login-wait that the
 // tests which wait one out set with config set, so they need not wait 20 s.
 // Setting it on the running daemon also shows that reload applies it.
 const shortLoginWait = 2 * time.Second
@@ -196,8 +196,8 @@ func TestLoginWaitingForAHashingSlotGets400AtItsDeadline(t *testing.T) {
 func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 	t.Parallel()
 	s := newLoginFaultSite(t)
-	s.control("config", "set", "management.address", "127.0.0.1:0")
-	s.control("config", "set", "management.enabled", "true")
+	s.control("config", "set", "web.address", "127.0.0.1:0")
+	s.control("config", "set", "web.enabled", "true")
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
@@ -205,7 +205,7 @@ func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 	get := func(secret string) <-chan string {
 		status := make(chan string, 1)
 		go func() {
-			req, err := http.NewRequest(http.MethodGet, "https://"+address+"/api/v1/peers/upstream/subscription", nil)
+			req, err := http.NewRequest(http.MethodGet, "https://"+address+"/peers/api/v1/upstream/subscription", nil)
 			if err != nil {
 				status <- err.Error()
 				return
@@ -252,8 +252,8 @@ func TestManagementLoginWaitsForAHashingSlot(t *testing.T) {
 		}
 	}
 
-	// Past management.login-wait it gets 503.
-	s.control("config", "set", "management.login-wait", shortLoginWait.String())
+	// Past web.login-wait it gets 503.
+	s.control("config", "set", "web.login-wait", shortLoginWait.String())
 	hold()
 	started := time.Now()
 	status := awaitLineWithin(t, get("fixture-secret"), shortLoginWait+daemonGuard())

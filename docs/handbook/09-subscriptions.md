@@ -77,11 +77,11 @@ gonn peer subscription request --site /var/lib/gonn downstream.example.com ''
 
 A downstream peer can view its subscription and change its request without asking you, over HTTPS. It cannot change your limit.
 
-**1. Turn on the management listener.** It serves the subscription API, a small web app for the same purpose, and optionally Prometheus metrics (chapter 11). It uses the site's TLS certificate.
+**1. Turn on the management listener.** It serves the subscription API, a small web app for the same purpose, and optionally Prometheus metrics (chapter 11). It uses the site's TLS certificate. The subscription app is at `/peers/` and is on by default (`web.peers`).
 
 ```sh
-gonn config set --site /var/lib/gonn management.address '[::]:8443'
-gonn config set --site /var/lib/gonn management.enabled true
+gonn config set --site /var/lib/gonn web.address '[::]:8443'
+gonn config set --site /var/lib/gonn web.enabled true
 ```
 
 Open the port in your firewall to the peers that will use it. The listener answers only HTTPS.
@@ -104,7 +104,7 @@ gonn peer user remove --site /var/lib/gonn downstream.example.com downstream-adm
 
 A peer's change takes effect at once, for new arrivals, exactly as if you had run `peer subscription request`. `peer subscription show` shows it.
 
-Turning `management.enabled` off rejects all management logins at once, including requests already authenticated.
+Turning `web.peers` or `web.enabled` off rejects all management logins at once, including requests already authenticated.
 
 ### Editing subscription files by hand
 

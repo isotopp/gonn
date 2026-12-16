@@ -107,8 +107,8 @@ func timeLogin(t *testing.T, s *syncRoundSite, login func() (reply, retryAfter s
 // of s with a name and a secret and times the reply.
 func managementClient(t *testing.T, s *syncRoundSite) func(name, secret string) loginAttempt {
 	t.Helper()
-	s.control("config", "set", "management.address", "127.0.0.1:0")
-	s.control("config", "set", "management.enabled", "true")
+	s.control("config", "set", "web.address", "127.0.0.1:0")
+	s.control("config", "set", "web.enabled", "true")
 	address := transitTestAddress(t, s.control("stats"), "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, s.site), DisableKeepAlives: true}
 	t.Cleanup(transport.CloseIdleConnections)
@@ -116,7 +116,7 @@ func managementClient(t *testing.T, s *syncRoundSite) func(name, secret string) 
 	return func(name, secret string) loginAttempt {
 		t.Helper()
 		return timeLogin(t, s, func() (string, string) {
-			req, err := http.NewRequest(http.MethodGet, "https://"+address+"/api/v1/peers/upstream/subscription", nil)
+			req, err := http.NewRequest(http.MethodGet, "https://"+address+"/peers/api/v1/upstream/subscription", nil)
 			if err != nil {
 				t.Fatal(err)
 			}

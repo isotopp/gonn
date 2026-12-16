@@ -24,9 +24,9 @@ import (
 )
 
 const (
-	managementSubscriptionRoute = "/api/v1/peers/{peer}/subscription"
-	maxManagementAuth           = 4
-	managementBasicChallenge    = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
+	subscriptionRoute        = "/peers/api/v1/{peer}/subscription"
+	maxManagementAuth        = 4
+	managementBasicChallenge = `Basic realm="gonn peer subscriptions", charset="UTF-8"`
 	// managementReplyTime is the time left to read the request and write
 	// the reply after a login waited for its slot, as the server's
 	// ReadTimeout and WriteTimeout allow without a wait.
@@ -67,16 +67,16 @@ type Options struct {
 // Daemon is the daemon state the management handlers read and change. It
 // is valid only inside the function passed to Options.Locked.
 type Daemon struct {
-	Registry          peers.Registry
-	ManagementEnabled bool
-	MetricsTokenFile  string
+	Registry         peers.Registry
+	Web              site.WebSettings
+	MetricsTokenFile string
 	// PeerRoot is the directory of the peer directories.
 	PeerRoot string
 	// PublishRegistry replaces the daemon's peer registry.
 	PublishRegistry func(peers.Registry)
 }
 
-// Service serves the HTTPS management API, the subscription app, and the
+// Service serves the web apps, the peers' subscription API, and the
 // metrics endpoints, and renders the stats and metrics text.
 type Service struct {
 	site        string
@@ -90,6 +90,8 @@ type Service struct {
 	syncRounds  *syncround.Runner
 
 	management *managementEndpoint
+	// webMux has the routes of the HTTPS listener for the settings in use.
+	webMux atomic.Pointer[http.ServeMux]
 	// metricsListener serves metrics over plain HTTP when enabled.
 	metricsListener *managementEndpoint
 	managementAuth  chan struct{}
@@ -104,7 +106,7 @@ type Service struct {
 }
 
 // SetLoginWait sets how long a login waits for a hashing slot before it
-// gets 503 (management.login-wait). It applies to logins that start
+// gets 503 (web.login-wait). It applies to logins that start
 // waiting after the call; zero selects site.DefaultLoginWait.
 func (s *Service) SetLoginWait(wait time.Duration) {
 	s.loginWait.Store(int64(wait))
@@ -158,15 +160,23 @@ type Change struct {
 	slot   **managementEndpoint
 	next   *managementEndpoint
 	opened bool
+	// publish, when set, puts the routes of the new settings in use.
+	publish func()
 }
 
 // PrepareHTTPS opens the HTTPS management listener when it is enabled,
-// reusing the running one if its address is unchanged.
-func (s *Service) PrepareHTTPS(cfg site.Listener) (*Change, error) {
+// reusing the running one if its address is unchanged. The change also
+// switches the web apps on or off.
+func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	change := &Change{slot: &s.management}
 	if !cfg.Enabled {
 		return change, nil
 	}
+	mux, err := s.newWebMux(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("prepare the start page: %w", err)
+	}
+	change.publish = func() { s.webMux.Store(mux) }
 	if active := s.management; active != nil && active.bind == cfg.Address {
 		change.next = active
 		return change, nil
@@ -176,15 +186,13 @@ func (s *Service) PrepareHTTPS(cfg site.Listener) (*Change, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc(managementSubscriptionRoute, s.servePeerSubscription)
-	mux.HandleFunc("GET /metrics", s.serveAuthenticatedMetrics)
-	registerSubscriptionApp(mux)
 	change.next = &managementEndpoint{
 		bind:     cfg.Address,
 		listener: socket,
 		server: &http.Server{
-			Handler:           s.trackManagementRequests(mux),
+			Handler: s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				s.webMux.Load().ServeHTTP(w, r)
+			})),
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       15 * time.Second,
 			WriteTimeout:      15 * time.Second,
@@ -210,6 +218,9 @@ func (c *Change) Discard() {
 // Commit replaces the running listener, closing the previous one, and
 // starts serving on a newly opened one.
 func (c *Change) Commit() {
+	if c.publish != nil {
+		c.publish()
+	}
 	previous := *c.slot
 	*c.slot = c.next
 	if previous != c.next && previous != nil {
@@ -345,7 +356,7 @@ func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request,
 	return credential, true
 }
 
-// waitForHashSlot waits up to management.login-wait for a hashing slot, so a
+// waitForHashSlot waits up to web.login-wait for a hashing slot, so a
 // few clients cannot lock out logins. It returns the function that frees
 // the slot, or false if the wait ran out or the request ended. A wait moves
 // the request's read and write deadlines on, so the time it took does not
@@ -408,5 +419,5 @@ func extendRequestDeadlines(w http.ResponseWriter) {
 
 func (d Daemon) managementCredentialCurrent(credential peers.ManagementCredential) bool {
 	current, found := d.Registry.ManagementCredential(credential.Username)
-	return d.ManagementEnabled && found && current == credential
+	return d.Web.Enabled && d.Web.Peers && found && current == credential
 }

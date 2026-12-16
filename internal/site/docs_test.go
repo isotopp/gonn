@@ -38,7 +38,7 @@ const (
 //
 // For a setting of the site configuration Default is the value gonn init
 // writes. For transit.enabled, the four listener addresses,
-// management.address, metrics.address and the tls files, a key left out of
+// web.address, metrics.address and the tls files, a key left out of
 // site.yaml means false, none or an error instead; site-yaml.md says so in
 // prose, which this test does not read.
 

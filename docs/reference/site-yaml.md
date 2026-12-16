@@ -32,10 +32,12 @@ reader:
   starttls: 127.0.0.1:1119
   posts-per-hour: 60
   moderated-posts-per-hour: 10
-management:
+web:
   enabled: false
   address: 127.0.0.1:8443
-  # How long a management login waits for a password check slot before it gets 503.
+  peers: true
+  readers: false
+  # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
 metrics:
   # File holding the bearer token for /metrics on the management listener; empty for none.
@@ -122,7 +124,7 @@ paths:
 
 ## Keys
 
-Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `management.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use.
+Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `web.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use.
 
 ### Site
 
@@ -167,13 +169,17 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 
 `limit` is `posts` or `moderated`.
 
-### Management service
+### Web service
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `management.enabled` | boolean | `false` | live | Serve the HTTPS subscription API, web app, and authenticated `/metrics`. |
-| `management.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
-| `management.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
+| `web.enabled` | boolean | `false` | live | Open the management listener, which serves the web apps and authenticated `/metrics` over HTTPS. See the [management API reference](management-api.md). |
+| `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
+| `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
+| `web.readers` | boolean | `false` | live | Offer the newsreader at `/readers/`. It is only a placeholder page so far. |
+| `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
+
+An app that is off answers `404` for its pages and its API. `/` links to the apps that are on. `/metrics` does not depend on `web.peers` and `web.readers`.
 
 ### Metrics
 
@@ -212,7 +218,7 @@ All values must be positive.
 |---|---|---|---|---|
 | `login.deadline` | duration | `20s` | live | How long an NNTP session may take from connecting to logging in. A session that has not logged in by then is closed; a login still waiting for a password check slot gets `400`. A change applies to sessions accepted after it. |
 
-`gonn init` writes `login.deadline` and `management.login-wait` commented out, and a site without them uses the defaults. The other `login` keys are [runtime settings](#runtime-settings).
+`gonn init` writes `login.deadline` and `web.login-wait` commented out, and a site without them uses the defaults. The other `login` keys are [runtime settings](#runtime-settings).
 
 ### Mail
 

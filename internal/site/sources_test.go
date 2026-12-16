@@ -64,7 +64,7 @@ func TestAnAbsentDurationShowsItsDefaultAsTheValueInUse(t *testing.T) {
 	}
 	origins := SiteSources(cfg, keys, nil, nil)
 	for _, want := range []Origin{
-		{Key: "management.login-wait", Value: cfg.Management.LoginWaitTime().String(), Source: FromDefault},
+		{Key: "web.login-wait", Value: cfg.Web.LoginWaitTime().String(), Source: FromDefault},
 		{Key: "login.deadline", Value: cfg.Login.LoginDeadline().String(), Source: FromDefault},
 		{Key: "mail.timeout", Value: submission.DefaultTimeout.String(), Source: FromDefault},
 	} {

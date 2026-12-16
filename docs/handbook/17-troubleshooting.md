@@ -177,11 +177,12 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 
 | Status | Cause |
 |---|---|
-| Connection refused | `management.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
+| Connection refused | `web.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
+| `404` | The address is wrong: the subscription app is at `/peers/`. Or the app is off; see `web.peers` and `web.readers`. |
 | `400 HTTPS required` or "Client sent an HTTP request to an HTTPS server" | The client used `http://`. |
 | `401` | Wrong login, the login was removed, or a reader login was used. |
 | `429` | The client's address is locked out after repeated failed logins; `Retry-After` gives the lockout time in seconds. |
-| `503` | Four password checks were busy for 20 seconds (`management.login-wait`), or the service is stopping. Retry. |
+| `503` | Four password checks were busy for 20 seconds (`web.login-wait`), or the service is stopping. Retry. |
 | `403` | The login belongs to another peer. |
 | `412` | Read the subscription again before saving. |
 

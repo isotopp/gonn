@@ -16,14 +16,14 @@ import (
 // the settings table. Their zero value selects the default, so a site.yaml
 // without them keeps it, and init writes them commented out.
 var newerSiteKeys = map[string]string{
-	"management.login-wait": "GONN_MANAGEMENT_LOGIN_WAIT",
-	"login.deadline":        "GONN_LOGIN_DEADLINE",
-	"mail.server":           "GONN_MAIL_SERVER",
-	"mail.username":         "GONN_MAIL_USERNAME",
-	"mail.password-file":    "GONN_MAIL_PASSWORD_FILE",
-	"mail.from":             "GONN_MAIL_FROM",
-	"mail.timeout":          "GONN_MAIL_TIMEOUT",
-	"mail.ca-file":          "GONN_MAIL_CA_FILE",
+	"web.login-wait":     "GONN_WEB_LOGIN_WAIT",
+	"login.deadline":     "GONN_LOGIN_DEADLINE",
+	"mail.server":        "GONN_MAIL_SERVER",
+	"mail.username":      "GONN_MAIL_USERNAME",
+	"mail.password-file": "GONN_MAIL_PASSWORD_FILE",
+	"mail.from":          "GONN_MAIL_FROM",
+	"mail.timeout":       "GONN_MAIL_TIMEOUT",
+	"mail.ca-file":       "GONN_MAIL_CA_FILE",
 }
 
 var siteYAMLKeys = map[string]string{
@@ -37,8 +37,10 @@ var siteYAMLKeys = map[string]string{
 	"reader.starttls":                  "GONN_READER_STARTTLS",
 	"reader.posts-per-hour":            "GONN_READER_POSTS_PER_HOUR",
 	"reader.moderated-posts-per-hour":  "GONN_READER_MODERATED_POSTS_PER_HOUR",
-	"management.enabled":               "GONN_MANAGEMENT_ENABLED",
-	"management.address":               "GONN_MANAGEMENT_ADDRESS",
+	"web.enabled":                      "GONN_WEB_ENABLED",
+	"web.address":                      "GONN_WEB_ADDRESS",
+	"web.peers":                        "GONN_WEB_PEERS",
+	"web.readers":                      "GONN_WEB_READERS",
 	"metrics.token-file":               "GONN_METRICS_TOKEN_FILE",
 	"metrics.enabled":                  "GONN_METRICS_ENABLED",
 	"metrics.address":                  "GONN_METRICS_ADDRESS",
@@ -126,9 +128,11 @@ var siteKeyValues = map[string][3]string{
 	"reader.starttls":                  {"localhost:1001", "[::1]:1002", "[::1]:1003"},
 	"reader.posts-per-hour":            {"7", "0", "9"},
 	"reader.moderated-posts-per-hour":  {"7", "0", "9"},
-	"management.enabled":               {"true", "false", "true"},
-	"management.address":               {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
-	"management.login-wait":            {"5s", "10s", "15s"},
+	"web.enabled":                      {"true", "false", "true"},
+	"web.address":                      {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"web.peers":                        {"false", "true", "false"},
+	"web.readers":                      {"true", "false", "true"},
+	"web.login-wait":                   {"5s", "10s", "15s"},
 	"metrics.token-file":               {"one", "two", "three"},
 	"metrics.enabled":                  {"true", "false", "true"},
 	"metrics.address":                  {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
@@ -240,9 +244,9 @@ func TestTheDefaultOfAnOlderKeyIsWhatInitWrites(t *testing.T) {
 }
 
 func TestEffectiveRefusesAnInvalidCombination(t *testing.T) {
-	_, err := Effective(defaultConfig(), nil, lookupFrom(map[string]string{"GONN_MANAGEMENT_ENABLED": "true", "GONN_MANAGEMENT_ADDRESS": ""}))
-	if err == nil || !strings.Contains(err.Error(), "management.address is required") {
-		t.Fatalf("management enabled without an address: %v", err)
+	_, err := Effective(defaultConfig(), nil, lookupFrom(map[string]string{"GONN_WEB_ENABLED": "true", "GONN_WEB_ADDRESS": ""}))
+	if err == nil || !strings.Contains(err.Error(), "web.address is required") {
+		t.Fatalf("web enabled without an address: %v", err)
 	}
 }
 

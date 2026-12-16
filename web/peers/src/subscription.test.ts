@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { openSubscription } from "./subscription";
 
-const endpoint = "/api/v1/peers/relay.example/subscription";
+const endpoint = "/peers/api/v1/relay.example/subscription";
 
 function document(requested: string, tag: string, allowed = "local.*"): Response {
   return Response.json(

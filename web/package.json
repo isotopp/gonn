@@ -1,9 +1,11 @@
 {
-  "name": "gonn-peer-subscriptions",
+  "name": "gonn-web",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && npm run build:peers && npm run build:readers",
+    "build:peers": "vite build peers --base /peers/ --outDir ../dist/peers --emptyOutDir",
+    "build:readers": "vite build readers --base /readers/ --outDir ../dist/readers --emptyOutDir",
     "test": "vitest run"
   },
   "devDependencies": {

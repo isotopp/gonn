@@ -33,7 +33,7 @@ export async function openSubscription(
     throw new SubscriptionError(400, "Enter a valid peer name.");
   }
 
-  const endpoint = `/api/v1/peers/${encodeURIComponent(peer)}/subscription`;
+  const endpoint = `/peers/api/v1/${encodeURIComponent(peer)}/subscription`;
   const authorization = basicAuthorization(username, password);
 
   async function send(init?: RequestInit): Promise<Response> {

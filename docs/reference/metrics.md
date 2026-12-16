@@ -8,7 +8,7 @@ gonn keeps counters from the moment the daemon starts. A restart resets them to 
 |---|---|---|
 | `gonn stats` | always | control socket (daemon user) |
 | `http://<metrics.address>/metrics` | `metrics.enabled`, `metrics.address` (default `127.0.0.1:9564`) | none |
-| `https://<management.address>/metrics` | `management.enabled` and `metrics.token-file` | `Authorization: Bearer <token>` |
+| `https://<web.address>/metrics` | `web.enabled` and `metrics.token-file` | `Authorization: Bearer <token>` |
 
 The token file is relative to the site directory unless absolute. It is read on every request, so it can be replaced without a reload; surrounding white space is ignored. Without `metrics.token-file`, the HTTPS endpoint returns `404`. The file must be private, as described under [secret files](site-yaml.md#secret-files): `serve`, `reload` and `config set` refuse a token file that group or others can read. With a missing or empty file, or one that has become readable by group or others, it returns `503 Metrics unavailable` and logs `metrics token unavailable`. A missing or wrong token gets `401` with `WWW-Authenticate: Bearer realm="gonn metrics"`. Peer management logins cannot read metrics.
 
