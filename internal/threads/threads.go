@@ -381,6 +381,17 @@ func appendReferences(ids []string, a *Article) []string {
 	return ids
 }
 
+// Parent returns the message ID of the article that another one answers, from
+// the values of its References and In-Reply-To headers, or an empty one. Build
+// makes the same choice.
+func Parent(references, inReplyTo string) string {
+	if id, _ := lastID(references); id != "" {
+		return id
+	}
+	id, _ := nextID(inReplyTo)
+	return id
+}
+
 // nextID returns the first valid message ID in s and what follows it, or
 // an empty ID if there is none.
 func nextID(s string) (id, rest string) {

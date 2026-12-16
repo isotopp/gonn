@@ -5,6 +5,6 @@
       {"name": "Subject", "value": "Unknown set"},
       {"name": "Content-Type", "value": "text/plain; charset=x-martian"}
     ],
-    "parts": [{"kind": "text", "text": "Café", "unknown_charset": "x-martian"}]
+    "parts": [{"kind": "text", "text": "Café", "unknownCharset": "x-martian"}]
   }
 }

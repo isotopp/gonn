@@ -1,6 +1,7 @@
 package admission
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -11,6 +12,13 @@ import (
 	"gonn/internal/storage"
 	"gonn/internal/withdrawal"
 )
+
+// OwnsPost reports whether the account may still withdraw an article as its
+// own post. FilePost checks the same for the withdrawal itself.
+func (a *Service) OwnsPost(ctx context.Context, messageID, accountID string) (bool, error) {
+	_, owned, err := a.history.OwnedPostKey(ctx, messageID, accountID, a.now())
+	return owned, err
+}
 
 func withdrawalTarget(incoming article.Parsed) string {
 	if len(incoming.Headers.Values("Supersedes")) != 0 {

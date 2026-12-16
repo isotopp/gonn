@@ -412,3 +412,17 @@ func BenchmarkBuild5000(b *testing.B) {
 		})
 	}
 }
+
+func TestParent(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ references, inReplyTo, want string }{
+		{"", "", ""},
+		{"<a@x> <b@x>", "<c@x>", "<b@x>"},
+		{"<a@x><b@x> (was <broken", "", "<b@x>"},
+		{"nothing", "<c@x> from <d@x>", "<c@x>"},
+	} {
+		if got := threads.Parent(c.references, c.inReplyTo); got != c.want {
+			t.Errorf("Parent(%q, %q) = %q; want %q", c.references, c.inReplyTo, got, c.want)
+		}
+	}
+}

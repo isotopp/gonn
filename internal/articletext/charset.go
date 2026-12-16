@@ -60,6 +60,12 @@ func charsetNamed(name string) (set encoding.Encoding, known bool) {
 	return set, true
 }
 
+// KnownCharset reports whether Decode can use a character set of this name.
+func KnownCharset(name string) bool {
+	_, known := charsetNamed(name)
+	return known
+}
+
 // decodeCharset reads content in the character set its sender declared. An
 // empty or unknown one leaves the choice to the caller of Decode, then to
 // the content itself. unknown is a name that was not known.
