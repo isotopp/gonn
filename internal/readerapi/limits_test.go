@@ -283,13 +283,10 @@ func TestSlowUploadsHoldOnlyTheirUser(t *testing.T) {
 		synctest.Wait()
 		c.expect(429, "too_many_requests", 1, owner, "GET", "session", "")
 		c.expect(200, "", 8, owner, "GET", "session", "")
+		// One after the other, or they could reach the limit of the site.
 		for _, upload := range uploads {
-			go func() {
-				_, _ = io.WriteString(upload, `"a"`)
-				_ = upload.Close()
-			}()
-		}
-		for range uploads {
+			_, _ = io.WriteString(upload, `"a"`)
+			_ = upload.Close()
 			if status := <-statuses; status != http.StatusOK {
 				t.Errorf("an upload got %d", status)
 			}
