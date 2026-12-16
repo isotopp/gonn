@@ -10,7 +10,8 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 | T-02 | merged, verified ([report](reports/T-02.md)) | `8a37afa` |
 | T-09 | merged, verified ([report](reports/T-09.md)) | `c8caf21` |
 | T-05 | merged, verified ([report](reports/T-05.md)) | `c97f57d` |
-| T-03, T-04, T-08 | in progress | |
+| T-08 | merged, verified ([report](reports/T-08.md)) | `567c41d` |
+| T-03, T-04 | in progress | |
 | T-06, T-07, T-10 to T-19 | not started | |
 
 The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. This branch contains that epic up to its T-06 (`ad8e770`), the interface in front of the metadata, and merges into `main` only after that epic. Decisions made while the operator is away are in [`decisions.md`](decisions.md). Worktrees and branches are kept.
@@ -143,7 +144,7 @@ US-07. Prerequisites: T-06.
 
 - `GET /groups` with and without `all=1`, and `PUT /subscriptions` as the proposal says, and `GET` and `PUT /settings`.
 - The unread count comes from ranges and the group's numbers, without reading articles.
-- `PUT /subscriptions` sends the whole list and the version it is based on. If another device changed it since, the answer is `409` with the present list.
+- `PUT /subscriptions` sends the whole list and the version it is based on. If another device changed it since, the answer is `409` with the present list. Subscribed groups that the account may not see now are left out of answers and kept when the list is replaced.
 
 **Evidence.** Package tests for order, counts, changed patterns, a deleted group, and two devices.
 
@@ -191,7 +192,7 @@ US-09. Prerequisites: T-04, T-06.
 US-10. Prerequisites: T-07, T-08.
 
 - `POST /marks` and `GET /later` as the proposal says. The answer has the new unread counts of the groups it changed.
-- Read marks go to the crossposts the account may see. Looking them up for a large range does not hold the user's database.
+- Read marks go to the crossposts the account may see. Looking them up for a large range does not hold the user's database. If the crossposts need more ranges than one call of `userdb` takes, they are split over several, the group itself first. `GET /later` leaves out articles that are gone and groups that are hidden.
 
 **Evidence.** Package tests: the same call twice, a range beyond the newest article, a crosspost with a hidden group, 5,000 articles in one call, undo with `unread`.
 
