@@ -22,7 +22,7 @@ A full epic (decided 2026-12-16): the production site will be built from this im
 
 ### Web newsreader
 
-A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16) and ends with questions for the operator. What it needs from gonn is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-09, for later sessions. None of it is approved yet.
+A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-13, for later sessions. The direction is approved; user stories come next.
 
 ## Later
 

@@ -1,10 +1,10 @@
 # Web newsreader: research on nn's user interface
 
-Research of 2026-12-16, before planning. Apart from the scope for [MIME](#mime), nothing here is approved yet; the [open questions](#open-questions) are for the operator. What the newsreader needs from the server is in [`gonn-demands.md`](gonn-demands.md).
+Research of 2026-12-16, before planning. The operator has [decided some points](#decided) since; the [open questions](#open-questions) are for the operator. How the app talks to gonn, and where its data lies, is in the [interface proposal](interface-proposal.md). What the newsreader needs from the server is in [`gonn-demands.md`](gonn-demands.md).
 
 ## Goal
 
-A modern newsreader in the browser for end users. gonn serves the TypeScript app, and the app reads over NNRP from gonn or another news server. It takes over the flow and the keyboard control of nn, so that a reader gets through a lot of news quickly. It also works with the mouse, has a proper search, and looks like a current web app.
+A modern newsreader in the browser for end users. gonn serves the TypeScript app, and the app reads from that gonn over an interface of its own. It takes over the flow and the keyboard control of nn, so that a reader gets through a lot of news quickly. It also works with the mouse, has a proper search, and looks like a current web app.
 
 We take nn's ideas, not its code or its looks. nn appears to be abandoned: its [homepage](https://www.nndev.org/) offers 6.7.5 and a beta of 6.8 whose only new feature is an experimental command for MIME. This text describes behaviour from the manual. Nobody needs to open nn's source to build the app.
 
@@ -13,11 +13,11 @@ We take nn's ideas, not its code or its looks. nn appears to be abandoned: its [
 1. **nn is fast because it separates deciding from reading.** You decide on a whole page of subjects at once, one keystroke per interesting thread, and nothing for the rest. Only then do you read.
 2. **One key does the default thing everywhere.** Space goes to the next menu page, then to the selected articles, then to the next group. Pressing only Space is a valid way to read news: it shows what was auto-selected and marks the rest as read.
 3. **The menu is a fixed page, not a scrolling list.** The letters in front of the rows only work because the rows do not move. This is the most important thing to keep, and the one a modern web app would get wrong by habit.
-4. **Passing over an article is a decision.** What you saw and did not select is marked read when you leave the group. This keeps the backlog at zero. It also needs a good undo; nn offers only ways to mark articles unread again by hand.
+4. **Passing over an article is a decision.** What you saw and did not select is marked read when you leave the group. This keeps the backlog at zero. It also needs a simple undo; nn offers only ways to mark articles unread again by hand.
 5. **The pause between the phases is free loading time.** While the reader is still selecting, the app already knows which articles come next and can fetch them. Reading then never waits for the network.
-6. **A browser cannot speak NNTP by itself.** It has no TCP sockets. gonn has to carry NNTP over a WebSocket, also towards other news servers. This is the largest demand on gonn.
-7. **Articles are plain or MIME, and the app decodes both.** RFC 5536 makes MIME part of the article format. gonn has to do nothing for it. Binary newsgroups are out of scope.
-8. **NNTP has no place for read marks and no full-text search.** Both need a decision about gonn.
+6. **A browser cannot speak NNTP by itself.** It has no TCP sockets. As the app serves only its own gonn, a JSON interface over HTTPS is the simpler way, and lets gonn do the work of threads, rules and decoding.
+7. **Articles are plain or MIME, and both are decoded.** RFC 5536 makes MIME part of the article format. Binary newsgroups are out of scope.
+8. **NNTP has no place for read marks and no full-text search.** gonn keeps the marks, in one database file per user. Search is a later step.
 
 ## How nn works
 
@@ -234,7 +234,7 @@ A click selects and does not open the article. That differs from a mail program,
 
 ### Threads
 
-- Build threads in the browser from the overview, which has `Subject`, `Date`, `Message-ID` and `References`.
+- gonn builds the threads, from `Subject`, `Date`, `Message-ID` and `References`.
 - Use `References` first. Join articles without usable references by their base subject, as the `REFERENCES` algorithm in [RFC 5256](https://www.rfc-editor.org/rfc/rfc5256.txt) does.
 - A row stands for the **unread** articles of a thread. Selecting it selects those. Older articles of the thread can be shown while reading.
 - If a subject changes inside a thread, show the new subject when the thread is opened.
@@ -249,7 +249,7 @@ A click selects and does not open the article. That differs from a mail program,
 
 ### Undo, and a frozen page
 
-- When Space marks a page or a group, a message says so for some seconds: "142 articles marked read · Undo". Undo also works after going on to the next group.
+- When Space marks a page or a group, a message says so for some seconds: "142 articles marked read · Undo". Undo also works after going on to the next group, as long as the page is open. The [app does it alone](interface-proposal.md#undo), so it costs gonn nothing.
 - Fix the list of a group on entry. Articles that arrive meanwhile appear as "6 new" and join the list only on request, never by themselves: a row that moves under the finger selects the wrong thread.
 - If the window changes size, keep the labels of the page until the next page.
 
@@ -257,13 +257,12 @@ A click selects and does not open the article. That differs from a mail program,
 
 | Kind | How | Needs from gonn |
 |---|---|---|
-| In the current group: subject, author | In the browser, over the overview that is already loaded | Nothing |
-| Select by search: "select all 14 matches" | The same; replaces nn's `=` | Nothing |
-| Groups by name and description | In the browser, over `LIST ACTIVE` and `LIST NEWSGROUPS` | Nothing |
-| A header over a whole group | `HDR` or `OVER`, then filter in the browser | Nothing |
+| In the current group: subject, author | In the browser, over the menu that is already loaded | Nothing more |
+| Select by search: "select all 14 matches" | The same; replaces nn's `=` | Nothing more |
+| Groups by name and description | In the browser, over the list of groups | Nothing more |
 | Full text, and over many groups | An index on the server | [G-07](gonn-demands.md#g-07--full-text-search) |
 
-NNTP has no standard command for full-text search, and gonn has no `XPAT`. The app should therefore treat full-text search as an extra of gonn. With another server, it offers the other kinds and says so. Search results are again a menu with labels: the same selection, the same reading.
+Search results are again a menu with labels: the same selection, the same reading.
 
 ### Coming back after a long time
 
@@ -273,26 +272,15 @@ A group with thousands of new articles needs more than a menu of 80 pages. Offer
 
 ### Getting NNTP into the browser
 
-A web page cannot open TCP connections. Chrome's [Direct Sockets](https://developer.chrome.com/docs/iwa/direct-sockets) exist only for isolated web apps, which users would have to install. The choices:
+A web page cannot open TCP connections. Chrome's [Direct Sockets](https://developer.chrome.com/docs/iwa/direct-sockets) exist only for isolated web apps, which users would have to install. That left two ways: carry NNTP over a WebSocket, or give gonn an interface for the app.
 
-| Way | For | Against |
-|---|---|---|
-| **A. NNTP over a WebSocket.** gonn passes the bytes on; the app speaks NNTP. | The app is a true NNRP client and works with any server behind such a tunnel. gonn's reader service, its accounts and its limits stay the only way to articles. Small on gonn's side. | The app needs an NNTP and MIME parser in TypeScript |
-| **B. A JSON interface.** gonn speaks NNTP or reads its stores, the app gets JSON. | Simple app; the server can thread and filter | A second reader interface beside NNRP, with its own access checks. For other servers gonn would have to be a full news client. |
-| **C. A separate gateway**, such as a generic WebSocket-to-TCP proxy | No change in gonn | One more thing to install, against the idea of a single executable |
+The first revision of this text recommended the WebSocket, because it would have worked with other news servers too. The operator decided on 2026-12-16 that the app works only with its own gonn. With that, the reason is gone, and an interface of our own is better: the app needs no NNTP, thread and MIME code, and gonn can work out what is unread. The [proposal](interface-proposal.md) has the calls.
 
-**Recommendation: A.** It is what the goal asks for, and the only way that treats gonn and other servers alike. Read marks and full-text search, which NNTP does not have, come as a small HTTPS interface beside it.
-
-Notes on A:
-
-- There is no registered WebSocket subprotocol for NNTP in the [IANA registry](https://www.iana.org/assignments/websocket/websocket.xhtml) (there is for XMPP, SIP and MQTT). We would define our own name and document it.
-- Articles are bytes in many character sets, so the messages must be binary. The decoding comes later ([MIME](#mime)).
-- Browsers do not apply the same-origin rule to WebSockets. gonn must check the `Origin` header.
-- Reaching **other** news servers means that gonn opens a connection for the browser. That must be limited to servers the operator has listed, or gonn becomes an open proxy ([G-04](gonn-demands.md#g-04--other-news-servers)).
+The price is a second way to the articles beside NNRP. Both must use the same access checks ([G-10](gonn-demands.md#g-10--one-reader-core-for-nnrp-and-web)).
 
 ### What gonn offers today
 
-Checked in the code at `5e06171`.
+Checked in the code at `5e06171`. The table describes NNRP; the app's interface will use the same stores.
 
 | Need | Today |
 |---|---|
@@ -321,13 +309,13 @@ gonn keeps no overview store. `OVER` reads each article from its buffer. Whether
 
 *One run on an Apple M5 Max, articles of about 2 KiB, TLS over an in-memory connection, all data freshly written and so in the file cache, no other load.*
 
-For a day's news in a group this is no obstacle. Two things are open: the time with a cold cache on the production disks, and the transfer of megabytes over a slow line. The app should ask for large groups in parts, show the first page as soon as it has it, and keep overview lines in the browser (IndexedDB), since they never change.
+For a day's news in a group this is no obstacle. Two things are open: the time with a cold cache on the production disks, and the transfer of megabytes over a slow line. What gonn can do about it is in [G-09](gonn-demands.md#g-09--fast-overview-for-large-groups).
 
 ### Loading ahead
 
 | While the reader | The app loads |
 |---|---|
-| looks at the menu of group A | The overview of group B |
+| looks at the menu of group A | The menu of group B |
 | selects threads | The first article of each selected thread, then the rest |
 | reads an article | The next articles of the selection |
 
@@ -335,29 +323,29 @@ Aim: Space always answers from memory. Only the first group after the start wait
 
 ### Read marks and settings
 
-Read marks are the record of which articles a user has read: what `.newsrc` holds. NNTP leaves them to the client. nn kept them in `.newsrc` in the user's home directory, and selected and left-over articles in a second file, `.nn/select`. A browser can keep them too, but then the phone and the laptop disagree, and clearing the site data loses everything.
+Read marks are the record of which articles a user has read: what `.newsrc` holds. NNTP leaves them to the client. nn kept them in `.newsrc` in the user's home directory, and selected and left-over articles in a second file, `.nn/select`.
 
-- **Where:** with gonn, on the server, for each reader account ([G-05](gonn-demands.md#g-05--store-for-read-marks-and-settings)). The browser keeps a copy and sends changes in groups, also when the page is closed.
-- **What:** for each group the read ranges of article numbers, as in `.newsrc`: small, and easy to import and export. Then *later* and *selected* marks, rules, the order of the groups, and preferences.
-- **Two devices at once:** "read" wins when ranges are merged, but an undo has to be a change of its own, or the other device brings the mark back.
-- **Article numbers belong to one server.** Marks are kept for each server. If a server's numbers start again, the marks of the group are void.
-- **Crossposts:** an article read in one group is read in all. The Message-ID names the article everywhere; `Xref` gives the numbers in the other groups ([G-06](gonn-demands.md#g-06--xref-in-the-overview)).
+**Decided on 2026-12-16:** gonn keeps them, with subscriptions, selections, rules and preferences, in one SQLite file per user. The [proposal](interface-proposal.md#storage) has the tables.
+
+- Read articles are ranges of article numbers for each group, as in `.newsrc`.
+- gonn is the only authority. The browser keeps nothing that matters, so two devices cannot disagree.
+- An article read in one group is read in all groups it was posted to.
 
 What somebody reads is private. Marks on the server show the operator which groups and articles a user reads. The handbook and the reader handout must say so, and the planned review of privacy and retention should cover it.
 
 ### MIME
 
-**Decided by the operator on 2026-12-16:** an article is either plain or in MIME format, and the app decodes both. Binary newsgroups are out of scope.
+**Decided by the operator on 2026-12-16:** an article is either plain or in MIME format, and both are decoded. Binary newsgroups are out of scope.
 
 There is a standard for MIME in news. The article format, [RFC 5536](https://www.rfc-editor.org/rfc/rfc5536.txt), makes MIME part of Netnews: section 2.3 says that a newsreader must meet the MIME conformance of RFC 2049 and must support RFC 2231, and should accept `Content-Disposition` and `Content-Language`. So news uses the same MIME as mail, with no variant of its own. nn predates this, and has no MIME apart from the experiment in its 6.8 beta.
 
-What the app has to decode:
+What has to be decoded:
 
 | Part | Standard | Treatment |
 |---|---|---|
 | Transfer encodings: `quoted-printable`, `base64`, `7bit`, `8bit`, `binary` | RFC 2045 | Decode. With an unknown encoding, offer the part only as a file. |
-| Character sets | RFC 2045, 2046 | Decode each part by its own `charset` with the browser's `TextDecoder`. Show a notice if it does not know the name. |
-| Encoded words in `Subject`, `From` and other fields | RFC 2047 | Decode **in the overview already**. Threads, search, rules and sorting work on the decoded text. |
+| Character sets | RFC 2045, 2046 | Decode each part by its own `charset`. Show a notice if the name is unknown. |
+| Encoded words in `Subject`, `From` and other fields | RFC 2047 | Decode **for the menu already**. Threads, search, rules and sorting work on the decoded text. |
 | Long or encoded parameters, such as file names | RFC 2231 | Decode |
 | `multipart/mixed` and unknown `multipart` types | RFC 2046 | Show the parts in order |
 | `multipart/alternative` | RFC 2046 | Show `text/plain` if there is one, else the HTML as text |
@@ -374,11 +362,11 @@ What the app has to decode:
 - Broken MIME, such as a missing boundary, must not hide the article. Show what can be decoded, and below it the rest as plain text.
 - "Show source" gives the raw article.
 
-**When posting**, the app writes MIME too: UTF-8 with the right headers, and encoded words in the header fields.
+**When posting**, gonn writes MIME too: UTF-8 with the right headers, and encoded words in the header fields.
 
 **Not supported**, as part of binary newsgroups: yEnc and uuencode, files split over several articles, and `message/partial`. Such an article appears as the text it is. An ordinary attachment in a discussion group is not a binary newsgroup and stays supported; gonn's default limit of 128 KiB for an article keeps it small.
 
-The decoding happens in the browser, since gonn passes articles on unchanged, as RFC 3977 demands. It can be built and tested by itself, with a collection of real and broken articles. Whether to write it or to take a small library is open: the peers' app has no library at run time.
+The decoding happens in gonn ([G-12](gonn-demands.md#g-12--decode-mime-and-character-sets)), once for the app and for the full-text index. Other newsreaders still get articles unchanged over NNRP, as RFC 3977 demands. It can be built and tested by itself, with a collection of real and broken articles.
 
 ### Showing articles safely
 
@@ -394,17 +382,16 @@ Articles come from anyone.
 
 ### Writing
 
-Follow-ups and new articles go through `POST`: a text field with the quotation, the groups, and a preview. The errors of the server (`441` with its reason) are shown as they are. gonn's accounts have no mail address, so the app has to ask for a name and address for `From` once. Reply by mail can only open the user's mail program (`mailto:`). Every post shows the poster's IP address, and the app should say so before the first post. Behind the tunnel gonn must still see the browser's address, not its own ([G-02](gonn-demands.md#g-02--nntp-over-a-websocket)).
+Follow-ups and new articles go through the same checks as `POST` in NNRP: a text field with the quotation, the groups, and a preview. The errors of the server (`441` with its reason) are shown as they are. gonn's accounts have no mail address, so the app has to ask for a name and address for `From` once. Reply by mail can only open the user's mail program (`mailto:`). Every post shows the poster's IP address, and the app should say so before the first post.
 
 ## A possible order
 
 Each step is usable by itself.
 
-1. **Read with nn's flow:** login, subscriptions, menu, reading with MIME, Space, labels, undo, mouse. Marks only in the browser. Needs G-01 and G-02.
-2. **Every day:** marks on the server, rules, *later*, crossposts, phone. Needs G-03, G-05 and G-06.
+1. **Read with nn's flow:** login, subscriptions, menu, reading with MIME, Space, labels, undo, mouse, and marks in the user's database. Needs G-01, G-03, G-05, G-10 to G-13.
+2. **Every day:** rules, *later*, phone. Needs G-08.
 3. **Take part:** follow up, post, cancel.
 4. **Find:** full-text search. Needs G-07.
-5. **Other servers.** Needs G-04.
 
 Before step 1, a clickable prototype with a fixed set of real overview data would test the flow with two or three people, some of whom never used nn. The question to answer: do they understand that a click selects and does not open?
 
@@ -415,22 +402,34 @@ Before step 1, a clickable prototype with a fixed set of real overview data woul
 | Keystrokes for a group of *t* threads, *r* rows per page, *s* selected | *s* + ⌈*t*/*r*⌉, as in nn |
 | Space to new content, when loaded ahead | Under 50 ms |
 | First menu after login, group with 1,000 new articles | Under 1 s on a home line |
-| Wrong "marked read" | Always recoverable with one undo |
+| Wrong "marked read" | The last one is recoverable with undo while the page is open |
 | Everything | Reachable without the mouse, and without single-letter keys |
+
+## Decided
+
+By the operator on 2026-12-16:
+
+1. The app uses a REST or RPC interface, not NNRP.
+2. It works only with its own gonn, not with other news servers.
+3. gonn stores the data of each user in one SQLite file per user, in a directory for the NNRP files.
+4. There is no installed base, so nothing needs to stay compatible.
+5. Articles are plain or MIME, and both are decoded. Binary newsgroups are out of scope.
+6. nn's ideas are used, not its source.
+7. Threads, rules and MIME are done on the server, with `golang.org/x/text` for character sets.
+8. The files of the reader service move into `nnrp/` in the site directory.
+9. No import or export of `.newsrc`.
+10. Undo only as far as it is cheap: by the app, for the last actions.
 
 ## Open questions
 
 For the operator. The recommendation comes first.
 
-1. **Transport.** NNTP over a WebSocket, or a JSON interface? *Recommended: WebSocket.*
-2. **Read marks.** On gonn for each account, or only in the browser at first? *Recommended: in the browser in step 1, on gonn in step 2.*
-3. **Other news servers.** Only those the operator lists, or any the user types in? Who may use them: only users with an account on this gonn? *Recommended: a list, and only with an account here. It also settles where the marks are kept.*
-4. **Seen becomes read.** Keep nn's default? *Recommended: yes, with undo, and a setting to turn it off.*
-5. **Click on a row.** Select, as in nn, or open, as in mail? *Recommended: select; test it with the prototype.*
-6. **Full-text search.** In this epic or one of its own? *Recommended: its own, since it touches storage and ingest.*
-7. **Framework.** The present app has none. This one has much more state. *Recommended: decide after the prototype; the app must stay small and built into the executable.*
-8. **Address.** Its own listener and name, or a path beside the peers' app? *Recommended: its own, so that reader logins and peer logins do not share an origin.*
-9. **Guests.** Reading without an account? gonn's reader service always needs a login today. *Recommended: not in this epic.*
+1. **Seen becomes read.** Keep nn's default? *Recommended: yes, with undo, and a setting to turn it off.*
+2. **Click on a row.** Select, as in nn, or open, as in mail? *Recommended: select; test it with the prototype.*
+3. **Full-text search.** In this epic or one of its own? *Recommended: its own, since it has to follow storage and ingest.*
+4. **Framework.** The present app has none. This one has more state, though less than with NNRP in the browser. *Recommended: decide after the prototype; the app must stay small and built into the executable.*
+5. **Address.** Its own listener and name, or a path beside the peers' app? *Recommended: its own, so that reader logins and peer logins do not share an origin.*
+6. **Guests.** Reading without an account? gonn's reader service always needs a login today. *Recommended: not in this epic.*
 
 ## Sources
 
@@ -440,7 +439,7 @@ For the operator. The recommendation comes first.
 - [WCAG 2.1, Understanding 2.1.4](https://www.w3.org/WAI/WCAG21/Understanding/character-key-shortcuts)
 - [RFC 5536](https://www.rfc-editor.org/rfc/rfc5536.txt), the article format, and [RFC 3977](https://www.rfc-editor.org/rfc/rfc3977.txt), NNTP
 - [RFC 5256](https://www.rfc-editor.org/rfc/rfc5256.txt), threading
-- [IANA WebSocket registries](https://www.iana.org/assignments/websocket/websocket.xhtml), [MDN on WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/WebSocket), [Chrome on Direct Sockets](https://developer.chrome.com/docs/iwa/direct-sockets)
+- [Chrome on Direct Sockets](https://developer.chrome.com/docs/iwa/direct-sockets)
 - gonn: [readers](../../docs/handbook/10-readers.md), [NNTP responses](../../docs/reference/nntp-responses.md), and the code in `internal/nntp`, `internal/management` and `web`
 
 Not done: nn was not run, so nothing here comes from trying it. The MIME RFCs 1847, 2045 to 2047, 2049, 2183, 2231 and 3676 are named from knowledge and were not read again; read them before writing the stories. "Getting started with nn" and the FAQ on faqs.org could not be read, because the site asks for a check that the visitor is human.
