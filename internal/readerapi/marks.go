@@ -97,6 +97,14 @@ func (s *service) postMarks(c *call, in markChange) (any, error) {
 	if !ok {
 		return nil, errNotFound
 	}
+	// Between finding out what turns and changing it, the marks must stay as
+	// they are. Otherwise two devices could leave an article read in one
+	// group and unread in another.
+	done, err := s.marking.take(c.Context(), c.Identity.AccountID())
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	// Read once: what arrives from now on is not part of the change.
 	present, err := presentNumbers(c.Context(), group)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gonn/internal/articles"
@@ -190,6 +191,29 @@ func TestMarksEndAtTheNewestArticle(t *testing.T) {
 		s.file("local.talk")
 		if got := a.marks("local.talk") + " / " + a.marks("local.other"); got != "1-2 / 1-2" {
 			t.Errorf("marks %s", got)
+		}
+	})
+}
+
+// Two devices that mark at the same time leave a crosspost in the same state
+// in all groups, as if one had come after the other.
+func TestMarksOfTwoDevicesTakeTurns(t *testing.T) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
+		s.file("local.talk", "local.other")
+		s.file("local.talk", "local.other")
+		a.expect(200, "", "POST", marksPath, `{"group":"local.talk","read":[1]}`, cookie)
+		second := make(chan int)
+		s.looked = func() {
+			s.looked = nil
+			go func() { second <- a.do("POST", marksPath, `{"group":"local.talk","read":[2]}`, cookie).status }()
+			synctest.Wait()
+		}
+		a.expect(200, "", "POST", marksPath, `{"group":"local.talk","unread":[1,2]}`, cookie)
+		if status := <-second; status != 200 {
+			t.Errorf("status %d for the second device", status)
+		}
+		if got := a.marks("local.talk") + " / " + a.marks("local.other"); got != "2-2 / 2-2" {
+			t.Errorf("marks %s; want article 2 read in both groups", got)
 		}
 	})
 }
