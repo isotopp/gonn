@@ -1,0 +1,11 @@
+# Decisions for review
+
+On 2026-12-16 the operator left for a while with these rules: run to the end of the plan, make decisions and record them for later review and patching, merge into `main`, and **keep the worktrees and branches**. `main` is merged into this branch, and this branch into `main`, only after the epic `article-store` has landed there. Work that is independent need not wait.
+
+Each entry says what was decided, why, and how to change it.
+
+| No. | Ticket | Decision | Why | To change it |
+|---|---|---|---|---|
+| D-01 | T-01 | A missing `nnrp/` is not an error: the site has no accounts, message or moderators list. | `peers/` works the same way. The reference warns about a wrong `paths.nnrp`. | Check the directory at the start of the daemon |
+| D-02 | T-01 | The ticket's worktree and branch were removed after the merge, before the rule to keep them. | Nothing is lost: all its commits are in the merge `ae5886a`. | `git branch reader-interface/T-01 d14cfb2` |
+| D-03 | T-03 | T-03 does not wait for the whole epic `article-store`. It starts from the merge of that epic's T-06 (`ad8e770`), which puts article metadata behind an interface. | That is the part T-03 moves. As the commits are the same, git does not see them as a conflict later. | – |
