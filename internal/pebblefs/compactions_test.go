@@ -16,9 +16,11 @@ import (
 	"gonn/internal/pebblefs"
 )
 
-// tightDisk has space for everything but the tables that compactions write.
+// tightDisk has space for everything but the tables that compactions write, or
+// those of flushes.
 type tightDisk struct {
 	faultyFS
+	flushes  bool
 	noSpace  atomic.Pointer[string] // the operation that finds none
 	failures atomic.Int64
 
@@ -38,7 +40,11 @@ func (d *tightDisk) fails(op, name string) error {
 }
 
 func (d *tightDisk) Create(name string, c vfs.DiskWriteCategory) (vfs.File, error) {
-	if c != "pebble-compaction" {
+	want := vfs.DiskWriteCategory("pebble-compaction")
+	if d.flushes {
+		want = "pebble-memtable-flush"
+	}
+	if c != want {
 		return d.faultyFS.Create(name, c)
 	}
 	if err := d.fails("create", name); err != nil {
@@ -152,6 +158,46 @@ func TestCompactionWithoutSpace(t *testing.T) {
 			_, again := open(t, base)
 			mustHave(t, again, acknowledged.Load())
 		})
+	}
+}
+
+// Some filesystems find room for data only when it is synced. A flush that then
+// fails is repeated with a new table, and nothing is lost.
+func TestFlushWithoutSpaceForTheSync(t *testing.T) {
+	t.Parallel()
+	for _, heals := range []bool{true, false} {
+		base := &tightDisk{faultyFS: faultyFS{FS: newSite(t)}, flushes: true, tables: map[string]bool{}}
+		disk, db := open(t, base)
+		mustCommit(t, db, 1, 100)
+		op := "sync"
+		base.noSpace.Store(&op)
+		if _, err := db.AsyncFlush(); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "another attempt", func() bool { return base.failures.Load() > 1 })
+		if state, err := disk.State(); state != pebblefs.Full || !errors.Is(err, syscall.ENOSPC) {
+			t.Errorf("State() = %v, %v", state, err)
+		}
+		answersReads(t, db, 100)
+		if heals {
+			base.noSpace.Store(nil)
+			waitFor(t, "the normal state", inState(disk, pebblefs.Running))
+			waitFor(t, "the deletion of the tables", func() bool { return base.left() == 0 })
+			mustCommit(t, db, 101, 200)
+			if err := disk.Close(t.Context(), db); err != nil {
+				t.Fatal(err)
+			}
+			_, again := open(t, base)
+			mustHave(t, again, 200)
+			continue
+		}
+		began := time.Now()
+		if err := disk.Close(context.Background(), db); !errors.Is(err, pebblefs.ErrFull) {
+			t.Errorf("Close: %v", err)
+		}
+		if took := time.Since(began); took > 2*time.Second {
+			t.Errorf("Close took %v", took)
+		}
 	}
 }
 

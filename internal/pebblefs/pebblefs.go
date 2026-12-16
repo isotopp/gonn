@@ -6,11 +6,12 @@
 // Pebble ends the process when it cannot write its log or its manifest. So
 // no write error reaches it. A write that finds the disk full is held and
 // tried again until there is space. Only a compaction gives up instead, so that
-// Pebble deletes what it has written, and starts again later. After any other error, and after a
-// failed sync whatever its error, the Disk has failed: that write and every
+// Pebble deletes what it has written, and starts again later. After any other
+// error, and after a failed sync, the Disk has failed: that write and every
 // later one is held for good, until gonn restarts. A failed sync is never
 // repeated, because the kernel may have dropped the data it could not write,
-// and a second sync would then succeed without it.
+// and a second sync would then succeed without it. But if a new table cannot be
+// synced for lack of space, Pebble deletes it and writes another one.
 //
 // Reading goes on in both cases: DB.Get, iterators and their clones never
 // wait for a write. Two other calls do wait while a write of the manifest is
@@ -158,6 +159,10 @@ type Disk struct {
 	running sync.WaitGroup // rounds that may still reach the database
 
 	compactions compactions
+
+	// flushStarved is set from a flush that could not sync its table for lack of
+	// space until a flush succeeds.
+	flushStarved atomic.Bool
 
 	held     atomic.Int64          // operations being held
 	rounds   atomic.Int64          // calls of Sync so far
@@ -351,11 +356,15 @@ func (d *Disk) Free() (uint64, error) {
 
 // Held returns the number of writes being held. After a failure it counts
 // those that are held for good. A commit counts too if Pebble makes it wait for
-// a compaction that finds no space. It never blocks.
+// a compaction that finds no space, and so does a flush that must be repeated.
+// It never blocks.
 func (d *Disk) Held() int64 {
 	held := d.held.Load()
 	if d.compactions.starved.Load() {
 		held += d.compactions.stalled.Load()
+	}
+	if d.flushStarved.Load() {
+		held++
 	}
 	return held
 }

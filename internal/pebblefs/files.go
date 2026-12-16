@@ -87,6 +87,9 @@ func (f *diskFS) Create(name string, category vfs.DiskWriteCategory) (vfs.File, 
 		return &file{base: base, disk: f.disk, name: name, compaction: true}, nil
 	}
 	f.disk.try("create", name, create)
+	if category == flushCategory {
+		return &file{base: base, disk: f.disk, name: name, flush: true}, nil
+	}
 	return f.file(name, base), nil
 }
 
@@ -203,6 +206,8 @@ type file struct {
 	// compaction is set for a table that a compaction writes. Pebble can do
 	// without it, so it gets an error when the disk is full.
 	compaction bool
+	// flush is set for a table that a flush writes.
+	flush bool
 
 	// For a log: whether something was written since the last sync, and the
 	// number of rounds that had begun when that sync did, or when the file was
@@ -318,8 +323,8 @@ func (f *file) syncUnlessSkipped(sync func() error) error {
 	return nil
 }
 
-// sync returns only if the sync succeeds, except for a table of a compaction
-// on a full disk. It follows the rules of package
+// sync returns only if the sync succeeds, except for a table of a flush or a
+// compaction on a full disk. It follows the rules of package
 // disksync: the calls that Pebble makes below are the same, and a build that
 // does not sync leaves them out. Files in memory, which are there to
 // simulate a power loss, have no descriptor and are synced in any build.
@@ -332,6 +337,9 @@ func (f *file) sync(sync func() error) error {
 		return f.disk.tryCompaction("sync", f.name, sync)
 	}
 	if err := sync(); err != nil {
+		if f.flush && vfs.IsNoSpaceError(err) {
+			return f.disk.retryFlush(err)
+		}
 		f.disk.fail("sync", f.name, err)
 		f.disk.holdForGood()
 	}

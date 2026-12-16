@@ -14,6 +14,9 @@ import (
 // but not those of a flush.
 const compactionCategory vfs.DiskWriteCategory = "pebble-compaction"
 
+// flushCategory is how Pebble marks the tables of a flush.
+const flushCategory vfs.DiskWriteCategory = "pebble-memtable-flush"
+
 const (
 	// A compaction that ran out of space is tried again after firstPause. The
 	// pause doubles with each failure, up to lastPause, because each attempt
@@ -21,6 +24,9 @@ const (
 	// than the last attempt had.
 	firstPause = time.Second
 	lastPause  = time.Minute
+	// A flush whose table cannot be synced for lack of space is tried again
+	// after flushPause.
+	flushPause = 500 * time.Millisecond
 )
 
 // compactions lets compactions give up when the disk is full. If their writes
@@ -45,13 +51,27 @@ type compactions struct {
 	want  uint64        // or until this much is free
 }
 
+// retryFlush gives up a table of a flush that could not be synced for lack of
+// space. Some filesystems find room for data only then. The sync cannot be
+// repeated, but the table can: its content is still in memory and in the log,
+// and Pebble deletes it and writes a new one at once. So this waits a moment.
+// Until a flush succeeds the disk is full.
+func (d *Disk) retryFlush(err error) error {
+	d.flushStarved.Store(true)
+	for began := time.Now(); time.Since(began) < flushPause && !d.isClosing(); {
+		time.Sleep(retryEvery)
+		d.enter()
+	}
+	return &outOfSpace{err}
+}
+
 // outOfSpace is the error that Pebble gets. It counts as a cancelled
 // compaction: Pebble then picks another at once. After other errors it leaves
 // the tables alone for a while, and if nothing is written then, it never comes
 // back to them.
 type outOfSpace struct{ err error }
 
-func (e *outOfSpace) Error() string        { return fmt.Sprintf("compaction out of space: %v", e.err) }
+func (e *outOfSpace) Error() string        { return fmt.Sprintf("table given up: %v", e.err) }
 func (e *outOfSpace) Unwrap() error        { return e.err }
 func (e *outOfSpace) Is(target error) bool { return target == pebble.ErrCancelledCompaction }
 
