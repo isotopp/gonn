@@ -14,9 +14,8 @@ import (
 // Approved whose Newsgroups names a moderated group. This holds for the
 // whole article, also when it is crossposted, and for control messages
 // (section 5.3 for cancel, 5.2.1 for newgroup). The refusal counts as
-// rejected, is logged with its reason, and files nothing, so an approved
-// copy is accepted later. The log has at most one line per peer per minute
-// at INFO, and the others at DEBUG.
+// rejected and is logged with its reason, at most once per peer per minute
+// at INFO, and the other times at DEBUG. An approved article is accepted.
 func TestFileRejectsUnapprovedArticlesInModeratedGroups(t *testing.T) {
 	var buf bytes.Buffer
 	previous := slog.Default()
@@ -48,8 +47,8 @@ func TestFileRejectsUnapprovedArticlesInModeratedGroups(t *testing.T) {
 		if got != counters.TransferRejected || err == nil || err.Error() != reason {
 			t.Errorf("%s: %v (%v), want rejected with %q", c.id, got, err, reason)
 		}
-		if known, kerr := s.history.Known(t.Context(), c.id); kerr != nil || known {
-			t.Errorf("%s: known in history = %v (%v) after the refusal", c.id, known, kerr)
+		if entry, err := s.history.Lookup(t.Context(), c.id); err != nil || entry.Body != nil {
+			t.Errorf("%s: history entry %+v, %v; want one without a body", c.id, entry, err)
 		}
 		logged := false
 		for line := range strings.Lines(buf.String()) {
@@ -60,12 +59,12 @@ func TestFileRejectsUnapprovedArticlesInModeratedGroups(t *testing.T) {
 			t.Errorf("%s not logged at %s with its reason:\n%s", c.id, level, buf.String())
 		}
 
-		// The approved copy has the same Message-ID, and the same Control.
+		// The same article with an approval, under an ID of its own.
 		headers := approved
 		if strings.HasPrefix(c.headers, "Control:") {
 			headers += c.headers
 		}
-		if got, err := s.fileIn(c.newsgroups, c.id, date+headers); got != counters.TransferAccepted {
+		if got, err := s.fileIn(c.newsgroups, "<approved-"+c.id[1:], date+headers); got != counters.TransferAccepted {
 			t.Errorf("%s approved: %v (%v), want accepted", c.id, got, err)
 		}
 		s.now = s.now.Add(20 * time.Second)

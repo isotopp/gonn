@@ -26,7 +26,7 @@ A new site has one metabuf, `default`, with one member, the buffer `default` of 
 
 `storage/metadata.sqlite` holds:
 
-- **history**: every accepted Message-ID, kept for the history window (90 days by default);
+- **history**: the Message-ID of every accepted or rejected article, kept for the history window (90 days by default);
 - **overview**: the per-group article summaries readers browse;
 - **article numbers** for each carried group;
 - **ownership records** for reader posts, which allow cancel and supersede;
@@ -118,7 +118,7 @@ Because the first match wins and any group can match, order matters for crosspos
 
 The destination `trash` accepts an article and records its Message-ID in history, but discards the body. The article is not stored, not shown to readers, and **not relayed** to downstream peers: gonn only queues articles it keeps. A reader post that would go to trash is rejected.
 
-Use trash for articles a peer sends you that you have no use for, when you would rather accept and forget them than have the peer offer them again. History makes sure the same article is refused next time.
+Use trash for articles a peer sends you that you have no use for, when you would rather accept and forget them than reject them. History refuses the same article next time, as it does for a rejected one; the difference is that the peer sees it accepted.
 
 To refuse groups entirely, do not carry them (chapter 7). That saves the transfer as well. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
 

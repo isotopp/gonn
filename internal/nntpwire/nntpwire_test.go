@@ -61,6 +61,31 @@ func TestReadArticleTooLargeConsumesToTerminator(t *testing.T) {
 	}
 }
 
+// A badly framed article is not the one the peer meant to send, so its
+// framing error wins over its size, whichever comes first in the block.
+func TestReadArticleTooLargeAndBadlyFramedIsAFramingError(t *testing.T) {
+	const long = "0123456789012345678901234567890123456789\r\n"
+	for name, input := range map[string]string{
+		"framing first":            "Subject: x\n" + long,
+		"size first":               long + "Subject: x\n",
+		"size first, unstuffed":    long + ".body\r\n",
+		"same line":                strings.TrimSuffix(long, "\r\n") + "\n",
+		"same line, unstuffed":     "." + long,
+		"split CR after the limit": long + "0123456789abcde\rx\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw, err, rest := readArticle(t, input+".\r\nNEXT\r\n", 20, 16)
+			if !errors.Is(err, nntpwire.ErrArticleFraming) || raw != "" || rest != "NEXT\r\n" {
+				t.Fatalf("ReadArticle = %q, %v, rest %q; want ErrArticleFraming and the next command", raw, err, rest)
+			}
+		})
+	}
+	raw, err, _ := readArticle(t, long+"..stuffed\r\n0123456789abcde\r\n.\r\n", 20, 16)
+	if !errors.Is(err, nntpwire.ErrArticleTooLarge) || raw != "" {
+		t.Fatalf("ReadArticle of a well-framed long article = %q, %v; want ErrArticleTooLarge", raw, err)
+	}
+}
+
 func TestReadArticleExactLimitIsAccepted(t *testing.T) {
 	raw, err, _ := readArticle(t, "12345678\r\n.\r\n", 10, nntpwire.BufferSize)
 	if err != nil || raw != "12345678\r\n" {

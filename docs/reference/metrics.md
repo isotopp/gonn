@@ -45,7 +45,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
 | `gonn_filing_batches_total` | counter | | Database transactions run by the filing writer |
-| `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts |
+| `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts and the history entries of [rejected articles](nntp-responses.md#rejected-articles) |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
 | `gonn_filing_batch_duration_seconds` | histogram | | Time of each of those transactions |
 | `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each active buffer |
@@ -65,8 +65,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `decision` | Transit replies | Meaning |
 |---|---|---|
 | `accepted` | `235`, `239` | Stored |
-| `refused` | `435`, `438`, some `437` and `439` | Already known, or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
-| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, too large, malformed, or Message-ID mismatch |
+| `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
+| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, too large, malformed, or Message-ID mismatch. Most such articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
 | `deferred` | `436`, `431`, some `439` | Not taken now; the sender should retry. Storage errors, no matching storage rule, or the same article in transfer from another peer. |
 
 **Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`.

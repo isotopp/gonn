@@ -13,12 +13,22 @@
 // on demand (Expire) and on the schedule of the article settings
 // (WatchExpiry).
 //
+// # Rejected articles
+//
+// History has every Message-ID the site does not want again. A final
+// decision against a transferred article (decision) therefore records its
+// Message-ID without a body, before the reservation ends, and later offers
+// are refused. A rejection is not final if the offered article did not
+// arrive, or if another peer's copy may be good because only Path is at
+// fault. Deferrals and reader posts that are refused or mailed record
+// nothing.
+//
 // # Admission state
 //
 // The Service consults the site's admission state (admissionstate.Tracker)
 // with one atomic load per offer: while it stops admission, every offer
 // and post is deferred, but not a post for a moderator, for which nothing
-// is filed. Each filing commit reports its outcome to it, so
+// is filed. Each commit of a filing or a rejection reports its outcome to it, so
 // that a full disk sets disk_full and the next commit that succeeds ends
 // it, and a failing metadata database sets failed. After that, expiry
 // skips its writes to the metadata database.

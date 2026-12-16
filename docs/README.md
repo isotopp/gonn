@@ -376,7 +376,6 @@ The handbook documents the workaround for each. What is planned or kept for late
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - gonn has no tool for moderators. They read mail, and post with their own software or the small program in the handout.
 - The opt-in load test always creates its site under `/tmp`, so it cannot measure another disk without remounting.
-- gonn rejects articles in uncarried groups only after transfer, and does not remember the rejection, so an upstream that sends too much costs bandwidth on every offer.
 - No Grafana dashboard (chapter 11 suggests a layout).
 - No changelog or release notes.
 

@@ -59,7 +59,7 @@ Both NNTP services require TLS. Offer implicit TLS (563) to everyone, and STARTT
 Disk is the main cost. Plan for:
 
 - **Buffers.** Retention × daily volume, plus 20 % (chapter 6). Text-only feeds are modest; feeds with binaries are orders of magnitude larger. Ask your upstream what it sends per day. If you do not know your volume, start a site with a modest buffer, measure `gonn_accepted_bytes_total` for a week, then size properly.
-- **Metadata.** `metadata.sqlite` grows with the number of articles in history (90 days by default), and needs fast random I/O.
+- **Metadata.** `metadata.sqlite` grows with the number of articles in history (90 days by default), including those gonn rejected, and needs fast random I/O.
 - **Headroom** for one more buffer while you replace another (chapter 6).
 
 Use SSD or NVMe. gonn writes the metadata database constantly and syncs it, the buffers and the peer queues about once a second; spinning disks work for small feeds but limit the filing rate. All buffers live in one directory, `paths.storage`. Individual buffers cannot be placed on different filesystems: use one large volume, or a RAID or LVM volume across disks.

@@ -172,7 +172,7 @@ These apply to everything the site accepts: articles from peers and posts from r
 | `articles.owner-withdrawal-window` | `720h` (30 days) | How long readers can cancel or supersede their own posts. |
 | `articles.expire-at` | `03:14` | When daily expiry runs, server-local time. |
 
-The history window does two jobs. History keeps every accepted Message-ID for this long so that the same article is refused if it is offered again. And an article whose `Date` is older than the window is refused outright, so an old article cannot slip back in after history has forgotten it. A longer window means a larger metadata database; a shorter one refuses more late or re-injected articles. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.
+The history window does two jobs. History keeps the Message-ID of every article gonn accepted or [rejected](../reference/nntp-responses.md#rejected-articles) for this long, so that the same article is refused if it is offered again. And an article whose `Date` is older than the window is refused outright, so an old article cannot slip back in after history has forgotten it. A longer window means a larger metadata database; a shorter one refuses more late or re-injected articles. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.
 
 Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with backups. Chapter 12 covers what expiry does.
 

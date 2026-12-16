@@ -110,7 +110,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, and post ownership.
 
-**History.** The record of Message-IDs the site has accepted, used to refuse duplicates. An entry can outlive the article's body.
+**History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 
 **History window.** How long history remembers a Message-ID, 90 days by default. It is also the oldest posting date the site accepts.
 

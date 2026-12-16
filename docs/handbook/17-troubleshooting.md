@@ -57,16 +57,16 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 
 Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
-**Mostly `refused`.** gonn already has these articles from another feed. Normal with several upstreams.
+**Mostly `refused`.** gonn already has these articles from another feed, or has rejected them before. Normal with several upstreams.
 
-**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`:
+**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`. Each such article costs one transfer. After that gonn [remembers its Message-ID](../reference/nntp-responses.md#rejected-articles), except for a bad `Path`, Message-ID or framing, and counts further offers as `refused`. So a fix from the table helps new articles only: those rejected before stay refused until one history window after they arrived.
 
 | Reason | Fix |
 |---|---|
 | `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
 | `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn logs one of these per peer per minute, with the group and the Message-ID. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
-| `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock. Otherwise the clock where the article was posted is wrong; nothing to do. |
+| `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
 | `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
 | `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
@@ -119,7 +119,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
 | `article exceeds the size limit` | Larger than `articles.max-bytes` |
 | `article is older than the posting cutoff`, `post date is too far in the future` | `Date` is older than `articles.history-window`, or more than a day ahead. The reader's clock is wrong, or a moderator approved a very old post. |
-| `Message-ID is already known` | The article is here already, usually because the first attempt worked or another moderator approved the post. Nothing to do. |
+| `Message-ID is already known` | The article is here already, usually because the first attempt worked or another moderator approved the post. Nothing to do. Or a peer sent an article with this Message-ID and gonn rejected it, for example an unapproved copy; then post it under a new Message-ID. |
 | `target has no active ownership for this account` | A cancel or supersede from another account, or after the ownership window. In a moderated group, the article belongs to the account that [posted it approved](10-readers.md#accounts-that-moderate). |
 | `expected a cancel or supersede targeting another Message-ID`, `reader post cannot combine Control and Supersedes`, `unsupported reader Also-Control header` | The post has a `Control` header other than a valid cancel, or a combination that gonn does not take |
 | `expected one ... header`, `duplicate ... header`, `invalid ... header` | The named header is missing, repeated or wrong; often a `From` without a mail address |
