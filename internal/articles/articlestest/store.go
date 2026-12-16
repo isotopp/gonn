@@ -14,28 +14,28 @@ import (
 	"context"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/spool"
 )
 
-// The types and errors that the stores share. They are named here once, so
-// that only this block changes when they move to another package.
+// The types and errors that the stores share.
 type (
-	Article         = metadata.Article
-	Arrival         = metadata.Arrival
-	BodyMetadata    = metadata.BodyMetadata
-	BufferArticle   = metadata.BufferArticle
-	BufferReference = metadata.BufferReference
-	GroupArticle    = metadata.GroupArticle
-	GroupSummary    = metadata.GroupSummary
-	GroupWatermarks = metadata.GroupWatermarks
-	History         = metadata.History
-	IndexedArticle  = metadata.IndexedArticle
-	MetabufTurn     = metadata.MetabufTurn
-	PostOwnership   = metadata.PostOwnership
+	Article         = articles.Article
+	Arrival         = articles.Arrival
+	BodyMetadata    = articles.BodyMetadata
+	BufferArticle   = articles.BufferArticle
+	BufferReference = articles.BufferReference
+	Filing          = articles.Filing
+	GroupArticle    = articles.GroupArticle
+	GroupSummary    = articles.GroupSummary
+	GroupWatermarks = articles.GroupWatermarks
+	History         = articles.History
+	IndexedArticle  = articles.IndexedArticle
+	MetabufTurn     = articles.MetabufTurn
+	PostOwnership   = articles.PostOwnership
 )
 
-var errKnown = metadata.ErrKnown
+var errKnown = articles.ErrKnown
 
 // Store has the operations of an article store. Their meaning is that of the
 // methods of metadata.Store with the same names. Where a signature differs,
@@ -45,8 +45,7 @@ var errKnown = metadata.ErrKnown
 // differently, as long as the IDs rise in filing order. The comparison
 // matches IDs through the articles they stand for.
 type Store interface {
-	// Record takes the callback as a function of the interface Filing and
-	// no Expires header, because nothing reads the date stored from it.
+	// Record takes no Expires header, because nothing reads the date stored from it.
 	// The store may call apply more than once.
 	Record(ctx context.Context, article Article, apply func(Filing) error) error
 
@@ -91,15 +90,6 @@ type Store interface {
 	PruneOwnedPosts(ctx context.Context, now time.Time) (int64, error)
 
 	Close() error
-}
-
-// Filing has the operations a callback of Record can use. They are part of
-// the filing: if it fails, none of them has happened.
-type Filing interface {
-	Token(messageID string) (spool.Token, error)
-	Withdraw(messageID string) error
-	RecordOwner(history History, owner PostOwnership) error
-	OwnedPostKey(messageID, accountID string, now time.Time) ([32]byte, bool, error)
 }
 
 // Side is one of the two stores of a comparison.

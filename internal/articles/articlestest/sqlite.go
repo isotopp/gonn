@@ -28,7 +28,7 @@ type sqliteStore struct {
 }
 
 func (s sqliteStore) Record(ctx context.Context, article Article, apply func(Filing) error) error {
-	return s.Store.Record(ctx, article, "", func(filing *metadata.Filing) error { return apply(filing) })
+	return s.Store.Record(ctx, article, "", apply)
 }
 
 func (s sqliteStore) PruneHistory(ctx context.Context, cutoff time.Time) error {

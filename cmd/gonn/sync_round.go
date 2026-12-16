@@ -20,9 +20,10 @@ import (
 
 // siteRound is the daemon's sync round (ADR 0001 of the durability epic).
 // Each round syncs, in this order, every changed cycbuff, active or
-// retired, then the metadata database, then every changed peer queue. The
-// groups are read at the start of each round, so buffers added by storage
-// sync and queues opened for new peers are included from the next round.
+// retired, then the metadata database, which holds the article store and the
+// control tables, then every changed peer queue. The groups are read at the
+// start of each round, so buffers added by storage sync and queues opened
+// for new peers are included from the next round.
 //
 // The cycbuffs are opened before the round can start, since its groups
 // read the open storage. Their Kick goes through the round's pointer, which
@@ -47,7 +48,7 @@ func (r *siteRound) kick() {
 // sync is permanent: the admission state records it, and a failed queue
 // also stops queuing for its peer. afterRound, when not nil, runs after
 // every round: the free-space check.
-func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, history *metadata.Store, queues *outbound.Service, state *admissionstate.Tracker, afterRound func()) *syncround.Runner {
+func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, controls *metadata.Store, queues *outbound.Service, state *admissionstate.Tracker, afterRound func()) *syncround.Runner {
 	if interval <= 0 {
 		interval = spool.DefaultSyncInterval
 	}
@@ -67,7 +68,7 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 		Groups: []syncround.Group{
 			func() []syncround.Store { return cycbuffStores(buffers.Active().Buffers) },
 			func() []syncround.Store {
-				return []syncround.Store{databaseStore{name: admissionstate.MetadataStore, store: history}}
+				return []syncround.Store{databaseStore{name: admissionstate.MetadataStore, store: controls}}
 			},
 			func() []syncround.Store { return queueStores(queues.OpenQueues()) },
 		},

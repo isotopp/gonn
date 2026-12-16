@@ -6,8 +6,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"gonn/internal/metadata"
 )
 
 // A site configured before metabufs existed names cycbuffs in its rules and
@@ -69,11 +67,7 @@ func TestPreMetabufSiteKeepsWorkingAndWritesMigratedSection(t *testing.T) {
 	control("reload")
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	assertBufferHasArticle(t, db, filepath.Join(site, "storage", "default.cycbuff"), stored, filed, afterSync)
 }
 
@@ -107,11 +101,7 @@ func TestArticleFiledThroughMetabufLandsInFirstActiveMember(t *testing.T) {
 	stop()
 
 	dir := filepath.Join(site, "storage")
-	db, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	assertBufferHasArticle(t, db, filepath.Join(dir, "news.cycbuff"), first)
 	assertBufferHasArticle(t, db, filepath.Join(dir, "extra.cycbuff"), second)
 }

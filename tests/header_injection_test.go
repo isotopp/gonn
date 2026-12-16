@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/spool"
 )
 
@@ -168,11 +168,7 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	buffer, err := spool.Open(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +185,7 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 	checkSmuggledFold(t, raw, "gonn!.MISMATCH.upstream!source.example!!other.example!.POSTED!not-for-mail", "")
 	for id := range refused {
 		// History may have the Message-ID, but not an article.
-		if entry, err := db.Lookup(t.Context(), id); err != nil && !errors.Is(err, metadata.ErrUnknown) || entry.Body != nil {
+		if entry, err := db.Lookup(t.Context(), id); err != nil && !errors.Is(err, articles.ErrUnknown) || entry.Body != nil {
 			t.Errorf("refused %s was stored: %+v, %v", id, entry, err)
 		}
 	}

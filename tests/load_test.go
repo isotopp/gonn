@@ -2,17 +2,25 @@ package tests
 
 import (
 	"bufio"
+	"debug/buildinfo"
 	"fmt"
 	"io"
+	"io/fs"
+	"math/rand/v2"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"gonn/internal/disksync"
 	"gonn/internal/queue"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
@@ -27,12 +35,25 @@ import (
 // GONN_LOAD_BODY sets the body size in bytes (default 2048), and
 // GONN_LOAD_BUFFER the cycbuff size (default 1GiB). A smaller buffer makes the
 // spool wrap during the run.
+//
+// By default the Message-IDs count up, all articles are in one group, and the
+// history is empty, which is the cheapest case for the metadata store. These
+// settings make it a site's:
+//
+//   - GONN_LOAD_RANDOM_IDS=1 makes the Message-IDs random.
+//   - GONN_LOAD_GROUPS spreads the articles over that many groups, unevenly.
+//   - GONN_LOAD_PREFILL names a site made by tests/prefill, a copy of which
+//     is used. The original does not change.
+//
+// GONN_LOAD_BINARY names the gonn binary to measure, instead of one built from
+// this tree. tests/load-compare.sh uses it to compare revisions.
 func TestTransitLoad(t *testing.T) {
 	articles := loadSetting(t, "GONN_LOAD_ARTICLES", 0)
 	if articles == 0 {
 		t.Skip("set GONN_LOAD_ARTICLES to run the transit load test")
 	}
-	binary, site, stop := startStreamingTestSite(t)
+	binary := loadBinary(t)
+	site, stop := startLoadSite(t, binary)
 	defer stop()
 	prepareLoadStorage(t, binary, site)
 	feedLoad(t, binary, site, articles)
@@ -41,7 +62,8 @@ func TestTransitLoad(t *testing.T) {
 // TestRelayLoad feeds one daemon and measures how fast it forwards the
 // articles to a second gonn daemon over its outbound queue. It runs only
 // when GONN_LOAD_ARTICLES is set, and takes the same settings as
-// TestTransitLoad. GONN_LOAD_RTT adds a round-trip delay in milliseconds
+// TestTransitLoad; a prefilled history is copied to both daemons.
+// GONN_LOAD_RTT adds a round-trip delay in milliseconds
 // between the two daemons, to model a wide-area link. GONN_LOAD_OUTBOUND_CONNS
 // sets the agreed number of connections between them.
 func TestRelayLoad(t *testing.T) {
@@ -49,12 +71,13 @@ func TestRelayLoad(t *testing.T) {
 	if articles == 0 {
 		t.Skip("set GONN_LOAD_ARTICLES to run the relay load test")
 	}
-	binary, siteDir, stop := startStreamingTestSite(t)
+	binary := loadBinary(t)
+	siteDir, stop := startLoadSite(t, binary)
 	defer stop()
 	prepareLoadStorage(t, binary, siteDir)
 
 	relay := shortControlTestDir(t)
-	initControlTestSite(t, binary, relay)
+	initLoadSite(t, binary, relay, os.Getenv("GONN_LOAD_PREFILL"))
 	cfg, err := site.Read(relay)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +94,7 @@ func TestRelayLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, relay, true, "peer", "inbound", "set", "origin", "remote-login", "--password-file", secret)
-	controlTestCommand(t, binary, relay, true, "group", "add", "local.carried")
+	addLoadGroups(t, binary, relay)
 	prepareLoadStorage(t, binary, relay)
 
 	address := transitTestAddress(t, controlTestCommand(t, binary, relay, true, "stats"), "transit implicit TLS")
@@ -147,6 +170,191 @@ func TestRelayLoad(t *testing.T) {
 	}
 }
 
+// loadBinary returns the gonn binary to measure: GONN_LOAD_BINARY, or one
+// built from this tree. It must sync to disk as a release build does.
+func loadBinary(t *testing.T) string {
+	t.Helper()
+	binary := os.Getenv("GONN_LOAD_BINARY")
+	if binary == "" {
+		binary = buildControlTestBinary(t)
+	}
+	info, err := buildinfo.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "-tags" && slices.Contains(strings.Split(setting.Value, ","), disksync.Tag) {
+			t.Fatalf("%s does not sync to disk: measure without the build tag %s", binary, disksync.Tag)
+		}
+	}
+	return binary
+}
+
+// startLoadSite starts a daemon on a new site as the load settings
+// describe it, with the peer of configureIHAVEPeer.
+func startLoadSite(t *testing.T, binary string) (site string, stop func()) {
+	t.Helper()
+	site = shortControlTestDir(t)
+	initLoadSite(t, binary, site, os.Getenv("GONN_LOAD_PREFILL"))
+	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(stop)
+	configureIHAVEPeer(t, binary, site)
+	addLoadGroups(t, binary, site)
+	return site, stop
+}
+
+// initLoadSite makes site a new site: a copy of the site prefilled, or an
+// empty one if prefilled is "". Where the file system can clone files, the
+// copy takes no time and shares their blocks until the daemon changes them.
+//
+// The daemon does not check a prefilled database at its start: with 10
+// million entries that takes many seconds, and more than a test waits for a
+// daemon on a slow machine. The check would also have read the database into
+// memory, so that is done here, or the first articles would wait for the disk.
+func initLoadSite(t *testing.T, binary, site, prefilled string) {
+	t.Helper()
+	if prefilled == "" {
+		initControlTestSite(t, binary, site)
+		return
+	}
+	flags := []string{"-R"}
+	switch runtime.GOOS {
+	case "darwin":
+		flags = []string{"-Rc"}
+	case "linux":
+		flags = []string{"-R", "--reflink=auto"}
+	}
+	if output, err := exec.Command("cp", append(flags, prefilled+"/.", site)...).CombinedOutput(); err != nil {
+		t.Fatalf("copy the prefilled site: %v\n%s", err, output)
+	}
+	configureEphemeralTransit(t, site)
+	setDaemonEnv(t, "GONN_METADATA_CHECK_AT_START", "false")
+	err := filepath.WalkDir(filepath.Join(site, "storage"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || strings.HasSuffix(path, ".cycbuff") {
+			return err
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		_, err = io.Copy(io.Discard, file)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// addLoadGroups adds the groups of loadArticles, with one command however
+// many there are.
+func addLoadGroups(t *testing.T, binary, site string) {
+	t.Helper()
+	groups := loadSetting(t, "GONN_LOAD_GROUPS", 0)
+	if groups == 0 {
+		controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
+		return
+	}
+	var lines strings.Builder
+	for i := range groups {
+		fmt.Fprintf(&lines, "add %s\n", loadGroup(i))
+	}
+	groupApplyCommand(t, binary, site, lines.String(), true)
+}
+
+func loadGroup(i int) string { return fmt.Sprintf("local.load.g%d", i) }
+
+// loadArticle is the Message-ID and the group of one article of the load.
+type loadArticle struct{ id, group string }
+
+// loadArticles returns n articles, the same in every run. With groups 0 all
+// go to local.carried. Otherwise a few groups take most of them: the first
+// tenth gets almost half.
+func loadArticles(n, groups int, randomIDs bool) []loadArticle {
+	// Another seed than that of tests/prefill, so no ID is in its history.
+	random := rand.New(rand.NewPCG(2, 2))
+	articles := make([]loadArticle, n)
+	for i := range articles {
+		a := loadArticle{id: fmt.Sprintf("<load-%d@example.net>", i), group: "local.carried"}
+		if randomIDs {
+			a.id = fmt.Sprintf("<%016x.%08x@news%d.example.net>", random.Uint64(), random.Uint32(), i%97)
+		}
+		if groups > 0 {
+			f := random.Float64()
+			a.group = loadGroup(int(f * f * f * float64(groups)))
+		}
+		articles[i] = a
+	}
+	return articles
+}
+
+// The load settings change which articles are sent, and only when set.
+func TestLoadArticles(t *testing.T) {
+	t.Parallel()
+	for i, a := range loadArticles(100, 0, false) {
+		if want := (loadArticle{fmt.Sprintf("<load-%d@example.net>", i), "local.carried"}); a != want {
+			t.Fatalf("default article %d = %v, want %v", i, a, want)
+		}
+	}
+	const n, groups = 20000, 500
+	articles := loadArticles(n, groups, true)
+	ids, perGroup := map[string]bool{}, map[string]int{}
+	for _, a := range articles {
+		ids[a.id] = true
+		perGroup[a.group]++
+	}
+	if len(ids) != n {
+		t.Errorf("%d different Message-IDs in %d articles", len(ids), n)
+	}
+	busiest, known := 0, 0
+	for i := range groups {
+		known += perGroup[loadGroup(i)]
+		if i < groups/10 {
+			busiest += perGroup[loadGroup(i)]
+		}
+	}
+	if known != n {
+		t.Errorf("%d articles are in none of the %d groups", n-known, groups)
+	}
+	if busiest < n*4/10 || busiest > n*5/10 || len(perGroup) < groups*9/10 {
+		t.Errorf("the first tenth of the groups got %d of %d articles, and %d groups got any", busiest, n, len(perGroup))
+	}
+}
+
+// A daemon on a copy of a prefilled site knows the history that
+// tests/prefill wrote.
+func TestPrefilledSite(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	root, err := moduleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefilled := filepath.Join(t.TempDir(), "site")
+	prefill := exec.Command("go", "run", "./tests/prefill", "-gonn", binary, "-site", prefilled, "-entries", "2000")
+	prefill.Dir = root
+	output, err := prefill.CombinedOutput()
+	if err != nil {
+		t.Fatalf("prefill: %v\n%s", err, output)
+	}
+	known := regexp.MustCompile(`<[^<>]+>`).FindAllString(string(output), -1)
+	if len(known) != 2 {
+		t.Fatalf("prefill did not name its oldest and newest Message-ID: %s", output)
+	}
+
+	site := shortControlTestDir(t)
+	initLoadSite(t, binary, site, prefilled)
+	stop := startControlTestDaemon(t, binary, site)
+	defer stop()
+	configureIHAVEPeer(t, binary, site)
+	conn, reader := dialIHAVEPeer(t, binary, site)
+	defer conn.Close()
+	for _, id := range known {
+		sendNNTPCommand(t, conn, reader, "IHAVE "+id, 435)
+	}
+	sendNNTPCommand(t, conn, reader, "IHAVE <new@example.net>", 335)
+}
+
 func prepareLoadStorage(t *testing.T, binary, site string) {
 	t.Helper()
 	size := os.Getenv("GONN_LOAD_BUFFER")
@@ -172,11 +380,10 @@ func feedLoad(t *testing.T, binary, site string, articles int) []string {
 	}
 	streams := make([]stream, conns)
 	ids := make([]string, articles)
-	for i := range articles {
-		id := fmt.Sprintf("<load-%d@example.net>", i)
-		ids[i] = id
+	for i, a := range loadArticles(articles, loadSetting(t, "GONN_LOAD_GROUPS", 0), loadSetting(t, "GONN_LOAD_RANDOM_IDS", 0) != 0) {
+		ids[i] = a.id
 		s := &streams[i%conns]
-		s.wire.WriteString(streamingTestArticle(id, ihaveArticle(id, "local.carried", now, "", body)))
+		s.wire.WriteString(streamingTestArticle(a.id, ihaveArticle(a.id, a.group, now, "", body)))
 		s.count++
 	}
 	type result struct {

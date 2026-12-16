@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/articles"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
@@ -35,6 +36,11 @@ const (
 	managementService = "management"
 )
 
+// ArticleStore is what the stats and metrics need from the article store.
+type ArticleStore interface {
+	FilingStats() articles.FilingStats
+}
+
 // Options are what New needs: the site directory, the TLS certificate
 // callback, the daemon's state through Locked, and the subsystems whose
 // counters the stats and metrics report.
@@ -46,9 +52,11 @@ type Options struct {
 	Locked    func(func(Daemon))
 	Started   time.Time
 	Admission *admission.Service
-	History   *metadata.Store
-	Storage   *storage.Manager
-	Outbound  *outbound.Service
+	History   ArticleStore
+	// Controls is metadata.sqlite, whose syncs the stats report.
+	Controls *metadata.Store
+	Storage  *storage.Manager
+	Outbound *outbound.Service
 	// SyncRounds, when set, is the daemon's sync round, whose counts
 	// gonn stats and the metrics report.
 	SyncRounds *syncround.Runner
@@ -84,7 +92,8 @@ type Service struct {
 	locked      func(func(Daemon))
 	started     time.Time
 	admission   *admission.Service
-	history     *metadata.Store
+	history     ArticleStore
+	controls    *metadata.Store
 	storage     *storage.Manager
 	outbound    *outbound.Service
 	syncRounds  *syncround.Runner
@@ -129,7 +138,7 @@ func New(options Options) *Service {
 	}
 	return &Service{
 		site: options.Site, certificate: options.Certificate, locked: options.Locked, started: options.Started,
-		admission: options.Admission, history: options.History, storage: options.Storage, outbound: options.Outbound,
+		admission: options.Admission, history: options.History, controls: options.Controls, storage: options.Storage, outbound: options.Outbound,
 		syncRounds:     options.SyncRounds,
 		managementAuth: make(chan struct{}, maxManagementAuth),
 		stopping:       make(chan struct{}),

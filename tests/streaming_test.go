@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/spool"
 )
 
@@ -50,11 +50,7 @@ func TestStreamingTakeThisPipeline(t *testing.T) {
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	buffer, err := spool.Open(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +64,7 @@ func TestStreamingTakeThisPipeline(t *testing.T) {
 		t.Fatalf("stored article = %q, %v; want the original with the site in Path %q", got, err, raw)
 	}
 	for _, id := range []string{mismatched, "<Wrong@Example.NET>"} {
-		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
+		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, articles.ErrUnknown) {
 			t.Fatalf("rejected %s left history: %v", id, err)
 		}
 	}

@@ -24,7 +24,7 @@ func (s *nntpSession) newgroups(ctx context.Context, view readerView, _, args st
 	if !ok {
 		return s.reply(501, "Invalid date or time")
 	}
-	creations, err := s.service.history.GroupCreations(ctx)
+	creations, err := s.service.controls.GroupCreations(ctx)
 	if err != nil {
 		return s.reply(403, "Group list temporarily unavailable")
 	}
@@ -100,7 +100,7 @@ func (s *nntpSession) listActiveTimes(ctx context.Context, view readerView, args
 	if !ok {
 		return s.reply(501, "Invalid wildmat")
 	}
-	creations, err := s.service.history.GroupCreations(ctx)
+	creations, err := s.service.controls.GroupCreations(ctx)
 	if err != nil {
 		return s.reply(403, "Group list temporarily unavailable")
 	}

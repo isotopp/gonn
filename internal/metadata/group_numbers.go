@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-
-	"gonn/internal/spool"
 )
 
 // The history ID was allocated inside the original filing transaction,
@@ -56,12 +54,6 @@ WHERE g.history_id = ? AND g.filed = 1 AND g.name = water.name`, id); err != nil
 	return nil
 }
 
-// GroupArticle maps a number in one carried group to its exact Message-ID.
-type GroupArticle struct {
-	Number    int64
-	MessageID string
-}
-
 // GroupArticles returns up to limit articles in the inclusive [first, last]
 // range, ordered by number. Articles explicitly made unavailable are omitted.
 // An overwritten spool token may still appear until maintenance clears it.
@@ -109,21 +101,6 @@ ORDER BY g.article_number DESC LIMIT 1`, group, before).Scan(&article.Number, &a
 	return article, err == nil, err
 }
 
-// GroupWatermarks describe the article-number bounds of a selected group.
-// High remains unchanged when an article expires. An empty group has Low one
-// greater than High, and First is zero when there is no current article.
-type GroupWatermarks struct {
-	First int64
-	High  int64
-}
-
-func (w GroupWatermarks) Low() uint64 {
-	if w.First == 0 {
-		return uint64(w.High) + 1
-	}
-	return uint64(w.First)
-}
-
 const groupHighNumber = `COALESCE((SELECT last_number FROM group_number_high_water WHERE name = ?), 0)`
 
 // GroupWatermarks reads the bounds without counting every article in the group.
@@ -140,12 +117,6 @@ SELECT COALESCE((
 	return water, err
 }
 
-// GroupSummary reports the exact indexed article count and its bounds.
-type GroupSummary struct {
-	GroupWatermarks
-	Count int64
-}
-
 func (s *Store) GroupSummary(ctx context.Context, group string) (GroupSummary, error) {
 	var stats GroupSummary
 	err := s.db.QueryRowContext(ctx, `
@@ -155,18 +126,6 @@ JOIN articles AS a ON a.history_id = g.history_id
 WHERE g.name = ? AND g.article_number IS NOT NULL AND a.unavailable = 0`, group, group).
 		Scan(&stats.Count, &stats.First, &stats.High)
 	return stats, err
-}
-
-// GroupMembership maps an article's filed group to its number in that group.
-type GroupMembership struct {
-	Group  string
-	Number int64
-}
-
-// IndexedArticle binds a spool token to its numbered group memberships.
-type IndexedArticle struct {
-	Token       spool.Token
-	Memberships []GroupMembership
 }
 
 // IndexedArticle resolves an exact Message-ID in one database snapshot.

@@ -70,7 +70,7 @@ func TestFailedBatchLeavesNoFilingAndTheSpoolConsistent(t *testing.T) {
 			// batch queues up behind it and runs as one transaction.
 			held, release := make(chan struct{}), make(chan struct{})
 			holder := store.filings.Submit(ctx, &recordRequest{ctx: ctx, article: article("<holder@example.net>", "holds the writer"),
-				apply: func(*Filing) error { close(held); <-release; return nil }})
+				apply: func(Filing) error { close(held); <-release; return nil }})
 			<-held
 			before := store.FilingStats()
 			var ids []string

@@ -72,7 +72,7 @@ func newTransferSiteIn(t *testing.T, dir string, options metadata.Options) *tran
 	}
 	s := &transferSite{t: t, history: history, now: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}
 	s.service = admission.New(admission.Options{
-		Site: dir, History: history, Storage: manager, Delivery: discardDelivery{}, Articles: site.DefaultArticleSettings(),
+		Site: dir, History: history, Controls: history, Storage: manager, Delivery: discardDelivery{}, Articles: site.DefaultArticleSettings(),
 		Groups: catalogue, Now: func() time.Time { return s.now },
 	})
 	return s

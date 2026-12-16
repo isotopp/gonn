@@ -18,13 +18,6 @@ CREATE TABLE metabuf_state (
 ) WITHOUT ROWID;
 `
 
-// MetabufTurn names a metabuf's current member and the member write
-// position at which its turn ends.
-type MetabufTurn struct {
-	Member string
-	End    int64
-}
-
 // MetabufTurn returns the recorded turn of a metabuf. found is false when no
 // turn has been recorded.
 func (s *Store) MetabufTurn(ctx context.Context, metabuf string) (turn MetabufTurn, found bool, err error) {

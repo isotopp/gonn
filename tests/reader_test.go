@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/nntp"
 
 	"gonn/internal/site"
@@ -119,7 +119,8 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	controlTestCommand(t, binary, siteDir, true, "reader", "rotate", "reader-fixture", "--password-file", secret)
 	set("reader.enabled", "true")
 	stop()
-	defer startControlTestDaemon(t, binary, siteDir)()
+	stop = sync.OnceFunc(startControlTestDaemon(t, binary, siteDir))
+	t.Cleanup(stop)
 	users := controlTestCommand(t, binary, siteDir, true, "reader", "list")
 	if users != "disabled-fixture\tdisabled\t\nreader-fixture\tenabled\tcomp.*,!comp.test\n" {
 		t.Fatalf("unexpected saved accounts: %q", users)
@@ -138,11 +139,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if accounts["reader-fixture"].AccountID != accountID {
 		t.Fatal("password rotation or restart changed persisted account identity")
 	}
-	ownership, err := metadata.Open(t.Context(), filepath.Join(siteDir, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ownership.Close()
+	ownership := openArticles(t, siteDir)
 	entry, err := ownership.Lookup(t.Context(), owned)
 	if err != nil {
 		t.Fatal(err)
@@ -184,12 +181,17 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if newID == "" || newID == accountID {
 		t.Fatal("recreated login reused its old account identity")
 	}
+	// The daemon holds the article store open, so the store is changed while
+	// the daemon is stopped.
+	conn.Close()
+	stop()
+	ownership = openArticles(t, siteDir)
 	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, newID, entry.ArrivedAt); err != nil || found {
 		t.Fatalf("recreated login inherited earlier post ownership: %v, %v", found, err)
 	}
 
-	var refs []metadata.BufferReference
-	if err := ownership.VisitBufferReferences(t.Context(), entry.Body.Token.BufferID, func(ref metadata.BufferReference) error {
+	var refs []articles.BufferReference
+	if err := ownership.VisitBufferReferences(t.Context(), entry.Body.Token.BufferID, func(ref articles.BufferReference) error {
 		if ref.MessageID == owned {
 			refs = append(refs, ref)
 		}
@@ -206,6 +208,11 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
 		t.Fatalf("ordinary history remains before retry: %v, %v", known, err)
 	}
+	if err := ownership.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(startControlTestDaemon(t, binary, siteDir))
+	restarted = controlTestCommand(t, binary, siteDir, true, "stats")
 
 	transitConn, transitReader := dialIHAVEPeer(t, binary, siteDir)
 	defer transitConn.Close()
@@ -218,7 +225,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	browseResponse(t, replacementConn, replacementReader, "POST", "340")
 	sendIHAVEBody(t, replacementConn, replacementReader, "Message-ID: "+owned+"\r\nFrom: Reader <reader@example.net>\r\n"+
 		"Newsgroups: local.carried\r\nSubject: Reused Message-ID\r\n\r\nno new publication\r\n", 441)
-	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
+	if known, err := openArticles(t, siteDir).Known(t.Context(), owned); err != nil || known {
 		t.Fatalf("a reused ID was published while ownership remained: %v, %v", known, err)
 	}
 

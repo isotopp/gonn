@@ -55,7 +55,7 @@ func TestConcurrentFilingsNumberEveryArticleOnce(t *testing.T) {
 			err := store.Record(t.Context(), metadata.Article{
 				History: testHistory(fmt.Sprintf("<%d@example.net>", i)),
 				Body:    bodyFor(int64(i), "local.a", "local.b"),
-			}, "", func(*metadata.Filing) error {
+			}, "", func(metadata.Filing) error {
 				if i%5 == 0 {
 					return errors.New("refused")
 				}

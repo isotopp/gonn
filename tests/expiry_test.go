@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
@@ -90,13 +90,9 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	controlTestCommand(t, binary, site, false, "config", "set", "articles.expire-at", "25:99")
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.expire-at", "04:05")
 	controlTestCommand(t, binary, site, true, "storage", "expire")
-	db, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	for _, id := range []string{wrappedOld, retired} {
-		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
+		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, articles.ErrUnknown) {
 			t.Fatalf("expired old article %s still has history: %v", id, err)
 		}
 	}

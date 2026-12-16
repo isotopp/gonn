@@ -243,7 +243,7 @@ func (s *daemon) syncStorage(ctx context.Context) (string, error) {
 // file.
 func (s *daemon) checkMetadata(ctx context.Context) (string, error) {
 	started := time.Now()
-	err := s.history.QuickCheck(ctx)
+	err := s.controls.QuickCheck(ctx)
 	if errors.Is(err, metadata.ErrDamaged) {
 		s.state.StoreFailed(admissionstate.MetadataStore, err)
 		return "", fmt.Errorf("%w; admission stopped until a restart", err)
