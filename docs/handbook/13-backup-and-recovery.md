@@ -43,9 +43,11 @@ Arguments for:
 
 A common compromise: keep local groups in their own small metabuf (chapter 6) and back up that buffer and the metadata database together, from a snapshot. Treat the large feed buffers as replaceable.
 
-**`metadata.sqlite` and the buffers belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **Restore both from the same moment, or neither.**
+**`metadata.sqlite` and the buffers belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **Restore both from the same moment, and never put older buffers under a newer database.**
 
 The reason is how articles are found. The database records, for each article, its buffer and its position there. A buffer restored from an earlier moment than the database has its write position rolled back with it. gonn then writes new articles at positions that the database still records for older ones, and an older Message-ID can return a newer article: a reader asking for one article gets another. gonn does not detect this at start. A power loss cannot cause it, because gonn syncs each write position before it writes beneath it; only a restore can.
+
+The opposite case is safe: an older copy of the database beside the current buffers. gonn finds that newer articles have overwritten some of those the database names, and answers `430` for them. So if only the database is lost or damaged, restore it alone ([below](#a-damaged-metadata-database)).
 
 ## Taking backups
 
@@ -57,11 +59,12 @@ The configuration files are small and gonn replaces them atomically, so copying 
 cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     --exclude='peers/*/outbound.sqlite*' \
-    site.yaml groups.yaml readers.yaml peers \
-    $(ls storage.yaml storage-proposed.yaml moderators motd.txt mail.password 2>/dev/null) tls
+    site.yaml peers tls \
+    $(ls groups.yaml readers.yaml storage.yaml storage-proposed.yaml \
+        moderators motd.txt mail.password metrics.token 2>/dev/null)
 ```
 
-Adjust `tls` and `mail.password` if your certificate or mail password lives elsewhere.
+The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.
 
 ### The metadata database, while running
 
@@ -103,6 +106,7 @@ On start:
 
 - It removes the stale control socket and takes the site lock.
 - The databases recover from their write-ahead logs.
+- gonn checks every page of `metadata.sqlite` and logs `metadata database checked` with the time it took. It reads the whole file, so a large database delays the start. A damaged one stops it ([below](#a-damaged-metadata-database)).
 - Each buffer resumes writing at the position its last cursor update reserved. The oldest retained articles covered by the reservation (`GONN_SPOOL_RESERVE`, default 64 MiB per buffer) become unavailable. This happens after a process crash too.
 - Peers resend articles whose transfer did not finish, because gonn had not acknowledged them.
 
@@ -129,6 +133,24 @@ gonn peer list --site /var/lib/gonn
 ```
 
 that the `admission:` line reads `running`, and that `articles accepted` rises again.
+
+### A damaged metadata database
+
+A failing disk can damage pages inside `metadata.sqlite`. gonn then does not start:
+
+```text
+gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite": database disk image is malformed: *** in database main ***
+```
+
+Up to ten lines with the damaged places follow. A running daemon finds damage when it uses a damaged page, or when you run `gonn storage check`; admission is then `failed` until a restart. Check the disk first, then:
+
+1. Stop gonn, if it runs, and move `metadata.sqlite`, `metadata.sqlite-wal` and `metadata.sqlite-shm` out of `storage/`. Leave the buffers where they are.
+2. Copy your latest backup of the database to `storage/metadata.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: gonn creates an empty one.
+3. Start gonn.
+
+With a backup, the articles filed since then are lost to readers, and peers may offer them again; they are accepted as new. Article numbers given out since the backup are given out again, so newsreaders may skip some articles. With an empty database, all stored articles are lost to readers, history and post ownership are empty, article numbers start at 1, and the control messages waiting for review are gone. The groups, accounts and peers are in files of their own and stay.
+
+`metadata.check-at-start: false` starts gonn on a damaged database ([reference](../reference/site-yaml.md#runtime-settings)). Use it only to save what can still be read.
 
 ## Restoring
 

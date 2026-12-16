@@ -138,7 +138,7 @@ func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
 		delivery Delivery
 		want     string
 	}{
-		{"finished", t.Context(), noDelivery{}, `level=INFO msg="scheduled expiry finished" result="cleared 0 body references`},
+		{"finished", t.Context(), noDelivery{}, `level=INFO msg="scheduled expiry finished" result="cleared 0 body references, 0 history entries, 0 queued deliveries, and 0 ownership records"`},
 		{"failed", t.Context(), failingDelivery{}, `level=WARN msg="scheduled expiry incomplete" error="queue fixture fails" progress=`},
 		{"stopped", stopped, noDelivery{}, ""},
 	} {

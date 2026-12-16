@@ -147,7 +147,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 \
 
 Install the pair as described above and send `cert.pem` (never `key.pem`) to each peer. A gonn peer passes it to `gonn peer outbound set` with `--tls-ca`; an INN peer configures it as the trusted CA for the connection. Each peer has to install your new certificate before you rotate it, so pick a long lifetime and keep a calendar reminder.
 
-The certificate `gonn init` generates names only `localhost` and expires after one year.
+The certificate `gonn init` generates names only `localhost` and the loopback addresses, and expires after one year.
 
 ## Check what the site presents
 

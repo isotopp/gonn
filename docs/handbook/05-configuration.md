@@ -113,7 +113,7 @@ install -m 0600 -o gonn -g gonn groups.yaml.new /var/lib/gonn/groups.yaml
 Almost everything applies at once or on `reload`. Two kinds of setting need a restart of `gonn serve`:
 
 - **Data paths** under `paths` in `site.yaml`: `storage`, `peers`, and `control-socket`. `config set` does not accept them. Edit `site.yaml` and restart; a `reload` with changed paths fails with `changes to site data paths require a daemon restart`.
-- **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `controls` and `login`, and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
+- **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `metadata`, `controls` and `login` (except `login.deadline`, which `reload` applies), and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
   INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s ...

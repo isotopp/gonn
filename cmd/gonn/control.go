@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -216,9 +215,9 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		}
 		result, err := s.admission.Expire(ctx, time.Now())
 		if err != nil {
-			return "", fmt.Errorf("expiry incomplete (%s): %w", strings.TrimSpace(result.String()), err)
+			return "", fmt.Errorf("expiry incomplete (%s): %w", result, err)
 		}
-		return result.String(), nil
+		return result.String() + "\n", nil
 	case "storage.sync":
 		return s.syncStorage(ctx)
 	case "storage.check":

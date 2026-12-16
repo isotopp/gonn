@@ -42,6 +42,16 @@ groups:
           summary: "gonn on {{ $labels.instance }} rejects many transferred articles"
           description: "Upstreams send groups that are not carried, or old or large articles."
 
+      # Offers put off in this state are not counted as deferred.
+      - alert: GonnAdmissionStopped
+        expr: gonn_admission_state{state="running"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "gonn on {{ $labels.instance }} cannot file articles normally"
+          description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+
       - alert: GonnDeferring
         expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
         for: 15m

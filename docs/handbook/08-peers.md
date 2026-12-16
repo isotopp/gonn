@@ -123,7 +123,7 @@ The options:
 | `--tls-name <name>` | The name to verify in the peer's certificate. Defaults to the host in the address. Use it when you connect by IP address or through a tunnel. |
 | `--connections <n>` | The largest number of connections to open to the peer, 1 to 16. A new agreement has 4. |
 | `--password-file <file>` | Read the password from a file, or `-` for standard input. |
-| `--path-identity <name>` | A name the peer puts in `Path`, such as INN's `pathhost`, when it differs from the peer's name. Repeat it for several. It replaces the list; `--path-identity ''` clears it. `peer inbound set` takes it too. |
+| `--path-identity <name>` | A name the peer puts in `Path`, such as INN's `pathhost`, when it differs from the peer's name. Repeat it for several. It replaces the list; `--path-identity ''` clears it. `peer inbound set` takes it too, but needs the username and the password again; give the same ones to keep the login. |
 
 For example, a peer with a private CA reached by address:
 
@@ -202,6 +202,7 @@ outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 0
 outbound downstream.example.com open connections: 1
+...
 ```
 
 `accepted` counts articles the peer took, `refused` those it already had or did not want, and `deferred` those it asked you to send later. `not queued` counts articles gonn accepted for the peer but could not put in its queue, so the peer will not get them from you; it should stay at 0 (chapter 17).
@@ -256,7 +257,7 @@ Articles accepted before step 3 are not queued for the new peer, so they are not
 A quick end-to-end test, with `local.test` carried on both sides and in both subscriptions:
 
 1. Post an article to `local.test` on your site (chapter 10, or any newsreader).
-2. On your site, `gonn peer status` shows it waiting briefly, then `accepted` goes up by one.
+2. On your site, `gonn peer status` may show it waiting briefly; then `outbound <peer> accepted` in `gonn stats` goes up by one.
 3. On the peer, the article is in `local.test`, with your Path identity in `Path`, after the peer's own.
 4. Your site does not get it back: the peer's outbound counters for you do not change.
 
@@ -428,7 +429,7 @@ gonn peer outbound remove --site /var/lib/gonn downstream.example.com
 gonn peer inbound remove --site /var/lib/gonn upstream.example.org
 ```
 
-Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that. On a terminal, both ask first.
+Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that. A pause outlasts the removal too: if the direction was paused, the new agreement starts paused, and `gonn peer resume` starts it. On a terminal, both ask first.
 
 A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the peer.
 

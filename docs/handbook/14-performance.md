@@ -74,7 +74,7 @@ GONN_LOAD_ARTICLES=20000 go test -mod=vendor -count=1 -run 'TestTransitLoad$' -v
 `make load` runs the same test, and `make relay-load` runs `TestRelayLoad`. Both take `ARTICLES` and `CONNS`, for example `make load ARTICLES=50000 CONNS=4`.
 
 ```text
-load_test.go:36: 20000 of 20000 articles accepted over 1 connections in 883ms: 22661 articles/s, 45.7 MB/s
+load_test.go:38: 20000 of 20000 articles accepted over 1 connections in 894ms: 22363 articles/s, 45.1 MB/s
 ```
 
 Options, as environment variables:
