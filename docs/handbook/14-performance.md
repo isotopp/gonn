@@ -103,6 +103,23 @@ Options, as environment variables:
 
 `TestRelayLoad` measures relaying to a second daemon. The daemon under test inherits the `GONN_*` runtime settings, so you can try values before using them. It needs the source tree and Go. The test site is always created under `/tmp`, so the result reflects the disk behind `/tmp`. Where `/tmp` is a tmpfs, it measures memory, not your disk; mount the disk you want to test on `/tmp` for the run, or treat the figure as an upper bound.
 
+### The menu of the web newsreader
+
+`make menu-load` runs `TestMenuLoad`, which measures how long the web newsreader waits for a menu of 1,000 and of 5,000 unread articles, over HTTPS from a real daemon. It feeds a group of 100,000 articles between 400,000 others, and then asks for menus with one user and with 20 at the same moment. Each case is measured twice: with the files in the system's file cache, and from a daemon that has just started, with none of them there.
+
+```sh
+make menu-load
+make menu-load ROUNDS=3 PREFILL=/var/tmp/history
+```
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MENU_ARTICLES` (`GONN_MENU_ARTICLES`) | Articles in the group, at least 100,000; the test is skipped without it | 100000 in `make` |
+| `OTHERS` (`GONN_MENU_OTHERS`) | Articles of other groups that arrive with each of them | 4 |
+| `ROUNDS` (`GONN_MENU_ROUNDS`) | How often each case is measured; with 20 users a third as often | 10 |
+
+`GONN_LOAD_PREFILL` and `GONN_LOAD_BINARY` work here too. The run ends with a table. The last column but one shows what the daemon read from the disk: it must be about 0 with a warm file cache, and the system's file cache must be large enough for the site. No run needs the rights of root.
+
 ## Tuning by symptom
 
 | Symptom (chapter 11) | Likely cause | What to change |

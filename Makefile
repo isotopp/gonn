@@ -24,10 +24,15 @@ LOADENV    = GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) \
 	$(if $(RANDOM_IDS),GONN_LOAD_RANDOM_IDS=$(RANDOM_IDS)) \
 	$(if $(GROUPS),GONN_LOAD_GROUPS=$(GROUPS)) \
 	$(if $(PREFILL),GONN_LOAD_PREFILL="$(abspath $(PREFILL))")
+# For menu-load: the articles of the group, articles of other groups that
+# arrive with each of them, and how often each case is measured.
+MENU_ARTICLES ?= 100000
+OTHERS    ?= 4
+ROUNDS    ?= 10
 # History entries that `make prefill` writes.
 ENTRIES   ?= 10000000
 
-.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load prefill vet fmt fmt-check check vulncheck clean
+.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load menu-load prefill vet fmt fmt-check check vulncheck clean
 
 all: check build ## Format check, vet, test and build
 
@@ -89,6 +94,10 @@ load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROU
 
 relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL)
 	$(LOADENV) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
+
+menu-load: ## Measure the web newsreader's menu (MENU_ARTICLES, OTHERS, ROUNDS, PREFILL; up to 10 minutes and 4 GB of disk space)
+	GONN_MENU_ARTICLES=$(MENU_ARTICLES) GONN_MENU_OTHERS=$(OTHERS) GONN_MENU_ROUNDS=$(ROUNDS) $(LOADENV) \
+		$(GO) test $(GOFLAGS) -count=1 -timeout 30m -run 'TestMenuLoad$$' -v $(TESTS)
 
 prefill: build ## Make a site with a large history for the load tests in PREFILL=dir (ENTRIES; 10 million take about a minute and 3.5 GB of memory)
 	$(GO) run $(GOFLAGS) ./tests/prefill -gonn ./$(BINARY) -site "$(PREFILL)" -entries $(ENTRIES)
