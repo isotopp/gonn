@@ -18,6 +18,7 @@ outbound:
   tls-ca: peers/downstream-ca.pem
   tls-name: news.downstream.example.com
   queue-window: 48h
+  connections: 8
 inbound-paused: true
 outbound-paused: true
 management-users:
@@ -38,13 +39,14 @@ path-identities:
 | `outbound.tls-ca` | PEM file of trusted CAs; relative to the site directory unless absolute. Absent: system CAs. | `--tls-ca` |
 | `outbound.tls-name` | Name to verify in the peer's certificate. Absent: the host in `address`. | `--tls-name` |
 | `outbound.queue-window` | How long queued articles wait, as a Go duration. Absent: `168h` (7 days). | Hand edit, then `reload` |
+| `outbound.connections` | Largest number of connections to open to the peer, 1 to 16. Absent: 4. | `--connections` |
 | `inbound-paused`, `outbound-paused` | Direction paused | `peer pause`, `peer resume` |
 | `management-users` | Subscription-only logins | `peer user` |
 | `path-identities` | The names the peer puts in `Path`, lowercase. gonn does not queue an article for the peer when one of them is in its `Path`. Absent: the peer's name is its only identity. | `--path-identity` of `peer inbound set` or `peer outbound set` |
 
 A peer with neither `inbound` nor `outbound` is listed as `inactive`. An empty file (`{}`) is valid.
 
-Validation on load: usernames 1–255 printable ASCII without spaces or `:`, unique across all peers' inbound and management logins; the outbound address has a host and a port 1–65535; `tls-mode` is `implicit` or `starttls`; `queue-window` is not negative; each Path identity is one or more dot-separated parts of letters, digits, `-` and `_`. Error messages never include the file's contents, because it holds passwords.
+Validation on load: usernames 1–255 printable ASCII without spaces or `:`, unique across all peers' inbound and management logins; the outbound address has a host and a port 1–65535; `tls-mode` is `implicit` or `starttls`; `queue-window` is not negative; `connections` is 1–16; each Path identity is one or more dot-separated parts of letters, digits, `-` and `_`. Error messages never include the file's contents, because it holds passwords.
 
 ## `allowed.yaml` and `requested.yaml`
 

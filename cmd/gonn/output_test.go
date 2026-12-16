@@ -65,7 +65,7 @@ func runGonn(t *testing.T, site string, args ...string) (code int, stdout, stder
 func TestOutputFormatsTheStructuredReply(t *testing.T) {
 	site := shortControlTestDir(t)
 	replyingSocket(t, site, control.Response{Data: json.RawMessage(
-		`{"peers":[{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"feed","paused":true},` +
+		`{"peers":[{"name":"down","inbound":null,"outbound":{"address":"news.example.org:563","username":"feed","paused":true,"connections":4},` +
 			`"path_identities":["news.example.org"]},{"name":"idle","inbound":null,"outbound":null,"path_identities":["idle"]}]}`)})
 
 	code, stdout, stderr := runGonn(t, site, "peer", "list")
@@ -82,7 +82,8 @@ func TestOutputFormatsTheStructuredReply(t *testing.T) {
       "outbound": {
         "address": "news.example.org:563",
         "username": "feed",
-        "paused": true
+        "paused": true,
+        "connections": 4
       },
       "path_identities": [
         "news.example.org"

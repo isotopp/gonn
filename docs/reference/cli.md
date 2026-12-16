@@ -58,7 +58,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
     {
       "name": "both",
       "inbound": { "username": "both-in", "paused": true },
-      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false },
+      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
       "path_identities": ["news.example.net", "old.example.net"]
     },
     { "name": "idle", "inbound": null, "outbound": null, "path_identities": ["idle"] }
@@ -66,7 +66,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 }
 ```
 
-`peers` is sorted by name; a direction without an agreement is `null`. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. No password or verifier appears.
+`peers` is sorted by name; a direction without an agreement is `null`. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
 
 `gonn peer status <peer> --output json` is one peer's entry of that list, plus its outbound work:
 
@@ -353,10 +353,10 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | Command | Does |
 |---|---|
 | `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. The JSON form also has each peer's Path identities. |
-| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, queue size, transfers in progress. |
+| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, the largest number of outbound connections, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login. `--path-identity` as for `peer outbound set`. |
 | `peer inbound remove <peer> [--yes]` | Remove the inbound agreement. Asks first on a terminal. |
-| `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--path-identity <name>]…` | Create the outbound agreement, or change it. TLS options left out keep their values; an empty value clears one. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
+| `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--connections <n>] [--path-identity <name>]…` | Create the outbound agreement, or change it. With only the peer and at least one option, as in `peer outbound set <peer> --connections 8`, the address, username and password stay as they are. TLS options left out keep their values; an empty value clears one. `--connections` is the largest number of connections to open to the peer, 1 to 16; a new agreement has 4, and leaving it out keeps the number. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
 | `peer outbound remove <peer> [--yes]` | Remove the outbound agreement. Asks first on a terminal. |
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |

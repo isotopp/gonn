@@ -8,11 +8,13 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
 	"gonn/internal/control"
 	"gonn/internal/management"
 	"gonn/internal/password"
+	"gonn/internal/peers"
 )
 
 func peerCommand(site *string) *cobra.Command {
@@ -83,7 +85,7 @@ func peerFlowCommand(site *string, name, description string) *cobra.Command {
 }
 
 func peerDirectionCommand(site *string, direction, setUsage string, setArgCount int) *cobra.Command {
-	var passwordPath, mode, ca, serverName string
+	var passwordPath, mode, ca, serverName, connections string
 	var pathIdentities []string
 	cmd := &cobra.Command{Use: direction, Short: "Configure " + direction + " transit"}
 	set := &cobra.Command{
@@ -91,13 +93,18 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 		Short: "Configure the agreement or rotate its credentials",
 		Args:  cobra.ExactArgs(setArgCount),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			secret, err := readPassword(cmd, passwordPath)
-			if err != nil {
-				return err
+			if len(args) == setArgCount {
+				secret, err := readPassword(cmd, passwordPath)
+				if err != nil {
+					return err
+				}
+				args = append(args, secret)
+			} else {
+				// Only the peer: empty arguments keep what the agreement has.
+				args = append(args, "", "", "")
 			}
-			args = append(args, secret)
 			for _, option := range []struct{ name, value string }{
-				{"tls-mode", mode}, {"tls-ca", ca}, {"tls-name", serverName},
+				{"tls-mode", mode}, {"tls-ca", ca}, {"tls-name", serverName}, {"connections", connections},
 			} {
 				if cmd.Flags().Changed(option.name) {
 					args = append(args, option.name, option.value)
@@ -118,6 +125,11 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 	set.Flags().StringArrayVar(&pathIdentities, "path-identity", nil,
 		"a name the peer puts in Path, repeatable; replaces the list, and an empty value clears it (default: the peer name)")
 	if direction == "outbound" {
+		set.Long = "Configure the agreement or rotate its credentials. With only the peer,\n" +
+			"change the options given and keep the address, username and password."
+		set.Args = outboundSetArgs
+		set.Flags().StringVar(&connections, "connections", "",
+			fmt.Sprintf("the largest `number` of connections to open to the peer, 1 to %d (default %d)", peers.MaxConnections, peers.DefaultConnections))
 		set.Flags().StringVar(&mode, "tls-mode", "", "peer transport: implicit (default) or starttls")
 		set.Flags().StringVar(&ca, "tls-ca", "", "site-relative or absolute PEM trust bundle")
 		set.Flags().StringVar(&serverName, "tls-name", "", "verified TLS name (defaults to the address host)")
@@ -135,6 +147,24 @@ func peerDirectionCommand(site *string, direction, setUsage string, setArgCount 
 		},
 	}, says("Remove the "+direction+" agreement of peer %s ("+loses+")")))
 	return cmd
+}
+
+// outboundSetArgs takes a peer, address and username, or an existing peer
+// alone with at least one option to change.
+func outboundSetArgs(cmd *cobra.Command, args []string) error {
+	changes := false
+	cmd.LocalNonPersistentFlags().VisitAll(func(flag *pflag.Flag) { changes = changes || flag.Changed })
+	switch {
+	case len(args) == 2:
+		return errors.New("expected both the address and the username, or neither")
+	case len(args) != 1:
+		return cobra.ExactArgs(3)(cmd, args)
+	case cmd.Flags().Changed("password-file"):
+		return errors.New("--password-file needs the address and the username")
+	case !changes:
+		return errors.New("nothing to change: give an option, or the address and the username")
+	}
+	return nil
 }
 
 func readPassword(cmd *cobra.Command, path string) (string, error) {

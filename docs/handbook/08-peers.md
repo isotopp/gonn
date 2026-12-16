@@ -121,6 +121,7 @@ The options:
 | `--tls-mode starttls` | Connect in plain text, then send `STARTTLS` before anything else. |
 | `--tls-ca <file>` | PEM file of CA certificates to trust for this peer instead of the system's. A relative path is relative to the site directory. |
 | `--tls-name <name>` | The name to verify in the peer's certificate. Defaults to the host in the address. Use it when you connect by IP address or through a tunnel. |
+| `--connections <n>` | The largest number of connections to open to the peer, 1 to 16. A new agreement has 4. |
 | `--password-file <file>` | Read the password from a file, or `-` for standard input. |
 | `--path-identity <name>` | A name the peer puts in `Path`, such as INN's `pathhost`, when it differs from the peer's name. Repeat it for several. It replaces the list; `--path-identity ''` clears it. `peer inbound set` takes it too. |
 
@@ -132,7 +133,11 @@ gonn peer outbound set --site /var/lib/gonn downstream.example.com 192.0.2.10:56
     --tls-ca peers/downstream-ca.pem --tls-name news.downstream.example.com
 ```
 
-`set` replaces the address, username, and password. Options you leave out keep their previous values; pass an empty value, such as `--tls-name ''`, to clear one.
+`set` replaces the address, username, and password. Options you leave out keep their previous values; pass an empty value, such as `--tls-name ''`, to clear one. To change options alone, give only the peer and the options. The address, username, and password then stay as they are, and gonn does not ask for the password:
+
+```sh
+gonn peer outbound set --site /var/lib/gonn downstream.example.com --connections 8
+```
 
 The outbound password is stored in plain text in the peer's `identity.yaml`, because gonn must send it. The file and its directory are readable only by the daemon user.
 
@@ -171,6 +176,7 @@ downstream.example.com
 path identities: downstream.example.com
 inbound: disabled
 outbound: active (downstream.example.com:563 as news-example-net)
+outbound connections: at most 4
 outbound queue: 0 waiting
 outbound in flight: 0
 ```

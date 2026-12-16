@@ -120,6 +120,8 @@ func TestNewRegistryRefusesAnInvalidPeer(t *testing.T) {
 		{"tls mode", func(p *peers.Peer) { p.Outbound.TLSMode = "none" }, "tls-mode"},
 		{"tls name", func(p *peers.Peer) { p.Outbound.TLSName = "news example" }, "TLS server name"},
 		{"queue window", func(p *peers.Peer) { p.Outbound.QueueWindow = -time.Nanosecond }, "queue-window"},
+		{"too many connections", func(p *peers.Peer) { p.Outbound.Connections = 17 }, "range 1–16"},
+		{"negative connections", func(p *peers.Peer) { p.Outbound.Connections = -1 }, "range 1–16"},
 		{"outbound username", func(p *peers.Peer) { p.Outbound.Username = "" }, "outbound username"},
 		{"address without port", func(p *peers.Peer) { p.Outbound.Address = "news.example.net" }, "address"},
 		{"address without host", func(p *peers.Peer) { p.Outbound.Address = ":563" }, "address"},
@@ -154,7 +156,10 @@ func TestNewRegistryAcceptsTheLimitsOfEachField(t *testing.T) {
 	peer.Outbound.TLSMode = peers.OutboundImplicit
 	peer.Outbound.TLSName = "news.example.net"
 	peer.Outbound.QueueWindow = time.Nanosecond
-	mustRegistry(t, peer, peers.Peer{Name: "a.b-c_d"}, peers.Peer{Name: "9"})
+	peer.Outbound.Connections = 16
+	one := validPeer("one")
+	one.Outbound.Connections = 1
+	mustRegistry(t, peer, one, peers.Peer{Name: "a.b-c_d"}, peers.Peer{Name: "9"})
 }
 
 func TestNewRegistryRefusesNamesUsedTwice(t *testing.T) {
@@ -331,6 +336,15 @@ func TestQueueRetentionDefaultsToSevenDays(t *testing.T) {
 	}
 	if got := (peers.Outbound{QueueWindow: time.Hour}).QueueRetention(); got != time.Hour {
 		t.Fatalf("retention = %v; want 1h", got)
+	}
+}
+
+func TestConnectionLimitDefaultsToFour(t *testing.T) {
+	if got := (peers.Outbound{}).ConnectionLimit(); got != 4 {
+		t.Fatalf("default connection limit = %d; want 4", got)
+	}
+	if got := (peers.Outbound{Connections: 9}).ConnectionLimit(); got != 9 {
+		t.Fatalf("connection limit = %d; want 9", got)
 	}
 }
 

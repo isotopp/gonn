@@ -107,7 +107,7 @@ func recordingControl(t *testing.T, site string) func() []string {
 					// As the daemon answers since T-14: data only, no text.
 					resp.Output = ""
 					resp.Data = json.RawMessage(`{"name":"down","inbound":null,` +
-						`"outbound":{"address":"127.0.0.1:1","username":"d","paused":false},` +
+						`"outbound":{"address":"127.0.0.1:1","username":"d","paused":false,"connections":4},` +
 						`"outbound_queue_waiting":12,"outbound_in_flight":1}`)
 				case "storage.buffer.list":
 					// As the daemon answers since T-15: data only, no text.

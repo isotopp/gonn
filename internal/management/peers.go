@@ -75,7 +75,9 @@ func ReadPeer(path string) (peers.Peer, error) {
 	defer f.Close()
 	decoder := yaml.NewDecoder(f)
 	decoder.KnownFields(true)
-	if err := decoder.Decode(&peer); err != nil {
+	if err := decoder.Decode(&peer); errors.Is(err, peers.ErrConnections) {
+		return peer, fmt.Errorf("%s: %w", path, peers.ErrConnections)
+	} else if err != nil {
 		// YAML errors may contain scalar contents, including passwords.
 		return peer, fmt.Errorf("%s contains invalid peer identity YAML", path)
 	}
@@ -115,6 +117,8 @@ type OutboundDirection struct {
 	Address  string `json:"address"`
 	Username string `json:"username"`
 	Paused   bool   `json:"paused"`
+	// Connections is the largest number of connections to open.
+	Connections int `json:"connections"`
 }
 
 // ListPeers lists the peers and their configured feed directions.
@@ -133,7 +137,8 @@ func DirectionsOf(peer peers.Peer) PeerDirections {
 		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused}
 	}
 	if peer.Outbound != nil {
-		directions.Outbound = &OutboundDirection{Address: peer.Outbound.Address, Username: peer.Outbound.Username, Paused: peer.OutboundPaused}
+		directions.Outbound = &OutboundDirection{Address: peer.Outbound.Address, Username: peer.Outbound.Username,
+			Paused: peer.OutboundPaused, Connections: peer.Outbound.ConnectionLimit()}
 	}
 	return directions
 }
@@ -164,7 +169,8 @@ type PeerStatus struct {
 	OutboundInFlight     int64 `json:"outbound_in_flight"`
 }
 
-// Text describes the peer on six lines.
+// Text describes the peer on six lines, and on one more the connections
+// of its outbound agreement when it has one.
 func (s PeerStatus) Text() string {
 	inbound, outbound := "disabled", "disabled"
 	if s.Inbound != nil {
@@ -172,6 +178,7 @@ func (s PeerStatus) Text() string {
 	}
 	if s.Outbound != nil {
 		outbound = fmt.Sprintf("%s (%s as %s)", directionState(s.Outbound.Paused), s.Outbound.Address, s.Outbound.Username)
+		outbound += fmt.Sprintf("\noutbound connections: at most %d", s.Outbound.Connections)
 	}
 	return fmt.Sprintf("%s\npath identities: %s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
 		s.Name, strings.Join(s.PathIdentities, ", "), inbound, outbound, s.OutboundQueueWaiting, s.OutboundInFlight)
@@ -241,19 +248,26 @@ func setPathIdentities(peer *peers.Peer, values []string) error {
 }
 
 // OutboundPeer returns the peer args name with the outbound agreement args
-// give: an address, a username, a password, and optional TLS and
-// path-identity settings as name and value pairs. The caller saves it with
-// SavePeer.
+// give: an address, a username, a password, and optional TLS, connections
+// and path-identity settings as name and value pairs. When address,
+// username and password are all empty, the peer keeps those it has. The
+// caller saves it with SavePeer.
 func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	if len(args) < 4 || (len(args)-4)%2 != 0 {
 		return peers.Peer{}, errors.New("expected a peer, address, username, password, and optional settings")
 	}
 	peer, _ := registry.Lookup(args[0])
 	peer.Name = args[0]
+	keep := args[1] == "" && args[2] == "" && args[3] == ""
 	if peer.Outbound == nil {
+		if keep {
+			return peers.Peer{}, fmt.Errorf("peer %q has no outbound agreement; give the address and the username", args[0])
+		}
 		peer.Outbound = &peers.Outbound{}
 	}
-	peer.Outbound.Address, peer.Outbound.Username, peer.Outbound.Password = args[1], args[2], args[3]
+	if !keep {
+		peer.Outbound.Address, peer.Outbound.Username, peer.Outbound.Password = args[1], args[2], args[3]
+	}
 	var identities []string
 	for i := 4; i < len(args); i += 2 {
 		switch args[i] {
@@ -265,6 +279,10 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 			peer.Outbound.TLSCA = args[i+1]
 		case "tls-name":
 			peer.Outbound.TLSName = args[i+1]
+		case "connections":
+			if err := peer.Outbound.Connections.UnmarshalText([]byte(args[i+1])); err != nil {
+				return peers.Peer{}, err
+			}
 		default:
 			return peers.Peer{}, errors.New("unknown outbound setting")
 		}
