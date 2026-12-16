@@ -345,7 +345,7 @@ Changes to buffers, metabufs, and rules are staged in `storage-proposed.yaml` an
 | `storage rule remove <name>` | Stage the removal of a rule. |
 | `storage rule list` | Show active rules and staged changes. |
 | `storage expire` | Run expiry now and print what it cleared: body references, whole weeks of history, queued deliveries and ownership records ([chapter 12](../handbook/12-maintenance.md)). |
-| `storage check` | Check every page of `metadata.sqlite` (`PRAGMA quick_check`). Damage is reported, and fails the metadata store: admission stops until a restart. The article store is not checked. |
+| `storage check` | Check every page of `metadata.sqlite` (`PRAGMA quick_check`), then the checksum of every block in the tables of the article store (`articles.pebble`), and print the time each took. Damage is reported, and fails the store: admission stops until a restart. The log and the manifest of the article store are checked at every start, not here ([details](environment.md#checking-the-stores-at-start)). |
 | `storage sync` | Create staged buffers, then activate the staged configuration. New members of a metabuf in use go after its current member and become current. |
 
 ## `gonn peer`

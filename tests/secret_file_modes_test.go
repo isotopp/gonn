@@ -121,7 +121,9 @@ func serveFails(t *testing.T, binary, siteDir string) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), daemonGuard())
 	defer cancel()
-	output, err := exec.CommandContext(ctx, binary, "--site", siteDir, "serve").CombinedOutput()
+	cmd := exec.CommandContext(ctx, binary, "--site", siteDir, "serve")
+	cmd.Env = daemonEnviron(t)
+	output, err := cmd.CombinedOutput()
 	if err == nil || ctx.Err() != nil || strings.Contains(string(output), "gonn ready") {
 		t.Fatalf("serve did not fail at once: %v\n%s", err, output)
 	}

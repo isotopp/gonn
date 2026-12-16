@@ -54,6 +54,12 @@
 // The Disk also adds syncs, around the change to a new manifest. See
 // settleMarker.
 //
+// # Damage
+//
+// Pebble takes a damaged record of the log for its end, and loses all records
+// after it without an error. So the Disk notes in the log how far it is
+// synced, and Open refuses a log that is not valid up to there. See damage.go.
+//
 // All this depends on how Pebble uses its files. Run this package's tests
 // again, with GONN_POWER_LOSSES=50000 and GONN_KILLS=12, whenever Pebble is
 // updated.
@@ -160,6 +166,7 @@ type Disk struct {
 	space    atomic.Pointer[space] // the last reading, never nil
 	written  atomic.Int64          // bytes since the last early reading
 	readSoon chan struct{}         // asks for an early reading
+	synced   atomic.Pointer[claim] // what the last sync of a log covered, or nil
 
 	counts writeCounts   // see Written
 	debt   debtQuestions // see CompactionDebt
@@ -184,9 +191,13 @@ func New(base vfs.FS) *Disk {
 }
 
 // Open opens the database in the directory path, and creates it if there is
-// none. It takes opts and changes what the Disk needs otherwise. It refuses
-// a database in a format that is too new before it changes anything. A Disk
-// opens one database, once.
+// none. It takes opts and changes what the Disk needs otherwise. A Disk opens
+// one database, once.
+//
+// It refuses three databases before it changes anything: one in a format that
+// is too new, one that another process uses (ErrInUse), and one whose log or
+// manifest is damaged (ErrDamaged). It does not look for damage in the tables.
+// Verify does.
 //
 // Opening a database writes, so on a full disk Open waits for space, and
 // State says so meanwhile. It returns an error when the disk fails or ctx
@@ -203,7 +214,7 @@ func (d *Disk) Open(ctx context.Context, path string, opts *pebble.Options) (*pe
 	opts = d.configure(opts)
 	var db *pebble.DB
 	err := d.run(ctx, false, func() (err error) {
-		db, err = pebble.Open(path, opts)
+		db, err = openChecked(d.base, path, opts)
 		return err
 	})
 	if err != nil {
@@ -213,6 +224,29 @@ func (d *Disk) Open(ctx context.Context, path string, opts *pebble.Options) (*pe
 	// The directory may not have existed for the first reading.
 	d.readSpace()
 	return db, nil
+}
+
+// openChecked opens the database unless a log or the manifest is damaged.
+// See checkFiles. It holds the lock of the database from before the check.
+func openChecked(base vfs.FS, path string, opts *pebble.Options) (*pebble.DB, error) {
+	if _, err := base.Stat(path); err == nil {
+		lock, err := pebble.LockDirectory(path, opts.FS)
+		if err != nil {
+			return nil, err
+		}
+		defer lock.Close() // The database keeps its own hold on it.
+		if err := checkFiles(base, path); err != nil {
+			return nil, err
+		}
+		opts.Lock = lock
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	db, err := pebble.Open(path, opts)
+	if pebble.IsCorruptionError(err) {
+		err = fmt.Errorf("%w: %w", ErrDamaged, err)
+	}
+	return db, err
 }
 
 // Sync makes every commit durable that was acknowledged before the call. The
@@ -241,7 +275,14 @@ func (d *Disk) Sync(ctx context.Context, db *pebble.DB) error {
 		defer d.endRound()
 		// An empty record makes Pebble sync the log it is writing. If Pebble
 		// has changed to a new log since, it has synced the old one.
-		return db.LogData(nil, pebble.Sync)
+		if err := db.LogData(nil, pebble.Sync); err != nil {
+			return err
+		}
+		// The claim needs no sync. If it is lost, less is claimed.
+		if synced := d.synced.Load(); synced != nil {
+			return db.LogData(synced.encode(), pebble.NoSync)
+		}
+		return nil
 	})
 }
 
