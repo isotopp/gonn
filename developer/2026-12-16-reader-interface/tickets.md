@@ -1,6 +1,15 @@
 # Tickets: reader interface
 
-Draft of 2026-12-16, waiting for approval as a whole set. Derived from the approved [user stories](user-stories.md). The calls, their answers and the tables are in the [interface proposal](../2026-12-16-web-newsreader/interface-proposal.md), called "the proposal" here.
+Approved by the operator on 2026-12-16. Derived from the approved [user stories](user-stories.md). The calls, their answers and the tables are in the [interface proposal](../2026-12-16-web-newsreader/interface-proposal.md), called "the proposal" here.
+
+**Integration branch:** `epic/reader-interface`, started at `211121b` (2026-12-16).
+
+| Ticket | Status | Merge |
+|---|---|---|
+| T-01, T-02, T-04, T-09 | in progress | |
+| T-03, T-05 to T-08, T-10 to T-19 | not started | |
+
+The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code, so whichever of the two merges second adapts.
 
 ```mermaid
 flowchart TB
@@ -262,10 +271,12 @@ US-15. Prerequisites: T-18. Documentation, no tests.
 | 7 | T-15, T-16, T-17 | T-16 and T-17 both touch `readerapi`'s frame |
 | 8 | T-18, then T-19 | Alone |
 
-## Open questions
+## Questions answered
 
-1. **Limits chosen here** (64 open databases, 8 and 64 requests, 1,000 rules, 1 MiB of text). *Proposed: accept them as constants, not settings,* until a site needs another value.
-2. **A cookie with the account ID in it:** *proposed: yes.* Otherwise gonn would need one more database to find the user of a session. The ID is random and tells nothing.
+The proposals below were approved with the tickets.
+
+1. **Limits chosen here** (64 open databases, 8 and 64 requests, 1,000 rules, 1 MiB of text). *Decided: accept them as constants, not settings,* until a site needs another value.
+2. **A cookie with the account ID in it:** *decided: yes.* Otherwise gonn would need one more database to find the user of a session. The ID is random and tells nothing.
 
 ## Notes
 
