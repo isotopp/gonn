@@ -28,7 +28,7 @@ func openStore(t testing.TB, path string, options articles.Options) *articles.St
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
+	t.Cleanup(func() { _ = store.Close(context.Background()) })
 	return store
 }
 
@@ -39,7 +39,7 @@ func openOn(t testing.TB, disk vfs.FS, options articles.Options) *articles.Store
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
+	t.Cleanup(func() { _ = store.Close(context.Background()) })
 	return store
 }
 
@@ -102,6 +102,11 @@ func waitForState(t testing.TB, store *articles.Store, want articles.State) {
 	}
 }
 
+// blocks numbers the articles that block files, far above all others.
+var blocks atomic.Int64
+
+func init() { blocks.Store(1_000_000) }
+
 // block occupies the writer until the returned function is called, so that
 // what is filed meanwhile shares a batch.
 func block(t testing.TB, store *articles.Store) (release func()) {
@@ -109,7 +114,7 @@ func block(t testing.TB, store *articles.Store) (release func()) {
 	blocked, released := make(chan struct{}), make(chan struct{})
 	result := make(chan error, 1)
 	go func() {
-		result <- store.Record(context.Background(), testArticle(1_000_000, "block"), func(articles.Filing) error {
+		result <- store.Record(context.Background(), testArticle(int(blocks.Add(1)), "block"), func(articles.Filing) error {
 			close(blocked)
 			<-released
 			return nil
@@ -249,12 +254,9 @@ func TestFailedFilingLeavesItsBatchAlone(t *testing.T) {
 // lets through, although only some weeks are searched.
 func TestLateCopiesAreKnown(t *testing.T) {
 	t.Parallel()
-	const day = 24 * time.Hour
 	const window = 90 * day
 	path := filepath.Join(t.TempDir(), articles.Dirname)
 	store := openStore(t, path, articles.Options{})
-	// Weeks begin on Thursdays at midnight UTC.
-	thursday := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
 	n := 0
 	var filed []articles.Article
 	for _, arrived := range []time.Time{thursday.Add(-1), thursday, thursday.Add(3 * day)} {
@@ -279,7 +281,7 @@ func TestLateCopiesAreKnown(t *testing.T) {
 		later.PostedAt = later.ArrivedAt
 		mustRecord(t, store, later)
 	}
-	if err := store.Close(); err != nil {
+	if err := store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	store = openStore(t, path, articles.Options{})
@@ -316,7 +318,7 @@ func TestUnknownIDsReadNoTables(t *testing.T) {
 	}
 	all.Wait()
 	// A new store has no blocks in memory.
-	if err := store.Close(); err != nil {
+	if err := store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	store = openOn(t, disk, articles.Options{})
@@ -377,7 +379,7 @@ func TestSyncCoversWhatWasFiled(t *testing.T) {
 		t.Errorf("FilingStats = %+v after two filings that reached the writer", filings)
 	}
 
-	if err := store.Close(); err != nil {
+	if err := store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if store = openOn(t, disk, articles.Options{}); store.Changed() {
@@ -424,7 +426,7 @@ func TestFailingDisk(t *testing.T) {
 			if _, err := store.Token(t.Context(), messageID(1)); err != nil {
 				t.Errorf("Token after the failure: %v", err)
 			}
-			if err := within(t, "Close", store.Close); !errors.Is(err, syscall.EIO) {
+			if err := within(t, "Close", func() error { return store.Close(context.Background()) }); !errors.Is(err, syscall.EIO) {
 				t.Errorf("Close: %v", err)
 			}
 		})
@@ -480,7 +482,7 @@ func TestCloseOnAFullDisk(t *testing.T) {
 		go func() { waiting <- store.Record(context.Background(), testArticle(2+n, "a"), nil) }()
 	}
 	waitForState(t, store, articles.Full)
-	if err := within(t, "Close", store.Close); !errors.Is(err, syscall.ENOSPC) {
+	if err := within(t, "Close", func() error { return store.Close(context.Background()) }); !errors.Is(err, syscall.ENOSPC) {
 		t.Errorf("Close: %v", err)
 	}
 	for range 2 {
@@ -507,7 +509,7 @@ func TestDamagedTable(t *testing.T) {
 	for n := range 1000 { // More than the blocks that are read at the start.
 		mustRecord(t, store, testArticle(n, "a"))
 	}
-	if err := store.Close(); err != nil {
+	if err := store.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	store = openOn(t, disk, articles.Options{}) // This writes the table.
@@ -535,7 +537,7 @@ func TestClosedStore(t *testing.T) {
 		t.Error("the store was opened twice")
 	}
 	for range 2 {
-		if err := store.Close(); err != nil {
+		if err := store.Close(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -570,7 +572,7 @@ func TestConcurrentUse(t *testing.T) {
 				}
 				article := testArticle(n, "a", "b")
 				// A new week begins every 500 articles.
-				article.ArrivedAt = start.Add(time.Duration(n) * 7 * 24 * time.Hour / 500)
+				article.ArrivedAt = start.Add(time.Duration(n) * (week / 500))
 				article.PostedAt = article.ArrivedAt
 				results := make(chan error, 2)
 				for range cap(results) { // Two peers send it.
@@ -653,5 +655,47 @@ func TestConcurrentUse(t *testing.T) {
 	}
 	if bodies, _ := checkRules(t, store); bodies != filings {
 		t.Errorf("%d bodies after %d filings", bodies, filings)
+	}
+}
+
+// A disk that neither finishes a write nor fails it does not keep gonn from
+// stopping.
+func TestCloseGivesUp(t *testing.T) {
+	t.Parallel()
+	for _, op := range []string{"write", "sync"} {
+		t.Run(op, func(t *testing.T) {
+			t.Parallel()
+			disk := newDisk()
+			store := openOn(t, disk, articles.Options{})
+			mustRecord(t, store, testArticle(1, "a"))
+			hanging, release := make(chan struct{}, 100), make(chan struct{})
+			defer close(release)
+			hang := func(current string) error {
+				if current == op {
+					hanging <- struct{}{}
+					<-release
+				}
+				return nil
+			}
+			disk.fault.Store(&hang)
+			waiting := make(chan error, 1)
+			go func() { waiting <- store.Record(context.Background(), testArticle(2, "a"), nil) }()
+			if op == "write" {
+				<-hanging
+			} else if err := within(t, "the filing", func() error { return <-waiting }); err != nil {
+				t.Error(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+			defer cancel()
+			if err := within(t, "Close", func() error { return store.Close(ctx) }); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("Close: %v", err)
+			}
+			if op == "sync" {
+				return
+			}
+			if err := within(t, "the waiting filing", func() error { return <-waiting }); !errors.Is(err, articles.ErrClosed) {
+				t.Errorf("the waiting filing: %v", err)
+			}
+		})
 	}
 }

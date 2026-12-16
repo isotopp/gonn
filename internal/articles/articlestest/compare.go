@@ -53,8 +53,8 @@ var accounts = []string{"reader", "other"}
 // errRefused is the error of a callback that refuses its filing.
 var errRefused = errors.New("refused by the callback")
 
-// Options select what a comparison leaves out or tolerates. The zero value
-// runs every operation and tolerates no difference.
+// Options select what a comparison tolerates. The zero value tolerates no
+// difference.
 type Options struct {
 	// RemembersLonger allows the one difference between the SQLite store
 	// and a store that forgets history by the week: the second store may
@@ -65,10 +65,6 @@ type Options struct {
 	// store may know an ID for the history window and eight days after the
 	// article arrived, however old the article was then.
 	RemembersLonger bool
-	// WithoutExpiry leaves out what removes articles or history and what
-	// serves it: buffer references, metabufs and pruning. It is for a store
-	// that can only file and read yet.
-	WithoutExpiry bool
 }
 
 // Compare opens both stores and runs one random series of operations against
@@ -283,9 +279,6 @@ func (r *run) reopen() {
 		r.compareGroup(group)
 	}
 	r.compareArrivals()
-	if r.options.WithoutExpiry {
-		return
-	}
 	for _, buffer := range buffers {
 		r.compareBuffer(buffer)
 	}
@@ -313,8 +306,6 @@ func (r *run) operation() {
 		r.compareArrivals()
 	case n < 848:
 		r.reopen()
-	case r.options.WithoutExpiry:
-		r.file()
 	case n < 940:
 		r.clear()
 	case n < 950:

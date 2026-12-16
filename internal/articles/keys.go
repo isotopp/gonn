@@ -19,9 +19,10 @@ import (
 //	b buffer(16) history ID(8)-> nothing              references to a cycbuff, in filing order
 //	n group                   -> last number          high-water mark, never lowered
 //	o Message-ID              -> deadline, key, account  post ownership
-//	w week(2)                 -> highest history ID   the weeks that have history
+//	w week(2)                 -> span                 the weeks that have history
+//	m metabuf                 -> turn, ring horizon and its arrival
 //	i                         -> last history ID
-//	m metabuf                 -> (reserved) turn, ring horizon and its arrival
+//	f                         -> week                 the newest one that expiry has begun to forget
 //
 // SQLite kept these rows together with constraints and cascades. Here the
 // writer does, and these rules hold after every commit:
@@ -32,11 +33,14 @@ import (
 //     nothing else is. Withdrawing an article removes it there. Its row and
 //     its reference stay until the body is cleared.
 //   - No number is above the mark of its group, and no ID above the last one.
-//   - A week with history is in w.
+//   - A week with history is in w. The articles with a body that were filed
+//     into it have their IDs within its span.
 //
-// Week 0 stands for no week. It is searched after all others: expiry moves
-// the entries there that outlive their week because the body is retained,
-// and then deletes the week as one range.
+// Week 0 stands for no week. It is searched after all others. Expiry copies
+// the entries there that outlive their week because the body is retained, and
+// then deletes the week as one range. So week 0 has only entries with a body.
+// When the body is cleared, the entry goes back to its own week, where the
+// next expiry finds it.
 const (
 	historyPrefix   = 'h'
 	articlePrefix   = 'a'
@@ -45,7 +49,9 @@ const (
 	markPrefix      = 'n'
 	ownerPrefix     = 'o'
 	weekPrefix      = 'w'
+	metabufPrefix   = 'm'
 	lastIDKey       = "i"
+	forgottenKey    = "f"
 )
 
 // hash stands for a Message-ID in the keys of history. It is shorter than
@@ -63,8 +69,17 @@ type week uint16
 
 const outlived week = 0
 
+const weekLength = 7 * 24 * 60 * 60 // seconds
+
 func weekOf(t time.Time) week {
-	return week(min(max(t.Unix()/(7*24*60*60), 1), math.MaxUint16))
+	return week(min(max(t.Unix()/weekLength, 1), math.MaxUint16))
+}
+
+// datedBefore reports whether every article that arrived in the week is dated
+// before cutoff.
+func (w week) datedBefore(cutoff time.Time) bool {
+	end := time.Unix((int64(w)+1)*weekLength, 0)
+	return w < math.MaxUint16 && !end.Add(maxDateAhead).After(cutoff)
 }
 
 func historyKey(w week, h hash) []byte {
@@ -111,6 +126,21 @@ func decodeNumber(value []byte) (int64, error) {
 		return 0, errCorrupt
 	}
 	return int64(binary.BigEndian.Uint64(value)), nil
+}
+
+// span is from the first to the last history ID that was filed into a week.
+// Both are 0 if the week has only entries that came back from week 0.
+type span struct{ first, last int64 }
+
+func (s span) encode() []byte { return append(number(s.first), number(s.last)...) }
+
+func decodeSpan(value []byte) (span, error) {
+	if len(value) != 16 {
+		return span{}, errCorrupt
+	}
+	first, _ := decodeNumber(value[:8])
+	last, _ := decodeNumber(value[8:])
+	return span{first, last}, nil
 }
 
 // articleRow is what the store keeps about an article with a body.
@@ -171,6 +201,31 @@ func decodeOwner(value []byte) (ownerRow, error) {
 	row := ownerRow{expires: r.time(), key: [32]byte(r.bytes(32)), account: string(r.rest)}
 	if r.bad {
 		return ownerRow{}, errCorrupt
+	}
+	return row, nil
+}
+
+// metabufRow is what the store keeps about a metabuf. The arrival of the
+// article at the ring horizon is kept here, because that article is gone. It
+// is zero if it is not known.
+type metabufRow struct {
+	turn    MetabufTurn
+	horizon int64
+	arrived time.Time
+}
+
+func (m *metabufRow) encode() []byte {
+	b := appendString(make([]byte, 0, 60), m.turn.Member)
+	b = binary.AppendUvarint(binary.AppendUvarint(b, uint64(m.turn.End)), uint64(m.horizon))
+	return appendTime(b, m.arrived)
+}
+
+func decodeMetabuf(value []byte) (metabufRow, error) {
+	r := reader{rest: value}
+	row := metabufRow{turn: MetabufTurn{Member: r.string(), End: int64(r.uvarint())}}
+	row.horizon, row.arrived = int64(r.uvarint()), r.time()
+	if r.bad {
+		return metabufRow{}, errCorrupt
 	}
 	return row, nil
 }

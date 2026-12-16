@@ -164,3 +164,17 @@ func TestCloseRunsQueuedItems(t *testing.T) {
 		t.Fatalf("ran %v; want all five queued items", ran)
 	}
 }
+
+// A caller that submits at the moment of Close gets ErrClosed or a result.
+// Only the race detector finds a mistake here reliably.
+func TestSubmitWhileClosing(t *testing.T) {
+	for range 2_000 {
+		b := sqlbatch.New(0, func(items []int) []error { return make([]error, len(items)) })
+		done := make(chan error, 1)
+		go func() { done <- b.Do(context.Background(), 1) }()
+		b.Close()
+		if err := <-done; err != nil && !errors.Is(err, sqlbatch.ErrClosed) {
+			t.Fatal(err)
+		}
+	}
+}

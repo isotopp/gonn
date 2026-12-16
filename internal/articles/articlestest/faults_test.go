@@ -188,14 +188,3 @@ func TestRemembersLonger(t *testing.T) {
 		})
 	}
 }
-
-// TestWithoutExpiry runs a store that has no working expiry.
-func TestWithoutExpiry(t *testing.T) {
-	store := faultyStore{
-		afterClearing: func(context.Context, faultyStore) error { return fmt.Errorf("references were cleared") },
-		forget:        func(context.Context, faultyStore, time.Time) error { return fmt.Errorf("history was pruned") },
-	}
-	if err := compareWithFault(t, 1, store, Options{WithoutExpiry: true}); err != nil {
-		t.Error(err)
-	}
-}

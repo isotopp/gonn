@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/cockroachdb/pebble/v2"
@@ -32,15 +33,28 @@ func (s *Store) read(ctx context.Context, fn func(view) error) error {
 	if s.closed.Load() {
 		return ErrClosed
 	}
-	weeks := *s.weeks.Load() // Before the iterator, see Store.weeks.
 	// Without UseL6Filters Pebble does not use the Bloom filters of its last
 	// level. Nearly all history is there, and a search for an unknown ID
 	// would read a block of it for each week.
-	it, err := s.db.NewIter(&pebble.IterOptions{UseL6Filters: true})
+	options := pebble.IterOptions{UseL6Filters: true}
+	weeks := s.weeks.Load()
+	it, err := s.db.NewIter(&options)
 	if err != nil {
 		return err
 	}
-	err = fn(view{it, weeks})
+	for now := s.weeks.Load(); now != weeks; now = s.weeks.Load() {
+		// The list must fit what the iterator sees. If a week was added
+		// meanwhile, an entry may have moved there from week 0, and the old
+		// list would miss it.
+		weeks = now
+		if err := it.Close(); err != nil {
+			return err
+		}
+		if it, err = s.db.NewIter(&options); err != nil {
+			return err
+		}
+	}
+	err = fn(view{it, *weeks})
 	return errors.Join(err, it.Close())
 }
 
@@ -213,6 +227,27 @@ func (s *Store) OwnedPostKey(ctx context.Context, messageID, accountID string, n
 	return key, found, err
 }
 
+// lowest knows, for the groups and buffers that were read before, a number
+// that none of their entries is below. What expiry deletes stays in the tables
+// for a while, marked as deleted. It is nearly always the oldest of a group or
+// a buffer, so every reader that starts at the beginning would step over all
+// of it: after two days of overwriting, that took 5 ms in a busy group.
+//
+// Numbers and history IDs only rise. So what is the lowest in one view of the
+// database is so in all later ones, or too low, which does no harm. Readers
+// therefore ask for it before they make their view.
+type lowest struct{ known sync.Map }
+
+func (l *lowest) of(prefix byte, name string) int64 {
+	n, _ := l.known.Load(string(prefix) + name)
+	number, _ := n.(int64)
+	return number
+}
+
+func (l *lowest) set(prefix byte, name string, number int64) {
+	l.known.Store(string(prefix)+name, number)
+}
+
 // numbers is the range of the article numbers first to last of a group.
 func numbers(group string, first, last int64) keyRange {
 	return keyRange{groupKey(group, uint64(max(first, 0))), groupKey(group, uint64(max(last, 0))+1)}
@@ -231,6 +266,7 @@ func groupArticle(key, value []byte) (GroupArticle, error) {
 // range, ordered by number. Withdrawn articles are omitted. An overwritten
 // spool token may still appear until maintenance clears it.
 func (s *Store) GroupArticles(ctx context.Context, group string, first, last int64, limit int) ([]GroupArticle, error) {
+	first = max(first, s.lowest.of(groupPrefix, group))
 	if limit <= 0 || last < first {
 		return nil, nil
 	}
@@ -254,8 +290,12 @@ func (s *Store) PreviousGroupArticle(ctx context.Context, group string, before i
 	if before <= 0 {
 		return GroupArticle{}, false, nil
 	}
+	lowest := s.lowest.of(groupPrefix, group)
+	if before <= lowest {
+		return GroupArticle{}, false, nil
+	}
 	err = s.read(ctx, func(v view) error {
-		return v.walk(numbers(group, 0, before-1), true, func(key, value []byte) (bool, error) {
+		return v.walk(numbers(group, lowest, before-1), true, func(key, value []byte) (bool, error) {
 			article, err = groupArticle(key, value)
 			found = err == nil
 			return false, err
@@ -280,6 +320,7 @@ func (s *Store) GroupSummary(ctx context.Context, group string) (GroupSummary, e
 // limit.
 func (s *Store) groupSummary(ctx context.Context, group string, limit int64) (GroupSummary, error) {
 	var summary GroupSummary
+	lowest := s.lowest.of(groupPrefix, group)
 	err := s.read(ctx, func(v view) error {
 		value, found, err := v.get(stringKey(markPrefix, group))
 		if err != nil || !found {
@@ -288,14 +329,19 @@ func (s *Store) groupSummary(ctx context.Context, group string, limit int64) (Gr
 		if summary.High, err = decodeNumber(value); err != nil {
 			return err
 		}
-		return v.walk(numbers(group, 0, summary.High), false, func(key, value []byte) (bool, error) {
+		next := summary.High + 1 // the lowest number if the group is empty
+		err = v.walk(numbers(group, lowest, summary.High), false, func(key, value []byte) (bool, error) {
 			if summary.Count++; summary.Count == 1 {
 				article, err := groupArticle(key, nil)
-				summary.First = article.Number
+				summary.First, next = article.Number, article.Number
 				return limit > 1, err
 			}
 			return summary.Count < limit, nil
 		})
+		if err == nil && next != lowest {
+			s.lowest.set(groupPrefix, group, next)
+		}
+		return err
 	})
 	if err != nil {
 		return GroupSummary{}, err

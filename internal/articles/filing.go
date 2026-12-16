@@ -125,16 +125,18 @@ type batch struct {
 	// done are the writes of the changes that succeeded, and running those
 	// of the current one.
 	done, running *pebble.Batch
-	// rows and runningRows are the rows of articles and owners among these
-	// writes, by key, for changes that read what an earlier one wrote. nil
-	// stands for a deleted row. No other entries are read here.
+	// rows and runningRows are the rows of articles, owners and metabufs
+	// among these writes, by key, for changes that read what an earlier one
+	// wrote. nil stands for a deleted row. No other entries are read here.
 	rows, runningRows map[string][]byte
 	// added are the new entries of history, and numbered the marks that were
 	// raised, once for each number.
 	added    []hash
 	numbered []*mark
-	// weeks are the weeks with new entries, with their highest history ID.
-	weeks map[week]int64
+	// weeks are the weeks with new entries, and forgotten those that were
+	// deleted. A week can be in both.
+	weeks     map[week]bool
+	forgotten []week
 }
 
 // mark is the last article number of a group, which the writer keeps in
@@ -147,7 +149,7 @@ type mark struct {
 func (s *Store) newBatch() *batch {
 	return &batch{
 		s: s, done: s.db.NewBatch(), running: s.db.NewBatch(),
-		rows: map[string][]byte{}, runningRows: map[string][]byte{}, weeks: map[week]int64{},
+		rows: map[string][]byte{}, runningRows: map[string][]byte{}, weeks: map[week]bool{},
 	}
 }
 
@@ -182,6 +184,10 @@ func (b *batch) run(apply func(*batch) error) error {
 func (b *batch) set(key, value []byte) { _ = b.running.Set(key, value, nil) }
 func (b *batch) delete(key []byte)     { _ = b.running.Delete(key, nil) }
 
+// deleteRange deletes the entries that the batch has for these keys so far,
+// and those of the database.
+func (b *batch) deleteRange(keys keyRange) { _ = b.running.DeleteRange(keys.first, keys.end, nil) }
+
 // setRow is set for rows that later changes may read. A nil row is deleted.
 func (b *batch) setRow(key, row []byte) {
 	b.runningRows[string(key)] = row
@@ -192,7 +198,7 @@ func (b *batch) setRow(key, row []byte) {
 	}
 }
 
-// row returns the row of an article or an owner.
+// row returns the row of an article, an owner or a metabuf.
 func (b *batch) row(key []byte) (row []byte, found bool, err error) {
 	for _, rows := range []map[string][]byte{b.runningRows, b.rows} {
 		if row, ok := rows[string(key)]; ok {
@@ -237,11 +243,15 @@ func (b *batch) available(messageID string) (id int64, row articleRow, found boo
 // withdraw takes an available article out of its groups. Its numbers are not
 // used again.
 func (b *batch) withdraw(id int64, row articleRow) {
+	b.removeNumbers(row)
+	row.withdrawn = true
+	b.setRow(articleKey(id), row.encode())
+}
+
+func (b *batch) removeNumbers(row articleRow) {
 	for _, group := range row.groups {
 		b.delete(groupKey(group.Group, uint64(group.Number)))
 	}
-	row.withdrawn = true
-	b.setRow(articleKey(id), row.encode())
 }
 
 func (b *batch) owner(messageID string, now time.Time) (ownerRow, bool, error) {
@@ -258,9 +268,24 @@ func (b *batch) remember(h hash, arrived time.Time) int64 {
 	s, w := b.s, weekOf(arrived)
 	s.lastID++
 	b.set(historyKey(w, h), number(s.lastID))
-	b.weeks[w] = s.lastID
+	b.useWeek(w)
+	span := s.spans[w]
+	if span.last = s.lastID; span.first == 0 {
+		span.first = s.lastID
+	}
+	s.spans[w] = span
 	b.added = append(b.added, h)
 	s.recent.add(h, s.lastID)
+	return s.lastID
+}
+
+// useWeek must be called before an entry is added to a week.
+func (b *batch) useWeek(w week) {
+	s := b.s
+	if _, used := s.spans[w]; !used {
+		s.spans[w] = span{}
+	}
+	b.weeks[w] = true
 	if weeks := *s.weeks.Load(); !slices.Contains(weeks, w) {
 		// If nothing of this week is committed after all, searches look
 		// there in vain until the next start. That does no harm.
@@ -268,7 +293,15 @@ func (b *batch) remember(h hash, arrived time.Time) int64 {
 		slices.SortFunc(weeks, func(a, b week) int { return int(b) - int(a) })
 		s.weeks.Store(&weeks)
 	}
-	return s.lastID
+}
+
+// forget deletes a week of history.
+func (b *batch) forget(w week) {
+	b.deleteRange(keyRange{historyKey(w, hash{}), historyKey(w+1, hash{})})
+	b.delete(weekKey(w))
+	delete(b.s.spans, w)
+	delete(b.weeks, w)
+	b.forgotten = append(b.forgotten, w)
 }
 
 // nextNumber gives out the next article number of a group.
@@ -294,8 +327,8 @@ func (b *batch) commit() error {
 	if len(b.added) > 0 {
 		_ = b.done.Set([]byte(lastIDKey), number(s.lastID), nil)
 	}
-	for w, id := range b.weeks {
-		_ = b.done.Set(weekKey(w), number(id), nil)
+	for w := range b.weeks {
+		_ = b.done.Set(weekKey(w), s.spans[w].encode(), nil)
 	}
 	for _, m := range b.numbered {
 		if m.stored != m.last {
@@ -310,6 +343,16 @@ func (b *batch) commit() error {
 		return err
 	}
 	s.recent.commit(b.added)
+	if len(b.forgotten) > 0 {
+		// Readers that get the shorter list can no longer see the entries of
+		// these weeks. A week that was used again stays in the list.
+		weeks := slices.DeleteFunc(slices.Clone(*s.weeks.Load()), func(w week) bool {
+			_, used := s.spans[w]
+			return !used
+		})
+		s.weeks.Store(&weeks)
+		s.recent.forget() // It can hold an ID only once, and these can come again.
+	}
 	return nil
 }
 
@@ -336,7 +379,10 @@ func (s *Store) write(batch *pebble.Batch) error {
 		if state, err := s.disk.State(); state == Failed {
 			return err
 		}
-		return pebblefs.ErrFull
+		if s.disk.Held() > 0 {
+			return pebblefs.ErrFull
+		}
+		return ErrClosed
 	}
 }
 

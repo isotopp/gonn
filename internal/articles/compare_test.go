@@ -6,24 +6,24 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
 )
 
-// comparable gives the store the operations it does not have yet. They are
-// not called, because the comparison leaves them out.
-type comparable struct {
-	*articles.Store
-	missing
+// compared gives the store the signatures of articlestest.Store.
+type compared struct{ *articles.Store }
+
+func (s compared) PruneHistory(ctx context.Context, cutoff time.Time) error {
+	_, err := s.Store.PruneHistory(ctx, cutoff)
+	return err
 }
 
-// missing puts its methods one level deeper than those of the store, so that
-// the store's count where both have one.
-type missing struct{ articlestest.Store }
+func (s compared) Close() error { return s.Store.Close(context.Background()) }
 
-// TestSameAnswersAsSQLite files and reads at random in this store and in the
-// old one. To repeat one seed, name it: -run 'TestSameAnswersAsSQLite/^17$'.
+// TestSameAnswersAsSQLite files, reads and expires at random in this store and
+// in the old one. To repeat one seed, name it: -run 'TestSameAnswersAsSQLite/^17$'.
 // GONN_SEEDS sets how many there are.
 func TestSameAnswersAsSQLite(t *testing.T) {
 	seeds := uint64(times(t, "GONN_SEEDS", 40))
@@ -36,9 +36,9 @@ func TestSameAnswersAsSQLite(t *testing.T) {
 			want := articlestest.SQLite("sqlite", filepath.Join(dir, "metadata.sqlite"))
 			got := articlestest.Side{Name: "pebble", Open: func(ctx context.Context) (articlestest.Store, error) {
 				store, err := articles.Open(ctx, filepath.Join(dir, articles.Dirname), articles.Options{})
-				return comparable{Store: store}, err
+				return compared{store}, err
 			}}
-			if err := articlestest.Compare(t.Context(), seed, want, got, articlestest.Options{WithoutExpiry: true}); err != nil {
+			if err := articlestest.Compare(t.Context(), seed, want, got, articlestest.Options{RemembersLonger: true}); err != nil {
 				t.Fatal(err)
 			}
 		})

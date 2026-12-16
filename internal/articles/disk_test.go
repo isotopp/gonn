@@ -21,6 +21,16 @@ type testDisk struct {
 	syncs, reads atomic.Int64
 	// damaged spoils every block that is read from a table.
 	damaged atomic.Bool
+	// free is the free space in bytes, unlimited if zero.
+	free atomic.Uint64
+}
+
+func (d *testDisk) GetDiskUsage(string) (vfs.DiskUsage, error) {
+	free := d.free.Load()
+	if free == 0 {
+		free = 1 << 40
+	}
+	return vfs.DiskUsage{AvailBytes: free, TotalBytes: 1 << 40, UsedBytes: 1<<40 - free}, nil
 }
 
 // failOn makes the operation "write" or "sync" fail with err from now on.
