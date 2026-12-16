@@ -31,9 +31,9 @@ const (
 	fileTime = time.Minute
 	// postReplyTime is how long the connection stays open for the answer. A
 	// mail to a moderator has the time of mail.timeout on top of fileTime. If
-	// all of it takes longer, the user gets the answer when he sends the post
-	// again.
-	postReplyTime = 3 * time.Minute
+	// all of it takes longer, the post goes on, and the user gets the answer
+	// when he sends it again.
+	postReplyTime = 2 * time.Minute
 	// noteTime is the time to note how a post ended, also while gonn stops.
 	noteTime = 5 * time.Second
 	// maxSubject is the longest subject, in characters.
@@ -101,6 +101,11 @@ func (p postRequest) check() error {
 	}
 	return nil
 }
+
+// maxPost is how large the body of a request to post may be: JSON writes each
+// quotation mark, backslash and line feed of the text as two bytes, and the
+// other fields need some room.
+func (s *service) maxPost() int64 { return 2*int64(s.readers.MaxArticleBytes()) + 64<<10 }
 
 // postArticle posts an article, once for each key.
 //

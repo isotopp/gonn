@@ -408,6 +408,12 @@ func TestFiled(t *testing.T) {
 	if filed, err := c.Filed(t.Context(), id); !filed || err != nil {
 		t.Errorf("after the post: %t, %v", filed, err)
 	}
+	articles := site.DefaultArticleSettings()
+	articles.MaxBytes = 4 << 20
+	c.admission.PublishArticles(articles)
+	if got := c.MaxArticleBytes(); got != 4<<20 {
+		t.Errorf("the largest article has %d bytes", got)
+	}
 	c.syncErr = errors.New("disk on fire")
 	filed, err := c.Filed(t.Context(), id)
 	if refused, ok := errors.AsType[*reader.PostError](err); filed || !ok || !refused.Temporary {

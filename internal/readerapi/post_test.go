@@ -417,6 +417,28 @@ func TestPostSentAgain(t *testing.T) {
 	})
 }
 
+// send sends a post without waiting, and gives the status of the answer.
+func (n *newsstand) send(ctx context.Context, body string) <-chan string {
+	n.t.Helper()
+	r, err := http.NewRequestWithContext(ctx, "POST", "https://news.example"+postPath, strings.NewReader(body))
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Cookie", strings.TrimPrefix(n.cookie, "Cookie: "))
+	status := make(chan string, 1)
+	go func() {
+		resp, err := n.client.Do(r)
+		if err != nil {
+			status <- "broken"
+			return
+		}
+		defer resp.Body.Close()
+		status <- resp.Status
+	}()
+	return status
+}
+
 // The end of a request does not end its post. The same post that comes
 // meanwhile waits for it. When gonn stops, posts end at once.
 func TestThePostOutlivesItsRequest(t *testing.T) {
@@ -432,22 +454,7 @@ func TestThePostOutlivesItsRequest(t *testing.T) {
 			}
 		}
 		send := func(ctx context.Context, number int) <-chan string {
-			r, err := http.NewRequestWithContext(ctx, "POST", "https://news.example"+postPath, strings.NewReader(request(number, nil)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("Cookie", strings.TrimPrefix(n.cookie, "Cookie: "))
-			status := make(chan string, 1)
-			go func() {
-				resp, err := n.client.Do(r)
-				if err != nil {
-					status <- "broken"
-					return
-				}
-				defer resp.Body.Close()
-				status <- resp.Status
-			}()
+			status := n.send(ctx, request(number, nil))
 			synctest.Wait()
 			return status
 		}
@@ -530,6 +537,22 @@ func TestPostToAModerator(t *testing.T) {
 		n.refused(http.StatusConflict, "unconfirmed", postPath, body(2))
 		if len(lost.Commands()) != commands {
 			t.Error("a post that the moderator may have got was mailed again")
+		}
+
+		// The connection breaks while the mail server works. The post sent
+		// again gets the result of the first one.
+		slow := server(submissiontest.Options{Hold: submissiontest.Text})
+		ctx, breakConnection := context.WithCancel(t.Context())
+		first := n.send(ctx, body(4))
+		<-slow.Reached()
+		breakConnection()
+		if got := <-first; got != "broken" {
+			t.Fatalf("the first request: %s", got)
+		}
+		second := n.send(t.Context(), body(4))
+		slow.Release()
+		if got := <-second; got != "200 OK" || len(slow.Messages()) != 1 {
+			t.Errorf("the second request: %s, %d mails", got, len(slow.Messages()))
 		}
 
 		// gonn was killed while it mailed.

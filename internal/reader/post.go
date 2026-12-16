@@ -102,6 +102,9 @@ func (s *Service) Filed(ctx context.Context, messageID string) (bool, error) {
 	return known, nil
 }
 
+// MaxArticleBytes is the size of the largest article that is accepted now.
+func (s *Service) MaxArticleBytes() int { return s.admission.State().Articles.MaxBytes }
+
 // checkAndFile files a post, or returns what is needed to mail it.
 func (s *Service) checkAndFile(ctx context.Context, identity Identity, post Post) (Posted, *moderatorMail, *PostError) {
 	if !post.FileBy.IsZero() {
