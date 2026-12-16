@@ -25,10 +25,17 @@ const (
 //	WARN outbound connection failed peer=<peer> address=<address> error=<error>
 //	INFO outbound connection restored peer=<peer> address=<address>
 //
+// A further connection that fails while the peer has others open says
+// nothing about the peer as a whole, so it has a message and a memory of its
+// own, with the same limits:
+//
+//	WARN additional outbound connection refused peer=<peer> address=<address> open=<n> error=<error>
+//
 // The zero value is ready to use.
 type connectionLog struct {
 	mu      sync.Mutex
 	failing map[string]connectionFailure // By peer name.
+	refused map[string]connectionFailure // Further connections, by peer name.
 }
 
 type connectionFailure struct {
@@ -37,36 +44,56 @@ type connectionFailure struct {
 	logged    time.Time
 }
 
-// failed logs a failed connection, unless the peer's last failure under the
-// same agreement was logged too recently. A changed agreement is logged at
-// once: the operator is watching whether the change helped.
+// failed logs a failed connection of a peer that has no other, unless the
+// last such failure was logged too recently.
 func (l *connectionLog) failed(peer peers.Peer, err error, at time.Time) {
+	if l.due(&l.failing, peer, err, at) {
+		slog.Warn("outbound connection failed", "peer", peer.Name, "address", peer.Outbound.Address, "error", err)
+	}
+}
+
+// additionalFailed logs a further connection that failed while open others
+// work, unless the last such failure was logged too recently.
+func (l *connectionLog) additionalFailed(peer peers.Peer, open int, err error, at time.Time) {
+	if l.due(&l.refused, peer, err, at) {
+		slog.Warn("additional outbound connection refused", "peer", peer.Name, "address", peer.Outbound.Address, "open", open, "error", err)
+	}
+}
+
+// due reports whether to log a failure, and records it in failures if so. A
+// failure under a changed agreement is due at once: the operator is watching
+// whether the change helped.
+func (l *connectionLog) due(failures *map[string]connectionFailure, peer peers.Peer, err error, at time.Time) bool {
 	failure := connectionFailure{agreement: *peer.Outbound, cause: connectionCause(err), logged: at}
 	l.mu.Lock()
-	last, found := l.failing[peer.Name]
+	defer l.mu.Unlock()
+	last, found := (*failures)[peer.Name]
 	if found && last.agreement == failure.agreement {
 		interval := connectionLogChange
 		if last.cause == failure.cause {
 			interval = connectionLogRepeat
 		}
 		if at.Sub(last.logged) < interval {
-			l.mu.Unlock()
-			return
+			return false
 		}
 	}
-	if l.failing == nil {
-		l.failing = make(map[string]connectionFailure)
+	if *failures == nil {
+		*failures = make(map[string]connectionFailure)
 	}
-	l.failing[peer.Name] = failure
-	l.mu.Unlock()
-	slog.Warn("outbound connection failed", "peer", peer.Name, "address", peer.Outbound.Address, "error", err)
+	(*failures)[peer.Name] = failure
+	return true
 }
 
-// succeeded logs a connection that works after a logged failure.
-func (l *connectionLog) succeeded(peer peers.Peer) {
+// succeeded logs a connection that works after a logged failure. With all
+// the agreed connections open, a later refusal of a further one is news
+// again; with fewer, the peer may still be refusing the rest.
+func (l *connectionLog) succeeded(peer peers.Peer, open int) {
 	l.mu.Lock()
 	_, found := l.failing[peer.Name]
 	delete(l.failing, peer.Name)
+	if open >= peer.Outbound.ConnectionLimit() {
+		delete(l.refused, peer.Name)
+	}
 	l.mu.Unlock()
 	if found {
 		slog.Info("outbound connection restored", "peer", peer.Name, "address", peer.Outbound.Address)

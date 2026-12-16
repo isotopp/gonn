@@ -236,7 +236,7 @@ var runtimeTable = []Setting{
 		place:       func(c *Config) any { return &c.Concurrency.WriteBatch },
 		field:       func(r *Runtime) any { return &r.WriteBatch }},
 	{Key: "transit.outbound-window", Env: "GONN_OUTBOUND_WINDOW", Kind: Count, Default: "256",
-		Description: "Most CHECK commands awaiting a reply on each streaming downstream.",
+		Description: "Most CHECK commands awaiting a reply on each streaming connection to a downstream.",
 		place:       func(c *Config) any { return &c.Transit.OutboundWindow },
 		field:       func(r *Runtime) any { return &r.OutboundWindow }},
 	{Key: "sync.interval", Env: "GONN_SYNC_INTERVAL", Kind: Duration, Default: "1s",

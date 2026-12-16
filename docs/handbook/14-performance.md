@@ -10,7 +10,7 @@ An incoming article passes through three stages, each with its own limit:
 2. **The filing writer.** One writer records every article in the metadata database. It groups concurrent filings into one transaction of up to `GONN_WRITE_BATCH`. This is usually the ceiling.
 3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then `metadata.sqlite`, then the peer queues, outside the filing path ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
 
-Outgoing, each downstream has one connection, with up to `GONN_OUTBOUND_WINDOW` offers outstanding.
+Outgoing, each downstream has up to the agreed number of connections (4 by default, [chapter 8](08-peers.md)), opened while articles are waiting. A streaming connection has up to `GONN_OUTBOUND_WINDOW` offers outstanding.
 
 ## Reference figures
 
@@ -73,6 +73,7 @@ Options, as environment variables:
 | `GONN_LOAD_BODY` | Body size in bytes | 2048 |
 | `GONN_LOAD_BUFFER` | Buffer size; small values make it wrap during the run | `1GiB` |
 | `GONN_LOAD_RTT` | For `TestRelayLoad`: added round trip in milliseconds | 0 |
+| `GONN_LOAD_OUTBOUND_CONNS` | For `TestRelayLoad`: agreed number of connections to the second daemon | 4 |
 
 `TestRelayLoad` measures relaying to a second daemon. The daemon under test inherits the `GONN_*` runtime settings, so you can try values before using them. It needs the source tree and Go. The test site is always created under `/tmp`, so the result reflects the disk behind `/tmp`. Where `/tmp` is a tmpfs, it measures memory, not your disk; mount the disk you want to test on `/tmp` for the run, or treat the figure as an upper bound.
 
@@ -123,7 +124,7 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 **`GONN_MAX_SESSIONS`** (128). Sessions per service. Each costs a little memory and a goroutine.
 
-**`GONN_OUTBOUND_WINDOW`** (256). Offers outstanding per downstream. The maximum rate to a peer is about the window divided by the round-trip time; each outstanding article is held in memory. Raise it for distant peers.
+**`GONN_OUTBOUND_WINDOW`** (256). Offers outstanding on each streaming connection to a downstream. The maximum rate of a connection is about the window divided by the round-trip time; each outstanding article is held in memory. Raise it for distant peers.
 
 **`GONN_SYNC_INTERVAL`** (1s), **`GONN_SYNC_BYTES`** (64 MiB), **`GONN_SPOOL_RESERVE`** (64 MiB). Trade what a power loss costs against disk work. See [Durability](06-storage.md#durability) before changing them.
 

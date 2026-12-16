@@ -272,6 +272,8 @@ When gonn feeds a peer, it reads the peer's replies:
 | `436`, `431` | `deferred` | Keeps in queue, retries |
 | Anything else | | Disconnects, retries in 2 seconds |
 
+With several connections, this is for the last one. If the peer refuses a further connection while others are open, gonn tries another after a minute.
+
 ## Differences from INN
 
 Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a comparison of 2026-12-15. The other reply codes and lists compared agreed. What the differences mean for a feed is in [chapter 8](../handbook/08-peers.md#peering-with-inn).

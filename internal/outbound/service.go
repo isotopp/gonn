@@ -78,8 +78,8 @@ func (s *Service) Close() error {
 }
 
 // Publish replaces the settings. Workers attach under the new settings from
-// now on, and a running worker ends at its next batch when its peer's
-// agreement or pause state, transit, or the path identity changed.
+// now on, and a running worker ends after its connections' batches when its
+// peer's agreement or pause state, or transit, changed.
 func (s *Service) Publish(settings Settings) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

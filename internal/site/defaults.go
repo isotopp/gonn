@@ -23,7 +23,7 @@ const (
 	// from one address (IPv6 by /64) on each service.
 	DefaultMaxLoginSessionsPerAddress = 8
 	// DefaultOutboundWindow is the default GONN_OUTBOUND_WINDOW: at most
-	// this many articles per round trip to each downstream.
+	// this many articles per round trip on each connection to a downstream.
 	DefaultOutboundWindow = 256
 	// DefaultMinFree is the default GONN_MIN_FREE: admission pauses while a
 	// filesystem holding metadata.sqlite or a peer queue has less free.

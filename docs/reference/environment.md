@@ -80,7 +80,7 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_METADATA_READERS` | `concurrency.metadata-readers` | restart | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
 | `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
-| `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
+| `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. A connection carries at most this many articles per round trip, and each holds its article in memory until answered. |
 
 All are positive integers.
 

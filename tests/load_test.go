@@ -42,7 +42,8 @@ func TestTransitLoad(t *testing.T) {
 // articles to a second gonn daemon over its outbound queue. It runs only
 // when GONN_LOAD_ARTICLES is set, and takes the same settings as
 // TestTransitLoad. GONN_LOAD_RTT adds a round-trip delay in milliseconds
-// between the two daemons, to model a wide-area link.
+// between the two daemons, to model a wide-area link. GONN_LOAD_OUTBOUND_CONNS
+// sets the agreed number of connections between them.
 func TestRelayLoad(t *testing.T) {
 	articles := loadSetting(t, "GONN_LOAD_ARTICLES", 0)
 	if articles == 0 {
@@ -77,7 +78,11 @@ func TestRelayLoad(t *testing.T) {
 	if rtt := loadSetting(t, "GONN_LOAD_RTT", 0); rtt > 0 {
 		address = startDelayProxy(t, address, time.Duration(rtt)*time.Millisecond/2)
 	}
-	setDownstream(t, binary, siteDir, address, "--tls-ca", filepath.Join(relay, "tls", "cert.pem"))
+	options := []string{"--tls-ca", filepath.Join(relay, "tls", "cert.pem")}
+	if connections := loadSetting(t, "GONN_LOAD_OUTBOUND_CONNS", 0); connections > 0 {
+		options = append(options, "--connections", strconv.Itoa(connections))
+	}
+	setDownstream(t, binary, siteDir, address, options...)
 	subscribeDownstream(t, binary, siteDir)
 
 	began := time.Now()

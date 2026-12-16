@@ -66,7 +66,7 @@ Use SSD or NVMe. gonn writes the metadata database constantly and syncs it, the 
 
 ### CPU and memory
 
-gonn is light. On a recent 18-core laptop it filed over 22,000 small articles per second from one connection, and relayed about 10,000 per second to another gonn over loopback. A few cores and a few GB of RAM carry a full text feed. Memory grows with the number of sessions and the outbound window: each outbound peer can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
+gonn is light. On a recent 18-core laptop it filed over 22,000 small articles per second from one connection, and relayed about 10,000 per second to another gonn over loopback. A few cores and a few GB of RAM carry a full text feed. Memory grows with the number of sessions and the outbound window: each outbound connection, of which a peer has up to 4 by default, can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
 
 ### Operating system
 
