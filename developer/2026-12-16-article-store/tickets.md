@@ -188,7 +188,7 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 
 **Evidence.** `reports/T-08.md` with the numbers, machine, filesystem and revisions. No test code.
 
-**Needs the operator:** a volume on the SATA disk, as for the last measurement.
+**SATA volume:** the operator has mounted one on `server.local` at `/export/gonn` (XFS, 100 GB). The NVMe is the root volume.
 
 ## T-09 · Full and failing disks
 
