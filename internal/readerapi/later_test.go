@@ -12,6 +12,8 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/article"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
@@ -41,11 +43,12 @@ func testLater(t *testing.T, run func(t *testing.T, a *api, file func(newsgroups
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		history, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
+		controls, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer history.Close()
+		defer controls.Close()
+		history := articlestest.Open(t, dir, articles.Options{})
 		if err := spool.Create(filepath.Join(dir, "default.cycbuff"), 1<<20); err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +60,7 @@ func testLater(t *testing.T, run func(t *testing.T, a *api, file func(newsgroups
 		a.settings.PathIdentity = "news.example"
 		a.carry(groups.Group{Name: "local.talk"}, groups.Group{Name: "local.other"}, groups.Group{Name: "secret.talk"})
 		filing := admission.New(admission.Options{
-			Site: a.dir, History: history, Controls: history, Storage: manager, Delivery: undelivered{},
+			Site: a.dir, History: history, Controls: controls, Storage: manager, Delivery: undelivered{},
 			Articles: site.DefaultArticleSettings(), Groups: a.settings.Catalogue,
 		})
 		a.serve(reader.Options{Admission: filing, Articles: history, Storage: manager})

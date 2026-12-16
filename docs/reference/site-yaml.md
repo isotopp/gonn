@@ -70,7 +70,7 @@ paths:
 #   max-sessions: 128
 #   # Metadata database connections for queries beside the writer; defaults to the thread count.
 #   metadata-readers:
-#   # Most article filings, or queue appends for one peer, that share one database transaction.
+#   # Most article filings, or queue appends for one peer, that share one commit.
 #   write-batch: 256
 # sync:
 #   # Time between sync rounds.
@@ -214,7 +214,7 @@ The client's address counts for [failed logins](environment.md#login-failures) o
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
 | `articles.max-bytes` | integer, bytes | `131072` | live | Largest article accepted from peers or readers. |
-| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID, and how old an accepted article may be, by its `Injection-Date`, or `Date` without it. Also the posting cutoff for retired buffers. |
+| `articles.history-window` | duration | `2160h` | live | How long history remembers a Message-ID at least, and how old an accepted article may be, by its `Injection-Date`, or `Date` without it. Also the posting cutoff for retired buffers. History is forgotten by the week of arrival, so a Message-ID is remembered for up to eight days longer. |
 | `articles.expire-at` | `HH:MM` | `03:14` | live | Daily expiry time, server-local. |
 | `articles.crosspost-limit` | integer | `5` | live | Most distinct groups in a reader post. |
 | `articles.owner-withdrawal-window` | duration | `720h` | live | How long a reader can cancel or supersede their own post. Applies to posts made after the change. |
@@ -275,7 +275,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `concurrency.ingest-workers` | integer | 8 × threads | restart | Articles being filed at once, across all transit sessions. |
 | `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. A further connection gets `400 Too many connections` and is closed. |
 | `concurrency.metadata-readers` | integer | threads | restart | Metadata database connections for queries, beside the writer. |
-| `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one database transaction. |
+| `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one commit. |
 | `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. |
 | `sync.interval` | duration | `1s` | restart | Time between sync rounds. |
 | `sync.bytes` | size | `64MiB` | restart | Bytes written to one buffer since its last sync that start a round early. |

@@ -30,8 +30,10 @@
 // and post is deferred, but not a post for a moderator, for which nothing
 // is filed. Each commit of a filing or a rejection reports its outcome to it, so
 // that a full disk sets disk_full and the next commit that succeeds ends
-// it, and a failing metadata database sets failed. After that, expiry
-// skips its writes to the metadata database.
+// it, and a failing article store sets failed. The writes of control messages
+// and creation times go to the metadata database, and report only that it
+// fails, which also sets failed. After that, expiry and the control messages
+// skip their writes to both stores.
 //
 // # Settings and groups
 //
@@ -66,11 +68,10 @@
 // the limit (GONN_MAX_PENDING_CONTROLS) a control for a
 // new group is not listed, and a warning is logged at most once a minute;
 // the article is filed and relayed all the same. A write error is logged
-// and leaves the article accepted. It does not change the admission state,
-// which only filing commits update; a failing disk shows in the next sync
-// round. An older group file lists pending messages itself:
-// MovePendingControls moves them to the store at start, and a groups
-// reload moves any it finds again.
+// and leaves the article accepted. It changes the admission state only if it
+// is permanent: then the metadata database has failed. An older group file
+// lists pending messages itself: MovePendingControls moves them to the store
+// at start, and a groups reload moves any it finds again.
 //
 // # Locks
 //
@@ -89,10 +90,10 @@
 // and the groups reload), the groups lock, then storage's lock (a reload
 // prepares the groups before storage, and publishes the article settings
 // while it holds both). The settings lock comes after all of these.
-// Storage and the metadata store are otherwise called with no lock of the
-// Service held, apart from the pending control messages and the groups'
-// creation times, which are written and read in the store under the
-// groups lock. The group and
+// Storage, the article store and the metadata store are otherwise called with
+// no lock of the Service held, apart from the pending control messages and the
+// groups' creation times, which are written and read in the metadata store
+// under the groups lock. The group and
 // control message commands run without the daemon's mutex. Nothing in this package takes the daemon's mutex.
 //
 // One exception, during a reload only: after the groups commit, the

@@ -1,0 +1,34 @@
+# Decisions for later review
+
+The operator is away while the epic is finished. These are the instructions, and the decisions made without the operator. Each one says what it would take to change it.
+
+## Instructions (operator, 2026-12-16)
+
+- Run the epic to its end without asking. Record decisions here for later review and patching.
+- T-08 is approved whatever it measures. Its result goes into the final summary.
+- Merge the finished epic into `main`. Pushing was not mentioned, so nothing is pushed.
+- Keep all worktrees and branches for patching. Clean nothing up.
+- Merge into `main` after T-07 already. The epic `reader-interface` adjusts to this one, not the other way round.
+
+## Decisions
+
+| # | Ticket | Decision | Why | To change it |
+|---|---|---|---|---|
+| 1 | T-05 | The window of US-04 and its eight extra days count from the arrival of an article | History is kept by week of arrival | Another layout of the history, so a new ADR |
+| 2 | T-05 | ~~An ID past the window may be forgotten together with its body.~~ Not needed: the store keeps the ID until the next expiry, as before | | |
+| 3 | T-03 | Every background error of Pebble sets `failed`, except cancelled compactions and too many open files | Otherwise writers stall while the state says `running` | The event listener in `internal/pebblefs/options.go` |
+| 4 | T-04 | Memory: a cache of 16 MiB for each processor, at least 256 MiB and at most 1 GiB, and write buffers of up to 128 MiB. There is no setting for it yet. **The operator is fine with this;** a setting is optional in T-12 | A smaller cache cost a tenth of the speed on 18 processors | `defaultCacheSize` and `DefaultMemTableSize` in `internal/articles/store.go`, or a new setting in `gonn.yaml` |
+| 5 | T-04 | Bloom filters use 16 bits for each ID instead of 10, and up to two compactions run at once | 66,000 to 87,000 articles/s in the store alone. The second compaction was not measured by itself | `pebbleOptions` in `internal/articles/store.go`. Old tables keep their filters until they are rewritten |
+| 6 | T-04 | A damaged block that gonn meets while running stops filing until a restart. Reading and syncing go on | More filing could bury the damage | `State` in `internal/articles/store.go` |
+| 7 | T-04 | An article that was refused because it is dated too far ahead is found again by an offer, but not by filing alone | Filing searches only the weeks in which the article can have arrived, for speed. Admission always makes the offer check first | Let filing search all weeks, at the cost of speed with a long history |
+| 8 | T-04 | Everything that uses the shared article types links Pebble, as the store is in the same package | The ticket puts the store there | Move the types into a package of their own |
+| 9 | T-07 | After the first merge, T-08 to T-13 go into `main` one by one as they finish, not all at the end | `main` then lacks the checks for damage, the statistics and the new handbook only for a short time | Nothing to undo; later merges can be held back |
+| 10 | T-05 | Expiry reports how many weeks of history it forgot, not how many entries | Entries of a week go together and are not counted | Counting would mean reading each week first |
+| 11 | T-05 | While a full disk holds writes, expiry and changes to metabufs return an error instead of waiting as filings do. The change may still be made later | The operator gets an answer, and all of them can be repeated | `maintain` in `internal/articles/expiry.go` |
+| 12 | T-05 | If the clock is so wrong that articles keep arriving in a week being forgotten, that expiry goes on for as long as they do | Filing is not affected, and a limit would leave the week half done | A limit on the rounds in `forget` |
+| 13 | T-07 | The article store has 30 seconds to close. After that the daemon logs the error and stops as if killed | Long enough for a slow disk, short enough for a service manager | `articleCloseLimit` in `cmd/gonn/daemon.go` |
+| 14 | T-07 | A reader post whose sync round finds the disk full gets `441`, although the article is filed | `240` promises that the post is on disk. A failed sync is answered the same way | `articleRound` in `cmd/gonn/sync_round.go` |
+| 15 | T-07 | Filing waits while the store syncs its log. With SQLite it went on | Pebble has one writer for its log, which also syncs. The speed goal is met with it | Nothing in gonn. Less frequent rounds, with `GONN_SYNC_INTERVAL`, make it rarer |
+| 16 | T-07 | Two checks are gone from the tests: the arrival time of a rejected article, and that a long `NEWNEWS` does not hold back the checkpoint of SQLite's log | The new store does not tell the first and has nothing like the second | — |
+
+The worktrees and branches of T-01, T-02 and T-06 had been deleted after their merges, before the instruction to keep them. They were restored from the same commits.

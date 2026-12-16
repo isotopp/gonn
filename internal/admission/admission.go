@@ -36,16 +36,18 @@ type Delivery interface {
 // ArticleStore is what admission needs from the article store.
 type ArticleStore interface {
 	// Record files an article or a history-only entry. The store runs apply
-	// in the same transaction, for the withdrawals the article carries and
-	// its ownership.
-	Record(ctx context.Context, article articles.Article, expiresHeader string, apply func(articles.Filing) error) error
+	// in the same commit, for the withdrawals the article carries and its
+	// ownership.
+	Record(ctx context.Context, article articles.Article, apply func(articles.Filing) error) error
 	// Remember adds a history entry without a body.
 	Remember(ctx context.Context, entry articles.History) error
 	KnownForOffer(ctx context.Context, id string, now time.Time) (bool, error)
 	Token(ctx context.Context, messageID string) (spool.Token, error)
 	OwnedPostKey(ctx context.Context, id, accountID string, now time.Time) ([32]byte, bool, error)
-	PruneAbsentHistory(ctx context.Context, cutoff time.Time, limit int) (int64, error)
-	PruneOwnedPosts(ctx context.Context, now time.Time, limit int) (int64, error)
+	// PruneHistory forgets the weeks of history that are older than cutoff,
+	// and returns how many.
+	PruneHistory(ctx context.Context, cutoff time.Time) (weeks int, err error)
+	PruneOwnedPosts(ctx context.Context, now time.Time) (int64, error)
 }
 
 // Options are what New needs to build a Service.
@@ -407,7 +409,7 @@ func (a *Service) remember(ctx context.Context, decided decision, id string, arr
 		return
 	}
 	err := a.history.Remember(ctx, articles.History{MessageID: id, PostedAt: arrived, ArrivedAt: arrived})
-	a.state.MetadataWrite(err)
+	a.state.ArticleWrite(err)
 	if err != nil && !errors.Is(err, articles.ErrKnown) {
 		slog.Warn("rejected article not entered in history", "message-id", id, "error", err)
 	}
@@ -554,7 +556,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 		}
 	}
 
-	recorded := a.history.Record(ctx, entry, parsed.Headers.Get("Expires"), func(filing articles.Filing) error {
+	recorded := a.history.Record(ctx, entry, func(filing articles.Filing) error {
 		if request := incoming.withdrawal; request != nil {
 			// A target ID can be reused once its ownership expires. Recheck
 			// the key under the write lock before publishing the withdrawal.
@@ -575,7 +577,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 	})
 	// A full disk or a failing one changes the admission state, and the
 	// next commit that succeeds after a full disk ends it.
-	a.state.MetadataWrite(recorded)
+	a.state.ArticleWrite(recorded)
 	result, err := filingResult(recorded)
 	return Committed{Result: result, retained: entry.Body != nil}, err
 }

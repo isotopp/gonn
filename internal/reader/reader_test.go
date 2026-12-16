@@ -16,6 +16,7 @@ import (
 	"gonn/internal/admissionstate"
 	"gonn/internal/article"
 	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
 	"gonn/internal/moderators"
@@ -58,11 +59,12 @@ func newCore(t *testing.T) *core {
 	if err := os.Mkdir(storageDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.Open(t.Context(), filepath.Join(storageDir, metadata.Filename))
+	controls, err := metadata.Open(t.Context(), filepath.Join(storageDir, metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = history.Close() })
+	t.Cleanup(func() { _ = controls.Close() })
+	history := articlestest.Open(t, storageDir, articles.Options{})
 	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +81,7 @@ func newCore(t *testing.T) *core {
 		t.Fatal(err)
 	}
 	c.admission = admission.New(admission.Options{
-		Site: c.dir, History: history, Controls: history, Storage: manager, Delivery: noDelivery{},
+		Site: c.dir, History: history, Controls: controls, Storage: manager, Delivery: noDelivery{},
 		Articles: site.DefaultArticleSettings(), Groups: catalogue, State: c.state,
 	})
 	c.settings = reader.Settings{Catalogue: catalogue, PathIdentity: "news.example", ComplaintsTo: "abuse@example.net"}

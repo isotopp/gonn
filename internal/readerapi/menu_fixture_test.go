@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/groups"
-	"gonn/internal/metadata"
 	"gonn/internal/reader"
 	"gonn/internal/readerapi"
 	"gonn/internal/spool"
@@ -25,7 +25,7 @@ import (
 // checks of admission.
 type shelf struct {
 	t     testing.TB
-	index *metadata.Store
+	index *articles.Store
 	spool *spool.Buffer
 	// reading, when set, runs before an article is looked up.
 	reading func(messageID string)
@@ -34,11 +34,8 @@ type shelf struct {
 func newShelf(t testing.TB, size int64) (*shelf, *storage.Manager) {
 	t.Helper()
 	dir := t.TempDir()
-	s := &shelf{t: t}
+	s := &shelf{t: t, index: articlestest.Open(t, dir, articles.Options{})}
 	var err error
-	if s.index, err = metadata.Open(context.Background(), filepath.Join(dir, metadata.Filename)); err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(dir, "default.cycbuff")
 	if err := spool.Create(path, size); err != nil {
 		t.Fatal(err)
@@ -50,7 +47,7 @@ func newShelf(t testing.TB, size int64) (*shelf, *storage.Manager) {
 }
 
 func (s *shelf) close() {
-	_ = s.index.Close()
+	_ = s.index.Close(context.Background())
 	_ = s.spool.Close()
 }
 
@@ -90,7 +87,7 @@ func (s *shelf) record(id string, token spool.Token, names []string, apply func(
 	err := s.index.Record(context.Background(), articles.Article{
 		History: articles.History{MessageID: id, PostedAt: now, ArrivedAt: now},
 		Body:    &articles.BodyMetadata{Token: token, Newsgroups: names, FiledGroups: names},
-	}, "", apply)
+	}, apply)
 	if err != nil {
 		s.t.Error(err)
 	}

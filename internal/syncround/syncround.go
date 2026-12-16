@@ -2,7 +2,8 @@
 // store of a site, group by group in a fixed order, so the stores are
 // written out together (ADR 0001 of the durability epic). It knows nothing
 // about what a store is; the daemon puts the cycbuffs in the first group,
-// the metadata database in the second and the peer queues in the third.
+// the article store in the second, the metadata database in the third and the
+// peer queues in the fourth.
 package syncround
 
 import (

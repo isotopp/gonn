@@ -55,6 +55,9 @@ sync rounds: *
 sync round waiting: 0
 sync round p50: *
 sync round p99: *
+database articles syncs: *
+database articles sync p50: *
+database articles sync p99: *
 database metadata syncs: *
 database metadata sync p50: *
 database metadata sync p99: *

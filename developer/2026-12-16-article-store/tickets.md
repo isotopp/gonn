@@ -33,7 +33,9 @@ flowchart TB
   T12 --> T13
 ```
 
-T-08 is a gate: if the result on Linux is below the limit in US-01, work stops there and the operator decides.
+T-08 was planned as a gate. The operator has approved it in advance (2026-12-16), whatever it measures, so work goes on after it. **Its result must be presented in the final summary of the epic.**
+
+**Merges into `main`** (operator, 2026-12-16): the first after T-07 has passed its checks, before T-08. T-08 to T-13 follow as they finish. The epic `reader-interface` merges after that and adjusts to this one; this epic does not adjust to it.
 
 ## Integration
 
@@ -43,11 +45,15 @@ T-08 is a gate: if the result on Linux is below the limit in US-01, work stops t
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 | in progress | |
-| T-02 | in progress | |
-| T-03 | in progress | |
-| T-06 | in progress | |
-| T-04, T-05, T-07 to T-13 | not started | |
+| T-01 | merged, verified (see reports/T-01.md) | `10f9979` |
+| T-02 | merged, baseline measured (see reports/T-02.md) | `8433b3d` |
+| T-03 | merged, verified after an independent review (see reports/T-03.md) | `315a07c` |
+| T-06 | merged, verified (see reports/T-06.md) | `ad8e770` |
+| T-04 | merged, verified (see reports/T-04.md) | `252d1bd` |
+| T-05 | merged, verified (see reports/T-05.md) | `dfd0415` |
+| T-07 | merged, verified (see reports/T-07.md) | `171590d` |
+| T-08 | in progress | |
+| T-09 to T-13 | not started | |
 
 ## Shared definition of done
 
@@ -184,11 +190,11 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 **Acceptance criteria.**
 - The loads of T-02, on the starting commit and on the integration branch, on the NVMe and the SATA volume of the test server, at least three alternating runs each.
 - Bytes written per article, from the kernel's counters for the process.
-- If the daemon is less than twice as fast with 10 million entries on either volume, work stops and the operator decides.
+- The report compares the result with the limit in US-01, twice as fast with 10 million entries on either volume. Work goes on in any case, and the final summary of the epic presents the result.
 
 **Evidence.** `reports/T-08.md` with the numbers, machine, filesystem and revisions. No test code.
 
-**Needs the operator:** a volume on the SATA disk, as for the last measurement.
+**SATA volume:** the operator has mounted one on `server.local` at `/export/gonn` (XFS, 100 GB). The NVMe is the root volume.
 
 ## T-09 · Full and failing disks
 
@@ -246,6 +252,7 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 - `metadata.sqlite` has a new schema version. An older file stops the start with a message that says what to delete. Nothing is deleted.
 - `concurrency.metadata-readers` and `GONN_METADATA_READERS` are gone. A site that still sets them gets the usual message for an unknown setting.
 - The reference documents no longer mention either.
+- Optional, not urgent (operator, 2026-12-16): a setting for the cache of the article store. The default stays as it is, and `configuration.md` describes it. If it does not fit in easily, it is left for later and the report says so.
 
 **Evidence.** A daemon test with a site of the starting commit: the start is refused, the files are unchanged, and after following the message gonn starts. `make check`, and `make test` at most 10 seconds slower than at the starting commit.
 
@@ -263,6 +270,15 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 - The durability tests that need a real volume or a real power loss are listed for the operator.
 
 **Evidence.** No tests. Every statement is checked against the code, and every command in the changed chapters is run.
+
+## Decisions during the work
+
+- **T-01, for T-05: the eight days count from arrival.** History is kept by week of arrival (ADR 0001), so US-04's window and its eight days start there. An article that is 29 days old when it arrives, with a window of 30 days, can be known until 67 days after its date.
+- **T-01, for T-05: an ID past the window may go together with its body.** SQLite keeps such an entry until the next expiry. Admission refuses the article by its date anyway, so the comparison test may allow this second difference, but only once both the date and the arrival are older than the window.
+
+- **T-03: `klauspost/compress` is v1.20.2** instead of Pebble's v1.17.11, as the operator decided. The older version has GO-2026-6865 and makes govulncheck crash.
+- **T-03, for T-09: a compaction that fills the disk keeps it full.** The layer holds the write, so the compaction's partial output stays, also over a restart, because opening needs space too. Pebble alone would give up and delete the output. T-09 either lets compactions fail for lack of space, or documents that the operator must free space outside the store.
+- **T-03, for T-08 and T-09: lack of space that shows only at a sync** makes the store `failed`, not `full`. Test on XFS whether that happens.
 
 ## Notes
 

@@ -20,6 +20,8 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
 	"gonn/internal/article"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
@@ -84,11 +86,12 @@ func testArticles(t *testing.T, run func(*testing.T, *newsstand)) {
 		if err := os.Mkdir(storageDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		history, err := metadata.Open(t.Context(), filepath.Join(storageDir, metadata.Filename))
+		controls, err := metadata.Open(t.Context(), filepath.Join(storageDir, metadata.Filename))
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer history.Close()
+		defer controls.Close()
+		history := articlestest.Open(t, storageDir, articles.Options{})
 		if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
 			t.Fatal(err)
 		}
@@ -102,12 +105,12 @@ func testArticles(t *testing.T, run func(*testing.T, *newsstand)) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		articles := site.DefaultArticleSettings()
-		articles.OwnerWithdrawalWindow = ownerWindow
+		limits := site.DefaultArticleSettings()
+		limits.OwnerWithdrawalWindow = ownerWindow
 		state := admissionstate.New(nil)
 		n := &newsstand{api: a, state: state, admission: admission.New(admission.Options{
-			Site: a.dir, History: history, Controls: history, Storage: manager, Delivery: noDelivery{},
-			Articles: articles, Groups: a.settings.Catalogue, State: state,
+			Site: a.dir, History: history, Controls: controls, Storage: manager, Delivery: noDelivery{},
+			Articles: limits, Groups: a.settings.Catalogue, State: state,
 		})}
 		n.syncNow = func(context.Context) error { return nil }
 		n.serve = func() {

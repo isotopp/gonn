@@ -37,9 +37,13 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 		rounds := s.syncRounds.Stats()
 		snapshot.SyncRounds, snapshot.SyncRoundDurations, snapshot.SyncRoundWaiting = rounds.Rounds, rounds.Durations, rounds.Waiting
 	}
-	snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "metadata", Syncs: s.controls.SyncStats()})
+	filed, controls := s.history.SyncStats(), s.controls.SyncStats()
+	snapshot.Databases = append(snapshot.Databases,
+		counters.Database{Database: admissionstate.ArticlesStore, Syncs: filed.Syncs, Durations: filed.Durations},
+		counters.Database{Database: admissionstate.MetadataStore, Syncs: controls.Syncs, Durations: controls.Durations})
 	for _, open := range s.outbound.OpenQueues() {
-		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: open.Store.SyncStats()})
+		syncs := open.Store.SyncStats()
+		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: syncs.Syncs, Durations: syncs.Durations})
 	}
 	snapshot.WebReader = s.webReader.Snapshot()
 	if s.users != nil {
@@ -169,19 +173,19 @@ func prometheusText(c counters.Snapshot) string {
 	for _, spool := range c.Spools {
 		histogram("gonn_spool_sync_duration_seconds", "buffer="+promLabel(spool.Name), spool.Syncs.Durations)
 	}
-	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed buffers, then the metadata database, then the changed peer queues.")
+	metric("gonn_sync_rounds_total", "counter", "Sync rounds run: each syncs the changed buffers, then the article store, then the metadata database, then the changed peer queues.")
 	fmt.Fprintf(&out, "gonn_sync_rounds_total %d\n", c.SyncRounds)
 	metric("gonn_sync_round_waiting", "gauge", "Reader posts waiting for a sync round that has not started yet.")
 	fmt.Fprintf(&out, "gonn_sync_round_waiting %d\n", c.SyncRoundWaiting)
 	metric("gonn_sync_round_duration_seconds", "histogram", "Time each whole sync round took.")
 	histogram("gonn_sync_round_duration_seconds", "", c.SyncRoundDurations)
-	metric("gonn_database_sync_duration_seconds", "histogram", "Time each sync of the metadata database or of a peer queue took. Rounds skip a database without commits.")
+	metric("gonn_database_sync_duration_seconds", "histogram", "Time each sync of the article store, of the metadata database or of a peer queue took. Rounds skip a database without commits.")
 	for _, database := range c.Databases {
 		labels := "database=" + promLabel(database.Database)
 		if database.Peer != "" {
 			labels += ",peer=" + promLabel(database.Peer)
 		}
-		histogram("gonn_database_sync_duration_seconds", labels, database.Syncs.Durations)
+		histogram("gonn_database_sync_duration_seconds", labels, database.Durations)
 	}
 	metric("gonn_outbound_replies_total", "counter", "Downstream replies to offered articles, by peer and result.")
 	for _, peer := range c.Peers {

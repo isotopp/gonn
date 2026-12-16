@@ -2,6 +2,9 @@
 // body locators, group numbers and ownership. The stores and their callers
 // share these types, so a caller does not depend on the database that holds
 // them. Each caller names the operations it needs in an interface of its own.
+//
+// Store is the store that the daemon uses, on Pebble. The SQLite store of
+// package metadata has the same operations, and only the tests use them.
 package articles
 
 import (

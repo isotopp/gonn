@@ -197,6 +197,36 @@ func (s *Set) FileSync(store string) func(*os.File) error {
 	}
 }
 
+// StoreSync returns what the article store calls with the name of a file
+// before it syncs it: it waits or fails while a fault holds or fails the
+// store's syncs.
+func (s *Set) StoreSync(store string) func(string) error {
+	return func(file string) error {
+		return s.await(file, func(f *faults) (syncFault, bool) {
+			fault, ok := f.syncs[store]
+			return fault, ok
+		})
+	}
+}
+
+// StoreWrite returns what the article store calls with the name of a file
+// before it writes to it. While a write fault is set for the store, it returns
+// the error that the write fails with.
+func (s *Set) StoreWrite(store string) func(string) error {
+	return func(file string) error {
+		if errno := s.writeFault(store); errno != 0 {
+			return &os.PathError{Op: "write", Path: file, Err: fmt.Errorf("injected %s: %w", errnoName(errno), errno)}
+		}
+		return nil
+	}
+}
+
+// StoreSpace returns what the article store asks for its free space: FreeSpace
+// for the store.
+func (s *Set) StoreSpace(store string) func(string) (uint64, error) {
+	return func(path string) (uint64, error) { return s.FreeSpace(store, path) }
+}
+
 // CycbuffSync returns the file sync for the cycbuffs in dir, the storage
 // directory. A fault on "cycbuff:<name>" applies to the file that is
 // dir/<name>.cycbuff, under whatever name the buffer was opened.
@@ -248,18 +278,26 @@ func cycbuffFault[F any](byStore map[string]F, dir string, file *os.File) (F, bo
 // reports a failure, and otherwise syncs the file. A hold logs "sync held
 // file=<path>" once, so tests can see that a sync is waiting.
 func (s *Set) sync(file *os.File, find func(*faults) (syncFault, bool)) error {
+	if err := s.await(file.Name(), find); err != nil {
+		return err
+	}
+	return disksync.Data(file)
+}
+
+// await is sync without the sync itself, for the file of that name.
+func (s *Set) await(file string, find func(*faults) (syncFault, bool)) error {
 	for held := false; ; held = true {
 		fault, ok := find(s.current())
 		switch {
 		case !ok:
-			return disksync.Data(file)
+			return nil
 		case fault.hold:
 			if !held {
-				slog.Info("sync held", "file", file.Name())
+				slog.Info("sync held", "file", file)
 			}
 			time.Sleep(holdPoll)
 		default:
-			return &os.PathError{Op: "sync", Path: file.Name(), Err: fault.errno}
+			return &os.PathError{Op: "sync", Path: file, Err: fault.errno}
 		}
 	}
 }

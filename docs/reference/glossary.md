@@ -78,7 +78,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Refused, rejected, deferred.** In the counters, *refused* articles were declined at the offer, nearly always because the site knows them. *Rejected* articles were transferred, and the site does not want them. *Deferred* articles were transferred and could not be filed; the sender should try again. The [metrics reference](metrics.md#decisions) has the exceptions.
 
-**Filing.** Storing an accepted article: its body in a buffer, and its history entry, article numbers and overview in the metadata database.
+**Filing.** Storing an accepted article: its body in a buffer, and its history entry, article numbers and storage reference in the article store.
 
 **Streaming.** The `CHECK`/`TAKETHIS` mode of transit, in which many offers are in flight at once. gonn uses it when the other side supports it and falls back to `IHAVE`.
 
@@ -98,7 +98,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Metabuf.** An ordered group of buffers, its members, written in turn as one ring: each new article goes to the current member, and the oldest articles are overwritten first. Storage rules name metabufs.
 
-**Current member.** The member of a metabuf that the next article goes to. Recorded in the metadata database.
+**Current member.** The member of a metabuf that the next article goes to. Recorded in the article store.
 
 **Ring horizon.** For each metabuf, the newest article, in filing order, that its members have overwritten. Articles in retired members filed before it become unavailable.
 
@@ -112,18 +112,20 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Ready for removal.** A retired buffer that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such buffers.
 
-**Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, post ownership, pending controls, and the creation times of groups.
+**Article store.** The directory `storage/articles.pebble`: history, article numbers, post ownership, where each article is stored, and the current member of each metabuf.
+
+**Metadata database.** `storage/metadata.sqlite`: pending controls, applied checkgroups, and the creation times of groups.
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 
-**History window.** How long history remembers a Message-ID, 90 days by default. It is also how old an article may be, by its posting date, to be accepted.
+**History window.** How long history remembers a Message-ID at least, 90 days by default. History is forgotten by the week of arrival, so an entry stays for up to eight days longer. The window is also how old an article may be, by its posting date, to be accepted.
 
 **Posting cutoff.** The time at which an article's posting date becomes older than the history window. gonn rejects an article that is past it, and an article in a retired buffer becomes unavailable then.
 
-**Expiry.** Removing stale references: history past its window, overview for overwritten articles, and old queue work. gonn runs it daily.
+**Expiry.** Removing stale references: weeks of history past the window, references to overwritten articles, and old queue work. gonn runs it daily.
 
 **Flush.** Writing buffered data to disk. gonn does it in sync rounds.
 
-**Sync round.** One pass that syncs every buffer written to since the last round, then the metadata database, then every changed peer queue. It runs every second, early after 64 MiB written to one buffer, and at once for a reader post, which is confirmed only after its round. A power loss leaves the stores agreeing up to the last finished round.
+**Sync round.** One pass that syncs every buffer written to since the last round, then the article store, then the metadata database, then every changed peer queue. It runs every second, early after 64 MiB written to one buffer, and at once for a reader post, which is confirmed only after its round. A power loss leaves the stores agreeing up to the last finished round.
 
-**Admission state.** Whether the site takes new articles and posts: `running`, paused for low free space (`low_space`) or a full disk (`disk_full`), or `failed` after the metadata database could no longer be trusted. Readers are served in every state.
+**Admission state.** Whether the site takes new articles and posts: `running`, paused for low free space (`low_space`) or a full disk (`disk_full`), or `failed` after the article store or the metadata database could no longer be trusted. Readers are served in every state.

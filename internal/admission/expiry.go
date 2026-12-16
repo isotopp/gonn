@@ -5,34 +5,30 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"gonn/internal/site"
 )
 
-// errMetadataFailed is the error of an expiry run after the metadata
-// database failed.
-var errMetadataFailed = errors.New("metadata database failed: expiry skips its writes until a restart")
-
-// ExpiryResult counts what an expiry run removed.
+// ExpiryResult counts what an expiry run removed. Weeks is the weeks of
+// history it forgot: the history entries of a week go together and are not
+// counted.
 type ExpiryResult struct {
-	Bodies, History, Queues, Ownership int64
+	Bodies, Weeks, Queues, Ownership int64
 }
 
 func (r ExpiryResult) String() string {
-	return fmt.Sprintf("cleared %d body references, %d history entries, %d queued deliveries, and %d ownership records", r.Bodies, r.History, r.Queues, r.Ownership)
+	return fmt.Sprintf("cleared %d body references, %d weeks of history, %d queued deliveries, and %d ownership records", r.Bodies, r.Weeks, r.Queues, r.Ownership)
 }
 
 // Expire is the daily expiry run: it clears the body references of
-// articles older than the history window, prunes absent history and expired
-// post ownership, expires the delivery queues, and removes the buffers
-// marked for removal. It goes on after an error and returns what it
-// removed with the joined errors.
+// articles older than the history window, forgets the weeks of history that
+// are older than it and expired post ownership, expires the delivery queues,
+// and removes the buffers marked for removal. It goes on after an error and
+// returns what it removed with the joined errors.
 //
-// After the metadata database failed, expiry skips every step that writes
-// it, and expires only the delivery queues, which are stores of their own.
-// A write to it that fails permanently during the run fails the database,
-// as a filing's commit does: expiry runs daily without an operator to see
-// its error.
+// After the article store or the metadata database failed, expiry skips every
+// step that writes the article store, and expires only the delivery queues,
+// which are stores of their own. A write to it that fails permanently during
+// the run fails the store, as a filing's commit does: expiry runs daily
+// without an operator to see its error.
 func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, error) {
 	end := a.storage.BeginExpiry()
 	defer end()
@@ -41,7 +37,8 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 		var result ExpiryResult
 		removed, err := a.delivery.ExpireQueues(ctx, now)
 		result.Queues += removed
-		return result, errors.Join(errMetadataFailed, err)
+		failed := fmt.Errorf("%s: expiry skips its writes until a restart", a.state.Snapshot().Reason)
+		return result, errors.Join(failed, err)
 	}
 
 	a.settingsMu.Lock()
@@ -55,31 +52,17 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 	if err != nil {
 		errs = append(errs, err)
 	}
-	for {
-		removed, err := a.history.PruneAbsentHistory(ctx, cutoff, site.ExpiryBatch)
-		result.History += removed
-		if err != nil {
-			errs = append(errs, fmt.Errorf("prune article history: %w", err))
-			break
-		}
-		if removed < site.ExpiryBatch {
-			break
-		}
+	weeks, err := a.history.PruneHistory(ctx, cutoff)
+	result.Weeks = int64(weeks)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("prune article history: %w", err))
+	}
+	result.Ownership, err = a.history.PruneOwnedPosts(ctx, now)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("prune post ownership: %w", err))
 	}
 
-	for {
-		removed, err := a.history.PruneOwnedPosts(ctx, now, site.ExpiryBatch)
-		result.Ownership += removed
-		if err != nil {
-			errs = append(errs, fmt.Errorf("prune post ownership: %w", err))
-			break
-		}
-		if removed < site.ExpiryBatch {
-			break
-		}
-	}
-
-	// The errors so far are the metadata database's and the cycbuffs';
+	// The errors so far are the article store's and the cycbuffs';
 	// the queues are stores of their own.
 	a.state.ExpiryWrite(errors.Join(errs...))
 

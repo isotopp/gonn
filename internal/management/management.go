@@ -39,6 +39,7 @@ const (
 // ArticleStore is what the stats and metrics need from the article store.
 type ArticleStore interface {
 	FilingStats() articles.FilingStats
+	SyncStats() articles.SyncStats
 }
 
 // Options are what New needs: the site directory, the TLS certificate

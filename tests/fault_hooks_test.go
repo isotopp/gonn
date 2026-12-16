@@ -78,6 +78,8 @@ func syncsOf(c syncCounts, store string) int {
 	switch store {
 	case "cycbuff:default":
 		return c.cycbuff
+	case "articles":
+		return c.articles
 	case "metadata":
 		return c.metadata
 	case "queue:down":
@@ -87,15 +89,37 @@ func syncsOf(c syncCounts, store string) int {
 }
 
 // faultStores are the stores of the sync round site, one of each kind.
-var faultStores = []string{"cycbuff:default", "metadata", "queue:down"}
+var faultStores = []string{"cycbuff:default", "articles", "metadata", "queue:down"}
+
+// change makes a change that the store has to sync: a group for the metadata
+// database, and an article for the others. The returned function waits until
+// gonn has accepted it: an article can wait for a sync of the article store
+// that is running.
+func (s *syncRoundSite) change(t *testing.T, store, name string) (accepted func()) {
+	t.Helper()
+	if store == "metadata" {
+		s.control("group", "add", "local."+name)
+		return func() {}
+	}
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	id := "<" + name + "@example.net>"
+	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
+	writeArticle(t, conn, ihaveArticle(id, "local.carried", time.Now(), "", "changes the stores\r\n"))
+	return func() {
+		t.Helper()
+		defer conn.Close()
+		expectNNTPResponse(t, reader, 235)
+	}
+}
 
 func TestFaultHoldsAStoreSync(t *testing.T) {
 	t.Parallel()
 	for _, store := range faultStores {
 		t.Run(store, func(t *testing.T) {
+			t.Parallel()
 			s := newFaultSite(t)
 			setFaults(t, s.site, "sync "+store+" hold")
-			s.feed("held", 1, 0, 0, "waits for its sync\r\n")
+			accepted := s.change(t, store, "held")
 			// The next round finds the store changed and stops in its sync.
 			waitLogLines(t, s.log, "INFO sync held")
 			held := s.counts()
@@ -108,6 +132,7 @@ func TestFaultHoldsAStoreSync(t *testing.T) {
 			}
 
 			setFaults(t, s.site)
+			accepted()
 			released := s.waitRounds(2).minus(held)
 			if syncsOf(released, store) == 0 {
 				t.Fatalf("%s was not synced once the hold was lifted: %+v", store, released)
@@ -123,6 +148,7 @@ func TestFaultFailsAStoreSync(t *testing.T) {
 	t.Parallel()
 	for _, store := range faultStores {
 		t.Run(store, func(t *testing.T) {
+			t.Parallel()
 			s := newFaultSite(t)
 			failed := "ERROR sync failed store=" + store
 
@@ -132,7 +158,7 @@ func TestFaultFailsAStoreSync(t *testing.T) {
 			setFaults(t, s.site, "sync "+store+" fail")
 			before := s.waitRounds(3)
 			setFaults(t, s.site)
-			s.feed("after-lifted", 1, 0, 0, "synced once the fault is gone\r\n")
+			s.change(t, store, "after-lifted")()
 			if got := s.waitRounds(2).minus(before); syncsOf(got, store) == 0 {
 				t.Fatalf("%s was not synced after the fault was lifted: %+v", store, got)
 			}
@@ -141,7 +167,7 @@ func TestFaultFailsAStoreSync(t *testing.T) {
 			}
 
 			setFaults(t, s.site, "sync "+store+" fail")
-			s.feed("failing", 1, 0, 0, "its sync fails\r\n")
+			s.change(t, store, "failing")
 			lines := waitLogLines(t, s.log, failed)
 			s.waitRounds(2)
 			lines = matchingLines(s.log, failed)
@@ -161,26 +187,61 @@ var writeErrors = []struct{ name, text string }{
 	{"EDQUOT", "disk I/O error (778)"},
 }
 
+// Articles are still filed then, since only the control messages and the
+// groups' creation times are in the metadata database.
 func TestFaultFailsMetadataWrites(t *testing.T) {
 	t.Parallel()
 	s := newFaultSite(t)
+	const failed = "WARN record group creation times"
+	for run, e := range writeErrors {
+		setFaults(t, s.site, "write metadata "+e.name)
+		s.control("group", "add", "local.failing-"+strings.ToLower(e.name))
+		lines := waitLogged(t, s.log, failed, run+1)
+		if len(lines) != run+1 || !strings.Contains(lines[run], e.text) || !strings.Contains(lines[run], "injected "+e.name) {
+			t.Fatalf("%s: want one failed write carrying the injected error, got:\n%s", e.name, strings.Join(s.log.lines(), "\n"))
+		}
+		s.feed("filed-"+strings.ToLower(e.name), 1, 0, 0, "filed all the same\r\n")
+
+		setFaults(t, s.site)
+		s.control("group", "add", "local.recorded-"+strings.ToLower(e.name))
+		expectLogged(t, s, failed, run+1)
+	}
+}
+
+// A write of the article store that finds the disk full is repeated until
+// there is space, and so the filing waits. Without free space, articles are
+// deferred before they are written.
+func TestFaultFillsTheArticleStore(t *testing.T) {
+	t.Parallel()
+	setDaemonEnv(t, "GONN_MIN_FREE", "0")
+	s := newFaultSite(t)
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 	defer conn.Close()
-	for _, e := range writeErrors {
-		id := fmt.Sprintf("<write-%s@example.net>", strings.ToLower(e.name))
-		raw := ihaveArticle(id, "local.carried", time.Now(), "", "filed once the write fault is gone\r\n")
 
-		setFaults(t, s.site, "write metadata "+e.name)
-		offerArticle(t, conn, reader, id, raw, 436)
-		lines := waitLogLines(t, s.log, "article transfer deferred message-id="+id)
-		if len(lines) != 1 || !strings.Contains(lines[0], e.text) || !strings.Contains(lines[0], "injected "+e.name) {
-			t.Fatalf("%s: want one deferral carrying the injected error, got:\n%s", e.name, strings.Join(s.log.lines(), "\n"))
-		}
+	setFaults(t, s.site, "space articles 0")
+	offerUntil(t, conn, reader, "full", 436)
+	const id = "<held@example.net>"
+	raw := ihaveArticle(id, "local.carried", time.Now(), "", "filed once there is space\r\n")
+	offerArticle(t, conn, reader, id, raw, 436)
+	if lines := waitLogLines(t, s.log, "article transfer deferred message-id="+id); !strings.Contains(lines[0], "no space left on device") {
+		t.Fatalf("want a deferral for lack of space, got:\n%s", strings.Join(s.log.lines(), "\n"))
+	}
+	setFaults(t, s.site)
+	offerUntil(t, conn, reader, "space-again", 235)
 
-		// The failed commit wrote nothing, so the same article is filed
-		// once the fault is lifted.
-		setFaults(t, s.site)
-		offerArticle(t, conn, reader, id, raw, 235)
+	setFaults(t, s.site, "write articles ENOSPC")
+	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
+	writeArticle(t, conn, raw)
+	reply := make(chan string, 1)
+	go func() {
+		line, _ := reader.ReadString('\n')
+		reply <- line
+	}()
+	expectNoReply(t, reply, daemonWait(300*time.Millisecond))
+	setFaults(t, s.site)
+	awaitReply(t, reply, "235")
+	if n := s.log.count("sync failed"); n != 0 {
+		t.Fatalf("a full disk failed a sync for good:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 }
 
@@ -215,13 +276,17 @@ func TestNormalBuildIgnoresTheFaultFile(t *testing.T) {
 	s := newSyncRoundSite(t)
 	setFaults(t, s.site,
 		"sync cycbuff:default fail",
+		"sync articles fail",
 		"sync metadata fail",
 		"sync queue:down fail",
+		"write articles EIO",
 		"write metadata ENOSPC",
 		"write queue:down EIO",
+		"space articles 0",
 		"space metadata 0",
 	)
 	before := s.counts()
+	s.control("group", "add", "local.ignored")
 	s.feed("ignored", 5, 0, 0, "the normal build has no fault hooks\r\n")
 	got := s.waitRounds(2).minus(before)
 	for _, store := range faultStores {

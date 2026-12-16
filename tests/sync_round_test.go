@@ -20,11 +20,12 @@ import (
 	"gonn/internal/management"
 )
 
-// The daemon runs one sync round over the cycbuffs, the metadata database
-// and the peer queues (ADR 0001 of the durability epic). These tests read
-// the round and per-store sync counts from gonn stats on a site with one
-// cycbuff ("default"), the metadata database, and one paused downstream
-// ("down") whose queue takes every article.
+// The daemon runs one sync round over the cycbuffs, the article store, the
+// metadata database and the peer queues (ADR 0001 of the durability epic).
+// These tests read the round and per-store sync counts from gonn stats on a
+// site with one cycbuff ("default"), the article store, the metadata database,
+// and one paused downstream ("down") whose queue takes every article. Filing
+// does not change the metadata database, so the rounds of a feed skip it.
 
 // syncRoundSite is a running daemon set up for the sync round tests.
 type syncRoundSite struct {
@@ -104,11 +105,11 @@ func (s *syncRoundSite) stop() {
 
 // syncCounts is one reading of the sync counters in gonn stats.
 type syncCounts struct {
-	rounds, cycbuff, metadata, queue int
+	rounds, cycbuff, articles, metadata, queue int
 }
 
 func (c syncCounts) minus(o syncCounts) syncCounts {
-	return syncCounts{c.rounds - o.rounds, c.cycbuff - o.cycbuff, c.metadata - o.metadata, c.queue - o.queue}
+	return syncCounts{c.rounds - o.rounds, c.cycbuff - o.cycbuff, c.articles - o.articles, c.metadata - o.metadata, c.queue - o.queue}
 }
 
 // counts reads the counters over the control socket, from the test
@@ -133,7 +134,7 @@ func (s *syncRoundSite) counts() syncCounts {
 	}
 	return syncCounts{
 		rounds: number("sync rounds"), cycbuff: number("spool default syncs"),
-		metadata: number("database metadata syncs"), queue: queue,
+		articles: number("database articles syncs"), metadata: number("database metadata syncs"), queue: queue,
 	}
 }
 
@@ -176,7 +177,7 @@ func (s *syncRoundSite) finishedSince(before syncCounts) syncCounts {
 	var got syncCounts
 	waitUntil(s.t, "the last sync round to finish", func() (bool, any) {
 		got = s.counts().minus(before)
-		return got.cycbuff <= got.rounds && got.metadata <= got.rounds && got.queue <= got.rounds, got
+		return got.cycbuff <= got.rounds && got.articles <= got.rounds && got.metadata <= got.rounds && got.queue <= got.rounds, got
 	})
 	return got
 }
@@ -280,14 +281,17 @@ func TestSyncRoundsFollowTheIntervalUnderASteadyFeed(t *testing.T) {
 	}
 	// Each round while articles were written synced every store, and no
 	// store was synced outside a round. The round syncs them in group
-	// order: cycbuffs, then metadata, then queues. A round that starts
+	// order: cycbuffs, then articles, then queues. A round that starts
 	// between an article's cycbuff write and its commits finds only part
 	// of the stores changed, so the counts may fall short by a round at
 	// each edge of the feed.
-	for name, syncs := range map[string]int{"cycbuff": got.cycbuff, "metadata": got.metadata, "queue": got.queue} {
+	for name, syncs := range map[string]int{"cycbuff": got.cycbuff, "articles": got.articles, "queue": got.queue} {
 		if syncs > got.rounds || syncs < int(writing/period)-2 {
 			t.Errorf("%s synced %d times in %d rounds, %s of them writing; want once per round with writes", name, syncs, got.rounds, writing)
 		}
+	}
+	if got.metadata != 0 {
+		t.Errorf("metadata synced %d times although no control table changed", got.metadata)
 	}
 }
 
@@ -299,11 +303,11 @@ func TestIdleSiteSyncsNoFile(t *testing.T) {
 	s.feed("before-idle", 3, 0, 0, "written before the site idles\r\n")
 	// Wait for the round that covers the feed.
 	settled := s.waitRounds(2)
-	if settled.cycbuff == 0 || settled.metadata == 0 || settled.queue == 0 {
-		t.Fatalf("the feed was not synced: %+v", settled)
+	if settled.cycbuff == 0 || settled.articles == 0 || settled.metadata == 0 || settled.queue == 0 {
+		t.Fatalf("the setup and the feed were not synced: %+v", settled)
 	}
 	idle := s.waitRounds(10).minus(settled)
-	if idle.cycbuff != 0 || idle.metadata != 0 || idle.queue != 0 {
+	if idle.cycbuff != 0 || idle.articles != 0 || idle.metadata != 0 || idle.queue != 0 {
 		t.Fatalf("an idle site synced files over %d rounds: %+v", idle.rounds, idle)
 	}
 }
@@ -336,7 +340,7 @@ func TestSyncBytesStartRoundsThatSyncTheDatabases(t *testing.T) {
 	if got.cycbuff < got.rounds-1 || got.cycbuff > got.rounds {
 		t.Errorf("cycbuff synced %d times in %d early rounds", got.cycbuff, got.rounds)
 	}
-	for name, syncs := range map[string]int{"metadata": got.metadata, "queue": got.queue} {
+	for name, syncs := range map[string]int{"articles": got.articles, "queue": got.queue} {
 		if syncs < got.rounds-1 || syncs > got.rounds {
 			t.Errorf("%s synced %d times in %d early rounds; want every early round to sync it", name, syncs, got.rounds)
 		}
@@ -349,7 +353,7 @@ func TestCleanStopSyncsEveryStoreInAFinalRound(t *testing.T) {
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
 	ids := s.feed("final", 20, 0, 0, "synced by the final round\r\n")
-	if got := s.counts(); got.rounds != 0 || got.cycbuff != 0 || got.metadata != 0 || got.queue != 0 {
+	if got := s.counts(); got.rounds != 0 || got.cycbuff != 0 || got.articles != 0 || got.metadata != 0 || got.queue != 0 {
 		t.Fatalf("stores synced before the stop with an hour's interval: %+v", got)
 	}
 	s.stop()
@@ -360,7 +364,7 @@ func TestCleanStopSyncsEveryStoreInAFinalRound(t *testing.T) {
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	s.start()
 	after := s.waitRounds(5)
-	if after.cycbuff != 0 || after.metadata != 0 || after.queue != 0 {
+	if after.cycbuff != 0 || after.articles != 0 || after.metadata != 0 || after.queue != 0 {
 		t.Errorf("stores had unsynced writes after a clean stop and restart: %+v", after)
 	}
 	conn, read := s.newsreader()

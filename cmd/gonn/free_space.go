@@ -9,12 +9,15 @@ import (
 	"syscall"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
 	"gonn/internal/faults"
+	"gonn/internal/metadata"
 	"gonn/internal/outbound"
 )
 
-// freeSpaceCheck pauses admission while a filesystem holding the metadata
-// database or a peer queue has less than the minimum free (GONN_MIN_FREE).
+// freeSpaceCheck pauses admission while a filesystem holding the article
+// store, the metadata database or a peer queue has less than the minimum free
+// (GONN_MIN_FREE).
 // The sync round runs it after every round, also an idle one, so a paused
 // site resumes on the first round that finds enough space everywhere.
 //
@@ -24,11 +27,11 @@ import (
 // so a space fault on one store makes its filesystem look low. Only the
 // round's goroutine runs it.
 type freeSpaceCheck struct {
-	min      uint64
-	hooks    *faults.Set
-	metadata string // path of metadata.sqlite
-	queues   *outbound.Service
-	state    *admissionstate.Tracker
+	min     uint64
+	hooks   *faults.Set
+	storage string // the storage directory, with the article store and metadata.sqlite
+	queues  *outbound.Service
+	state   *admissionstate.Tracker
 
 	// unknown holds the stores whose last reading failed, so that a
 	// failing reading is logged once until it succeeds again.
@@ -43,9 +46,9 @@ type filesystemSpace struct {
 	free   uint64
 }
 
-func newFreeSpaceCheck(min int64, hooks *faults.Set, metadataPath string, queues *outbound.Service, state *admissionstate.Tracker) *freeSpaceCheck {
+func newFreeSpaceCheck(min int64, hooks *faults.Set, storageDir string, queues *outbound.Service, state *admissionstate.Tracker) *freeSpaceCheck {
 	return &freeSpaceCheck{
-		min: uint64(min), hooks: hooks, metadata: metadataPath,
+		min: uint64(min), hooks: hooks, storage: storageDir,
 		queues: queues, state: state, unknown: map[string]bool{},
 	}
 }
@@ -71,7 +74,10 @@ func (c *freeSpaceCheck) run() {
 // read returns the free space of every distinct filesystem holding a
 // store. A store whose reading fails is left out and logged once.
 func (c *freeSpaceCheck) read() []filesystemSpace {
-	stores := []struct{ name, path string }{{admissionstate.MetadataStore, c.metadata}}
+	stores := []struct{ name, path string }{
+		{admissionstate.ArticlesStore, filepath.Join(c.storage, articles.Dirname)},
+		{admissionstate.MetadataStore, filepath.Join(c.storage, metadata.Filename)},
+	}
 	for _, q := range c.queues.OpenQueues() {
 		stores = append(stores, struct{ name, path string }{admissionstate.QueueStore(q.Peer), q.Path})
 	}

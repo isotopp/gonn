@@ -3,7 +3,6 @@ package tests
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
@@ -12,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/spool"
 )
 
@@ -56,16 +55,16 @@ func TestStreamingTakeThisPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer buffer.Close()
-	stored, err := db.Lookup(t.Context(), accepted)
-	if err != nil || stored.Body == nil {
-		t.Fatalf("accepted transfer not filed: %+v, %v", stored, err)
+	_, stored := articlestest.Lookup(t, db.Store, accepted)
+	if stored == nil {
+		t.Fatal("accepted transfer not filed")
 	}
-	if got, err := buffer.Read(stored.Body.Token); err != nil || !bytes.Equal(got, []byte(relayedArticle(raw, defaultPathIdentity))) {
+	if got, err := buffer.Read(stored.Token); err != nil || !bytes.Equal(got, []byte(relayedArticle(raw, defaultPathIdentity))) {
 		t.Fatalf("stored article = %q, %v; want the original with the site in Path %q", got, err, raw)
 	}
 	for _, id := range []string{mismatched, "<Wrong@Example.NET>"} {
-		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, articles.ErrUnknown) {
-			t.Fatalf("rejected %s left history: %v", id, err)
+		if known, _ := articlestest.Lookup(t, db.Store, id); known {
+			t.Fatalf("rejected %s left history", id)
 		}
 	}
 }

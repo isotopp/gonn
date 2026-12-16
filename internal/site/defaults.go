@@ -11,9 +11,8 @@ const (
 	// DefaultExpiryTime is the local time of the daily article expiry.
 	DefaultExpiryTime = "03:14"
 	// ExpiryBatch is how many records expiry and drain change per
-	// transaction: history entries and ownership records, cycbuff
-	// references, and queued deliveries alike. Small batches keep the
-	// writer free for arriving articles.
+	// commit: cycbuff references and queued deliveries alike. Small batches
+	// keep the writer free for arriving articles.
 	ExpiryBatch = 128
 	// DefaultMaxSessions is the default GONN_MAX_SESSIONS: NNTP sessions
 	// served at once by each service.
@@ -26,7 +25,8 @@ const (
 	// this many articles per round trip on each connection to a downstream.
 	DefaultOutboundWindow = 256
 	// DefaultMinFree is the default GONN_MIN_FREE: admission pauses while a
-	// filesystem holding metadata.sqlite or a peer queue has less free.
+	// filesystem holding the article store, metadata.sqlite or a peer queue
+	// has less free.
 	DefaultMinFree = 1 << 30
 	// DefaultStorageMetricsInterval is how often the background refresher
 	// recounts the references to each cycbuff for gonn stats.

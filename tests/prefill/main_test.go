@@ -3,11 +3,13 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"gonn/internal/articles"
 	"gonn/internal/metadata"
 )
 
@@ -89,6 +91,54 @@ func TestFillSQLiteMatchesTheStore(t *testing.T) {
 	}
 	if got := queryStrings(t, filled, "PRAGMA integrity_check"); !slices.Equal(got, []string{"ok"}) {
 		t.Errorf("integrity check: %v", got)
+	}
+}
+
+// The article store is filled rather than the metadata database next to it,
+// and has every entry in the week of its arrival.
+func TestFillArticles(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	end := time.Now()
+	entries := slices.Collect(history(3000, testWindow, end))
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, metadata.Filename), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	open := func() *articles.Store {
+		t.Helper()
+		store, err := articles.Open(ctx, filepath.Join(dir, articles.Dirname), articles.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	if err := open().Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := fillHistory(ctx, dir, slices.Values(entries)); err != nil {
+		t.Fatal(err)
+	}
+	store := open()
+	defer store.Close(ctx)
+	if store.Changed() {
+		t.Error("the filled store has changes that are not synced")
+	}
+	cutoff := end.Add(-testWindow / 2)
+	if _, err := store.PruneHistory(ctx, cutoff); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		known, err := store.Known(ctx, e.messageID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch kept := e.arrived.After(cutoff); {
+		case kept && !known:
+			t.Fatalf("%s, which arrived at %v, is unknown", e.messageID, e.arrived)
+		case known && e.arrived.Before(cutoff.AddDate(0, 0, -8)):
+			t.Fatalf("%s, which arrived at %v, is not in the week of its arrival", e.messageID, e.arrived)
+		}
 	}
 }
 

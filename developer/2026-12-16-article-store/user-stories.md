@@ -25,7 +25,7 @@ As a site operator, I can keep months of history without slowing down my feeds.
 - With 10 million entries it files at least 60 % as fast as with an empty history.
 - `make relay-load` and articles of 64 KB are no slower than at the starting commit.
 - Expiry does not hold up filing noticeably: while it runs, no filing waits longer than 1 second.
-- The same loads are measured on the Linux test server, on its NVMe and its SATA volume, as soon as the daemon runs on the new store. If the daemon is less than twice as fast there with 10 million entries, work stops and the operator decides.
+- The same loads are measured on the Linux test server, on its NVMe and its SATA volume, as soon as the daemon runs on the new store. The result does not stop the work, but it is reported to the operator at the end of the epic. If the daemon is less than twice as fast there with 10 million entries, the report says so first.
 
 **Completion evidence.** The load tests can use random Message-IDs, many groups and a prefilled history. Results are the medians and ranges of at least three alternating runs against the starting commit, recorded in the epic directory with the machine and revision.
 
@@ -147,7 +147,7 @@ As a site operator, I can plan, run, back up and repair a site with the article 
 ## Decisions made at approval (2026-12-16)
 
 1. gonn refuses to start on an old `metadata.sqlite` and says what to delete (US-08). It deletes nothing itself.
-2. Work stops for the operator's decision if the daemon on Linux is less than twice as fast with 10 million entries (US-01).
+2. ~~Work stops for the operator's decision if the daemon on Linux is less than twice as fast with 10 million entries (US-01).~~ Changed by the operator on the same day: T-08 is approved whatever it measures. Its result is recorded and presented in the final summary.
 3. The setting `concurrency.metadata-readers` (`GONN_METADATA_READERS`) goes. A small fixed pool serves the tables that stay in SQLite.
 
 ## Notes

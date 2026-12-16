@@ -61,7 +61,7 @@ FAULTS    := -tags gonnfaults
 SYNC      ?= 0
 NOSYNC    := $(if $(filter 1,$(SYNC)),,gonnnosync)
 TESTTAGS  := -tags "$(NOSYNC)"
-SYNCED    := ./internal/disksync ./internal/spool ./internal/walsync
+SYNCED    := ./internal/disksync ./internal/pebblefs ./internal/spool ./internal/walsync
 
 # The daemon tests run in parallel. On the 18-core M5 Max 18 at a time was
 # fastest with syncs, and 54 or more made the daemons' control commands time
@@ -99,7 +99,7 @@ menu-load: ## Measure the web newsreader's menu (MENU_ARTICLES, OTHERS, ROUNDS, 
 	GONN_MENU_ARTICLES=$(MENU_ARTICLES) GONN_MENU_OTHERS=$(OTHERS) GONN_MENU_ROUNDS=$(ROUNDS) $(LOADENV) \
 		$(GO) test $(GOFLAGS) -count=1 -timeout 30m -run 'TestMenuLoad$$' -v $(TESTS)
 
-prefill: build ## Make a site with a large history for the load tests in PREFILL=dir (ENTRIES; 10 million take about a minute and 3.5 GB of memory)
+prefill: build ## Make a site with a large history for the load tests in PREFILL=dir (ENTRIES; 10 million take about 40 seconds and 0.8 GB of memory)
 	$(GO) run $(GOFLAGS) ./tests/prefill -gonn ./$(BINARY) -site "$(PREFILL)" -entries $(ENTRIES)
 
 vet: ## Run go vet, also on the gonnfaults and gonnnosync builds

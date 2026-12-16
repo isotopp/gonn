@@ -11,17 +11,18 @@ import (
 	"strings"
 	"testing"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/spool"
 )
 
 // testSite is a site directory with a storage directory holding a 64 KiB
-// default cycbuff and the metadata store, as a new site has after init.
+// default cycbuff and the article store, as a new site has after init.
 type testSite struct {
 	t       *testing.T
 	dir     string
 	storage string
-	history *metadata.Store
+	history *articles.Store
 }
 
 func newTestSite(t *testing.T) *testSite {
@@ -34,12 +35,7 @@ func newTestSite(t *testing.T) *testSite {
 	if err := spool.Create(filepath.Join(site.storage, "default.cycbuff"), 64<<10); err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.Open(t.Context(), filepath.Join(site.storage, "metadata.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = history.Close() })
-	site.history = history
+	site.history = articlestest.Open(t, site.storage, articles.Options{})
 	return site
 }
 

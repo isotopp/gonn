@@ -12,6 +12,8 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/article"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
@@ -24,7 +26,7 @@ import (
 // one of them moderated, and a fixed clock, for filing transferred articles.
 type transferSite struct {
 	t       *testing.T
-	history *metadata.Store
+	history *articles.Store
 	service *admission.Service
 	now     time.Time
 }
@@ -36,28 +38,29 @@ const (
 
 func newTransferSite(t *testing.T) *transferSite {
 	t.Helper()
-	return newTransferSiteOn(t, metadata.Options{})
+	return newTransferSiteOn(t, articles.Options{})
 }
 
-// newTransferSiteOn is newTransferSite with options for the metadata store.
-func newTransferSiteOn(t *testing.T, options metadata.Options) *transferSite {
+// newTransferSiteOn is newTransferSite with options for the article store.
+func newTransferSiteOn(t *testing.T, options articles.Options) *transferSite {
 	t.Helper()
 	return newTransferSiteIn(t, t.TempDir(), options)
 }
 
 // newTransferSiteIn is newTransferSiteOn in dir, which may hold a
 // storage.yaml. Its storage directory gets the default cycbuff.
-func newTransferSiteIn(t *testing.T, dir string, options metadata.Options) *transferSite {
+func newTransferSiteIn(t *testing.T, dir string, options articles.Options) *transferSite {
 	t.Helper()
 	storageDir := filepath.Join(dir, "storage")
 	if err := os.MkdirAll(storageDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.OpenWithOptions(t.Context(), filepath.Join(storageDir, metadata.Filename), options)
+	controls, err := metadata.Open(t.Context(), filepath.Join(storageDir, metadata.Filename))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = history.Close() })
+	t.Cleanup(func() { _ = controls.Close() })
+	history := articlestest.Open(t, storageDir, options)
 	if err := spool.Create(filepath.Join(storageDir, "default.cycbuff"), 1<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +75,7 @@ func newTransferSiteIn(t *testing.T, dir string, options metadata.Options) *tran
 	}
 	s := &transferSite{t: t, history: history, now: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}
 	s.service = admission.New(admission.Options{
-		Site: dir, History: history, Controls: history, Storage: manager, Delivery: discardDelivery{}, Articles: site.DefaultArticleSettings(),
+		Site: dir, History: history, Controls: controls, Storage: manager, Delivery: discardDelivery{}, Articles: site.DefaultArticleSettings(),
 		Groups: catalogue, Now: func() time.Time { return s.now },
 	})
 	return s
@@ -144,8 +147,8 @@ func TestFileRejectsArticlesDatedMoreThanADayAhead(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: %v (%v), want %v", c.id, got, err, c.want)
 		}
-		if entry, err := s.history.Lookup(t.Context(), c.id); err != nil || (entry.Body != nil) != (c.want == counters.TransferAccepted) {
-			t.Errorf("%s: history entry %+v, %v; want a body only if accepted", c.id, entry, err)
+		if known, article := articlestest.Lookup(t, s.history, c.id); !known || (article != nil) != (c.want == counters.TransferAccepted) {
+			t.Errorf("%s: known %v, article %+v; want history, and a body only if accepted", c.id, known, article)
 		}
 		if c.want == counters.TransferRejected {
 			if err == nil || !strings.Contains(err.Error(), "24 hours in the future") {

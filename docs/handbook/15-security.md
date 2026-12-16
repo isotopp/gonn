@@ -217,7 +217,7 @@ You run the server, so you can see more of your readers than they may think. The
 | Name and address for posts, and the app's other settings | `nnrp/users/` | Web readers | Until changed |
 | When each session began and was last used, without the address or the device | `nnrp/users/` | Web readers | Until the session ends. One that nobody used for 30 days is deleted when the reader next logs in or uses another device. |
 | Message-IDs of the newest 2,000 posts, over NNTP too | `nnrp/users/` | Who has logged in on the web once | Until the account is removed |
-| Which account made which post | `storage/metadata.sqlite` | Everybody | [`articles.owner-withdrawal-window`](../reference/site-yaml.md#articles), 30 days by default |
+| Which account made which post | `storage/articles.pebble` | Everybody | [`articles.owner-withdrawal-window`](../reference/site-yaml.md#articles), 30 days by default |
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
 | Failed logins with name and address; refused connections with the address; posts to moderators and posts over a limit with the account | The log | Everybody | As long as you keep the log |
 
