@@ -223,6 +223,12 @@ func siteMessageID(supplied []string, identity string) (string, error) {
 		return "", errors.New("expected one Message-ID header")
 	}
 
+	return SiteMessageID(left, identity)
+}
+
+// SiteMessageID returns the Message-ID with a left part and the site's path
+// identity as its domain. It fails if the identity cannot stand there.
+func SiteMessageID(left, identity string) (string, error) {
 	if !validQualifiedHostname(identity) {
 		return "", errors.New("set path-identity to a fully qualified site name to generate or replace a Message-ID")
 	}
