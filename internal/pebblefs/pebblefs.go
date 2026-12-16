@@ -5,7 +5,8 @@
 //
 // Pebble ends the process when it cannot write its log or its manifest. So
 // no write error reaches it. A write that finds the disk full is held and
-// tried again until there is space. After any other error, and after a
+// tried again until there is space. Only a compaction gives up instead, so that
+// Pebble deletes what it has written, and starts again later. After any other error, and after a
 // failed sync whatever its error, the Disk has failed: that write and every
 // later one is held for good, until gonn restarts. A failed sync is never
 // repeated, because the kernel may have dropped the data it could not write,
@@ -77,9 +78,12 @@ const (
 	// store's owner stops filing then and leaves the rest to expiry and to
 	// Pebble's flushes and compactions. These free space only at their end,
 	// when Pebble deletes the files that they replace, and need some until
-	// then. A compaction that needs more than is left is held like any other
-	// write, keeps what it has written, and frees nothing.
+	// then.
 	reserve = 10 << 20
+	// enough is the free space at which a disk stops being full. It is more
+	// than the reserve, so that the state does not change with every megabyte
+	// that comes and goes.
+	enough = 2 * reserve
 	// retryEvery is the pause before a held write is tried again.
 	retryEvery = 50 * time.Millisecond
 	// The free space is read every spaceEvery, also when nothing is written:
@@ -113,8 +117,9 @@ const (
 	// Running is the normal state.
 	Running State = iota
 	// Full means that a write is held for lack of space, or that less than
-	// 10 MB are free. New filings should be refused. In the second case,
-	// writes that free space, such as those of expiry, still get through.
+	// 10 MB were free and 20 MB are not yet. New filings should be refused. In
+	// the second case, writes that free space, such as those of expiry, still
+	// get through.
 	Full
 	// Failed means that a write or a sync failed, or that a flush or a
 	// compaction could not read. It lasts until a restart.
@@ -152,10 +157,13 @@ type Disk struct {
 	closing bool           // no new rounds
 	running sync.WaitGroup // rounds that may still reach the database
 
+	compactions compactions
+
 	held     atomic.Int64          // operations being held
 	rounds   atomic.Int64          // calls of Sync so far
 	syncing  atomic.Int64          // the number of rounds in running
 	space    atomic.Pointer[space] // the last reading, never nil
+	spaceMu  sync.Mutex            // held while space is read and replaced
 	written  atomic.Int64          // bytes since the last early reading
 	readSoon chan struct{}         // asks for an early reading
 }
@@ -164,6 +172,7 @@ type Disk struct {
 type space struct {
 	free uint64
 	err  error
+	full bool // too little is free
 }
 
 // New returns a Disk on base, which is vfs.Default outside tests.
@@ -257,6 +266,12 @@ func (d *Disk) beginRound() error {
 	return nil
 }
 
+func (d *Disk) isClosing() bool {
+	d.closeMu.Lock()
+	defer d.closeMu.Unlock()
+	return d.closing
+}
+
 func (d *Disk) endRound() {
 	d.syncing.Add(-1)
 	d.running.Done()
@@ -317,7 +332,7 @@ func (d *Disk) State() (State, error) {
 	// If the free space cannot be read, only held writes make the disk full.
 	// Filing would otherwise stop without a write having failed. At worst it
 	// uses up the reserve, and is then held.
-	if s := d.space.Load(); d.held.Load() > 0 || s.err == nil && s.free < reserve {
+	if d.Held() > 0 || d.space.Load().full {
 		return Full, ErrFull
 	}
 	return Running, nil
@@ -335,8 +350,15 @@ func (d *Disk) Free() (uint64, error) {
 }
 
 // Held returns the number of writes being held. After a failure it counts
-// those that are held for good. It never blocks.
-func (d *Disk) Held() int64 { return d.held.Load() }
+// those that are held for good. A commit counts too if Pebble makes it wait for
+// a compaction that finds no space. It never blocks.
+func (d *Disk) Held() int64 {
+	held := d.held.Load()
+	if d.compactions.starved.Load() {
+		held += d.compactions.stalled.Load()
+	}
+	return held
+}
 
 // run calls fn, which waits for Pebble, and returns its error. fn is called
 // in any case, because a round must end to be counted out. run returns early
@@ -368,7 +390,7 @@ func (d *Disk) run(ctx context.Context, unlessHeld bool, fn func() error) error 
 
 // stuck returns why writes are held now, or nil if none are.
 func (d *Disk) stuck() error {
-	if d.held.Load() == 0 {
+	if d.Held() == 0 {
 		return nil
 	}
 	select {
@@ -467,8 +489,12 @@ func (d *Disk) wrote(n int) {
 }
 
 func (d *Disk) readSpace() {
+	d.spaceMu.Lock()
+	defer d.spaceMu.Unlock()
 	usage, err := d.base.GetDiskUsage(d.path)
-	d.space.Store(&space{free: usage.AvailBytes, err: err})
+	free := usage.AvailBytes
+	full := err == nil && (free < reserve || free < enough && d.space.Load().full)
+	d.space.Store(&space{free: free, err: err, full: full})
 }
 
 // watchSpace keeps the reading of the free space fresh. Only this goroutine
