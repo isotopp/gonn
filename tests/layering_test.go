@@ -76,7 +76,7 @@ var layers = []layer{
 
 // pebblePackages are the only ones that may import Pebble: nothing outside the
 // article store may depend on its types (the article-store epic).
-var pebblePackages = []string{"internal/pebblefs"}
+var pebblePackages = []string{"internal/articles", "internal/pebblefs"}
 
 // listedPackage is the part of `go list -json` output the test reads.
 type listedPackage struct {
