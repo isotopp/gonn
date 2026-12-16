@@ -27,3 +27,6 @@ Each entry says what was decided, why, and how to change it.
 | D-19 | T-06 | The peers' and the readers' web logins share four places for password hashes. | Each hash takes 64 MiB, so the bound has to hold for both together. | `maxHashes` in `internal/weblogin` |
 | D-20 | T-06 | `web.trusted-proxies` is one text with commas and refuses networks of all addresses. It also counts for the peers' login. | A list that trusts everybody lets each client invent its address. | `internal/site/proxies.go` |
 | D-21 | T-06 | Successful web logins are not logged; failed ones are, as `web-reader`. | As in the other services. | – |
+| D-22 | T-07 | The version of the list of groups is made from the visible groups. A group that gets hidden changes it. | A client with an old list gets `409` and cannot drop a group it no longer sees, and learns nothing about hidden ones. | `internal/readerapi` |
+| D-23 | T-07 | A user cannot unsubscribe from a group he may not see now; it comes back with the right. | US-07. The answer may not name it. | – |
+| D-24 | T-07 | `PUT /settings` changes only the names it has; `null` removes one. Two devices: the last change wins. | Settings are small and rarely changed. | Give them a version like the groups |
