@@ -25,7 +25,7 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 Expiry clears what is no longer needed from the metadata database:
 
 - **Body references** for articles that have been overwritten in an active buffer, or, in a retired buffer, that were filed before its metabuf's ring horizon or are older than the history window. It also deletes retired buffers marked for automatic removal once they are empty.
-- **History entries** for articles whose bodies are gone and whose posting date is older than `articles.history-window` (default 90 days). Until then, gonn remembers the Message-ID and refuses the article if offered again.
+- **History entries** for articles whose bodies are gone and whose posting date is older than `articles.history-window` (default 90 days). Until then, gonn remembers the Message-ID and refuses the article if offered again. The entry of a rejected article expires that long after its arrival, whatever date the article has.
 - **Queued deliveries** older than each peer's queue window, or whose article is gone.
 - **Ownership records** older than `articles.owner-withdrawal-window`.
 
@@ -41,7 +41,13 @@ gonn config set --site /var/lib/gonn articles.expire-at 04:30
 
 The value is `HH:MM` with two digits each. On a day when that time does not exist because of a daylight-saving change, the run is skipped.
 
-If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day. A successful run logs nothing. **(gap: there is no way to confirm that a scheduled run happened.)**
+A run that ends well logs what it removed:
+
+```text
+INFO scheduled expiry finished result="cleared 3 body references, 0 history entries, 0 queued deliveries, and 0 ownership records"
+```
+
+If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day.
 
 ### Running it by hand
 
@@ -112,7 +118,16 @@ Retired buffers should empty and go. Those marked `auto-remove` are deleted by t
 Also watch:
 
 - free space on the storage filesystem, for `metadata.sqlite` and the next member you add;
-- the size of `metadata.sqlite`, which grows with the number of articles in history.
+- the size of `metadata.sqlite`, which grows with the number of articles in history. Rejected articles count too, at one short row each.
+
+gonn checks every page of `metadata.sqlite` at each start. On a site that runs for months, check it now and then, at a quiet time, because the check reads the whole file:
+
+```console
+$ gonn storage check --site /var/lib/gonn
+metadata database ok, checked in 1.804s
+```
+
+If it finds damage, gonn stops taking articles; see [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 
 ## Accounts and logins
 

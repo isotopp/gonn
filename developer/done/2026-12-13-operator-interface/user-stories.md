@@ -3,7 +3,7 @@
 Epic: `developer/2026-12-13-operator-interface/`. Planning input:
 [operator-interface-review.md](operator-interface-review.md), findings
 O1–O10, with its update of 2026-12-14 at `ef39c3d`. Decisions already
-made are in [the improvement plan](../improvement-plan.md#operator-interface-configuration-and-command-line).
+made are in the improvement plan (`developer/improvement-plan.md`, last at `ba87992`).
 
 Picked by the operator on 2026-12-14: all ten findings. The commands keep
 the word `buffer`, and the documentation changes to match. `gonn user`

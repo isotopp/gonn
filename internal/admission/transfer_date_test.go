@@ -36,12 +36,24 @@ const (
 
 func newTransferSite(t *testing.T) *transferSite {
 	t.Helper()
-	dir := t.TempDir()
+	return newTransferSiteOn(t, metadata.Options{})
+}
+
+// newTransferSiteOn is newTransferSite with options for the metadata store.
+func newTransferSiteOn(t *testing.T, options metadata.Options) *transferSite {
+	t.Helper()
+	return newTransferSiteIn(t, t.TempDir(), options)
+}
+
+// newTransferSiteIn is newTransferSiteOn in dir, which may hold a
+// storage.yaml. Its storage directory gets the default cycbuff.
+func newTransferSiteIn(t *testing.T, dir string, options metadata.Options) *transferSite {
+	t.Helper()
 	storageDir := filepath.Join(dir, "storage")
-	if err := os.Mkdir(storageDir, 0700); err != nil {
+	if err := os.MkdirAll(storageDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	history, err := metadata.Open(t.Context(), filepath.Join(storageDir, metadata.Filename))
+	history, err := metadata.OpenWithOptions(t.Context(), filepath.Join(storageDir, metadata.Filename), options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,12 +88,21 @@ func (s *transferSite) file(id, dates string) (counters.TransferDisposition, err
 // headers from a peer.
 func (s *transferSite) fileIn(newsgroups, id, headers string) (counters.TransferDisposition, error) {
 	s.t.Helper()
-	raw := "Path: upstream.example!not-for-mail\r\n" +
+	return s.fileRaw(id, transferArticle(newsgroups, id, headers))
+}
+
+func transferArticle(newsgroups, id, headers string) string {
+	return "Path: upstream.example!not-for-mail\r\n" +
 		"From: Poster <poster@example.net>\r\n" +
 		"Newsgroups: " + newsgroups + "\r\n" +
 		"Subject: Transfer test\r\n" +
 		"Message-ID: " + id + "\r\n" +
 		headers + "\r\nbody\r\n"
+}
+
+// fileRaw files an article offered as id from a peer.
+func (s *transferSite) fileRaw(id, raw string) (counters.TransferDisposition, error) {
+	s.t.Helper()
 	transfer := admission.Transfer{Peer: "upstream", Identities: []string{"upstream.example"}, PathIdentity: "news.example"}
 	return s.service.File(s.t.Context(), transfer, id, []byte(raw))
 }
@@ -98,7 +119,7 @@ func (discardDelivery) ExpireQueues(context.Context, time.Time) (int64, error)  
 // RFC 5537 section 3.6 step 2: a relaying agent rejects an article whose
 // Injection-Date, or Date without it, is more than 24 hours after its
 // arrival. Exactly 24 hours ahead is accepted; the refusal counts as
-// rejected, is logged at DEBUG with the Message-ID, and files nothing.
+// rejected and is logged at DEBUG with the Message-ID.
 func TestFileRejectsArticlesDatedMoreThanADayAhead(t *testing.T) {
 	var buf bytes.Buffer
 	previous := slog.Default()
@@ -123,12 +144,8 @@ func TestFileRejectsArticlesDatedMoreThanADayAhead(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: %v (%v), want %v", c.id, got, err, c.want)
 		}
-		known, kerr := s.history.Known(t.Context(), c.id)
-		if kerr != nil {
-			t.Fatal(kerr)
-		}
-		if known != (c.want == counters.TransferAccepted) {
-			t.Errorf("%s: known in history = %v", c.id, known)
+		if entry, err := s.history.Lookup(t.Context(), c.id); err != nil || (entry.Body != nil) != (c.want == counters.TransferAccepted) {
+			t.Errorf("%s: history entry %+v, %v; want a body only if accepted", c.id, entry, err)
 		}
 		if c.want == counters.TransferRejected {
 			if err == nil || !strings.Contains(err.Error(), "24 hours in the future") {

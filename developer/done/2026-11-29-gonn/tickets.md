@@ -134,7 +134,7 @@ Story revision `1f2edcc` specifies INN `auth` behavior for local withdrawal unde
 
 The approved direct Go dependencies are `go.yaml.in/yaml/v3`, `github.com/spf13/cobra`, `modernc.org/sqlite`, `golang.org/x/crypto/argon2`, `golang.org/x/term`, and `golang.org/x/sys/unix`. Use handwritten SQL through `database/sql`. Pin and vendor Go dependencies. T-24 uses TypeScript, Vite, and Vitest with an npm lockfile and embeds the production build in the Go executable.
 
-Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact defaults, protocol policy, and approved CLI shapes. The [future-work list](future-work.md) remains outside the implementation plan.
+Use the [epic glossary](GLOSSARY.md) for terminology and the story set for exact defaults, protocol policy, and approved CLI shapes. The [future-work list](../../future-work.md) remains outside the implementation plan.
 
 ## Definition of done
 

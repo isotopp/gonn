@@ -58,7 +58,7 @@ gonn peer inbound set --site /var/lib/gonn upstream.example.org upstream-feed --
 
 gonn stores only an Argon2id verifier of the password. Usernames must be unique across all peers.
 
-Inbound usernames and passwords are separate from reader accounts. A peer login works only on the transit service, and a reader login only on the reader service.
+Inbound usernames and passwords are separate from reader accounts. A peer login works on the transit service, and on the management service to manage the peer's own subscription ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)). A reader login works only on the reader service.
 
 ### 2. Tell the peer how to connect
 
@@ -92,7 +92,7 @@ gonn peer subscription request --site /var/lib/gonn news.example.net 'comp.*,sci
 gonn stats --site /var/lib/gonn | grep '^articles'
 ```
 
-`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, the article is too old or too large, or it is malformed. See chapter 17 if most articles are rejected.
+`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, or because the article is too old or malformed. Articles over `articles.max-bytes` are rejected too, but not counted. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
 
 ## Outbound: you feed the peer
 
@@ -121,8 +121,9 @@ The options:
 | `--tls-mode starttls` | Connect in plain text, then send `STARTTLS` before anything else. |
 | `--tls-ca <file>` | PEM file of CA certificates to trust for this peer instead of the system's. A relative path is relative to the site directory. |
 | `--tls-name <name>` | The name to verify in the peer's certificate. Defaults to the host in the address. Use it when you connect by IP address or through a tunnel. |
+| `--connections <n>` | The largest number of connections to open to the peer, 1 to 16. A new agreement has 4. |
 | `--password-file <file>` | Read the password from a file, or `-` for standard input. |
-| `--path-identity <name>` | A name the peer puts in `Path`, such as INN's `pathhost`, when it differs from the peer's name. Repeat it for several. It replaces the list; `--path-identity ''` clears it. `peer inbound set` takes it too. |
+| `--path-identity <name>` | A name the peer puts in `Path`, such as INN's `pathhost`, when it differs from the peer's name. Repeat it for several. It replaces the list; `--path-identity ''` clears it. `peer inbound set` takes it too, but needs the username and the password again; give the same ones to keep the login. |
 
 For example, a peer with a private CA reached by address:
 
@@ -132,7 +133,11 @@ gonn peer outbound set --site /var/lib/gonn downstream.example.com 192.0.2.10:56
     --tls-ca peers/downstream-ca.pem --tls-name news.downstream.example.com
 ```
 
-`set` replaces the address, username, and password. Options you leave out keep their previous values; pass an empty value, such as `--tls-name ''`, to clear one.
+`set` replaces the address, username, and password. Options you leave out keep their previous values; pass an empty value, such as `--tls-name ''`, to clear one. To change options alone, give only the peer and the options. The address, username, and password then stay as they are, and gonn does not ask for the password:
+
+```sh
+gonn peer outbound set --site /var/lib/gonn downstream.example.com --connections 8
+```
 
 The outbound password is stored in plain text in the peer's `identity.yaml`, because gonn must send it. The file and its directory are readable only by the daemon user.
 
@@ -153,10 +158,28 @@ gonn sends a peer the articles that match both. Chapter 9 explains limits and re
 - gonn connects as soon as there is work, logs in, and offers articles. It uses streaming if the peer advertises it and `IHAVE` otherwise. A streaming connection keeps up to `GONN_OUTBOUND_WINDOW` (default 256) offers outstanding.
 - gonn adds your Path identity to `Path` when it accepts an article, not when it sends one: `your-identity!!peer-identity!...` when the article's leftmost Path identity is one of the sending peer's, else `your-identity!.MISMATCH.peer-identity!...`. Readers see that `Path`, and outgoing articles keep it; they only lose your local `Xref`. Nothing else changes. A `.MISMATCH.` in `Path` from one of your peers usually means its `--path-identity` is not set to the name it puts in `Path`.
 - gonn refuses an incoming article whose `Path` already names your Path identity, so an article that comes back around a loop is not stored again ([NNTP responses](../reference/nntp-responses.md#path)).
-- The connection stays open while there is work and closes after 30 seconds idle.
+- One connection serves a peer with little traffic. While articles wait that no open connection has taken, gonn opens further ones, one after the other, up to the agreed number (`--connections`). Each article is offered on one connection at a time. Several connections send newest first only roughly.
+- A connection stays open while it has work and closes after 30 seconds idle.
+- If a connection breaks, the others go on. The articles it had offered without a final reply are offered again after two seconds.
+- If the peer refuses a further connection, gonn goes on with those it has and tries another after a minute.
 - If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default, newest first.
 
-**gonn does not log failed outbound connections.** A wrong password, a TLS name mismatch, or an unreachable peer shows up only as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
+**gonn logs an outbound connection that fails**, whether the peer is unreachable, fails TLS verification, or refuses the login, and the first one that works again:
+
+```text
+WARN outbound connection failed peer=downstream.example.com address=downstream.example.com:563 error="downstream authentication rejected (status 481)"
+INFO outbound connection restored peer=downstream.example.com address=downstream.example.com:563
+```
+
+A further connection that fails while others are open has a message of its own, with the number of open ones:
+
+```text
+WARN additional outbound connection failed peer=downstream.example.com address=downstream.example.com:563 open=2 error="downstream greeting refused (status 400)"
+```
+
+[Choose the number of connections](#5-choose-the-number-of-connections) says what to do about it.
+
+gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for each of the two messages. After you change the outbound agreement, the next failure is logged at once. A peer that takes the login but then breaks off or defers every article is not logged; it shows as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
 
 ```console
 $ gonn peer status --site /var/lib/gonn downstream.example.com
@@ -164,6 +187,7 @@ downstream.example.com
 path identities: downstream.example.com
 inbound: disabled
 outbound: active (downstream.example.com:563 as news-example-net)
+outbound connections: 1 open, at most 4
 outbound queue: 0 waiting
 outbound in flight: 0
 ```
@@ -177,6 +201,8 @@ outbound downstream.example.com refused: 97
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 0
+outbound downstream.example.com open connections: 1
+...
 ```
 
 `accepted` counts articles the peer took, `refused` those it already had or did not want, and `deferred` those it asked you to send later. `not queued` counts articles gonn accepted for the peer but could not put in its queue, so the peer will not get them from you; it should stay at 0 (chapter 17).
@@ -189,6 +215,32 @@ openssl s_client -connect downstream.example.com:119 -starttls nntp -verify_retu
 ```
 
 If the peer runs INN, see [Peering with INN](#peering-with-inn).
+
+### 5. Choose the number of connections
+
+The default of 4 suits most peers. gonn opens a second connection only under a backlog, so a small feed stays on one whatever the number. More connections help in two cases:
+
+- **The peer handles each connection on one thread and is slow to answer.** Several connections give it work for several threads.
+- **The round trip is long.** Each connection has its own offers outstanding, so together they carry more per round trip.
+
+They help little when the peer is near and fast, or when its disk or one shared lock sets the pace. [Chapter 14](14-performance.md#several-connections-to-a-peer) has measurements.
+
+**Agree on the number with the peer.** Ask how many connections it accepts from you, and set that number or a lower one. Count every connection you make to it, also those of other programs. gonn never opens more than the agreed number.
+
+```sh
+gonn peer outbound set --site /var/lib/gonn downstream.example.com --connections 2
+```
+
+**See what is open.** `gonn peer status` shows the open connections beside the agreed number; `gonn stats` and the metric `gonn_outbound_connections` have the open number too. What it tells you:
+
+| Open connections | Meaning |
+|---|---|
+| 0, nothing waiting | Normal: the last one closed after 30 seconds without work. |
+| 0, articles waiting | The direction is paused, or gonn cannot connect or log in. Look for `outbound connection failed`. |
+| Fewer than agreed | Normal, as long as the number of waiting articles stays small. If it grows, look for `additional outbound connection failed`. |
+| The agreed number for hours, and more and more articles waiting | The peer does not keep up. Agree on more connections, or look for the limit at the peer (chapter 14). |
+
+**`additional outbound connection failed`** means that the peer serves the open connections but another could not be opened. The `error` gives the reason. Most often the peer refused it because you have reached its limit. No article is lost or delayed by that, but the feed is slower than you agreed. If it is the limit, ask the peer to raise it, or set `--connections` to the number it allows, and the message stops.
 
 ## Setting up both directions
 
@@ -205,7 +257,7 @@ Articles accepted before step 3 are not queued for the new peer, so they are not
 A quick end-to-end test, with `local.test` carried on both sides and in both subscriptions:
 
 1. Post an article to `local.test` on your site (chapter 10, or any newsreader).
-2. On your site, `gonn peer status` shows it waiting briefly, then `accepted` goes up by one.
+2. On your site, `gonn peer status` may show it waiting briefly; then `outbound <peer> accepted` in `gonn stats` goes up by one.
 3. On the peer, the article is in `local.test`, with your Path identity in `Path`, after the peer's own.
 4. Your site does not get it back: the peer's outbound counters for you do not change.
 
@@ -377,7 +429,7 @@ gonn peer outbound remove --site /var/lib/gonn downstream.example.com
 gonn peer inbound remove --site /var/lib/gonn upstream.example.org
 ```
 
-Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that. On a terminal, both ask first.
+Removing the inbound agreement closes the peer's sessions after their transfers finish and rejects its login. Removing the outbound agreement stops delivery. Neither deletes the queue or the subscription: if you add the outbound agreement again, the old subscription applies and queued articles still inside the window are sent. Purge first if you do not want that. A pause outlasts the removal too: if the direction was paused, the new agreement starts paused, and `gonn peer resume` starts it. On a terminal, both ask first.
 
 A peer with neither direction stays in `peer list` as `inactive`, with its directory. Its dedicated management logins (chapter 9) still work until you remove them or the peer.
 

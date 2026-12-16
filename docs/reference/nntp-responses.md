@@ -25,7 +25,7 @@ The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (N
 | `400` | `Authentication temporarily unavailable` | Four password checks were running on this service until the session's login deadline, 20 seconds after connecting; the login waited for one to finish until then. The connection closes. |
 | `480` | `Authentication required` | Command needs a login; also when a reader's login stops being valid mid-session (the session then closes) |
 | `500` | `Command unavailable` | Command not supported on this service. Never for the commands every server must have: `CAPABILITIES`, `HEAD`, `HELP`, `QUIT`, `STAT`. |
-| `501` | various | Syntax errors: `Command too long` (over 512 bytes), `Invalid command line`, and command-specific texts |
+| `501` | various | Syntax errors: `Command too long` (over 512 bytes, `AUTHINFO` excepted; over 4096 bytes on the reader service or 64 KiB on transit, the connection closes), `Invalid command line` (a NUL or a bare CR in the line, or no CRLF at its end), `Invalid capability keyword`, `Expected AUTHINFO USER or PASS`, `Expected an authentication username`, `Expected an authentication password`, and `HELP takes no arguments`, the same for `QUIT` and `STARTTLS` |
 
 After repeated failed logins from an address or for a name, `AUTHINFO PASS` is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`; after more, the address is locked out and gets `481` for `GONN_LOGIN_LOCKOUT`. Transit, reader and management count failures together. The wait takes no password check slot, and runs in full even past the login deadline (`login.deadline`, 20 seconds by default); a session that waited past its deadline is closed after the reply unless it logged in. Each failure, refused ones included, is logged. See [login failures](environment.md#login-failures).
 
@@ -48,8 +48,9 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `AUTHINFO USER` | before login | before login | Log in with `AUTHINFO USER` and `AUTHINFO PASS` (RFC 4643) |
 | `IHAVE` | after login | never | `IHAVE` (RFC 3977 section 6.3.2) |
 | `STREAMING` | after login | never | `MODE STREAM`, `CHECK` and `TAKETHIS` (RFC 4644). `CHECK` and `TAKETHIS` work without `MODE STREAM`. |
-| `READER` | never | after TLS | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next three rows. |
+| `READER` | never | after TLS | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next four rows. |
 | `HDR` | never | after TLS | `HDR` and `LIST HEADERS` (RFC 3977 sections 8.5 and 8.6) |
+| `NEWNEWS` | never | after TLS | `NEWNEWS` (RFC 3977 section 7.4; [below](#reader)) |
 | `OVER` | never | after TLS | `OVER` by number or range, not by Message-ID, and `LIST OVERVIEW.FMT` (RFC 3977 sections 8.3 and 8.4) |
 | `LIST` | never | after TLS | `LIST` with the keywords below, which follow on the same line |
 | `POST` | never | after login | `POST` (RFC 3977 section 6.3.1) |
@@ -78,32 +79,53 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `430` | `No article with that Message-ID` | `HEAD` or `STAT` for an article gonn does not have |
 | `412` | `No newsgroup selected` | `HEAD` or `STAT` with an article number or no argument: transit has no current group |
 | `501` | `Expected an article number or Message-ID` | `HEAD` or `STAT` with an argument that is neither |
+| `501` | `MODE STREAM takes no arguments` | `MODE STREAM` with an argument |
 | `501` | `Expected a Message-ID` | `CHECK`, `TAKETHIS` or `IHAVE` with a malformed argument ([Message-IDs](#message-ids)); the article after `TAKETHIS` is read and dropped, and the session goes on |
 | `403` | `Article temporarily unavailable` | `HEAD` or `STAT`: a local error while reading; try again |
-| `400` | `Inbound feed temporarily unavailable` | After login, the peer's inbound direction is paused or removed; also mid-session when it becomes so. The connection closes. |
+| `400` | `Inbound feed temporarily unavailable` | After login, the peer's inbound direction is paused or removed. The connection closes. When that happens during a session, gonn ends it after the transfers in progress; only a command sent during them gets this reply, and an idle session is closed without one. |
 | `335` | `Send article` | `IHAVE` for an unknown article |
-| `435` | `Article not wanted` | `IHAVE` for an article already in history |
+| `435` | `Article not wanted` | `IHAVE` for a Message-ID in history: gonn has the article, had it, or [rejected it](#rejected-articles) |
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
 | `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
 | `235` | `Article transferred` | Stored |
-| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, a [malformed header](#malformed-headers), or `article Message-ID differs from offer` |
+| `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
-| `438` | `<message-id>` | `CHECK`: already have it, or a [Message-ID no article may have](#message-ids) |
+| `438` | `<message-id>` | `CHECK`: already have it, have [rejected it](#rejected-articles) before, or a [Message-ID no article may have](#message-ids) |
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored |
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
-| `400` | `Article transfer temporarily unavailable` | `TAKETHIS` that could not be filed because of a local error; the connection closes and the peer retries |
+| `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error; the connection closes and the peer retries |
 
 Before login, `MODE STREAM` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
 
-Rejected articles are not remembered: the same article offered again is transferred again.
+### Rejected articles
+
+An offer has only the Message-ID, so gonn can judge an article only after it has been transferred once. When it then decides against the article, it enters the Message-ID in history, without a body, and refuses the next offer, from any peer, with `435` or `438`. The entry expires one [history window](site-yaml.md#articles) after the article arrived, whatever the article's own date is.
+
+| Rejected because | In history |
+|---|---|
+| No carried group | yes |
+| Not [approved](#approval) for a moderated group | yes |
+| Too old, or [dated](#dates) more than 24 hours ahead | yes |
+| Larger than `articles.max-bytes`, or than every active buffer of the metabuf it would go to | yes |
+| Larger than the buffer whose turn it is, but not than another of the metabuf: it fits on that one's turn | no |
+| [`Path`](#path) already names this site | yes |
+| A header line or field other than `Path` and `Message-ID` is missing, repeated or [malformed](#malformed-headers) | yes |
+| `Path` is missing, repeated or invalid: every peer's copy has its own, so another may be good | no |
+| `Message-ID` is missing, repeated or invalid, or differs from the offer: the offered article did not arrive | no |
+| Invalid article framing (`invalid article framing`), or no empty line after the header: the article did not arrive whole | no |
+
+If several of these apply, one "no" is enough to keep the Message-ID out. A transfer that breaks off and one that gonn defers (`436`, `400`) are not entered either, and neither is a [reader's post](#reader) that is refused or mailed to a moderator. If the entry cannot be written, the peer gets the rejection all the same, gonn logs `rejected article not entered in history`, and the [admission state](metrics.md#admission-state) changes as after any failed commit.
+
+Because of this, a group you add does not get the articles that were rejected before you carried it, and an approved copy of an article that came without approval is refused.
 
 ### Refused `TAKETHIS` commands
 
 The article follows `TAKETHIS` at once, without waiting for a reply. When gonn refuses the command line itself, it cannot tell the article's lines from commands, so it answers and closes the connection:
 
 - `501 Command too long` for a line over 512 bytes, and `501 Invalid command line` for one with a NUL or a bare CR, or that does not end in CRLF;
-- `483` before TLS, and `480` before login.
+- `483` before TLS, and `480` before login;
+- `500` on the reader service.
 
 A well-formed line with a bad argument does not end the session; see the next section.
 
@@ -118,15 +140,15 @@ The commands that retrieve by Message-ID, such as `STAT` and `HDR`, check only t
 
 ### Dates
 
-An article whose `Injection-Date`, or `Date` without it, is more than 24 hours after its arrival is refused with `437` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.6); exactly 24 hours ahead is accepted. `CHECK` cannot see the date and answers `238`. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the Message-ID.
+An article whose `Injection-Date`, or `Date` without it, is more than 24 hours after its arrival is refused with `437` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.6); exactly 24 hours ahead is accepted. `CHECK` cannot see the date and answers `238`. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is not logged.
 
 ### Approval
 
-An article whose `Newsgroups` names a moderated group this site carries needs an `Approved` header with at least one mailbox. Without one, the whole article is refused, also when it is crossposted to unmoderated groups: `437 Article rejected: no Approved header for moderated group <name>` to `IHAVE`, with the first such group, and `439` to `TAKETHIS` (RFC 5537 section 3.7). Cancels and group control messages need it too. `CHECK` cannot see the header and answers `238`. gonn cannot tell whether the approval is genuine. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the group and the Message-ID; the article is not remembered, so an approved copy is accepted later.
+An article whose `Newsgroups` names a moderated group this site carries needs an `Approved` header with at least one mailbox. Without one, the whole article is refused, also when it is crossposted to unmoderated groups: `437 Article rejected: no Approved header for moderated group <name>` to `IHAVE`, with the first such group, and `439` to `TAKETHIS` (RFC 5537 section 3.7). Cancels and group control messages need it too. `CHECK` cannot see the header and answers `238`. gonn cannot tell whether the approval is genuine. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `INFO` with the group, the Message-ID and the peer, at most once per peer per minute. The Message-ID [enters history](#rejected-articles), so an approved copy under the same one is refused.
 
 ### Path
 
-An article whose `Path` already holds gonn's `path-identity` as a Path identity has passed through this site, and is refused with `437 Article rejected: Path already names this site` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.2). The comparison ignores case; the tail entry (`not-for-mail`) and the identities after a `.POSTED` diagnostic do not count. `CHECK` cannot see `Path` and answers `238`. The refusal counts as `refused` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the Message-ID; the article is not stored or remembered.
+An article whose `Path` already holds gonn's `path-identity` as a Path identity has passed through this site, and is refused with `437 Article rejected: Path already names this site` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.2). The comparison ignores case; the tail entry (`not-for-mail`) and the identities after a `.POSTED` diagnostic do not count. `CHECK` cannot see `Path` and answers `238`. The refusal counts as `refused` in the [metrics](metrics.md#decisions) and is not logged. The article is not stored, but its Message-ID [enters history](#rejected-articles).
 
 An accepted article is stored with gonn's identity and a Path diagnostic added before the `Path` it arrived with (RFC 5537 section 3.2.1):
 
@@ -139,11 +161,22 @@ Readers get that `Path`, and outbound peers get the stored article as it is, wit
 
 `IHAVE` (`437`), `TAKETHIS` (`439`) and `POST` (`441`) refuse an article whose header block has:
 
-- a NUL, a bare CR or a bare LF anywhere, or another control byte or DEL in a field;
-- a field name with a byte that is not printable ASCII, or with a blank (space or tab) inside it or between it and the colon, such as `Path : x` or `Xref\t: x`. A blank before the colon is RFC 5322 obsolete syntax, which RFC 5536 does not allow in an article;
+- a control byte other than TAB, or DEL, in a field;
+- a field name with a byte other than a letter, a digit or one of ``!#$%&'*+-.^_`|~``, or with a blank (space or tab) inside it or between it and the colon, such as `Path : x` or `Xref\t: x`. A blank before the colon is RFC 5322 obsolete syntax, which RFC 5536 does not allow in an article;
 - a continuation line as its first line, or a line without a colon.
 
-The reason reads `malformed article headers` or `malformed article header name`. Nothing is filed or relayed.
+The reason reads `malformed article headers`, or `malformed article header name` for a blank before the colon. Other faults have their own reasons:
+
+| Reason | Fault |
+|---|---|
+| `invalid article framing` | A NUL, a bare CR or a bare LF anywhere in the article, the body included |
+| `missing header and body separator` | No empty line after the header |
+| `expected one <field> header` | `From`, `Newsgroups`, `Subject`, `Date`, `Message-Id` or `Path` is missing or repeated; a post may lack `Date`, `Message-ID` and `Path` |
+| `duplicate <field> header` | `Approved`, `Archive`, `Control`, `Distribution`, `Expires`, `Followup-To`, `Injection-Date`, `Injection-Info`, `Lines`, `Organization`, `Summary`, `Supersedes`, `User-Agent` or `Xref` is repeated |
+| `invalid <field> header` | `From`, `Newsgroups`, `Date`, `Injection-Date` or `Message-ID` cannot be read |
+| `invalid Path tail`, `invalid Path identity` | The last entry of `Path`, or another one, has a form RFC 5536 section 3.1.5 does not allow |
+
+Nothing is filed or relayed.
 
 ## Reader
 
@@ -152,10 +185,11 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `200` | `Reader mode, posting permitted` | `MODE READER` for a reader who may post |
 | `201` | `Reader mode, posting prohibited` | `MODE READER` before login, or for a reader without access |
 | `215` | `List of newsgroups follows`, `Group creation times follow`, `Group descriptions follow`, `Fields follow`, `Overview format follows`, `Moderators list follows`, `Message of the day follows` | `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT`, `LIST MODERATORS`, `LIST MOTD`. `LIST HEADERS` with or without `MSGID` or `RANGE` lists `:` (any header), `:bytes` and `:lines`. |
+| `230` | `List of new articles follows` | `NEWNEWS` |
 | `231` | `List of new newsgroups follows` | `NEWGROUPS` |
 | `211` | `<count> <low> <high> <group>` | `GROUP`, `LISTGROUP` |
 | `411` | `No such newsgroup` | Group not carried or not visible to the account |
-| `412` | `No newsgroup selected` | Numbered command, `NEXT`, `LAST`, or `HDR` or `XHDR` without a Message-ID, without a current group |
+| `412` | `No newsgroup selected` | Numbered command, `NEXT`, `LAST`, `OVER`, `XOVER`, `LISTGROUP` without a group, or `HDR` or `XHDR` without a Message-ID, without a current group |
 | `224` | `Overview information follows` | `OVER`, `XOVER` |
 | `225` | `Headers follow` | `HDR`: one line per article, the number (`0` by Message-ID), a space and the field's contents: the first occurrence of the header, unfolded, each TAB a space, empty if the header is missing; or `:bytes` or `:lines` as `OVER` gives them. Any header works. |
 | `221` | `Headers follow` | `XHDR`: as `HDR`, but a line by Message-ID starts with the Message-ID, and an article without the header has no line |
@@ -171,16 +205,20 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `423` | `No articles in that range`, `No article with that number` | Nothing at that number or range, also for `OVER` and `HDR` when the second number is lower than the first |
 | `220`, `221`, `222`, `223` | `... Article follows`, `Headers follow`, `Body follows`, `Article exists` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
-| `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
+| `403` | `Article temporarily unavailable`, `Article list temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS`, `NEWNEWS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `240` | `Article sent to the moderator for approval <message-id>` | The mail server took the post for the moderator. It is not published yet; see [posts to moderated groups](#posts-to-moderated-groups) |
-| `441` | `Posting failed: <reason>` | Post refused, for example for a [malformed header](#malformed-headers), for [`Approved`](#approved-in-posts), or because it [could not be mailed](#posts-to-moderated-groups) to the moderator; see [chapter 10](../handbook/10-readers.md#posting) and [chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) for reasons |
+| `441` | `Posting failed: <reason>` | Post refused; see [reasons for refusing a post](#reasons-for-refusing-a-post) |
 | `441` | `Posting failed: posts per hour are limited to <n>; the next is possible at <date> <time> UTC` | The account reached its [post limit](site-yaml.md#post-limits). For the limit of posts forwarded to moderators, the text starts with `posts to moderated groups per hour`. |
 | `441` | `Posting temporarily unavailable` | A local error while filing, admission is stopped ([admission state](metrics.md#admission-state)), or the sync round the post waits for failed to sync a buffer or `metadata.sqlite`; try again. The post may still have been filed. |
-| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `Invalid date or time`, ... | Syntax errors |
+| `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `Unexpected overview format argument` (`LIST OVERVIEW.FMT` with an argument), `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `POST takes no arguments`, `Expected MODE READER`, `Expected an article number or Message-ID`, `Invalid date or time` | Syntax errors |
 
 `NEWGROUPS date time [GMT]` lists, in `LIST ACTIVE` format, the groups the account may see that were created at or after the date and time. The date has 8 digits (`yyyymmdd`) or 6 (`yymmdd`, in the current century if `yy` is not after the current year, else in the previous one), the time 6 (`hhmmss`, seconds up to 60). With `GMT` the time is UTC, without it the server's local time. Any other argument gets `501 Invalid date or time`. An empty list is a valid answer.
+
+`NEWNEWS wildmat date time [GMT]` lists the Message-IDs of the articles that arrived here at or after the date and time, one per line. Date and time are those of `NEWGROUPS`. What counts is the arrival, not the article's `Date`. An article is listed if a group it is filed in matches the wildmat and is visible to the account, once however many groups match, and only while it can be retrieved. The article filed last comes first. An empty list is a valid answer. A missing or wrong wildmat gets `501 Invalid wildmat`.
+
+The whole list must reach the client within 30 seconds, as for the other commands that read groups. Otherwise gonn closes the connection, and the list lacks its final `.`; ask again for a later time.
 
 `LIST MOTD` gives the message of the day that the operator set with `gonn motd set` or in `motd.txt` ([site directory](site-directory.md#the-message-of-the-day)), one line per line, dot-stuffed. An empty message is a `215` with no lines; without a message the answer is `503`, and with any argument `501`.
 
@@ -189,6 +227,30 @@ The reason reads `malformed article headers` or `malformed article header name`.
 `LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup`; and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
+
+### Reasons for refusing a post
+
+Besides [malformed headers](#malformed-headers), [`Approved`](#approved-in-posts), the [post limits](site-yaml.md#post-limits) and [mail to the moderator](#posts-to-moderated-groups), `441 Posting failed:` gives one of these reasons. [Chapter 17](../handbook/17-troubleshooting.md#posts-are-rejected) says what to do about them.
+
+| Reason | When |
+|---|---|
+| `posting is prohibited in one or more destinations` | A group is not carried or not allowed for the account |
+| `post exceeds the crosspost limit` | More groups than `articles.crosspost-limit` |
+| `post has no retaining storage destination` | The storage rules send the post to `trash` |
+| `article exceeds the size limit` | Over `articles.max-bytes` |
+| `article does not fit in buffer: length <n>` | Larger than the buffer it would go to. A post with `Supersedes` may also get `article does not fit in buffer without overwriting the superseded article`. |
+| `article is older than the posting cutoff` | `Injection-Date`, or `Date` without it, is older than `articles.history-window` |
+| `post date is too far in the future` | More than 24 hours ahead |
+| `Message-ID is already known` | The article is here, was here, or was [rejected](#rejected-articles) |
+| `post contains an existing injection trace` | The post has `Injection-Info`, `Xref`, or a `Path` with `.POSTED` |
+| `expected at most one Path header` | `Path` is repeated |
+| `unsupported reader Also-Control header` | The post has `Also-Control` |
+| `reader post cannot combine Control and Supersedes` | It has both |
+| `expected a cancel or supersede targeting another Message-ID` | `Control` is not a valid cancel, or the post targets itself |
+| `target has no active ownership for this account` | The target of a cancel or `Supersedes` is not the account's post, or its `articles.owner-withdrawal-window` has ended |
+| `set path-identity to a fully qualified site name to generate or replace a Message-ID` | The post needs a Message-ID from gonn, and `path-identity` has no dot |
+| `Message-ID exceeds 250 octets with the configured path-identity` | The Message-ID gonn would make is too long |
+| `reader credentials are no longer valid` | The account was disabled, rotated or removed while the post arrived |
 
 ### `Approved` in posts
 
@@ -241,11 +303,10 @@ A post that cannot be mailed at all, for example because mail is off, is logged 
 
 ## Not provided
 
-These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. The replies are the reader service's after login; before TLS it answers `483`, and before login `480` to `NEWNEWS`, `LIST` and `OVER`.
+These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. The replies are the reader service's after login; before TLS it answers `483`, and before login `480` to `LIST` and `OVER`.
 
 | Command | Defined in | Reply | Use instead |
 |---|---|---|---|
-| `NEWNEWS` | RFC 3977 section 7.4 | `500` | `GROUP` and `OVER` |
 | `IHAVE` | RFC 3977 section 6.3.2 | `500` | The transit service. RFC 3977 section 3.4.1 lets a server keep transit and reading apart. |
 | `OVER <message-id>` | RFC 3977 section 8.3 | `503` | `OVER` by number, or `HDR` by Message-ID. The `OVER` capability has no `MSGID`. |
 | `LIST DISTRIB.PATS` | RFC 3977 section 7.6.5 | `501` | |
@@ -267,10 +328,18 @@ When gonn feeds a peer, it reads the peer's replies:
 | `200`, `201` greeting | | Continues |
 | Other greeting | | Disconnects, retries in 2 seconds |
 | `382` to `STARTTLS` | | Starts TLS |
+| `381` and `281` to `AUTHINFO` | | Logged in. A peer may answer `281` to the username alone. |
+| `101` to `CAPABILITIES` | | Streams if the list has `STREAMING`, else uses `IHAVE` |
+| `500`, `501`, `502` to `CAPABILITIES` | | Tries `MODE STREAM` |
+| `203` to `MODE STREAM` | | Streams |
+| `500`, `501`, `502` to `MODE STREAM` | | Uses `IHAVE` |
+| `335`, `238` | | Sends the article |
 | `235`, `239` | `accepted` | Removes from queue |
 | `435`, `437`, `438`, `439` | `refused` | Removes from queue |
 | `436`, `431` | `deferred` | Keeps in queue, retries |
 | Anything else | | Disconnects, retries in 2 seconds |
+
+With several connections, this is for the last one. If the peer refuses a further connection while others are open, gonn tries another after a minute.
 
 ## Differences from INN
 

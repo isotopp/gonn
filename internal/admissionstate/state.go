@@ -100,7 +100,7 @@ func (t *Tracker) WritesMetadata() bool {
 }
 
 // MetadataWrite records the outcome of a metadata commit that files an
-// article. A success after a temporary failure returns the state to
+// article or remembers a rejected one. A success after a temporary failure returns the state to
 // Running. A temporary failure sets DiskFull, and a permanent one Failed.
 // Other errors change nothing. A success costs one atomic load.
 func (t *Tracker) MetadataWrite(err error) {

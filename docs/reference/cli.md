@@ -1,6 +1,6 @@
 # Command reference
 
-Every `gonn` command and flag, as of the current code. `gonn <command> --help` prints the same usage lines. This page was written from that output; update it when commands change. `go test ./cmd/gonn` checks the first code span of each Command, Flag and Old path table row against the command tree.
+Every `gonn` command and flag. `gonn <command> --help` prints the same usage lines.
 
 ## Global
 
@@ -15,7 +15,7 @@ gonn [command] [--site <dir>] [--output text|json]
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
-Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...` if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
+Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...`, or `connect to the running site in ...` after an unclean stop, if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
 
 ### Exit codes
 
@@ -58,7 +58,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
     {
       "name": "both",
       "inbound": { "username": "both-in", "paused": true },
-      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false },
+      "outbound": { "address": "news.example.net:563", "username": "both-out", "paused": false, "connections": 4 },
       "path_identities": ["news.example.net", "old.example.net"]
     },
     { "name": "idle", "inbound": null, "outbound": null, "path_identities": ["idle"] }
@@ -66,7 +66,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 }
 ```
 
-`peers` is sorted by name; a direction without an agreement is `null`. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. No password or verifier appears.
+`peers` is sorted by name; a direction without an agreement is `null`. `path_identities` are the names gonn looks for in `Path` before it queues an article for the peer: those set with `--path-identity`, or else the peer's name. `connections` is the largest number of connections to open to the peer, the default included. No password or verifier appears.
 
 `gonn peer status <peer> --output json` is one peer's entry of that list, plus its outbound work:
 
@@ -75,6 +75,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `name`, `inbound`, `outbound`, `path_identities` | As in `peer list`. |
 | `outbound_queue_waiting` | Articles waiting in the peer's queue. |
 | `outbound_in_flight` | Articles being transferred to the peer now. |
+| `outbound_open_connections` | Connections open to the peer now. `outbound.connections` is the most there may be. |
 
 `gonn stats --output json` holds the same values as the text form ([metrics reference](metrics.md#gonn-stats)), in this shape. A *latency* is `{"count": <observations>, "p50_seconds": <number or null>, "p99_seconds": <number or null>}`, with `null` while nothing was observed; *by command* is an object with one latency each for `ihave`, `check` and `takethis`.
 
@@ -93,7 +94,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `spools` | A list of `{"name", "syncs", "sync_seconds", "sync"}` per buffer; `sync` is a latency. |
 | `sync_rounds`, `sync_round_waiting`, `sync_round` | Finished sync rounds, the reader posts waiting for a round that has not started, and the latency of a round. |
 | `databases` | A list of `{"database", "peer", "syncs", "sync"}`: `database` is `metadata` or `queue`, `peer` names a queue's peer and is left out for `metadata`. |
-| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), and `round_trips`, by command. |
+| `outbound` | A list per peer with an outbound agreement: `name`, `accepted`, `refused`, `deferred`, `not_queued`, `waiting` (`null` with `waiting_error` when the queue cannot be read), `open_connections`, and `round_trips`, by command. |
 | `storage.metabufs` | In configuration order: `name`, `members` (names), `articles` (`null` until the first count), `oldest` and `newest` (`{"arrived", "posted"}`, `null` when there is none), `current_member` (`null` when no member is active), `horizon` (history ID, 0 while nothing is overwritten), `horizon_arrived` (`null` when there is none). |
 | `storage.buffers` | Each buffer once, in the order the text shows them: `name`, `metabuf` (`""` for none), `state` (`active` or `retired`), `capacity_bytes` (file size), `used_bytes` of `data_bytes` (the data area; the text's fill is their ratio), `articles`, `oldest`, `newest`, `current`, `auto_remove`, `ready_for_removal`. |
 
@@ -183,14 +184,14 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A restart-only key that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings` log line name each such key. A key a serve flag or variable gives is not named, since that value stays in use. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. |
 
 ## `gonn config`
 
 | Command | Does |
 |---|---|
-| `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. |
-| `config show --sources` | List every setting, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
+| `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. Optional keys that are not set are left out. |
+| `config show --sources` | List every setting outside `paths`, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
 | `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`, and `config set mail.server ''` turns mail off. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
 
 ## `gonn group`
@@ -240,7 +241,7 @@ The control request is JSON, so `group add --description`, `group describe` and 
 
 ### Descriptions from control messages
 
-A `newgroup` takes its description from a newsgroups line (RFC 5537 §5.2.1 and §4.2): the group name, TABs or spaces, the description, and ` (Moderated)` at the end for a moderated group. The line comes from the `application/news-groupinfo` entity, the whole body or a part of a `multipart/mixed` body, after an optional `For your newsgroups file:` line. Without such an entity, it is the line after `For your newsgroups file:` anywhere in the body. A `base64` or `quoted-printable` transfer encoding is undone; the charset is not converted, and the bytes are kept.
+A `newgroup` takes its description from a newsgroups line (RFC 5537 §5.2.1 and §4.2): the group name, TABs or spaces, the description, and ` (Moderated)` at the end for a moderated group. The line comes from the `application/news-groupinfo` entity, the whole body or a part of a `multipart/mixed` body, after an optional `For your newsgroups file:` line. Without such an entity, it is the line after `For your newsgroups file:` anywhere in the body. If the MIME structure or the encoding cannot be read, gonn logs `newgroup MIME body not read` and looks for that line too. A `base64` or `quoted-printable` transfer encoding is undone; the charset is not converted, and the bytes are kept.
 
 The description is used only when the line names the group of the Control header, its ` (Moderated)` flag agrees with the header's `moderated`, and it follows the rules above. Otherwise gonn logs `newgroup description not used` with the reason, and the `newgroup` is handled as one without a description. A `newgroup` for a group carried with the same moderation is listed only when it brings a description that differs from the group's.
 
@@ -353,10 +354,10 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | Command | Does |
 |---|---|
 | `peer list [--output json]` | List peers: name, then `inbound`, `outbound`, `inbound,outbound`, or `inactive`. The JSON form also has each peer's Path identities. |
-| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, queue size, transfers in progress. |
+| `peer status <peer> [--output json]` | The peer's Path identities, each direction's state and login, the open outbound connections and the largest number of them, queue size, transfers in progress. |
 | `peer inbound set <peer> <username> [--password-file <file>] [--path-identity <name>]…` | Create the inbound agreement, or replace its login. `--path-identity` as for `peer outbound set`. |
 | `peer inbound remove <peer> [--yes]` | Remove the inbound agreement. Asks first on a terminal. |
-| `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--path-identity <name>]…` | Create the outbound agreement, or change it. TLS options left out keep their values; an empty value clears one. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
+| `peer outbound set <peer> <host:port> <username> [--password-file <file>] [--tls-mode implicit\|starttls] [--tls-ca <file>] [--tls-name <name>] [--connections <n>] [--path-identity <name>]…` | Create the outbound agreement, or change it. With only the peer and at least one option, as in `peer outbound set <peer> --connections 8`, the address, username and password stay as they are. TLS options left out keep their values; an empty value clears one. `--connections` is the largest number of connections to open to the peer, 1 to 16; a new agreement has 4, and leaving it out keeps the number. `--tls-ca` is relative to the site directory unless absolute. `--path-identity`, repeatable, replaces the peer's Path identities, lowercased; an empty value clears them, and leaving it out keeps them. |
 | `peer outbound remove <peer> [--yes]` | Remove the outbound agreement. Asks first on a terminal. |
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
@@ -385,7 +386,7 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 | `reader limit <username> [--posts <n>] [--moderated-posts <n>]` | Set the account's own [post limits](site-yaml.md#post-limits): posts in an hour, and posts forwarded to moderators in an hour. `0` is no limit. A limit that is not given stays as it is. Applies at once, also to open sessions. |
 | `reader limit <username> --reset` | Go back to the site's limits, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. |
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
-| `reader disable <username>` | Block logins and end open sessions. |
+| `reader disable <username>` | Block logins. An open session gets `480` at its next command that reads or posts, and closes. |
 | `reader enable <username>` | Allow logins again. |
 | `reader remove <username> [--yes]` | Delete the account and its post ownership. Asks first on a terminal. |
 
@@ -460,7 +461,7 @@ gonn: gonn operator group add is deprecated and goes in the next release; use go
 
 ## Not provided
 
-There is no `help` for configuration keys, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
+There is no command to import readers, to cancel a reader's post, to back up a site, or to set a log level. The [documentation index](../README.md#what-gonn-does-not-have) lists what else is missing, with what to do instead.
 
 ## See also
 

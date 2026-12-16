@@ -6,7 +6,7 @@ A gonn site carries only the newsgroups in its **catalogue**. This chapter expla
 
 The catalogue is the list of carried groups, each marked moderated or unmoderated and with an optional description. It is kept in `groups.yaml` in the site directory.
 
-- **Transit.** An article offered by a peer is accepted only if at least one of its newsgroups is carried. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group.
+- **Transit.** An article offered by a peer is accepted only if at least one of its newsgroups is carried. A crosspost to one carried group and several uncarried ones is accepted; it gets article numbers, and appears to readers, only in the carried group. An article gonn has rejected is not accepted later, when you have added its group ([chapter 9](09-subscriptions.md#your-catalogue-is-the-filter)).
 - **Readers.** Readers see only carried groups, and only those their account allows.
 - **Posting.** Readers can post only to carried groups their account allows. Posts to moderated groups [go to the moderator](#moderated-groups) first.
 
@@ -56,7 +56,7 @@ Each command takes effect at once. On a terminal, `remove` asks first (`Stop car
 
 ### What removing a group does
 
-- New offers for the group are refused, unless the article is also posted to another carried group.
+- New articles in the group are rejected, unless they are also posted to another carried group.
 - Readers no longer see the group or its articles.
 - Articles already stored stay in their buffers until they are overwritten or expire. If you carry the group again before then, readers see them again.
 
@@ -71,7 +71,7 @@ comp.lang.c.moderated 0000000987 0000000001 m
 
 The fourth field is the posting status: `y` for unmoderated, `m` for moderated. Other values (`n`, `x`, `j`, `=...`) mark groups that are closed, removed, junk, or aliases.
 
-**(gap: gonn has no command to import an `active` file.)** Generate `groups.yaml` from it instead. This keeps the `y` and `m` groups and drops the rest:
+For a hierarchy that publishes a `checkgroups` message, the script gonn makes from it adds the whole list ([`checkgroups`](#checkgroups)). From an `active` file, generate `groups.yaml`. This keeps the `y` and `m` groups and drops the rest:
 
 ```sh
 awk 'BEGIN { print "groups:" }
@@ -90,7 +90,7 @@ gonn reload --site /var/lib/gonn
 gonn group list --site /var/lib/gonn | wc -l
 ```
 
-This replaces the whole catalogue. The control messages waiting for review are kept in `metadata.sqlite`, so they stay pending.
+This replaces the whole catalogue, with its descriptions and the [form of the mail](#wrapped-or-plain-mail) to moderators: an `active` file has neither, so the new groups have no description and use wrapped mail. The control messages waiting for review are kept in `metadata.sqlite`, so they stay pending.
 
 Check that `reload` succeeds before relying on the new catalogue: an invalid name in the file makes it fail, and the daemon keeps the old catalogue.
 
@@ -274,9 +274,7 @@ EOF
 
 `de.rec.misc` and the invalid name are the two skipped lines. The new groups get the message's descriptions, and the two carried groups, which have none yet, get a `describe` line each; a group whose description already matches gets none. `de.comp.os.os2` is to be removed because the message no longer lists it; a script removes every carried group inside the scope that the message does not list, whether it has articles or not.
 
-Edit the lines between `<<'EOF'` and `EOF`. To keep `de.comp.os.os2`, delete its `remove` line. Then run the script as the daemon user:
-
-When the edited lines still remove a group, `group apply` asks on your terminal before it applies them, and names the groups; answer `y`. Run from cron or another process without a terminal, the script does not ask. Here the only `remove` line is deleted, so it does not ask:
+Edit the lines between `<<'EOF'` and `EOF`. To keep `de.comp.os.os2`, delete its `remove` line. **The script does not ask before it removes groups**, so read the `remove` lines before you run it. Then run it as the daemon user:
 
 ```console
 $ sed -i '/^remove de\.comp\.os\.os2$/d' de.comp.sh
@@ -302,22 +300,25 @@ The changes are applied together, with one write to `groups.yaml`. If any line i
 
 ### Many changes at once
 
-`gonn group apply` is the command the script uses, and you can use it yourself. It reads one change per line from standard input, `add <name> [moderated|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true|false` or `describe <name> [<description>]`, checks them all against the catalogue, and applies them with one write, or none of them:
+`gonn group apply` is the command the script uses, and you can use it yourself. It reads one change per line from standard input, `add <name> [moderated|unmoderated] [<description>]`, `remove <name>`, `moderate <name> true|false`, `moderate <name> true plain|wrapped` or `describe <name> [<description>]`, checks them all against the catalogue, and applies them with one write, or none of them:
 
 ```console
 $ printf 'add de.comp.misc\nremove de.comp.os.os2\n' | gonn group apply --site /var/lib/gonn
-Apply these changes and remove 1 group: de.comp.os.os2? [y/N] y
 applied 2 changes: 1 added, 1 removed, 0 moderation set, 0 descriptions set
 ```
 
-A batch typed on a terminal that removes groups asks before it applies; `--yes` skips the question. Lines from a pipe or a file, as in the checkgroups script, never ask, like every other command.
+Lines from a pipe, a file or a heredoc, as in the checkgroups script, are applied without a question. If you type the lines on a terminal and end them with Ctrl-D, `group apply` asks before it removes groups, and names them; `--yes` skips the question:
+
+```text
+Apply these changes and remove 1 group: de.comp.os.os2? [y/N]
+```
 
 Blank lines and text after `#` are ignored, and each group may appear on one line only, or on one `moderate` and one `describe` line. A description is the rest of its line, so a `#` in it is part of it, but it cannot start with one: after `add <name>` that is a comment, and a `describe` line with it is refused. `describe` without a description clears it:
 
 ```sh
 gonn group apply --site /var/lib/gonn <<'EOF'
 add microsoft.public.dotnet.languages.csharp The C# language
-add de.admin.news.announce moderated Ankuendigungen
+add de.admin.infos moderated Ankuendigungen
 describe comp.lang.go The Go programming language
 EOF
 ```
@@ -328,7 +329,7 @@ A batch with an invalid line changes nothing:
 $ printf 'add de.comp.misc\nmoderate de.rec.misc maybe\n' | gonn group apply --site /var/lib/gonn
 gonn: 2 invalid lines, nothing applied:
 line 1: group "de.comp.misc" is already carried
-line 2: want moderate <name> true|false
+line 2: want moderate <name> true|false, or moderate <name> true plain|wrapped
 ```
 
 ## Group patterns

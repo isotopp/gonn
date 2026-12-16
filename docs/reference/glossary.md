@@ -1,6 +1,6 @@
 # Glossary
 
-Terms used in the operators handbook and in gonn's commands and messages. The developer glossary in `developer/done/2026-11-29-gonn/GLOSSARY.md` is the source; this page keeps the terms an operator needs.
+Terms used in the operators handbook and in gonn's commands and messages.
 
 ## Site and participants
 
@@ -16,9 +16,9 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Peer.** Another news site with an inbound feed agreement, an outbound feed agreement, or both. An *upstream* sends articles to this site; a *downstream* receives them from it.
 
-**Peer login.** The primary username and password for a peer's inbound feed. It authenticates the peer's transit sessions and can manage that peer's subscription.
+**Peer login**, also *inbound login*. The username and password for a peer's inbound feed. It authenticates the peer's transit sessions and can manage that peer's subscription.
 
-**Peer-management account.** A dedicated login tied to one peer that can only view and change that peer's subscription, through the API or web app.
+**Management login**, also *peer-management account*. A dedicated login tied to one peer that can only view and change that peer's subscription, through the API or web app.
 
 **Reader account.** A login for the reader service, with group patterns that decide which groups it can see and post to.
 
@@ -44,7 +44,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Newsgroup.** A named forum. A **carried group** is one in this site's catalogue.
 
-**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are refused.
+**Catalogue.** The list of carried groups, in `groups.yaml`. Articles for no carried group are rejected.
 
 **Moderated group.** A group whose posts must be approved by a moderator. gonn mails a reader's post to the moderator, and files an approved one from an account that moderates the group.
 
@@ -54,7 +54,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Overview.** The per-group summary of articles (subject, author, date, and so on) that newsreaders use to list a group.
 
-**Path identity.** This site's name in the `Path` header, set by `path-identity`. Sites use `Path` to avoid sending an article back where it came from.
+**Path identity.** A site's name in the `Path` header. Yours is set by `path-identity`; a peer's is its name in gonn, or what you give with `--path-identity`. Sites use `Path` to avoid sending an article back where it came from.
 
 **Xref.** The header that records an article's local group numbers. It is site-specific and not passed on.
 
@@ -76,6 +76,10 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Offer.** A proposal to send an article, by Message-ID, with `IHAVE` or `CHECK`. The receiver accepts, refuses, or defers it.
 
+**Refused, rejected, deferred.** In the counters, *refused* articles were declined at the offer, nearly always because the site knows them. *Rejected* articles were transferred, and the site does not want them. *Deferred* articles were transferred and could not be filed; the sender should try again. The [metrics reference](metrics.md#decisions) has the exceptions.
+
+**Filing.** Storing an accepted article: its body in a buffer, and its history entry, article numbers and overview in the metadata database.
+
 **Streaming.** The `CHECK`/`TAKETHIS` mode of transit, in which many offers are in flight at once. gonn uses it when the other side supports it and falls back to `IHAVE`.
 
 **Requested subscription.** The group patterns a downstream peer asks to receive.
@@ -90,7 +94,7 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 ## Storage and expiry
 
-**Buffer.** A fixed-size circular file holding article bodies, stored as the file `<name>.cycbuff` in the storage directory. Each buffer is a member of one metabuf. INN calls it a cycbuff; gonn keeps that word only for the file and its on-disk format.
+**Buffer.** A fixed-size circular file holding article bodies, stored as the file `<name>.cycbuff` in the storage directory. Each buffer is a member of one metabuf. INN calls it a cycbuff; gonn keeps that word for the file, its on-disk format, and the name of a failed store (`cycbuff:<name>`). The counters and `GONN_SPOOL_RESERVE` call the buffers *spools*.
 
 **Metabuf.** An ordered group of buffers, its members, written in turn as one ring: each new article goes to the current member, and the oldest articles are overwritten first. Storage rules name metabufs.
 
@@ -108,11 +112,13 @@ Terms used in the operators handbook and in gonn's commands and messages. The de
 
 **Ready for removal.** A retired buffer that no article refers to any more. `storage buffer remove`, `remove --automatic`, and `cleanup` delete only such buffers.
 
-**Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, and post ownership.
+**Metadata database.** `storage/metadata.sqlite`: history, overview, article numbers, post ownership, pending controls, and the creation times of groups.
 
-**History.** The record of Message-IDs the site has accepted, used to refuse duplicates. An entry can outlive the article's body.
+**History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 
-**History window.** How long history remembers a Message-ID, 90 days by default. It is also the oldest posting date the site accepts.
+**History window.** How long history remembers a Message-ID, 90 days by default. It is also how old an article may be, by its posting date, to be accepted.
+
+**Posting cutoff.** The time at which an article's posting date becomes older than the history window. gonn rejects an article that is past it, and an article in a retired buffer becomes unavailable then.
 
 **Expiry.** Removing stale references: history past its window, overview for overwritten articles, and old queue work. gonn runs it daily.
 

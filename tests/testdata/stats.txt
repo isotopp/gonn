@@ -52,6 +52,7 @@ outbound both refused: 0
 outbound both deferred: 0
 outbound both not queued: 0
 outbound both waiting: 0
+outbound both open connections: 0
 outbound both ihave round trip p50: *
 outbound both ihave round trip p99: *
 outbound both check round trip p50: *
@@ -63,6 +64,7 @@ outbound down refused: 0
 outbound down deferred: 0
 outbound down not queued: 0
 outbound down waiting: 0
+outbound down open connections: 0
 outbound down ihave round trip p50: *
 outbound down ihave round trip p99: *
 outbound down check round trip p50: *

@@ -1,6 +1,6 @@
 # 4. TLS certificates
 
-Every gonn service that accepts connections uses TLS: transit, reader, and management. gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
+The transit, reader, and management services accept only TLS connections. The plain metrics listener has no TLS and takes no password (chapter 11). gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
 
 This chapter covers the certificate your site presents. The certificates of the servers your site connects to are part of setting up outbound peers (chapter 8).
 
@@ -147,7 +147,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 \
 
 Install the pair as described above and send `cert.pem` (never `key.pem`) to each peer. A gonn peer passes it to `gonn peer outbound set` with `--tls-ca`; an INN peer configures it as the trusted CA for the connection. Each peer has to install your new certificate before you rotate it, so pick a long lifetime and keep a calendar reminder.
 
-The certificate `gonn init` generates names only `localhost` and expires after one year.
+The certificate `gonn init` generates names only `localhost` and the loopback addresses, and expires after one year.
 
 ## Check what the site presents
 

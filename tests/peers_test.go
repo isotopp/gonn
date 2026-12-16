@@ -43,6 +43,19 @@ func TestConfigureFeedDirections(t *testing.T) {
 	if !strings.Contains(status, "news.example.net:563") || strings.Contains(status, "fixture-password") {
 		t.Fatalf("outbound status missing address or exposed password: %q", status)
 	}
+
+	// Changing only the connections needs no address, login or password.
+	controlTestCommand(t, binary, site, true, "peer", "outbound", "set", "both", "--connections", "8")
+	if refused := controlTestCommand(t, binary, site, false, "peer", "outbound", "set", "both", "--connections", "17"); !strings.Contains(refused, "range 1–16") {
+		t.Fatalf("17 connections were refused with %q; want the range", refused)
+	}
+	want = strings.Replace(status, "at most 4", "at most 8", 1)
+	if got := controlTestCommand(t, binary, site, true, "peer", "status", "both"); got != want {
+		t.Fatalf("status after changing the connections = %q; want %q", got, want)
+	}
+	if document, err := os.ReadFile(filepath.Join(site, "peers", "both", "identity.yaml")); err != nil || !strings.Contains(string(document), "password: fixture-password\n") {
+		t.Fatalf("changing the connections lost the password (read error %v)", err)
+	}
 }
 
 func TestRotatePeerCredentials(t *testing.T) {

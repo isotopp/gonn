@@ -40,7 +40,17 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} rejects many transferred articles"
-          description: "Upstreams send groups that are not carried, or old or large articles."
+          description: "Upstreams send groups that are not carried, or old articles."
+
+      # Offers put off in this state are not counted as deferred.
+      - alert: GonnAdmissionStopped
+        expr: gonn_admission_state{state="running"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "gonn on {{ $labels.instance }} cannot file articles normally"
+          description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
 
       - alert: GonnDeferring
         expr: sum without (decision) (rate(gonn_articles_total{decision="deferred"}[15m])) > 1
@@ -49,7 +59,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} is deferring incoming articles"
-          description: "Storage errors or a missing storage rule."
+          description: "Articles arrive but cannot be filed. Look for a failed buffer in the admission line of gonn stats."
 
       - alert: GonnWriterSaturated
         expr: rate(gonn_filing_busy_seconds_total[10m]) > 0.8

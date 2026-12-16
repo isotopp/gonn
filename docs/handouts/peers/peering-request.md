@@ -33,13 +33,13 @@ You connect to our server and offer articles.
 | Login | `AUTHINFO USER` and `AUTHINFO PASS`. We will send the username and password separately. |
 | Protocols | Streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`) or `IHAVE` |
 
-Please send us only the groups we carry: `<patterns>`. We reject articles with no carried group after they have been transferred, so sending them wastes bandwidth on both sides.
+Please send us only the groups we carry: `<patterns>`. We can reject articles with no carried group only after they have been transferred once, so sending them wastes bandwidth on both sides.
 
 If your server cannot speak TLS on outgoing feeds (INN's `innfeed`, for example), run a TLS client such as stunnel on your side. We can send you a working stunnel and `innfeed.conf` example.
 
 Our replies follow RFC 3977 and RFC 4644:
 
-- `435` or `438`: we already have the article.
+- `435` or `438`: we already have the article, or have rejected it before.
 - `436` or `431`: try again later.
 - `437` or `439`: we will not take the article. The `437` reply says why, for example `article has no carried newsgroup`.
 - `400 Inbound feed temporarily unavailable` after login: we have paused your feed. Retry later.

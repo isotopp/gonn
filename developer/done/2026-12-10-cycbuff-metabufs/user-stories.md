@@ -12,7 +12,7 @@ INN solves this with metabufs: a rule names a metabuf, and the metabuf writes to
 - Changing the spool file format, storage tokens, or the article metadata schema beyond the small state table the ADR describes.
 - Resizing a cycbuff, moving a cycbuff from one metabuf to another, or returning a retired cycbuff to service.
 - Copying or moving articles between cycbuffs. A stored article stays in the file it was filed in until it ages out, is overwritten, or is force-expired.
-- Age-based expiry for active members ([future work item 6](../2026-11-29-gonn/future-work.md)).
+- Age-based expiry for active members ([future work](../../future-work.md)).
 - Importing INN `cycbuff.conf` files.
 
 ## US-01 · Group cycbuffs into a metabuf

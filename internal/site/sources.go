@@ -2,6 +2,7 @@ package site
 
 import (
 	"fmt"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -76,11 +77,15 @@ func (s Setting) source(keys Keys, flags, env Lookup) Source {
 // source. keys are the keys site.yaml holds, and flags and env the
 // lookups cfg was made with. A setting from the default has the value cfg
 // runs with, which for some keys differs from the Default gonn init
-// writes (transit.enabled is false when site.yaml omits it).
+// writes (transit.enabled is false when site.yaml omits it). A duration
+// that is 0 in cfg, such as an absent login.deadline, runs as its Default.
 func SiteSources(cfg Config, keys Keys, flags, env Lookup) []Origin {
 	origins := make([]Origin, 0, len(siteTable))
 	for _, setting := range siteTable {
 		value, _ := setting.fileText(&cfg)
+		if d, ok := setting.place(&cfg).(*time.Duration); ok && *d == 0 {
+			value = setting.Default
+		}
 		origins = append(origins, Origin{Key: setting.Key, Value: value, Source: setting.source(keys, flags, env)})
 	}
 	return origins

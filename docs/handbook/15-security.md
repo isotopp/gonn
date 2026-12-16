@@ -15,7 +15,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | Outbound connections | gonn, to peers | Outbound password per peer, stored in plain text | Offer articles to the peer |
 | Outbound mail | gonn, to the mail server in `mail.server` | Password in `mail.password-file`, in plain text | Send mail as `mail.from`, to the addresses in the moderators list |
 
-Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `STARTTLS`, and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. Credentials do not cross services: a peer login does not work for reading, a reader login does not work for transit or management.
+Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `HELP`, `STARTTLS`, and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. A login works only where the table says: a peer login not for reading, a reader login not for transit or management. The one that works in two places is the inbound login, which also manages the peer's subscription; give the peer a dedicated management login if its staff should not have the feed password (chapter 9).
 
 ## The control socket
 
@@ -31,7 +31,7 @@ If you move the socket with `paths.control-socket`, the same rules apply to its 
 
 ## Files and permissions
 
-gonn creates everything in the site directory private to the daemon user (directories `0700`, files `0600`) and checks some of it:
+gonn creates everything in the site directory private to the daemon user (directories `0700`, files `0600`; only the certificate is `0644`, as it is public) and checks some of it:
 
 | File | Holds | gonn checks |
 |---|---|---|
@@ -40,7 +40,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 | `readers.yaml` | Reader verifiers | Refuses to load it unless private |
 | `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
 | Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
-| Metrics token file | Bearer token | Refuses to start or reload unless it is a regular file closed to group and others; answers `503` if it becomes readable |
+| Metrics token file | Bearer token | Refuses to start or reload if it is not a regular file closed to group and others; answers `503` while it is missing or if it becomes readable |
 
 Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
@@ -54,12 +54,12 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 - **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
   ```text
-  WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=[::]:23565
+  WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=[::]:9564
   ```
 
   For a Prometheus on another host, use the token endpoint on the management listener (chapter 11).
 
-Peers are identified by their login, not by their address. gonn has no list of addresses to admit or refuse, as INN's `incoming.conf` has: in the cloud, peers share egress addresses, move between them, and sit behind NAT, so an address says little about who connects. A firewall rule by address is still a useful extra layer where your peers' addresses are stable. Client certificates for peers (mutual TLS) would be a stronger check; gonn does not have them yet.
+Peers are identified by their login, not by their address. gonn has no list of addresses to admit or refuse, as INN's `incoming.conf` has: in the cloud, peers share egress addresses, move between them, and sit behind NAT, so an address says little about who connects. A firewall rule by address is still a useful extra layer where your peers' addresses are stable. Client certificates for peers (mutual TLS) would be a stronger check; gonn does not have them.
 
 ## Logins
 
@@ -100,7 +100,7 @@ The connection is closed after the greeting. A session stops counting against th
 
 **Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One of them guessing, or a misconfigured newsreader retrying a wrong password, can lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.
 
-The settings are environment variables of `gonn serve` (chapter 5, the [environment reference](../reference/environment.md#login-failures)). Set them in the systemd unit, and restart.
+The settings are [runtime settings](05-configuration.md#runtime-tuning), listed in the [environment reference](../reference/environment.md#login-failures). Set them in the section `login` of `site.yaml` or as variables in the systemd unit, and restart.
 
 ### The log lines
 
@@ -192,7 +192,7 @@ The same holds for the mail server: gonn requires `STARTTLS` and verifies the ce
 Anyone can send a cancel message. gonn decides whether to honour one as INN does with `docancels auth`:
 
 - An incoming cancel or `Supersedes` withdraws the target only if the target has no `Cancel-Lock`, or the request carries a matching `Cancel-Key` (RFC 8315, SHA-256 or SHA-512).
-- If the target is not on the site, the request is discarded; a later arrival of the target is accepted as usual.
+- If the target is not on the site, the request has no effect here; a later arrival of the target is accepted as usual.
 - Every local post carries a site lock tied to the reader's account, so only that account can withdraw it, through gonn (chapter 10).
 - Cancel messages are relayed to peers like any other article, so peers make their own decision.
 
@@ -215,7 +215,7 @@ gonn does not check that the `From` of a post is the reader's own address. In [p
 
 ## Control messages
 
-`newgroup`, `rmgroup` and `checkgroups` never change the catalogue by themselves; they wait for your review (chapter 7). **(gap: gonn does not check PGP signatures on control messages.)** Anyone can send one, with any sender. Verify it by other means before you approve it or run its script.
+`newgroup`, `rmgroup` and `checkgroups` never change the catalogue by themselves; they wait for your review (chapter 7). gonn does not check PGP signatures on them. Anyone can send one, with any sender. Verify it by other means before you approve it or run its script.
 
 A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Feeds never write `groups.yaml`.
 

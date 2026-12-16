@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"crypto/tls"
 	"database/sql"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -50,9 +49,11 @@ func TestIHAVEAdmission(t *testing.T) {
 	offerArticle(t, conn, reader, trashID, ihaveArticle(trashID, "local.carried,local.drop", now, "", "discard this body\r\n"), 235)
 	sendNNTPCommand(t, conn, reader, "IHAVE "+trashID, 435)
 
-	// An article older than the history window is rejected.
+	// An article older than the history window is rejected, and the next
+	// offer is refused.
 	const tooOld = "<too-old@Example.NET>"
 	offerArticle(t, conn, reader, tooOld, ihaveArticle(tooOld, "local.carried", old, "", "old\r\n"), 437)
+	sendNNTPCommand(t, conn, reader, "IHAVE "+tooOld, 435)
 	sendNNTPCommand(t, conn, reader, "QUIT", 205)
 	stop()
 
@@ -83,8 +84,9 @@ func TestIHAVEAdmission(t *testing.T) {
 	if err != nil || trash.Body != nil {
 		t.Fatalf("trash metadata = %+v, %v; want history only", trash, err)
 	}
-	if _, err := db.Lookup(t.Context(), tooOld); !errors.Is(err, metadata.ErrUnknown) {
-		t.Fatalf("rejected %s left history: %v", tooOld, err)
+	rejected, err := db.Lookup(t.Context(), tooOld)
+	if err != nil || rejected.Body != nil {
+		t.Fatalf("metadata of the rejected %s = %+v, %v; want history only", tooOld, rejected, err)
 	}
 }
 

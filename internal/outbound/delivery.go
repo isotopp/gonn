@@ -23,6 +23,16 @@ const (
 	outboundRetryDelay    = 2 * time.Second
 	// An open connection waits this long for new work before closing.
 	outboundIdleTime = 30 * time.Second
+	// An IHAVE session handles one article at a time, so while the peer may
+	// have several connections each takes few: the articles it has not
+	// reached yet wait for it alone.
+	outboundIHAVEBatch = 16
+	// Articles wait this long for an open connection to come free before a
+	// further one opens, so a burst does not cost a small feed a login.
+	outboundFurtherDelay = 200 * time.Millisecond
+	// After a further connection could not be opened, no more than were open
+	// then are tried for this long.
+	outboundRefusedDelay = time.Minute
 )
 
 // Start runs delivery until ctx ends or the returned stop function is
@@ -42,9 +52,30 @@ func (s *Service) Start(ctx context.Context) func() {
 	}
 }
 
+// outboundBackoff holds something back until a deadline, unless the
+// agreement changes first.
 type outboundBackoff struct {
 	agreement peers.Outbound
 	deadline  time.Time
+}
+
+func (b *outboundBackoff) holds(agreement peers.Outbound, at time.Time) bool {
+	return b.agreement == agreement && at.Before(b.deadline)
+}
+
+// furtherBackoff holds back a peer's further connections after a failure.
+type furtherBackoff struct {
+	// broken holds them all, after a connection that worked ended.
+	broken outboundBackoff
+	// refused holds those beyond open, the number that were open when the
+	// peer was asked for another and did not take it.
+	refused outboundBackoff
+	open    int
+}
+
+// holds reports whether to open none beside the connections there are.
+func (b *furtherBackoff) holds(agreement peers.Outbound, connections int, at time.Time) bool {
+	return b.broken.holds(agreement, at) || connections >= b.open && b.refused.holds(agreement, at)
 }
 
 // wakeups signal that a peer's queue has new work, so an idle
@@ -79,18 +110,22 @@ func (w *wakeups) dispatcher() chan struct{} {
 }
 
 func (w *wakeups) notify(name string) {
-	for _, wake := range []chan struct{}{w.forPeer(name), w.dispatcher()} {
-		select {
-		case wake <- struct{}{}:
-		default:
-		}
+	signal(w.forPeer(name))
+	signal(w.dispatcher())
+}
+
+func signal(wake chan struct{}) {
+	select {
+	case wake <- struct{}{}:
+	default:
 	}
 }
 
 // Run dispatches a delivery worker to every peer with an outbound agreement
 // that may deliver, on each tick and each wakeup, until ctx ends or ticks
-// closes. A peer whose attempt failed waits outboundRetryDelay, by now,
-// unless its agreement changes. Start runs it with the clock and a poll
+// closes. A tick also makes the running workers look at their queues and
+// idle connections. A peer whose attempt failed waits outboundRetryDelay, by
+// now, unless its agreement changes. Start runs it with the clock and a poll
 // ticker; tests run it with their own.
 func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan time.Time) {
 	ctx, cancel := context.WithCancel(ctx)
@@ -101,6 +136,9 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 	}()
 	active := make(map[string]bool)
 	backoffs := make(map[string]outboundBackoff)
+	// Each peer's wait before a further connection. It outlives the worker
+	// that set it, and only the peer's current worker uses it.
+	further := make(map[string]*furtherBackoff)
 	type completion struct {
 		name    string
 		backoff outboundBackoff
@@ -118,7 +156,7 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 			if peer.Outbound == nil || peer.OutboundPaused || active[peer.Name] {
 				continue
 			}
-			if backoff := backoffs[peer.Name]; backoff.agreement == *peer.Outbound && at.Before(backoff.deadline) {
+			if backoff := backoffs[peer.Name]; backoff.holds(*peer.Outbound, at) {
 				continue
 			}
 			link := s.attach(ctx, peer.Name)
@@ -126,9 +164,14 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 				continue
 			}
 			active[peer.Name] = true
+			wait := further[peer.Name]
+			if wait == nil {
+				wait = new(furtherBackoff)
+				further[peer.Name] = wait
+			}
 			workers.Go(func() {
 				result := completion{name: peer.Name}
-				if err := s.deliverPeer(link, peer, now); err != nil && link.Context().Err() == nil {
+				if err := s.deliverPeer(link, peer, now, wait); err != nil && link.Context().Err() == nil {
 					slog.Debug("outbound delivery attempt deferred", "peer", peer.Name, "error", err)
 					result.backoff = outboundBackoff{agreement: *peer.Outbound, deadline: now().Add(outboundRetryDelay)}
 				}
@@ -157,58 +200,12 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 			if !open {
 				return
 			}
+			for name := range active {
+				signal(s.wake.forPeer(name))
+			}
 			dispatch()
 		case <-wake:
 			dispatch()
-		}
-	}
-}
-
-// outboundConnection is one authenticated downstream session, kept open
-// across batches while the peer has work.
-type outboundConnection struct {
-	client    *outboundClient
-	streaming bool
-}
-
-func (c *outboundConnection) close() {
-	if c.client != nil {
-		c.client.close()
-		c.client = nil
-	}
-}
-
-// deliverPeer sends batches over one connection until the queue has had no
-// eligible work for outboundIdleTime, the link retires, or the peer's
-// agreement changes. A change ends the worker so the dispatcher starts a
-// new one with the new settings.
-func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, now func() time.Time) error {
-	var connection outboundConnection
-	defer connection.close()
-	wake := s.wake.forPeer(peer.Name)
-	idleSince := time.Now()
-	for {
-		// A retiring link (pause or purge) ends the worker, and the
-		// dispatcher attaches a fresh one once the peer may deliver again.
-		if link.Context().Err() != nil || !s.flow.BeginOutbound(link, 0) || !s.isCurrent(peer) {
-			return nil
-		}
-		worked, err := s.deliverPeerBatch(link, peer, now, &connection)
-		if err != nil {
-			return err
-		}
-		if worked {
-			idleSince = time.Now()
-			continue
-		}
-		if connection.client == nil || time.Since(idleSince) >= outboundIdleTime {
-			return nil
-		}
-		select {
-		case <-link.Context().Done():
-			return nil
-		case <-wake:
-		case <-time.After(outboundPollInterval):
 		}
 	}
 }
@@ -234,88 +231,63 @@ type outboundAttempt struct {
 	counters *counters.Delivery
 	retry    map[string]queue.Entry
 	settled  []queue.Entry
+	// transfers are the sequences this attempt has in transfer on the link.
+	transfers map[int64]struct{}
 }
 
-// deliverPeerBatch offers one batch of eligible entries and reports whether
-// there were any. It dials or reuses the connection only when an entry
-// still has a body to send.
-func (s *Service) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer, now func() time.Time, connection *outboundConnection) (worked bool, deliveryErr error) {
-	ctx := link.Context()
-	store, err := s.queues.existingForPeer(ctx, peer.Name)
-	if err != nil || store == nil {
-		return false, err
+func (s *Service) newAttempt(link *peerflow.OutboundLink, peer peers.Peer, store *queue.Store, now func() time.Time) *outboundAttempt {
+	return &outboundAttempt{
+		server: s, link: link, store: store, now: now, window: peer.Outbound.QueueRetention(),
+		counters:  s.stats.ForPeer(peer.Name),
+		retry:     make(map[string]queue.Entry),
+		transfers: make(map[int64]struct{}),
 	}
-	at := now()
-	window := peer.Outbound.QueueRetention()
-	cutoff := at.Add(-window)
-	if _, err := store.Expire(ctx, cutoff, outboundDeliveryBatch); err != nil {
-		return false, err
-	}
-	entries, err := store.NewestEligible(ctx, cutoff, at, outboundDeliveryBatch)
-	if err != nil || len(entries) == 0 {
-		return false, err
-	}
-	attempt := outboundAttempt{
-		server: s, link: link, store: store, now: now, window: window,
-		counters: s.stats.ForPeer(peer.Name),
-		retry:    make(map[string]queue.Entry),
-	}
-	defer func() {
-		deliveryErr = errors.Join(deliveryErr, attempt.flushSettled(ctx), attempt.deferUnsettled(ctx))
-		if deliveryErr != nil {
-			connection.close()
-		}
-	}()
-
-	for i, entry := range entries {
-		raw, err := attempt.eligibleArticle(ctx, entry)
-		if err != nil {
-			return true, err
-		}
-		if raw == nil {
-			continue
-		}
-		if err := s.connectOutbound(ctx, peer, connection); err != nil {
-			return true, err
-		}
-		if connection.streaming {
-			return true, attempt.deliverStreamingBatch(ctx, connection.client, entries[i:])
-		}
-		return true, attempt.deliverIHAVEBatch(ctx, connection, entries[i:])
-	}
-	return true, nil
 }
 
-// connectOutbound reuses a live connection, or dials and negotiates a new
-// one. A downstream may close an idle feed at any time.
-func (s *Service) connectOutbound(ctx context.Context, peer peers.Peer, connection *outboundConnection) error {
-	if connection.client != nil {
-		if connection.client.alive() {
-			return nil
-		}
-		connection.close()
+// beginTransfer moves the entry into transfer, and reports whether the link
+// still allows it.
+func (a *outboundAttempt) beginTransfer(entry queue.Entry) bool {
+	if !a.server.flow.BeginOutbound(a.link, entry.Sequence) {
+		return false
 	}
-	client, err := dialOutbound(ctx, s.site, *peer.Outbound)
+	a.transfers[entry.Sequence] = struct{}{}
+	return true
+}
+
+func (a *outboundAttempt) finishTransfer(sequence int64) {
+	a.server.flow.FinishOutbound(a.link, sequence)
+	delete(a.transfers, sequence)
+}
+
+// finish ends the attempt: transfers cut off by a broken connection are over,
+// since the link lives on with the peer's other connections; settled entries
+// leave the queue, and unsettled ones wait for their retry time.
+func (a *outboundAttempt) finish(ctx context.Context) error {
+	for sequence := range a.transfers {
+		a.finishTransfer(sequence)
+	}
+	return errors.Join(a.flushSettled(ctx), a.deferUnsettled(ctx))
+}
+
+// negotiateOutbound dials the downstream, logs in and settles whether the
+// session streams.
+func negotiateOutbound(ctx context.Context, site string, agreement peers.Outbound) (*outboundClient, bool, error) {
+	client, err := dialOutbound(ctx, site, agreement)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	streaming, err := client.streaming()
+	if err == nil && streaming {
+		err = client.startStreamReader()
+	}
 	if err != nil {
 		client.close()
-		return err
+		return nil, false, err
 	}
-	if streaming {
-		if err := client.startStreamReader(); err != nil {
-			client.close()
-			return err
-		}
-	}
-	connection.client, connection.streaming = client, streaming
-	return nil
+	return client, streaming, nil
 }
 
 func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *outboundConnection, entries []queue.Entry) error {
-	s := a.server
 	for _, entry := range entries {
 		if connection.client == nil {
 			// A previous offer aborted its session mid-transfer.
@@ -328,7 +300,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		if wire == nil {
 			continue
 		}
-		if !s.flow.BeginOutbound(a.link, entry.Sequence) {
+		if !a.beginTransfer(entry) {
 			return nil
 		}
 		a.retry[entry.MessageID] = entry
@@ -352,7 +324,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		if err == nil && result != counters.DeliveryDeferred {
 			a.settle(entry)
 		}
-		s.flow.FinishOutbound(a.link, entry.Sequence)
+		a.finishTransfer(entry.Sequence)
 		if err != nil {
 			return err
 		}
@@ -502,7 +474,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				if wire == nil {
 					return nil
 				}
-				if !a.server.flow.BeginOutbound(a.link, o.entry.Sequence) {
+				if !a.beginTransfer(o.entry) {
 					offering = false
 					return nil
 				}
@@ -525,7 +497,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				a.counters.Record(counters.DeliveryRefused)
 			}
 			a.settle(entry)
-			a.server.flow.FinishOutbound(a.link, entry.Sequence)
+			a.finishTransfer(entry.Sequence)
 		default:
 			return fmt.Errorf("unexpected downstream streaming response (status %d)", reply.code)
 		}

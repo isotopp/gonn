@@ -77,7 +77,8 @@ func TestPathIsUpdatedOnAcceptance(t *testing.T) {
 	}
 
 	// An article that names the site, in any case and anywhere but the
-	// tail, is refused on both commands and not stored.
+	// tail, is refused on both commands and not stored. It has been here,
+	// so it is not wanted again.
 	const looped, streamed = "<path-loop@example.net>", "<path-loop-streamed@example.net>"
 	naming := func(id, path string) string {
 		return strings.Replace(ihaveArticle(id, "local.carried", time.Now(), "", "loop\r\n"),
@@ -89,7 +90,7 @@ func TestPathIsUpdatedOnAcceptance(t *testing.T) {
 	for _, id := range []string{looped, streamed} {
 		browseResponse(t, conn, read, "STAT "+id, "430")
 		writeStreamingTestCommands(t, feed, "CHECK "+id+"\r\n")
-		expectStreamingResponse(t, feedReader, 238, id)
+		expectStreamingResponse(t, feedReader, 438, id)
 	}
 
 	// A local post carries the site from injection; it is sent with the

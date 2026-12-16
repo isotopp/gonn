@@ -25,7 +25,7 @@ Each site stops the feed it sends first, then removes the login it gave the othe
 ## What happens to articles
 
 - Articles already transferred stay on the receiving site.
-- Articles waiting in a queue when the feed stops are not sent. Ours are discarded at once.
+- Articles waiting in a queue when the feed stops are not sent, unless we agreed to wait until it is empty.
 - We stop accepting articles from you when we remove your login. Articles you offer after that are not received.
 
 ## Pausing instead of ending
@@ -46,7 +46,7 @@ Keep this part. Do not send it.
 - [ ] Our readers and downstream peers will still get the groups from other feeds
 - [ ] Outbound stopped: `gonn peer pause <peer> outbound`, then `gonn peer purge <peer>` and `gonn peer outbound remove <peer>`
 - [ ] Inbound stopped: `gonn peer inbound remove <peer>`
-- [ ] Peer removed with `gonn peer remove <peer>`, if it will not come back; this discards what is still queued for it
-- [ ] Peer's management logins removed (`gonn peer user list <peer>`)
+- [ ] Peer's management logins removed: `gonn peer user list <peer>`, then `gonn peer user remove <peer> <username>` for each
+- [ ] Peer removed with `gonn peer remove <peer>`, if it will not come back; this discards what is still queued for it, and its management logins too
 - [ ] Monitoring and alerts for the peer removed
 - [ ] Other side confirmed

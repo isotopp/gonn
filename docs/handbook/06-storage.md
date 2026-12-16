@@ -20,13 +20,13 @@ When a member wraps, gonn notices within about 10 seconds and removes the overwr
 
 The current member is recorded in the metadata database, so writing resumes in the same member after a restart.
 
-A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. A `storage.yaml` written by a gonn release from before metabufs loads as one metabuf per buffer, with the buffer's name, so its rules keep working unchanged.
+A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed.
 
 ## The metadata database
 
 `storage/metadata.sqlite` holds:
 
-- **history**: every accepted Message-ID, kept for the history window (90 days by default);
+- **history**: the Message-ID of every accepted or rejected article, kept for the history window (90 days by default);
 - **overview**: the per-group article summaries readers browse;
 - **article numbers** for each carried group;
 - **ownership records** for reader posts, which allow cancel and supersede;
@@ -40,7 +40,7 @@ Its size grows with the number of articles in the history window and with the ov
 
 ### Measure your volume
 
-The only reliable figure is your own feed. Run for a day or two, then read the accepted bytes counter:
+The only reliable figure is your own feed. Run for a week, since weekdays and weekends differ, then read the accepted bytes counter:
 
 ```sh
 gonn stats --site /var/lib/gonn | grep 'articles accepted'
@@ -79,7 +79,7 @@ Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at on
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
 - the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
-All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. **(gap: gonn cannot place individual buffers on different filesystems.)**
+All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
 
 ### Copy-on-write filesystems: ZFS and Btrfs
 
@@ -118,9 +118,9 @@ Because the first match wins and any group can match, order matters for crosspos
 
 The destination `trash` accepts an article and records its Message-ID in history, but discards the body. The article is not stored, not shown to readers, and **not relayed** to downstream peers: gonn only queues articles it keeps. A reader post that would go to trash is rejected.
 
-Use trash for articles a peer sends you that you have no use for, when you would rather accept and forget them than have the peer offer them again. History makes sure the same article is refused next time.
+Use trash for articles a peer sends you that you have no use for, when you would rather accept and forget them than reject them. History refuses the same article next time, as it does for a rejected one; the difference is that the peer sees it accepted.
 
-To refuse groups entirely, do not carry them (chapter 7). That saves the transfer as well. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
+If you do not want a hierarchy at all, do not carry it (chapter 7), and ask the upstream not to send it: that alone saves the transfer. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
 
 ### An example layout
 
@@ -179,7 +179,12 @@ Members are written in the order you add them. `--metabuf` must name a metabuf t
 
 ### Add or change a rule
 
+A rule's metabuf must exist, at least staged. `local` and `main` are staged above; stage `bin` in the same way, then set the rules:
+
 ```sh
+gonn storage metabuf add --site /var/lib/gonn bin
+gonn storage buffer add --site /var/lib/gonn bin1 --size 50GiB --metabuf bin
+gonn storage buffer add --site /var/lib/gonn bin2 --size 50GiB --metabuf bin
 gonn storage rule set --site /var/lib/gonn local --groups 'local.*' --to local
 gonn storage rule set --site /var/lib/gonn binaries --groups 'alt.binaries.*' --to bin
 ```
@@ -190,10 +195,10 @@ A new rule goes just before the final catch-all, unless you place it with `--bef
 gonn storage rule set --site /var/lib/gonn default --groups '*' --to main
 ```
 
-Remove a rule with:
+To remove a rule, name it (not part of this example, which keeps its three rules):
 
 ```sh
-gonn storage rule remove --site /var/lib/gonn binaries
+gonn storage rule remove --site /var/lib/gonn <rule>
 ```
 
 ### Review and apply

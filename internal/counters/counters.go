@@ -152,6 +152,18 @@ type Delivery struct {
 	// matched that its queue did not take.
 	notQueued  atomic.Int64
 	roundTrips [commands]latency.Histogram
+	// connections is how many connections are open now.
+	connections atomic.Int64
+}
+
+// SetConnections records the number of connections open to the downstream.
+func (c *Delivery) SetConnections(n int) {
+	c.connections.Store(int64(n))
+}
+
+// Connections is the number last recorded with SetConnections.
+func (c *Delivery) Connections() int {
+	return int(c.connections.Load())
 }
 
 // NotQueued counts one accepted article that the peer's queue did not
@@ -181,7 +193,8 @@ func (c *Delivery) Record(result DeliveryResult) {
 // Peer reads the counters as the named peer's snapshot. The caller fills in
 // the waiting deliveries.
 func (c *Delivery) Peer(name string) Peer {
-	p := Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load(), NotQueued: c.notQueued.Load()}
+	p := Peer{Name: name, Accepted: c.accepted.Load(), Refused: c.refused.Load(), Deferred: c.deferred.Load(), NotQueued: c.notQueued.Load(),
+		Connections: c.Connections()}
 	for _, command := range Commands {
 		p.RoundTrips[command] = c.roundTrips[command].Snapshot()
 	}
@@ -257,7 +270,8 @@ type Spool struct {
 	Syncs spool.SyncStats
 }
 
-// Peer is one downstream's reply counts and waiting deliveries.
+// Peer is one downstream's reply counts, waiting deliveries and open
+// connections.
 type Peer struct {
 	Name                        string
 	Accepted, Refused, Deferred int64
@@ -266,6 +280,8 @@ type Peer struct {
 	NotQueued  int64
 	Waiting    int64
 	WaitingErr error
+	// Connections is the number of connections open now.
+	Connections int
 	// RoundTrips holds the round-trip times, indexed by Command.
 	RoundTrips [commands]latency.Snapshot
 }

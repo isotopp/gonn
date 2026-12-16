@@ -32,7 +32,7 @@ func TestTransitRefusesArticlesDatedMoreThanADayAhead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{viaIHAVE, viaTAKETHIS} {
-		if s.filed(id) {
+		if s.stored(id) {
 			t.Fatalf("%s is dated in the future but was filed", id)
 		}
 	}
@@ -40,11 +40,12 @@ func TestTransitRefusesArticlesDatedMoreThanADayAhead(t *testing.T) {
 		t.Fatalf("rejected transfers = %d, want 2", got)
 	}
 
-	c.do("IHAVE "+viaIHAVE, 335)
-	c.write(wire(dated(viaIHAVE, day)))
+	const dayIHAVE, dayTAKETHIS = "<ihave-day@example.net>", "<takethis-day@example.net>"
+	c.do("IHAVE "+dayIHAVE, 335)
+	c.write(wire(dated(dayIHAVE, day)))
 	c.expect(235)
-	wait = c.writeAsync("TAKETHIS " + viaTAKETHIS + "\r\n" + wire(dated(viaTAKETHIS, day)))
-	c.expectLine("239 " + viaTAKETHIS)
+	wait = c.writeAsync("TAKETHIS " + dayTAKETHIS + "\r\n" + wire(dated(dayTAKETHIS, day)))
+	c.expectLine("239 " + dayTAKETHIS)
 	if err := wait(); err != nil {
 		t.Fatal(err)
 	}

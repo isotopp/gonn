@@ -117,7 +117,7 @@ func ihaveCapabilities(w *wire) error {
 // downstream is the fake peer. Each accepted connection plays the next
 // queued script; one without a script is closed at once.
 type downstream struct {
-	t        *testing.T
+	t        testing.TB
 	listener net.Listener
 	scripts  chan script
 	results  chan error
@@ -126,7 +126,7 @@ type downstream struct {
 	handlers sync.WaitGroup
 }
 
-func newDownstream(t *testing.T, siteDir string) *downstream {
+func newDownstream(t testing.TB, siteDir string) *downstream {
 	t.Helper()
 	files := site.TLSSettings{Certificate: "cert.pem", Key: "key.pem"}
 	if err := site.GenerateCertificate(siteDir, files); err != nil {
@@ -140,7 +140,7 @@ func newDownstream(t *testing.T, siteDir string) *downstream {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &downstream{t: t, listener: listener, scripts: make(chan script, 16), results: make(chan error, 16)}
+	d := &downstream{t: t, listener: listener, scripts: make(chan script, 256), results: make(chan error, 256)}
 	config := &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
 	d.handlers.Go(func() {
 		for {
@@ -203,7 +203,7 @@ func (d *downstream) serve(conn net.Conn) {
 
 // wait waits for the next session's script to end, and fails the test if
 // the script failed.
-func (d *downstream) wait(t *testing.T, step string) {
+func (d *downstream) wait(t testing.TB, step string) {
 	t.Helper()
 	select {
 	case err := <-d.results:
@@ -216,7 +216,7 @@ func (d *downstream) wait(t *testing.T, step string) {
 }
 
 // waitEnded waits until n sessions have ended, so the client closed them.
-func (d *downstream) waitEnded(t *testing.T, n int32) {
+func (d *downstream) waitEnded(t testing.TB, n int32) {
 	t.Helper()
 	deadline := time.Now().Add(fakeWait)
 	for d.ended.Load() < n {
@@ -230,9 +230,11 @@ func (d *downstream) waitEnded(t *testing.T, n int32) {
 // harness is a Service delivering to one downstream, with a clock and
 // ticks the test controls.
 type harness struct {
-	t       *testing.T
+	t       testing.TB
 	site    string
 	service *outbound.Service
+	flow    *peerflow.Flow
+	entry   peers.Peer // as published
 	queue   *queue.Store
 	history *metadata.Store
 	buffer  *spool.Buffer
@@ -240,14 +242,16 @@ type harness struct {
 	queued  time.Time
 	offset  atomic.Int64
 	ticks   chan time.Time
+	ticked  atomic.Int64 // ticks delivery took since start
 	stop    func()
 }
 
 type harnessOptions struct {
-	window int
+	window      int
+	connections peers.Connections // 0: the default
 }
 
-func newHarness(t *testing.T, o harnessOptions) *harness {
+func newHarness(t testing.TB, o harnessOptions) *harness {
 	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -269,9 +273,11 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	}
 	h.history = history
 
-	registry, err := peers.NewRegistry([]peers.Peer{{Name: fakePeer, Outbound: &peers.Outbound{
+	h.entry = peers.Peer{Name: fakePeer, Outbound: &peers.Outbound{
 		Address: h.peer.listener.Addr().String(), Username: fakeUser, Password: fakePassword, TLSCA: "cert.pem",
-	}}})
+		Connections: o.connections,
+	}}
+	registry, err := peers.NewRegistry([]peers.Peer{h.entry})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,9 +285,10 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	if window == 0 {
 		window = streamDefault
 	}
+	h.flow = peerflow.New(registry)
 	h.service = outbound.New(outbound.Options{
 		Site: dir, QueueRoot: filepath.Join(dir, "peers"), StreamWindow: window,
-		Flow: peerflow.New(registry), History: history,
+		Flow: h.flow, History: history,
 		Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"test": buffer}, history),
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: true},
 	})
@@ -297,6 +304,25 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	return h
 }
 
+// publish changes the downstream's entry, or removes it when change is nil,
+// as the daemon does for a command.
+func (h *harness) publish(change func(*peers.Peer)) {
+	h.t.Helper()
+	var entries []peers.Peer
+	if change != nil {
+		agreement := *h.entry.Outbound
+		h.entry.Outbound = &agreement
+		change(&h.entry)
+		entries = []peers.Peer{h.entry}
+	}
+	registry, err := peers.NewRegistry(entries)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.flow.Publish(registry)
+	h.service.Publish(outbound.Settings{Registry: registry, TransitEnabled: true})
+}
+
 func (h *harness) now() time.Time {
 	return time.Now().Add(time.Duration(h.offset.Load()))
 }
@@ -305,25 +331,49 @@ func (h *harness) now() time.Time {
 // queued after the previous one, so delivery offers the last one first.
 func (h *harness) add(id string) {
 	h.t.Helper()
-	ctx := h.t.Context()
 	h.queued = h.queued.Add(time.Millisecond)
-	token, err := h.buffer.Store([]byte(storedArticle(id)))
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	entry := metadata.Article{
-		History: metadata.History{MessageID: id, PostedAt: h.queued, ArrivedAt: h.queued},
-		Body:    &metadata.BodyMetadata{Token: token, Newsgroups: []string{fakeGroup}, FiledGroups: []string{fakeGroup}},
-	}
-	if err := h.history.File(ctx, entry, ""); err != nil {
-		h.t.Fatal(err)
-	}
-	if err := h.queue.Enqueue(ctx, id, h.queued, time.Time{}); err != nil {
+	if err := h.file(id, h.queued); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
-// start runs delivery; it dispatches once at once.
+// addMany adds n articles, many at a time, and returns their Message-IDs.
+func (h *harness) addMany(n int) []string {
+	h.t.Helper()
+	ids := make([]string, n)
+	errs := make([]error, n)
+	var filing sync.WaitGroup
+	for i := range ids {
+		ids[i] = fmt.Sprintf("<%d@many.test>", i)
+		h.queued = h.queued.Add(time.Millisecond)
+		at := h.queued
+		filing.Go(func() { errs[i] = h.file(ids[i], at) })
+	}
+	filing.Wait()
+	if err := errors.Join(errs...); err != nil {
+		h.t.Fatal(err)
+	}
+	return ids
+}
+
+func (h *harness) file(id string, at time.Time) error {
+	ctx := h.t.Context()
+	token, err := h.buffer.Store([]byte(storedArticle(id)))
+	if err != nil {
+		return err
+	}
+	entry := metadata.Article{
+		History: metadata.History{MessageID: id, PostedAt: at, ArrivedAt: at},
+		Body:    &metadata.BodyMetadata{Token: token, Newsgroups: []string{fakeGroup}, FiledGroups: []string{fakeGroup}},
+	}
+	if err := h.history.File(ctx, entry, ""); err != nil {
+		return err
+	}
+	return h.queue.Enqueue(ctx, id, at, time.Time{})
+}
+
+// start runs delivery; it dispatches once at once. Ticks follow every few
+// milliseconds, so a test only has to move the clock.
 func (h *harness) start() {
 	ctx, cancel := context.WithCancel(h.t.Context())
 	done := make(chan struct{})
@@ -331,9 +381,30 @@ func (h *harness) start() {
 		defer close(done)
 		h.service.Run(ctx, h.now, h.ticks)
 	}()
+	ticking := make(chan struct{})
+	go func() {
+		defer close(ticking)
+		// Pacing: the interval at which delivery looks at its queues.
+		pace := time.NewTicker(5 * time.Millisecond)
+		defer pace.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-pace.C:
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case h.ticks <- h.now():
+				h.ticked.Add(1)
+			}
+		}
+	}()
 	h.stop = sync.OnceFunc(func() {
 		cancel()
 		<-done
+		<-ticking
 	})
 }
 
@@ -347,6 +418,14 @@ func (h *harness) retry() {
 	case <-time.After(fakeWait):
 		h.t.Fatal("delivery did not take a tick")
 	}
+}
+
+// settle waits until delivery has taken a few ticks, before a check that it
+// did nothing.
+func (h *harness) settle() {
+	h.t.Helper()
+	enough := h.ticked.Load() + 10
+	h.waitFor("ticks taken", func() bool { return h.ticked.Load() >= enough })
 }
 
 // redial moves the clock and dispatches until the downstream sees session

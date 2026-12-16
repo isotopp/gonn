@@ -2,7 +2,7 @@
 
 Review date: 2026-12-13, at commit `524d0e6`. Scope and the decisions
 already made come from the "Operator interface" section of
-[the improvement plan](../improvement-plan.md#operator-interface-configuration-and-command-line).
+the improvement plan (`developer/improvement-plan.md`, last at `ba87992`).
 
 This is the planning input for the epic. The operator picks which
 findings to act on, and those become `user-stories.md`.

@@ -16,8 +16,11 @@ The daemon crashed or was killed and left its address file behind. Start it; it 
 **`gonn serve` fails with `lock /var/lib/gonn/.serve.lock: resource temporarily unavailable`**
 Another `gonn serve` is running on this site. Only one may.
 
-**`gonn serve` fails with `stat .../storage/default.cycbuff: no such file or directory`** or `invalid cycbuff file: invalid header`
+**`gonn serve` fails with `open buffer file ".../storage/default.cycbuff": ...: no such file or directory`** or `... invalid cycbuff file: invalid header`
 A buffer file is missing or damaged. If you restored only the configuration, see chapter 13, [Restoring](13-backup-and-recovery.md#restoring).
+
+**`gonn serve` fails with `metadata database ".../storage/metadata.sqlite": database disk image is malformed: ...`**
+The metadata database is damaged, usually by a failing disk. See chapter 13, [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 
 **`gonn serve` fails with `unsupported metadata schema version`**
 The database was upgraded by a newer gonn. Run the newer binary, or restore the database from before the upgrade (chapter 16).
@@ -37,7 +40,7 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 | `changes to site data paths require a daemon restart` | You changed `paths.*`. Restart instead. |
 | `buffer changes require storage commands`, `metabuf changes require storage sync` | You edited buffers or metabuf members in `storage.yaml`. Undo, and use `gonn storage` (chapter 6). |
 | `storage rule "..." names buffer "..."; rules name a metabuf or trash` | A rule's `to:` names a buffer. Name its metabuf instead. |
-| `invalid group pattern`, `has invalid group patterns` | A pattern in `readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file. Valid forms: chapter 7. |
+| `invalid group pattern`, `has invalid group patterns` | A pattern in `readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file or the rule. Valid forms: chapter 7. |
 | `private key does not match public key`, `failed to find any PEM data` | The certificate or key file is wrong or half-written (chapter 4). |
 | `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP service. |
 | `must be a private regular file` | A peer's `identity.yaml`, `readers.yaml`, the TLS key, the metrics token file or the mail password file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
@@ -57,21 +60,21 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 
 Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
-**Mostly `refused`.** gonn already has these articles from another feed. Normal with several upstreams.
+**Mostly `refused`.** gonn already has these articles from another feed, or has rejected them before. Normal with several upstreams.
 
-**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`:
+**Mostly `rejected`.** A peer that uses `IHAVE` sees `437 Article rejected: <reason>`; a streaming peer sees only `439`. Each such article costs one transfer. After that gonn [remembers its Message-ID](../reference/nntp-responses.md#rejected-articles), except for a bad `Path`, Message-ID or framing, and counts further offers as `refused`. So a fix from the table helps new articles only: those rejected before stay refused until one history window after they arrived.
 
 | Reason | Fix |
 |---|---|
 | `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. |
-| `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn does not log these. |
+| `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn logs one of these per peer per minute, with the group and the Message-ID. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
-| `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock. Otherwise the clock where the article was posted is wrong; nothing to do. |
-| `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
+| `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
+| `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. gonn does not count these as `rejected`; the peer sees the reply. |
 | `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
-**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers, and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. Common causes: no storage rule matches (the last rule must be `*`), or a failed buffer (`failed: cycbuff:<name>` in the `admission:` line).
+**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these are not counted, so `deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. The usual cause is a failed buffer (`failed: cycbuff:<name>` in the `admission:` line).
 
 ## A downstream does not receive articles
 
@@ -81,13 +84,13 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 |---|---|
 | `outbound: paused` | Resume with `gonn peer resume <peer> outbound`. |
 | `outbound: disabled` | No outbound agreement. Create one (chapter 8). |
-| `waiting` grows, `accepted` and `refused` do not move | gonn cannot connect, log in, or verify TLS. **It logs nothing.** Test by hand with `openssl s_client` (chapter 8), check the address, TLS mode, `--tls-name`, `--tls-ca`, and the password, and ask the peer what its logs show. |
+| `waiting` grows, `accepted` and `refused` do not move | gonn cannot connect, log in, or verify TLS. Look for `outbound connection failed` in the log, which gives the reason; it is repeated once an hour. Test by hand with `openssl s_client` (chapter 8), check the address, TLS mode, `--tls-name`, `--tls-ca`, and the password, and ask the peer what its logs show. |
 | `waiting` stays 0, nothing sent | Nothing matches the subscription. `gonn peer subscription show <peer>`: both limit and request must select the groups. A new peer selects nothing. |
 | `refused` rises, `accepted` does not | The peer already has the articles, or does not carry the groups. |
 | `deferred` rises | The peer asks to retry later; usually its storage. |
 | The peer gets articles back that it sent | The peer is not named after its Path identity, and `--path-identity` does not give it (chapter 8). `gonn peer status` shows the identities gonn looks for. |
 
-After fixing a stuck peer, gonn retries within two seconds and sends the newest waiting articles first.
+Once the cause is fixed, gonn connects within about two seconds and sends the newest waiting articles first.
 
 ## Readers see no groups, or empty groups
 
@@ -118,11 +121,14 @@ The reader sees `441 Posting failed: <reason>`:
 | `set path-identity to a fully qualified site name ...` | `path-identity` is still the placeholder `gonn` (chapter 5) |
 | `post has no retaining storage destination` | The storage rules send these groups to `trash` |
 | `article exceeds the size limit` | Larger than `articles.max-bytes` |
-| `article is older than the posting cutoff`, `post date is too far in the future` | `Date` is older than `articles.history-window`, or more than a day ahead. The reader's clock is wrong, or a moderator approved a very old post. |
-| `Message-ID is already known` | The article is here already, usually because the first attempt worked or another moderator approved the post. Nothing to do. |
+| `article does not fit in buffer` | Larger than a buffer its storage rule writes to; use larger buffers ([chapter 6](06-storage.md)) |
+| `invalid article framing`, `missing header and body separator` | The newsreader sent broken line ends, or no empty line after the header |
+| `Message-ID exceeds 250 octets with the configured path-identity` | `path-identity` is too long for gonn to generate a Message-ID |
+| `article is older than the posting cutoff`, `post date is too far in the future` | The first: the post came with a `Message-ID` and a `Date` older than `articles.history-window`, usually because a moderator approved a very old post. gonn takes other posts with an old `Date`. The second: `Date` is more than a day ahead, so the reader's clock is wrong. |
+| `Message-ID is already known` | The article is here already, usually because the first attempt worked or another moderator approved the post. Nothing to do. Or a peer sent an article with this Message-ID and gonn rejected it, for example an unapproved copy; then post it under a new Message-ID. |
 | `target has no active ownership for this account` | A cancel or supersede from another account, or after the ownership window. In a moderated group, the article belongs to the account that [posted it approved](10-readers.md#accounts-that-moderate). |
 | `expected a cancel or supersede targeting another Message-ID`, `reader post cannot combine Control and Supersedes`, `unsupported reader Also-Control header` | The post has a `Control` header other than a valid cancel, or a combination that gonn does not take |
-| `expected one ... header`, `duplicate ... header`, `invalid ... header` | The named header is missing, repeated or wrong; often a `From` without a mail address |
+| `expected one ... header`, `expected at most one Path header`, `duplicate ... header`, `invalid ... header` | The named header is missing, repeated or wrong; often a `From` without a mail address |
 | `reader credentials are no longer valid` | The account was disabled, rotated or removed during the post |
 | `malformed article headers`, `malformed article header name` | The newsreader sent a control byte, an 8-bit byte or a blank in a field name, or a blank before a colon (`Subject : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)) |
 | `post contains an existing injection trace` | The client sent `Injection-Info`, `Xref`, or a `.POSTED` path; usually a re-posted article |
@@ -240,7 +246,8 @@ Readers and delivery of queued articles keep working in every state. Each change
 
 1. Check the disk and the kernel log (`dmesg`, `journalctl -k`) for I/O errors or a filesystem remounted read-only.
 2. **If the error is `disk I/O error` and the disk is healthy, look for a quota.** SQLite reports a write refused by a disk quota the same way as an I/O error, and the free-space check does not see user or group quotas. Raise the quota or free space under it.
-3. Fix the cause, then restart gonn. Only a restart ends `failed`. gonn recovers as after a power loss (chapter 13).
+3. If the error is `database disk image is malformed`, the file itself is damaged, and a restart alone does not help: see chapter 13, [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
+4. Fix the cause, then restart gonn. Only a restart ends `failed`. gonn recovers as after a power loss (chapter 13).
 
 **`failed: cycbuff:<name> (<error>)` with `admission: running`.** A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`, `EDQUOT`) only defers that filing and does not fail the buffer.
 
@@ -252,7 +259,7 @@ Readers and delivery of queued articles keep working in every state. Each change
 
 When you ask for help, include:
 
-- the commit you run (`go version -m /usr/local/bin/gonn | grep vcs.revision`);
+- the output of `gonn version`;
 - `gonn stats`;
 - `gonn peer status` for the peers involved;
 - the journal around the time of the problem;

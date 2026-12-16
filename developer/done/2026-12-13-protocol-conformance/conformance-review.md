@@ -2,7 +2,7 @@
 
 Review date: 2026-12-13, at commit `524d0e6`. Scope comes from the "Protocol conformance"
 section of
-[the improvement plan](../../improvement-plan.md#protocol-conformance):
+the improvement plan (`developer/improvement-plan.md`, last at `ba87992`):
 RFC 3977 (NNTP), RFC 4644 (streaming), RFC 4643 (AUTHINFO), RFC 5536
 (article format) and RFC 5537 (netnews architecture), with INN as the
 reference peer.

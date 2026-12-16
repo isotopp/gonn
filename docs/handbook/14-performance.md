@@ -10,11 +10,11 @@ An incoming article passes through three stages, each with its own limit:
 2. **The filing writer.** One writer records every article in the metadata database. It groups concurrent filings into one transaction of up to `GONN_WRITE_BATCH`. This is usually the ceiling.
 3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then `metadata.sqlite`, then the peer queues, outside the filing path ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
 
-Outgoing, each downstream has one connection, with up to `GONN_OUTBOUND_WINDOW` offers outstanding.
+Outgoing, each downstream has up to the agreed number of connections (4 by default, [chapter 8](08-peers.md)), opened while articles are waiting. A streaming connection has up to `GONN_OUTBOUND_WINDOW` offers outstanding.
 
 ## Reference figures
 
-Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/done/2026-12-13-durability/reports/T-10.md`; the 40 ms figures are older:
+Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/done/2026-12-13-durability/reports/T-10.md`. The relay figures are for one connection to the peer; the next section has those for 4, the default:
 
 | Workload | Rate |
 |---|---|
@@ -24,11 +24,24 @@ Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 
 | Relay to another gonn, 40 ms round trip, default window | about 3,300 articles/s |
 | Relay, 40 ms, window 1,024 | about 5,700 articles/s |
 
+### Several connections to a peer
+
+Measured on the same laptop, three runs each, in articles per second; the details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
+
+| Peer | 1 connection | 4 connections |
+|---|---|---|
+| Takes 1 ms for each command, one at a time on each connection; streaming | 437 | 1,454 |
+| The same, `IHAVE` | 778 | 2,462 |
+| Another gonn, 40 ms round trip | 3,262 | 6,088 |
+| Another gonn, loopback | 10,585 | 11,328 |
+
+The peer that works through each connection on one thread gains most. Over a long round trip the gain is smaller, and on loopback it is about 7 %. The number is a setting of the peer's agreement, not of the environment; [chapter 8](08-peers.md#5-choose-the-number-of-connections) says how to agree on it.
+
 ### What the sync round costs
 
-The same runs were made against `4243636`, the commit before the sync round, alternating the two in each round:
+The same runs, alternating with a build that has no sync round:
 
-| Workload | Before | With the sync round | Change |
+| Workload | Without | With the sync round | Change |
 |---|---|---|---|
 | Ingest, one connection | 23,057 (22,310–23,502) | 22,567 (21,761–22,866) | −2.1 % |
 | Ingest, four connections | 27,748 (27,370–27,927) | 27,487 (27,398–27,665) | −0.9 % |
@@ -61,7 +74,7 @@ GONN_LOAD_ARTICLES=20000 go test -mod=vendor -count=1 -run 'TestTransitLoad$' -v
 `make load` runs the same test, and `make relay-load` runs `TestRelayLoad`. Both take `ARTICLES` and `CONNS`, for example `make load ARTICLES=50000 CONNS=4`.
 
 ```text
-load_test.go:36: 20000 of 20000 articles accepted over 1 connections in 883ms: 22661 articles/s, 45.7 MB/s
+load_test.go:38: 20000 of 20000 articles accepted over 1 connections in 894ms: 22363 articles/s, 45.1 MB/s
 ```
 
 Options, as environment variables:
@@ -73,6 +86,7 @@ Options, as environment variables:
 | `GONN_LOAD_BODY` | Body size in bytes | 2048 |
 | `GONN_LOAD_BUFFER` | Buffer size; small values make it wrap during the run | `1GiB` |
 | `GONN_LOAD_RTT` | For `TestRelayLoad`: added round trip in milliseconds | 0 |
+| `GONN_LOAD_OUTBOUND_CONNS` | For `TestRelayLoad`: agreed number of connections to the second daemon | 4 |
 
 `TestRelayLoad` measures relaying to a second daemon. The daemon under test inherits the `GONN_*` runtime settings, so you can try values before using them. It needs the source tree and Go. The test site is always created under `/tmp`, so the result reflects the disk behind `/tmp`. Where `/tmp` is a tmpfs, it measures memory, not your disk; mount the disk you want to test on `/tmp` for the run, or treat the figure as an upper bound.
 
@@ -86,11 +100,11 @@ Options, as environment variables:
 | `reader post p99` high | Each post waits for a sync round | Look at `sync round p99`; a post costs one round. |
 | `transit takethis reply p99` high, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
 | `transit takethis reply p99` high and `filing batch p99` high | The filing writer's transactions are slow | Faster disk for `metadata.sqlite`. |
-| `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream; gonn cannot fix it. |
+| `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream. If it handles each connection on one thread and `gonn peer status` shows the agreed number open, agree on more connections. |
 | Connections get `400 Too many connections` | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
 | Connections get `400 Too many sessions waiting for login` (`... from your address`) | Half of `GONN_MAX_SESSIONS` (or `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` from one address) have connected but not logged in | Find the client that connects without logging in. Raise `GONN_MAX_SESSIONS`, or the per-address limit for many clients behind one address. |
 | Logins answered late, or `400 Authentication temporarily unavailable` | All four password checks of the service were busy; a login waits for one until its login deadline, 20 s after connecting by default (`login.deadline`) | Many logins at once, or someone guessing: look for `login failed` lines (chapter 15). |
-| `gonn_outbound_waiting` grows for a distant peer whose link is not full | Window too small for the round trip | Raise `GONN_OUTBOUND_WINDOW`. |
+| `gonn_outbound_waiting` grows for a distant peer whose link is not full | Too few offers outstanding for the round trip | Agree on more connections (`--connections`), which concerns this peer alone, or raise `GONN_OUTBOUND_WINDOW`, which holds for each connection to every peer. |
 | Readers slow while the feed runs | Too few database readers | Raise `GONN_METADATA_READERS`. |
 | CPU saturated | More work than cores | Raise `GONN_THREADS` if it was set lower than the core count; otherwise more cores. |
 
@@ -98,7 +112,7 @@ Change one setting at a time, restart, and compare the same metric over the same
 
 ## The settings
 
-All are read at start; set them in the systemd unit or a drop-in, and restart. The [environment reference](../reference/environment.md) has the details.
+All are read at start. Set them in `site.yaml` ([chapter 5](05-configuration.md#runtime-tuning)) or, as here, in a systemd drop-in, and restart. The [environment reference](../reference/environment.md) has the details.
 
 ```ini
 # /etc/systemd/system/gonn.service.d/tuning.conf
@@ -123,7 +137,7 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 **`GONN_MAX_SESSIONS`** (128). Sessions per service. Each costs a little memory and a goroutine.
 
-**`GONN_OUTBOUND_WINDOW`** (256). Offers outstanding per downstream. The maximum rate to a peer is about the window divided by the round-trip time; each outstanding article is held in memory. Raise it for distant peers.
+**`GONN_OUTBOUND_WINDOW`** (256). Offers outstanding on each streaming connection to a downstream. The maximum rate of a connection is about the window divided by the round-trip time; each outstanding article is held in memory. Raise it for distant peers.
 
 **`GONN_SYNC_INTERVAL`** (1s), **`GONN_SYNC_BYTES`** (64 MiB), **`GONN_SPOOL_RESERVE`** (64 MiB). Trade what a power loss costs against disk work. See [Durability](06-storage.md#durability) before changing them.
 

@@ -2,6 +2,7 @@ package management_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -117,5 +118,143 @@ func TestPeerListAndStatusShowTheIdentities(t *testing.T) {
 	status := management.PeerStatus{PeerDirections: management.DirectionsOf(aliased)}
 	if text := status.Text(); !strings.Contains(text, "\npath identities: news.example.net, old.example.net\n") {
 		t.Fatalf("peer status text %q lacks the identities", text)
+	}
+}
+
+// TestOutboundConnectionsAreSetKeptAndRefused checks the --connections
+// setting that peer outbound set passes on: given, it replaces the number;
+// left out, it keeps it; out of range, it is refused.
+func TestOutboundConnectionsAreSetKeptAndRefused(t *testing.T) {
+	registry := peers.Registry{}
+	full := []string{"feed", "news.example.net:119", "feed-out", "fixture-secret"}
+	set := func(t *testing.T, args ...string) peers.Outbound {
+		t.Helper()
+		peer, err := management.OutboundPeer(registry, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if registry, err = registry.WithPeer(peer); err != nil {
+			t.Fatal(err)
+		}
+		return *peer.Outbound
+	}
+
+	if got := set(t, append(full, "tls-mode", "starttls", "tls-ca", "ca.pem", "tls-name", "tls.example.net")...).ConnectionLimit(); got != 4 {
+		t.Fatalf("a new agreement has %d connections; want 4", got)
+	}
+	want := peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret",
+		TLSMode: "starttls", TLSCA: "ca.pem", TLSName: "tls.example.net", Connections: 16}
+	// An empty address, username and password keep the agreement's own.
+	if got := set(t, "feed", "", "", "", "connections", "16"); got != want {
+		t.Fatalf("changing only the connections gave %+v; want %+v", got, want)
+	}
+	if got := set(t, full...); got != want {
+		t.Fatalf("leaving the connections out gave %+v; want %+v", got, want)
+	}
+
+	for _, value := range []string{"0", "17", "-1", "", "many", "2.5"} {
+		_, err := management.OutboundPeer(registry, append(full, "connections", value))
+		if err == nil || !strings.Contains(err.Error(), "range 1–16") {
+			t.Errorf("connections %q gave the error %v; want one that names the range", value, err)
+		}
+	}
+	for _, name := range []string{"unknown", "plain"} {
+		withPlain, err := registry.WithPeer(peers.Peer{Name: "plain"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := management.OutboundPeer(withPlain, []string{name, "", "", "", "connections", "2"}); err == nil || !strings.Contains(err.Error(), "no outbound agreement") {
+			t.Errorf("changing the connections of %s gave %v; want no outbound agreement", name, err)
+		}
+	}
+}
+
+// TestOutboundConnectionsInThePeerFile checks that the number is saved in
+// identity.yaml and read back, that a file without it means 4, and that a
+// hand-edited number out of range is refused, 0 too.
+func TestOutboundConnectionsInThePeerFile(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "feed", "identity.yaml")
+	outbound := peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret"}
+	save := func(t *testing.T) string {
+		t.Helper()
+		if _, err := management.SavePeer(root, peers.Registry{}, peers.Peer{Name: "feed", Outbound: &outbound}); err != nil {
+			t.Fatal(err)
+		}
+		document, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(document)
+	}
+	load := func(t *testing.T) int {
+		t.Helper()
+		registry, err := management.LoadPeerRegistry(root, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		peer, _ := registry.Lookup("feed")
+		return peer.Outbound.ConnectionLimit()
+	}
+
+	if document := save(t); strings.Contains(document, "connections") {
+		t.Fatalf("the default was written to the file:\n%s", document)
+	}
+	if got := load(t); got != 4 {
+		t.Fatalf("a file without connections loads as %d; want 4", got)
+	}
+	outbound.Connections = 8
+	document := save(t)
+	if got := load(t); got != 8 {
+		t.Fatalf("loaded %d connections; want 8", got)
+	}
+	for _, value := range []string{"0", "17", "-1", "many"} {
+		edited := strings.Replace(document, "connections: 8", "connections: "+value, 1)
+		if edited == document {
+			t.Fatalf("the file has no connections: 8:\n%s", document)
+		}
+		if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := management.LoadPeerRegistry(root, false)
+		if err == nil || !strings.Contains(err.Error(), "range 1–16") || !strings.Contains(err.Error(), path) {
+			t.Errorf("connections: %s gave the error %v; want one that names the file and the range", value, err)
+		}
+	}
+}
+
+// TestPeerStatusShowsTheConnections checks the open and the agreed number in
+// both forms of peer status.
+func TestPeerStatusShowsTheConnections(t *testing.T) {
+	outbound := &peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret"}
+	for _, c := range []struct {
+		connections peers.Connections
+		open        int
+		text        string
+		json        []string
+	}{
+		{0, 0, "\noutbound connections: 0 open, at most 4\n", []string{`"connections":4`, `"outbound_open_connections":0`}},
+		{0, 1, "\noutbound connections: 1 open, at most 4\n", []string{`"connections":4`, `"outbound_open_connections":1`}},
+		{7, 3, "\noutbound connections: 3 open, at most 7\n", []string{`"connections":7`, `"outbound_open_connections":3`}},
+	} {
+		outbound.Connections = c.connections
+		status := management.PeerStatus{PeerDirections: management.DirectionsOf(peers.Peer{Name: "feed", Outbound: outbound}),
+			OutboundOpenConnections: c.open}
+		if text := status.Text(); !strings.Contains(text, c.text) {
+			t.Errorf("peer status text %q lacks %q", text, c.text)
+		}
+		data, err := json.Marshal(status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range c.json {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("peer status JSON %s lacks %s", data, want)
+			}
+		}
+	}
+	status := management.PeerStatus{PeerDirections: management.DirectionsOf(peers.Peer{Name: "idle"})}
+	if text := status.Text(); strings.Contains(text, "connections") {
+		t.Errorf("status of a peer without an outbound agreement shows connections: %q", text)
 	}
 }

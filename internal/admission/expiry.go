@@ -19,7 +19,7 @@ type ExpiryResult struct {
 }
 
 func (r ExpiryResult) String() string {
-	return fmt.Sprintf("cleared %d body references, %d history entries, %d queued deliveries, and %d ownership records\n", r.Bodies, r.History, r.Queues, r.Ownership)
+	return fmt.Sprintf("cleared %d body references, %d history entries, %d queued deliveries, and %d ownership records", r.Bodies, r.History, r.Queues, r.Ownership)
 }
 
 // Expire is the daily expiry run: it clears the body references of

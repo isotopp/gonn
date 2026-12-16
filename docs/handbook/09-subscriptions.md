@@ -31,7 +31,6 @@ gonn peer subscription request --site /var/lib/gonn downstream.example.com 'comp
 
 ```console
 $ gonn peer subscription show --site /var/lib/gonn downstream.example.com
-downstream.example.com
 allowed: comp.*,sci.*,!comp.binaries.*
 requested: comp.lang.*,sci.*
 effective:
@@ -48,12 +47,12 @@ Each command replaces the whole pattern. To add a hierarchy, repeat the existing
 gonn decides whether to queue an article for a peer when the article arrives. A subscription change applies to articles that arrive after it:
 
 - **Widening** does not send articles you already have. The peer must get those elsewhere.
-- **Narrowing** does not remove articles already queued. They are still sent. To drop them, pause the peer, purge its queue, change the subscription, and resume:
+- **Narrowing** does not remove articles already queued. They are still sent. To drop them, pause the peer, change the subscription, purge its queue, and resume. Change it before the purge: articles that arrive during the pause are still queued.
 
 ```sh
 gonn peer pause --site /var/lib/gonn downstream.example.com outbound
-gonn peer purge --site /var/lib/gonn downstream.example.com
 gonn peer subscription limit --site /var/lib/gonn downstream.example.com 'comp.*,sci.*'
+gonn peer purge --site /var/lib/gonn downstream.example.com
 gonn peer resume --site /var/lib/gonn downstream.example.com outbound
 ```
 
@@ -127,9 +126,13 @@ gonn: peer subscriptions in /var/lib/gonn/peers/downstream.example.com: allowed 
 
 ### Your catalogue is the filter
 
-gonn accepts an article only if at least one of its newsgroups is in your catalogue ([chapter 7](07-groups.md)). Removing a group from the catalogue stops accepting it at once; adding a group starts accepting it with the next offer.
+gonn accepts an article only if at least one of its newsgroups is in your catalogue ([chapter 7](07-groups.md)). Removing a group from the catalogue stops accepting it at once; adding a group starts accepting it with the next new article.
 
-But the check happens after the article has been transferred. gonn cannot tell from a Message-ID which groups an article is in, so an upstream that sends groups you do not carry costs you bandwidth for every article, and gets `437 Article rejected: article has no carried newsgroup` for each. gonn does not remember rejected articles, so the same article offered again is transferred again.
+But the check happens after the article has been transferred. gonn cannot tell from a Message-ID which groups an article is in, so an upstream that sends groups you do not carry costs you bandwidth for every article, and gets `437 Article rejected: article has no carried newsgroup` for each.
+
+You pay for each article once. gonn enters the Message-ID of a rejected article in history and refuses the next offer before the transfer, also from another peer ([which rejections it remembers](../reference/nntp-responses.md#rejected-articles)). The first transfer cannot be avoided, since an offer has only the Message-ID.
+
+This also means that **a group you add later does not get the articles rejected before**, for as long as history remembers them. Add a group before you ask for it, not after its articles have started to arrive.
 
 So ask your upstream to send only what you carry.
 
@@ -154,8 +157,8 @@ If the upstream runs gonn and has given you a management login, change it yourse
 
 Compare the inbound counters in `gonn stats`:
 
-- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, or too old or too large.
-- `articles refused` high is normal with several upstreams: they offer the same articles, and only the first transfer is accepted.
+- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, or too old. Articles over `articles.max-bytes` do not count here.
+- `articles refused` high is normal with several upstreams: they offer the same articles, and only the first transfer is accepted. Second offers of articles you rejected count here too.
 
 In Prometheus, `rate(gonn_articles_total{decision="rejected"}[1h])` shows the same (chapter 11).
 

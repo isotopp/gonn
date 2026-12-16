@@ -188,8 +188,9 @@ func TestTransitHeaderBytesAndContinuationLines(t *testing.T) {
 	}
 	checkSmuggledFold(t, raw, "gonn!.MISMATCH.upstream!source.example!!other.example!.POSTED!not-for-mail", "")
 	for id := range refused {
-		if _, err := db.Lookup(t.Context(), id); !errors.Is(err, metadata.ErrUnknown) {
-			t.Errorf("refused %s left history: %v", id, err)
+		// History may have the Message-ID, but not an article.
+		if entry, err := db.Lookup(t.Context(), id); err != nil && !errors.Is(err, metadata.ErrUnknown) || entry.Body != nil {
+			t.Errorf("refused %s was stored: %+v, %v", id, entry, err)
 		}
 	}
 }

@@ -288,7 +288,7 @@ func (s *nntpSession) capabilities() error {
 		extra = "IHAVE\r\nSTREAMING\r\n"
 	}
 	if s.encrypted && s.service.role == ReaderRole {
-		extra += "READER\r\nHDR\r\nOVER\r\n" + listCapability() + "\r\n"
+		extra += "READER\r\nHDR\r\nNEWNEWS\r\nOVER\r\n" + listCapability() + "\r\n"
 		if _, ok := s.service.access.readerAccess(s.readerIdentity); ok {
 			extra += "POST\r\n"
 		}

@@ -330,6 +330,11 @@ func (l *daemonLog) expectNoRepeats(t *testing.T) {
 		if strings.Contains(line, "tag="+disksync.Tag) {
 			continue
 		}
+		// The downstream of these tests refuses connections until a test
+		// points it elsewhere, so each start logs that once.
+		if strings.HasPrefix(line, "WARN outbound connection failed ") {
+			continue
+		}
 		if strings.HasPrefix(line, "WARN ") || strings.HasPrefix(line, "ERROR ") {
 			seen[line]++
 		}

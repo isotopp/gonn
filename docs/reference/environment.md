@@ -1,13 +1,13 @@
 # Environment variables
 
-`GONN_SITE` selects the site directory for every command; see [Site directory](#site-directory). Every other variable is a daemon setting. Each setting has three forms that take the same syntax: the variable, a key in [`site.yaml`](site-yaml.md), and a `gonn serve` flag named like the key. For the sync interval these are `GONN_SYNC_INTERVAL=500ms`, `sync: {interval: 500ms}` and `gonn serve --sync.interval 500ms`; for the largest article, `GONN_ARTICLES_MAX_BYTES=1048576`, `articles: {max-bytes: 1048576}` and `--articles.max-bytes 1048576`. The variable is `GONN_` and the key in upper case, with `.` and `-` turned into `_`. Only the [`paths`](site-yaml.md#paths) keys have no variable or flag.
+`GONN_SITE` selects the site directory for every command; see [Site directory](#site-directory). Every other variable is a daemon setting. Each setting has three forms that take the same syntax: the variable, a key in [`site.yaml`](site-yaml.md), and a `gonn serve` flag named like the key. For the sync interval these are `GONN_SYNC_INTERVAL=500ms`, `sync: {interval: 500ms}` and `gonn serve --sync.interval 500ms`; for the largest article, `GONN_ARTICLES_MAX_BYTES=1048576`, `articles: {max-bytes: 1048576}` and `--articles.max-bytes 1048576`. The variable of a [site configuration](#site-configuration) key is `GONN_` and the key in upper case, with `.` and `-` turned into `_`; the runtime settings have shorter names, such as `GONN_THREADS` for `concurrency.threads`. Only the [`paths`](site-yaml.md#paths) keys have no variable or flag.
 
 The settings come in two groups:
 
 - The [site configuration](#site-configuration): the name, the listeners, the article limits, the TLS files and the mail server, the `site.yaml` keys that `gonn reload` and `gonn config set` apply.
 - The runtime settings, which tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. They take effect at a restart.
 
-The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case. `go test ./internal/site` checks the Variable, Key and flag, Change and Default columns against the settings table in the code.
+The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case.
 
 The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_READER_STARTTLS=` turns that listener off.
 
@@ -19,13 +19,13 @@ An invalid value stops the daemon at start with an error naming the setting as i
 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
-The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them. The names and values of the runtime-settings line are unchanged, so filters on it still match:
+The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them:
 
 ```text
 INFO settings sources path-identity=site.yaml mail-complaints-to=default transit.enabled=site.yaml ... articles.max-bytes=env ... concurrency.threads=default ... sync.interval=flag sync.bytes=default ...
 ```
 
-Administrative commands ignore them.
+Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 
 ## Site configuration
 
@@ -48,7 +48,7 @@ Administrative commands ignore them.
 | `GONN_METRICS_ENABLED` | `metrics.enabled` | live | Serve metrics over plain HTTP, without authentication. |
 | `GONN_METRICS_ADDRESS` | `metrics.address` | live | Plain HTTP metrics listener. |
 | `GONN_ARTICLES_MAX_BYTES` | `articles.max-bytes` | live | Largest article accepted, in bytes. |
-| `GONN_ARTICLES_HISTORY_WINDOW` | `articles.history-window` | live | How long history remembers a Message-ID, and the oldest `Date` accepted. |
+| `GONN_ARTICLES_HISTORY_WINDOW` | `articles.history-window` | live | How long history remembers a Message-ID, and how old an accepted article may be, by its `Injection-Date`, or `Date` without it. |
 | `GONN_ARTICLES_EXPIRE_AT` | `articles.expire-at` | live | Daily expiry time, server-local, as `HH:MM`. |
 | `GONN_ARTICLES_CROSSPOST_LIMIT` | `articles.crosspost-limit` | live | Most distinct groups in a reader post. |
 | `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | live | How long a reader can cancel or supersede their own post. |
@@ -80,7 +80,7 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_METADATA_READERS` | `concurrency.metadata-readers` | restart | `GONN_THREADS` | Metadata database connections for queries, alongside the single writer. |
 | `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings, or queue appends for one peer, that share one database transaction. |
-| `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming downstream. A link carries at most this many articles per round trip, and each holds its article in memory until answered. |
+| `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. A connection carries at most this many articles per round trip, and each holds its article in memory until answered. |
 
 All are positive integers.
 
@@ -114,7 +114,7 @@ A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowle
 |---|---|---|---|---|
 | `GONN_MIN_FREE` | `disk.min-free` | restart | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
 
-After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
+After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`, and `400` for `TAKETHIS`, which closes the connection), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
 
 Entering and leaving the pause are each logged once, naming each filesystem by the directory of a store on it, with its free space:
 

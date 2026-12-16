@@ -9,7 +9,7 @@ Some decisions are hard to change once a site exchanges articles. Make them befo
 | **Leaf** | Inbound from one or two upstreams; outbound only for local posts | Yes | Upstreams only |
 | **Hub** | Many peers in both directions | Maybe | Several, both directions |
 | **Transit only** | Both directions | No | Several |
-| **Reader only** | Inbound only | Yes | One upstream that also takes your posts |
+| **Reader only** | Inbound only | Yes, to read; their posts stay on your site | One upstream |
 
 gonn handles all of these with the same binary; the role decides which listeners you open, how much storage you need, and how many peers you manage. A leaf is the simplest start. A site can grow into a hub later.
 
@@ -59,14 +59,14 @@ Both NNTP services require TLS. Offer implicit TLS (563) to everyone, and STARTT
 Disk is the main cost. Plan for:
 
 - **Buffers.** Retention × daily volume, plus 20 % (chapter 6). Text-only feeds are modest; feeds with binaries are orders of magnitude larger. Ask your upstream what it sends per day. If you do not know your volume, start a site with a modest buffer, measure `gonn_accepted_bytes_total` for a week, then size properly.
-- **Metadata.** `metadata.sqlite` grows with the number of articles in history (90 days by default), and needs fast random I/O.
+- **Metadata.** `metadata.sqlite` grows with the number of articles in history (90 days by default), including those gonn rejected, and needs fast random I/O.
 - **Headroom** for one more buffer while you replace another (chapter 6).
 
-Use SSD or NVMe. gonn writes the metadata database constantly and syncs it, the buffers and the peer queues about once a second; spinning disks work for small feeds but limit the filing rate. All buffers live in one directory, `paths.storage`. **(gap: individual buffers cannot be placed on different filesystems.)** Use one large volume, or a RAID or LVM volume across disks.
+Use SSD or NVMe. gonn writes the metadata database constantly and syncs it, the buffers and the peer queues about once a second; spinning disks work for small feeds but limit the filing rate. All buffers live in one directory, `paths.storage`. Individual buffers cannot be placed on different filesystems: use one large volume, or a RAID or LVM volume across disks.
 
 ### CPU and memory
 
-gonn is light. On a recent 18-core laptop it filed over 22,000 small articles per second from one connection, and relayed about 10,000 per second to another gonn over loopback. A few cores and a few GB of RAM carry a full text feed. Memory grows with the number of sessions and the outbound window: each outbound peer can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
+gonn is light. On a recent 18-core laptop it filed over 22,000 small articles per second from one connection, and relayed about 10,000 per second to another gonn over loopback. A few cores and a few GB of RAM carry a full text feed. Memory grows with the number of sessions and the outbound window: each outbound connection, of which a peer has up to 4 by default, can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
 
 ### Operating system
 

@@ -9,10 +9,11 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `site.yaml` | Site name, listeners, article limits, expiry time, TLS paths, data paths, runtime settings | `gonn config set`; runtime settings by editing |
 | `storage.yaml` | Buffers, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
-| `groups.yaml` | Carried groups, and control messages waiting for review | `gonn group ...`, `gonn group control ...` (chapter 7) |
+| `groups.yaml` | Carried groups. Control messages waiting for review are in `metadata.sqlite`. | `gonn group ...` (chapter 7) |
 | `readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
 | `moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
-| `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window | `gonn peer inbound|outbound set` (chapter 8) |
+| `motd.txt` | The message of the day | `gonn motd ...` (chapter 10) |
+| `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window, number of outbound connections | `gonn peer inbound set`, `gonn peer outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
 | Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
 
@@ -86,7 +87,7 @@ gonn reload --site /var/lib/gonn
 
 With systemd, `systemctl reload gonn` does the same.
 
-`reload` reads `site.yaml`, `groups.yaml`, `readers.yaml`, `storage.yaml`, every peer's files, and the TLS certificate. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
+`reload` reads `site.yaml`, `groups.yaml`, `readers.yaml`, `moderators`, `motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
 
 ```console
 $ gonn reload --site /var/lib/gonn
@@ -113,7 +114,7 @@ install -m 0600 -o gonn -g gonn groups.yaml.new /var/lib/gonn/groups.yaml
 Almost everything applies at once or on `reload`. Two kinds of setting need a restart of `gonn serve`:
 
 - **Data paths** under `paths` in `site.yaml`: `storage`, `peers`, and `control-socket`. `config set` does not accept them. Edit `site.yaml` and restart; a `reload` with changed paths fails with `changes to site data paths require a daemon restart`.
-- **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `controls` and `login`, and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
+- **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `metadata`, `controls` and `login` (except `login.deadline`, which `reload` applies), and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
   INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s ...
@@ -166,13 +167,13 @@ These apply to everything the site accepts: articles from peers and posts from r
 
 | Key | Default | Meaning |
 |---|---|---|
-| `articles.max-bytes` | `131072` (128 KiB) | Largest article accepted. Larger offers are refused. Raise it if you carry binaries. |
+| `articles.max-bytes` | `131072` (128 KiB) | Largest article accepted. gonn rejects a larger one when it arrives. Raise it if you carry binaries. |
 | `articles.history-window` | `2160h` (90 days) | How long a Message-ID is remembered. Also the oldest posting date accepted. |
 | `articles.crosspost-limit` | `5` | Most distinct groups a reader post may name. Does not apply to peer feeds. |
 | `articles.owner-withdrawal-window` | `720h` (30 days) | How long readers can cancel or supersede their own posts. |
 | `articles.expire-at` | `03:14` | When daily expiry runs, server-local time. |
 
-The history window does two jobs. History keeps every accepted Message-ID for this long so that the same article is refused if it is offered again. And an article whose `Date` is older than the window is refused outright, so an old article cannot slip back in after history has forgotten it. A longer window means a larger metadata database; a shorter one refuses more late or re-injected articles. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.
+The history window does two jobs. History keeps the Message-ID of every article gonn accepted or [rejected](../reference/nntp-responses.md#rejected-articles) for this long, so that the same article is refused if it is offered again. And an article whose `Injection-Date`, or `Date` without it, is older than the window is rejected, so an old article cannot slip back in after history has forgotten it. A longer window means a larger metadata database; a shorter one refuses more late or re-injected articles. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.
 
 Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with backups. Chapter 12 covers what expiry does.
 
@@ -238,7 +239,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 
 | Safe to commit | Do not commit |
 |---|---|
-| `site.yaml`, `storage.yaml`, `groups.yaml`, `moderators` | `readers.yaml` (password verifiers) |
+| `site.yaml`, `storage.yaml`, `groups.yaml`, `moderators`, `motd.txt` | `readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
 | | `tls/key.pem`, the metrics token file, the mail password file |
 | | `storage/`, `peers/*/outbound.sqlite` (data, not configuration) |

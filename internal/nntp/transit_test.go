@@ -108,7 +108,8 @@ func TestIHAVEReplies(t *testing.T) {
 	c.do("IHAVE "+pending, 335)
 	other := s.feed()
 	other.do("IHAVE "+pending, 436)
-	// A rejected article frees its offer for a retry.
+	// A rejected transfer that says nothing about the article frees its
+	// offer for a retry.
 	c.write(wire("malformed\r\n"))
 	c.expect(437)
 	other.do("IHAVE "+pending, 335)
@@ -125,7 +126,7 @@ func TestIHAVEReplies(t *testing.T) {
 		c.do("IHAVE "+id, 335)
 		c.write(wire(raw))
 		c.expect(437)
-		if s.filed(id) {
+		if s.stored(id) {
 			t.Fatalf("rejected %s was filed", id)
 		}
 	}
@@ -188,7 +189,7 @@ func TestTAKETHISReplies(t *testing.T) {
 	c.do("CHECK "+after, 438)
 	c.do("IHAVE "+accepted, 435)
 	for _, id := range []string{mismatch, oversized, pending, "<Different@Example.NET>"} {
-		if s.filed(id) {
+		if s.stored(id) {
 			t.Fatalf("refused %s was filed", id)
 		}
 	}
@@ -305,23 +306,22 @@ func TestTransitRefusesArticlesThatNameThisSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{viaIHAVE, viaTAKETHIS} {
-		if s.filed(id) {
+		if s.stored(id) {
 			t.Fatalf("%s names this site in Path but was filed", id)
 		}
 	}
 	if got := s.admission.Counters().Refused; got != 2 {
 		t.Fatalf("refused transfers = %d, want 2", got)
 	}
-	// The articles were not stored, so they can be offered again.
-	c.do("IHAVE "+viaIHAVE, 335)
-	c.write(wire(feedArticle(viaIHAVE, carriedGroup, "no loop\r\n")))
-	c.expect(235)
+	// They have been here, so they are not wanted again.
+	c.do("IHAVE "+viaIHAVE, 435)
+	c.do("CHECK "+viaTAKETHIS, 438)
 
 	c.do("IHAVE "+tail, 335)
 	c.write(wire(naming(tail, "upstream.example!news")))
 	c.expect(235)
-	if len(s.delivery.list()) != 2 {
-		t.Fatalf("queued %q, want the two accepted articles", s.delivery.list())
+	if len(s.delivery.list()) != 1 {
+		t.Fatalf("queued %q, want the accepted article", s.delivery.list())
 	}
 }
 

@@ -47,6 +47,8 @@ Then start tin with TLS and login:
 tin -r -g <host name> -p <563> -T -A
 ```
 
+If tin answers `Option not enabled. Recompile with --with-nntps.`, your tin was built without TLS. Install one with it, or use another newsreader.
+
 ### Other newsreaders
 
 Look for settings named "NNTP server", "SSL" or "TLS", and "authentication" or "login". Use port `<563>` with SSL/TLS. If your newsreader only offers STARTTLS, use port `<119>`.
@@ -59,7 +61,7 @@ Check the username and password. After several wrong passwords, the server answe
 
 Your newsreader shows the groups you can read when you subscribe. You see only groups that this server carries **and** that your account allows. If a group you expect is missing, the server may not carry it, or your account may not include it; ask `<contact>`.
 
-Some newsreaders can "check for new groups". This server does not support that check, and the newsreader may show an error. Use the subscribe list instead; it is always up to date.
+Some newsreaders can "check for new groups". They then show the groups added since the last check, if your account may read them.
 
 ## Old articles
 

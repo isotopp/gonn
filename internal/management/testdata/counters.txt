@@ -48,6 +48,7 @@ outbound down.example refused: 1
 outbound down.example deferred: 2
 outbound down.example not queued: 0
 outbound down.example waiting: 5
+outbound down.example open connections: 3
 outbound down.example ihave round trip p50: none
 outbound down.example ihave round trip p99: none
 outbound down.example check round trip p50: 750µs
@@ -60,6 +61,7 @@ outbound stuck.example deferred: 0
 outbound stuck.example not queued: 0
 outbound stuck.example waiting: unknown (open queue:
 locked)
+outbound stuck.example open connections: 0
 outbound stuck.example ihave round trip p50: 1.5s
 outbound stuck.example ihave round trip p99: 1.99s
 outbound stuck.example check round trip p50: none
