@@ -99,6 +99,7 @@ func (g *Gate) waitDelay(w http.ResponseWriter, r *http.Request, delay time.Dura
 	if delay <= 0 {
 		return true
 	}
+	extendDeadlines(w, delay)
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
@@ -108,7 +109,7 @@ func (g *Gate) waitDelay(w http.ResponseWriter, r *http.Request, delay time.Dura
 	case <-g.stopping:
 		return false
 	}
-	extendDeadlines(w)
+	extendDeadlines(w, 0)
 	return true
 }
 
@@ -120,7 +121,9 @@ func (g *Gate) acquire(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	default:
 	}
-	timer := time.NewTimer(time.Duration(g.wait.Load()))
+	wait := time.Duration(g.wait.Load())
+	extendDeadlines(w, wait)
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	acquired := false
 	select {
@@ -132,13 +135,16 @@ func (g *Gate) acquire(w http.ResponseWriter, r *http.Request) bool {
 	case <-g.stopping:
 		return false
 	}
-	extendDeadlines(w)
+	extendDeadlines(w, 0)
 	return acquired
 }
 
-func extendDeadlines(w http.ResponseWriter) {
+// extendDeadlines leaves time for a wait and for replyTime after it. It has
+// to come before the wait as well: on HTTP/2 the write deadline ends the
+// request when it passes, also while nothing is written.
+func extendDeadlines(w http.ResponseWriter, wait time.Duration) {
 	controller := http.NewResponseController(w)
-	deadline := time.Now().Add(replyTime)
+	deadline := time.Now().Add(wait + replyTime)
 	_ = controller.SetReadDeadline(deadline)
 	_ = controller.SetWriteDeadline(deadline)
 }
