@@ -248,6 +248,7 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 - `metadata.sqlite` has a new schema version. An older file stops the start with a message that says what to delete. Nothing is deleted.
 - `concurrency.metadata-readers` and `GONN_METADATA_READERS` are gone. A site that still sets them gets the usual message for an unknown setting.
 - The reference documents no longer mention either.
+- Optional, not urgent (operator, 2026-12-16): a setting for the cache of the article store. The default stays as it is, and `configuration.md` describes it. If it does not fit in easily, it is left for later and the report says so.
 
 **Evidence.** A daemon test with a site of the starting commit: the start is refused, the files are unchanged, and after following the message gonn starts. `make check`, and `make test` at most 10 seconds slower than at the starting commit.
 
