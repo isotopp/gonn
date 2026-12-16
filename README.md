@@ -1,73 +1,43 @@
 # gonn
 
-gonn is a Usenet news server in the INN tradition: one executable that exchanges articles with peers over NNTP, stores them in cyclic buffers, serves them to newsreaders, and lets peers manage their feeds over HTTPS. It runs on Linux and macOS.
+gonn is a Usenet news server in the INN tradition, in one executable. It exchanges articles with peers over NNTP, stores them in cyclic buffers, serves them to newsreaders, and lets peers manage their own feeds over HTTPS. It runs on Linux and macOS.
 
 ## Quick start
 
-Build the executable:
+You need Go 1.27.5 or newer. Build gonn, then tell the shell where to find it and where the site lives, so that no command needs `--site`:
 
 ```sh
-CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
+make build
+export PATH="$PWD:$PATH" GONN_SITE="$PWD/news"
 ```
 
-`make build` runs the same command. `make help` lists the other targets, including the tests.
-
-`make vulncheck` checks the dependencies and the Go standard library against the Go vulnerability database with `govulncheck`. It needs network access to `vuln.go.dev` and to the Go module proxy, so it is not part of `make check`; there is no CI, so run it by hand before a release and after changing dependencies or the Go version.
-
-Create a site and run it in the foreground:
+Create the site and start it:
 
 ```sh
-./gonn init --site ./news
-./gonn serve --site ./news
+gonn init
+gonn serve 2>news/serve.log &
 ```
 
-`init` creates a self-signed certificate for `localhost` and a 1 GiB article buffer. To use an existing certificate, pass `--tls-cert` and `--tls-key`. All listeners start on loopback.
-
-From another terminal, as the same user, look at the running site and change it:
+When it prints `ready`, name the site, add a group, and let a reader in. The last command asks for a password:
 
 ```sh
-./gonn stats --site ./news
-./gonn config set --site ./news path-identity news.example.net
-./gonn group add --site ./news local.test
-./gonn config set --site ./news reader.enabled true
-./gonn reader add --site ./news alice --groups 'local.*'
+gonn config set path-identity news.example.net
+gonn group add local.test
+gonn config set reader.enabled true
+gonn reader add alice --groups 'local.*'
 ```
 
-Then read and post in `local.test` with a newsreader on `localhost`, port 1563 (implicit TLS), as `alice`.
+Now read and post in `local.test` with a newsreader: server `localhost`, port 1563 with TLS, account `alice`. The certificate is self-signed, so the newsreader asks you to accept it. Nothing is reachable from other machines yet.
+
+`gonn stats` shows what the site does, `gonn --help` lists the commands, and `kill %1` stops the site. To start over, stop it and delete `news/`.
 
 ## Documentation
 
-The [**gonn operators handbook**](docs/handbook/README.md) covers everything else:
+- The [**operators handbook**](docs/handbook/README.md) takes you from here to a site that exchanges news with peers, and through looking after it.
+- The [documentation index](docs/README.md) finds a page by task. It has the reference, the handouts for peers, readers and moderators, example files, and the list of what gonn does not have.
 
-- [Concepts](docs/handbook/01-concepts.md), [planning](docs/handbook/02-planning.md), [installing](docs/handbook/03-installing.md), and [TLS certificates](docs/handbook/04-tls.md)
-- [Configuration](docs/handbook/05-configuration.md), [storage](docs/handbook/06-storage.md), and [newsgroups](docs/handbook/07-groups.md)
-- [Adding peers](docs/handbook/08-peers.md) and [subscriptions](docs/handbook/09-subscriptions.md)
-- [Reader accounts](docs/handbook/10-readers.md)
-- [Monitoring](docs/handbook/11-monitoring.md), [maintenance](docs/handbook/12-maintenance.md), [backup](docs/handbook/13-backup-and-recovery.md), [performance](docs/handbook/14-performance.md), [security](docs/handbook/15-security.md), [upgrading](docs/handbook/16-upgrading.md), and [troubleshooting](docs/handbook/17-troubleshooting.md)
+## Working on gonn
 
-Handouts to give other people:
+`make help` lists the targets. Run `make check` before a merge. There is no CI, so also run `make vulncheck` before a release and after changing dependencies or the Go version; it needs network access. Plans, reviews and decisions are in [developer/](developer/), open work in [future-work.md](developer/future-work.md).
 
-- for peer administrators: [peering request](docs/handouts/peers/peering-request.md), [feed subscription](docs/handouts/peers/feed-subscription.md), [ending a peering](docs/handouts/peers/depeering.md);
-- for readers: [getting started](docs/handouts/readers/getting-started.md), [posting](docs/handouts/readers/posting.md), [cancel and supersede](docs/handouts/readers/cancel-and-supersede.md);
-- for moderators: [approving posts](docs/handouts/moderators/approving.md).
-
-Reference: [commands](docs/reference/cli.md), [`site.yaml`](docs/reference/site-yaml.md), [`storage.yaml`](docs/reference/storage-yaml.md), [peer files](docs/reference/peer-files.md), [site directory](docs/reference/site-directory.md), [environment variables](docs/reference/environment.md), [metrics](docs/reference/metrics.md), [management API](docs/reference/management-api.md), [NNTP responses](docs/reference/nntp-responses.md), and the [glossary](docs/reference/glossary.md).
-
-Examples: [systemd units](docs/examples/systemd/), [TLS renewal hooks](docs/examples/tls/), and [Prometheus configuration](docs/examples/prometheus/).
-
-[docs/README.md](docs/README.md) is the index of the documentation, and lists what gonn does not have. Notes for people working on gonn are in [developer/](developer/).
-
-## Building the subscription web app
-
-The executable embeds the production build of the peer subscription app from `web/dist`. A vendored Go build uses those committed assets.
-
-After changing the app source, regenerate and commit the production assets. The pinned toolchain was verified with Node.js 26.13.1.
-
-```sh
-cd web
-npm ci
-npm test
-npm run build
-cd ..
-CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
-```
+The executable embeds the peers' web app from `web/dist`, which is committed. After changing the app, run `make web-test` and `make web`, commit `web/dist`, and build again. This needs Node.js; the pinned toolchain was verified with 26.13.1.
