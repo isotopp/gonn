@@ -386,6 +386,8 @@ Follow-ups and new articles go through the same checks as `POST` in NNRP: a text
 
 ## A possible order
 
+Replaced by the [plan](plan.md) and the stories; kept as the first thought.
+
 Each step is usable by itself.
 
 1. **Read with nn's flow:** login, subscriptions, menu, reading with MIME, Space, labels, undo, mouse, and marks in the user's database. Needs G-01, G-03, G-05 and G-10 to G-14.

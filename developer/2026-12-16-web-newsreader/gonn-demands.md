@@ -2,7 +2,7 @@
 
 Recorded 2026-12-16 with the [research](research.md), for later sessions to implement. Revision 2 of the same day follows the operator's decisions: a REST or RPC interface instead of NNRP, only this gonn's own server, one SQLite file per user. The [interface proposal](interface-proposal.md) has the details.
 
-**Status: direction approved** on 2026-12-16, nothing started. The next step is user stories and tickets under the usual workflow.
+**Status: direction approved** on 2026-12-16, nothing started. The demands are now the stories of the epic [reader interface](../2026-12-16-reader-interface/user-stories.md), which counts where the two differ.
 
 The IDs are stable. Add new demands at the end, and mark dropped ones instead of deleting them.
 
