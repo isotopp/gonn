@@ -41,7 +41,13 @@ gonn config set --site /var/lib/gonn articles.expire-at 04:30
 
 The value is `HH:MM` with two digits each. On a day when that time does not exist because of a daylight-saving change, the run is skipped.
 
-If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day. A successful run logs nothing. **(gap: there is no way to confirm that a scheduled run happened.)**
+A run that ends well logs what it removed:
+
+```text
+INFO scheduled expiry finished result="cleared 3 body references, 0 history entries, 0 queued deliveries, and 0 ownership records"
+```
+
+If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day.
 
 ### Running it by hand
 

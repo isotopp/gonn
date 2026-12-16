@@ -56,6 +56,20 @@ func runDailyExpiry(ctx context.Context, changed <-chan struct{}, clock expiryCl
 	return nil
 }
 
+// scheduledExpiry is one daily run. It logs how the run ended, so an
+// operator can see that it happened. A run cut short by the daemon's stop
+// logs nothing.
+func (a *Service) scheduledExpiry(ctx context.Context, now time.Time) {
+	result, err := a.Expire(ctx, now)
+	switch {
+	case ctx.Err() != nil:
+	case err != nil:
+		slog.Warn("scheduled expiry incomplete", "error", err, "progress", result.String())
+	default:
+		slog.Info("scheduled expiry finished", "result", result.String())
+	}
+}
+
 // WatchExpiry runs Expire every day at the local time the published
 // article settings name (ExpireAt). When PublishArticles changes that
 // time, the next run is scheduled again. The returned function stops the
@@ -77,13 +91,7 @@ func (a *Service) WatchExpiry(ctx context.Context) func() {
 			defer a.settingsMu.Unlock()
 			return a.articles.ExpireAt
 		}
-		run := func(now time.Time) {
-			result, err := a.Expire(ctx, now)
-			if err != nil && ctx.Err() == nil {
-				slog.Warn("scheduled expiry incomplete", "error", err, "progress", result.String())
-			}
-		}
-		if err := runDailyExpiry(ctx, a.expiryChanged, clock, schedule, run); err != nil {
+		if err := runDailyExpiry(ctx, a.expiryChanged, clock, schedule, func(now time.Time) { a.scheduledExpiry(ctx, now) }); err != nil {
 			slog.Warn("schedule article expiry", "error", err)
 		}
 	}()

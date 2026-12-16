@@ -201,11 +201,12 @@ At startup gonn logs its runtime settings:
 2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=18 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
-Apart from a few state changes and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
+Apart from a few state changes, the daily expiry run and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
 | `TLS certificate refresh failed` | The certificate files could not be loaded; the old pair stays in use (chapter 4). |
+| `scheduled expiry finished` | The daily expiry run ended well, with what it removed (chapter 12). If this line is missing for a day, the run did not happen. |
 | `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn storage expire` (chapter 12). |
 | `article transfer deferred`, `streaming article transfer deferred` | An incoming article could not be filed; the sender will retry. |
 | `local post deferred` | A reader post could not be filed. |
@@ -230,7 +231,7 @@ A post that was mailed logs `INFO post sent to the moderator`. These lines name 
 grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/readers.yaml
 ```
 
-**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log successful logins or successful expiry runs. Monitor the counters instead.
+**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log successful logins. Monitor the counters instead.
 
 ## Dashboards
 

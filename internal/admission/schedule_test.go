@@ -1,12 +1,19 @@
 package admission
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"gonn/internal/metadata"
 	"gonn/internal/site"
+	"gonn/internal/storage"
 )
 
 func TestScheduledExpiryUsesLocalTimeAndReschedules(t *testing.T) {
@@ -99,5 +106,50 @@ func TestPublishArticlesReschedulesExpiryOnlyWhenItsTimeChanges(t *testing.T) {
 	a.PublishArticles(site.ArticleSettings{ExpireAt: "04:05"})
 	if !woken() {
 		t.Fatal("changed expiry time did not wake the scheduler")
+	}
+}
+
+// failingDelivery is outbound delivery whose queues cannot be expired.
+type failingDelivery struct{ noDelivery }
+
+func (failingDelivery) ExpireQueues(context.Context, time.Time) (int64, error) {
+	return 0, errors.New("queue fixture fails")
+}
+
+// A scheduled run logs that it finished, with what it removed, or that it
+// did not, so an operator can see that expiry runs. A run that the
+// daemon's stop cuts short logs nothing.
+func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	db, err := metadata.Open(t.Context(), filepath.Join(t.TempDir(), metadata.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	for _, c := range []struct {
+		name     string
+		ctx      context.Context
+		delivery Delivery
+		want     string
+	}{
+		{"finished", t.Context(), noDelivery{}, `level=INFO msg="scheduled expiry finished" result="cleared 0 body references`},
+		{"failed", t.Context(), failingDelivery{}, `level=WARN msg="scheduled expiry incomplete" error="queue fixture fails" progress=`},
+		{"stopped", stopped, noDelivery{}, ""},
+	} {
+		buf.Reset()
+		a := New(Options{
+			Articles: site.DefaultArticleSettings(), History: db, Delivery: c.delivery,
+			Storage: storage.Fixed(storage.Configuration{}, nil, db),
+		})
+		a.scheduledExpiry(c.ctx, time.Now())
+		if got := buf.String(); !strings.Contains(got, c.want) || c.want == "" && got != "" {
+			t.Errorf("%s: logged %q, want %q", c.name, got, c.want)
+		}
 	}
 }
