@@ -44,8 +44,8 @@ func (s *nntpSession) newgroups(ctx context.Context, view readerView, _, args st
 // parseSince parses the "date time [GMT]" of NEWGROUPS and NEWNEWS (RFC
 // 3977 §7.3.2, §7.4.2): a date of 6 or 8 digits, a time of 6 digits, in
 // UTC with GMT and in the zone of now without it. A two-digit year is in
-// the century of now if it is not after now's year, else in the century
-// before.
+// the century of now if it is not after now's year in that zone, else in
+// the century before.
 func parseSince(args string, now time.Time) (time.Time, bool) {
 	date, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	clock, rest := nntpwire.SplitToken(strings.Trim(rest, " \t"))
@@ -64,8 +64,8 @@ func parseSince(args string, now time.Time) (time.Time, bool) {
 	}
 	year, _ := strconv.Atoi(date[:len(date)-4])
 	if len(date) == 6 {
-		century := now.Year() / 100 * 100
-		if year += century; year > now.Year() {
+		current := now.In(location).Year()
+		if year += current / 100 * 100; year > current {
 			year -= 100
 		}
 	}
