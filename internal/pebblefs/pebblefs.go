@@ -14,7 +14,9 @@
 // Reading goes on in both cases: DB.Get, iterators and their clones never
 // wait for a write. Two other calls do wait while a write of the manifest is
 // held, and after a failure for good. They are DB.Metrics and Snapshot.Close,
-// so readers should use an iterator for a consistent view, not a snapshot.
+// so readers should use an iterator for a consistent view, not a snapshot. For
+// the statistics there are Written and Size, which do not wait for writes, and
+// CompactionDebt, which gives up after half a second.
 //
 // After a failure, a Pebble call that writes never returns. So a caller that
 // commits must also wait for Failed. Open, Sync and Close do so themselves.
@@ -150,7 +152,7 @@ type Disk struct {
 
 	closeMu sync.Mutex     // guards closing, and running against a late Add
 	closing bool           // no new rounds
-	running sync.WaitGroup // rounds that may still reach the database
+	running sync.WaitGroup // rounds and questions that may still reach the database
 
 	held     atomic.Int64          // operations being held
 	rounds   atomic.Int64          // calls of Sync so far
@@ -158,6 +160,9 @@ type Disk struct {
 	space    atomic.Pointer[space] // the last reading, never nil
 	written  atomic.Int64          // bytes since the last early reading
 	readSoon chan struct{}         // asks for an early reading
+
+	counts writeCounts   // see Written
+	debt   debtQuestions // see CompactionDebt
 }
 
 // space is a reading of the free space. err is set if it could not be read.

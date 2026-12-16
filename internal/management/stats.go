@@ -34,6 +34,7 @@ type Counters struct {
 	SyncWaiting   int                `json:"sync_round_waiting"`
 	SyncRound     Latency            `json:"sync_round"`
 	Databases     []DatabaseSyncs    `json:"databases"`
+	ArticleStore  ArticleStoreStats  `json:"article_store"`
 	Outbound      []OutboundCounters `json:"outbound"`
 }
 
@@ -144,12 +145,13 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
 			BusySeconds: c.Filings.Busy.Seconds(), Batch: latencyOf(c.Filings.Durations),
 		},
-		Spools:      []SpoolSyncs{},
-		SyncRounds:  c.SyncRounds,
-		SyncWaiting: c.SyncRoundWaiting,
-		SyncRound:   latencyOf(c.SyncRoundDurations),
-		Databases:   []DatabaseSyncs{},
-		Outbound:    []OutboundCounters{},
+		Spools:       []SpoolSyncs{},
+		SyncRounds:   c.SyncRounds,
+		SyncWaiting:  c.SyncRoundWaiting,
+		SyncRound:    latencyOf(c.SyncRoundDurations),
+		Databases:    []DatabaseSyncs{},
+		ArticleStore: articleStoreStats(c.ArticleStore),
+		Outbound:     []OutboundCounters{},
 	}
 	for i, step := range submission.Steps {
 		out.ForwardFailed[string(step)] = c.ForwardFailed[i]
@@ -263,6 +265,7 @@ func (c Counters) Text() string {
 		fmt.Fprintf(&out, "%s syncs: %d\n", name, database.Syncs)
 		percentiles(name+" sync", database.Sync)
 	}
+	out.WriteString(c.ArticleStore.text())
 	for _, peer := range c.Outbound {
 		fmt.Fprintf(&out, "outbound %s accepted: %d\noutbound %s refused: %d\noutbound %s deferred: %d\n",
 			peer.Name, peer.Accepted, peer.Name, peer.Refused, peer.Name, peer.Deferred)
