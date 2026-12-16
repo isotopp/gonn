@@ -293,9 +293,9 @@ type State struct {
 }
 
 // State returns the published settings and catalogue, and the active
-// storage. A reader post reads them under the NNTP post lock, together
-// with the session settings, so a change the daemon makes while it holds
-// the post lock is seen whole.
+// storage. A reader post reads them under the reader core's post lock,
+// together with the core's settings, so a change the daemon makes while it
+// holds the post lock is seen whole.
 func (a *Service) State() State {
 	a.groupsMu.Lock()
 	a.settingsMu.Lock()

@@ -161,7 +161,7 @@ You cannot allow a single account only one of the two.
 
 **What gonn keeps.** With the first web login, an account gets a database in `nnrp/users/` with its groups, read articles, rules and more ([list](../reference/site-directory.md#the-readers-databases)). It is what makes all devices of a reader show the same. Back it up ([chapter 13](13-backup-and-recovery.md#the-readers-databases-while-running)), and know [what you can see in it](15-security.md#what-you-can-see-of-a-reader). It is deleted with the account, and `disable` and `rotate` keep it.
 
-**Limits.** gonn works on at most 8 requests of one reader and 64 of all readers at a time, and refuses more at once ([all limits](../reference/reader-api.md#limits)). They are fixed. [Chapter 11](11-monitoring.md#the-web-interface-for-readers) says how to see whether they are reached.
+**Limits.** gonn works on at most 8 requests of one reader and 64 of all readers at a time, where the second half of the 64 is for readers who have none running. It refuses more at once ([all limits](../reference/reader-api.md#limits)). They are fixed. [Chapter 11](11-monitoring.md#the-web-interface-for-readers) says how to see whether they are reached.
 
 ### Web sessions
 
