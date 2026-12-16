@@ -11,7 +11,8 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 | T-09 | merged, verified ([report](reports/T-09.md)) | `c8caf21` |
 | T-05 | merged, verified ([report](reports/T-05.md)) | `c97f57d` |
 | T-08 | merged, verified ([report](reports/T-08.md)) | `567c41d` |
-| T-03, T-04 | in progress | |
+| T-04 | merged, verified ([report](reports/T-04.md)) | `7175ba8` |
+| T-03 | in progress | |
 | T-06, T-07, T-10 to T-19 | not started | |
 
 The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. This branch contains that epic up to its T-06 (`ad8e770`), the interface in front of the metadata, and merges into `main` only after that epic. Decisions made while the operator is away are in [`decisions.md`](decisions.md). Worktrees and branches are kept.
