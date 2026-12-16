@@ -89,13 +89,13 @@ cd /var/lib/gonn/nnrp/users &&
 copies=/backup/gonn-users-$(date +%F) &&
 mkdir -m 0700 "$copies" &&
 for db in *.sqlite; do
-    sqlite3 "$db" ".backup $copies/$db"
+    [ -e "$db" ] && sqlite3 "$db" ".backup $copies/$db"
 done
 ```
 
 Run it as the daemon user or root. Save `nnrp/readers.yaml` at the same time, as the command for the configuration does: the databases are of no use without their accounts.
 
-The copies show what each person reads. Encrypt them like the rest.
+The copies show [what each person reads](15-security.md#what-you-can-see-of-a-reader). Encrypt them like the rest. When you remove an account, gonn deletes its database but not your copies: delete them too, or let them go with the age of the backup, and tell your readers how long that takes.
 
 ### Everything, consistently: a filesystem snapshot
 
@@ -185,7 +185,7 @@ ERROR user database failed account=f6f2859421fa0b73e7ce6e4432b2e1af file=/var/li
 3. Copy your latest backup of that database to `nnrp/users/<account-id>.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: the reader's next web login creates an empty one.
 4. Start gonn.
 
-With a backup, the reader finds some articles unread again. With an empty database, the reader has lost their groups, read articles, rules and settings. The account, its password and its posts stay in either case.
+With a backup, the reader finds some articles unread again. Sessions come back too: a device that logged out after the backup is logged in again, unless the password has changed since. If that matters, give the reader a new password with `gonn reader rotate`. With an empty database, the reader has lost their groups, read articles, rules and settings. The account, its password and its posts stay in either case. The same steps bring a reader's data back after a mistake, such as a group marked read that was not.
 
 ## Restoring
 
@@ -228,7 +228,7 @@ Stop gonn, put the whole site directory back as it was, fix ownership, and start
 
 - [ ] Configuration archived daily, encrypted, kept off the host
 - [ ] `metadata.sqlite` backed up with `.backup`
-- [ ] The readers' databases backed up, if you offer the web reader
+- [ ] The readers' databases backed up, if you offer the web interface, and the age at which the copies are deleted
 - [ ] A decision recorded about which buffers are backed up, and how
 - [ ] A restore tested on a spare host this quarter
 

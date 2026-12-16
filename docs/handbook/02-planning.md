@@ -45,7 +45,7 @@ gonn's defaults are on loopback with non-standard ports, so a new site exposes n
 |---|---|---|---|
 | Transit | 563 (TLS), 119 (STARTTLS) | `127.0.0.1:1564`, `127.0.0.1:1118` | Peers |
 | Reader | 563, 119 | `127.0.0.1:1563`, `127.0.0.1:1119` (off) | Readers |
-| Management HTTPS | any, e.g. 8443 | `127.0.0.1:8443` (off) | Peers who manage their subscriptions; Prometheus |
+| Management HTTPS | any, e.g. 8443 | `127.0.0.1:8443` (off) | Peers who manage their subscriptions; readers, if you offer the [web interface](10-readers.md#the-web-interface-for-readers); Prometheus |
 | Metrics HTTP | any, e.g. 9564 | `127.0.0.1:9564` (off) | Prometheus only, never the internet |
 
 Transit and reader are separate services and cannot share an address and port. If both should use 563 and 119, give the host two addresses, for example `news.example.net` for readers and `feed.example.net` for transit. Otherwise put one of them on other ports; peers are used to non-standard feed ports.

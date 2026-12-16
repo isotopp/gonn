@@ -175,6 +175,8 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 
 ## The management API or web app
 
+This table is for peers who manage their subscription. [The next section](#the-web-interface-for-readers) is for readers; the first three rows hold for both.
+
 | Status | Cause |
 |---|---|
 | Connection refused | `web.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
@@ -186,9 +188,32 @@ If both are there, the newsreader shows an old list: fetch the group list again.
 | `403` | The login belongs to another peer. |
 | `412` | Read the subscription again before saving. |
 
-If `429` hits many users at once, they may be behind a reverse proxy that `web.trusted-proxies` does not name.
+See the [management API reference](../reference/management-api.md) for all codes.
 
-See the [management API reference](../reference/management-api.md) and the [reader API reference](../reference/reader-api.md#errors) for all codes.
+## The web interface for readers
+
+An error has a `code` beside its status; the [reader API reference](../reference/reader-api.md#errors) has all of them.
+
+| What you see | Cause and fix |
+|---|---|
+| `/readers/` says "The newsreader is not ready yet" | That is all there is: the page is still to be written, and only the [interface](10-readers.md#the-web-interface-for-readers) below it exists. |
+| `404` for `/readers/` and every call | `web.readers` is off. |
+| `401` `login_failed` with the right password | The account is disabled, or the password was changed. `gonn reader list` shows it. The peers' logins do not work here. |
+| `401` `no_session` for a reader who was logged in | The session ended: 30 days without use, a new password, or the account was disabled meanwhile. The reader logs in again. If it happens at once after each login, the client or the proxy drops the cookie: it goes only over HTTPS, and only to paths below `/readers/`. |
+| `429` `locked_out` for one reader | Too many wrong passwords from that address, maybe in a newsreader, since [all logins count together](#logins-are-refused-or-slow). |
+| `429` `locked_out` for many readers at once | They are behind a reverse proxy that `web.trusted-proxies` does not name. The log has the proxy's address in every `login failed` line. [Name it](05-configuration.md#behind-a-reverse-proxy). |
+| `403` `other_site` for every change, while reading works | The reverse proxy does not pass on `Host` as the browser sent it. |
+| Some articles are not found by their Message-ID, all others are | The reverse proxy changes `%2F` in paths. An answer in HTML and not in JSON comes from the proxy. |
+| `413` in HTML for a long post | The proxy's limit for bodies is too low. |
+| Any error page from `500` to `504` in HTML, not in JSON | It comes from the proxy, which cannot reach gonn, does not accept its certificate, or gives up too early. The error log of the proxy says which. |
+| `429` `too_many_requests` | More than 8 requests of one reader at once, over all devices. The app or program should wait and ask again. |
+| `503` `busy` | More than 64 requests of all readers at once. Now and then it does no harm. If it stays, look at the time for a menu and at the disk. |
+| `500` `internal` for one reader | Usually a damaged database. The log has `user database failed` with the file: [repair it](13-backup-and-recovery.md#a-damaged-user-database). |
+| `500` `internal` for all readers | The disk is full or failing, or the daemon user may not write to `nnrp/users/`. The log has the error. |
+| `403` `post_refused`, `group_refused`, `429` `post_limit`, `503` `mail_failed` | As over NNTP; the text has the reason ([Posts are rejected](#posts-are-rejected), [Posts to moderated groups fail](#posts-to-moderated-groups-fail)). |
+| `403` `no_post_identity` | The reader has not set a name and address for posts yet. |
+| New articles look read, or old ones unread | The metadata database or the reader's database was replaced by a copy ([chapter 13](13-backup-and-recovery.md#a-damaged-metadata-database)). gonn knows read articles by their numbers. |
+| A group shows unread articles, but its menu is empty | The unread articles are gone, or [rules](../reference/reader-api.md#hidden-articles) hide them. Marking the group read ends it. |
 
 ## Logins are refused or slow
 
