@@ -20,6 +20,10 @@ A full epic (decided 2026-12-16): the production site will be built from this im
 - Tests: a run of the image against the INN fixture, and an upgrade to a new image on the same volume.
 - A handbook chapter and a compose example.
 
+### Web newsreader
+
+A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16) and ends with questions for the operator. What it needs from gonn is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-09, for later sessions. None of it is approved yet.
+
 ## Later
 
 Small, kept on the list without a date:
