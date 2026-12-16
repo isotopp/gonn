@@ -1,6 +1,6 @@
 # ADR 0001: Keep article metadata in Pebble
 
-Status: proposed (2026-12-16)
+Status: accepted (2026-12-16)
 
 Amends [Write the stores out together](../../done/2026-12-13-durability/adr/0001-consistency-not-durability.md): the metadata becomes two databases, and the reaction to a full disk changes.
 
@@ -93,5 +93,5 @@ Tests in five files had to be adapted, because they open or copy the database th
 
 ## Not yet known
 
-- The speed on Linux, on the NVMe and the SATA volume of the test server. It should be measured before this ADR is accepted.
+- The speed on Linux, on the NVMe and the SATA volume of the test server. The ADR was accepted without it, so the epic measures it.
 - How much spare room compaction takes at its peak, and the behaviour over days of steady load. We decided not to measure this.
