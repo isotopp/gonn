@@ -9,8 +9,9 @@ The management listener serves the peers' subscription app and its API, the news
 | `web.enabled` | `false` | Turning it off closes the listener and rejects requests still in progress at their next check. |
 | `web.address` | `127.0.0.1:8443` | Host and port. Use `[::]:8443` for all addresses. |
 | `web.peers` | `true` | Offers the subscription app and its API at `/peers/`. Turning it off rejects requests still in progress at their next check. |
-| `web.readers` | `false` | Offers the newsreader at `/readers/`. |
+| `web.readers` | `false` | Offers the newsreader and its [API](reader-api.md) at `/readers/`. |
 | `web.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-subscription-endpoints). |
+| `web.trusted-proxies` | none | Reverse proxies whose `X-Forwarded-For` gives the client's address; see [`site.yaml`](site-yaml.md#behind-a-reverse-proxy). |
 
 The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or later), HTTP/1.1 and HTTP/2. A plain HTTP request gets `400`. Timeouts: 5 s to read headers, 15 s to read a request, 15 s to write a response, 60 s idle. Headers are limited to 16 KiB.
 
@@ -28,6 +29,7 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 | `PUT /peers/api/v1/{peer}/subscription` | peer login | Change the peer's request |
 | `GET /readers/` | none | The newsreader (HTML). It is only a placeholder page so far. |
 | `GET /readers/assets/{name}` | none | The newsreader's scripts and styles |
+| `/readers/api/v1/…` | reader session | The newsreader's calls; see the [reader API reference](reader-api.md) |
 | `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |
 
 Every path under `/peers/` answers `404` while `web.peers` is off, and every path under `/readers/` while `web.readers` is off. `/peers` and `/readers` redirect (`307`) to the form with the slash.
@@ -47,7 +49,7 @@ HTTP Basic, with either:
 - the peer's inbound feed username and password, or
 - a dedicated management user created with `gonn peer user add <peer> <username>`.
 
-Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once. A further login waits up to 20 seconds (`web.login-wait` in `site.yaml`) for one to finish, and then gets `503` with `Retry-After: 1`.
+Usernames are unique across all peers. A login can access only the peer it belongs to. Every login with credentials costs one password check, also when the username is unknown, so the reply and its timing do not tell whether a username exists. At most four password checks run at once, for the logins of peers and of web readers together. A further login waits up to 20 seconds (`web.login-wait` in `site.yaml`) for one to finish, and then gets `503` with `Retry-After: 1`.
 
 Failed logins are counted together with transit and reader logins, per source address and per username ([login failures](environment.md#login-failures)). After repeated failures a login is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`, which takes no password check slot. An address locked out after more failures gets `429` at once, without a password check, with `Retry-After` set to `GONN_LOGIN_LOCKOUT` in seconds, an upper bound on the time left. Each failure, refused ones included, is logged.
 
@@ -133,3 +135,4 @@ For a self-signed site certificate, add `--cacert cert.pem`.
 - [Subscriptions and unsubscriptions](../handbook/09-subscriptions.md)
 - [Feed subscription handout](../handouts/peers/feed-subscription.md)
 - [Metrics reference](metrics.md)
+- [Reader API reference](reader-api.md)

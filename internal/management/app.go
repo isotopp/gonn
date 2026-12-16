@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/readerapi"
 	"gonn/internal/site"
 	"gonn/web"
 )
@@ -44,6 +45,9 @@ func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 	}
 	if cfg.Readers {
 		registerApp(mux, "/readers/", web.Readers)
+		if s.readerAPI != nil {
+			mux.Handle(readerapi.Prefix, s.readerAPI)
+		}
 	}
 	return mux, nil
 }

@@ -187,6 +187,9 @@ type WebSettings struct {
 	// before it gets 503. Zero selects DefaultLoginWait; LoginWaitTime
 	// returns the value in use.
 	LoginWait time.Duration `yaml:"login-wait,omitempty"`
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For header
+	// gives a client's address, as ParseProxies reads them.
+	TrustedProxies string `yaml:"trusted-proxies,omitempty"`
 }
 
 // MetricsSettings expose counters in the Prometheus text format. TokenFile
@@ -385,6 +388,9 @@ func (cfg Config) Validate() error {
 	}
 	if cfg.Login.Deadline < 0 || cfg.Web.LoginWait < 0 {
 		return errors.New("login.deadline and web.login-wait must be positive")
+	}
+	if err := checkProxies("web.trusted-proxies", cfg.Web.TrustedProxies); err != nil {
+		return err
 	}
 	if cfg.Articles.OwnerWithdrawalWindow <= 0 {
 		return errors.New("articles.owner-withdrawal-window must be positive")

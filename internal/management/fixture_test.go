@@ -136,6 +136,8 @@ type harness struct {
 	site      string
 	base      string
 	client    *http.Client
+	// proxies are the trusted proxies from the next reload on.
+	proxies string
 }
 
 // fixtureRegistry has upstream, with an inbound and a dedicated login and
@@ -238,7 +240,7 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 // changes the daemon's settings and commits the listener in one step.
 func (h *harness) reload(peersApp, readersApp bool) {
 	h.t.Helper()
-	settings := site.WebSettings{Enabled: true, Address: "127.0.0.1:0", Peers: peersApp, Readers: readersApp}
+	settings := site.WebSettings{Enabled: true, Address: "127.0.0.1:0", Peers: peersApp, Readers: readersApp, TrustedProxies: h.proxies}
 	change, err := h.service.PrepareHTTPS(settings)
 	if err != nil {
 		h.t.Fatal(err)

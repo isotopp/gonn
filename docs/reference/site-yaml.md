@@ -39,6 +39,8 @@ web:
   readers: false
   # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
+  # Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.
+  # trusted-proxies: ""
 metrics:
   # File holding the bearer token for /metrics on the management listener; empty for none.
   # token-file: ""
@@ -176,10 +178,33 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 | `web.enabled` | boolean | `false` | live | Open the management listener, which serves the web apps and authenticated `/metrics` over HTTPS. See the [management API reference](management-api.md). |
 | `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
 | `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
-| `web.readers` | boolean | `false` | live | Offer the newsreader at `/readers/`. It is only a placeholder page so far. |
+| `web.readers` | boolean | `false` | live | Offer the newsreader at `/readers/`, which is only a placeholder page so far, and its [API](reader-api.md). |
 | `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
+| `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
 
 An app that is off answers `404` for its pages and its API. `/` links to the apps that are on. `/metrics` does not depend on `web.peers` and `web.readers`.
+
+#### Behind a reverse proxy
+
+For gonn, every request through a reverse proxy comes from the proxy's address. Without `web.trusted-proxies`, all its users share one count of failed logins, and one of them can lock out all. The proxy must
+
+- call gonn over HTTPS. The listener serves nothing else.
+- add the address it was called from to `X-Forwarded-For`, after what the client sent or in its place.
+- pass on `Host` as the browser sent it, or changes from some browsers are refused as coming from another site.
+- pass on `Cookie`, `Set-Cookie` and the paths unchanged.
+
+Then name the proxy in `web.trusted-proxies`:
+
+```yaml
+web:
+  trusted-proxies: 192.0.2.10, 2001:db8:5::/64
+```
+
+The value is a list of addresses and networks, separated by commas. Host names and networks of all addresses (`/0`) are refused. gonn reads `X-Forwarded-For` only on connections from these addresses, and from the right: the first address there that is not a trusted proxy's is the client's. What stands further left may be forged and does not count. With several proxies in a row, name all of them. From any other address the header has no effect.
+
+Name only addresses where nothing but the proxy runs. Whoever can connect from a trusted address can give any address as his own, and so avoid lockouts or lock out others.
+
+The client's address counts for [failed logins](environment.md#login-failures) of readers and peers, and is in their log lines.
 
 ### Metrics
 

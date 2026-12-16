@@ -16,14 +16,15 @@ import (
 // the settings table. Their zero value selects the default, so a site.yaml
 // without them keeps it, and init writes them commented out.
 var newerSiteKeys = map[string]string{
-	"web.login-wait":     "GONN_WEB_LOGIN_WAIT",
-	"login.deadline":     "GONN_LOGIN_DEADLINE",
-	"mail.server":        "GONN_MAIL_SERVER",
-	"mail.username":      "GONN_MAIL_USERNAME",
-	"mail.password-file": "GONN_MAIL_PASSWORD_FILE",
-	"mail.from":          "GONN_MAIL_FROM",
-	"mail.timeout":       "GONN_MAIL_TIMEOUT",
-	"mail.ca-file":       "GONN_MAIL_CA_FILE",
+	"web.login-wait":      "GONN_WEB_LOGIN_WAIT",
+	"web.trusted-proxies": "GONN_WEB_TRUSTED_PROXIES",
+	"login.deadline":      "GONN_LOGIN_DEADLINE",
+	"mail.server":         "GONN_MAIL_SERVER",
+	"mail.username":       "GONN_MAIL_USERNAME",
+	"mail.password-file":  "GONN_MAIL_PASSWORD_FILE",
+	"mail.from":           "GONN_MAIL_FROM",
+	"mail.timeout":        "GONN_MAIL_TIMEOUT",
+	"mail.ca-file":        "GONN_MAIL_CA_FILE",
 }
 
 var siteYAMLKeys = map[string]string{
@@ -133,6 +134,7 @@ var siteKeyValues = map[string][3]string{
 	"web.peers":                        {"false", "true", "false"},
 	"web.readers":                      {"true", "false", "true"},
 	"web.login-wait":                   {"5s", "10s", "15s"},
+	"web.trusted-proxies":              {"10.0.0.1", "10.0.0.0/8, ::1", "2001:db8::/32"},
 	"metrics.token-file":               {"one", "two", "three"},
 	"metrics.enabled":                  {"true", "false", "true"},
 	"metrics.address":                  {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},

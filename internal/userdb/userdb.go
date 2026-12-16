@@ -54,6 +54,9 @@ var (
 	ErrNoDatabase = errors.New("no user database")
 	// ErrClosed means that the Set is closed.
 	ErrClosed = errors.New("user databases are closed")
+	// ErrFailed means that an account's database cannot be used, such as a
+	// damaged one. The package has logged the cause, so a caller need not.
+	ErrFailed = errors.New("user database failed")
 )
 
 var (
@@ -205,7 +208,7 @@ func (s *Set) openDatabase(d *database, create bool) {
 		err = fmt.Errorf("%w: %w", ErrNoDatabase, err)
 	default:
 		s.logFailure(d.account, err)
-		err = fmt.Errorf("open the user database of account %s: %w", d.account, err)
+		err = fmt.Errorf("%w: account %s: open it: %w", ErrFailed, d.account, err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -447,7 +450,7 @@ func (d *DB) transact(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		return ctx.Err()
 	case failed:
 		d.set.logFailure(d.database.account, err)
-		return fmt.Errorf("user database of account %s: %w", d.database.account, err)
+		return fmt.Errorf("%w: account %s: %w", ErrFailed, d.database.account, err)
 	}
 	return err
 }
