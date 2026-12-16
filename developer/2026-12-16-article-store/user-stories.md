@@ -148,7 +148,7 @@ As a site operator, I can plan, run, back up and repair a site with the article 
 
 1. gonn refuses to start on an old `metadata.sqlite` and says what to delete (US-08). It deletes nothing itself.
 2. Work stops for the operator's decision if the daemon on Linux is less than twice as fast with 10 million entries (US-01).
-3. The setting `metadata.readers` goes. A small fixed pool serves the tables that stay in SQLite.
+3. The setting `concurrency.metadata-readers` (`GONN_METADATA_READERS`) goes. A small fixed pool serves the tables that stay in SQLite.
 
 ## Notes
 
