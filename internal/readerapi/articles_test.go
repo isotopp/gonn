@@ -86,7 +86,7 @@ func testArticles(t *testing.T, run func(*testing.T, *newsstand)) {
 			Articles: articles, Groups: a.settings.Catalogue,
 		})}
 		a.core = reader.New(reader.Options{Admission: n.admission, Articles: history, Storage: manager}, a.settings)
-		server := httptest.NewTestServer(t, readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins}))
+		server := httptest.NewTestServer(t, withPatience(readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins})))
 		defer server.Close()
 		a.client = server.Client()
 		n.startSession()

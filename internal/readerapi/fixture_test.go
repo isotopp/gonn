@@ -90,12 +90,20 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 			if a.writer != nil {
 				w = a.writer(w)
 			}
-			handler.ServeHTTP(w, r)
+			handler.ServeHTTP(patient{w}, r)
 		}))
 		a.client = server.Client()
 		defer server.Close()
 		run(t, a)
 	})
+}
+
+// patient is a connection without deadlines. Tests of what is held during a
+// call wait until an unused database is closed, longer than a call may take.
+type patient struct{ http.ResponseWriter }
+
+func withPatience(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(patient{w}, r) })
 }
 
 // account replaces the accounts by alice's with the given lines of

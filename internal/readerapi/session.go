@@ -52,11 +52,12 @@ type sessionInfo struct {
 
 // logIn checks a password and starts a session with a new secret. A session
 // the request came with does not matter.
-func (s *service) logIn(w http.ResponseWriter, r *http.Request) (any, error) {
+func (s *service) logIn(w *exchange, r *http.Request) (any, error) {
 	var in credentials
 	if err := readJSON(w, r, maxLogin, &in); err != nil {
 		return nil, err
 	}
+	w.began = time.Now()
 	var identity reader.Identity
 	if refusal := s.logins.Check(w, r, loginService, in.Username, func() (ok bool) {
 		identity, ok = s.readers.Login(in.Username, in.Password)

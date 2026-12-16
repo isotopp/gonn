@@ -132,7 +132,7 @@ func testMenu(t *testing.T, run func(*testing.T, *menuReader)) {
 		defer s.close()
 		a.core = reader.New(reader.Options{Articles: s, Storage: manager}, a.settings)
 		a.carry(groups.Group{Name: "local.talk"}, groups.Group{Name: "local.other"}, groups.Group{Name: "other.hidden"})
-		server := httptest.NewTestServer(t, readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins}))
+		server := httptest.NewTestServer(t, withPatience(readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins})))
 		defer server.Close()
 		a.client = server.Client()
 		run(t, &menuReader{api: a, shelf: s, cookie: a.session()})

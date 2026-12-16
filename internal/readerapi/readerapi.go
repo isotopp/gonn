@@ -27,16 +27,30 @@
 // and any other as 500, with its cause only in the log. Return errNotFound
 // for what is hidden, unknown or gone alike.
 //
+// A body has at most maxBody bytes. A call that takes more is registered
+// with handleUpTo, which asks for its limit at each request:
+//
+//	handleUpTo(s, "POST /articles", s.maxPost, (*service).postArticle)
+//
+// # Limits
+//
+// handle gives each request a place among those of its user and of the site
+// (limits.go), and refuses it when there is none. A handler has workTime
+// until its reply begins. No reply is written while its request has a
+// database or a place for work, so a handler never writes: what it returns
+// is written after it. It keeps no database open for an http.Handler.
+//
 // # Locks
 //
-// The package has none. A borrowed database is no lock, but one of few
-// places: a handler that waits for something else, such as a mail server,
-// gives it back first with c.DB.Return().
+// Only the counts of places have one, a leaf. A borrowed database is no
+// lock, but one of few places: a handler that waits for something else, such
+// as a mail server, gives it back first with c.DB.Return().
 package readerapi
 
 import (
 	"net/http"
 
+	"gonn/internal/counters"
 	"gonn/internal/reader"
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
@@ -53,7 +67,17 @@ type Options struct {
 	// Logins checks passwords and knows the client's address. The daemon
 	// shares it with the peers' logins.
 	Logins *weblogin.Gate
+	// Counters counts the requests. Nil counts them for nobody.
+	Counters *counters.WebReader
 }
+
+const (
+	// MenuCall is the name of the call for a menu in the counters. Each
+	// call is named as in New.
+	MenuCall = "GET /groups/{group}/menu"
+	// otherCall counts what is none of the calls.
+	otherCall = "other"
+)
 
 type service struct {
 	readers *reader.Service
@@ -62,12 +86,23 @@ type service struct {
 	mux     *http.ServeMux
 	origins http.CrossOriginProtection
 	marking turns
+	places  places
+	web     *counters.WebReader
+	// unrouted counts the requests that reach no call.
+	unrouted *counters.WebCall
 }
 
 // New returns the interface, which expects requests with their whole path,
 // Prefix included, over HTTPS.
 func New(options Options) http.Handler {
-	s := &service{readers: options.Readers, users: options.Users, logins: options.Logins, mux: http.NewServeMux()}
+	web := options.Counters
+	if web == nil {
+		web = new(counters.WebReader)
+	}
+	s := &service{
+		readers: options.Readers, users: options.Users, logins: options.Logins, mux: http.NewServeMux(),
+		places: places{counters: web}, web: web,
+	}
 	s.route("POST /session", s.logIn)
 	handle(s, "GET /session", (*service).getSession)
 	handle(s, "DELETE /session", (*service).logOut)
@@ -81,6 +116,7 @@ func New(options Options) http.Handler {
 	handle(s, "GET /groups/{group}/articles/{number}", (*service).getArticle)
 	handle(s, "GET /groups/{group}/articles/{number}/parts/{part}", (*service).getPart)
 	handle(s, "GET /groups/{group}/articles/{number}/source", (*service).getSource)
-	handle(s, "GET /groups/{group}/menu", (*service).getMenu)
+	handle(s, MenuCall, (*service).getMenu)
+	s.unrouted = web.Call(otherCall)
 	return s
 }
