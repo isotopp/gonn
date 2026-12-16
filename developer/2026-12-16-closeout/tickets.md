@@ -34,7 +34,7 @@ flowchart TB
 | Ticket | Status | Merge commit |
 |---|---|---|
 | T-01 | merged, verified (the merged tree is the one the ticket checked) | `ef9abef` |
-| T-02 | open | |
+| T-02 | merged, verified (one unexplained 43 s load run in the ticket; 66 runs since were normal, 25 of them watched at the review; look again at the end) | `207a464` |
 | T-03 | open | |
 | T-04 | merged, verified (comparison with a running INN still to do, with T-07) | `540be1b` |
 | T-05 | merged, verified | `201f095` |
