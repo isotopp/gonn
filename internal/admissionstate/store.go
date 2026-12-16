@@ -60,8 +60,8 @@ func QueueStore(peer string) string { return queuePrefix + peer }
 
 // ParseStore returns the kind of store name names, and the cycbuff's or
 // peer's name in it; that is empty for the article store and the metadata
-// database. A name that names no store, also one with an empty cycbuff or peer name, is
-// StoreUnknown.
+// database. A name that names no store, also one with an empty cycbuff or
+// peer name, is StoreUnknown.
 func ParseStore(name string) (StoreKind, string) {
 	switch name {
 	case ArticlesStore:

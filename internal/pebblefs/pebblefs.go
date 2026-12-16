@@ -306,7 +306,8 @@ func (d *Disk) close(ctx context.Context, db *pebble.DB) error {
 }
 
 // State returns the state, with ErrFull if it is Full and the first failure
-// if it is Failed, as a *Failure. It never blocks, and is cheap enough for every article.
+// if it is Failed, as a *Failure. It never blocks, and is cheap enough for
+// every article.
 func (d *Disk) State() (State, error) {
 	select {
 	case <-d.failed:
