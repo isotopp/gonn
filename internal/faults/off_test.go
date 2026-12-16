@@ -17,6 +17,9 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 		"write metadata ENOSPC",
 		"write cycbuff:default EIO",
 		"space metadata 1",
+		"sync articles fail",
+		"write articles EIO",
+		"space articles 1",
 		"hash hold",
 	)
 	set := faults.Open(dir)
@@ -31,6 +34,9 @@ func TestHooksAreNoOpsWithoutTheTag(t *testing.T) {
 	}
 	if set.Connector("metadata") != nil {
 		t.Error("Connector returned a hook")
+	}
+	if set.StoreSync("articles") != nil || set.StoreWrite("articles") != nil || set.StoreSpace("articles") != nil {
+		t.Error("StoreSync, StoreWrite or StoreSpace returned a hook")
 	}
 	if set.PasswordHash() != nil {
 		t.Error("PasswordHash returned a hook")
