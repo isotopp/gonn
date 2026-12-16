@@ -70,5 +70,9 @@ func New(options Options) http.Handler {
 	s.route("POST /session", s.logIn)
 	handle(s, "GET /session", (*service).getSession)
 	handle(s, "DELETE /session", (*service).logOut)
+	handle(s, "GET /articles/{id}", (*service).getArticleByID)
+	handle(s, "GET /groups/{group}/articles/{number}", (*service).getArticle)
+	handle(s, "GET /groups/{group}/articles/{number}/parts/{part}", (*service).getPart)
+	handle(s, "GET /groups/{group}/articles/{number}/source", (*service).getSource)
 	return s
 }

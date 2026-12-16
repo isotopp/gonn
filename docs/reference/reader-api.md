@@ -2,7 +2,7 @@
 
 The web newsreader talks to gonn through this interface: JSON over HTTPS, below `/readers/api/v1/` on the management listener. It is there while [`web.enabled` and `web.readers`](site-yaml.md#web-service) are on; otherwise every path answers `404`. `reader.enabled` switches only the NNTP service for newsreaders, so an account works for whichever of the two is on.
 
-So far it has the calls for the session. The calls to read and post follow.
+So far it has the calls for the session and to read an article. The others follow.
 
 ## Calls
 
@@ -11,6 +11,10 @@ So far it has the calls for the session. The calls to read and post follow.
 | `POST /readers/api/v1/session` | no | Log in with a reader account |
 | `GET /readers/api/v1/session` | yes | Who is logged in |
 | `DELETE /readers/api/v1/session` | yes | Log out |
+| `GET /readers/api/v1/groups/{group}/articles/{number}` | yes | [An article](#articles), decoded |
+| `GET /readers/api/v1/articles/{message-id}` | yes | The same by its Message-ID |
+| `GET /readers/api/v1/groups/{group}/articles/{number}/parts/{part}` | yes | An attachment |
+| `GET /readers/api/v1/groups/{group}/articles/{number}/source` | yes | The article as it is stored |
 
 ### `POST /session`
 
@@ -42,6 +46,100 @@ Failed logins count together with those on NNTP and in the peers' app, with the 
 
 Ends the session and deletes the cookie. The reply is `204`. Other sessions of the account go on.
 
+## Articles
+
+An article that has expired, was cancelled, never existed, or is only in groups the account may not see gets the same `404` from each of these calls.
+
+### `GET /groups/{group}/articles/{number}`
+
+```json
+{
+  "messageId": "<answer@example.net>",
+  "groups": [{"group": "local.open", "number": 2}, {"group": "local.other", "number": 2}],
+  "answers": {
+    "messageId": "<question@example.net>",
+    "groups": [{"group": "local.open", "number": 1}]
+  },
+  "canCancel": false,
+  "headers": [
+    {"name": "Path", "value": "news.example!!upstream.example!not-for-mail"},
+    {"name": "From", "value": "Jürgen <juergen@example.net>"},
+    {"name": "Newsgroups", "value": "local.open,local.other"},
+    {"name": "Date", "value": "Wed, 16 Dec 2026 08:00:00 +0000"},
+    {"name": "Message-ID", "value": "<answer@example.net>"},
+    {"name": "Subject", "value": "Re: Tea für alle"},
+    {"name": "References", "value": "<question@example.net>"},
+    {"name": "MIME-Version", "value": "1.0"},
+    {"name": "Content-Type", "value": "multipart/mixed; boundary=b"},
+    {"name": "Xref", "value": "news.example local.open:2 local.other:2"}
+  ],
+  "parts": [
+    {"kind": "quote", "level": 1, "text": "Which tea?"},
+    {"kind": "text", "text": "Grüner."},
+    {"kind": "signature", "text": "Jürgen"},
+    {"kind": "attachment", "number": 3, "name": "tea.png", "type": "image/png", "size": 8}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `messageId` | The article's Message-ID |
+| `groups` | The groups the article is in, with its number in each. Groups that the account may not see are left out. |
+| `answers` | The article this one answers: the last Message-ID in `References`, or without one the first in `In-Reply-To`. `null` if there is none. Its `groups` are as above, so its number in the same group is there if it has one. They are empty if it is not here or the account may not see it; the reply does not tell which. |
+| `canCancel` | The account posted this article here and may still cancel it. `false` once [`articles.owner-withdrawal-window`](site-yaml.md) is over, since gonn then no longer knows the poster. |
+| `headers` | The header fields in their order, decoded. A value is one line. |
+| `parts` | What to show, in order. See below. |
+| `cut` | Only if a limit kept something out: a list with `text` (1 MiB in all), `parts` (100 body parts), `depth` (10 levels; what is deeper is an attachment) or `headers` (1,000 fields, 256 KiB) |
+
+**Everything in `headers` and `parts` is text from strangers.** Show it as text and never as HTML. A `<` in it is only a character.
+
+The headers are those that `ARTICLE` gives over NNTP. `Xref` is gonn's own and names the visible groups only. `Newsgroups` and `Followup-To` are the poster's and stay as they are, so they can name groups the account may not see, or that the site does not carry. Use `groups` for links.
+
+Fields of a part that are empty, zero or false are left out:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `text`, `quote`, `signature`, `attachment`, or `article` for an article inside this one, such as a forwarded one |
+| `level` | The level of a quotation, from 1 |
+| `text` | Lines with a line feed between them |
+| `number` | The number of an attachment, for the call below |
+| `name`, `type`, `size` | The file name and the media type an attachment claims, and its size in bytes |
+| `headers`, `parts` | Those of an article inside this one |
+| `bidi` | The text or name has characters that change the direction of writing. Keep their effect inside. Header fields have it too. |
+| `signed` | The part was inside a signed one. Nobody checked the signature. |
+| `unknownCharset` | A character set the article names that gonn does not know. The text was read without it. |
+
+`?charset=koi8-r` names the character set for text that does not say its own. Without it, such text is read as UTF-8 if it is valid as that, and otherwise as Windows-1252. An unknown name gets `400` `unknown_charset`.
+
+### `GET /articles/{message-id}`
+
+The same reply, with the same `?charset=`. The Message-ID has its angle brackets and is escaped as one part of a path, as JavaScript's `encodeURIComponent` does it: `<a/b@example.net>` is `%3Ca%2Fb%40example.net%3E`. A reverse proxy must pass `%2F` on as it is.
+
+### `GET /groups/{group}/articles/{number}/parts/{part}`
+
+The bytes of an attachment, with its transfer encoding undone. `{part}` is its `number`. A part that is not an attachment gets `404`.
+
+The reply is a download, with `Content-Disposition: attachment` and `Content-Type: application/octet-stream`, whatever type the attachment claims. The file name is the sender's without control characters and those that change the direction of writing, or `part-` with the number if there is none. A name with special characters is there twice, as `filename` and `filename*` (RFC 6266). `?charset=` applies to a name in undeclared 8-bit text.
+
+`?inline=1` asks for an image to show. It works if the attachment claims to be `image/png`, `image/jpeg`, `image/gif` or `image/webp` and its first bytes fit that type. The reply then has this type and `Content-Disposition: inline`. Anything else, such as SVG or HTML, gets `400` `not_an_image`.
+
+### `GET /groups/{group}/articles/{number}/source`
+
+The article as `ARTICLE` gives it over NNTP, as `text/plain; charset=utf-8`. Nothing is decoded, so bytes that are not UTF-8 look broken in a browser, but are right in a saved file.
+
+### Headers of these replies
+
+| Header | Value | Purpose |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'none'; sandbox; frame-ancestors 'none'` | Opened as a page, the reply runs and loads nothing, and is in no frame |
+| `X-Content-Type-Options` | `nosniff` | The browser does not guess another type |
+| `Cross-Origin-Resource-Policy` | `same-origin` | Pages of other origins cannot embed it |
+| `Cache-Control` | `private, no-cache` | The browser may keep the reply, but asks before each use |
+| `ETag` | A hash of the body | With `If-None-Match`, an unchanged reply is `304` without a body |
+
+An article does not change, but it can be cancelled, and the account can lose its access. So gonn checks both each time, and a copy saves only the transfer. Ranges are not supported.
+
 ## Sessions
 
 The cookie is named `__Secure-gonn-session` and has the attributes `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/readers/`. It holds the account ID and a random secret of 256 bits. gonn keeps only the SHA-256 of the secret, in the user's database. So a session survives a restart of gonn.
@@ -72,6 +170,8 @@ An error has one form. `code` stays the same between versions. `text` is for peo
 | Status | `code` | Cause |
 |---|---|---|
 | `400` | `bad_request` | The body is not the JSON the call takes. The text says what is wrong. |
+| `400` | `unknown_charset` | gonn does not know the character set in `?charset=` |
+| `400` | `not_an_image` | `?inline=1` for an attachment that is not an image to show |
 | `401` | `no_session` | No cookie, or its session has ended |
 | `401` | `login_failed` | Unknown username, wrong password, or disabled account |
 | `403` | `other_site` | A changing request from another site |
@@ -89,6 +189,9 @@ An error has one form. `code` stays the same between versions. `text` is for peo
 api=https://news.example.net:8443/readers/api/v1
 curl -c cookies.txt -H 'Content-Type: application/json' --data @login.json "$api/session"
 curl -b cookies.txt "$api/session"
+curl -b cookies.txt "$api/groups/local.open/articles/2"
+curl -b cookies.txt "$api/articles/%3Canswer%40example.net%3E"
+curl -b cookies.txt -O -J "$api/groups/local.open/articles/2/parts/3"
 curl -b cookies.txt -X DELETE "$api/session"
 ```
 
