@@ -93,7 +93,7 @@ type Part struct {
 	Bidi bool `json:"bidi,omitempty"`
 	// UnknownCharset is a character set that the article or the caller
 	// named and that is not known. The text was read without it.
-	UnknownCharset string `json:"unknown_charset,omitempty"`
+	UnknownCharset string `json:"unknownCharset,omitempty"`
 	// Signed says that the part was inside a signed one. Nothing checked
 	// the signature.
 	Signed bool `json:"signed,omitempty"`
