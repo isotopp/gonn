@@ -19,6 +19,20 @@
 // After a failure, a Pebble call that writes never returns. So a caller that
 // commits must also wait for Failed. Open, Sync and Close do so themselves.
 //
+// # Reading
+//
+// A flush or a compaction that cannot read a table, or finds it damaged, is a
+// failure too. Pebble would try again for ever, and once enough tables wait
+// on level 0 it lets no commit through, without an error. Pebble tells only
+// its EventListener, so the Disk listens there, and passes everything on to
+// the listener in the options.
+//
+// An error that a reader meets is not a failure of the Disk. The reader gets
+// it. But if the data is damaged, Pebble calls EventListener.DataCorruption
+// first, for readers and compactions alike, and without such a function it
+// ends the process. So whoever opens the store must set one. It may be called
+// with locks of Pebble held, and must not call the database.
+//
 // # Syncs
 //
 // Pebble can acknowledge a commit before its log is written, which loses
@@ -87,7 +101,8 @@ const (
 	// 10 MB are free. New filings should be refused. In the second case,
 	// writes that free space, such as those of expiry, still get through.
 	Full
-	// Failed means that a write or a sync failed. It lasts until a restart.
+	// Failed means that a write or a sync failed, or that a flush or a
+	// compaction could not read. It lasts until a restart.
 	Failed
 )
 

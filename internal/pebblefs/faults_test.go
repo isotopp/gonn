@@ -34,6 +34,8 @@ type faultyFS struct {
 	part  int // bytes a failing write still writes
 	calls []call
 	usage func() (uint64, error) // nil: the filesystem below answers
+	// damage, if set, is applied to what is read from a table.
+	damage func(p []byte) error
 }
 
 // failOn makes the operations that match pattern fail with err, and a write
@@ -60,6 +62,12 @@ func (f *faultyFS) setFree(free uint64, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.usage = func() (uint64, error) { return free, err }
+}
+
+func (f *faultyFS) setDamage(damage func(p []byte) error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.damage = damage
 }
 
 // count returns how many operations matched pattern so far.
@@ -106,6 +114,15 @@ func (f *faultyFS) file(op, name string, open func() (vfs.File, error)) (vfs.Fil
 		return nil, err
 	}
 	return &faultyFile{File: file, fs: f, name: name}, nil
+}
+
+// Open is for reading, so it is not in the trace.
+func (f *faultyFS) Open(name string, opts ...vfs.OpenOption) (vfs.File, error) {
+	file, err := f.FS.Open(name, opts...)
+	if err != nil || !strings.HasSuffix(name, ".sst") {
+		return file, err
+	}
+	return &damagedFile{File: file, fs: f}, nil
 }
 
 func (f *faultyFS) Create(name string, c vfs.DiskWriteCategory) (vfs.File, error) {
@@ -164,6 +181,24 @@ func (f *faultyFS) GetDiskUsage(path string) (vfs.DiskUsage, error) {
 	}
 	free, err := usage()
 	return vfs.DiskUsage{AvailBytes: free}, err
+}
+
+type damagedFile struct {
+	vfs.File
+	fs *faultyFS
+}
+
+func (f *damagedFile) ReadAt(p []byte, offset int64) (int, error) {
+	n, err := f.File.ReadAt(p, offset)
+	f.fs.mu.Lock()
+	damage := f.fs.damage
+	f.fs.mu.Unlock()
+	if damage != nil {
+		if err := damage(p[:n]); err != nil {
+			return 0, err
+		}
+	}
+	return n, err
 }
 
 type faultyFile struct {

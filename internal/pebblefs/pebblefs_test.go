@@ -338,6 +338,84 @@ func TestOpenFails(t *testing.T) {
 	}
 }
 
+// Tables that cannot be read stop the compactions. Level 0 then fills up and
+// Pebble stalls the writers, without an error for anybody but its listener.
+func TestUnreadableTables(t *testing.T) {
+	for name, damage := range map[string]func(p []byte) error{
+		"read error": func([]byte) error { return &fs.PathError{Op: "read", Path: "table", Err: syscall.EIO} },
+		"corruption": func(p []byte) error { p[len(p)/2] ^= 1; return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			base := &faultyFS{FS: newSite(t)}
+			disk := pebblefs.New(base)
+			var heard atomic.Int64
+			opts := options()
+			opts.EventListener = &pebble.EventListener{
+				BackgroundError: func(error) { heard.Add(1) },
+				DataCorruption:  func(pebble.DataCorruptionInfo) {},
+			}
+			db, err := disk.Open(t.Context(), dbPath, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustCommit(t, db, 1, 2000)
+			base.setDamage(damage)
+			go func() {
+				for n := uint64(2001); commit(db, n, pebble.Sync) == nil; n++ {
+				}
+			}()
+			select {
+			case <-disk.Failed():
+			case <-time.After(20 * time.Second):
+				t.Fatal("the disk does not fail")
+			}
+			state, cause := disk.State()
+			if state != pebblefs.Failed || cause == nil || name == "read error" && !errors.Is(cause, syscall.EIO) {
+				t.Errorf("State() = %v, %v", state, cause)
+			}
+			if err := disk.Sync(t.Context(), db); !errors.Is(err, cause) {
+				t.Errorf("Sync: %v", err)
+			}
+			if err := disk.Close(t.Context(), db); !errors.Is(err, cause) {
+				t.Errorf("Close: %v", err)
+			}
+			waitFor(t, "the caller's listener", func() bool { return heard.Load() > 0 })
+		})
+	}
+}
+
+// Pebble also reports errors that pass, or that do not matter.
+func TestBackgroundErrorsThatAreNoFault(t *testing.T) {
+	for name, set := range map[string]func(*faultyFS){
+		"free space": func(base *faultyFS) { base.setFree(0, syscall.EIO) },
+		"too many open files": func(base *faultyFS) {
+			var reads atomic.Int64
+			base.setDamage(func([]byte) error {
+				if reads.Add(1) <= 20 {
+					return &fs.PathError{Op: "open", Path: "table", Err: syscall.EMFILE}
+				}
+				return nil
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			base := &faultyFS{FS: newSite(t)}
+			disk, db := open(t, base)
+			mustCommit(t, db, 1, 2000)
+			set(base)
+			mustCommit(t, db, 2001, 8000)
+			if state, err := disk.State(); state != pebblefs.Running {
+				t.Errorf("State() = %v, %v", state, err)
+			}
+			if err := disk.Close(t.Context(), db); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
 // These errors answer a question that Pebble asks, and say nothing about the
 // disk.
 func TestAnswersPassThrough(t *testing.T) {

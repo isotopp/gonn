@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"syscall"
 
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
@@ -37,7 +38,41 @@ func (d *Disk) configure(opts *pebble.Options) *pebble.Options {
 	opts.WALFailover = nil
 	opts.WALDir = ""
 	opts.WALMinSyncInterval = nil
+
+	var listener pebble.EventListener
+	if opts.EventListener != nil {
+		listener = *opts.EventListener // a copy: the caller may use it again
+	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = pebble.DefaultLogger
+	}
+	listener.EnsureDefaults(logger) // as Pebble would
+	pass := listener.BackgroundError
+	listener.BackgroundError = func(err error) {
+		d.backgroundError(err)
+		pass(err)
+	}
+	opts.EventListener = &listener
 	return opts
+}
+
+// backgroundError makes the disk fail when a flush or a compaction has, or
+// the reading of a table's statistics. Errors of writing are not among these,
+// since they never reach Pebble. Pebble may hold its lock here.
+//
+// Two errors say nothing about the disk. Pebble cancels a compaction when a
+// change of the tables overtakes it. And when gonn has too many files open,
+// Pebble cannot open a table, but succeeds when it tries again. A third,
+// that the free space cannot be read, is kept from Pebble by GetDiskUsage.
+// Closing the database cancels nothing: Pebble waits for what is running.
+func (d *Disk) backgroundError(err error) {
+	for _, harmless := range []error{pebble.ErrCancelledCompaction, syscall.EMFILE, syscall.ENFILE} {
+		if errors.Is(err, harmless) {
+			return
+		}
+	}
+	d.fail("flush or compact", d.path, err)
 }
 
 // checkFormat refuses a database that is too new. Pebble never takes a

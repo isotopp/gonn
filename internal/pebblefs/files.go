@@ -26,13 +26,22 @@ type diskFS struct {
 func (f *diskFS) Open(name string, opts ...vfs.OpenOption) (vfs.File, error) {
 	return f.base.Open(name, opts...)
 }
-func (f *diskFS) List(dir string) ([]string, error)               { return f.base.List(dir) }
-func (f *diskFS) Stat(name string) (vfs.FileInfo, error)          { return f.base.Stat(name) }
-func (f *diskFS) GetDiskUsage(name string) (vfs.DiskUsage, error) { return f.base.GetDiskUsage(name) }
-func (f *diskFS) PathBase(path string) string                     { return f.base.PathBase(path) }
-func (f *diskFS) PathJoin(elem ...string) string                  { return f.base.PathJoin(elem...) }
-func (f *diskFS) PathDir(path string) string                      { return f.base.PathDir(path) }
-func (f *diskFS) Unwrap() vfs.FS                                  { return f.base }
+func (f *diskFS) List(dir string) ([]string, error)      { return f.base.List(dir) }
+func (f *diskFS) Stat(name string) (vfs.FileInfo, error) { return f.base.Stat(name) }
+func (f *diskFS) PathBase(path string) string            { return f.base.PathBase(path) }
+func (f *diskFS) PathJoin(elem ...string) string         { return f.base.PathJoin(elem...) }
+func (f *diskFS) PathDir(path string) string             { return f.base.PathDir(path) }
+func (f *diskFS) Unwrap() vfs.FS                         { return f.base }
+
+// GetDiskUsage hides the error from Pebble, which would report it like that
+// of a compaction. With ErrUnsupported it goes on with the last value.
+func (f *diskFS) GetDiskUsage(name string) (vfs.DiskUsage, error) {
+	usage, err := f.base.GetDiskUsage(name)
+	if err != nil {
+		return usage, vfs.ErrUnsupported
+	}
+	return usage, nil
+}
 
 // Lock creates the lock file. Pebble does this first when it opens a
 // database, and returns the error.
