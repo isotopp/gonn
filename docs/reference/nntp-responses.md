@@ -48,8 +48,9 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 | `AUTHINFO USER` | before login | before login | Log in with `AUTHINFO USER` and `AUTHINFO PASS` (RFC 4643) |
 | `IHAVE` | after login | never | `IHAVE` (RFC 3977 section 6.3.2) |
 | `STREAMING` | after login | never | `MODE STREAM`, `CHECK` and `TAKETHIS` (RFC 4644). `CHECK` and `TAKETHIS` work without `MODE STREAM`. |
-| `READER` | never | after TLS | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next three rows. |
+| `READER` | never | after TLS | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next four rows. |
 | `HDR` | never | after TLS | `HDR` and `LIST HEADERS` (RFC 3977 sections 8.5 and 8.6) |
+| `NEWNEWS` | never | after TLS | `NEWNEWS` (RFC 3977 section 7.4; [below](#reader)) |
 | `OVER` | never | after TLS | `OVER` by number or range, not by Message-ID, and `LIST OVERVIEW.FMT` (RFC 3977 sections 8.3 and 8.4) |
 | `LIST` | never | after TLS | `LIST` with the keywords below, which follow on the same line |
 | `POST` | never | after login | `POST` (RFC 3977 section 6.3.1) |
@@ -152,6 +153,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `200` | `Reader mode, posting permitted` | `MODE READER` for a reader who may post |
 | `201` | `Reader mode, posting prohibited` | `MODE READER` before login, or for a reader without access |
 | `215` | `List of newsgroups follows`, `Group creation times follow`, `Group descriptions follow`, `Fields follow`, `Overview format follows`, `Moderators list follows`, `Message of the day follows` | `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT`, `LIST MODERATORS`, `LIST MOTD`. `LIST HEADERS` with or without `MSGID` or `RANGE` lists `:` (any header), `:bytes` and `:lines`. |
+| `230` | `List of new articles follows` | `NEWNEWS` |
 | `231` | `List of new newsgroups follows` | `NEWGROUPS` |
 | `211` | `<count> <low> <high> <group>` | `GROUP`, `LISTGROUP` |
 | `411` | `No such newsgroup` | Group not carried or not visible to the account |
@@ -171,7 +173,7 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `423` | `No articles in that range`, `No article with that number` | Nothing at that number or range, also for `OVER` and `HDR` when the second number is lower than the first |
 | `220`, `221`, `222`, `223` | `... Article follows`, `Headers follow`, `Body follows`, `Article exists` | `ARTICLE`, `HEAD`, `BODY`, `STAT` |
 | `430` | `No article with that Message-ID` | Unknown, unavailable, or not in a visible group |
-| `403` | `Article temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
+| `403` | `Article temporarily unavailable`, `Article list temporarily unavailable`, `Group temporarily unavailable`, `Group list temporarily unavailable`, `Overview temporarily unavailable`, `Headers temporarily unavailable` | A local error while reading, also in `NEXT`, `LAST`, `NEWGROUPS`, `NEWNEWS` and `LIST ACTIVE.TIMES`; try again. The current article stays. |
 | `340` | `Send article` | `POST` |
 | `240` | `Article received <message-id>` | Post accepted; the ID is the one published |
 | `240` | `Article sent to the moderator for approval <message-id>` | The mail server took the post for the moderator. It is not published yet; see [posts to moderated groups](#posts-to-moderated-groups) |
@@ -181,6 +183,10 @@ The reason reads `malformed article headers` or `malformed article header name`.
 | `501` | `Unknown LIST keyword`, `Invalid wildmat`, `Invalid group arguments`, `Invalid article range`, `Expected a field name`, `Expected MSGID or RANGE`, `LIST MODERATORS takes no argument`, `LIST MOTD takes no argument`, `DATE takes no arguments`, `NEXT takes no arguments`, `LAST takes no arguments`, `Invalid date or time`, ... | Syntax errors |
 
 `NEWGROUPS date time [GMT]` lists, in `LIST ACTIVE` format, the groups the account may see that were created at or after the date and time. The date has 8 digits (`yyyymmdd`) or 6 (`yymmdd`, in the current century if `yy` is not after the current year, else in the previous one), the time 6 (`hhmmss`, seconds up to 60). With `GMT` the time is UTC, without it the server's local time. Any other argument gets `501 Invalid date or time`. An empty list is a valid answer.
+
+`NEWNEWS wildmat date time [GMT]` lists the Message-IDs of the articles that arrived here at or after the date and time, one per line. Date and time are those of `NEWGROUPS`. What counts is the arrival, not the article's `Date`. An article is listed if a group it is filed in matches the wildmat and is visible to the account, once however many groups match, and only while it can be retrieved. The article filed last comes first. An empty list is a valid answer. A missing or wrong wildmat gets `501 Invalid wildmat`.
+
+The whole list must reach the client within 30 seconds, as for the other commands that read groups. Otherwise gonn closes the connection, and the list lacks its final `.`; ask again for a later time.
 
 `LIST MOTD` gives the message of the day that the operator set with `gonn motd set` or in `motd.txt` ([site directory](site-directory.md#the-message-of-the-day)), one line per line, dot-stuffed. An empty message is a `215` with no lines; without a message the answer is `503`, and with any argument `501`.
 
@@ -241,11 +247,10 @@ A post that cannot be mailed at all, for example because mail is off, is logged 
 
 ## Not provided
 
-These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. The replies are the reader service's after login; before TLS it answers `483`, and before login `480` to `NEWNEWS`, `LIST` and `OVER`.
+These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. The replies are the reader service's after login; before TLS it answers `483`, and before login `480` to `LIST` and `OVER`.
 
 | Command | Defined in | Reply | Use instead |
 |---|---|---|---|
-| `NEWNEWS` | RFC 3977 section 7.4 | `500` | `GROUP` and `OVER` |
 | `IHAVE` | RFC 3977 section 6.3.2 | `500` | The transit service. RFC 3977 section 3.4.1 lets a server keep transit and reading apart. |
 | `OVER <message-id>` | RFC 3977 section 8.3 | `503` | `OVER` by number, or `HDR` by Message-ID. The `OVER` capability has no `MSGID`. |
 | `LIST DISTRIB.PATS` | RFC 3977 section 7.6.5 | `501` | |
