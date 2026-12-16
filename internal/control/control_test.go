@@ -78,6 +78,13 @@ func TestAMailCheckIsALongAction(t *testing.T) {
 	}
 }
 
+// A storage check reads every page of metadata.sqlite, however large it is.
+func TestAStorageCheckIsALongAction(t *testing.T) {
+	if !control.LongAction("storage.check") {
+		t.Error("storage.check must not end at the control deadline")
+	}
+}
+
 func TestCallOmitsEmptyArguments(t *testing.T) {
 	d := startFakeDaemon(t, `{}`)
 	output, err := control.Call(t.Context(), d.site, control.Request{Action: "stats"})

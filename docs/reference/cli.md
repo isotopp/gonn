@@ -15,7 +15,7 @@ gonn [command] [--site <dir>] [--output text|json]
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
-Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...` if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
+Commands other than `init`, `serve` and `version` talk to the running daemon through its control socket. Run them as the daemon user. They fail with `find the running site in <dir> (<source>): ...`, or `connect to the running site in ...` after an unclean stop, if the daemon is not running, naming the directory and where it came from: `from --site`, `from GONN_SITE`, or `the default`.
 
 ### Exit codes
 
@@ -184,14 +184,14 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A restart-only key that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings` log line name each such key. A key a serve flag or variable gives is not named, since that value stays in use. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. |
 
 ## `gonn config`
 
 | Command | Does |
 |---|---|
-| `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. |
-| `config show --sources` | List every setting, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
+| `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. Optional keys that are not set are left out. |
+| `config show --sources` | List every setting outside `paths`, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
 | `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`, and `config set mail.server ''` turns mail off. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
 
 ## `gonn group`
@@ -241,7 +241,7 @@ The control request is JSON, so `group add --description`, `group describe` and 
 
 ### Descriptions from control messages
 
-A `newgroup` takes its description from a newsgroups line (RFC 5537 §5.2.1 and §4.2): the group name, TABs or spaces, the description, and ` (Moderated)` at the end for a moderated group. The line comes from the `application/news-groupinfo` entity, the whole body or a part of a `multipart/mixed` body, after an optional `For your newsgroups file:` line. Without such an entity, it is the line after `For your newsgroups file:` anywhere in the body. A `base64` or `quoted-printable` transfer encoding is undone; the charset is not converted, and the bytes are kept.
+A `newgroup` takes its description from a newsgroups line (RFC 5537 §5.2.1 and §4.2): the group name, TABs or spaces, the description, and ` (Moderated)` at the end for a moderated group. The line comes from the `application/news-groupinfo` entity, the whole body or a part of a `multipart/mixed` body, after an optional `For your newsgroups file:` line. Without such an entity, it is the line after `For your newsgroups file:` anywhere in the body. If the MIME structure or the encoding cannot be read, gonn logs `newgroup MIME body not read` and looks for that line too. A `base64` or `quoted-printable` transfer encoding is undone; the charset is not converted, and the bytes are kept.
 
 The description is used only when the line names the group of the Control header, its ` (Moderated)` flag agrees with the header's `moderated`, and it follows the rules above. Otherwise gonn logs `newgroup description not used` with the reason, and the `newgroup` is handled as one without a description. A `newgroup` for a group carried with the same moderation is listed only when it brings a description that differs from the group's.
 
@@ -386,7 +386,7 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 | `reader limit <username> [--posts <n>] [--moderated-posts <n>]` | Set the account's own [post limits](site-yaml.md#post-limits): posts in an hour, and posts forwarded to moderators in an hour. `0` is no limit. A limit that is not given stays as it is. Applies at once, also to open sessions. |
 | `reader limit <username> --reset` | Go back to the site's limits, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. |
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
-| `reader disable <username>` | Block logins and end open sessions. |
+| `reader disable <username>` | Block logins. An open session gets `480` at its next command that reads or posts, and closes. |
 | `reader enable <username>` | Allow logins again. |
 | `reader remove <username> [--yes]` | Delete the account and its post ownership. Asks first on a terminal. |
 

@@ -8,6 +8,7 @@ The management listener serves the peer subscription API, the subscription web a
 |---|---|---|
 | `management.enabled` | `false` | Turning it off closes the listener and rejects requests still in progress at their next check. |
 | `management.address` | `127.0.0.1:8443` | Host and port. Use `[::]:8443` for all addresses. |
+| `management.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-subscription-endpoints). |
 
 The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or later), HTTP/1.1 and HTTP/2. A plain HTTP request gets `400`. Timeouts: 5 s to read headers, 15 s to read a request, 15 s to write a response, 60 s idle. Headers are limited to 16 KiB.
 
@@ -83,12 +84,12 @@ On success, the request is saved to `requested.yaml` and `effective.yaml`, appli
 | Status | Body text | Cause |
 |---|---|---|
 | `200` | JSON | Success |
-| `400` | `HTTPS required` | Plain HTTP request |
+| `400` | `Client sent an HTTP request to an HTTPS server.` | Plain HTTP request |
 | `400` | `expected a JSON object containing only a requested string` | Malformed body |
 | `400` | `requested groups: invalid group pattern "..."` | Invalid pattern |
 | `401` | `Authentication required` | Missing or wrong credentials, or the login was removed, or management was disabled during the request |
 | `403` | `Forbidden` | The login belongs to another peer |
-| `404` | | Invalid peer name in the path, or unknown path |
+| `404` | `404 page not found` | Invalid peer name in the path, or unknown path |
 | `405` | `method not allowed` | Method other than `GET` or `PUT`; `Allow: GET, PUT` |
 | `412` | `reload the subscription before saving` | `If-Match` stale, weak, `*`, a list, or repeated |
 | `413` | `http: request body too large` | Body larger than 64 KiB |

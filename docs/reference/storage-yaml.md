@@ -1,6 +1,6 @@
 # `storage.yaml` reference
 
-`storage.yaml` in the site directory lists the buffers, the metabufs that group them, and the storage rules. gonn writes it on `gonn storage sync`, `storage buffer retire`, and `storage buffer remove`. Until the first of these, the file does not exist and gonn uses one buffer `default`, in a metabuf `default`, and one rule sending everything to it.
+`storage.yaml` in the site directory lists the buffers, the metabufs that group them, and the storage rules. gonn writes it on `gonn storage sync` and `storage buffer retire`, and whenever a buffer is removed or marked for removal (`storage buffer remove`, `cleanup`, or on its own with `auto-remove`). Until the first of these, the file does not exist and gonn uses one buffer `default`, in a metabuf `default`, and one rule sending everything to it.
 
 Staged changes are kept in `storage-proposed.yaml`, in the same format, until `gonn storage sync` applies them. `gonn storage rule list` shows both rule sets.
 

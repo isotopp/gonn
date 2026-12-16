@@ -10,7 +10,7 @@ gonn keeps counters from the moment the daemon starts. A restart resets them to 
 | `http://<metrics.address>/metrics` | `metrics.enabled`, `metrics.address` (default `127.0.0.1:9564`) | none |
 | `https://<management.address>/metrics` | `management.enabled` and `metrics.token-file` | `Authorization: Bearer <token>` |
 
-The token file is relative to the site directory unless absolute. It is read on every request, so it can be replaced without a reload; surrounding white space is ignored. Without `metrics.token-file`, the HTTPS endpoint returns `404`. The file must be private, as described under [secret files](site-yaml.md#secret-files): `serve`, `reload` and `config set` refuse a token file that group or others can read. With a missing or empty file, or one that has become readable by group or others, it returns `503 Metrics unavailable` and logs `metrics token unavailable`. A wrong token gets `401` with `WWW-Authenticate: Bearer realm="gonn metrics"`. Peer management logins cannot read metrics.
+The token file is relative to the site directory unless absolute. It is read on every request, so it can be replaced without a reload; surrounding white space is ignored. Without `metrics.token-file`, the HTTPS endpoint returns `404`. The file must be private, as described under [secret files](site-yaml.md#secret-files): `serve`, `reload` and `config set` refuse a token file that group or others can read. With a missing or empty file, or one that has become readable by group or others, it returns `503 Metrics unavailable` and logs `metrics token unavailable`. A missing or wrong token gets `401` with `WWW-Authenticate: Bearer realm="gonn metrics"`. Peer management logins cannot read metrics.
 
 ### What the plain listener reveals
 
@@ -48,7 +48,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts and the history entries of [rejected articles](nntp-responses.md#rejected-articles) |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
 | `gonn_filing_batch_duration_seconds` | histogram | | Time of each of those transactions |
-| `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each active buffer |
+| `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each buffer, retired ones included |
 | `gonn_spool_sync_seconds_total` | counter | `buffer` | Time spent in those syncs |
 | `gonn_spool_sync_duration_seconds` | histogram | `buffer` | Time of each of those syncs |
 | `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
@@ -67,10 +67,10 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 |---|---|---|
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
-| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, too large, malformed, or Message-ID mismatch. Most such articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
-| `deferred` | `436`, `431`, some `439` | Not taken now; the sender should retry. Storage errors, no matching storage rule, or the same article in transfer from another peer. |
+| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, or too large for the buffer. An article refused while gonn reads it, because it is over `articles.max-bytes` or badly framed, is not counted, although the peer gets the same `437` or `439`. Most such articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
+| `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or no matching storage rule. An offer that gonn defers is not counted: `431`, `436` before the transfer, `400` to `TAKETHIS` while [admission is stopped](#admission-state), and `439` for an article in transfer from another peer. |
 
-**Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`.
+**Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`, but not one for a moderator.
 
 ### Outbound results
 
@@ -91,7 +91,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `gonn_transit_reply_duration_seconds{command="ihave"}` | The end of the article | The `235`, `436` or `437` reply. The `335`, `435` and `436` replies to the offer itself are not timed. |
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
-| `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that are mailed, since the time is the mail server's. |
+| `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
 | `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
@@ -99,7 +99,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `gonn_outbound_round_trip_seconds{command="ihave"}` | Sending `IHAVE` | The final reply: the whole offer, the article included |
 | `…{command="check"}`, `…{command="takethis"}` | Writing the command | Reading its reply |
 
-Inbound replies are timed when they are handed to the connection, so the time to send them over the network is not included. Replies that close the session (`400`) and syntax errors (`501`) are not timed.
+Inbound replies are timed when they are handed to the connection, so the time to send them over the network is not included. Syntax errors (`501`) and `400 Inbound feed temporarily unavailable` are not timed; `400 Article transfer temporarily unavailable` to `TAKETHIS` is.
 
 The p50 and p99 that `gonn stats` shows are estimates from these buckets, made the way Prometheus's `histogram_quantile` makes them: by linear interpolation within the bucket that holds the quantile. They can be off by up to the width of that bucket; one slow sync of 30 ms among few samples can show as a p99 near 50 ms. A quantile above 50 s is shown as 50s.
 
@@ -111,7 +111,7 @@ One sync round writes the stores out together: every changed buffer, then `metad
 
 `gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
 
-The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the peer is removed.
+The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the outbound agreement is removed. `peer remove` ends it, since it deletes the queue.
 
 ### Admission state
 
@@ -121,8 +121,8 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 |---|---|---|---|---|---|
 | `running` | start | taken | taken | runs | |
 | `disk_full` | a metadata commit that failed for lack of space | taken; each article tries its commit, and is deferred (`436`, or `400` for `TAKETHIS`) if it fails | taken; `441 Posting temporarily unavailable` if the commit fails | runs | the next commit that succeeds |
-| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431` | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
-| `failed` | a permanent failure of `metadata.sqlite` | deferred: `436`, `431` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
+| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
+| `failed` | a permanent failure of `metadata.sqlite` | deferred, as for `low_space` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
 
 Readers, the delivery of queued articles, posts mailed to moderators, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
 
@@ -202,6 +202,7 @@ outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
 outbound downstream.example.com not queued: 0
 outbound downstream.example.com waiting: 0
+outbound downstream.example.com open connections: 1
 outbound downstream.example.com ihave round trip p50: none
 outbound downstream.example.com ihave round trip p99: none
 outbound downstream.example.com check round trip p50: 750µs
