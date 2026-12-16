@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/admissionstate"
 	"gonn/internal/article"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
@@ -27,6 +28,7 @@ import (
 	"gonn/internal/site"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
+	"gonn/internal/userdb"
 )
 
 // The groups of a newsstand. The account sees local.* only.
@@ -34,6 +36,8 @@ const (
 	openGroup   = "local.talk"
 	otherGroup  = "local.other"
 	hiddenGroup = "private.hidden"
+	// reviewGroup is moderated.
+	reviewGroup = "local.review"
 )
 
 // ownerWindow is how long a newsstand lets a poster cancel.
@@ -50,6 +54,25 @@ type newsstand struct {
 	*api
 	admission *admission.Service
 	cookie    string
+	// state can stop the admission of articles, and syncNow stands for the
+	// wait until a post is on disk.
+	state   *admissionstate.Tracker
+	syncNow func(context.Context) error
+	// stop tells the interface that gonn stops, and serve starts a new one.
+	stop, serve func()
+	server      *httptest.Server
+}
+
+// restart begins again with what is on disk.
+func (n *newsstand) restart() {
+	n.t.Helper()
+	n.stop()
+	n.server.Close()
+	if err := n.users.Close(); err != nil {
+		n.t.Fatal(err)
+	}
+	n.users = userdb.Open(filepath.Join(n.dir, "users"))
+	n.serve()
 }
 
 // testArticles runs a test with a newsstand, on 2026-12-16.
@@ -75,45 +98,62 @@ func testArticles(t *testing.T, run func(*testing.T, *newsstand)) {
 		}
 		defer manager.Close()
 		a.settings.PathIdentity = "news.example"
-		a.settings.Catalogue, err = groups.NewCatalogue([]groups.Group{{Name: openGroup}, {Name: otherGroup}, {Name: hiddenGroup}})
+		a.settings.Catalogue, err = groups.NewCatalogue([]groups.Group{{Name: openGroup}, {Name: otherGroup}, {Name: hiddenGroup}, {Name: reviewGroup, Moderated: true}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		articles := site.DefaultArticleSettings()
 		articles.OwnerWithdrawalWindow = ownerWindow
-		n := &newsstand{api: a, admission: admission.New(admission.Options{
+		state := admissionstate.New(nil)
+		n := &newsstand{api: a, state: state, admission: admission.New(admission.Options{
 			Site: a.dir, History: history, Controls: history, Storage: manager, Delivery: noDelivery{},
-			Articles: articles, Groups: a.settings.Catalogue,
+			Articles: articles, Groups: a.settings.Catalogue, State: state,
 		})}
-		a.core = reader.New(reader.Options{Admission: n.admission, Articles: history, Storage: manager}, a.settings)
-		server := httptest.NewTestServer(t, withPatience(readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins})))
-		defer server.Close()
-		a.client = server.Client()
-		n.startSession()
+		n.syncNow = func(context.Context) error { return nil }
+		n.serve = func() {
+			stopping := make(chan struct{})
+			n.stop = func() { close(stopping) }
+			a.core = reader.New(reader.Options{
+				Admission: n.admission, Articles: history, Storage: manager,
+				SyncNow: func(ctx context.Context) error { return n.syncNow(ctx) },
+			}, a.settings)
+			n.server = httptest.NewTestServer(t, readerapi.New(readerapi.Options{
+				Readers: a.core, Users: a.users, Logins: a.logins, Stopping: stopping,
+			}))
+			// As the real server: the deadlines of a long call must move.
+			n.server.Config.ReadTimeout, n.server.Config.WriteTimeout = 15*time.Second, 15*time.Second
+			n.server.EnableHTTP2 = true
+			a.client = n.server.Client()
+		}
+		n.serve()
+		defer func() { n.server.Close() }()
+		n.startSession(accountID)
 		run(t, n)
 	})
 }
 
-// startSession starts a session without a login, which would hash a
-// password.
-func (n *newsstand) startSession() {
+// startSession starts a session of an account, whose password has the
+// verifier, without a login, which would hash it.
+func (n *newsstand) startSession(account string) {
 	n.t.Helper()
-	db, err := n.users.Borrow(n.t.Context(), accountID)
+	db, err := n.users.Borrow(n.t.Context(), account)
 	if err != nil {
 		n.t.Fatal(err)
 	}
 	defer db.Return()
-	if err := db.AddSession(n.t.Context(), sha256.Sum256(make([]byte, 32)), n.identity().PasswordMark()); err != nil {
+	if err := db.AddSession(n.t.Context(), sha256.Sum256(make([]byte, 32)), passwordMark); err != nil {
 		n.t.Fatal(err)
 	}
-	n.cookie = "Cookie: __Secure-gonn-session=" + accountID + "." + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	n.cookie = "Cookie: __Secure-gonn-session=" + account + "." + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 }
+
+// passwordMark is the SHA-256 of the verifier, in hexadecimal.
+var passwordMark = fmt.Sprintf("%x", sha256.Sum256([]byte(verifier)))
 
 // identity is the account's, without a password hash.
 func (n *newsstand) identity() reader.Identity {
 	n.t.Helper()
-	// The mark is the SHA-256 of the verifier, in hexadecimal.
-	identity, ok := n.core.Resume(accountID, fmt.Sprintf("%x", sha256.Sum256([]byte(verifier))))
+	identity, ok := n.core.Resume(accountID, passwordMark)
 	if !ok {
 		n.t.Fatal("the account is not valid")
 	}

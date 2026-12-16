@@ -153,6 +153,20 @@ Undo needs nothing in gonn. The app remembers what it sent last, and which state
 
 The answer has the decoded headers and a list of blocks: text, quotation with its level, signature, and attachments with name, type and size. The app puts text on the page only as text, never as HTML. Attachments go out as downloads, with `Content-Disposition: attachment` and `nosniff`, so that they never run in the app's origin.
 
+### Posting and cancelling
+
+```json
+{"key": "kq3Wm0v7Yt5sJx9LrB2cNg", "answers": "<question@example.net>", "subject": "Re: Tea", "text": "> Which tea?\nGreen."}
+```
+
+- The app sends plain text and a random `key`. gonn writes all headers. The answer is the Message-ID and whether the article was filed or mailed to a moderator.
+- Without `groups`, an answer goes where the answered article asks for it. `followupTo` is optional.
+- gonn makes the Message-ID from the key and the account, as an HMAC, so a post that is sent again is the same article. A note in the user's database gives it the first answer, also where the article is not here because a moderator has it. Another text with the same key is refused.
+- If it is not known whether a moderator got the mail, gonn says so and does not mail it again by itself.
+- A cancel names only the Message-ID. An article in a moderated group cannot be cancelled here, and `canCancel` says so.
+
+The [reference](../../docs/reference/reader-api.md#posting) has both calls in full, as built in T-16.
+
 ### Login and safety
 
 - A cookie with `HttpOnly`, `Secure` and `SameSite=Strict`. The password is sent once and never stored in the browser.
@@ -231,6 +245,14 @@ CREATE TABLE sessions (
 CREATE TABLE settings (
     name  TEXT PRIMARY KEY,
     value TEXT NOT NULL             -- JSON
+) STRICT;
+
+-- Posts over the web, to recognise one that is sent again. Kept for 30 days.
+CREATE TABLE sent_posts (
+    message_id TEXT PRIMARY KEY,
+    content    BLOB    NOT NULL,    -- SHA-256 of what the user sent
+    state      TEXT    NOT NULL CHECK (state IN ('filing', 'mailing', 'filed', 'mailed', 'unconfirmed')),
+    changed    INTEGER NOT NULL
 ) STRICT;
 ```
 

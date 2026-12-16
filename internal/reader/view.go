@@ -196,6 +196,12 @@ func (v *View) Numbers(ctx context.Context, messageID string) ([]articles.GroupM
 	return visible, nil
 }
 
+// MessageID returns the Message-ID with a left part that this site gives to a
+// post. Its error, for a site without a proper name, is fit for the poster.
+func (v *View) MessageID(left string) (string, error) {
+	return article.SiteMessageID(left, v.settings.PathIdentity)
+}
+
 // CanCancel reports whether the account posted an article here and may still
 // cancel it. After the time for that, gonn no longer knows who posted it.
 func (v *View) CanCancel(ctx context.Context, messageID string) (bool, error) {

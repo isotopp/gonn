@@ -1,0 +1,8 @@
+{
+  "key": "kq3Wm0v7Yt5sJx9LrB2cNg",
+  "answers": "<question@example.net>",
+  "groups": ["local.talk", "local.other"],
+  "followupTo": ["local.talk"],
+  "subject": "Re: Tee für alle",
+  "text": "> Which tea?\nGrüner.\n-- \nJürgen"
+}

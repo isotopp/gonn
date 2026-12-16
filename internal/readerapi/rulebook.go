@@ -194,8 +194,9 @@ func (b *rulebook) judge(row *menuRow, ofThread effects, state string) (newState
 	return state, false, nil
 }
 
-// noteTime is the most time that noting a post takes. Its poster waits.
-const noteTime = 2 * time.Second
+// noteTime is the most time that a note of a post in the user's database
+// takes, also while gonn stops. Its poster waits.
+const noteTime = 5 * time.Second
 
 // noteOwnPosts keeps the Message-IDs of what an account posts over any
 // interface, so that menus can find the replies. An account that never logged

@@ -420,3 +420,40 @@ func TestPostingStatus(t *testing.T) {
 		t.Errorf("with mail: %v", moderated)
 	}
 }
+
+// Filed finds an article by the Message-ID the site gives a post, and answers
+// only when it is on disk.
+func TestFiled(t *testing.T) {
+	t.Parallel()
+	c := newCore(t)
+	identity := c.login()
+	id, err := c.view(identity).MessageID("post-1")
+	if err != nil || id != "<post-1@news.example>" {
+		t.Fatalf("the Message-ID %s, %v", id, err)
+	}
+	if filed, err := c.Filed(t.Context(), id); filed || err != nil {
+		t.Errorf("before the post: %t, %v", filed, err)
+	}
+	if _, err := c.Post(t.Context(), identity, postTo("local.open", id)); err != nil {
+		t.Fatal(err)
+	}
+	if filed, err := c.Filed(t.Context(), id); !filed || err != nil {
+		t.Errorf("after the post: %t, %v", filed, err)
+	}
+	articles := site.DefaultArticleSettings()
+	articles.MaxBytes = 4 << 20
+	c.admission.PublishArticles(articles)
+	if got := c.MaxArticleBytes(); got != 4<<20 {
+		t.Errorf("the largest article has %d bytes", got)
+	}
+	c.syncErr = errors.New("disk on fire")
+	filed, err := c.Filed(t.Context(), id)
+	if refused, ok := errors.AsType[*reader.PostError](err); filed || !ok || !refused.Temporary {
+		t.Errorf("not on disk: %t, %v", filed, err)
+	}
+	c.settings.PathIdentity = "gonn"
+	c.Publish(c.settings)
+	if id, err := c.view(identity).MessageID("post-1"); err == nil {
+		t.Errorf("a site without a proper name gives %s", id)
+	}
+}

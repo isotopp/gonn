@@ -42,9 +42,12 @@
 //
 // # Locks
 //
-// Only the counts of places have one, a leaf. A borrowed database is no
-// lock, but one of few places: a handler that waits for something else, such
-// as a mail server, gives it back first with c.DB.Return().
+// A borrowed database is no lock, but one of few places: a handler that waits
+// for something else, such as a mail server, gives it back first with
+// c.DB.Return(). What must not overlap waits for its turn: the marks of one
+// account (turns), and attempts to post the same article (attempts). Nobody
+// waits for one of these while he has the other. The counts of places have a
+// lock too, a leaf.
 package readerapi
 
 import (
@@ -69,6 +72,9 @@ type Options struct {
 	Logins *weblogin.Gate
 	// Counters counts the requests. Nil counts them for nobody.
 	Counters *counters.WebReader
+	// Stopping is closed when gonn stops, which ends the posts that are
+	// being filed or mailed. A nil one never is.
+	Stopping <-chan struct{}
 }
 
 const (
@@ -90,6 +96,9 @@ type service struct {
 	web     *counters.WebReader
 	// unrouted counts the requests that reach no call.
 	unrouted *counters.WebCall
+
+	stopping <-chan struct{}
+	posting  attempts
 }
 
 // New returns the interface, which expects requests with their whole path,
@@ -101,7 +110,7 @@ func New(options Options) http.Handler {
 	}
 	s := &service{
 		readers: options.Readers, users: options.Users, logins: options.Logins, mux: http.NewServeMux(),
-		places: places{counters: web}, web: web,
+		places: places{counters: web}, web: web, stopping: options.Stopping,
 	}
 	noteOwnPosts(options.Readers, options.Users)
 	s.route("POST /session", s.logIn)
@@ -113,6 +122,8 @@ func New(options Options) http.Handler {
 	handle(s, "GET /later", (*service).getLater)
 	handle(s, "GET /settings", (*service).getSettings)
 	handle(s, "PUT /settings", (*service).putSettings)
+	handleUpTo(s, "POST /articles", s.maxPost, (*service).postArticle)
+	handle(s, "POST /articles/cancel", (*service).cancelArticle)
 	handle(s, "GET /articles/{id}", (*service).getArticleByID)
 	handle(s, "GET /groups/{group}/articles/{number}", (*service).getArticle)
 	handle(s, "GET /groups/{group}/articles/{number}/parts/{part}", (*service).getPart)

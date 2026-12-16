@@ -106,6 +106,29 @@ func (s *Service) noted(ctx context.Context, identity Identity, messageID string
 	}
 }
 
+// Filed reports whether an article was filed under a Message-ID, also if it was
+// cancelled or has expired since. Like Post, it returns only when the article is
+// on disk. So a caller that gave a post its Message-ID can ask, after an
+// unfinished attempt, whether the post has to be made again. A post that was
+// mailed to a moderator is not filed. Each error is a *PostError.
+func (s *Service) Filed(ctx context.Context, messageID string) (bool, error) {
+	known, err := s.admission.Known(ctx, messageID)
+	if err != nil {
+		slog.Warn("look up local post", "message-id", messageID, "error", err)
+		return false, unavailable(err)
+	}
+	if known && s.syncNow != nil {
+		if err := s.syncNow(ctx); err != nil {
+			slog.Warn("local post not synced", "message-id", messageID, "error", err)
+			return false, unavailable(err)
+		}
+	}
+	return known, nil
+}
+
+// MaxArticleBytes is the size of the largest article that is accepted now.
+func (s *Service) MaxArticleBytes() int { return s.admission.State().Articles.MaxBytes }
+
 // checkAndFile files a post, or returns what is needed to mail it.
 func (s *Service) checkAndFile(ctx context.Context, identity Identity, post Post) (Posted, *moderatorMail, *PostError) {
 	if !post.FileBy.IsZero() {

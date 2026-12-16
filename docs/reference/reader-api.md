@@ -21,6 +21,8 @@ All paths are below `/readers/api/v1`. Every call but the login needs a [session
 | [`GET /articles/{message-id}`](#get-articlesmessage-id) | The same by its Message-ID |
 | [`GET /groups/{group}/articles/{number}/parts/{part}`](#get-groupsgrouparticlesnumberpartspart) | An attachment |
 | [`GET /groups/{group}/articles/{number}/source`](#get-groupsgrouparticlesnumbersource) | The article as it is stored |
+| [`POST /articles`](#post-articles) | Post an article or an answer |
+| [`POST /articles/cancel`](#post-articlescancel) | Cancel an own article |
 | [`POST /marks`](#post-marks) | Make articles of a group read, unread, selected or later |
 | [`GET /later`](#get-later) | The articles kept for later, over all groups |
 | [`GET /rules`](#get-rules) | The user's rules, which select and hide threads and authors |
@@ -80,19 +82,23 @@ An error has one form. `code` stays the same between versions. `text` is for peo
 | `401` | `no_session` | No cookie, or its session has ended |
 | `401` | `login_failed` | Unknown username, wrong password, or disabled account |
 | `403` | `other_site` | A changing request from another site |
+| `403` | `no_post_identity`, `group_refused`, `answer_by_mail`, `moderated`, `post_refused` | A [post](#errors-of-a-post) or [cancel](#post-articlescancel) that gonn does not take |
 | `404` | `not_found` | What the path or the body names does not exist, is gone, or the account may not see it. The reply does not tell which. Also an unknown path. |
 | `405` | `wrong_method` | `Allow` has the methods the path takes |
 | `409` | `changed` | Another device has [changed the subscriptions](#put-subscriptions) |
 | `409` | `too_many_rules` | The user has 1,000 [rules](#post-rules) already |
+| `409` | `key_used`, `unconfirmed` | A post [sent again](#sending-a-post-again) |
 | `413` | `too_large` | The body is too large, or has more than the call takes |
 | `415` | `not_json` | The content type is missing or not JSON |
+| `429` | `post_limit` | The account has reached a limit of posts per hour |
 | `429` | `locked_out` | The client's address is locked out after failed logins. `Retry-After` has the length of a lockout in seconds. |
 | `429` | `too_many_requests` | The user has [too many requests at once](#limits) |
 | `500` | `internal` | An error of the server, or the user's database is damaged. The log has the cause. |
-| `503` | `unavailable` | At a login, no password check slot was free within `web.login-wait`. At any call, gonn is stopping. Try again after `Retry-After`. |
+| `503` | `mail_failed` | The mail server for posts to moderators does not work now |
+| `503` | `unavailable` | When posting, such as on a full disk. At a login, no password check slot was free within `web.login-wait`. At any call, gonn is stopping. Try again after `Retry-After`. |
 | `503` | `busy` | The site has [too many requests at once](#limits) |
 
-Every call can get `500` and `503`, every one but the login `no_session` and `too_many_requests`, and every one with a body `bad_request`, `too_large` and `not_json`. The calls below name only what they add to this. After an error nothing is changed, with one exception at [`POST /marks`](#post-marks).
+Every call can get `500` and `503`, every one but the login `no_session` and `too_many_requests`, and every one with a body `bad_request`, `too_large` and `not_json`. The calls below name only what they add to this. After an error nothing is changed, with exceptions at [`POST /marks`](#post-marks) and [`POST /articles`](#sending-a-post-again).
 
 ## Sessions
 
@@ -322,7 +328,7 @@ An article that has expired, was cancelled, never existed, or is only in groups 
 | `messageId` | The article's Message-ID |
 | `groups` | The groups the article is in, with its number in each. Groups that the account may not see are left out. |
 | `answers` | The article this one answers: the last Message-ID in `References`, or without one the first in `In-Reply-To`. `null` if there is none. Its `groups` are as above, so its number in the same group is there if it has one. They are empty if it is not here or the account may not see it; the reply does not tell which. |
-| `canCancel` | The account posted this article here and may still cancel it. `false` once [`articles.owner-withdrawal-window`](site-yaml.md#articles) is over, since gonn then no longer knows the poster. |
+| `canCancel` | The account posted this article here and can [cancel it](#post-articlescancel). `false` once [`articles.owner-withdrawal-window`](site-yaml.md#articles) is over, since gonn then no longer knows the poster, and while a cancel would be refused: the account has lost one of the article's groups, or one of them is moderated. |
 | `headers` | The header fields in their order, decoded. A value is one line. |
 | `parts` | What to show, in order. See below. |
 | `cut` | Only if a limit kept something out: a list with `text` (1 MiB in all), `parts` (100 body parts), `depth` (10 levels; what is deeper is an attachment) or `headers` (1,000 fields, 256 KiB) |
@@ -372,6 +378,100 @@ The article as `ARTICLE` gives it over NNTP, as `text/plain; charset=utf-8`. Not
 | `ETag` | A hash of the body | With `If-None-Match`, an unchanged reply is `304` without a body |
 
 An article does not change, but it can be cancelled, and the account can lose its access. So gonn checks both each time, and a copy saves only the transfer. Ranges are not supported.
+
+## Posting
+
+A post follows the same rules as one over NNTP: the groups of the account, the limits per hour (which count both together), moderators, crossposts, size and free space. The article names the client's address in `Injection-Info`, as there.
+
+### `POST /articles`
+
+```json
+{
+  "key": "kq3Wm0v7Yt5sJx9LrB2cNg",
+  "answers": "<question@example.net>",
+  "groups": ["local.talk", "local.other"],
+  "followupTo": ["local.talk"],
+  "subject": "Re: Tee für alle",
+  "text": "> Which tea?\nGrüner.\n-- \nJürgen"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `key` | A random text that the app makes for each post: 22 to 64 letters, digits, `_` and `-`, such as 16 random bytes in base64url. [A post sent again](#sending-a-post-again) has the same. |
+| `answers` | The Message-ID of the article this one answers, or missing. The account must be able to see it. |
+| `groups` | Where to post. Each must be visible to the account. In an answer it can be missing: then the post goes to the groups in `Followup-To` of the answered article, or without that field to those in its `Newsgroups`. |
+| `followupTo` | Groups for the answers, or `["poster"]` for answers by mail. Can be missing. |
+| `subject` | One line of at most 500 characters. gonn does not add "Re:". |
+| `text` | The text as the user sees it, with line feeds |
+
+The body may have twice the size of the largest article and 64 KiB more, since JSON needs more room. The finished article must fit in [`articles.max-bytes`](site-yaml.md#articles), 128 KiB by default.
+
+**Before the user answers,** show him where the post goes. `Followup-To` is in the `headers` of the [article](#get-groupsgrouparticlesnumber). If it is `poster`, the author wants mail: without `groups`, gonn then refuses the post with `answer_by_mail`.
+
+```json
+{"messageId": "<lraeopevyfu5ximbuhghkmbudmo46lvx@news.example>", "result": "filed"}
+```
+
+| `result` | Meaning |
+|---|---|
+| `filed` | The article is on gonn's disk and can be read |
+| `mailed` | A group is moderated, and the mail server has taken the post for its moderator. The article appears under this Message-ID if he approves it. |
+
+**What gonn writes.** `From` is the user's [`post-identity`](#put-settings). `References` has those of the answered article and its Message-ID; if the field would have more than 998 characters, IDs after the first one are left out (RFC 5537 section 3.4.4). `From` and `Subject` get encoded words if they need them. No field can add another one or a second address.
+
+**What becomes of the text.** It is sent as `text/plain; charset=utf-8; format=flowed`. Each line of `text` is a paragraph: gonn folds long ones so that all newsreaders can show them, and newsreaders that know the format join them again. [Reading the article](#get-groupsgrouparticlesnumber) gives the same text, with these exceptions:
+
+- Blanks at the end of a line and control characters other than tabs are taken out. A line `-- ` with its blank starts the signature.
+- `>` at the start of a line marks a quotation, with or without a blank after it: `> > text` and `>> text` are both level 2.
+
+The article is 8-bit. It is quoted-printable if a word is too long for a line of 998 bytes, or if a text that is not ASCII goes to a moderator, since not all mail servers take 8-bit text.
+
+#### Errors of a post
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `bad_request` | The key, subject, text or groups are missing or not valid. The text says which. |
+| `403` | `no_post_identity` | The user has not set [`post-identity`](#put-settings) |
+| `403` | `group_refused` | A group does not exist, or the account may not use it. The text names the group, but not which of the two it is. |
+| `403` | `answer_by_mail` | See above |
+| `403` | `post_refused` | Any other rule of the site. The text has the reason, in the words of NNTP. |
+| `404` | `not_found` | The article in `answers` is gone or hidden, or never was here |
+| `409` | `key_used` | [Another post](#sending-a-post-again) had this key |
+| `409` | `unconfirmed` | It is not known whether the moderator [got the post](#sending-a-post-again) |
+| `413` | `too_large` | The article would be larger than `articles.max-bytes` |
+| `429` | `post_limit` | The limit of posts per hour. `Retry-After` and the text say when the next one is possible. |
+| `503` | `mail_failed` | The mail server cannot be reached or used now |
+| `503` | `unavailable` | gonn cannot file articles now, such as on a full disk, or is stopping |
+
+After `429` and `503`, send the same post again later, with the same key. After the others, something must change first.
+
+#### Sending a post again
+
+If no answer came, or a temporary error, send the same body with the same key. The post goes out once. gonn makes the Message-ID from the key and the account, so it is the same article, also after a restart of gonn, and the answer is that of the first time, also if the article was cancelled meanwhile. This does not count for the limits per hour. Nobody can tell from the Message-ID which account it is.
+
+- **The end of the connection does not end a post.** A second request with the same key waits for the first one. Only a stop of gonn ends both, as for NNTP.
+- **A refused post frees its key.** It can be corrected and sent with the same one. After `unavailable` the post may be filed already; then the key stays in use.
+- **Another post with a used key** gets `409` `key_used`, also if only a letter was changed. gonn neither posts it nor drops it silently. Use a new key to post it too.
+- **`unconfirmed`** means that the mail to the moderator went out but the mail server did not confirm it, or that gonn ended in between. gonn does not mail it again by itself: the same key gets the same answer. The user can ask the moderator, or post again with a new key.
+
+gonn keeps a note of each post for 30 days in the user's database. After that, or if a power failure takes the last notes, a filed article is still recognised by its Message-ID for as long as gonn remembers it ([`articles.history-window`](site-yaml.md#articles)), but not another text with the same key. A post to a moderator is then mailed a second time, under the same Message-ID.
+
+### `POST /articles/cancel`
+
+```json
+{"messageId": "<lraeopevyfu5ximbuhghkmbudmo46lvx@news.example>"}
+```
+
+Posts a cancel for an article that the account posted here, over the web or NNTP. The cancel is an ordinary control article in the groups of the original, with its `From` and the key to its `Cancel-Lock`, so that other sites accept it too. The reply is `204`. It counts for the limits per hour. Sent again, it gets the same reply, and there is still only one cancel.
+
+Besides `post_refused`, `post_limit` and `unavailable`, as for a post:
+
+| Status | `code` | Cause |
+|---|---|---|
+| `403` | `group_refused` | The account has lost one of the article's groups |
+| `403` | `moderated` | One of the groups is moderated. gonn does not mail a cancel to a moderator. |
+| `404` | `not_found` | The article is somebody else's, is hidden, gone or unknown, or the time to cancel it is over. The reply does not tell which. |
 
 ## Marks
 
@@ -542,7 +642,7 @@ gonn notes the Message-ID of each post of the account in the user's database whe
 
 - The newest 2,000 posts are noted.
 - Posts from before the account's first login here are not known, nor those made at another server.
-- If the database cannot be written within two seconds, the post goes out without the note.
+- If the database cannot be written within five seconds, the post goes out without the note.
 - `References` is written by strangers. Who puts the Message-ID of the user's post last into it gets this one article selected, also one that a rule would hide.
 
 ## Settings
@@ -619,6 +719,14 @@ Read an article by its number and by its Message-ID, and save its attachment und
 call "$api/groups/local.talk/articles/2"
 call "$api/articles/%3Canswer%40example.net%3E"
 call --fail -O -J "$api/groups/local.talk/articles/2/parts/3"
+```
+
+Set your name and address, and answer the article. The second line makes a random key:
+
+```sh
+call -X PUT --data '{"post-identity": {"name": "Alice Example", "address": "alice@example.net"}}' "$api/settings"
+key=$(openssl rand -hex 16)
+call --data '{"key": "'$key'", "answers": "<answer@example.net>", "subject": "Re: Tea", "text": "Thank you."}' "$api/articles"
 ```
 
 Make the others read, up to `through` of the menu. The new counts show groups with crossposts too:

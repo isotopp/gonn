@@ -68,6 +68,15 @@ CREATE TABLE settings (
 	name  TEXT PRIMARY KEY,
 	value TEXT NOT NULL             -- JSON
 ) STRICT;
+
+-- Posts over the web, to recognise one that is sent again.
+CREATE TABLE sent_posts (
+	message_id TEXT PRIMARY KEY,
+	content    BLOB    NOT NULL,    -- SHA-256 of what the user sent
+	state      TEXT    NOT NULL CHECK (state IN ('filing', 'mailing', 'filed', 'mailed', 'unconfirmed')),
+	changed    INTEGER NOT NULL
+) STRICT;
+CREATE INDEX sent_posts_by_change ON sent_posts (changed);
 `
 
 // openFile opens the user database at path. Only with create does it make a

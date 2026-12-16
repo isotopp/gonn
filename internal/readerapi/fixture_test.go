@@ -2,11 +2,14 @@ package readerapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -237,5 +240,11 @@ func logged(t *testing.T) *bytes.Buffer {
 
 func TestMain(m *testing.M) {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
+	// Posting looks up the name of the client. The tests ask no name server.
+	// The first lookup makes a channel that all bubbles use, so it is here.
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("no name server")
+	}}
+	_, _ = net.DefaultResolver.LookupAddr(context.Background(), clientAddress)
 	os.Exit(m.Run())
 }
