@@ -51,3 +51,4 @@ Each entry says what was decided, why, and how to change it.
 | D-43 | T-16 | The same key with another text is refused (`key_used`). A refused post frees its key. | Neither a lost text nor a second article goes unnoticed. | – |
 | D-44 | T-16 | An article in a moderated group cannot be cancelled over the web, also not by its moderator; over NNRP a moderator can. | A cancel there would be mailed to the moderator. | `checkCancelGroups` in `internal/readerapi/cancel.go` |
 | D-45 | T-16 | gonn keeps a note of each post over the web for 30 days: its Message-ID and a hash of what was sent, not the text. | A post sent again gets the first one's answer. After a power failure, or after 30 days, a moderated post sent again can be mailed twice. | `SentPostLifetime` |
+| D-46 | T-19 | The documentation is written while T-18 measures. | It does not need the numbers. T-18 is measured again on the new article store anyway. | – |
