@@ -13,6 +13,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/groups"
 	"gonn/internal/moderators"
+	"gonn/internal/spool"
 )
 
 // ErrNoArticle is the error for an article that is not there, or that the
@@ -26,6 +27,8 @@ type View struct {
 	service  *Service
 	settings Settings
 	policy   groups.Policy
+	// accountID is empty for the view of no account.
+	accountID string
 }
 
 // View returns what identity may see now, or false if it is no longer
@@ -36,7 +39,7 @@ func (s *Service) View(identity Identity) (*View, bool) {
 	if !ok {
 		return nil, false
 	}
-	return &View{service: s, settings: settings, policy: account.policy}, true
+	return &View{service: s, settings: settings, policy: account.policy, accountID: account.AccountID}, true
 }
 
 var everyGroup, _ = groups.Compile("*")
@@ -182,20 +185,48 @@ func (v *View) Article(ctx context.Context, messageID string) (Article, error) {
 	return v.read(ctx, messageID, func(visible []articles.GroupMembership) bool { return len(visible) != 0 })
 }
 
+// Numbers returns the visible groups an article is in, with its numbers, or
+// nothing if Article would not find it. It does not read the article, so it
+// does not notice a damaged one.
+func (v *View) Numbers(ctx context.Context, messageID string) ([]articles.GroupMembership, error) {
+	token, visible, err := v.locate(ctx, messageID)
+	if err != nil || len(visible) == 0 || v.service.storage.Active().Overwritten(token) {
+		return nil, err
+	}
+	return visible, nil
+}
+
+// CanCancel reports whether the account posted an article here and may still
+// cancel it. After the time for that, gonn no longer knows who posted it.
+func (v *View) CanCancel(ctx context.Context, messageID string) (bool, error) {
+	if v.accountID == "" {
+		return false, nil
+	}
+	return v.service.admission.OwnsPost(ctx, messageID, v.accountID)
+}
+
+// locate finds the record of an article and the visible groups it is in.
+func (v *View) locate(ctx context.Context, messageID string) (spool.Token, []articles.GroupMembership, error) {
+	indexed, err := v.service.articles.IndexedArticle(ctx, messageID)
+	if err != nil {
+		return spool.Token{}, nil, err
+	}
+	return indexed.Token, slices.DeleteFunc(indexed.Memberships, func(m articles.GroupMembership) bool {
+		_, ok := v.Group(m.Group)
+		return !ok
+	}), nil
+}
+
 // read reads an article if shown accepts its visible groups.
 func (v *View) read(ctx context.Context, messageID string, shown func(visible []articles.GroupMembership) bool) (Article, error) {
-	indexed, err := v.service.articles.IndexedArticle(ctx, messageID)
+	token, visible, err := v.locate(ctx, messageID)
 	if err != nil {
 		return Article{}, err
 	}
-	visible := slices.DeleteFunc(indexed.Memberships, func(m articles.GroupMembership) bool {
-		_, ok := v.Group(m.Group)
-		return !ok
-	})
 	if !shown(visible) {
 		return Article{}, ErrNoArticle
 	}
-	raw, err := v.service.storage.ReadArticle(indexed.Token)
+	raw, err := v.service.storage.ReadArticle(token)
 	if err != nil {
 		return Article{}, err
 	}
@@ -215,6 +246,13 @@ type Article struct {
 	Groups []articles.GroupMembership
 
 	pathIdentity string
+}
+
+// Source returns the article with the header that Header returns. It is what
+// ARTICLE gives over NNRP.
+func (a Article) Source() []byte {
+	_, body, _ := bytes.Cut(a.Raw, []byte("\r\n\r\n"))
+	return slices.Concat(a.Header(), []byte("\r\n"), body)
 }
 
 // Header returns the encoded header lines, each with its CRLF, with a

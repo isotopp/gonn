@@ -240,6 +240,22 @@ func TestViewShowsOnlyVisibleGroups(t *testing.T) {
 	if header := string(byID.Header()); !strings.HasSuffix(header, "\r\nXref: news.example local.open:1\r\n") {
 		t.Errorf("header\n%s", header)
 	}
+	if source := byID.Source(); !bytes.Equal(source, append(append(byID.Header(), "\r\n"...), "Text\r\n"...)) {
+		t.Errorf("source\n%s", source)
+	}
+	for id, want := range map[string][]articles.GroupMembership{"<both@example.net>": byID.Groups, "<hidden@example.net>": nil, "<unknown@example.net>": nil} {
+		if numbers, err := view.Numbers(ctx, id); err != nil || !slices.Equal(numbers, want) {
+			t.Errorf("numbers of %s: %v, %v; want %v", id, numbers, err, want)
+		}
+	}
+	for name, c := range map[string]struct {
+		view *reader.View
+		want bool
+	}{"the poster": {c.view(staff), true}, "another account": {view, false}, "no account": {c.FullView(), false}} {
+		if can, err := c.view.CanCancel(ctx, "<both@example.net>"); err != nil || can != c.want {
+			t.Errorf("%s can cancel: %v, %v; want %v", name, can, err, c.want)
+		}
+	}
 	if _, err := group.Article(ctx, 2); !errors.Is(err, reader.ErrNoArticle) {
 		t.Errorf("number without an article: %v", err)
 	}
