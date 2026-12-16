@@ -2,6 +2,7 @@ package pebblefs
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -53,7 +54,17 @@ func (f *diskFS) Lock(name string) (lock io.Closer, answer error) {
 		}
 		return nil
 	})
-	return lock, answer
+	return lock, inUse(answer)
+}
+
+// inUse marks the error of a lock that another process holds. These numbers
+// come from the lock itself. If the file cannot be opened, the error has its
+// name.
+func inUse(err error) error {
+	if err == syscall.EAGAIN || err == syscall.EACCES {
+		return fmt.Errorf("%w: %w", ErrInUse, err)
+	}
+	return err
 }
 
 // OpenDir opens a directory to sync it. Pebble does this only when it opens
@@ -189,6 +200,7 @@ type file struct {
 	disk *Disk
 	name string
 	log  bool
+	size int64 // written so far, for a log
 
 	// For a log: whether something was written since the last sync, and the
 	// number of rounds that had begun when that sync did, or when the file was
@@ -237,6 +249,7 @@ func (f *file) write(p []byte, write func([]byte) (int, error)) {
 		}
 		return err
 	})
+	f.size += int64(len(p))
 	f.disk.wrote(len(p))
 }
 
@@ -299,6 +312,11 @@ func (f *file) syncUnlessSkipped(sync func() error) {
 	f.sync(sync)
 	f.rounds = rounds
 	f.dirty = false
+	// A build that leaves out the syncs claims them too, because it must find
+	// the same damage.
+	if number, ok := logNumber(f.disk.base.PathBase(f.name)); ok {
+		f.disk.synced.Store(&claim{uint32(number), f.size})
+	}
 }
 
 // sync returns only if the sync succeeds. It follows the rules of package
