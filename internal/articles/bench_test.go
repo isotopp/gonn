@@ -108,7 +108,7 @@ func fillForBenchmark(path string, history int64) error {
 	if err != nil {
 		return err
 	}
-	defer store.Close()
+	defer store.Close(context.Background())
 	const window = 13 * 7 * 24 * time.Hour
 	var next atomic.Int64
 	var filing sync.WaitGroup
@@ -131,7 +131,7 @@ func fillForBenchmark(path string, history int64) error {
 	if err := failure.Load(); err != nil {
 		return *err
 	}
-	return store.Close()
+	return store.Close(context.Background())
 }
 
 func benchID(n int64) string {

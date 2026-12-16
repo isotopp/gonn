@@ -31,3 +31,6 @@ type ArticleStore interface {
 	NewestBufferArticle(ctx context.Context, bufferID [16]byte) (articles.BufferArticle, bool, error)
 	HistoryArrival(ctx context.Context, historyID int64) (time.Time, bool, error)
 }
+
+// The store that replaces metadata.Store has all of it.
+var _ ArticleStore = (*articles.Store)(nil)

@@ -19,7 +19,8 @@ func (s *Store) CheckRules(ctx context.Context) (bodies, history int, err error)
 	numbered := map[string]string{} // group key -> Message-ID
 	references := map[int64][16]byte{}
 	marks := map[string]int64{}
-	weeks := map[week]int64{}
+	weeks := map[week]span{}
+	forgotten := week(0)
 	lastID := int64(0)
 	err = s.read(ctx, func(v view) error {
 		return v.walk(keyRange{}, false, func(key, value []byte) (bool, error) {
@@ -44,7 +45,13 @@ func (s *Store) CheckRules(ctx context.Context) (bodies, history int, err error)
 			case markPrefix:
 				marks[string(rest)], err = decodeNumber(value)
 			case weekPrefix:
-				weeks[week(binary.BigEndian.Uint16(rest))], err = decodeNumber(value)
+				weeks[week(binary.BigEndian.Uint16(rest))], err = decodeSpan(value)
+			case metabufPrefix:
+				_, err = decodeMetabuf(value)
+			case forgottenKey[0]:
+				var n int64
+				n, err = decodeNumber(value)
+				forgotten = week(n)
 			case ownerPrefix:
 				_, err = decodeOwner(value)
 			case lastIDKey[0]:
@@ -69,8 +76,8 @@ func (s *Store) CheckRules(ctx context.Context) (bodies, history int, err error)
 				if row, ok := rows[e.id]; !ok || hashOf(row.messageID) != h {
 					return 0, 0, fmt.Errorf("history %d outlived its week without an article", e.id)
 				}
-			} else if weeks[e.w] < e.id {
-				return 0, 0, fmt.Errorf("history %d is above the highest ID %d of week %d", e.id, weeks[e.w], e.w)
+			} else if _, ok := weeks[e.w]; !ok {
+				return 0, 0, fmt.Errorf("history %d is in week %d, which is not listed", e.id, e.w)
 			}
 		}
 		id := found[0].id
@@ -83,6 +90,15 @@ func (s *Store) CheckRules(ctx context.Context) (bodies, history int, err error)
 		found := entries[hashOf(row.messageID)]
 		if !slices.ContainsFunc(found, func(e entry) bool { return e.id == id }) {
 			return 0, 0, fmt.Errorf("article %s has the ID %d and the history %v", row.messageID, id, found)
+		}
+		w := weekOf(row.arrived)
+		for _, e := range found {
+			if e.w == w && (id < weeks[w].first || id > weeks[w].last) {
+				return 0, 0, fmt.Errorf("article %d is outside of the span %v of its week %d", id, weeks[w], w)
+			}
+			if e.w != w && (e.w != outlived || w > forgotten) {
+				return 0, 0, fmt.Errorf("article %d of week %d is in week %d, and week %d is the newest forgotten", id, w, e.w, forgotten)
+			}
 		}
 		if buffer, ok := references[id]; !ok || buffer != row.token.BufferID {
 			return 0, 0, fmt.Errorf("article %s is not listed in its buffer", row.messageID)

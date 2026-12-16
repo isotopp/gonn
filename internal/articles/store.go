@@ -53,15 +53,22 @@ type Store struct {
 
 	// weeks are the weeks that have history, newest first. A slice is never
 	// changed once it is here. A new week is added before its first entry
-	// can be read, so a reader that gets the weeks first and then its view
-	// misses nothing that it could see.
+	// can be read, and a forgotten one is removed after its last entry could
+	// be. See read.
 	weeks  atomic.Pointer[[]week]
 	recent recent
 
-	// The writer's own: the last history ID, and the high-water mark of
-	// every group that has one.
-	lastID int64
-	marks  map[string]*mark
+	// lowest helps readers past the oldest entries of a group or a buffer
+	// when these are gone.
+	lowest lowest
+
+	// The writer's own: the last history ID, the high-water mark of every
+	// group that has one, the spans of all weeks with history, and the newest
+	// week that expiry has begun to forget.
+	lastID    int64
+	marks     map[string]*mark
+	spans     map[week]span
+	forgotten week
 
 	// damage is set when Pebble has found a damaged block.
 	damage atomic.Pointer[error]
@@ -176,6 +183,7 @@ func (s *Store) pebbleOptions(options Options) *pebble.Options {
 func (s *Store) load(ctx context.Context) error {
 	s.recent.added = map[hash]addition{}
 	s.marks = map[string]*mark{}
+	s.spans = map[week]span{}
 	s.weeks.Store(&[]week{})
 	var weeks []week
 	err := s.read(ctx, func(v view) error {
@@ -188,6 +196,16 @@ func (s *Store) load(ctx context.Context) error {
 				return err
 			}
 		}
+		if value, found, err = v.get([]byte(forgottenKey)); err != nil {
+			return err
+		}
+		if found {
+			w, err := decodeNumber(value)
+			if err != nil {
+				return err
+			}
+			s.forgotten = week(w)
+		}
 		err = v.walk(prefixRange([]byte{markPrefix}), false, func(key, value []byte) (bool, error) {
 			last, err := decodeNumber(value)
 			s.marks[string(key[1:])] = &mark{group: string(key[1:]), last: last, stored: last}
@@ -196,12 +214,14 @@ func (s *Store) load(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		return v.walk(prefixRange([]byte{weekPrefix}), true, func(key, _ []byte) (bool, error) {
+		return v.walk(prefixRange([]byte{weekPrefix}), true, func(key, value []byte) (bool, error) {
 			if len(key) != 3 {
 				return false, errCorrupt
 			}
-			weeks = append(weeks, week(binary.BigEndian.Uint16(key[1:])))
-			return true, nil
+			w := week(binary.BigEndian.Uint16(key[1:]))
+			weeks = append(weeks, w)
+			s.spans[w], err = decodeSpan(value)
+			return true, err
 		})
 	})
 	s.weeks.Store(&weeks)
@@ -311,15 +331,22 @@ const giveUpEvery = 50 * time.Millisecond
 // leaves the files as if the process had been killed and returns the reason.
 // The filings that still wait get it too: whether they are stored shows only
 // when the store is opened again. Calls that come later return ErrClosed.
-func (s *Store) Close() error {
-	s.closeOnce.Do(func() { s.closeErr = s.close() })
+//
+// It does the same when ctx ends, and returns its error. ctx is for what the
+// store does not notice: a disk that neither finishes an operation nor fails
+// it.
+func (s *Store) Close(ctx context.Context) error {
+	s.closeOnce.Do(func() { s.closeErr = s.close(ctx) })
 	return s.closeErr
 }
 
-func (s *Store) close() error {
+func (s *Store) close(ctx context.Context) error {
 	finished := make(chan struct{})
 	go func() {
 		s.writer.Close()
+		s.reading.Lock()
+		s.closed.Store(true)
+		s.reading.Unlock()
 		close(finished)
 	}()
 	tick := time.NewTicker(giveUpEvery)
@@ -327,13 +354,12 @@ func (s *Store) close() error {
 	for {
 		select {
 		case <-finished:
-			s.reading.Lock()
-			s.closed.Store(true)
-			s.reading.Unlock()
-			return s.disk.Close(context.Background(), s.db)
+			return s.disk.Close(ctx, s.db)
 		case <-s.disk.Failed():
 			_, err := s.disk.State()
 			return s.abandon(err)
+		case <-ctx.Done():
+			return s.abandon(ctx.Err())
 		case <-tick.C:
 			if s.disk.Held() > 0 {
 				return s.abandon(pebblefs.ErrFull)
