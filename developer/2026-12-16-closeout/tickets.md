@@ -40,7 +40,7 @@ flowchart TB
 | T-05 | merged, verified | `201f095` |
 | T-06 | merged, verified; two small bugs in gonn fixed; the missing list of log messages is for the operator (see reports/T-06.md) | `910e0e0` |
 | T-07 | merged, verified; one small bug in gonn fixed (see reports/T-07.md for what was not run) | `44f529f` |
-| T-08 | open | |
+| T-08 | merged, verified (the merged tree is the one the ticket checked); proposals for the operator in docs-review.md | `e03d7a8` |
 
 `make test-race` in full on `e466988`, all code tickets merged, 2026-12-16: pass, no race reported.
 
