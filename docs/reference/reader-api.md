@@ -161,23 +161,23 @@ An article that has expired, was cancelled, never existed, or is only in groups 
 ```json
 {
   "messageId": "<answer@example.net>",
-  "groups": [{"group": "local.open", "number": 2}, {"group": "local.other", "number": 2}],
+  "groups": [{"group": "local.talk", "number": 2}, {"group": "local.other", "number": 2}],
   "answers": {
     "messageId": "<question@example.net>",
-    "groups": [{"group": "local.open", "number": 1}]
+    "groups": [{"group": "local.talk", "number": 1}]
   },
   "canCancel": false,
   "headers": [
     {"name": "Path", "value": "news.example!!upstream.example!not-for-mail"},
     {"name": "From", "value": "Jürgen <juergen@example.net>"},
-    {"name": "Newsgroups", "value": "local.open,local.other"},
+    {"name": "Newsgroups", "value": "local.talk,local.other"},
     {"name": "Date", "value": "Wed, 16 Dec 2026 08:00:00 +0000"},
     {"name": "Message-ID", "value": "<answer@example.net>"},
     {"name": "Subject", "value": "Re: Tea für alle"},
     {"name": "References", "value": "<question@example.net>"},
     {"name": "MIME-Version", "value": "1.0"},
     {"name": "Content-Type", "value": "multipart/mixed; boundary=b"},
-    {"name": "Xref", "value": "news.example local.open:2 local.other:2"}
+    {"name": "Xref", "value": "news.example local.talk:2 local.other:2"}
   ],
   "parts": [
     {"kind": "quote", "level": 1, "text": "Which tea?"},
@@ -453,9 +453,9 @@ An error has one form. `code` stays the same between versions. `text` is for peo
 api=https://news.example.net:8443/readers/api/v1
 curl -c cookies.txt -H 'Content-Type: application/json' --data @login.json "$api/session"
 curl -b cookies.txt "$api/session"
-curl -b cookies.txt "$api/groups/local.open/articles/2"
+curl -b cookies.txt "$api/groups/local.talk/articles/2"
 curl -b cookies.txt "$api/articles/%3Canswer%40example.net%3E"
-curl -b cookies.txt -O -J "$api/groups/local.open/articles/2/parts/3"
+curl -b cookies.txt -O -J "$api/groups/local.talk/articles/2/parts/3"
 curl -b cookies.txt -X DELETE "$api/session"
 ```
 

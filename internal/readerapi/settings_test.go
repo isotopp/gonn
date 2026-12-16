@@ -12,12 +12,6 @@ import (
 
 const settingsPath = readerapi.Prefix + "settings"
 
-// The examples of PUT and GET /settings in docs/reference/reader-api.md.
-const (
-	changeExample   = `{"post-identity":{"name":"Alice Example","address":"alice@example.net"},"theme":"dark","old-setting":null}`
-	settingsExample = `{"font-size":14,"post-identity":{"name":"Alice Example","address":"alice@example.net"},"theme":"dark"}` + "\n"
-)
-
 // A change sets the settings it names, removes those that are null, and
 // keeps all others.
 func TestChangeSettings(t *testing.T) {
@@ -27,10 +21,8 @@ func TestChangeSettings(t *testing.T) {
 			t.Errorf("the settings of a new account: %s", got.body)
 		}
 		a.expect(204, "", "PUT", settingsPath, `{"font-size":14,"old-setting":[1,{"a":null}],"theme":"light"}`, cookie)
-		a.expect(204, "", "PUT", settingsPath, changeExample, cookie)
-		if got := a.expect(200, "", "GET", settingsPath, "", cookie); got.body != settingsExample {
-			t.Errorf("GET /settings = %s; want %s", got.body, settingsExample)
-		}
+		a.expect(204, "", "PUT", settingsPath, example(t, "settings-request.json"), cookie)
+		a.expect(200, "", "GET", settingsPath, "", cookie).isExample(t, "settings.json")
 		if got := a.expect(200, "", "GET", sessionPath, "", cookie); !strings.Contains(got.body, `"postIdentity":{"name":"Alice Example","address":"alice@example.net"}`) {
 			t.Errorf("the session has another identity: %s", got.body)
 		}
@@ -40,9 +32,7 @@ func TestChangeSettings(t *testing.T) {
 		a.expect(413, "too_large", "PUT", settingsPath, large, cookie)
 		a.expect(400, "bad_request", "PUT", settingsPath, `{"theme":"blue","post-identity":{"name":"x","address":"x"}}`, cookie)
 		a.expect(400, "bad_request", "PUT", settingsPath, `["theme"]`, cookie)
-		if got := a.expect(200, "", "GET", settingsPath, "", cookie); got.body != settingsExample {
-			t.Errorf("after refused changes: %s; want %s", got.body, settingsExample)
-		}
+		a.expect(200, "", "GET", settingsPath, "", cookie).isExample(t, "settings.json")
 		a.expect(204, "", "PUT", settingsPath, `{"post-identity":null}`, cookie)
 		if got := a.expect(200, "", "GET", sessionPath, "", cookie); !strings.Contains(got.body, `"postIdentity":null`) {
 			t.Errorf("the removed identity: %s", got.body)

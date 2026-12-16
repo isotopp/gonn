@@ -108,17 +108,6 @@ func (a *api) subscribed(names ...string) {
 	})
 }
 
-// The example of GET /groups in docs/reference/reader-api.md.
-const groupsExample = `{"version":"6a3932af790b41ba0d70070e9a43deef","groups":[` +
-	`{"name":"local.talk","description":"Anything at all","posting":"open","unread":6},` +
-	`{"name":"local.announce","description":"News of the site","posting":"moderated","unread":0}]}` + "\n"
-
-// The example of GET /groups?all=1.
-const allGroupsExample = `{"groups":[` +
-	`{"name":"local.announce","description":"News of the site","posting":"moderated","subscribed":true},` +
-	`{"name":"local.talk","description":"Anything at all","posting":"open","subscribed":true},` +
-	`{"name":"local.test","description":"","posting":"open","subscribed":false}]}` + "\n"
-
 // The subscribed groups come in the reader's order and all groups by name.
 // Unread is what the numbers say: articles 10 to 20 without 1 to 12 and 15
 // to 16, whether or not 18 exists.
@@ -146,12 +135,8 @@ func TestGroupsWithOrderPostingAndUnread(t *testing.T) {
 				Group: userdb.Group{Name: "local.talk", Low: 1, High: 20}, Read: []userdb.Range{{First: 1, Last: 12}, {First: 15, Last: 16}},
 			}})
 		})
-		if got := a.expect(200, "", "GET", groupsPath, "", cookie); got.body != groupsExample {
-			t.Errorf("GET /groups = %s; want %s", got.body, groupsExample)
-		}
-		if got := a.expect(200, "", "GET", groupsPath+"?all=1", "", cookie); got.body != allGroupsExample {
-			t.Errorf("GET /groups?all=1 = %s; want %s", got.body, allGroupsExample)
-		}
+		a.expect(200, "", "GET", groupsPath, "", cookie).isExample(t, "groups.json")
+		a.expect(200, "", "GET", groupsPath+"?all=1", "", cookie).isExample(t, "groups-all.json")
 		for _, query := range []string{"?all=yes", "?all="} {
 			a.expect(http.StatusBadRequest, "bad_request", "GET", groupsPath+query, "", cookie)
 		}

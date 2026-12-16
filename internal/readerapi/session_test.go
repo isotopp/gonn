@@ -18,8 +18,8 @@ import (
 // next requests are the reader's. Logging out ends the session.
 func TestASessionFromLoginToLogout(t *testing.T) {
 	test(t, func(t *testing.T, a *api) {
-		a.expect(http.StatusUnauthorized, "no_session", "GET", sessionPath, "")
-		login := a.expect(http.StatusOK, "", "POST", sessionPath, loginBody)
+		a.expect(http.StatusUnauthorized, "no_session", "GET", sessionPath, "").isExample(t, "error.json")
+		login := a.expect(http.StatusOK, "", "POST", sessionPath, example(t, "session-request.json"))
 		const want = `{"username":"alice","postIdentity":null,"motd":"Welcome.\n"}` + "\n"
 		if login.body != want {
 			t.Fatalf("login answered %s; want %s", login.body, want)
@@ -38,15 +38,13 @@ func TestASessionFromLoginToLogout(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := db.ChangeSettings(t.Context(), map[string]json.RawMessage{
-			"post-identity": json.RawMessage(`{"name":"Älice","address":"alice@example.net"}`),
+			"post-identity": json.RawMessage(`{"name":"Alice Example","address":"alice@example.net"}`),
 		}); err != nil {
 			t.Fatal(err)
 		}
 		db.Return()
 		session := a.expect(http.StatusOK, "", "GET", sessionPath, "", cookieHeader(cookie))
-		if want := `{"username":"alice","postIdentity":{"name":"Älice","address":"alice@example.net"},"motd":"Welcome.\n"}` + "\n"; session.body != want {
-			t.Fatalf("GET session = %s; want %s", session.body, want)
-		}
+		session.isExample(t, "session.json")
 		for _, got := range []reply{login, session} {
 			if got.header.Get("Cache-Control") != "no-store" || got.header.Get("X-Content-Type-Options") != "nosniff" ||
 				got.header.Get("Content-Type") != "application/json" {

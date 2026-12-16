@@ -1,0 +1,27 @@
+{
+  "messageId": "<answer@example.net>",
+  "groups": [{"group": "local.talk", "number": 2}, {"group": "local.other", "number": 2}],
+  "answers": {
+    "messageId": "<question@example.net>",
+    "groups": [{"group": "local.talk", "number": 1}]
+  },
+  "canCancel": false,
+  "headers": [
+    {"name": "Path", "value": "news.example!!upstream.example!not-for-mail"},
+    {"name": "From", "value": "Jürgen <juergen@example.net>"},
+    {"name": "Newsgroups", "value": "local.talk,local.other"},
+    {"name": "Date", "value": "Wed, 16 Dec 2026 08:00:00 +0000"},
+    {"name": "Message-ID", "value": "<answer@example.net>"},
+    {"name": "Subject", "value": "Re: Tea für alle"},
+    {"name": "References", "value": "<question@example.net>"},
+    {"name": "MIME-Version", "value": "1.0"},
+    {"name": "Content-Type", "value": "multipart/mixed; boundary=b"},
+    {"name": "Xref", "value": "news.example local.talk:2 local.other:2"}
+  ],
+  "parts": [
+    {"kind": "quote", "level": 1, "text": "Which tea?"},
+    {"kind": "text", "text": "Grüner."},
+    {"kind": "signature", "text": "Jürgen"},
+    {"kind": "attachment", "number": 3, "name": "tea.png", "type": "image/png", "size": 8}
+  ]
+}

@@ -79,14 +79,6 @@ func (a *api) carryNamed(names ...string) {
 	a.carry(carried...)
 }
 
-// The examples of PUT /subscriptions in docs/reference/reader-api.md.
-const (
-	subscriptionsExample = `{"version":"e3b0c44298fc1c149afbf4c8996fb924","groups":["local.talk","local.announce"]}`
-	subscribedExample    = `{"version":"6a3932af790b41ba0d70070e9a43deef","groups":["local.talk","local.announce"]}` + "\n"
-	conflictExample      = `{"error":{"code":"changed","text":"The subscriptions were changed since."},` +
-		`"present":{"version":"6a3932af790b41ba0d70070e9a43deef","groups":["local.talk","local.announce"]}}` + "\n"
-)
-
 // Of two devices with the same list, the second to change it gets the
 // present one. A list sent again after a lost answer is no conflict.
 func TestTwoDevicesChangeTheSubscriptions(t *testing.T) {
@@ -94,15 +86,17 @@ func TestTwoDevicesChangeTheSubscriptions(t *testing.T) {
 		a.carryNamed("local.talk", "local.announce", "local.test")
 		cookie := a.session()
 		first := a.listed(cookie)
-		for range 2 {
-			if got := a.expect(200, "", "PUT", subscriptionsPath, subscriptionsExample, cookie); got.body != subscribedExample {
-				t.Errorf("PUT /subscriptions = %s; want %s", got.body, subscribedExample)
-			}
+		var subscribed [2]reply
+		for i := range subscribed {
+			subscribed[i] = a.expect(200, "", "PUT", subscriptionsPath, example(t, "subscriptions-request.json"), cookie)
 		}
 		stale := `{"version":"` + first.Version + `","groups":["local.test"]}`
 		conflict := a.expect(409, "changed", "PUT", subscriptionsPath, stale, cookie)
-		if conflict.body != conflictExample {
-			t.Errorf("a list based on an old one: %s; want %s", conflict.body, conflictExample)
+		conflict.isExample(t, "subscriptions-conflict.json")
+		for _, got := range subscribed {
+			if !strings.Contains(conflict.body, `"present":`+strings.TrimSpace(got.body)) {
+				t.Errorf("PUT /subscriptions = %s; the conflict later is %s", got.body, conflict.body)
+			}
 		}
 		present := a.listed(cookie)
 		a.check("the list after a refused change", present, "local.talk", "local.announce")

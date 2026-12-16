@@ -107,12 +107,6 @@ func (a *api) marks(group string) string {
 	return strings.Join(words, ", ")
 }
 
-// The example of POST /marks in docs/reference/reader-api.md.
-const (
-	marksRequest = `{"group":"local.talk","read":[[1,2],[4,5]],"later":[3]}`
-	marksExample = `{"groups":[{"name":"local.talk","unread":2},{"name":"local.other","unread":1}]}` + "\n"
-)
-
 // Read articles are read in the other groups they are in. What is kept is
 // kept in its own group only. A hidden group is neither changed nor named,
 // and the same call again changes nothing.
@@ -124,9 +118,8 @@ func TestMarksReachCrossposts(t *testing.T) {
 		s.file("local.talk", "secret.talk")                // 4, 2
 		s.file("local.talk")
 		s.file("local.talk", "local.third") // 6, 1
-		if got := a.expect(200, "", "POST", marksPath, marksRequest, cookie); got.body != marksExample {
-			t.Errorf("POST /marks = %s; want %s", got.body, marksExample)
-		}
+		request := example(t, "marks-request.json")
+		a.expect(200, "", "POST", marksPath, request, cookie).isExample(t, "marks.json")
 		for range 2 {
 			for group, want := range map[string]string{
 				"local.talk": "1-2, 4-5, later 3", "local.other": "1-1", "local.third": "", "secret.talk": "",
@@ -135,7 +128,7 @@ func TestMarksReachCrossposts(t *testing.T) {
 					t.Errorf("%s has %q; want %q", group, got, want)
 				}
 			}
-			again := a.expect(200, "", "POST", marksPath, marksRequest, cookie)
+			again := a.expect(200, "", "POST", marksPath, request, cookie)
 			if want := `{"groups":[{"name":"local.talk","unread":2}]}` + "\n"; again.body != want {
 				t.Errorf("the same again = %s; want %s", again.body, want)
 			}
@@ -280,7 +273,7 @@ func TestMarksRefused(t *testing.T) {
 		a.expect(400, "bad_request", "POST", marksPath, `{"group":"local.talk","seen":[5]}`, cookie)
 		a.expect(413, "too_large", "POST", marksPath, `{"group":"local.talk","read":[1],"later":[[1,`+fmt.Sprint(userdb.MaxMarked+1)+`]]}`, cookie)
 		a.expect(413, "too_large", "POST", marksPath, `{"group":"local.talk","read":[`+strings.Repeat("1,", userdb.MaxRanges)+`1]}`, cookie)
-		a.expect(401, "no_session", "POST", marksPath, marksRequest)
+		a.expect(401, "no_session", "POST", marksPath, `{"group":"local.talk","read":[1]}`)
 		if got := a.marks("local.talk"); got != "" {
 			t.Errorf("refused calls left %q", got)
 		}

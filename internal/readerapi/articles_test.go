@@ -31,7 +31,7 @@ import (
 
 // The groups of a newsstand. The account sees local.* only.
 const (
-	openGroup   = "local.open"
+	openGroup   = "local.talk"
 	otherGroup  = "local.other"
 	hiddenGroup = "private.hidden"
 )
@@ -193,24 +193,6 @@ func (n *newsstand) article(path string) shown {
 	return got
 }
 
-// documentedExample is the first JSON block under a heading of
-// docs/reference/reader-api.md.
-func documentedExample(t *testing.T, heading string) any {
-	t.Helper()
-	doc, err := os.ReadFile("../../docs/reference/reader-api.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, section, found := strings.Cut(string(doc), "\n"+heading+"\n")
-	_, block, _ := strings.Cut(section, "```json\n")
-	block, _, _ = strings.Cut(block, "```")
-	var example any
-	if err := json.Unmarshal([]byte(block), &example); !found || err != nil {
-		t.Fatalf("no example under %q: %v", heading, err)
-	}
-	return example
-}
-
 // The article of the example in the reference, by its number in either group
 // and by its Message-ID.
 func TestReadAnArticle(t *testing.T) {
@@ -239,16 +221,8 @@ Content-Disposition: attachment; filename="tea.png"
 iVBORw0KGgo=
 --b--
 `, "\n"))
-		want := documentedExample(t, "### `GET /groups/{group}/articles/{number}`")
 		for _, path := range []string{byNumber(openGroup, 2), byNumber(otherGroup, 2), byID("<answer@example.net>")} {
-			got := n.get(http.StatusOK, "", path)
-			var value any
-			if err := json.Unmarshal([]byte(got.body), &value); err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(value, want) {
-				t.Errorf("%s answers\n%s\nwhich is not the example of the reference", path, got.body)
-			}
+			n.get(http.StatusOK, "", path).isExample(t, "article.json")
 		}
 		if question := n.article(byNumber(openGroup, 1)); question.Answers != nil || question.CanCancel {
 			t.Errorf("an article that answers none and is not the reader's: %+v", question)
@@ -287,7 +261,7 @@ func TestHiddenGroupsStayHidden(t *testing.T) {
 			if want := []membership{{openGroup, 1}}; !reflect.DeepEqual(got.Groups, want) {
 				t.Errorf("%s: groups %v", path, got.Groups)
 			}
-			if got.header("Xref") != "news.example local.open:1" {
+			if got.header("Xref") != "news.example local.talk:1" {
 				t.Errorf("%s: Xref %q", path, got.header("Xref"))
 			}
 			// The same as for a parent that never arrived.
@@ -299,7 +273,7 @@ func TestHiddenGroupsStayHidden(t *testing.T) {
 			}
 		}
 		source := n.get(http.StatusOK, "", byNumber(openGroup, 1)+"/source").body
-		if !strings.Contains(source, "\r\nXref: news.example local.open:1\r\n\r\npdf\r\n") || strings.Contains(source, "77") || strings.Contains(source, "78") {
+		if !strings.Contains(source, "\r\nXref: news.example local.talk:1\r\n\r\npdf\r\n") || strings.Contains(source, "77") || strings.Contains(source, "78") {
 			t.Errorf("source:\n%s", source)
 		}
 
@@ -352,7 +326,7 @@ func TestAnArticleThatIsCancelledBetweenTwoCalls(t *testing.T) {
 // posted it, as the cancel itself will need.
 func TestOwnArticles(t *testing.T) {
 	testArticles(t, func(t *testing.T, n *newsstand) {
-		const header = "From: alice@example.net\r\nNewsgroups: local.open\r\nSubject: Mine\r\nMessage-ID: <mine@example.net>\r\n\r\nText\r\n"
+		const header = "From: alice@example.net\r\nNewsgroups: local.talk\r\nSubject: Mine\r\nMessage-ID: <mine@example.net>\r\n\r\nText\r\n"
 		if _, err := n.core.Post(t.Context(), n.identity(), reader.Post{Raw: []byte(header)}); err != nil {
 			t.Fatal(err)
 		}
@@ -502,7 +476,7 @@ func TestSource(t *testing.T) {
 			t.Errorf("Content-Type %q", got.header.Get("Content-Type"))
 		}
 		header, body, _ := strings.Cut(strings.ReplaceAll(rest, "\n", "\r\n"), "\r\n\r\n")
-		if !strings.HasPrefix(got.body, "Path: news.example!") || !strings.HasSuffix(got.body, header+"\r\nXref: news.example local.open:1\r\n\r\n"+body) {
+		if !strings.HasPrefix(got.body, "Path: news.example!") || !strings.HasSuffix(got.body, header+"\r\nXref: news.example local.talk:1\r\n\r\n"+body) {
 			t.Errorf("source:\n%q", got.body)
 		}
 

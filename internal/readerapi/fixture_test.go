@@ -29,8 +29,8 @@ const (
 	username = "alice"
 	// secret and verifier belong together. Writing the accounts with a
 	// ready verifier saves hashing the password in each test.
-	secret        = "fixture-secret"
-	verifier      = "$argon2id$v=19$m=65536,t=3,p=1$4SguUg7w4jHUV+aFnDw8SA$9ymk1xUDrpQVFJde7AZyMTBSGinSW9aSjyES+G+oSm0"
+	secret        = "correct horse"
+	verifier      = "$argon2id$v=19$m=65536,t=3,p=1$f+4CxKlQXqGk1wykG6SiiQ$Nv4l81CL3W2nviVSLvQ2m29RqawykSyEKPZzPzqxsMM"
 	otherVerifier = "$argon2id$v=19$m=65536,t=3,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	accountID     = "f6f2859421fa0b73e7ce6e4432b2e1af"
 

@@ -1,0 +1,5 @@
+{
+  "username": "alice",
+  "postIdentity": {"name": "Alice Example", "address": "alice@example.net"},
+  "motd": "Welcome.\n"
+}

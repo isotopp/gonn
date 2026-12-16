@@ -16,14 +16,6 @@ import (
 	"gonn/internal/userdb"
 )
 
-// The example of GET /groups/{group}/menu in docs/reference/reader-api.md.
-const menuExample = `{"group":"local.talk","through":5,"olderUnread":0,"threads":[` +
-	`{"subject":"Re: Tee für alle","startMissing":true,"older":1,"articles":[` +
-	`{"number":2,"from":"T. Person","date":"2026-12-16T08:10:00Z","lines":1,"depth":0,"state":"selected"},` +
-	`{"number":4,"from":"Jürgen","date":"2026-12-16T09:00:00Z","lines":2,"depth":1,"state":"unread"}]},` +
-	`{"subject":"Go 1.28","articles":[` +
-	`{"number":5,"from":"r.sample@example.net","date":"2026-12-16T08:30:00Z","lines":3,"depth":0,"state":"later"}]}]}` + "\n"
-
 // Threads with decoded names and subjects, the beginning of one read, and the
 // state of each article. Asking changes nothing.
 func TestMenu(t *testing.T) {
@@ -41,9 +33,7 @@ func TestMenu(t *testing.T) {
 			Selected: []userdb.Range{{First: 2, Last: 2}}, Later: []userdb.Range{{First: 5, Last: 5}}})
 
 		for range 2 {
-			if got := m.expect(200, "", "GET", menuPath("local.talk", ""), "", m.cookie); got.body != menuExample {
-				t.Errorf("the menu is %s; want %s", got.body, menuExample)
-			}
+			m.expect(200, "", "GET", menuPath("local.talk", ""), "", m.cookie).isExample(t, "menu.json")
 		}
 		all := m.menu("local.talk", "?all=1")
 		if got := all.outline(); got != "1R .2S ..4 | 5L" {
