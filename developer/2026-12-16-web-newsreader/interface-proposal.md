@@ -90,16 +90,19 @@ One call gives all the app needs for the selection phase, so that paging and ope
   "through": 4831,
   "olderUnread": 0,
   "hidden": 3,
+  "hiddenArticles": [[4813, 4814], [4817, 4818]],
   "threads": [
     {
+      "root": "<rc@example.net>",
       "subject": "Go 1.28 release candidate",
       "why": {"rule": 12},
       "articles": [
-        {"number": 4815, "from": "R. Sample", "date": "2026-12-16T07:55:00Z", "lines": 24, "depth": 0, "state": "selected"},
-        {"number": 4822, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 9, "depth": 1, "state": "unread"}
+        {"number": 4815, "from": "R. Sample", "date": "2026-12-16T07:55:00Z", "lines": 24, "depth": 0, "state": "selected", "why": {"rule": 12}},
+        {"number": 4822, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 9, "depth": 1, "state": "selected", "why": {"rule": 12}}
       ]
     },
     {
+      "root": "<methods@example.net>",
       "subject": "Re: Generic methods",
       "startMissing": true,
       "older": 7,
@@ -112,12 +115,13 @@ One call gives all the app needs for the selection phase, so that paging and ope
 ```
 
 - `through` is the highest article number in this answer. "Mark all read" means up to here, so an article that arrives meanwhile cannot be marked unseen.
-- `state` is `unread`, `selected` or `later`, and `read` with `?all=1`. Each article has its own, as the marks do; the app works out that of a thread. `why` names the rule, if one selected the thread.
+- `state` is `unread`, `selected` or `later`, and `read` with `?all=1`. Each article has its own, as the marks do; the app works out that of a thread. `why` names the rule that selected or hid an article, or says that it answers a post of the user; that of a thread is the one of its first selected article.
 - `startMissing` says that the thread began with an article that is not in the answer, and `older` how many of its earlier articles are here, such as read ones.
 - `olderUnread` counts the unread articles that the options left out.
 - `?show=hidden` adds what the rules hid, `?newest=500` limits a large group (5,000 at most), `?since=` gives articles since a time, `?all=1` includes read articles.
 - `GET` changes nothing. A lost connection or a reload cannot mark anything read.
-- `hidden`, `why` and `show` come with the rules (T-15). The [reference](../../docs/reference/reader-api.md#the-menu-of-a-group) has the rest as built in T-10.
+- `hidden` counts the threads that rules hid, and `hiddenArticles` has the numbers of their unread articles, so that finishing the group can make them read too. Rules change no marks. `root` is what a rule for the thread compares.
+- The [reference](../../docs/reference/reader-api.md#the-menu-of-a-group) has the menu as built in T-10 and T-15, and says [which rule wins](../../docs/reference/reader-api.md#which-one-wins).
 
 ### Marks
 
@@ -203,12 +207,18 @@ CREATE TABLE marks (
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE rules (
-    id      INTEGER PRIMARY KEY,
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,  -- never used again
     effect  TEXT NOT NULL CHECK (effect IN ('select', 'hide')),
     field   TEXT NOT NULL CHECK (field IN ('thread', 'subject', 'author')),
     value   TEXT NOT NULL,
     groups  TEXT NOT NULL,          -- pattern, '*' for all
     expires INTEGER                 -- NULL: permanent
+) STRICT;
+
+-- What the user posted, to find the replies; added by T-15.
+CREATE TABLE own_posts (
+    position   INTEGER PRIMARY KEY,
+    message_id TEXT NOT NULL UNIQUE
 ) STRICT;
 
 CREATE TABLE sessions (
