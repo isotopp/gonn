@@ -48,7 +48,7 @@ func TestCommandsKeepTheOperatorsComments(t *testing.T) {
 	})
 
 	t.Run("readers.yaml", func(t *testing.T) {
-		path := filepath.Join(site, "readers.yaml")
+		path := filepath.Join(site, "nnrp", "readers.yaml")
 		control("reader", "add", "bob", "--groups", "local.*", "--password-file", password("bob-first"))
 		bob := readerAccount(t, path, "bob")
 		annotated := annotateFile(t, path, [][2]string{

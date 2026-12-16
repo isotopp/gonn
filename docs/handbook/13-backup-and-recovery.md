@@ -8,8 +8,8 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 |---|---|---|
 | `site.yaml` | Site settings | Yes |
 | `groups.yaml` | Carried-group catalogue | Yes |
-| `readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
-| `moderators`, `motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
+| `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
+| `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
 | `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules, if you have changed storage | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
@@ -59,9 +59,9 @@ The configuration files are small and gonn replaces them atomically, so copying 
 cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     --exclude='peers/*/outbound.sqlite*' \
-    site.yaml peers tls \
-    $(ls groups.yaml readers.yaml storage.yaml storage-proposed.yaml \
-        moderators motd.txt mail.password metrics.token 2>/dev/null)
+    site.yaml peers nnrp tls \
+    $(ls groups.yaml storage.yaml storage-proposed.yaml \
+        mail.password metrics.token 2>/dev/null)
 ```
 
 The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.

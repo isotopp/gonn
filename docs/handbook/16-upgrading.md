@@ -74,7 +74,7 @@ The new version may:
 
 - **Upgrade the metadata database schema.** The version is stored in the database. Each upgrade runs in one transaction; if it fails, nothing changes and gonn does not start.
 - **Upgrade each peer's queue database** when gonn next opens it.
-- **Rewrite `readers.yaml`** to add account identities to accounts that lack them.
+- **Rewrite `nnrp/readers.yaml`** to add account identities to accounts that lack them.
 - **Drop retired settings.** For example, gonn ignores the old `withdrawal` section of `site.yaml` and leaves it out the next time it saves the file.
 - **Discard work an older version left that the new one no longer uses.** For example, the upgrade that changed cancel handling discarded queued withdrawals and held replacements.
 

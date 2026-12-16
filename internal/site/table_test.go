@@ -241,6 +241,7 @@ transit:
 paths:
     storage: storage
     peers: peers
+    nnrp: nnrp
     control-socket: run/control.sock
 ` + extra
 	if err := os.WriteFile(filepath.Join(dir, File), []byte(data), 0600); err != nil {

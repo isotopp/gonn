@@ -266,7 +266,7 @@ func TestListJSONOutput(t *testing.T) {
 		`{"username":"bob","enabled":false,"groups":"local.*,!local.review","moderates":""}]}` {
 		t.Errorf("reader list JSON = %s", output)
 	}
-	accounts, err := os.ReadFile(filepath.Join(site, "readers.yaml"))
+	accounts, err := os.ReadFile(filepath.Join(site, "nnrp", "readers.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

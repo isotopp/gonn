@@ -10,9 +10,9 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `storage.yaml` | Buffers, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups. Control messages waiting for review are in `metadata.sqlite`. | `gonn group ...` (chapter 7) |
-| `readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
-| `moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
-| `motd.txt` | The message of the day | `gonn motd ...` (chapter 10) |
+| `nnrp/readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
+| `nnrp/moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
+| `nnrp/motd.txt` | The message of the day | `gonn motd ...` (chapter 10) |
 | `peers/<peer>/identity.yaml` | A peer's credentials, outbound address and TLS settings, queue window, number of outbound connections | `gonn peer inbound set`, `gonn peer outbound set` (chapter 8) |
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
 | Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
@@ -87,7 +87,7 @@ gonn reload --site /var/lib/gonn
 
 With systemd, `systemctl reload gonn` does the same.
 
-`reload` reads `site.yaml`, `groups.yaml`, `readers.yaml`, `moderators`, `motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
+`reload` reads `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
 
 ```console
 $ gonn reload --site /var/lib/gonn
@@ -187,6 +187,7 @@ Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with b
 |---|---|---|
 | `paths.storage` | `storage` | Buffers and `metadata.sqlite` |
 | `paths.peers` | `peers` | One directory per peer, with credentials, subscriptions, and outbound queues |
+| `paths.nnrp` | `nnrp` | Reader accounts, the message of the day, and the moderators list |
 | `paths.control-socket` | `run/control.sock` | The control socket |
 
 Relative paths are relative to the site directory. Changing a path does not move anything: stop the daemon, move the files, edit `site.yaml`, and start it. If you move the control socket, its directory must exist, belong to the daemon user, and be inaccessible to anyone else.
@@ -239,7 +240,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 
 | Safe to commit | Do not commit |
 |---|---|
-| `site.yaml`, `storage.yaml`, `groups.yaml`, `moderators`, `motd.txt` | `readers.yaml` (password verifiers) |
+| `site.yaml`, `storage.yaml`, `groups.yaml`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
 | | `tls/key.pem`, the metrics token file, the mail password file |
 | | `storage/`, `peers/*/outbound.sqlite` (data, not configuration) |

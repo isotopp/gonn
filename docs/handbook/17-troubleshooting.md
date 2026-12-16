@@ -40,10 +40,10 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 | `changes to site data paths require a daemon restart` | You changed `paths.*`. Restart instead. |
 | `buffer changes require storage commands`, `metabuf changes require storage sync` | You edited buffers or metabuf members in `storage.yaml`. Undo, and use `gonn storage` (chapter 6). |
 | `storage rule "..." names buffer "..."; rules name a metabuf or trash` | A rule's `to:` names a buffer. Name its metabuf instead. |
-| `invalid group pattern`, `has invalid group patterns` | A pattern in `readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file or the rule. Valid forms: chapter 7. |
+| `invalid group pattern`, `has invalid group patterns` | A pattern in `nnrp/readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file or the rule. Valid forms: chapter 7. |
 | `private key does not match public key`, `failed to find any PEM data` | The certificate or key file is wrong or half-written (chapter 4). |
 | `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP service. |
-| `must be a private regular file` | A peer's `identity.yaml`, `readers.yaml`, the TLS key, the metrics token file or the mail password file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
+| `must be a private regular file` | A peer's `identity.yaml`, `nnrp/readers.yaml`, the TLS key, the metrics token file or the mail password file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
 
 ## The incoming feed stops
 

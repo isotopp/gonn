@@ -44,7 +44,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | [Environment variables](reference/environment.md) | The variable for each setting, and the runtime settings in detail |
 | [`storage.yaml`](reference/storage-yaml.md) | Buffers, metabufs and storage rules |
 | [Peer files](reference/peer-files.md) | The files of each peer |
-| [Site directory](reference/site-directory.md) | What lives where, with owners and modes; the formats of `motd.txt` and `moderators` |
+| [Site directory](reference/site-directory.md) | What lives where, with owners and modes; the formats of `nnrp/motd.txt` and `nnrp/moderators` |
 | [Metrics](reference/metrics.md) | The lines of `gonn stats`, the Prometheus series, the admission state |
 | [NNTP responses](reference/nntp-responses.md) | The replies gonn sends and why, and the differences from INN |
 | [Management API](reference/management-api.md) | The HTTPS endpoints for peers |

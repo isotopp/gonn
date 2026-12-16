@@ -119,7 +119,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		t.Fatal(err)
 	}
 	defer db.Close()
-	accounts, err := nntp.ReadReaderAccounts(site)
+	accounts, err := nntp.ReadReaderAccounts(filepath.Join(site, "nnrp"))
 	if err != nil {
 		t.Fatal(err)
 	}

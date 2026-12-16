@@ -54,7 +54,7 @@ func TestParseMotd(t *testing.T) {
 	}
 }
 
-// motd.txt in the site directory: none without the file, the message with
+// motd.txt in the nnrp directory: none without the file, the message with
 // it, the reason, naming the file, for an invalid one.
 func TestLoadMotd(t *testing.T) {
 	site := t.TempDir()

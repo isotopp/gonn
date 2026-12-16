@@ -199,15 +199,16 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err != nil {
 		return err
 	}
-	readers, err := nntp.ReadReaderAccounts(siteDir)
+	nnrpDir := sitefile.Path(siteDir, cfg.Paths.NNRP)
+	readers, err := nntp.ReadReaderAccounts(nnrpDir)
 	if err != nil {
 		return err
 	}
-	motd, err := nntp.LoadMotd(siteDir)
+	motd, err := nntp.LoadMotd(nnrpDir)
 	if err != nil {
 		return err
 	}
-	moderatorsList, err := moderators.Load(siteDir)
+	moderatorsList, err := moderators.Load(nnrpDir)
 	if err != nil {
 		return err
 	}
@@ -418,6 +419,22 @@ func (s *daemon) managementLocked(fn func(management.Daemon)) {
 // directories.
 func (s *daemon) peerRoot() string {
 	return sitefile.Path(s.site, s.cfg.Paths.Peers)
+}
+
+// nnrpDir requires the daemon's mutex. It is the directory of the reader
+// accounts, the message of the day and the moderators list.
+func (s *daemon) nnrpDir() string {
+	return sitefile.Path(s.site, s.cfg.Paths.NNRP)
+}
+
+// replaceNNRPFile requires the daemon's mutex. It writes a file in the nnrp
+// directory, which it creates when it is missing.
+func (s *daemon) replaceNNRPFile(name, text string) error {
+	dir := s.nnrpDir()
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return sitefile.ReplaceFile(filepath.Join(dir, name), []byte(text))
 }
 
 func (s *daemon) currentCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {

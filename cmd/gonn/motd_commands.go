@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -21,8 +22,8 @@ func motdCommand(site *string) *cobra.Command {
 		Use:   "motd",
 		Short: "Manage the message of the day readers get from LIST MOTD",
 		Long: "Manage the message of the day, which readers get from LIST MOTD. It is kept\n" +
-			"in motd.txt in the site directory: UTF-8 without control characters other\n" +
-			"than TAB and line ends, at most 64 KiB.",
+			"in nnrp/motd.txt in the site directory (paths.nnrp): UTF-8 without control\n" +
+			"characters other than TAB and line ends, at most 64 KiB.",
 	}
 	var file string
 	set := &cobra.Command{
@@ -98,7 +99,7 @@ func (s *daemon) motdAction(action string, args []string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := sitefile.ReplaceFile(sitefile.Path(s.site, nntp.MotdFile), []byte(motd.Text())); err != nil {
+		if err := s.replaceNNRPFile(nntp.MotdFile, motd.Text()); err != nil {
 			return "", err
 		}
 		s.motd = motd
@@ -106,7 +107,7 @@ func (s *daemon) motdAction(action string, args []string) (string, error) {
 		if len(args) != 0 {
 			return "", errors.New("motd clear takes no arguments")
 		}
-		if err := sitefile.RemoveFile(sitefile.Path(s.site, nntp.MotdFile)); err != nil {
+		if err := sitefile.RemoveFile(filepath.Join(s.nnrpDir(), nntp.MotdFile)); err != nil {
 			return "", err
 		}
 		s.motd = nntp.Motd{}

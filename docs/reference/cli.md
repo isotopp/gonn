@@ -139,7 +139,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 }
 ```
 
-`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
+`readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
 
 `gonn group list --output json`:
 
@@ -180,11 +180,11 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 
 | Command | Does |
 |---|---|
-| `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` directory. Refuses an existing site. |
+| `gonn init [--tls-cert <file> --tls-key <file>]` | Create a site: `site.yaml`, a self-signed certificate for `localhost` (unless both flags are given), a 1 GiB `default` buffer, and the `peers` and `nnrp` directories. Refuses an existing site. |
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the version (from `git describe` when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `readers.yaml`, `motd.txt`, `moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. |
 
 ## `gonn config`
 
@@ -392,7 +392,7 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 
 ## `gonn moderators`
 
-The moderators list says to which address a post to a moderated group goes. It is kept in the file [`moderators`](site-directory.md#the-moderators-list) in the site directory, which describes its format; readers get it from `LIST MODERATORS` (RFC 6048 §2.4). A new site has none.
+The moderators list says to which address a post to a moderated group goes. It is kept in the file [`nnrp/moderators`](site-directory.md#the-moderators-list) in the site directory, which describes its format; readers get it from `LIST MODERATORS` (RFC 6048 §2.4). A new site has none.
 
 | Command | Does |
 |---|---|
@@ -403,13 +403,13 @@ The moderators list says to which address a post to a moderated group goes. It i
 
 ## `gonn motd`
 
-The message of the day, which readers get from `LIST MOTD` (RFC 6048 §2.5). It is kept in [`motd.txt`](site-directory.md#the-message-of-the-day) in the site directory. See [chapter 10](../handbook/10-readers.md#message-of-the-day).
+The message of the day, which readers get from `LIST MOTD` (RFC 6048 §2.5). It is kept in [`nnrp/motd.txt`](site-directory.md#the-message-of-the-day) in the site directory. See [chapter 10](../handbook/10-readers.md#message-of-the-day).
 
 | Command | Does |
 |---|---|
 | `motd show` | Print the message, or `no message of the day is set`. |
-| `motd set [--file <file>]` | Replace the message with the contents of the file, or of standard input without `--file`. Saves `motd.txt` and applies it at once; new reader sessions see it. An empty input sets an empty message. Refuses, with the reason and line, a message that is not UTF-8, has a control character other than TAB and line ends, or is over 64 KiB, and keeps the running one. Prints nothing on success. |
-| `motd clear` | Remove the message and `motd.txt`; `LIST MOTD` then answers `503`. Prints nothing; clearing no message is no error. |
+| `motd set [--file <file>]` | Replace the message with the contents of the file, or of standard input without `--file`. Saves `nnrp/motd.txt` and applies it at once; new reader sessions see it. An empty input sets an empty message. Refuses, with the reason and line, a message that is not UTF-8, has a control character other than TAB and line ends, or is over 64 KiB, and keeps the running one. Prints nothing on success. |
+| `motd clear` | Remove the message and `nnrp/motd.txt`; `LIST MOTD` then answers `503`. Prints nothing; clearing no message is no error. |
 
 ## `gonn mail`
 

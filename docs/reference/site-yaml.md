@@ -159,7 +159,7 @@ Both limits count the posts of an account in any 60 minutes, over all its sessio
 
 A post over a limit gets `441`, naming the limit and when the next post is possible. A post that is refused for another reason does not count, but one gonn tried to mail to a moderator does, also if that failed. A changed limit applies at once, also to the posts of the last hour; posts made while there was no limit are not counted later. The counts are kept in memory and start again at a restart.
 
-Each refusal is counted in [`gonn_posts_over_limit_total`](metrics.md#prometheus-series). It is logged with the account ID, as in `readers.yaml`, at most once a minute for each account:
+Each refusal is counted in [`gonn_posts_over_limit_total`](metrics.md#prometheus-series). It is logged with the account ID, as in `nnrp/readers.yaml`, at most once a minute for each account:
 
 ```
 WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per-hour=60 next=2026-12-15T14:05:08.123+01:00
@@ -281,7 +281,7 @@ and `WARN reload kept restart-only settings until the next start settings=sync.i
 
 ### Secret files
 
-`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files and `readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
+`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
 
 - `gonn serve` does not start;
 - `gonn reload` and `config set` fail and keep the running configuration;
@@ -296,6 +296,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 |---|---|---|---|---|
 | `paths.storage` | path | `storage` | restart | Directory for buffers and `metadata.sqlite`. |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
+| `paths.nnrp` | path | `nnrp` | restart | Directory of the reader service: accounts, message of the day, moderators list. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
 All are required. Unlike the runtime settings, a changed path makes `reload` fail with `changes to site data paths require a daemon restart`, and nothing is applied; so restart after changing one.

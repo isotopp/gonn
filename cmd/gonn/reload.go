@@ -235,15 +235,17 @@ func (s *daemon) reload() (string, error) {
 		return "", err
 	}
 	defer groupsReload.Discard()
-	readers, err := nntp.LoadReaderAccounts(s.site, s.readers)
+	// prepareSite refuses a changed paths.nnrp, so the running one is read.
+	nnrpDir := s.nnrpDir()
+	readers, err := nntp.LoadReaderAccounts(nnrpDir, s.readers)
 	if err != nil {
 		return "", err
 	}
-	motd, err := nntp.LoadMotd(s.site)
+	motd, err := nntp.LoadMotd(nnrpDir)
 	if err != nil {
 		return "", err
 	}
-	moderatorsList, err := moderators.Load(s.site)
+	moderatorsList, err := moderators.Load(nnrpDir)
 	if err != nil {
 		return "", err
 	}

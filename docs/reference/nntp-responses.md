@@ -220,9 +220,9 @@ Nothing is filed or relayed.
 
 The whole list must reach the client within 30 seconds, as for the other commands that read groups. Otherwise gonn closes the connection, and the list lacks its final `.`; ask again for a later time.
 
-`LIST MOTD` gives the message of the day that the operator set with `gonn motd set` or in `motd.txt` ([site directory](site-directory.md#the-message-of-the-day)), one line per line, dot-stuffed. An empty message is a `215` with no lines; without a message the answer is `503`, and with any argument `501`.
+`LIST MOTD` gives the message of the day that the operator set with `gonn motd set` or in `nnrp/motd.txt` ([site directory](site-directory.md#the-message-of-the-day)), one line per line, dot-stuffed. An empty message is a `215` with no lines; without a message the answer is `503`, and with any argument `501`.
 
-`LIST MODERATORS` gives the [moderators list](site-directory.md#the-moderators-list) that the operator set with `gonn moderators set` or in the file `moderators`, without comments and blank lines. Each line is a wildmat, a colon and an address template; the first line that matches a group counts. The terms of a wildmat go from general to specific, because the last matching one counts (RFC 3977 section 4.2), so they may be in another order than in the file. An empty list is a `215` with no lines; without a list the answer is `503`, and with any argument `501`.
+`LIST MODERATORS` gives the [moderators list](site-directory.md#the-moderators-list) that the operator set with `gonn moderators set` or in the file `nnrp/moderators`, without comments and blank lines. Each line is a wildmat, a colon and an address template; the first line that matches a group counts. The terms of a wildmat go from general to specific, because the last matching one counts (RFC 3977 section 4.2), so they may be in another order than in the file. An empty list is a `215` with no lines; without a list the answer is `503`, and with any argument `501`.
 
 `LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup`; and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
 
@@ -292,7 +292,7 @@ If the post could not be mailed, the reply is `441 Posting failed:` with one of 
 | `the mail server did not confirm the post; the moderator may have got it` | The connection or the time ended after the whole mail was sent. Posted again, it may reach the moderator twice. |
 | `the post cannot be sent by mail` | The mail has a form gonn cannot submit |
 
-The log has the details, with the account ID as in `readers.yaml`, the group and the Message-ID, and for a failure the step and the mail server's reply:
+The log has the details, with the account ID as in `nnrp/readers.yaml`, the group and the Message-ID, and for a failure the step and the mail server's reply:
 
 ```
 INFO post sent to the moderator account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 group=local.review message-id=<a1@example.net>

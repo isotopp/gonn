@@ -6,9 +6,6 @@ Everything a gonn site needs is in one directory, given to every command with `-
 /var/lib/gonn/                       0700  daemon user
 ├── site.yaml                        0600  site settings
 ├── groups.yaml                      0600  carried groups
-├── readers.yaml                     0600  reader accounts (verifiers)
-├── motd.txt                         0600  message of the day, once set
-├── moderators                       0600  addresses of moderated groups, once set
 ├── storage.yaml                     0600  buffers, metabufs, and rules, once storage has changed
 ├── storage-proposed.yaml            0600  staged storage changes
 ├── tls/                             0700
@@ -26,6 +23,10 @@ Everything a gonn site needs is in one directory, given to every command with `-
 │       ├── requested.yaml           0600
 │       ├── effective.yaml           0600
 │       └── outbound.sqlite          0600  queue, created on first use
+├── nnrp/                            0700  paths.nnrp
+│   ├── readers.yaml                 0600  reader accounts (verifiers), once added
+│   ├── motd.txt                     0600  message of the day, once set
+│   └── moderators                   0600  addresses of moderated groups, once set
 ├── run/                             0700  directory of paths.control-socket
 │   ├── control.sock                 0600  control socket
 │   └── control.sock.lock            0600
@@ -39,9 +40,9 @@ Everything a gonn site needs is in one directory, given to every command with `-
 |---|---|---|---|
 | `site.yaml` | `init` | `config set` | Yes, then `reload`. Comments survive the next save. See [`site.yaml` reference](site-yaml.md). |
 | `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. Each entry under `groups:` has `name`, `moderated`, for a moderated group an optional `submission: plain` ([submission form](cli.md#submission-form); without it, submissions are wrapped), and an optional `description` ([rules](cli.md#group-descriptions)). gonn refuses the file, at start and on `reload`, if a description breaks the rules, a form is unknown, or an unmoderated group has one. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
-| `readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts, so leave it as it is; gonn adds a missing one. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
-| `motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
-| `moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
+| `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts, so leave it as it is; gonn adds a missing one. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
+| `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
+| `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
 | `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
@@ -52,11 +53,13 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `run/control.sock` | `serve` | | No. |
 | `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
 
+`init` creates `nnrp/`. If the directory is missing, the site has no reader accounts, no message of the day and no moderators list, as with a missing `peers/` it has no peers. The first command that saves one of these files creates the directory again. If you move it with `paths.nnrp`, check that the new path is right: gonn does not report a missing directory.
+
 gonn writes every YAML file with two-space indentation and keeps the comments and key order of the files an operator edits (every file here, and the peer files except `effective.yaml`); see the handbook chapter on [configuration](../handbook/05-configuration.md). It saves a file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A buffer being removed is first renamed to `.<name>.cycbuff.removing`; after a crash, the next start finishes the removal, or undoes it if `storage.yaml` still lists the buffer. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
 
 ## The message of the day
 
-`motd.txt` holds the message readers get from `LIST MOTD` (RFC 6048 §2.5), as plain text with lines ending in LF; `LIST MOTD` sends them with CRLF and dot-stuffed. gonn reads it at start and on `reload`. Without the file there is no message and `LIST MOTD` answers `503`; an empty file is an empty message. The file must be:
+`nnrp/motd.txt` holds the message readers get from `LIST MOTD` (RFC 6048 §2.5), as plain text with lines ending in LF; `LIST MOTD` sends them with CRLF and dot-stuffed. gonn reads it at start and on `reload`. Without the file there is no message and `LIST MOTD` answers `503`; an empty file is an empty message. The file must be:
 
 - UTF-8;
 - without control characters other than TAB and line ends (a CRLF counts as one line end; a lone CR, NUL, ESC, DEL and the C1 controls are refused);
@@ -66,7 +69,7 @@ A file that breaks a rule fails the start, or the `reload`, which then changes n
 
 ## The moderators list
 
-`moderators` says to which address a post to a moderated group goes, in the format of INN's `moderators` file (RFC 6048 §2.4):
+`nnrp/moderators` says to which address a post to a moderated group goes, in the format of INN's `moderators` file (RFC 6048 §2.4):
 
 ```text
 # The first line that matches the group counts.
@@ -96,7 +99,7 @@ Everything belongs to the daemon user. gonn creates directories `0700` and files
 | Directory of the control socket | Owned by the daemon user, mode without group or other bits, or `serve` refuses to start |
 | `peers/<peer>/` | Private, or peer commands refuse to write |
 | `peers/<peer>/identity.yaml` | Private regular file, or it is not loaded |
-| `readers.yaml` | Private regular file, or it is not loaded |
+| `nnrp/readers.yaml` | Private regular file, or it is not loaded |
 | `tls.key`, `metrics.token-file`, `mail.password-file` | Private regular files ([secret files](site-yaml.md#secret-files)) |
 
 The certificate from `init` is world-readable (`0644`); it is public anyway. If you point `tls.certificate` and `tls.key` outside the site directory, the daemon user must be able to read them, and the key must have no permission bits for group or others, or gonn refuses it.

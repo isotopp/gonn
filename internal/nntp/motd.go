@@ -3,12 +3,13 @@ package nntp
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"gonn/internal/sitefile"
 )
 
 const (
-	// MotdFile is the file in the site directory that holds the message
+	// MotdFile is the file in the nnrp directory that holds the message
 	// of the day.
 	MotdFile = "motd.txt"
 	// MaxMotdBytes bounds the message of the day, as the file holds it.
@@ -35,10 +36,10 @@ func ParseMotd(data []byte) (Motd, error) {
 	return Motd{text: text, set: true}, nil
 }
 
-// LoadMotd reads the site's motd.txt. Without the file there is no
-// message.
-func LoadMotd(site string) (Motd, error) {
-	path := sitefile.Path(site, MotdFile)
+// LoadMotd reads motd.txt in the nnrp directory dir. Without the file
+// there is no message.
+func LoadMotd(dir string) (Motd, error) {
+	path := filepath.Join(dir, MotdFile)
 	data, found, err := sitefile.ReadText(path, motdName, MaxMotdBytes)
 	if err != nil || !found {
 		return Motd{}, err
