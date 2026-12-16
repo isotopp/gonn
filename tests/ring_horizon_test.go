@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gonn/internal/metadata"
 	"gonn/internal/spool"
 )
 
@@ -26,7 +25,7 @@ func (f *ringFixture) historyID(i int) int64 {
 // references it.
 func (f *ringFixture) reference(i int) (int64, bool) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	for id := range f.members {
 		refs, err := db.BufferReferencesAfter(f.t.Context(), id, 0, math.MaxInt64, 1000)
@@ -44,12 +43,12 @@ func (f *ringFixture) reference(i int) (int64, bool) {
 
 func (f *ringFixture) expectHorizon(want int64) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	expectHorizon(f.t, db, want)
 }
 
-func expectHorizon(t *testing.T, db *metadata.Store, want int64) {
+func expectHorizon(t *testing.T, db articleStore, want int64) {
 	t.Helper()
 	if got, err := db.MetabufHorizon(t.Context(), "ring"); err != nil || got != want {
 		t.Fatalf("ring horizon = %d, %v; want %d", got, err, want)
@@ -121,7 +120,7 @@ func TestWithdrawalsAndDrainsKeepRingHorizon(t *testing.T) {
 // reference.
 func (f *ringFixture) expectCleared(articles ...int) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	for _, i := range articles {
 		if article, err := db.Lookup(f.t.Context(), ringID(i)); err != nil || article.Body != nil {
@@ -200,7 +199,7 @@ func TestTornRecordKeepsRingHorizon(t *testing.T) {
 // token returns the storage token of fixture article i.
 func (f *ringFixture) token(i int) spool.Token {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	token, err := db.Token(f.t.Context(), ringID(i))
 	if err != nil {

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
 	"gonn/internal/spool"
 )
 
@@ -49,19 +48,19 @@ func TestRetireDrainAndRemoveCycbuffs(t *testing.T) {
 	stop()
 
 	dir := filepath.Join(site, "storage")
-	db, err := metadata.Open(t.Context(), filepath.Join(dir, metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	assertBufferHasArticle(t, db, filepath.Join(dir, "default.cycbuff"), original)
 	assertBufferHasArticle(t, db, filepath.Join(dir, "replacement.cycbuff"), replacement)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	stop = startControlTestDaemon(t, binary, site)
 	controlTestCommand(t, binary, site, false, "storage", "buffer", "remove", "default")
 	if out := controlTestCommand(t, binary, site, true, "storage", "buffer", "drain", "default"); !strings.Contains(out, "1 article") {
 		t.Fatalf("drain did not report affected article: %q", out)
 	}
+	db = openArticles(t, site)
 	if _, err := db.Token(t.Context(), original); !errors.Is(err, spool.ErrUnavailable) {
 		t.Fatalf("drained article token: %v", err)
 	}
@@ -82,7 +81,7 @@ func TestRetireDrainAndRemoveCycbuffs(t *testing.T) {
 
 	stop = startControlTestDaemon(t, binary, site)
 	defer stop()
-	if _, err := db.Token(t.Context(), original); !errors.Is(err, spool.ErrUnavailable) {
+	if _, err := openArticles(t, site).Token(t.Context(), original); !errors.Is(err, spool.ErrUnavailable) {
 		t.Fatalf("drained article returned after restart: %v", err)
 	}
 }

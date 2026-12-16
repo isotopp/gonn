@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
 	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
@@ -116,11 +115,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 		t.Fatalf("local review changed normal downstream selection: %v, want %v", ids, want)
 	}
 
-	history, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer history.Close()
+	history := openArticles(t, site)
 	buffer, err := spool.Open(filepath.Join(site, "storage", "default.cycbuff"))
 	if err != nil {
 		t.Fatal(err)

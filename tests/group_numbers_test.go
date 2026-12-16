@@ -1,13 +1,12 @@
 package tests
 
 import (
-	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 )
 
 func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
@@ -33,24 +32,21 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	offerArticle(t, conn, reader, expiring, ihaveArticle(expiring, "local.one,local.expiring", now.Add(-91*24*time.Hour), "", "middle article\r\n"), 235)
 	offerArticle(t, conn, reader, crosspost, ihaveArticle(crosspost, "local.one,local.two", now, "", "crosspost\r\n"), 235)
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	check := func(group string, want ...metadata.GroupArticle) {
+	check := func(group string, want ...articles.GroupArticle) {
 		t.Helper()
+		db := openArticles(t, site)
+		defer db.Close()
 		got, err := db.GroupArticles(t.Context(), group, 1, 20, 20)
 		if err != nil || !slices.Equal(got, want) {
 			t.Fatalf("group %s articles = %v, %v, want %v", group, got, err, want)
 		}
 	}
-	firstInOne := metadata.GroupArticle{Number: 1, MessageID: first}
-	crosspostInOne := metadata.GroupArticle{Number: 3, MessageID: crosspost}
-	crosspostInTwo := metadata.GroupArticle{Number: 1, MessageID: crosspost}
-	check("local.one", firstInOne, metadata.GroupArticle{Number: 2, MessageID: expiring}, crosspostInOne)
+	firstInOne := articles.GroupArticle{Number: 1, MessageID: first}
+	crosspostInOne := articles.GroupArticle{Number: 3, MessageID: crosspost}
+	crosspostInTwo := articles.GroupArticle{Number: 1, MessageID: crosspost}
+	check("local.one", firstInOne, articles.GroupArticle{Number: 2, MessageID: expiring}, crosspostInOne)
 	check("local.two", crosspostInTwo)
-	check("local.expiring", metadata.GroupArticle{Number: 1, MessageID: expiring})
+	check("local.expiring", articles.GroupArticle{Number: 1, MessageID: expiring})
 	check("local.unfiled")
 
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "replacement", "--size", "64KiB")
@@ -59,18 +55,10 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "storage", "buffer", "retire", "default")
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2160h")
 	conn.Close()
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
 	stop()
 
 	t.Cleanup(startControlTestDaemon(t, binary, site))
-	db, err = metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	check("local.one", firstInOne, metadata.GroupArticle{Number: 2, MessageID: expiring}, crosspostInOne)
+	check("local.one", firstInOne, articles.GroupArticle{Number: 2, MessageID: expiring}, crosspostInOne)
 	check("local.two", crosspostInTwo)
 	controlTestCommand(t, binary, site, true, "storage", "expire")
 	check("local.one", firstInOne, crosspostInOne)
@@ -81,12 +69,12 @@ func TestTransitGroupNumbersSurviveDaemonRestartAndExpiry(t *testing.T) {
 	defer afterRestart.Close()
 	const next = "<new-after-expiry@example.net>"
 	offerArticle(t, afterRestart, reader, next, ihaveArticle(next, "local.one,local.two,local.expiring", now, "", "new article\r\n"), 235)
-	check("local.one", firstInOne, crosspostInOne, metadata.GroupArticle{Number: 4, MessageID: next})
-	check("local.two", crosspostInTwo, metadata.GroupArticle{Number: 2, MessageID: next})
-	check("local.expiring", metadata.GroupArticle{Number: 2, MessageID: next})
+	check("local.one", firstInOne, crosspostInOne, articles.GroupArticle{Number: 4, MessageID: next})
+	check("local.two", crosspostInTwo, articles.GroupArticle{Number: 2, MessageID: next})
+	check("local.expiring", articles.GroupArticle{Number: 2, MessageID: next})
 
-	page, err := db.GroupArticles(t.Context(), "local.one", 2, 4, 1)
-	if err != nil || !slices.Equal(page, []metadata.GroupArticle{crosspostInOne}) {
+	page, err := openArticles(t, site).GroupArticles(t.Context(), "local.one", 2, 4, 1)
+	if err != nil || !slices.Equal(page, []articles.GroupArticle{crosspostInOne}) {
 		t.Fatalf("group range spanning an expiry gap = %v, %v", page, err)
 	}
 }
