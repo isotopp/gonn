@@ -42,6 +42,8 @@ flowchart TB
 | T-07 | open | |
 | T-08 | open | |
 
+`make test-race` in full on `e466988`, all code tickets merged, 2026-12-16: pass, no race reported.
+
 ## Definition of done, for every ticket
 
 - The acceptance criteria hold, with the evidence the ticket names.
