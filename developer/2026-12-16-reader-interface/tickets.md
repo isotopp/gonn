@@ -7,9 +7,10 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 | Ticket | Status | Merge |
 |---|---|---|
 | T-01, T-02, T-04, T-09 | in progress | |
-| T-03, T-05 to T-08, T-10 to T-19 | not started | |
+| T-03 and what follows from it | waits for the epic `article-store` | |
+| T-05, T-08 | not started | |
 
-The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code, so whichever of the two merges second adapts.
+The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. **Decided by the operator on 2026-12-16: we wait for that epic and build on its new code.** T-03, and every ticket after it, starts only when `article-store` is in `main` and `main` is merged into this branch. The tickets of wave 1 do not read article metadata and go on.
 
 ```mermaid
 flowchart TB
