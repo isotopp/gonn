@@ -270,12 +270,14 @@ func (s *daemon) reload() (string, error) {
 		return "", err
 	}
 	s.activate(change)
+	before := s.readers
 	s.readers = readers
 	s.motd = motd
 	s.moderators = moderatorsList
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
+	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	if len(change.kept) == 0 {
 		return "reloaded site configuration\n", nil

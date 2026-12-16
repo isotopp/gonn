@@ -26,7 +26,11 @@ Everything a gonn site needs is in one directory, given to every command with `-
 ├── nnrp/                            0700  paths.nnrp
 │   ├── readers.yaml                 0600  reader accounts (verifiers), once added
 │   ├── motd.txt                     0600  message of the day, once set
-│   └── moderators                   0600  addresses of moderated groups, once set
+│   ├── moderators                   0600  addresses of moderated groups, once set
+│   └── users/                       0700  web readers' databases, once needed
+│       ├── <account-id>.sqlite      0600  one for each reader
+│       ├── <account-id>.sqlite-wal  0600  SQLite write-ahead log, while open
+│       └── <account-id>.sqlite-shm  0600  SQLite shared memory, while open
 ├── run/                             0700  directory of paths.control-socket
 │   ├── control.sock                 0600  control socket
 │   └── control.sock.lock            0600
@@ -40,9 +44,10 @@ Everything a gonn site needs is in one directory, given to every command with `-
 |---|---|---|---|
 | `site.yaml` | `init` | `config set` | Yes, then `reload`. Comments survive the next save. See [`site.yaml` reference](site-yaml.md). |
 | `groups.yaml` | First `group` change | `group`, `group control approve`, and the daemon when it moves a `pending:` list out | Yes, then `reload`. Each entry under `groups:` has `name`, `moderated`, for a moderated group an optional `submission: plain` ([submission form](cli.md#submission-form); without it, submissions are wrapped), and an optional `description` ([rules](cli.md#group-descriptions)). gonn refuses the file, at start and on `reload`, if a description breaks the rules, a form is unknown, or an unmoderated group has one. A `pending:` list, which older versions kept here, moves to `metadata.sqlite` on start and on `reload`. |
-| `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts, so leave it as it is; gonn adds a missing one. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
+| `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
+| `nnrp/users/<account-id>.sqlite*` | The reader's first web login | The daemon; deleted [with the account](#the-readers-databases) | Never. Back up with `sqlite3 .backup` (chapter 13). |
 | `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
@@ -90,6 +95,22 @@ The file is UTF-8 without control characters other than TAB and line ends, at mo
 
 Without the file there is no list, and `LIST MODERATORS` answers `503`; a file without entries is an empty list.
 
+## The readers' databases
+
+`nnrp/users/` holds one SQLite database for each web reader, with their groups, read and marked articles, rules, settings (at most 64 KiB) and sessions. Its name is the account's `account-id`, so a new account with an old name starts empty. Only the daemon uses the files. It opens one when its reader needs it, closes it after ten minutes without use, and keeps at most 64 open.
+
+gonn deletes a database with its account:
+
+- at once on `reader remove`;
+- on `reload`, for an account you took out of `nnrp/readers.yaml`, or whose `account-id` you changed;
+- at the start, for every database whose account is not in `nnrp/readers.yaml`.
+
+`reader disable` and `reader rotate` keep it. At the start gonn deletes only files named exactly `<account-id>.sqlite`, or that name with `-wal`, `-shm` or `-journal`, with an ID of 32 lowercase hexadecimal digits. Other files in the directory stay.
+
+Without `nnrp/readers.yaml`, gonn deletes none. If you lose that file, restore it before you add a reader or start gonn with a new one: the databases of accounts missing in the new file are deleted.
+
+The databases are not part of the [sync round](../handbook/06-storage.md#durability). A power loss can cost a reader the last changes but does not damage the file. For a file that is damaged in another way, see [the backup chapter](../handbook/13-backup-and-recovery.md#a-damaged-user-database).
+
 ## Ownership and modes
 
 Everything belongs to the daemon user. gonn creates directories `0700` and files `0600`, and refuses to use some of them otherwise:
@@ -111,6 +132,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Each buffer | Its configured capacity, allocated up front |
 | `metadata.sqlite` | Grows with the articles in history, rejected ones included, and their groups; watch it |
 | `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
+| `nnrp/users/*.sqlite` | Usually well below a megabyte for each web reader |
 | Everything else | Kilobytes |
 
 ## See also
