@@ -99,14 +99,14 @@ func prometheusText(c counters.Snapshot) string {
 	for _, failed := range c.Admission.Failed {
 		fmt.Fprintf(&out, "gonn_store_failed{store=%s} 1\n", promLabel(failed.Store))
 	}
-	metric("gonn_articles_total", "counter", "Articles offered or posted, by the decision made for them.")
+	metric("gonn_articles_total", "counter", "Articles offered by peers, by the decision made for them. Reader posts are not counted, except one refused as a duplicate.")
 	for _, d := range []struct {
 		name  string
 		value int64
 	}{{"accepted", c.Accepted}, {"refused", c.Refused}, {"rejected", c.Rejected}, {"deferred", c.Deferred}} {
 		fmt.Fprintf(&out, "gonn_articles_total{decision=%q} %d\n", d.name, d.value)
 	}
-	metric("gonn_accepted_bytes_total", "counter", "Bytes of accepted articles.")
+	metric("gonn_accepted_bytes_total", "counter", "Bytes of articles accepted from peers.")
 	fmt.Fprintf(&out, "gonn_accepted_bytes_total %d\n", c.AcceptedBytes)
 	metric("gonn_transit_reply_duration_seconds", "histogram", "Time from the end of a transit command, its article included, to its reply.")
 	for _, command := range counters.Commands {

@@ -69,7 +69,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, too large, malformed, or Message-ID mismatch |
 | `deferred` | `436`, `431`, some `439` | Not taken now; the sender should retry. Storage errors, no matching storage rule, or the same article in transfer from another peer. |
 
-**Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`**, although the series' help text says "offered or posted". They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`.
+**Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`.
 
 ### Outbound results
 
