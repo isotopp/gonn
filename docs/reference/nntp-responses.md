@@ -107,7 +107,8 @@ An offer has only the Message-ID, so gonn can judge an article only after it has
 | No carried group | yes |
 | Not [approved](#approval) for a moderated group | yes |
 | Too old, or [dated](#dates) more than 24 hours ahead | yes |
-| Larger than `articles.max-bytes`, or than the buffer it would go to | yes |
+| Larger than `articles.max-bytes`, or than every active buffer of the metabuf it would go to | yes |
+| Larger than the buffer whose turn it is, but not than another of the metabuf: it fits on that one's turn | no |
 | [`Path`](#path) already names this site | yes |
 | A header line or field other than `Path` and `Message-ID` is missing, repeated or [malformed](#malformed-headers) | yes |
 | `Path` is missing, repeated or invalid: every peer's copy has its own, so another may be good | no |

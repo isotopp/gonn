@@ -171,10 +171,10 @@ WARN outbound connection failed peer=downstream.example.com address=downstream.e
 INFO outbound connection restored peer=downstream.example.com address=downstream.example.com:563
 ```
 
-A peer that refuses a further connection while others are open has a message of its own, with the number of open ones:
+A further connection that fails while others are open has a message of its own, with the number of open ones:
 
 ```text
-WARN additional outbound connection refused peer=downstream.example.com address=downstream.example.com:563 open=2 error="downstream greeting refused (status 400)"
+WARN additional outbound connection failed peer=downstream.example.com address=downstream.example.com:563 open=2 error="downstream greeting refused (status 400)"
 ```
 
 [Choose the number of connections](#5-choose-the-number-of-connections) says what to do about it.
@@ -237,10 +237,10 @@ gonn peer outbound set --site /var/lib/gonn downstream.example.com --connections
 |---|---|
 | 0, nothing waiting | Normal: the last one closed after 30 seconds without work. |
 | 0, articles waiting | The direction is paused, or gonn cannot connect or log in. Look for `outbound connection failed`. |
-| Fewer than agreed | Normal, as long as the number of waiting articles stays small. If it grows, look for `additional outbound connection refused`. |
+| Fewer than agreed | Normal, as long as the number of waiting articles stays small. If it grows, look for `additional outbound connection failed`. |
 | The agreed number for hours, and more and more articles waiting | The peer does not keep up. Agree on more connections, or look for the limit at the peer (chapter 14). |
 
-**`additional outbound connection refused`** means that the peer serves the open connections but did not take one more. Most often you have reached its limit; the `error` gives the reason. No article is lost or delayed by the refusal itself, but the feed is slower than you agreed. Ask the peer to raise its limit, or set `--connections` to the number it allows, and the message stops.
+**`additional outbound connection failed`** means that the peer serves the open connections but another could not be opened. The `error` gives the reason. Most often the peer refused it because you have reached its limit. No article is lost or delayed by that, but the feed is slower than you agreed. If it is the limit, ask the peer to raise it, or set `--connections` to the number it allows, and the message stops.
 
 ## Setting up both directions
 

@@ -242,6 +242,7 @@ type harness struct {
 	queued  time.Time
 	offset  atomic.Int64
 	ticks   chan time.Time
+	ticked  atomic.Int64 // ticks delivery took since start
 	stop    func()
 }
 
@@ -396,6 +397,7 @@ func (h *harness) start() {
 			case <-ctx.Done():
 				return
 			case h.ticks <- h.now():
+				h.ticked.Add(1)
 			}
 		}
 	}()
@@ -418,10 +420,12 @@ func (h *harness) retry() {
 	}
 }
 
-// settle gives delivery time for a few ticks, before a check that it did
-// nothing.
+// settle waits until delivery has taken a few ticks, before a check that it
+// did nothing.
 func (h *harness) settle() {
-	time.Sleep(60 * time.Millisecond)
+	h.t.Helper()
+	enough := h.ticked.Load() + 10
+	h.waitFor("ticks taken", func() bool { return h.ticked.Load() >= enough })
 }
 
 // redial moves the clock and dispatches until the downstream sees session

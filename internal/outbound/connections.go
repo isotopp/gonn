@@ -13,10 +13,10 @@ import (
 )
 
 // peerDelivery works off one peer's queue over up to the agreed number of
-// connections. One goroutine, run, owns every field: it alone reads the
-// queue for work, hands the entries out in batches, and opens and closes
-// connections. Each connection has a goroutine of its own, which delivers
-// one batch at a time and reports to the owner through events.
+// connections. One goroutine, run, is the owner: it alone reads the queue for
+// work, hands the entries out in batches, and opens and closes connections.
+// Each connection has a goroutine of its own, serve, which delivers one batch
+// at a time and reports to the owner through events.
 //
 // # Claims
 //
@@ -46,10 +46,14 @@ import (
 // queue during its transfer and the article be queued anew, the new entry
 // waits too.
 type peerDelivery struct {
+	// These do not change, and the connections' goroutines use them too.
 	service *Service
 	link    *peerflow.OutboundLink
 	peer    peers.Peer
 	now     func() time.Time
+	events  chan connectionEvent
+
+	// The rest belongs to the owner.
 
 	// store and ready are the last read of the queue: entries that no
 	// connection has taken, newest first. The queue is read again once all
@@ -59,15 +63,14 @@ type peerDelivery struct {
 	// share is how many of ready a streaming connection takes at a time.
 	share   int
 	claimed map[string]struct{}
-	// waitingSince is when entries began to wait for a connection to come
-	// free, or zero if none do.
+	// waitingSince is when entries were first found waiting for a connection
+	// to come free. It is zero from a look at the queue that finds none.
 	waitingSince time.Time
 	// further holds back further connections after one failed.
-	further *outboundBackoff
+	further *furtherBackoff
 
 	// connections are in the order they were opened.
 	connections []*outboundConnection
-	events      chan connectionEvent
 	// err is why delivery ends early, if it does.
 	err error
 }
@@ -92,6 +95,7 @@ type outboundConnection struct {
 	// The rest belongs to the peerDelivery's goroutine.
 	state     connectionState
 	connected bool
+	beside    int // How many were open when it was dialed.
 	idleSince time.Time
 	// rested is whether the connection waited for its next batch, long
 	// enough for the downstream to close it unnoticed.
@@ -134,7 +138,7 @@ func (f *connectFailure) Unwrap() error { return f.err }
 // change ends the worker so the dispatcher starts a new one with the new
 // settings. It returns once every connection has ended, with an error if the
 // queue cannot be read or the last connection failed.
-func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, now func() time.Time, further *outboundBackoff) error {
+func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, now func() time.Time, further *furtherBackoff) error {
 	d := &peerDelivery{
 		service: s, link: link, peer: peer, now: now, further: further,
 		claimed: make(map[string]struct{}),
@@ -230,7 +234,7 @@ func (d *peerDelivery) handOut(running *sync.WaitGroup) error {
 			}
 			// A further one connects before it takes work, so nothing
 			// waits for a peer that refuses it.
-			c.state = connectionDialing
+			c.state, c.beside = connectionDialing, d.open()
 		}
 		d.connections = append(d.connections, c)
 		running.Go(func() { d.serve(c) })
@@ -245,7 +249,7 @@ func (d *peerDelivery) mayConnect() bool {
 		return true
 	}
 	if len(d.connections) >= d.peer.Outbound.ConnectionLimit() || d.open() == 0 ||
-		d.further.holds(*d.peer.Outbound, d.now()) {
+		d.further.holds(*d.peer.Outbound, len(d.connections), d.now()) {
 		return false
 	}
 	return !slices.ContainsFunc(d.connections, func(c *outboundConnection) bool { return !c.connected })
@@ -293,7 +297,7 @@ func (d *peerDelivery) give(c *outboundConnection) {
 	size := d.share
 	if d.peer.Outbound.ConnectionLimit() == 1 {
 		size = outboundDeliveryBatch // Nobody to leave anything to.
-	} else if c.connected && !c.streaming {
+	} else if c.connected && d.smallBatches(c) {
 		size = outboundIHAVEBatch
 	}
 	size = min(size, len(d.ready))
@@ -304,6 +308,12 @@ func (d *peerDelivery) give(c *outboundConnection) {
 	}
 	c.state, c.rested = connectionBusy, false
 	c.work <- batch // Does not block: an idle connection has no batch.
+}
+
+// smallBatches reports whether the connection, once it has a session, takes
+// outboundIHAVEBatch entries at a time, to leave work for others.
+func (d *peerDelivery) smallBatches(c *outboundConnection) bool {
+	return !c.streaming && d.peer.Outbound.ConnectionLimit() > 1
 }
 
 // closeIdle closes the connections that have been idle for
@@ -334,7 +344,7 @@ func (d *peerDelivery) handle(event connectionEvent) {
 	case event.ended:
 		d.connections = slices.DeleteFunc(d.connections, func(other *outboundConnection) bool { return other == c })
 		if event.err != nil && d.link.Context().Err() == nil {
-			d.failed(event.err)
+			d.failed(c, event.err)
 		}
 	case event.connected:
 		c.connected = true
@@ -350,15 +360,15 @@ func (d *peerDelivery) handle(event connectionEvent) {
 // failed decides what a failed connection means. If it was the only one,
 // delivery ends and the dispatcher backs off from the peer. Otherwise the
 // others go on, and only further connections wait.
-func (d *peerDelivery) failed(err error) {
+func (d *peerDelivery) failed(c *outboundConnection, err error) {
 	at, open := d.now(), d.open()
-	delay := outboundRetryDelay
+	refused := false
 	if failure, found := errors.AsType[*connectFailure](err); found {
 		if open == 0 {
 			d.service.connections.failed(d.peer, failure.err, at)
 		} else {
 			d.service.connections.additionalFailed(d.peer, open, failure.err, at)
-			delay = outboundRefusedDelay
+			refused = true
 		}
 	}
 	if !slices.ContainsFunc(d.connections, func(c *outboundConnection) bool { return c.state != connectionClosing }) {
@@ -366,7 +376,12 @@ func (d *peerDelivery) failed(err error) {
 		return
 	}
 	slog.Debug("outbound connection ended, others go on", "peer", d.peer.Name, "open", open, "error", err)
-	*d.further = outboundBackoff{agreement: *d.peer.Outbound, deadline: at.Add(delay)}
+	if refused {
+		d.further.refused = outboundBackoff{agreement: *d.peer.Outbound, deadline: at.Add(outboundRefusedDelay)}
+		d.further.open = c.beside // Others may have ended meanwhile.
+	} else {
+		d.further.broken = outboundBackoff{agreement: *d.peer.Outbound, deadline: at.Add(outboundRetryDelay)}
+	}
 }
 
 // serve runs one connection until the owner closes its work or it fails. A
@@ -415,8 +430,7 @@ func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch, 
 	ctx := d.link.Context()
 	// The check takes an IHAVE session a millisecond, too long for each of
 	// its small batches while one follows the other.
-	small := !c.streaming && d.peer.Outbound.ConnectionLimit() > 1
-	if c.client != nil && (batch.rested || !small) && !c.client.alive() {
+	if c.client != nil && (batch.rested || !d.smallBatches(c)) && !c.client.alive() {
 		c.close()
 		return nil
 	}
@@ -437,7 +451,7 @@ func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch, 
 				return err
 			}
 			connected := connectionEvent{connection: c, connected: true}
-			if end := i + outboundIHAVEBatch; !c.streaming && d.peer.Outbound.ConnectionLimit() > 1 && end < len(entries) {
+			if end := i + outboundIHAVEBatch; d.smallBatches(c) && end < len(entries) {
 				// The batch was sized for streaming. Nothing past end has
 				// been touched.
 				entries, connected.release = entries[:end], entries[end:]

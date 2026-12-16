@@ -175,16 +175,16 @@ type PeerStatus struct {
 // Text describes the peer on six lines, and on one more the connections
 // of its outbound agreement when it has one.
 func (s PeerStatus) Text() string {
-	inbound, outbound := "disabled", "disabled"
+	inbound, outbound, connections := "disabled", "disabled", ""
 	if s.Inbound != nil {
 		inbound = fmt.Sprintf("%s (%s)", directionState(s.Inbound.Paused), s.Inbound.Username)
 	}
 	if s.Outbound != nil {
 		outbound = fmt.Sprintf("%s (%s as %s)", directionState(s.Outbound.Paused), s.Outbound.Address, s.Outbound.Username)
-		outbound += fmt.Sprintf("\noutbound connections: %d open, at most %d", s.OutboundOpenConnections, s.Outbound.Connections)
+		connections = fmt.Sprintf("outbound connections: %d open, at most %d\n", s.OutboundOpenConnections, s.Outbound.Connections)
 	}
-	return fmt.Sprintf("%s\npath identities: %s\ninbound: %s\noutbound: %s\noutbound queue: %d waiting\noutbound in flight: %d\n",
-		s.Name, strings.Join(s.PathIdentities, ", "), inbound, outbound, s.OutboundQueueWaiting, s.OutboundInFlight)
+	return fmt.Sprintf("%s\npath identities: %s\ninbound: %s\noutbound: %s\n%soutbound queue: %d waiting\noutbound in flight: %d\n",
+		s.Name, strings.Join(s.PathIdentities, ", "), inbound, outbound, connections, s.OutboundQueueWaiting, s.OutboundInFlight)
 }
 
 func directionState(paused bool) string {

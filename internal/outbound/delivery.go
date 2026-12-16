@@ -30,8 +30,8 @@ const (
 	// Articles wait this long for an open connection to come free before a
 	// further one opens, so a burst does not cost a small feed a login.
 	outboundFurtherDelay = 200 * time.Millisecond
-	// After the peer refused a further connection, none is tried for this
-	// long.
+	// After a further connection could not be opened, no more than were open
+	// then are tried for this long.
 	outboundRefusedDelay = time.Minute
 )
 
@@ -61,6 +61,21 @@ type outboundBackoff struct {
 
 func (b *outboundBackoff) holds(agreement peers.Outbound, at time.Time) bool {
 	return b.agreement == agreement && at.Before(b.deadline)
+}
+
+// furtherBackoff holds back a peer's further connections after a failure.
+type furtherBackoff struct {
+	// broken holds them all, after a connection that worked ended.
+	broken outboundBackoff
+	// refused holds those beyond open, the number that were open when the
+	// peer was asked for another and did not take it.
+	refused outboundBackoff
+	open    int
+}
+
+// holds reports whether to open none beside the connections there are.
+func (b *furtherBackoff) holds(agreement peers.Outbound, connections int, at time.Time) bool {
+	return b.broken.holds(agreement, at) || connections >= b.open && b.refused.holds(agreement, at)
 }
 
 // wakeups signal that a peer's queue has new work, so an idle
@@ -123,7 +138,7 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 	backoffs := make(map[string]outboundBackoff)
 	// Each peer's wait before a further connection. It outlives the worker
 	// that set it, and only the peer's current worker uses it.
-	further := make(map[string]*outboundBackoff)
+	further := make(map[string]*furtherBackoff)
 	type completion struct {
 		name    string
 		backoff outboundBackoff
@@ -151,7 +166,7 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 			active[peer.Name] = true
 			wait := further[peer.Name]
 			if wait == nil {
-				wait = new(outboundBackoff)
+				wait = new(furtherBackoff)
 				further[peer.Name] = wait
 			}
 			workers.Go(func() {

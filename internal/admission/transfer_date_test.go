@@ -42,9 +42,15 @@ func newTransferSite(t *testing.T) *transferSite {
 // newTransferSiteOn is newTransferSite with options for the metadata store.
 func newTransferSiteOn(t *testing.T, options metadata.Options) *transferSite {
 	t.Helper()
-	dir := t.TempDir()
+	return newTransferSiteIn(t, t.TempDir(), options)
+}
+
+// newTransferSiteIn is newTransferSiteOn in dir, which may hold a
+// storage.yaml. Its storage directory gets the default cycbuff.
+func newTransferSiteIn(t *testing.T, dir string, options metadata.Options) *transferSite {
+	t.Helper()
 	storageDir := filepath.Join(dir, "storage")
-	if err := os.Mkdir(storageDir, 0700); err != nil {
+	if err := os.MkdirAll(storageDir, 0700); err != nil {
 		t.Fatal(err)
 	}
 	history, err := metadata.OpenWithOptions(t.Context(), filepath.Join(storageDir, metadata.Filename), options)

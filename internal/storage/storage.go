@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"gonn/internal/disksync"
@@ -135,7 +136,13 @@ func (m *Manager) ReadArticle(token spool.Token) ([]byte, error) {
 	return nil, nil
 }
 
-// Overwritten reports whether the token's cycbuff has written over its
+// Fits reports whether an active member of the metabuf can hold an article
+// of length bytes, if not on the current turn, then on its own.
+func (s Snapshot) Fits(metabuf string, length int) bool {
+	return slices.ContainsFunc(s.activeMembers(metabuf), func(member string) bool { return s.Buffers[member].Fits(length) })
+}
+
+// Overwritten reports whether the token's buffer has written over its
 // record, or is gone. It does not touch the disk, so it suits long lists.
 // ReadArticle also finds a damaged record.
 func (s Snapshot) Overwritten(token spool.Token) bool {
