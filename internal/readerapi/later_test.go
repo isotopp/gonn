@@ -72,12 +72,6 @@ func testLater(t *testing.T, run func(t *testing.T, a *api, file func(newsgroups
 	})
 }
 
-// The example of GET /later in docs/reference/reader-api.md.
-const laterExample = `{"articles":[` +
-	`{"group":"local.other","number":1,"subject":"Grüße","from":"Jürgen","date":"2026-12-16T07:10:00Z","since":"2026-12-16T08:05:00Z"},` +
-	`{"group":"local.talk","number":2,"subject":"Go 1.28 release candidate","from":"sample@example.net","date":"2026-12-16T06:55:00Z","since":"2026-12-16T08:00:00Z"}],` +
-	`"more":false}` + "\n"
-
 // The articles kept for later come with the last one marked first, and
 // without those that are gone or hidden.
 func TestLater(t *testing.T) {
@@ -98,9 +92,7 @@ func TestLater(t *testing.T) {
 		a.see("local.*")
 		file("local.talk", "<cancel@example.net>", "From: a@example.net\nDate: Wed, 16 Dec 2026 08:00:00 +0000\nSubject: cmsg\nControl: cancel <gone@example.net>")
 
-		if got := a.expect(200, "", "GET", laterPath, "", cookie); got.body != laterExample {
-			t.Errorf("GET /later = %s; want %s", got.body, laterExample)
-		}
+		a.expect(200, "", "GET", laterPath, "", cookie).isExample(t, "later.json")
 		a.expect(401, "no_session", "GET", laterPath, "")
 	})
 }

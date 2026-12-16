@@ -1,0 +1,22 @@
+{
+  "group": "local.talk",
+  "through": 5,
+  "olderUnread": 0,
+  "threads": [
+    {
+      "subject": "Re: Tee für alle",
+      "startMissing": true,
+      "older": 1,
+      "articles": [
+        {"number": 2, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 1, "depth": 0, "state": "selected"},
+        {"number": 4, "from": "Jürgen", "date": "2026-12-16T09:00:00Z", "lines": 2, "depth": 1, "state": "unread"}
+      ]
+    },
+    {
+      "subject": "Go 1.28",
+      "articles": [
+        {"number": 5, "from": "r.sample@example.net", "date": "2026-12-16T08:30:00Z", "lines": 3, "depth": 0, "state": "later"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "version": "6a3932af790b41ba0d70070e9a43deef",
+  "groups": [
+    {"name": "local.talk", "description": "Anything at all", "posting": "open", "unread": 6},
+    {"name": "local.announce", "description": "News of the site", "posting": "moderated", "unread": 0}
+  ]
+}

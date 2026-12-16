@@ -42,15 +42,16 @@ type listedGroup struct {
 // getGroups lists the groups the user subscribes to, or with all=1 every
 // group the account may see.
 func (s *service) getGroups(c *call, _ none) (any, error) {
-	all := c.URL.Query().Get("all")
-	if all != "" && all != "1" {
+	query := c.URL.Query()
+	all := query.Has("all")
+	if all && query.Get("all") != "1" {
 		return nil, badRequest(`"all" can only be 1.`)
 	}
 	stored, err := c.DB.Subscriptions(c.Context())
 	if err != nil {
 		return nil, err
 	}
-	if all != "" {
+	if all {
 		return listAll(c.View, stored.Groups), nil
 	}
 	shown, groups := visibleSubscriptions(c.View, stored)

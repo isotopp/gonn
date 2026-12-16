@@ -1,0 +1,4 @@
+{
+  "error": {"code": "changed", "text": "The subscriptions were changed since."},
+  "present": {"version": "6a3932af790b41ba0d70070e9a43deef", "groups": ["local.talk", "local.announce"]}
+}
