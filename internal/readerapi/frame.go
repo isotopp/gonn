@@ -127,7 +127,7 @@ func (s *service) route(pattern string, run func(*exchange, *http.Request) (any,
 		} else {
 			reply.ServeHTTP(x, r)
 		}
-		if result = resultOf(x.status); gone {
+		if result = resultOf(x.status, err); gone {
 			result = counters.WebAborted
 		}
 	})
@@ -226,6 +226,9 @@ type apiError struct {
 	code, text string
 	// retryAfter, in seconds, is sent unless it is zero.
 	retryAfter int
+	// failure says that gonn, or a server that it needs, is to blame. Such a
+	// reply is not counted as a refusal, although it is a 503.
+	failure bool
 }
 
 func (e *apiError) Error() string { return e.code + ": " + e.text }

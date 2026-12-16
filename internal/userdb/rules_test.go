@@ -1,8 +1,10 @@
 package userdb_test
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -88,6 +90,35 @@ func TestRulesExpireAndAreLimited(t *testing.T) {
 			t.Errorf("%d rules 30 days after one expired; want %d", got, userdb.MaxRules-1)
 		}
 		addRule(t, db, rule("more"))
+	})
+}
+
+// Reading the rules writes nothing, so it works on a full disk, also when old
+// ones could be deleted.
+func TestRulesAreReadOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		set := userdb.Open(dir)
+		defer closeSet(t, set)
+		db := borrow(t, set, alice)
+		defer db.Return()
+		old := rule("old")
+		old.Expires = time.Now().Add(time.Hour)
+		addRule(t, db, old)
+		addRule(t, db, rule("stays"))
+		file, err := sql.Open("sqlite", filepath.Join(dir, alice+".sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if _, err := file.ExecContext(t.Context(), "CREATE TRIGGER full BEFORE DELETE ON rules BEGIN SELECT RAISE(FAIL, 'disk is full'); END"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(31 * 24 * time.Hour)
+		if got := rules(t, db); len(got) != 1 || got[0].Value != "stays" {
+			t.Errorf("rules %+v; want the one that stays", got)
+		}
 	})
 }
 

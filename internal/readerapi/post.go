@@ -27,7 +27,8 @@ import (
 )
 
 const (
-	// fileTime is the time to check and file a post.
+	// fileTime is the time to check and file a post, and to find out whether
+	// it was filed. The disk may not answer at all.
 	fileTime = time.Minute
 	// maxSubject is the longest subject, in characters.
 	maxSubject = 500
@@ -52,7 +53,7 @@ var (
 	errUnconfirmed = &apiError{status: http.StatusConflict, code: "unconfirmed",
 		text: "It is not known whether the moderator got the post. To send it once more, use a new key."}
 	errPostUnavailable = &apiError{status: http.StatusServiceUnavailable, code: "unavailable",
-		text: "Posting is temporarily unavailable. Try again.", retryAfter: retryPostAfter}
+		text: "Posting is temporarily unavailable. Try again.", retryAfter: retryPostAfter, failure: true}
 )
 
 // postRequest is what a user posts.
@@ -173,7 +174,7 @@ func (s *service) postArticle(c *call, in postRequest) (any, error) {
 	maybeFiled := false
 	if refused, ok := errors.AsType[*reader.PostError](err); ok && refused.Temporary {
 		// It can be filed, but not be on disk yet.
-		filed, lookup := s.readers.Filed(ctx, id)
+		filed, lookup := s.filed(ctx, id)
 		maybeFiled = filed || lookup != nil
 	}
 	if maybeFiled {
@@ -197,8 +198,8 @@ func (s *service) earlierAnswer(ctx context.Context, c *call, note userdb.SentPo
 		return nil, err
 	}
 	filed := earlier.State == userdb.PostFiled
-	if !again || earlier.State == userdb.PostFiling || earlier.State == userdb.PostMailing {
-		filed, err = s.readers.Filed(ctx, note.MessageID)
+	if !again || earlier.State != userdb.PostFiled && earlier.State != userdb.PostMailed {
+		filed, err = s.filed(ctx, note.MessageID)
 	}
 	if again && earlier.Content != note.Content && (filed || err != nil || earlier.State != userdb.PostFiling) {
 		return nil, errKeyUsed
@@ -206,13 +207,13 @@ func (s *service) earlierAnswer(ctx context.Context, c *call, note userdb.SentPo
 	switch {
 	case err != nil:
 		return nil, postError(err)
-	case earlier.State == userdb.PostUnconfirmed:
-		return nil, errUnconfirmed
-	case earlier.State == userdb.PostMailed, filed && earlier.State == userdb.PostMailing:
+	case earlier.State == userdb.PostMailed, filed && (earlier.State == userdb.PostMailing || earlier.State == userdb.PostUnconfirmed):
 		// In the second case the moderator has got and published it.
 		note.State = userdb.PostMailed
 	case filed:
 		note.State = userdb.PostFiled
+	case earlier.State == userdb.PostUnconfirmed:
+		return nil, errUnconfirmed
 	case earlier.State == userdb.PostMailing:
 		// gonn ended while it was mailed.
 		note.State = userdb.PostUnconfirmed
@@ -225,6 +226,14 @@ func (s *service) earlierAnswer(ctx context.Context, c *call, note userdb.SentPo
 		_ = s.keepSentPost(ctx, c, note)
 	}
 	return &postResult{note.MessageID, note.State}, nil
+}
+
+// filed reports whether an article with the Message-ID was filed, and is on
+// disk.
+func (s *service) filed(ctx context.Context, id string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, fileTime)
+	defer cancel()
+	return s.readers.Filed(ctx, id)
 }
 
 // draft makes the article of a request, but for its Message-ID.
@@ -351,7 +360,7 @@ func postError(err error) error {
 			ok = errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 		}
 		if ok {
-			reply.status, reply.code, reply.retryAfter = http.StatusServiceUnavailable, "mail_failed", retryPostAfter
+			reply.status, reply.code, reply.retryAfter, reply.failure = http.StatusServiceUnavailable, "mail_failed", retryPostAfter, true
 		}
 	}
 	return reply
@@ -431,9 +440,12 @@ type attempts struct {
 	busy map[string]chan struct{}
 }
 
-// enter waits until nobody else posts under id, or for the end of ctx. The
-// caller calls leave when its attempt has ended.
+// enter waits until nobody else posts under id, but no longer than workTime,
+// when the client has gone, or the end of ctx. The caller calls leave when its
+// attempt has ended.
 func (a *attempts) enter(ctx context.Context, id string) (leave func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, workTime)
+	defer cancel()
 	for {
 		a.mu.Lock()
 		ended, busy := a.busy[id]

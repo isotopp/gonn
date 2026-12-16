@@ -67,7 +67,7 @@ func (s *service) logIn(w *exchange, r *http.Request) (any, error) {
 		case http.StatusUnauthorized:
 			return nil, errLoginFailed
 		case http.StatusTooManyRequests:
-			return nil, &apiError{refusal.Status, "locked_out", "Too many failed logins from your address. Try again later.", refusal.RetryAfterSeconds()}
+			return nil, &apiError{status: refusal.Status, code: "locked_out", text: "Too many failed logins from your address. Try again later.", retryAfter: refusal.RetryAfterSeconds()}
 		}
 		return nil, errUnavailable
 	}

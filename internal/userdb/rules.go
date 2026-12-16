@@ -58,7 +58,7 @@ type Rule struct {
 func (r Rule) Expired(now time.Time) bool { return !r.Expires.IsZero() && !now.Before(r.Expires) }
 
 // Rules returns the account's rules by ID, with those that expired up to 30
-// days ago. It deletes older ones.
+// days ago.
 func (d *DB) Rules(ctx context.Context) ([]Rule, error) {
 	var rules []Rule
 	err := d.transact(ctx, func(tx *sql.Tx) (err error) {
@@ -143,12 +143,11 @@ func deleteOldRules(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// readRules returns the rules by ID, after deleting the old ones.
+// readRules returns the rules by ID, without those that expired long ago. It
+// does not delete them, so that it works on a full disk.
 func readRules(ctx context.Context, tx *sql.Tx) ([]Rule, error) {
-	if err := deleteOldRules(ctx, tx); err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT id, effect, field, value, groups, expires FROM rules ORDER BY id")
+	rows, err := tx.QueryContext(ctx, "SELECT id, effect, field, value, groups, expires FROM rules WHERE expires IS NULL OR expires > ? ORDER BY id",
+		time.Now().Add(-expiredRuleLifetime).Unix())
 	if err != nil {
 		return nil, err
 	}

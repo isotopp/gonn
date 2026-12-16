@@ -114,7 +114,7 @@ web reader sessions active: 2
 web reader databases open: 1
 ```
 
-- **`failed` should stay zero.** Each is an error of gonn or a damaged database, and the reader saw "Something went wrong on the server". The log has the cause: look for `user database failed` and `reader request failed`.
+- **`failed` should stay zero.** Each is an error of gonn, a damaged database, or a post that could not be filed or mailed. The log has the cause: look for `user database failed`, `reader request failed`, `local post` and `post not sent to the moderator`.
 - `refused` is normal: wrong passwords, sessions that have ended, articles that are gone.
 - `over user limit` points at an app that sends too much at once, `over site limit` at more readers than gonn answers at a time.
 - `menu` is the time to make a group's menu, normally well below a second. It grows with the number of unread articles, and is longer when the articles are not in the system's file cache.
