@@ -28,9 +28,6 @@ const (
 	maxLogin = 16 << 10
 	// loginService names this interface in the lines of failed logins.
 	loginService = "web-reader"
-	// postIdentitySetting is the user's setting with the name and address
-	// of posts.
-	postIdentitySetting = "post-identity"
 )
 
 var errLoginFailed = &apiError{status: http.StatusUnauthorized, code: "login_failed", text: "Wrong user name or password."}
@@ -51,12 +48,6 @@ type sessionInfo struct {
 	PostIdentity *postIdentity `json:"postIdentity"`
 	// Motd is the message of the day, or null without one.
 	Motd *string `json:"motd"`
-}
-
-// postIdentity is the name and address a user posts with.
-type postIdentity struct {
-	Name    string `json:"name"`
-	Address string `json:"address"`
 }
 
 // logIn checks a password and starts a session with a new secret. A session
@@ -130,7 +121,7 @@ func describeSession(ctx context.Context, view *reader.View, identity reader.Ide
 	}
 	info := sessionInfo{Username: identity.Username()}
 	var from postIdentity
-	// The app may keep any JSON there; what is no identity counts as none.
+	// putSettings stores only valid ones. Anything else counts as none.
 	if json.Unmarshal(settings[postIdentitySetting], &from) == nil && from.Address != "" {
 		info.PostIdentity = &from
 	}

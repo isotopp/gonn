@@ -72,5 +72,7 @@ func New(options Options) http.Handler {
 	handle(s, "DELETE /session", (*service).logOut)
 	handle(s, "GET /groups", (*service).getGroups)
 	handle(s, "PUT /subscriptions", (*service).putSubscriptions)
+	handle(s, "GET /settings", (*service).getSettings)
+	handle(s, "PUT /settings", (*service).putSettings)
 	return s
 }
