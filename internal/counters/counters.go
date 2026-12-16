@@ -251,6 +251,8 @@ type Snapshot struct {
 	// Databases holds the syncs of the article store, then of the metadata
 	// database, then of each open peer queue by peer.
 	Databases []Database
+	// ArticleStore is the size of the article store and what it wrote.
+	ArticleStore articles.DiskStats
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
 }

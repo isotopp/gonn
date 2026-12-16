@@ -46,6 +46,7 @@ func latencyFixture() counters.Snapshot {
 		{Database: "metadata", Syncs: 2, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)},
 		{Database: "queue", Peer: "down.example", Syncs: 1, Durations: observed(600 * time.Microsecond)},
 	}
+	c.ArticleStore = articles.DiskStats{Size: 5_000_000, Logged: 300, Flushed: 200, Compacted: 1000, CompactionDebt: 70}
 	return c
 }
 
@@ -81,6 +82,11 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"database metadata sync p99: 1.99ms\n",
 		"database queue down.example syncs: 1\n",
 		"database queue down.example sync p50: 750µs\n",
+		"article store size bytes: 5000000\n",
+		"article store log written bytes: 300\n",
+		"article store flush written bytes: 200\n",
+		"article store compaction written bytes: 1000\n",
+		"article store compaction debt bytes: 70\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("stats lack %q:\n%s", strings.TrimSpace(want), text)
@@ -133,6 +139,14 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_database_sync_duration_seconds_count{database="metadata"} 2` + "\n",
 		`gonn_database_sync_duration_seconds_bucket{database="queue",peer="down.example",le="0.001"} 1` + "\n",
 		`gonn_database_sync_duration_seconds_sum{database="queue",peer="down.example"} 0.0006` + "\n",
+		"# TYPE gonn_article_store_size_bytes gauge\n",
+		"gonn_article_store_size_bytes 5000000\n",
+		"# TYPE gonn_article_store_written_bytes_total counter\n",
+		`gonn_article_store_written_bytes_total{source="log"} 300` + "\n",
+		`gonn_article_store_written_bytes_total{source="flush"} 200` + "\n",
+		`gonn_article_store_written_bytes_total{source="compaction"} 1000` + "\n",
+		"# TYPE gonn_article_store_compaction_debt_bytes gauge\n",
+		"gonn_article_store_compaction_debt_bytes 70\n",
 		// The existing series stay.
 		"gonn_spool_sync_seconds_total{buffer=\"default\"} 0.004\n",
 	} {

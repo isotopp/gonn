@@ -40,6 +40,7 @@ const (
 type ArticleStore interface {
 	FilingStats() articles.FilingStats
 	SyncStats() articles.SyncStats
+	DiskStats() articles.DiskStats
 }
 
 // Options are what New needs: the site directory, the TLS certificate

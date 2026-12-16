@@ -85,6 +85,8 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 			"gonn_articles_total{decision=\"accepted\"} 1\n",
 			"gonn_filing_items_total 1\n",
 			"gonn_spool_syncs_total{buffer=\"default\"} ",
+			"gonn_article_store_size_bytes ",
+			"gonn_article_store_written_bytes_total{source=\"log\"} ",
 			"# TYPE gonn_transit_reply_duration_seconds histogram\n",
 			"gonn_transit_reply_duration_seconds_count{command=\"ihave\"} 1\n",
 			"gonn_transit_reply_duration_seconds_bucket{command=\"ihave\",le=\"+Inf\"} 1\n",
