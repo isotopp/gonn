@@ -35,7 +35,7 @@ func TestMotdCommandsAndReload(t *testing.T) {
 	command("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	command("config", "set", "reader.enabled", "true")
 	address := transitTestAddress(t, command("stats"), "reader implicit TLS")
-	path := filepath.Join(siteDir, "motd.txt")
+	path := filepath.Join(siteDir, "nnrp", "motd.txt")
 
 	// expect checks LIST MOTD in a new reader session: the status and,
 	// for 215, the lines as sent, dot-stuffed.

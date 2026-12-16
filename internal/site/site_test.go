@@ -19,6 +19,9 @@ func TestInitCreatesSiteThatReads(t *testing.T) {
 			t.Errorf("Init did not create %s: %v", name, err)
 		}
 	}
+	if info, err := os.Stat(filepath.Join(dir, "nnrp")); err != nil || info.Mode() != os.ModeDir|0700 {
+		t.Errorf("nnrp after Init: %v, %v; want a directory of mode 0700", info, err)
+	}
 	if _, err := os.Stat(filepath.Join(dir, ".init.lock")); !os.IsNotExist(err) {
 		t.Errorf("Init left its lock behind: %v", err)
 	}
@@ -74,7 +77,7 @@ func TestLoadCertificateRefusesMissingFiles(t *testing.T) {
 // minimalSite holds the settings that have no default when site.yaml omits
 // them.
 const minimalSite = `tls: {certificate: c.pem, key: k.pem}
-paths: {storage: s, peers: p, control-socket: run/c.sock}
+paths: {storage: s, peers: p, nnrp: n, control-socket: run/c.sock}
 `
 
 func writeSite(t *testing.T, content string) string {
@@ -142,6 +145,7 @@ func TestValidateRefusesInvalidSettings(t *testing.T) {
 		{func(c *Config) { c.Reader.PostsPerHour = -1 }, "reader.posts-per-hour"},
 		{func(c *Config) { c.Reader.ModeratedPostsPerHour = -1 }, "reader.moderated-posts-per-hour"},
 		{func(c *Config) { c.TLS.Key = "" }, "tls.key"},
+		{func(c *Config) { c.Paths.NNRP = "" }, "paths.nnrp"},
 		{func(c *Config) { c.Paths.Control = "" }, "paths.control-socket"},
 		{func(c *Config) { c.Reader.NNTPSettings = NNTPSettings{Enabled: true} }, "reader needs"},
 		{func(c *Config) { c.Management = Listener{Enabled: true} }, "management.address"},

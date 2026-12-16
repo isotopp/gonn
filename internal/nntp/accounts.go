@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ import (
 	"gonn/internal/sitefile"
 )
 
-// ReaderAccountsFile is the reader account file in the site directory.
+// ReaderAccountsFile is the reader account file in the nnrp directory.
 const ReaderAccountsFile = "readers.yaml"
 
 // ReaderAccount is one reader login with its group access.
@@ -93,17 +94,17 @@ type readerIdentity struct {
 	accountID string
 }
 
-// ReadReaderAccounts reads the site's reader accounts, giving each one
-// without an account ID a new one and saving them.
-func ReadReaderAccounts(site string) (ReaderAccounts, error) {
-	return LoadReaderAccounts(site, nil)
+// ReadReaderAccounts reads the reader accounts in the nnrp directory dir,
+// giving each one without an account ID a new one and saving them.
+func ReadReaderAccounts(dir string) (ReaderAccounts, error) {
+	return LoadReaderAccounts(dir, nil)
 }
 
-// LoadReaderAccounts reads the site's reader accounts as ReadReaderAccounts
+// LoadReaderAccounts reads the reader accounts in dir as ReadReaderAccounts
 // does, but an account without an ID keeps the one it has in current if its
 // verifier is unchanged.
-func LoadReaderAccounts(site string, current ReaderAccounts) (ReaderAccounts, error) {
-	path := sitefile.Path(site, ReaderAccountsFile)
+func LoadReaderAccounts(dir string, current ReaderAccounts) (ReaderAccounts, error) {
+	path := filepath.Join(dir, ReaderAccountsFile)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return make(ReaderAccounts), nil
@@ -174,7 +175,7 @@ func LoadReaderAccounts(site string, current ReaderAccounts) (ReaderAccounts, er
 		accounts[account.Username] = account
 	}
 	if migrated {
-		if err := writeReaderAccounts(site, accounts); err != nil {
+		if err := writeReaderAccounts(dir, accounts); err != nil {
 			return nil, err
 		}
 	}
@@ -241,13 +242,13 @@ func (accounts ReaderAccounts) List() ReaderList {
 
 // Change applies a user command (user.add, user.rotate, user.groups,
 // user.moderates, user.limit, user.enable, user.disable or user.remove)
-// with its arguments, saves the accounts in the site directory, and
+// with its arguments, saves the accounts in the nnrp directory dir, and
 // returns them. The accounts it was called on are not changed. user.add
 // takes the username, the group patterns, optionally the patterns of the
 // groups the account moderates, and the password. The arguments of
 // user.limit after the username are the limits for all posts and for
 // moderated posts, each as changeLimit takes it.
-func (accounts ReaderAccounts) Change(site, action string, args []string) (ReaderAccounts, error) {
+func (accounts ReaderAccounts) Change(dir, action string, args []string) (ReaderAccounts, error) {
 	count := 1
 	switch action {
 	case "user.limit":
@@ -321,7 +322,7 @@ func (accounts ReaderAccounts) Change(site, action string, args []string) (Reade
 	} else {
 		next[username] = account
 	}
-	if err := writeReaderAccounts(site, next); err != nil {
+	if err := writeReaderAccounts(dir, next); err != nil {
 		return nil, err
 	}
 	return next, nil
@@ -347,10 +348,15 @@ func newReaderAccountID() string {
 	return hex.EncodeToString(id[:])
 }
 
-func writeReaderAccounts(site string, accounts ReaderAccounts) error {
+// writeReaderAccounts saves the accounts in dir, creating it when it is
+// missing.
+func writeReaderAccounts(dir string, accounts ReaderAccounts) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
 	entries := readerAccountFile{Users: make([]ReaderAccount, 0, len(accounts))}
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		entries.Users = append(entries.Users, accounts[name])
 	}
-	return sitefile.UpdateYAML(sitefile.Path(site, ReaderAccountsFile), entries)
+	return sitefile.UpdateYAML(filepath.Join(dir, ReaderAccountsFile), entries)
 }

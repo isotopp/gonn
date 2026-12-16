@@ -31,7 +31,7 @@ func TestAPostGoesToTheModeratorAndComesBackApproved(t *testing.T) {
 	writeFile(t, password, submissiontest.Password+"\n")
 	chmod(t, password, 0600)
 	writeFile(t, filepath.Join(site, "mail-ca.pem"), string(submissiontest.CA()))
-	writeFile(t, filepath.Join(site, "moderators"), "local.*:%s@moderators.example\n")
+	writeFile(t, filepath.Join(site, "nnrp", "moderators"), "local.*:%s@moderators.example\n")
 
 	var log bytes.Buffer
 	process, stopped := startLoggedControlTestProcess(t, binary, site, &log)
@@ -130,7 +130,7 @@ func TestAPostGoesToTheModeratorAndComesBackApproved(t *testing.T) {
 		t.Errorf("forwarded %s, failed %s; want 2 and 1", sent, failed)
 	}
 
-	accounts, err := nntp.ReadReaderAccounts(site)
+	accounts, err := nntp.ReadReaderAccounts(filepath.Join(site, "nnrp"))
 	if err != nil {
 		t.Fatal(err)
 	}

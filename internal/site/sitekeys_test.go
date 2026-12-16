@@ -78,8 +78,8 @@ func TestEverySiteYAMLKeyOutsidePathsIsInTheTable(t *testing.T) {
 		table[setting.Key] = setting
 	}
 	keys := configKeys("", reflect.TypeFor[Config]())
-	if len(keys) != len(table)+3 {
-		t.Errorf("Config has %d keys; want the %d of the table and the 3 under paths", len(keys), len(table))
+	if len(keys) != len(table)+4 {
+		t.Errorf("Config has %d keys; want the %d of the table and the 4 under paths", len(keys), len(table))
 	}
 	for _, key := range keys {
 		_, ok := table[key]
@@ -283,6 +283,7 @@ func TestSetRefusesKeysOutsideTheTableAndRestartOnlyKeys(t *testing.T) {
 		"colour":                  `"colour" is not a setting`,
 		"articles.max-byte":       `"articles.max-byte" is not a setting`,
 		"paths.storage":           "paths.storage takes effect at a restart; edit site.yaml",
+		"paths.nnrp":              "paths.nnrp takes effect at a restart; edit site.yaml",
 		"sync.interval":           "sync.interval takes effect at a restart; edit site.yaml, or use GONN_SYNC_INTERVAL or --sync.interval",
 		"transit.outbound-window": "transit.outbound-window takes effect at a restart",
 	} {

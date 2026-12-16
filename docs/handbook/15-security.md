@@ -37,7 +37,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 |---|---|---|
 | `peers/<peer>/identity.yaml` | Inbound verifier; **outbound password in plain text** | Refuses to load it unless it is a regular file closed to group and others |
 | `peers/<peer>/` | Peer files and queue | Refuses to write to it unless it is private |
-| `readers.yaml` | Reader verifiers | Refuses to load it unless private |
+| `nnrp/readers.yaml` | Reader verifiers | Refuses to load it unless private |
 | `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
 | Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
 | Metrics token file | Bearer token | Refuses to start or reload if it is not a regular file closed to group and others; answers `503` while it is missing or if it becomes readable |

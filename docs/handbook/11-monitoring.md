@@ -248,7 +248,7 @@ After that, most lines are warnings or errors about something that went wrong. T
 A post that was mailed logs `INFO post sent to the moderator`. These lines name the account by its `account-id`. To find the username:
 
 ```sh
-grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/readers.yaml
+grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/nnrp/readers.yaml
 ```
 
 The log level and format are fixed. gonn has no debug logging you can turn on, and does not log successful logins. Monitor the counters instead.

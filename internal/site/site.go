@@ -208,6 +208,9 @@ type TLSSettings struct {
 type DataPaths struct {
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
+	// NNRP is the directory of the reader service: accounts, message of
+	// the day and moderators list.
+	NNRP    string `yaml:"nnrp"`
 	Control string `yaml:"control-socket"`
 }
 
@@ -224,14 +227,14 @@ func defaultConfig() Config {
 		Metrics:    MetricsSettings{Address: "127.0.0.1:9564"},
 		Articles:   DefaultArticleSettings(),
 		TLS:        TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:      DataPaths{Storage: "storage", Peers: "peers", Control: DefaultControlPath},
+		Paths:      DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
 	}
 }
 
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
-// cycbuff, the peers directory, and site.yaml last, which shows the
-// settings it leaves out as commented-out defaults. It fails if the site
+// cycbuff, the peers and nnrp directories, and site.yaml last, which shows
+// the settings it leaves out as commented-out defaults. It fails if the site
 // already exists, and removes what it created when it fails.
 func Init(site, cert, key string) (err error) {
 	if (cert == "") != (key == "") {
@@ -298,6 +301,9 @@ func Init(site, cert, key string) (err error) {
 		return err
 	}
 	if err := makeDir(cfg.Paths.Peers); err != nil {
+		return err
+	}
+	if err := makeDir(cfg.Paths.NNRP); err != nil {
 		return err
 	}
 
@@ -398,6 +404,7 @@ func (cfg Config) Validate() error {
 		{"tls.key", cfg.TLS.Key},
 		{"paths.storage", cfg.Paths.Storage},
 		{"paths.peers", cfg.Paths.Peers},
+		{"paths.nnrp", cfg.Paths.NNRP},
 		{"paths.control-socket", cfg.Paths.Control},
 	}
 	for _, field := range fields {

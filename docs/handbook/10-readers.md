@@ -31,7 +31,7 @@ Turning `reader.enabled` off rejects all reader logins and ends open sessions at
 gonn reader add --site /var/lib/gonn alice --groups 'comp.*,sci.*,local.*'
 ```
 
-gonn prompts for the password without echoing it. In scripts, use `--password-file <file>` or `--password-file -` for standard input. Passwords are 1 to 1024 bytes without line breaks; usernames are up to 255 printable ASCII characters without spaces or colons. gonn stores only an Argon2id verifier in `readers.yaml`.
+gonn prompts for the password without echoing it. In scripts, use `--password-file <file>` or `--password-file -` for standard input. Passwords are 1 to 1024 bytes without line breaks; usernames are up to 255 printable ASCII characters without spaces or colons. gonn stores only an Argon2id verifier in `nnrp/readers.yaml`.
 
 Commands that change accounts print nothing on success.
 
@@ -135,7 +135,7 @@ gonn motd show --site /var/lib/gonn
 gonn motd clear --site /var/lib/gonn
 ```
 
-The message is kept in `motd.txt` in the site directory. You may edit that file instead and run `gonn reload`. It must be UTF-8 without control characters other than TAB, at most 64 KiB; gonn refuses another with the line and the reason, and keeps the running message ([site directory](../reference/site-directory.md#the-message-of-the-day)).
+The message is kept in `nnrp/motd.txt` in the site directory. You may edit that file instead and run `gonn reload`. It must be UTF-8 without control characters other than TAB, at most 64 KiB; gonn refuses another with the line and the reason, and keeps the running message ([site directory](../reference/site-directory.md#the-message-of-the-day)).
 
 ## Posting
 

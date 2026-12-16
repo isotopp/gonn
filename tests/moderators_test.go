@@ -52,7 +52,7 @@ func TestModeratorsCommandsAndReload(t *testing.T) {
 	command("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	command("config", "set", "reader.enabled", "true")
 	address := transitTestAddress(t, command("stats"), "reader implicit TLS")
-	path := filepath.Join(siteDir, "moderators")
+	path := filepath.Join(siteDir, "nnrp", "moderators")
 
 	// One session sees each change.
 	conn, read := connectReaderFixture(t, siteDir, address, false)
