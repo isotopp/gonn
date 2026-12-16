@@ -23,3 +23,7 @@ Each entry says what was decided, why, and how to change it.
 | D-15 | T-04 | `golang.org/x/text` is v0.43.0 from the module cache; v0.45.0 exists. `make vulncheck` finds nothing. | It works, and the choice of version is easy to change. | `go get golang.org/x/text@latest`, then vendor |
 | D-16 | T-03 | `reader.enabled` is checked by NNRP only; the reader core knows no switches. | US-03: an account works for whichever interface is on. | – |
 | D-17 | T-03 | The comparison with INN was not run: INN on `server.local` is stopped, and a gonn that this work did not start is running in `~/gonn-conformance`. | Other work may be using that setup, so it was left alone. All other tests pass with unchanged expectations. | Start INN and run `tests/conformance` before relying on byte equality |
+| D-18 | T-06 | An account has at most 50 web sessions; one more ends the one unused for the longest time. | It bounds what logins can store, and nobody has 50 devices. | `MaxSessions` in `internal/userdb` |
+| D-19 | T-06 | The peers' and the readers' web logins share four places for password hashes. | Each hash takes 64 MiB, so the bound has to hold for both together. | `maxHashes` in `internal/weblogin` |
+| D-20 | T-06 | `web.trusted-proxies` is one text with commas and refuses networks of all addresses. It also counts for the peers' login. | A list that trusts everybody lets each client invent its address. | `internal/site/proxies.go` |
+| D-21 | T-06 | Successful web logins are not logged; failed ones are, as `web-reader`. | As in the other services. | – |
