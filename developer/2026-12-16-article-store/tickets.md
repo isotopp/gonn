@@ -43,10 +43,10 @@ T-08 is a gate: if the result on Linux is below the limit in US-01, work stops t
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 | in progress | |
-| T-02 | in progress | |
+| T-01 | merged, verified (see reports/T-01.md) | see log |
+| T-02 | code merged; baseline open (see reports/T-02.md) | `8433b3d` |
 | T-03 | in progress | |
-| T-06 | in progress | |
+| T-06 | merged, verified; 5 % limit not yet measured (see reports/T-06.md) | `ad8e770` |
 | T-04, T-05, T-07 to T-13 | not started | |
 
 ## Shared definition of done
@@ -263,6 +263,11 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 - The durability tests that need a real volume or a real power loss are listed for the operator.
 
 **Evidence.** No tests. Every statement is checked against the code, and every command in the changed chapters is run.
+
+## Decisions during the work
+
+- **T-01, for T-05: the eight days count from arrival.** History is kept by week of arrival (ADR 0001), so US-04's window and its eight days start there. An article that is 29 days old when it arrives, with a window of 30 days, can be known until 67 days after its date.
+- **T-01, for T-05: an ID past the window may go together with its body.** SQLite keeps such an entry until the next expiry. Admission refuses the article by its date anyway, so the comparison test may allow this second difference, but only once both the date and the arrival are older than the window.
 
 ## Notes
 

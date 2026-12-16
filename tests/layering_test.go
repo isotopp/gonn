@@ -32,7 +32,7 @@ type layer struct {
 var layers = []layer{
 	// Test-only packages and tools sit here, so nothing the daemon is built
 	// from may import them.
-	{name: "tests", packages: []string{"tests", "tests/prefill", "internal/submission/submissiontest"}},
+	{name: "tests", packages: []string{"tests", "tests/prefill", "internal/articles/articlestest", "internal/submission/submissiontest"}},
 	{name: "cmd/gonn", packages: []string{"cmd/gonn"}},
 	{name: "management", packages: []string{"internal/management"}},
 	{name: "nntp", packages: []string{"internal/nntp"}},
