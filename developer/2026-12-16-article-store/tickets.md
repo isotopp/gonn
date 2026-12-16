@@ -45,7 +45,7 @@ T-08 is a gate: if the result on Linux is below the limit in US-01, work stops t
 |---|---|---|
 | T-01 | merged, verified (see reports/T-01.md) | `10f9979` |
 | T-02 | merged, baseline measured (see reports/T-02.md) | `8433b3d` |
-| T-03 | in progress | |
+| T-03 | reviewed, findings being fixed | |
 | T-06 | merged, verified (see reports/T-06.md) | `ad8e770` |
 | T-04, T-05, T-07 to T-13 | not started | |
 
@@ -268,6 +268,10 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 
 - **T-01, for T-05: the eight days count from arrival.** History is kept by week of arrival (ADR 0001), so US-04's window and its eight days start there. An article that is 29 days old when it arrives, with a window of 30 days, can be known until 67 days after its date.
 - **T-01, for T-05: an ID past the window may go together with its body.** SQLite keeps such an entry until the next expiry. Admission refuses the article by its date anyway, so the comparison test may allow this second difference, but only once both the date and the arrival are older than the window.
+
+- **T-03: `klauspost/compress` is v1.20.2** instead of Pebble's v1.17.11, as the operator decided. The older version has GO-2026-6865 and makes govulncheck crash.
+- **T-03, for T-09: a compaction that fills the disk keeps it full.** The layer holds the write, so the compaction's partial output stays, also over a restart, because opening needs space too. Pebble alone would give up and delete the output. T-09 either lets compactions fail for lack of space, or documents that the operator must free space outside the store.
+- **T-03, for T-08 and T-09: lack of space that shows only at a sync** makes the store `failed`, not `full`. Test on XFS whether that happens.
 
 ## Notes
 
