@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"gonn/internal/admission"
+	"gonn/internal/articles"
 	"gonn/internal/counters"
-	"gonn/internal/metadata"
 	"gonn/internal/nntp"
 	"gonn/internal/spool"
 )
@@ -77,12 +77,12 @@ func TestNewnewsLoad(t *testing.T) {
 	s.measureBeside(t, "alone again", func() { time.Sleep(5 * time.Second) })
 }
 
-// seedHistory files rows straight into the metadata store, with tokens the
+// seedHistory files rows straight into the article store, with tokens the
 // site's buffer has not overwritten.
 func seedHistory(t *testing.T, s *testSite, rows int, now time.Time, span time.Duration) {
 	t.Helper()
 	s.file("<first@example.net>", carriedGroup, "body\r\n")
-	first, err := s.history.Lookup(t.Context(), "<first@example.net>")
+	token, err := s.history.Token(t.Context(), "<first@example.net>")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func seedHistory(t *testing.T, s *testSite, rows int, now time.Time, span time.D
 		wait.Go(func() {
 			for i := range next {
 				at := now.Add(-span + span/time.Duration(rows)*time.Duration(i))
-				entry := metadata.Article{History: metadata.History{
+				entry := articles.Article{History: articles.History{
 					MessageID: fmt.Sprintf("<seed-%d.0123456789abcdef@news.example.net>", i), PostedAt: at, ArrivedAt: at,
 				}}
 				if i%10 != 0 {
@@ -101,21 +101,17 @@ func seedHistory(t *testing.T, s *testSite, rows int, now time.Time, span time.D
 					if i%4 == 0 {
 						names = append(names, emptyGroup)
 					}
-					entry.Body = &metadata.BodyMetadata{
-						Token:      spool.Token{BufferID: first.Body.Token.BufferID, Position: 1<<40 + int64(i)*4096, Length: 3000},
+					entry.Body = &articles.BodyMetadata{
+						Token:      spool.Token{BufferID: token.BufferID, Position: 1<<40 + int64(i)*4096, Length: 3000},
 						Newsgroups: names, FiledGroups: names,
-						Headers: metadata.Headers{
+						Headers: articles.Headers{
 							From: "A Poster of Average Name <poster@example.net>", Date: at.Format(time.RFC1123Z),
 							Subject: "Re: A subject of about the usual length for a thread", Newsgroups: carriedGroup,
 						},
 					}
 				}
-				if err := s.history.File(context.Background(), entry, ""); entry.Body != nil && err != nil {
+				if err := s.history.Record(context.Background(), entry, nil); err != nil {
 					t.Error(err)
-				} else if entry.Body == nil {
-					if err := s.history.Remember(context.Background(), entry.History); err != nil {
-						t.Error(err)
-					}
 				}
 			}
 		})
@@ -154,7 +150,6 @@ func (s *testSite) measureBeside(t *testing.T, name string, run func()) {
 			}
 		})
 	}
-	pending := 0
 	wait.Go(func() {
 		for {
 			select {
@@ -164,9 +159,6 @@ func (s *testSite) measureBeside(t *testing.T, name string, run func()) {
 			}
 			if err := s.history.Sync(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				t.Error(err)
-			}
-			if s.history.CheckpointPending() {
-				pending++
 			}
 		}
 	})
@@ -188,6 +180,6 @@ func (s *testSite) measureBeside(t *testing.T, name string, run func()) {
 	wait.Wait()
 	slices.Sort(waits)
 	total := filed[0] + filed[1] + filed[2] + filed[3]
-	t.Logf("%s: filed %.0f articles/s; other reader LAST and LIST ACTIVE median %v, 99%% %v, longest %v; %d syncs left a checkpoint pending",
-		name, float64(total)/elapsed.Seconds(), waits[len(waits)/2], waits[len(waits)*99/100], waits[len(waits)-1], pending)
+	t.Logf("%s: filed %.0f articles/s; other reader LAST and LIST ACTIVE median %v, 99%% %v, longest %v",
+		name, float64(total)/elapsed.Seconds(), waits[len(waits)/2], waits[len(waits)*99/100], waits[len(waits)-1])
 }

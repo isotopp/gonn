@@ -23,7 +23,7 @@ var (
 // pass the turn end, the next active member in list order becomes current
 // first. A turn therefore never overwrites its own records: each member
 // overwrites only its previous contents, oldest first. The current member
-// and its turn end are kept in the metadata database and written before the
+// and its turn end are kept in the article store and written before the
 // first article goes to a new current member.
 //
 // Each metabuf has its own turn lock, metabufTurn.mu, held from choosing

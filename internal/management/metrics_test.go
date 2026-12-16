@@ -15,7 +15,6 @@ import (
 	"gonn/internal/postlimit"
 	"gonn/internal/spool"
 	"gonn/internal/submission"
-	"gonn/internal/walsync"
 )
 
 func observed(durations ...time.Duration) latency.Snapshot {
@@ -43,8 +42,9 @@ func latencyFixture() counters.Snapshot {
 	c.SyncRoundWaiting = 2
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
 	c.Databases = []counters.Database{
-		{Database: "metadata", Syncs: walsync.Stats{Syncs: 2, Time: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}},
-		{Database: "queue", Peer: "down.example", Syncs: walsync.Stats{Syncs: 1, Time: 600 * time.Microsecond, Durations: observed(600 * time.Microsecond)}},
+		{Database: "articles", Syncs: 3, Durations: observed(5*time.Millisecond, 5*time.Millisecond, 5*time.Millisecond)},
+		{Database: "metadata", Syncs: 2, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)},
+		{Database: "queue", Peer: "down.example", Syncs: 1, Durations: observed(600 * time.Microsecond)},
 	}
 	return c
 }
@@ -74,6 +74,8 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"sync round waiting: 2\n",
 		"sync round p50: 1.75ms\n",
 		"sync round p99: 49.1ms\n",
+		"database articles syncs: 3\n",
+		"database articles sync p50: 3.5ms\n",
 		"database metadata syncs: 2\n",
 		"database metadata sync p50: 1.5ms\n",
 		"database metadata sync p99: 1.99ms\n",
@@ -126,6 +128,7 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		`gonn_sync_round_duration_seconds_bucket{le="0.005"} 2` + "\n",
 		"gonn_sync_round_duration_seconds_count 3\n",
 		"# TYPE gonn_database_sync_duration_seconds histogram\n",
+		`gonn_database_sync_duration_seconds_count{database="articles"} 3` + "\n",
 		`gonn_database_sync_duration_seconds_bucket{database="metadata",le="0.002"} 2` + "\n",
 		`gonn_database_sync_duration_seconds_count{database="metadata"} 2` + "\n",
 		`gonn_database_sync_duration_seconds_bucket{database="queue",peer="down.example",le="0.001"} 1` + "\n",

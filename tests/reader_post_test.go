@@ -122,11 +122,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		t.Helper()
 		db := openArticles(t, site)
 		defer db.Close()
-		entry, err := db.Lookup(t.Context(), id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		key, found, err := db.OwnedPostKey(t.Context(), id, accountID, entry.ArrivedAt)
+		key, found, err := db.OwnedPostKey(t.Context(), id, accountID, time.Now())
 		if err != nil || !found {
 			t.Fatalf("published ID %s has no owner key: %v, %v", id, found, err)
 		}

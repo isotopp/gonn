@@ -394,13 +394,14 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, scopeKey, scope string) {
 	if !a.state.WritesMetadata() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
-			"error", "the metadata database failed")
+			"error", a.state.Snapshot().Reason)
 		return
 	}
 	now := a.now()
 	control.Received = now
 	// The session may end before the write; the article is already filed.
 	result, err := a.controls.PutPendingControl(context.WithoutCancel(ctx), control, a.maxPending, a.maxCheckgroupsBytes)
+	a.state.ControlWrite(err)
 	if err != nil {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID, "error", err)
 		return
@@ -569,7 +570,9 @@ func (a *Service) RecordAppliedCheckgroups(ctx context.Context, args []string) (
 	if control.Checkgroups == nil {
 		return "", fmt.Errorf("%s is a %s, not a checkgroups; approve it without --applied", id, control.Kind)
 	}
-	if _, err := a.controls.ApplyPendingCheckgroups(ctx, id); err != nil {
+	_, err = a.controls.ApplyPendingCheckgroups(ctx, id)
+	a.state.ControlWrite(err)
+	if err != nil {
 		return "", err
 	}
 	return id + "\n", nil
@@ -586,6 +589,7 @@ func (a *Service) ForgetAppliedCheckgroups(ctx context.Context, args []string) (
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	serial, err := a.controls.ForgetAppliedCheckgroups(ctx, scope.String())
+	a.state.ControlWrite(err)
 	if err != nil {
 		return "", err
 	}
@@ -662,7 +666,9 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		}
 		a.recordGroupChanges(added, removed, creator)
 	}
-	if _, err := a.controls.DeletePendingControl(ctx, id); err != nil {
+	_, err = a.controls.DeletePendingControl(ctx, id)
+	a.state.ControlWrite(err)
+	if err != nil {
 		return "", err
 	}
 	return id + "\n", nil

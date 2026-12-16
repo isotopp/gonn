@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/spool"
 )
 
@@ -53,18 +54,18 @@ func TestWrapSweepClearsOnlyOverwrittenReferences(t *testing.T) {
 	threshold := buffer.OverwrittenBefore()
 	var remaining int
 	for _, id := range ids {
-		article, err := history.Lookup(t.Context(), id)
-		if err != nil {
-			t.Fatalf("%s lost its history: %v", id, err)
+		known, article := articlestest.Lookup(t, history.Store, id)
+		if !known {
+			t.Fatalf("%s lost its history", id)
 		}
-		if article.Body == nil {
+		if article == nil {
 			continue
 		}
 		remaining++
-		if article.Body.Token.Position < threshold {
-			t.Errorf("%s at %d is below the overwrite boundary %d but kept", id, article.Body.Token.Position, threshold)
+		if article.Token.Position < threshold {
+			t.Errorf("%s at %d is below the overwrite boundary %d but kept", id, article.Token.Position, threshold)
 		}
-		if available, err := buffer.Available(article.Body.Token); err != nil || !available {
+		if available, err := buffer.Available(article.Token); err != nil || !available {
 			t.Errorf("%s kept a reference to an unavailable body: %v", id, err)
 		}
 	}

@@ -130,8 +130,10 @@ func storageCommand(site *string) *cobra.Command {
 		Use:   "check",
 		Short: "Check every page of the metadata database",
 		Long: "Check every page of the metadata database, metadata.sqlite, with SQLite's\n" +
-			"PRAGMA quick_check. SQLite reads a page only when a statement needs it, so\n" +
-			"damage can go unnoticed until a filing or a reader reaches it.\n\n" +
+			"PRAGMA quick_check. It holds the pending control messages and the creation\n" +
+			"times of groups. SQLite reads a page only when a statement needs it, so\n" +
+			"damage can go unnoticed until then. The article store, articles.pebble,\n" +
+			"is not checked.\n\n" +
 			"The check reads the whole file while the daemon runs, so it takes about as\n" +
 			"long as reading the file from disk. Damage is reported with up to ten of\n" +
 			"the problems SQLite found, and fails the metadata store: admission stops\n" +
@@ -238,7 +240,7 @@ func (s *daemon) syncStorage(ctx context.Context) (string, error) {
 }
 
 // checkMetadata runs the metadata database's integrity check for gonn
-// storage check. Damage fails the metadata store, as a filing that hit it
+// storage check. Damage fails the metadata store, as a write that hit it
 // would: admission stops until a restart, and the operator restores the
 // file.
 func (s *daemon) checkMetadata(ctx context.Context) (string, error) {

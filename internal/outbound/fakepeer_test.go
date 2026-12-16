@@ -17,8 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
-	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
@@ -236,7 +237,7 @@ type harness struct {
 	flow    *peerflow.Flow
 	entry   peers.Peer // as published
 	queue   *queue.Store
-	history *metadata.Store
+	history *articles.Store
 	buffer  *spool.Buffer
 	peer    *downstream
 	queued  time.Time
@@ -267,10 +268,7 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 		t.Fatal(err)
 	}
 	h.buffer = buffer
-	history, err := metadata.Open(ctx, filepath.Join(dir, metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
+	history := articlestest.Open(t, dir, articles.Options{})
 	h.history = history
 
 	h.entry = peers.Peer{Name: fakePeer, Outbound: &peers.Outbound{
@@ -362,11 +360,11 @@ func (h *harness) file(id string, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	entry := metadata.Article{
-		History: metadata.History{MessageID: id, PostedAt: at, ArrivedAt: at},
-		Body:    &metadata.BodyMetadata{Token: token, Newsgroups: []string{fakeGroup}, FiledGroups: []string{fakeGroup}},
+	entry := articles.Article{
+		History: articles.History{MessageID: id, PostedAt: at, ArrivedAt: at},
+		Body:    &articles.BodyMetadata{Token: token, Newsgroups: []string{fakeGroup}, FiledGroups: []string{fakeGroup}},
 	}
-	if err := h.history.File(ctx, entry, ""); err != nil {
+	if err := h.history.Record(ctx, entry, nil); err != nil {
 		return err
 	}
 	return h.queue.Enqueue(ctx, id, at, time.Time{})
@@ -450,7 +448,7 @@ func (h *harness) close() {
 	_ = h.peer.listener.Close()
 	h.peer.handlers.Wait()
 	_ = h.service.Close()
-	_ = h.history.Close()
+	_ = h.history.Close(context.Background())
 	_ = h.buffer.Close()
 }
 

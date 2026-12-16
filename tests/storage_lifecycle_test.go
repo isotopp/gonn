@@ -118,11 +118,12 @@ func TestDrainedCycbuffIsReadyForRemovalAndKeepsHistoryWindow(t *testing.T) {
 		t.Fatalf("drained retired buffer still exists: %v", err)
 	}
 
-	// Drained articles stay known as duplicates until their posting cutoff.
+	// Drained articles stay known as duplicates for the history window after
+	// their arrival, also the one whose own date is older than the window.
 	sendNNTPCommand(t, conn, reader, "IHAVE "+recent, 435)
 	sendNNTPCommand(t, conn, reader, "IHAVE "+aged, 435)
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2160h")
 	controlTestCommand(t, binary, site, true, "storage", "expire")
 	sendNNTPCommand(t, conn, reader, "IHAVE "+recent, 435)
-	offerArticle(t, conn, reader, aged, ihaveArticle(aged, "local.carried", old, "", "aged\r\n"), 437)
+	sendNNTPCommand(t, conn, reader, "IHAVE "+aged, 435)
 }

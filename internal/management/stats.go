@@ -99,8 +99,8 @@ type SpoolSyncs struct {
 	Sync        Latency `json:"sync"`
 }
 
-// DatabaseSyncs is one SQLite database's syncs: Database is "metadata" or
-// "queue", and Peer names a queue's peer.
+// DatabaseSyncs is one database's syncs: Database is "articles", "metadata"
+// or "queue", and Peer names a queue's peer.
 type DatabaseSyncs struct {
 	Database string  `json:"database"`
 	Peer     string  `json:"peer,omitempty"`
@@ -166,7 +166,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	for _, database := range c.Databases {
 		out.Databases = append(out.Databases, DatabaseSyncs{
 			Database: database.Database, Peer: database.Peer,
-			Syncs: database.Syncs.Syncs, Sync: latencyOf(database.Syncs.Durations),
+			Syncs: database.Syncs, Sync: latencyOf(database.Durations),
 		})
 	}
 	for _, peer := range c.Peers {

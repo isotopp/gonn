@@ -16,6 +16,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
 	"gonn/internal/control"
 	"gonn/internal/disksync"
 	"gonn/internal/faults"
@@ -135,7 +136,7 @@ type daemon struct {
 	mail      submission.Settings
 	submitter *submission.Submitter
 
-	articles articleStore
+	articles *articles.Store
 	controls *metadata.Store
 	storage  *storage.Manager
 	// state is the admission state, which gonn storage check fails when
@@ -237,10 +238,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err := admission.TimeCarriedGroups(ctx, controls, catalogue, time.Now()); err != nil {
 		slog.Warn("record group creation times", "error", err)
 	}
-	articles := openArticleStore(controls)
+	history, err := openArticleStore(ctx, siteDir, cfg, articlesWithFaults(hooks, settings.ArticleOptions()))
+	if err != nil {
+		return err
+	}
+	defer closeArticleStore(history)
 	var round siteRound
 	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
-	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), articles)
+	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)
 	if err != nil {
 		return err
 	}
@@ -278,26 +283,26 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// The admission state: filing, posting and expiry consult it, and the
 	// sync round and the queues report permanent failures to it.
 	state := admissionstate.New(nil)
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: articles, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
-		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: articles, Storage: storageManager,
+		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
 		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
 		OnQueueFailure: func(peer string, err error) { state.StoreFailed(admissionstate.QueueStore(peer), err) },
 	})
 	defer server.outbound.Close()
 	// The final round runs once the services and workers that write have
 	// stopped, and before the stores close: the deferred calls run in
-	// reverse order.
+	// reverse order. So every filing has ended before the article store
+	// closes, and closing it cuts none off.
 	var checkFreeSpace func()
 	if settings.MinFree > 0 {
-		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, filepath.Join(storageDir, metadata.Filename),
-			server.outbound, state).run
+		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, storageDir, server.outbound, state).run
 	}
-	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, controls, server.outbound, state, checkFreeSpace)
+	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, controls, server.outbound, state, checkFreeSpace)
 	defer round.stop()
 	server.admission = admission.New(admission.Options{
-		Site: siteDir, History: articles, Controls: controls, Storage: storageManager, Delivery: server.outbound,
+		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 	})
@@ -312,7 +317,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	defer server.reader.Close()
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
-		Admission: server.admission, History: articles, Controls: controls, Storage: storageManager, Outbound: server.outbound,
+		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		SyncRounds: server.rounds, LoginFailures: server.logins,
 	})
 	server.management.SetLoginWait(cfg.Management.LoginWait)
@@ -349,22 +354,27 @@ func checkMetadataAtStart(ctx context.Context, controls *metadata.Store) error {
 	return nil
 }
 
-// articleStore is what the subsystems together need from the article store:
-// the history and group numbers of the articles, their owners, the storage
-// references, and the metabuf state.
-type articleStore interface {
-	admission.ArticleStore
-	management.ArticleStore
-	nntp.ArticleStore
-	outbound.ArticleStore
-	storage.ArticleStore
+// openArticleStore opens storage/articles.pebble, which holds the history and
+// group numbers of the articles, their owners, the storage references, and
+// the metabuf state. A site without one gets an empty one. The daemon owns the
+// store, and each subsystem uses the part of it that it names as its
+// ArticleStore. On a full disk it waits for space until ctx ends.
+func openArticleStore(ctx context.Context, siteDir string, cfg site.Config, options articles.Options) (*articles.Store, error) {
+	return articles.Open(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), articles.Dirname), options)
 }
 
-// openArticleStore opens the site's article store. Its tables are in
-// metadata.sqlite, next to the control tables, so it is the open control
-// store, whose sync and close cover both.
-func openArticleStore(controls *metadata.Store) articleStore {
-	return controls
+// articleCloseLimit is how long the article store may take to close. It has
+// nothing to wait for then but a last sync, so only a disk that does not
+// answer takes longer, and the files are then as after a kill. It is half of
+// what the systemd unit in docs/examples gives gonn to stop.
+const articleCloseLimit = 30 * time.Second
+
+func closeArticleStore(store *articles.Store) {
+	ctx, cancel := context.WithTimeout(context.Background(), articleCloseLimit)
+	defer cancel()
+	if err := store.Close(ctx); err != nil {
+		slog.Error("close article store", "error", err)
+	}
 }
 
 // openControlStore opens metadata.sqlite, which holds the pending control

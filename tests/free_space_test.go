@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// gonn pauses admission while a filesystem holding metadata.sqlite or a
-// peer queue has less than GONN_MIN_FREE free (T-09 of the durability
+// gonn pauses admission while a filesystem holding the article store,
+// metadata.sqlite or a peer queue has less than GONN_MIN_FREE free (T-09 of the durability
 // epic). Each sync round checks; the first round that finds enough space
 // everywhere resumes admission. These tests fake the free space with the
 // space fault of a gonnfaults build, so they do not depend on the disk the
@@ -16,13 +16,13 @@ import (
 
 // Reported free space, around the default GONN_MIN_FREE of 1 GiB.
 const (
-	lowSpace    = "1048576"    // 1 MiB
+	lowSpace    = "104857600"  // 100 MiB, enough for the article store itself
 	plentySpace = "2147483648" // 2 GiB
 )
 
 func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 	t.Parallel()
-	for _, store := range []string{"metadata", "queue:down"} {
+	for _, store := range []string{"articles", "metadata", "queue:down"} {
 		t.Run(store, func(t *testing.T) {
 			s := newAdmissionSite(t)
 			if lines := waitLogLines(t, s.log, "INFO runtime settings"); len(lines) != 1 || !strings.Contains(lines[0], "min-free=1073741824") {
@@ -33,10 +33,10 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 			setFaults(t, s.site, "space "+store+" "+lowSpace)
 			// The first round that starts after the change pauses.
 			s.waitRounds(3)
-			expectAdmission(t, s, "low_space", "reason: low free space", "1 MiB free, below 1 GiB")
+			expectAdmission(t, s, "low_space", "reason: low free space", "100 MiB free, below 1 GiB")
 			paused := "WARN admission state changed state=low_space"
 			lines := waitLogLines(t, s.log, paused)
-			if len(lines) != 1 || !strings.Contains(lines[0], s.site) || !strings.Contains(lines[0], "1 MiB free") {
+			if len(lines) != 1 || !strings.Contains(lines[0], s.site) || !strings.Contains(lines[0], "100 MiB free") {
 				t.Fatalf("want one warning naming the filesystem and its free space, got:\n%s", strings.Join(s.log.lines(), "\n"))
 			}
 
@@ -87,14 +87,14 @@ func TestLowSpacePausesAdmissionUntilSpaceReturns(t *testing.T) {
 func TestLowSpaceDoesNotEndFailed(t *testing.T) {
 	t.Parallel()
 	s := newAdmissionSite(t)
-	setFaults(t, s.site, "sync metadata fail")
+	setFaults(t, s.site, "sync articles fail")
 	s.feed("failing", 1, 0, 0, "its sync fails\r\n")
 	waitAdmission(t, s, "failed")
-	setFaults(t, s.site, "space metadata "+lowSpace)
+	setFaults(t, s.site, "space articles "+lowSpace)
 	s.waitRounds(3)
-	setFaults(t, s.site, "space metadata "+plentySpace)
+	setFaults(t, s.site, "space articles "+plentySpace)
 	s.waitRounds(3)
-	expectAdmission(t, s, "failed", "reason: metadata database failed")
+	expectAdmission(t, s, "failed", "reason: article store failed")
 	expectLogged(t, s, "state=low_space", 0)
 	expectLogged(t, s, "state=running", 0)
 }

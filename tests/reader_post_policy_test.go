@@ -2,7 +2,6 @@ package tests
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,12 +11,11 @@ import (
 
 	// The test names its command helper control.
 	controlsocket "gonn/internal/control"
-	"gonn/internal/metadata"
 )
 
 func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	t.Parallel()
-	binary := buildControlTestBinary(t)
+	binary := buildFaultsTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
 	defer startControlTestDaemon(t, binary, site)()
@@ -32,24 +30,18 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 
-	db, err := sql.Open("sqlite", filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	writeLock, err := db.Conn(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer writeLock.Close()
-	if _, err := writeLock.ExecContext(t.Context(), "BEGIN IMMEDIATE"); err != nil {
-		t.Fatal(err)
-	}
-	defer writeLock.ExecContext(context.Background(), "ROLLBACK")
-
 	conn, reader := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, reader, "reader-fixture", "fixture-reader", 281)
+	// The buffer's first article also writes whose turn it is, which is refused
+	// on a full disk.
+	browseResponse(t, conn, reader, "POST", "340")
+	sendIHAVEBody(t, conn, reader, "From: reader@example.net\r\nSubject: First\r\nNewsgroups: local.one\r\n\r\nFixture body.\r\n", 240)
+
+	// The article store holds a write that finds the disk full, and the filing
+	// with it.
+	setFaults(t, site, "write articles ENOSPC")
+	defer setFaults(t, site)
 	browseResponse(t, conn, reader, "POST", "340")
 	if _, err := fmt.Fprint(conn, "From: reader@example.net\r\nSubject: Concurrent reader\r\nNewsgroups: local.one\r\n\r\nFixture body.\r\n.\r\n"); err != nil {
 		t.Fatal(err)
@@ -65,7 +57,7 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	// Nothing marks a post that does not complete: watch for a while.
 	select {
 	case line := <-reply:
-		t.Fatalf("post completed while storage was locked: %s", line)
+		t.Fatalf("post completed while storage was full: %s", line)
 	case <-time.After(daemonWait(300 * time.Millisecond)):
 	}
 
@@ -77,15 +69,13 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	if err != nil || !strings.Contains(string(status.Data), `"uptime_seconds"`) {
 		t.Fatalf("status while post is waiting on storage: %s, %v", status.Data, err)
 	}
-	if _, err := writeLock.ExecContext(t.Context(), "ROLLBACK"); err != nil {
-		t.Fatal(err)
-	}
+	setFaults(t, site)
 	select {
 	case line := <-reply:
 		if !strings.HasPrefix(line, "240 ") {
 			t.Fatalf("post did not complete after storage became writable: %s", line)
 		}
 	case <-time.After(daemonGuard()):
-		t.Fatal("post remained blocked after releasing storage")
+		t.Fatal("post remained blocked after storage became writable")
 	}
 }

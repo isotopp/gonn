@@ -37,7 +37,7 @@ import (
 // spool wrap during the run.
 //
 // By default the Message-IDs count up, all articles are in one group, and the
-// history is empty, which is the cheapest case for the metadata store. These
+// history is empty, which is the cheapest case for the article store. These
 // settings make it a site's:
 //
 //   - GONN_LOAD_RANDOM_IDS=1 makes the Message-IDs random.

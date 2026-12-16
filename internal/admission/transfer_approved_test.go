@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
 )
 
@@ -47,8 +48,8 @@ func TestFileRejectsUnapprovedArticlesInModeratedGroups(t *testing.T) {
 		if got != counters.TransferRejected || err == nil || err.Error() != reason {
 			t.Errorf("%s: %v (%v), want rejected with %q", c.id, got, err, reason)
 		}
-		if entry, err := s.history.Lookup(t.Context(), c.id); err != nil || entry.Body != nil {
-			t.Errorf("%s: history entry %+v, %v; want one without a body", c.id, entry, err)
+		if known, article := articlestest.Lookup(t, s.history, c.id); !known || article != nil {
+			t.Errorf("%s: known %v, article %+v; want history without a body", c.id, known, article)
 		}
 		logged := false
 		for line := range strings.Lines(buf.String()) {

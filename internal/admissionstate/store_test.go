@@ -13,6 +13,7 @@ func TestStoreNamesRoundTrip(t *testing.T) {
 		id   string
 	}{
 		{admissionstate.CycbuffStore("default"), admissionstate.StoreCycbuff, "default"},
+		{admissionstate.ArticlesStore, admissionstate.StoreArticles, ""},
 		{admissionstate.MetadataStore, admissionstate.StoreMetadata, ""},
 		{admissionstate.QueueStore("down"), admissionstate.StoreQueue, "down"},
 	} {
@@ -30,7 +31,7 @@ func TestStoreNamesRoundTrip(t *testing.T) {
 }
 
 func TestParseStoreRefusesOtherNames(t *testing.T) {
-	for _, name := range []string{"", "cycbuff:", "queue:", "metadata:x", "queue", "spool:default", "Metadata"} {
+	for _, name := range []string{"", "cycbuff:", "queue:", "metadata:x", "articles:x", "queue", "spool:default", "Metadata"} {
 		if kind, id := admissionstate.ParseStore(name); kind != admissionstate.StoreUnknown || id != "" {
 			t.Errorf("ParseStore(%q) = %v, %q; want unknown", name, kind, id)
 		}
@@ -41,6 +42,7 @@ func TestStoreKindString(t *testing.T) {
 	for kind, want := range map[admissionstate.StoreKind]string{
 		admissionstate.StoreUnknown:  "unknown",
 		admissionstate.StoreCycbuff:  "cycbuff",
+		admissionstate.StoreArticles: "articles",
 		admissionstate.StoreMetadata: "metadata",
 		admissionstate.StoreQueue:    "queue",
 	} {

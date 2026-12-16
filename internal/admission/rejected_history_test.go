@@ -1,8 +1,6 @@
 package admission_test
 
 import (
-	"context"
-	"database/sql/driver"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,8 +11,9 @@ import (
 	"time"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
-	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/site"
 	"gonn/internal/spool"
@@ -80,9 +79,8 @@ func TestFileRemembersFinalRejections(t *testing.T) {
 			if got != counters.TransferRejected && got != counters.TransferRefused || err == nil || !strings.Contains(err.Error(), c.reason) {
 				t.Fatalf("File = %v, %v; want a rejection for %q", got, err, c.reason)
 			}
-			entry, err := s.history.Lookup(t.Context(), id)
-			if err != nil || entry.Body != nil || !entry.ArrivedAt.Equal(s.now) {
-				t.Fatalf("history before the release = %+v, %v; want an entry without a body, arrived now", entry, err)
+			if known, article := articlestest.Lookup(t, s.history, id); !known || article != nil {
+				t.Fatalf("before the release: known %v, article %+v; want history without a body", known, article)
 			}
 			release()
 			refused := s.service.Counters().Refused
@@ -150,7 +148,7 @@ func TestFileForgetsArticlesAnotherBufferCouldHold(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s := newTransferSiteIn(t, dir, metadata.Options{})
+	s := newTransferSiteIn(t, dir, articles.Options{})
 	settings := site.DefaultArticleSettings()
 	settings.MaxBytes = 4 << 20
 	s.service.PublishArticles(settings)
@@ -187,8 +185,8 @@ func TestRejectTransferRemembersOversizedArticles(t *testing.T) {
 	}
 }
 
-// The entry of a rejected article expires one history window after its
-// arrival, whatever the article's own date is.
+// A rejected article is remembered by its arrival, whatever its own date is:
+// for one history window, and at most eight days longer.
 func TestExpiryOfRejectedArticlesFollowsTheirArrival(t *testing.T) {
 	s := newTransferSite(t)
 	window := site.DefaultArticleSettings().HistoryWindow
@@ -202,7 +200,7 @@ func TestExpiryOfRejectedArticlesFollowsTheirArrival(t *testing.T) {
 	for _, c := range []struct {
 		after time.Duration
 		want  counters.TransferDisposition
-	}{{window, counters.TransferRefused}, {window + time.Second, counters.TransferWanted}} {
+	}{{window, counters.TransferRefused}, {window + 8*24*time.Hour, counters.TransferWanted}} {
 		s.now = arrived.Add(c.after)
 		if _, err := s.service.Expire(t.Context(), s.now); err != nil {
 			t.Fatal(err)
@@ -215,54 +213,25 @@ func TestExpiryOfRejectedArticlesFollowsTheirArrival(t *testing.T) {
 	}
 }
 
-// failingCommits is a metadata connector whose commits fail with the errno
-// set, as on a full or a failing disk.
-type failingCommits struct {
-	driver.Connector
-	errno atomic.Int64
-}
-
-func (f *failingCommits) wrap(base driver.Connector) driver.Connector {
-	f.Connector = base
-	return f
-}
-
-func (f *failingCommits) Connect(ctx context.Context) (driver.Conn, error) {
-	conn, err := f.Connector.Connect(ctx)
-	return failingConn{conn, f}, err
-}
-
-type failingConn struct {
-	driver.Conn
-	faults *failingCommits
-}
-
-func (c failingConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	return c.Conn.(driver.ExecerContext).ExecContext(ctx, query, args)
-}
-
-func (c failingConn) BeginTx(ctx context.Context, options driver.TxOptions) (driver.Tx, error) {
-	tx, err := c.Conn.(driver.ConnBeginTx).BeginTx(ctx, options)
-	return failingTx{tx, c.faults}, err
-}
-
-type failingTx struct {
-	driver.Tx
-	faults *failingCommits
-}
-
-func (t failingTx) Commit() error {
-	if errno := syscall.Errno(t.faults.errno.Load()); errno != 0 {
-		return errors.Join(errno, t.Tx.Rollback())
-	}
-	return t.Tx.Commit()
-}
-
 // If the entry cannot be written, the peer still gets the rejection, and
 // the failure changes the admission state as that of a filing does.
-func TestRejectionWithAFailingMetadataDatabase(t *testing.T) {
-	faults := &failingCommits{}
-	s := newTransferSiteOn(t, metadata.Options{Connector: faults.wrap})
+func TestRejectionWithAFailingArticleStore(t *testing.T) {
+	t.Parallel()
+	var full, broken atomic.Bool
+	s := newTransferSiteOn(t, articles.Options{Faults: articles.Faults{
+		Free: func(string) (uint64, error) {
+			if full.Load() {
+				return 0, nil
+			}
+			return 1 << 40, nil
+		},
+		Write: func(string) error {
+			if broken.Load() {
+				return syscall.EIO
+			}
+			return nil
+		},
+	}})
 	reject := func(id string) {
 		t.Helper()
 		if got, err := s.fileIn("other.group", id, s.date("Date", 0)); got != counters.TransferRejected || !strings.Contains(err.Error(), "no carried newsgroup") {
@@ -275,20 +244,33 @@ func TestRejectionWithAFailingMetadataDatabase(t *testing.T) {
 			t.Fatalf("admission state = %v, want %v", got, want)
 		}
 	}
+	// The store looks at the free space twice a second.
+	noticed := func(want articles.State) {
+		t.Helper()
+		for began := time.Now(); ; time.Sleep(time.Millisecond) {
+			if got, _ := s.history.State(); got == want {
+				return
+			} else if time.Since(began) > 10*time.Second {
+				t.Fatalf("article store is %v, want %v", got, want)
+			}
+		}
+	}
 	const id = "<unwritten@example.net>"
-	faults.errno.Store(int64(syscall.ENOSPC))
+	full.Store(true)
+	noticed(articles.Full)
 	reject(id)
 	state(admissionstate.DiskFull)
 	if got := s.offer(id); got != counters.TransferWanted {
 		t.Fatalf("offer after the failed write = %v, want wanted", got)
 	}
-	faults.errno.Store(0)
+	full.Store(false)
+	noticed(articles.Running)
 	reject(id)
 	state(admissionstate.Running)
 	if got := s.offer(id); got != counters.TransferRefused {
 		t.Fatalf("offer after the write = %v, want refused", got)
 	}
-	faults.errno.Store(int64(syscall.EIO))
+	broken.Store(true)
 	reject("<failed@example.net>")
 	state(admissionstate.Failed)
 }

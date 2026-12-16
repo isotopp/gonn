@@ -2,6 +2,7 @@ package main
 
 import (
 	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
 	"gonn/internal/faults"
 	"gonn/internal/metadata"
 	"gonn/internal/password"
@@ -19,6 +20,17 @@ func metadataWithFaults(hooks *faults.Set, options metadata.Options) metadata.Op
 	}
 	if connector := hooks.Connector(admissionstate.MetadataStore); connector != nil {
 		options.Connector = connector
+	}
+	return options
+}
+
+// articlesWithFaults is for the article store, whose files package articles
+// opens itself.
+func articlesWithFaults(hooks *faults.Set, options articles.Options) articles.Options {
+	options.Faults = articles.Faults{
+		Write: hooks.StoreWrite(admissionstate.ArticlesStore),
+		Sync:  hooks.StoreSync(admissionstate.ArticlesStore),
+		Free:  hooks.StoreSpace(admissionstate.ArticlesStore),
 	}
 	return options
 }

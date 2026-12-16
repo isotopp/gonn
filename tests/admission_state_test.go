@@ -11,8 +11,8 @@ import (
 
 // gonn keeps one admission state (T-08 of the durability epic). A write
 // that fails for lack of space defers its article and sets disk_full until
-// a commit succeeds again. A permanent failure of the metadata database
-// sets failed, which only a restart clears. A failed cycbuff or peer queue
+// a commit succeeds again. A permanent failure of the article store or of the
+// metadata database sets failed, which only a restart clears. A failed cycbuff or peer queue
 // shows in the admission line but leaves admission alone. These tests use
 // the fault hooks of a gonnfaults build on the sync round site, whose
 // downstream "down" is paused and queues every article.
@@ -159,25 +159,29 @@ func waitDelivered(t *testing.T, s *syncRoundSite, id string) {
 
 func TestDiskFullDefersArticlesUntilACommitSucceeds(t *testing.T) {
 	t.Parallel()
+	// Otherwise low_space comes first.
+	setDaemonEnv(t, "GONN_MIN_FREE", "0")
 	s := newAdmissionSite(t)
 	expectAdmission(t, s, "running")
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 	defer conn.Close()
-	for run, errno := range []string{"ENOSPC", "EDQUOT"} {
-		setFaults(t, s.site, "write metadata "+errno)
+	for run := range 2 {
+		setFaults(t, s.site, "space articles 0")
+		offerUntil(t, conn, reader, fmt.Sprintf("full-%d", run), 436)
 		// Each article tries its own commit and is deferred.
 		var ids []string
 		for i := range 3 {
-			id := fmt.Sprintf("<full-%s-%d@example.net>", strings.ToLower(errno), i)
+			id := fmt.Sprintf("<full-%d-%d@example.net>", run, i)
 			offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "deferred while the disk is full\r\n"), 436)
 			ids = append(ids, id)
 		}
-		expectAdmission(t, s, "disk_full", "reason: metadata database out of space", "injected "+errno)
+		expectAdmission(t, s, "disk_full", "reason: article store out of space", "no space left on device")
 		expectLogged(t, s, "WARN admission state changed state=disk_full", run+1)
 		expectRetrievable(t, s, warmUp)
 
 		// The first commit that finds space again ends the state.
 		setFaults(t, s.site)
+		offerUntil(t, conn, reader, fmt.Sprintf("space-%d", run), 235)
 		for _, id := range ids {
 			offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "filed once there is space\r\n"), 235)
 		}
@@ -189,31 +193,35 @@ func TestDiskFullDefersArticlesUntilACommitSucceeds(t *testing.T) {
 	}
 }
 
-func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
+func TestAFailedStoreStopsAdmissionUntilRestart(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name, fault, text string
+		store, fault, text string
 		// fail makes the fault take effect.
 		fail func(t *testing.T, s *syncRoundSite)
 	}{
-		{"sync", "sync metadata fail", "input/output error", func(t *testing.T, s *syncRoundSite) {
-			s.feed("failing", 1, 0, 0, "its sync fails\r\n")
-			waitLogLines(t, s.log, "ERROR sync failed store=metadata")
-		}},
-		{"write EIO", "write metadata EIO", "injected EIO", offerDeferred},
-		{"write EROFS", "write metadata EROFS", "injected EROFS", offerDeferred},
+		{"articles", "sync articles fail", "input/output error", changeUnsynced("articles")},
+		// A sync is not repeated, so it fails for good for any reason.
+		{"articles", "sync articles fail ENOSPC", "no space left on device", changeUnsynced("articles")},
+		{"articles", "write articles EIO", "injected EIO", offerDeferred},
+		{"articles", "write articles EROFS", "injected EROFS", offerDeferred},
+		// Filing does not write the metadata database. A new group does.
+		{"metadata", "sync metadata fail", "input/output error", changeUnsynced("metadata")},
+		{"metadata", "write metadata EIO", "injected EIO", addGroup},
+		{"metadata", "write metadata EROFS", "injected EROFS", addGroup},
 	} {
-		t.Run(c.name, func(t *testing.T) {
+		t.Run(c.fault, func(t *testing.T) {
+			reason := map[string]string{"articles": "article store failed", "metadata": "metadata database failed"}[c.store]
 			s := newAdmissionSite(t)
 			setFaults(t, s.site, c.fault)
 			c.fail(t, s)
 			waitAdmission(t, s, "failed")
 			// Only a restart clears the state, so lift the fault now.
 			setFaults(t, s.site)
-			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", c.text)
+			expectAdmission(t, s, "failed", "reason: "+reason, "failed: "+c.store+" (", c.text)
 			failedLine := "ERROR admission state changed state=failed"
 			lines := waitLogLines(t, s.log, failedLine)
-			if len(lines) != 1 || !strings.Contains(lines[0], "store=metadata") || !strings.Contains(lines[0], c.text) {
+			if len(lines) != 1 || !strings.Contains(lines[0], "store="+c.store) || !strings.Contains(lines[0], c.text) {
 				t.Fatalf("want one error for the failed state, with the store and error, got:\n%s", strings.Join(s.log.lines(), "\n"))
 			}
 
@@ -225,8 +233,8 @@ func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
 			news, read := s.newsreader()
 			defer news.Close()
 			awaitReply(t, startPost(t, news, read, readerPostText("<post-while-failed@submit.example.net>", "", "refused")), "441")
-			// Expiry does not write the metadata database.
-			if out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire"); !strings.Contains(out, "metadata database failed") {
+			// Expiry does not write the article store.
+			if out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire"); !strings.Contains(out, reason) {
 				t.Fatalf("storage expire while failed: %s", out)
 			}
 
@@ -248,7 +256,7 @@ func TestFailedMetadataStopsAdmissionUntilRestart(t *testing.T) {
 	}
 }
 
-// Expiry writes the metadata database without an operator watching, so a
+// Expiry writes the article store without an operator watching, so a
 // permanent failure of its writes stops admission as a filing's does (P3
 // of the durability review). A reader post whose ownership expires at once
 // gives expiry a row to delete.
@@ -263,16 +271,16 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 			const post = "<ownership-expires@submit.example.net>"
 			awaitReply(t, startPost(t, news, read, readerPostText(post, "", "its ownership expires at once")), "240")
 
-			setFaults(t, s.site, "write metadata "+errno)
+			setFaults(t, s.site, "write articles "+errno)
 			out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire")
 			if !strings.Contains(out, "prune post ownership") || !strings.Contains(out, "injected "+errno) {
-				t.Fatalf("storage expire with failing metadata writes: %s", out)
+				t.Fatalf("storage expire with failing article writes: %s", out)
 			}
 			setFaults(t, s.site)
-			expectAdmission(t, s, "failed", "reason: metadata database failed", "failed: metadata (", "injected "+errno)
+			expectAdmission(t, s, "failed", "reason: article store failed", "failed: articles (", "injected "+errno)
 			failedLine := "ERROR admission state changed state=failed"
 			lines := waitLogLines(t, s.log, failedLine)
-			if len(lines) != 1 || !strings.Contains(lines[0], "store=metadata") || !strings.Contains(lines[0], "injected "+errno) {
+			if len(lines) != 1 || !strings.Contains(lines[0], "store=articles") || !strings.Contains(lines[0], "injected "+errno) {
 				t.Fatalf("want one error for the failed state, with the store and error, got:\n%s", strings.Join(s.log.lines(), "\n"))
 			}
 
@@ -280,7 +288,7 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 			defer conn.Close()
 			sendNNTPCommand(t, conn, reader, "IHAVE <after-expiry-failed@example.net>", 436)
-			if out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire"); !strings.Contains(out, "metadata database failed") {
+			if out := controlTestCommand(t, s.binary, s.site, false, "storage", "expire"); !strings.Contains(out, "article store failed") {
 				t.Fatalf("storage expire while failed: %s", out)
 			}
 			browseLines(t, news, read, "ARTICLE "+post, "220")
@@ -297,7 +305,23 @@ func TestFailedExpiryWriteStopsAdmissionUntilRestart(t *testing.T) {
 	}
 }
 
-// offerDeferred offers an article that the metadata write fault defers.
+// changeUnsynced changes the store and waits until its sync has failed.
+func changeUnsynced(store string) func(*testing.T, *syncRoundSite) {
+	return func(t *testing.T, s *syncRoundSite) {
+		t.Helper()
+		s.change(t, store, "failing")
+		waitLogLines(t, s.log, "ERROR sync failed store="+store)
+	}
+}
+
+// addGroup adds a group, whose creation time the metadata write fault loses.
+func addGroup(t *testing.T, s *syncRoundSite) {
+	t.Helper()
+	s.control("group", "add", "local.write-fails")
+}
+
+// offerDeferred offers an article that the write fault of the article store
+// defers.
 func offerDeferred(t *testing.T, s *syncRoundSite) {
 	t.Helper()
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
