@@ -66,12 +66,14 @@ Under `/readers/api/v1`. All need a session except the login.
 | `DELETE /session` | Log out |
 | `GET /groups` | The user's groups in order, with unread counts |
 | `GET /groups?all=1` | All groups the account may see, with descriptions |
-| `PUT /subscriptions` | The groups and their order |
+| `PUT /subscriptions` | The groups and their order. `409` if another device changed them since |
 | `GET /groups/{group}/menu` | **The menu:** all unread threads, rules applied |
 | `GET /groups/{group}/articles/{number}` | One article, decoded |
 | `GET /groups/{group}/articles/{number}/parts/{part}` | An attachment |
 | `GET /groups/{group}/articles/{number}/source` | The raw article |
+| `GET /articles/{message-id}` | The same article by its Message-ID, for a link to it |
 | `POST /marks` | **Read, unread, selected, later**, for many articles at once |
+| `GET /later` | All articles kept for later, over all groups |
 | `GET`, `POST /rules`; `PUT`, `DELETE /rules/{id}` | Kill and select rules |
 | `POST /articles` | Post or follow up |
 | `POST /articles/cancel` | Cancel an own article |
@@ -197,6 +199,7 @@ CREATE TABLE rules (
 
 CREATE TABLE sessions (
     secret_hash BLOB PRIMARY KEY,
+    password    BLOB NOT NULL,      -- mark of the password it was made with
     created     INTEGER NOT NULL,
     last_used   INTEGER NOT NULL
 ) STRICT;
