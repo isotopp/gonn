@@ -150,6 +150,93 @@ gonn uses only `post-identity` itself, for the `From` header of posts. The other
 | `400` | `bad_request` | The body is no JSON object, or `post-identity` breaks a rule. The text says which. |
 | `413` | `too_large` | All names and values together would have more than 64 KiB, or the body has more than 1 MiB |
 
+## Marks
+
+| Method and path | Session | Purpose |
+|---|---|---|
+| `POST /readers/api/v1/marks` | yes | Make articles of a group read, unread, selected or later |
+| `GET /readers/api/v1/later` | yes | The articles kept for later, over all groups |
+
+### `POST /marks`
+
+```json
+{"group": "local.talk", "read": [[1, 2], [4, 5]], "later": [3]}
+```
+
+The lists are `read`, `unread`, `selected` and `later`, and each can be missing. An element is an article number, or a range as `[first, last]`, both included. They can be in any order and overlap.
+
+- A read article has no mark. One that is marked selected or later is unread. `unread` takes a mark away too.
+- An article in several lists gets the last of these states: read, unread, selected, later. So one call can finish a group except for what it keeps.
+- The same call can be sent again, such as after a lost answer. An article that has its mark already keeps the time of it.
+
+**Send only what the user saw**, up to the highest number the app showed. gonn cuts ranges at the group's highest number at the time of the call. An article that arrives later stays unread, but gonn cannot know which of those before the call the user has not seen.
+
+The answer has the new unread counts, as in [`GET /groups`](#get-groups), of the group itself and then of each other group that changed, by name:
+
+```json
+{
+  "groups": [
+    {"name": "local.talk", "unread": 2},
+    {"name": "local.other", "unread": 1}
+  ]
+}
+```
+
+A call that is sent again changes no other groups, so it has the count of the group itself only.
+
+**Crossposts.** Whether an article is read is the same in all its groups that the account may see. When it becomes read in one, it becomes read in the others and loses its marks there. When it becomes unread again, also by `selected` or `later`, it becomes unread in the others. The marks themselves stay in the group they were made in. So `unread` undoes a `read` in all groups, but does not bring back a mark that `read` took away in another group. Groups that the account may not see are neither changed nor named.
+
+gonn looks only for the crossposts of articles whose state changes: of at most the newest 100,000 numbers that become read, and as many that become unread. If there are more, older crossposts stay as they are in their other groups.
+
+The group itself changes as a whole or not at all, and so do the crossposts with it, as long as all of it together has at most 100,000 ranges. If there are more, the rest of the crossposts follows in further steps. Then only the change of the group itself is sure to be whole: if gonn stops or fails between the steps, some crossposts stay as they were, and sending the call again does not find them.
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `bad_request` | An element is no number from 1 and no range, or a range ends before it begins. The text names the list. |
+| `404` | `not_found` | The group does not exist, or the account may not see it |
+| `413` | `too_large` | More than 99,999 numbers and ranges, more than 10,000 articles marked selected or later, or a body of more than 1 MiB |
+
+After one of these errors nothing is changed.
+
+### `GET /later`
+
+```json
+{
+  "articles": [
+    {
+      "group": "local.other",
+      "number": 1,
+      "subject": "Grüße",
+      "from": "Jürgen",
+      "date": "2026-12-16T07:10:00Z",
+      "since": "2026-12-16T08:05:00Z"
+    },
+    {
+      "group": "local.talk",
+      "number": 2,
+      "subject": "Go 1.28 release candidate",
+      "from": "sample@example.net",
+      "date": "2026-12-16T06:55:00Z",
+      "since": "2026-12-16T08:00:00Z"
+    }
+  ],
+  "more": false
+}
+```
+
+The last one marked comes first. Articles that are gone and those in groups the account may not see are left out.
+
+| Field | Meaning |
+|---|---|
+| `subject` | Decoded, at most 500 bytes. Empty without one. |
+| `from` | The author's name, or the address if there is no name, at most 500 bytes. The sender chooses it, so it proves nothing. |
+| `date` | When the article was written, as the sender says. `null` if it cannot be read. |
+| `bidi` | `true` if the subject or the name has characters that change the direction of writing. The app must keep their effect inside. Otherwise the field is missing. |
+| `since` | When it was marked |
+| `more` | The list was cut off: it has at most 500 articles, and gonn tries at most 10,000 marks for them. Older ones come up when newer ones are read. |
+
+The call has no errors of its own.
+
 ## Sessions
 
 The cookie is named `__Secure-gonn-session` and has the attributes `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/readers/`. It holds the account ID and a random secret of 256 bits. gonn keeps only the SHA-256 of the secret, in the user's database. So a session survives a restart of gonn.
