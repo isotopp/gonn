@@ -9,6 +9,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -57,6 +58,7 @@ var layers = []layer{
 		"internal/moderators",
 		"internal/nntpwire",
 		"internal/password",
+		"internal/pebblefs",
 		"internal/peers",
 		"internal/postlimit",
 		"internal/sitefile",
@@ -71,6 +73,10 @@ var layers = []layer{
 	}},
 }
 
+// pebblePackages are the only ones that may import Pebble: nothing outside the
+// article store may depend on its types (the article-store epic).
+var pebblePackages = []string{"internal/pebblefs"}
+
 // listedPackage is the part of `go list -json` output the test reads.
 type listedPackage struct {
 	ImportPath string
@@ -82,7 +88,8 @@ type listedPackage struct {
 }
 
 // TestLayering checks every import between packages of the module against
-// the layer table. Test-only imports are not checked.
+// the layer table, and that only the article store imports Pebble. Test-only
+// imports are not checked.
 func TestLayering(t *testing.T) {
 	t.Parallel()
 	goTool, err := exec.LookPath("go")
@@ -151,6 +158,10 @@ func TestLayering(t *testing.T) {
 			continue
 		}
 		for _, imp := range p.Imports {
+			if strings.HasPrefix(imp, "github.com/cockroachdb/pebble") &&
+				!slices.Contains(pebblePackages, strings.TrimPrefix(p.ImportPath, module+"/")) {
+				problems = append(problems, p.ImportPath+" imports "+imp+", which only the article store may")
+			}
 			if !inModule(imp) {
 				continue
 			}

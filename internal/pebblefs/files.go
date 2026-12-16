@@ -1,0 +1,309 @@
+package pebblefs
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+	"syscall"
+
+	"github.com/cockroachdb/pebble/v2/vfs"
+
+	"gonn/internal/disksync"
+)
+
+// diskFS is the filesystem that Pebble sees. It names every method instead
+// of embedding the filesystem below, so that a method which a new version of
+// Pebble adds is looked at before it compiles.
+type diskFS struct {
+	base vfs.FS
+	disk *Disk
+}
+
+// Reading, and what only looks at names, goes straight through.
+
+func (f *diskFS) Open(name string, opts ...vfs.OpenOption) (vfs.File, error) {
+	return f.base.Open(name, opts...)
+}
+func (f *diskFS) List(dir string) ([]string, error)               { return f.base.List(dir) }
+func (f *diskFS) Stat(name string) (vfs.FileInfo, error)          { return f.base.Stat(name) }
+func (f *diskFS) GetDiskUsage(name string) (vfs.DiskUsage, error) { return f.base.GetDiskUsage(name) }
+func (f *diskFS) PathBase(path string) string                     { return f.base.PathBase(path) }
+func (f *diskFS) PathJoin(elem ...string) string                  { return f.base.PathJoin(elem...) }
+func (f *diskFS) PathDir(path string) string                      { return f.base.PathDir(path) }
+func (f *diskFS) Unwrap() vfs.FS                                  { return f.base }
+
+// Lock creates the lock file. Pebble does this first when it opens a
+// database, and returns the error.
+func (f *diskFS) Lock(name string) (io.Closer, error) { return f.base.Lock(name) }
+
+// OpenDir opens a directory to sync it. Pebble does this only when it opens
+// a database, and returns the error.
+func (f *diskFS) OpenDir(name string) (vfs.File, error) {
+	base, err := f.base.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return f.file(name, base), nil
+}
+
+// No error of the following four is an answer that Pebble could use. Even if
+// the file or the directory is missing, it ends the process.
+
+func (f *diskFS) Create(name string, category vfs.DiskWriteCategory) (vfs.File, error) {
+	f.settleMarker(name)
+	var base vfs.File
+	f.disk.try("create", name, func() (err error) {
+		base, err = f.base.Create(name, category)
+		return err
+	})
+	return f.file(name, base), nil
+}
+
+func (f *diskFS) OpenReadWrite(name string, category vfs.DiskWriteCategory, opts ...vfs.OpenOption) (vfs.File, error) {
+	var base vfs.File
+	f.disk.try("open", name, func() (err error) {
+		base, err = f.base.OpenReadWrite(name, category, opts...)
+		return err
+	})
+	return f.file(name, base), nil
+}
+
+// ReuseForWrite makes an old log the new one. It takes the two steps itself,
+// because the method below cannot be repeated if only the first succeeded.
+func (f *diskFS) ReuseForWrite(oldname, newname string, category vfs.DiskWriteCategory) (vfs.File, error) {
+	if err := f.Rename(oldname, newname); err != nil {
+		return nil, err
+	}
+	return f.OpenReadWrite(newname, category)
+}
+
+func (f *diskFS) Rename(oldname, newname string) error {
+	f.disk.try("rename", oldname, func() error { return f.base.Rename(oldname, newname) })
+	return nil
+}
+
+func (f *diskFS) MkdirAll(dir string, perm os.FileMode) error {
+	f.disk.try("mkdir", dir, func() error { return f.base.MkdirAll(dir, perm) })
+	return nil
+}
+
+// Link returns the errors after which Pebble copies the file or gives up on
+// a copy of the database. They say nothing about the disk.
+func (f *diskFS) Link(oldname, newname string) (answer error) {
+	f.disk.try("link", newname, func() error {
+		err := f.base.Link(oldname, newname)
+		for _, known := range []error{fs.ErrExist, fs.ErrNotExist, fs.ErrPermission, syscall.EXDEV, errors.ErrUnsupported} {
+			if errors.Is(err, known) {
+				answer = err
+				return nil
+			}
+		}
+		return err
+	})
+	return answer
+}
+
+func (f *diskFS) Remove(name string) error {
+	if !f.disk.halted() {
+		f.settleMarker(name)
+	}
+	return f.remove(name, f.base.Remove)
+}
+
+func (f *diskFS) RemoveAll(name string) error {
+	return f.remove(name, f.base.RemoveAll)
+}
+
+// settleMarker syncs the directory before a marker is created or removed. The
+// name of a marker says which manifest the database has. To change to a new
+// manifest, Pebble creates it, creates the new marker, removes the old one,
+// and only then syncs the directory. If a power loss kept some of these steps
+// and not those before them, the marker would name a missing file, and Pebble
+// would refuse to open the database. The usual filesystems keep the order,
+// but nothing says that they must. The syncs are rare: one manifest takes
+// many thousands of flushes and compactions.
+func (f *diskFS) settleMarker(name string) {
+	if !strings.HasPrefix(f.base.PathBase(name), "marker.") {
+		return
+	}
+	dir := f.base.PathDir(name)
+	var base vfs.File
+	f.disk.try("opendir", dir, func() (err error) {
+		base, err = f.base.OpenDir(dir)
+		return err
+	})
+	opened := f.file(dir, base)
+	_ = opened.Sync()
+	_ = opened.Close()
+}
+
+// remove is the one change that is never held: only the sync before the
+// removal of a marker is, on the path that changes the manifest. Pebble deletes files on a
+// goroutine of its own and goes on if that fails: the file is deleted at the
+// next start. If that goroutine were held, deletions would queue up until
+// Pebble waits for the queue with the lock that readers need. And on a full
+// disk, deletions are what makes room.
+func (f *diskFS) remove(name string, remove func(string) error) error {
+	if f.disk.halted() {
+		return &fs.PathError{Op: "remove", Path: name, Err: errors.New("the article store no longer writes")}
+	}
+	err := remove(name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !vfs.IsNoSpaceError(err) {
+		f.disk.fail("remove", name, err)
+	}
+	return err
+}
+
+func (f *diskFS) file(name string, base vfs.File) vfs.File {
+	// A new log owes nothing to the rounds that began before it: the commits
+	// they cover are in the logs before it, which were synced when closed.
+	return &file{base: base, disk: f.disk, name: name, log: strings.HasSuffix(name, ".log"), rounds: f.disk.rounds.Load()}
+}
+
+// file is a file that Pebble writes, or a directory that it syncs. Pebble
+// never makes two calls that write or sync the same file at once, so the
+// fields need no lock.
+type file struct {
+	base vfs.File
+	disk *Disk
+	name string
+	log  bool
+
+	// For a log: whether something was written since the last sync, and the
+	// number of rounds that had begun when that sync did, or when the file was
+	// opened.
+	dirty  bool
+	rounds int64
+}
+
+func (f *file) Read(p []byte) (int, error)                 { return f.base.Read(p) }
+func (f *file) ReadAt(p []byte, offset int64) (int, error) { return f.base.ReadAt(p, offset) }
+func (f *file) Prefetch(offset, length int64) error        { return f.base.Prefetch(offset, length) }
+func (f *file) Fd() uintptr                                { return f.base.Fd() }
+
+// Stat holds on an error, because Pebble ends the process if it cannot learn
+// the size of a log that it reuses.
+func (f *file) Stat() (info vfs.FileInfo, err error) {
+	f.disk.try("stat", f.name, func() error {
+		info, err = f.base.Stat()
+		return err
+	})
+	return info, nil
+}
+
+func (f *file) Write(p []byte) (int, error) {
+	f.write(p, f.base.Write)
+	return len(p), nil
+}
+
+func (f *file) WriteAt(p []byte, offset int64) (int, error) {
+	f.write(p, func(rest []byte) (int, error) {
+		return f.base.WriteAt(rest, offset+int64(len(p)-len(rest)))
+	})
+	return len(p), nil
+}
+
+// write writes all of p. A disk that runs full can take the first part of a
+// write, so each attempt goes on with the rest.
+func (f *file) write(p []byte, write func([]byte) (int, error)) {
+	f.dirty = true
+	rest := p
+	f.disk.try("write", f.name, func() error {
+		n, err := write(rest)
+		rest = rest[n:]
+		if err == nil && len(rest) > 0 {
+			err = io.ErrShortWrite
+		}
+		return err
+	})
+	f.disk.wrote(len(p))
+}
+
+// Preallocate reserves space for a log, more than the size of a memtable at
+// once. It is only for speed, so it is left out when it would eat into the
+// space that expiry and compactions need, and its errors do not matter: the
+// write that finds no space is held.
+func (f *file) Preallocate(offset, length int64) error {
+	if free, err := f.disk.Free(); f.disk.halted() || err == nil && free < uint64(length)+reserve {
+		return nil
+	}
+	_ = f.base.Preallocate(offset, length)
+	return nil
+}
+
+func (f *file) Sync() error {
+	f.syncUnlessSkipped(f.base.Sync)
+	return nil
+}
+
+func (f *file) SyncData() error {
+	f.syncUnlessSkipped(f.base.SyncData)
+	return nil
+}
+
+// SyncTo may start writing out a part of the file. The false it returns says
+// that nothing is certain to be on disk, which allows it to do nothing.
+func (f *file) SyncTo(length int64) (bool, error) {
+	full := false
+	if !f.log {
+		f.sync(func() (err error) {
+			full, err = f.base.SyncTo(length)
+			return err
+		})
+	}
+	return full, nil
+}
+
+// syncUnlessSkipped syncs the file, except a log if no round has begun since
+// its last sync began, or since it was created.
+//
+// That is enough for a round that shares a sync with an earlier one. The
+// round covers the commits acknowledged before it began. They were in the
+// log by then, and so before that sync. If the sync is still running, Pebble
+// calls this only after it, since syncs of one log follow each other.
+func (f *file) syncUnlessSkipped(sync func() error) {
+	if !f.log {
+		f.sync(sync)
+		return
+	}
+	rounds := f.disk.rounds.Load() // before the sync, not after it
+	if f.rounds == rounds {
+		f.disk.enter()
+		return
+	}
+	f.sync(sync)
+	f.rounds = rounds
+	f.dirty = false
+}
+
+// sync returns only if the sync succeeds. It follows the rules of package
+// disksync: the calls that Pebble makes below are the same, and a build that
+// does not sync leaves them out. Files in memory, which are there to
+// simulate a power loss, have no descriptor and are synced in any build.
+func (f *file) sync(sync func() error) {
+	f.disk.enter()
+	if !disksync.Enabled && f.base.Fd() != vfs.InvalidFd {
+		return
+	}
+	if err := sync(); err != nil {
+		f.disk.fail("sync", f.name, err)
+		f.disk.holdForGood()
+	}
+}
+
+// Close makes up for the syncs that were left out of a log, since no later
+// round reaches it. Like a write, closing a file can report that data was
+// lost.
+func (f *file) Close() error {
+	if f.log && f.dirty {
+		f.sync(f.base.SyncData)
+	}
+	err := f.base.Close()
+	if err != nil && !errors.Is(err, fs.ErrClosed) {
+		f.disk.fail("close", f.name, err)
+		f.disk.holdForGood()
+	}
+	return err
+}

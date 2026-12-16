@@ -47,7 +47,7 @@ FAULTS    := -tags gonnfaults
 SYNC      ?= 0
 NOSYNC    := $(if $(filter 1,$(SYNC)),,gonnnosync)
 TESTTAGS  := -tags "$(NOSYNC)"
-SYNCED    := ./internal/disksync ./internal/spool ./internal/walsync
+SYNCED    := ./internal/disksync ./internal/pebblefs ./internal/spool ./internal/walsync
 
 # The daemon tests run in parallel. On the 18-core M5 Max 18 at a time was
 # fastest with syncs, and 54 or more made the daemons' control commands time
