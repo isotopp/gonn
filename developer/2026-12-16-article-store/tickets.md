@@ -33,7 +33,7 @@ flowchart TB
   T12 --> T13
 ```
 
-T-08 is a gate: if the result on Linux is below the limit in US-01, work stops there and the operator decides.
+T-08 was planned as a gate. The operator has approved it in advance (2026-12-16), whatever it measures, so work goes on after it. **Its result must be presented in the final summary of the epic.**
 
 ## Integration
 
@@ -184,7 +184,7 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 **Acceptance criteria.**
 - The loads of T-02, on the starting commit and on the integration branch, on the NVMe and the SATA volume of the test server, at least three alternating runs each.
 - Bytes written per article, from the kernel's counters for the process.
-- If the daemon is less than twice as fast with 10 million entries on either volume, work stops and the operator decides.
+- The report compares the result with the limit in US-01, twice as fast with 10 million entries on either volume. Work goes on in any case, and the final summary of the epic presents the result.
 
 **Evidence.** `reports/T-08.md` with the numbers, machine, filesystem and revisions. No test code.
 
