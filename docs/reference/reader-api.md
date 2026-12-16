@@ -42,6 +42,114 @@ Failed logins count together with those on NNTP and in the peers' app, with the 
 
 Ends the session and deletes the cookie. The reply is `204`. Other sessions of the account go on.
 
+## Groups, subscriptions and settings
+
+| Method and path | Session | Purpose |
+|---|---|---|
+| `GET /readers/api/v1/groups` | yes | The subscribed groups in the user's order, with unread counts |
+| `GET /readers/api/v1/groups?all=1` | yes | All groups the account may see |
+| `PUT /readers/api/v1/subscriptions` | yes | Replace the list of subscribed groups |
+| `GET /readers/api/v1/settings` | yes | The user's settings |
+| `PUT /readers/api/v1/settings` | yes | Change some of the user's settings |
+
+### `GET /groups`
+
+```json
+{
+  "version": "6a3932af790b41ba0d70070e9a43deef",
+  "groups": [
+    {"name": "local.talk", "description": "Anything at all", "posting": "open", "unread": 6},
+    {"name": "local.announce", "description": "News of the site", "posting": "moderated", "unread": 0}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | Stands for these groups in this order. `PUT /subscriptions` needs it. |
+| `description` | Empty for a group without one. Bytes that are not UTF-8 become `U+FFFD`. |
+| `posting` | `open`: posts appear directly. `moderated`: gonn mails them to the moderators. `closed`: the group is moderated and gonn cannot mail posts, so only the moderators can post. |
+| `unread` | How many article numbers of the group are not marked read. Numbers of articles that were cancelled count too, so it can be too high. It is never zero when something is unread. |
+
+With `all=1` the answer has every group the account may see, by name, with `subscribed` in place of `unread`, and no version:
+
+```json
+{
+  "groups": [
+    {"name": "local.announce", "description": "News of the site", "posting": "moderated", "subscribed": true},
+    {"name": "local.talk", "description": "Anything at all", "posting": "open", "subscribed": true},
+    {"name": "local.test", "description": "", "posting": "open", "subscribed": false}
+  ]
+}
+```
+
+Any other value of `all` is an error, `400` `bad_request`.
+
+### `PUT /subscriptions`
+
+The body is the whole list in its new order, and the version the change is based on:
+
+```json
+{"version": "e3b0c44298fc1c149afbf4c8996fb924", "groups": ["local.talk", "local.announce"]}
+```
+
+The answer has the same form, with the new version. An empty list ends all subscriptions. A list can be sent again when its answer was lost: one that equals the present list is accepted with any version.
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `bad_request` | `groups` is missing, has a group twice, or has too many. An account has at most 10,000 subscriptions, with those that are hidden now. |
+| `404` | `not_found` | The list has a group that does not exist or that the account may not see. The reply does not tell which of the two, nor which group. |
+| `409` | `changed` | The present list has another version. `present` has it: |
+
+```json
+{
+  "error": {"code": "changed", "text": "The subscriptions were changed since."},
+  "present": {"version": "6a3932af790b41ba0d70070e9a43deef", "groups": ["local.talk", "local.announce"]}
+}
+```
+
+After an error the list is as it was.
+
+**Hidden groups.** A subscribed group that the account may not see now, or that the site no longer carries, is in no answer. gonn keeps the subscription, also when the list is replaced, and the read articles. When the group can be seen again, it comes after the group it followed before, or the nearest one before that if that subscription has ended, or else at the beginning. The version is that of the visible list. So it also changes when a group is hidden or comes back, and a client that has not seen this yet gets `409`.
+
+### `GET /settings`
+
+All settings of the user, each a name with any JSON value. A new account has none.
+
+```json
+{
+  "font-size": 14,
+  "post-identity": {"name": "Alice Example", "address": "alice@example.net"},
+  "theme": "dark"
+}
+```
+
+### `PUT /settings`
+
+Changes the settings that the body names, and keeps all others. `null` removes a setting. The reply is `204`. After an error nothing is changed.
+
+```json
+{
+  "post-identity": {"name": "Alice Example", "address": "alice@example.net"},
+  "theme": "dark",
+  "old-setting": null
+}
+```
+
+There is no version: if two devices change the same setting, the last one wins.
+
+gonn uses only `post-identity` itself, for the `From` header of posts. The other names belong to the app, and gonn does not check their values. `post-identity` has these two fields and no others:
+
+| Field | Rule |
+|---|---|
+| `name` | At most 128 characters, without line breaks and control characters. May be empty or missing. |
+| `address` | A plain address in ASCII, such as `alice@example.net`: at most 254 characters, 64 of them before the `@`. Quoted local parts and IP addresses as the domain are refused, and a domain with other letters needs its `xn--` form. gonn does not check that the address exists. |
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `bad_request` | The body is no JSON object, or `post-identity` breaks a rule. The text says which. |
+| `413` | `too_large` | All names and values together would have more than 64 KiB, or the body has more than 1 MiB |
+
 ## Sessions
 
 The cookie is named `__Secure-gonn-session` and has the attributes `HttpOnly`, `Secure`, `SameSite=Strict` and `Path=/readers/`. It holds the account ID and a random secret of 256 bits. gonn keeps only the SHA-256 of the secret, in the user's database. So a session survives a restart of gonn.
