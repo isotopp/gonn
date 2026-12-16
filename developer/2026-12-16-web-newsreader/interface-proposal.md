@@ -121,11 +121,14 @@ One call gives all the app needs for the selection phase, so that paging and ope
 - **The app sends a change when you leave a menu or finish an article**, not for each key. If the browser closes in between, the articles stay unread.
 - Sending the same change twice does no harm: an article that is read stays read. After a lost connection, the app just sends it again.
 - gonn is the one authority, so devices have nothing to merge.
-- For a crosspost, gonn marks the article in its other groups too. It knows the numbers.
+- For a crosspost, gonn makes the article read in its other groups too. It knows the numbers. The same holds when an article becomes unread again. The marks *selected* and *later* stay in their group.
+- The answer has the new unread count of each group that changed: `{"groups": [{"name": "comp.lang.go", "unread": 12}]}`.
+
+`GET /later` gives the articles with group, number, subject, author, date, and the time they were marked, the last one first. The [reference](../../docs/reference/reader-api.md#marks) has both calls in full.
 
 ### Undo
 
-Undo needs nothing in gonn. The app remembers what it sent last, and which state each article had in the menu. To undo, it sends the opposite with the same call: `"unread": [[4813, 4814]]`, and the old selections again.
+Undo needs nothing in gonn. The app remembers what it sent last, and which state each article had in the menu. To undo, it sends the opposite with the same call: `"unread": [[4813, 4814]]`, and the old selections again. gonn makes the crossposts unread too, but a selection that an article had in another group is lost.
 
 - It works for the last actions while the page is open, also after going on to the next group. A reload forgets them.
 - If another device marked the same articles read in the meantime, undo makes them unread there too. That is rare and does no harm.

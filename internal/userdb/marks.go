@@ -81,19 +81,9 @@ type Mark struct {
 // read, so that they need one range only, and lose their marks, in each group
 // that has an entry, even an empty one.
 func (d *DB) ChangeMarks(ctx context.Context, changes []Change) error {
-	if err := checkChanges(changes); err != nil {
+	prepared, err := prepareAll(changes)
+	if err != nil {
 		return err
-	}
-	prepared := make([]preparedChange, len(changes))
-	var marked int64
-	for i, change := range changes {
-		prepared[i] = prepare(change)
-		for _, r := range prepared[i].marked {
-			// Checked after each range, as the sum of all could overflow.
-			if marked += r.Last - r.First + 1; marked > MaxMarked {
-				return fmt.Errorf("%w: more than %d are selected or kept for later", ErrTooManyMarks, MaxMarked)
-			}
-		}
 	}
 	now := time.Now()
 	return d.transact(ctx, func(tx *sql.Tx) error {
@@ -104,6 +94,25 @@ func (d *DB) ChangeMarks(ctx context.Context, changes []Change) error {
 		}
 		return nil
 	})
+}
+
+// prepareAll checks changes and prepares them.
+func prepareAll(changes []Change) ([]preparedChange, error) {
+	if err := checkChanges(changes); err != nil {
+		return nil, err
+	}
+	prepared := make([]preparedChange, len(changes))
+	var marked int64
+	for i, change := range changes {
+		prepared[i] = prepare(change)
+		for _, r := range prepared[i].marked {
+			// Checked after each range, as the sum of all could overflow.
+			if marked += r.Last - r.First + 1; marked > MaxMarked {
+				return nil, fmt.Errorf("%w: more than %d are selected or kept for later", ErrTooManyMarks, MaxMarked)
+			}
+		}
+	}
+	return prepared, nil
 }
 
 // checkChanges refuses changes that are invalid or have too many ranges.
