@@ -7,7 +7,7 @@ The settings come in two groups:
 - The [site configuration](#site-configuration): the name, the listeners, the article limits, the TLS files and the mail server, the `site.yaml` keys that `gonn reload` and `gonn config set` apply.
 - The runtime settings, which tune concurrency, syncing to disk, the free-space check, the login failure counter, and the list of control messages pending review. They take effect at a restart.
 
-The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case. `go test ./internal/site` checks the Variable, Key and flag, Change and Default columns against the settings table in the code.
+The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case.
 
 The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_READER_STARTTLS=` turns that listener off.
 
@@ -19,13 +19,13 @@ An invalid value stops the daemon at start with an error naming the setting as i
 INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
-The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them. The names and values of the runtime-settings line are unchanged, so filters on it still match:
+The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them:
 
 ```text
 INFO settings sources path-identity=site.yaml mail-complaints-to=default transit.enabled=site.yaml ... articles.max-bytes=env ... concurrency.threads=default ... sync.interval=flag sync.bytes=default ...
 ```
 
-Administrative commands ignore them.
+Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 
 ## Site configuration
 

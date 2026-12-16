@@ -14,7 +14,7 @@ Outgoing, each downstream has up to the agreed number of connections (4 by defau
 
 ## Reference figures
 
-Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/done/2026-12-13-durability/reports/T-10.md`; the 40 ms figures are older:
+Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/done/2026-12-13-durability/reports/T-10.md`. The relay figures are for one connection to the peer; the next section has those for 4, the default:
 
 | Workload | Rate |
 |---|---|
@@ -26,7 +26,7 @@ Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 
 
 ### Several connections to a peer
 
-Measured on the same laptop, three runs each, in articles per second; the details are in `developer/2026-12-16-closeout/reports/T-02.md`:
+Measured on the same laptop, three runs each, in articles per second; the details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
 
 | Peer | 1 connection | 4 connections |
 |---|---|---|
@@ -39,9 +39,9 @@ The peer that works through each connection on one thread gains most. Over a lon
 
 ### What the sync round costs
 
-The same runs were made against `4243636`, the commit before the sync round, alternating the two in each round:
+The same runs, alternating with a build that has no sync round:
 
-| Workload | Before | With the sync round | Change |
+| Workload | Without | With the sync round | Change |
 |---|---|---|---|
 | Ingest, one connection | 23,057 (22,310–23,502) | 22,567 (21,761–22,866) | −2.1 % |
 | Ingest, four connections | 27,748 (27,370–27,927) | 27,487 (27,398–27,665) | −0.9 % |
@@ -112,7 +112,7 @@ Change one setting at a time, restart, and compare the same metric over the same
 
 ## The settings
 
-All are read at start; set them in the systemd unit or a drop-in, and restart. The [environment reference](../reference/environment.md) has the details.
+All are read at start. Set them in `site.yaml` ([chapter 5](05-configuration.md#runtime-tuning)) or, as here, in a systemd drop-in, and restart. The [environment reference](../reference/environment.md) has the details.
 
 ```ini
 # /etc/systemd/system/gonn.service.d/tuning.conf

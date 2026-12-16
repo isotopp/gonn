@@ -47,12 +47,12 @@ Each command replaces the whole pattern. To add a hierarchy, repeat the existing
 gonn decides whether to queue an article for a peer when the article arrives. A subscription change applies to articles that arrive after it:
 
 - **Widening** does not send articles you already have. The peer must get those elsewhere.
-- **Narrowing** does not remove articles already queued. They are still sent. To drop them, pause the peer, purge its queue, change the subscription, and resume:
+- **Narrowing** does not remove articles already queued. They are still sent. To drop them, pause the peer, change the subscription, purge its queue, and resume. Change it before the purge: articles that arrive during the pause are still queued.
 
 ```sh
 gonn peer pause --site /var/lib/gonn downstream.example.com outbound
-gonn peer purge --site /var/lib/gonn downstream.example.com
 gonn peer subscription limit --site /var/lib/gonn downstream.example.com 'comp.*,sci.*'
+gonn peer purge --site /var/lib/gonn downstream.example.com
 gonn peer resume --site /var/lib/gonn downstream.example.com outbound
 ```
 
@@ -157,7 +157,7 @@ If the upstream runs gonn and has given you a management login, change it yourse
 
 Compare the inbound counters in `gonn stats`:
 
-- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, or too old or too large.
+- `articles rejected` close to or above `articles accepted` means most transferred articles are for groups you do not carry, or too old. Articles over `articles.max-bytes` do not count here.
 - `articles refused` high is normal with several upstreams: they offer the same articles, and only the first transfer is accepted. Second offers of articles you rejected count here too.
 
 In Prometheus, `rate(gonn_articles_total{decision="rejected"}[1h])` shows the same (chapter 11).

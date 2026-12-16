@@ -55,7 +55,7 @@ Reference: [commands](docs/reference/cli.md), [`site.yaml`](docs/reference/site-
 
 Examples: [systemd units](docs/examples/systemd/), [TLS renewal hooks](docs/examples/tls/), and [Prometheus configuration](docs/examples/prometheus/).
 
-[docs/README.md](docs/README.md) is the documentation plan, with known gaps. Notes for people working on gonn are in [developer/](developer/).
+[docs/README.md](docs/README.md) is the index of the documentation, and lists what gonn does not have. Notes for people working on gonn are in [developer/](developer/).
 
 ## Building the subscription web app
 

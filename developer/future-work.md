@@ -69,7 +69,7 @@ From the first epic's list of 2026-11-29:
 - **Replicated article storage.** Only if one site needs its storage on several machines. NATS JetStream was examined and not adopted; the [ADR](done/2026-12-13-nats-jetstream-storage/adr/0001-no-jetstream-article-storage.md) records why, and when to try it.
 - **Exact lookup of long indexed headers.** A full-value digest, if exact subject or author lookups justify it; first settle whether comparisons are byte-exact or on decoded values.
 
-From the gaps list in [`docs/README.md`](../docs/README.md#gaps-found-while-writing):
+From the list of what gonn does not have in [`docs/README.md`](../docs/README.md#what-gonn-does-not-have):
 
 - gonn has no tool for moderators.
 - The load test always creates its site under `/tmp`, so it cannot measure another disk.

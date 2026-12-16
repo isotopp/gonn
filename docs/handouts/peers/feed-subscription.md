@@ -40,7 +40,7 @@ Patterns are separated by commas.
 | `*` | every group |
 | `!comp.binaries.*` | excludes the groups below `comp.binaries` |
 
-The most specific pattern wins, counted in name components. When an inclusion and an exclusion are equally specific, the exclusion wins. So `comp.*,!comp.binaries.*,comp.binaries.misc` selects `comp`, without its binaries groups, except `comp.binaries.misc`.
+The most specific pattern wins, counted in name components. When an inclusion and an exclusion are equally specific, the exclusion wins. So `comp.*,!comp.binaries.*,comp.binaries.misc` selects the groups below `comp` without those below `comp.binaries`, except `comp.binaries.misc`.
 
 Other wildcards, such as `comp*` or `*.binaries.*`, are not valid. An empty request selects nothing and stops your feed.
 

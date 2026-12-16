@@ -70,11 +70,11 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn logs one of these per peer per minute, with the group and the Message-ID. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
-| `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. |
+| `article exceeds the size limit` | Larger than `articles.max-bytes`. Raise it if you want large articles. gonn does not count these as `rejected`; the peer sees the reply. |
 | `invalid Path tail` | The last entry of `Path` has a dot or another character that is not allowed there, usually from old posting software ([chapter 8](08-peers.md#what-the-two-do-differently)). Nothing to do. |
 | `invalid ... header`, `malformed article headers`, `malformed article header name`, `article Message-ID differs from offer` | Malformed article from the peer, for example a control byte in a header, or a blank before a field's colon (`Path : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)). Tell its administrator. |
 
-**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these are not counted, so `deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. Common causes: no storage rule matches (the last rule must be `*`), or a failed buffer (`failed: cycbuff:<name>` in the `admission:` line).
+**`deferred`.** gonn could not file the article and told the peer to retry. First look at the `admission:` line of `gonn stats`: anything but `running` defers offers (these are not counted, so `deferred` can stay at 0), and [Admission paused or stopped](#admission-paused-or-stopped) explains each state. Otherwise the journal shows `article transfer deferred` with the error. The usual cause is a failed buffer (`failed: cycbuff:<name>` in the `admission:` line).
 
 ## A downstream does not receive articles
 
@@ -90,7 +90,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `deferred` rises | The peer asks to retry later; usually its storage. |
 | The peer gets articles back that it sent | The peer is not named after its Path identity, and `--path-identity` does not give it (chapter 8). `gonn peer status` shows the identities gonn looks for. |
 
-After fixing a stuck peer, gonn retries within two seconds and sends the newest waiting articles first.
+Once the cause is fixed, gonn connects within about two seconds and sends the newest waiting articles first.
 
 ## Readers see no groups, or empty groups
 
@@ -259,7 +259,7 @@ Readers and delivery of queued articles keep working in every state. Each change
 
 When you ask for help, include:
 
-- the commit you run (`go version -m /usr/local/bin/gonn | grep vcs.revision`);
+- the output of `gonn version`;
 - `gonn stats`;
 - `gonn peer status` for the peers involved;
 - the journal around the time of the problem;

@@ -9,7 +9,7 @@ Some decisions are hard to change once a site exchanges articles. Make them befo
 | **Leaf** | Inbound from one or two upstreams; outbound only for local posts | Yes | Upstreams only |
 | **Hub** | Many peers in both directions | Maybe | Several, both directions |
 | **Transit only** | Both directions | No | Several |
-| **Reader only** | Inbound only | Yes | One upstream that also takes your posts |
+| **Reader only** | Inbound only | Yes, to read; their posts stay on your site | One upstream |
 
 gonn handles all of these with the same binary; the role decides which listeners you open, how much storage you need, and how many peers you manage. A leaf is the simplest start. A site can grow into a hub later.
 

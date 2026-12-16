@@ -69,7 +69,7 @@ Read it from the top:
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
 
-Reader posts are not included in the `articles` lines; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
+Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
 
 ### Posts to moderators
 
@@ -164,7 +164,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnFeedStopped` | No accepted article for an hour | Upstream down, its login or TLS failing, inbound paused, catalogue empty |
 | `GonnMostlyRejected` | Rejections over half of acceptances for two hours | Upstream sends uncarried groups (chapter 9) |
 | `GonnAdmissionStopped` | The admission state is not `running` for 5 minutes | Disk full or failing, metadata database damaged (chapter 17) |
-| `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error or no matching rule |
+| `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error, such as a failed buffer (chapter 17) |
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
 | `GonnSlowSync` | Over 0.5 s per flush | Slow or failing disk |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
@@ -218,7 +218,7 @@ At startup gonn logs its runtime settings, where each setting comes from ([chapt
 gonn ready
 ```
 
-Apart from a few state changes, the daily expiry run, refused connections, rejected unapproved articles and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
+After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages not listed, and each post mailed to a moderator. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -255,7 +255,7 @@ The log level and format are fixed. gonn has no debug logging you can turn on, a
 
 ## Dashboards
 
-**(gap: gonn ships no Grafana dashboard.)** A useful layout, one row each:
+gonn ships no Grafana dashboard. A useful layout, one row each:
 
 1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second; p50 and p99 reply time per transit command.
 2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` and `gonn_outbound_connections` per peer; p50 round trip per peer.

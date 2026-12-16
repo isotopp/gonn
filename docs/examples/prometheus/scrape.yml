@@ -1,5 +1,5 @@
 # Prometheus scrape configuration for gonn.
-# Use one of the two jobs. See docs/handbook/11-monitoring.md.
+# Use either or both of the two gonn jobs. See docs/handbook/11-monitoring.md.
 
 scrape_configs:
   # The plain-HTTP metrics listener (metrics.address, metrics.enabled).
