@@ -143,7 +143,7 @@ func New(options Options) *Service {
 	}
 	s.SetLoginWait(0)
 	if options.Readers != nil {
-		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins})
+		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins, Stopping: stopping})
 	}
 	return s
 }

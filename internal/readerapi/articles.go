@@ -96,6 +96,9 @@ func describeArticle(c *call, found reader.Article) (any, error) {
 	if info.CanCancel, err = c.View.CanCancel(c.Context(), found.MessageID); err != nil {
 		return nil, err
 	}
+	if info.CanCancel {
+		info.CanCancel = c.checkCancelGroups(groupList(info.header("Newsgroups"))) == nil
+	}
 	body, err := json.Marshal(info)
 	if err != nil {
 		return nil, err

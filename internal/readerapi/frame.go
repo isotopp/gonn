@@ -32,6 +32,9 @@ type call struct {
 	Client netip.Addr
 
 	session sessionKey
+	// writer is for the deadlines of a call that takes long. The result goes
+	// out through the frame.
+	writer http.ResponseWriter
 }
 
 // none is the input of a call that takes no body.
@@ -66,7 +69,7 @@ func handle[In any](s *service, pattern string, run func(*service, *call, In) (a
 		}
 		return run(s, &call{
 			Request: r, View: view, Identity: identity, DB: db,
-			Client: s.logins.ClientAddress(r), session: session,
+			Client: s.logins.ClientAddress(r), session: session, writer: w,
 		}, in)
 	})
 }
