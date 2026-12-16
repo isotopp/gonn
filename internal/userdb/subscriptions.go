@@ -84,7 +84,7 @@ func (d *DB) Subscribe(ctx context.Context, groups []string, version string) (Su
 				return err
 			}
 		}
-		present = newSubscriptions(append([]string{}, groups...))
+		present = NewSubscriptions(append([]string{}, groups...))
 		return nil
 	})
 	if err != nil && !errors.Is(err, ErrSubscriptionsChanged) {
@@ -110,10 +110,11 @@ func readSubscriptions(ctx context.Context, tx *sql.Tx) (Subscriptions, error) {
 	if err := rows.Err(); err != nil {
 		return Subscriptions{}, err
 	}
-	return newSubscriptions(groups), nil
+	return NewSubscriptions(groups), nil
 }
 
-func newSubscriptions(groups []string) Subscriptions {
+// NewSubscriptions returns a list with its version.
+func NewSubscriptions(groups []string) Subscriptions {
 	hash := sha256.New()
 	for _, group := range groups {
 		// The length keeps the names apart.
