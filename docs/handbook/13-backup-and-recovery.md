@@ -10,6 +10,7 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `groups.yaml` | Carried-group catalogue | Yes |
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
+| `nnrp/users/*.sqlite` | One database for each web reader: groups, read articles, rules, settings, sessions | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
 | `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules, if you have changed storage | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
@@ -58,13 +59,13 @@ The configuration files are small and gonn replaces them atomically, so copying 
 ```sh
 cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
-    --exclude='peers/*/outbound.sqlite*' \
+    --exclude='peers/*/outbound.sqlite*' --exclude='nnrp/users' \
     site.yaml peers nnrp tls \
     $(ls groups.yaml storage.yaml storage-proposed.yaml \
         mail.password metrics.token 2>/dev/null)
 ```
 
-The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.
+The two `--exclude` options leave out the SQLite databases. gonn writes to them while `tar` reads, so such a copy can be damaged; the next two sections copy them safely. The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.
 
 ### The metadata database, while running
 
@@ -77,7 +78,24 @@ sqlite3 /backup/metadata-$(date +%F).sqlite 'pragma integrity_check'
 
 The same works for a peer's `outbound.sqlite`. Run it as the daemon user or root.
 
-A copy taken this way is enough to repair a site whose buffers are intact ([A damaged metadata database](#a-damaged-metadata-database)). To back up buffers as well, use one of the next two methods, which take both from the same moment.
+A copy of `metadata.sqlite` taken this way is enough to repair a site whose buffers are intact ([A damaged metadata database](#a-damaged-metadata-database)). To back up buffers as well, use one of the next two methods, which take both from the same moment.
+
+### The readers' databases, while running
+
+Each web reader has a database in `nnrp/users/`, named by the `account-id` in `nnrp/readers.yaml`. The directory does not exist before the first one. Copy each database with the same online backup:
+
+```sh
+cd /var/lib/gonn/nnrp/users &&
+copies=/backup/gonn-users-$(date +%F) &&
+mkdir -m 0700 "$copies" &&
+for db in *.sqlite; do
+    sqlite3 "$db" ".backup $copies/$db"
+done
+```
+
+Run it as the daemon user or root. Save `nnrp/readers.yaml` at the same time, as the command for the configuration does: the databases are of no use without their accounts.
+
+The copies show what each person reads. Encrypt them like the rest.
 
 ### Everything, consistently: a filesystem snapshot
 
@@ -148,9 +166,26 @@ Up to ten lines with the damaged places follow. A running daemon finds damage wh
 2. Copy your latest backup of the database to `storage/metadata.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: gonn creates an empty one.
 3. Start gonn.
 
-With a backup, the articles filed since then are lost to readers, and peers may offer them again; they are accepted as new. Article numbers given out since the backup are given out again, so newsreaders may skip some articles. With an empty database, all stored articles are lost to readers, history and post ownership are empty, article numbers start at 1, and the control messages waiting for review are gone. The groups, accounts and peers are in files of their own and stay.
+With a backup, the articles filed since then are lost to readers, and peers may offer them again; they are accepted as new. Article numbers given out since the backup are given out again, so newsreaders and the web reader may skip some articles. With an empty database, all stored articles are lost to readers, history and post ownership are empty, article numbers start at 1, and the control messages waiting for review are gone. The groups, accounts and peers are in files of their own and stay. The databases in `nnrp/users/` stay too, but they name read articles by number, so new articles with old numbers look read. Move that directory away before step 3 if you start with an empty database; the web readers then choose their groups again.
 
 `metadata.check-at-start: false` starts gonn on a damaged database ([reference](../reference/site-yaml.md#runtime-settings)). Use it only to save what can still be read.
+
+### A damaged user database
+
+A damaged file in `nnrp/users/` concerns one reader, who gets an error in the web reader. gonn serves everyone else, and logs the account and the file, at most once a minute:
+
+```text
+ERROR user database failed account=f6f2859421fa0b73e7ce6e4432b2e1af file=/var/lib/gonn/nnrp/users/f6f2859421fa0b73e7ce6e4432b2e1af.sqlite error="file is not a database (26)"
+```
+
+`account-id` in `nnrp/readers.yaml` tells whose it is. gonn never repairs or overwrites such a file. It treats a file with an `unsupported user database version`, from a newer gonn, in the same way. An error such as `database or disk is full` is not damage: make room first.
+
+1. Stop gonn.
+2. Move `<account-id>.sqlite`, and `-wal` and `-shm` beside it if they exist, out of `nnrp/users/`.
+3. Copy your latest backup of that database to `nnrp/users/<account-id>.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: the reader's next web login creates an empty one.
+4. Start gonn.
+
+With a backup, the reader finds some articles unread again. With an empty database, the reader has lost their groups, read articles, rules and settings. The account, its password and its posts stay in either case.
 
 ## Restoring
 
@@ -159,7 +194,7 @@ With a backup, the articles filed since then are lost to readers, and peers may 
 Use this after losing the disk when you did not keep the buffers.
 
 1. Install gonn and create the daemon user (chapter 3).
-2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, `metadata.sqlite`, the buffers, or the outbound queues.
+2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, `metadata.sqlite`, the buffers, the outbound queues, or the readers' databases. The last name read articles by number, and the numbers start again at 1.
 3. The site has no buffer yet, and `gonn init` refuses to run over an existing `site.yaml`. Borrow a fresh buffer from a temporary site:
 
    ```sh
@@ -174,7 +209,7 @@ Use this after losing the disk when you did not keep the buffers.
 5. Start gonn. It creates a new metadata database.
 6. Recreate your metabufs, buffers, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` buffer ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
 
-Everything else is back: groups, accounts, peers, subscriptions. History is empty, so peers' next offers are accepted. Reader post ownership is lost: readers cannot cancel posts made before the restore. Article numbers restart at 1, so newsreaders should reset their read markers for the site.
+Everything else is back: groups, accounts, peers, subscriptions. History is empty, so peers' next offers are accepted. Reader post ownership is lost: readers cannot cancel posts made before the restore. Web readers start empty and choose their groups again. Article numbers restart at 1, so newsreaders should reset their read markers for the site.
 
 ### Everything, from a snapshot or a stopped copy
 
@@ -193,6 +228,7 @@ Stop gonn, put the whole site directory back as it was, fix ownership, and start
 
 - [ ] Configuration archived daily, encrypted, kept off the host
 - [ ] `metadata.sqlite` backed up with `.backup`
+- [ ] The readers' databases backed up, if you offer the web reader
 - [ ] A decision recorded about which buffers are backed up, and how
 - [ ] A restore tested on a spare host this quarter
 

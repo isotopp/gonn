@@ -296,7 +296,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 |---|---|---|---|---|
 | `paths.storage` | path | `storage` | restart | Directory for buffers and `metadata.sqlite`. |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
-| `paths.nnrp` | path | `nnrp` | restart | Directory of the reader service: accounts, message of the day, moderators list. |
+| `paths.nnrp` | path | `nnrp` | restart | Directory of the reader service: accounts, message of the day, moderators list, web readers' databases. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
 All are required. Unlike the runtime settings, a changed path makes `reload` fail with `changes to site data paths require a daemon restart`, and nothing is applied; so restart after changing one.

@@ -187,7 +187,7 @@ Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with b
 |---|---|---|
 | `paths.storage` | `storage` | Buffers and `metadata.sqlite` |
 | `paths.peers` | `peers` | One directory per peer, with credentials, subscriptions, and outbound queues |
-| `paths.nnrp` | `nnrp` | Reader accounts, the message of the day, and the moderators list |
+| `paths.nnrp` | `nnrp` | Reader accounts, the message of the day, the moderators list, and the web readers' databases |
 | `paths.control-socket` | `run/control.sock` | The control socket |
 
 Relative paths are relative to the site directory. Changing a path does not move anything: stop the daemon, move the files, edit `site.yaml`, and start it. If you move the control socket, its directory must exist, belong to the daemon user, and be inaccessible to anyone else.

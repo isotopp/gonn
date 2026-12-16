@@ -106,7 +106,7 @@ After `gonn init` and a first start, a site directory looks like this:
 │   ├── default.cycbuff       1 GiB article buffer
 │   └── metadata.sqlite       history, overview, article numbers, post ownership
 ├── peers/                    one directory per peer
-├── nnrp/                     reader accounts, message of the day, moderators list
+├── nnrp/                     reader accounts and their web data, message of the day, moderators list
 ├── run/
 │   └── control.sock          control socket
 ├── .control-address          where commands find the control socket
