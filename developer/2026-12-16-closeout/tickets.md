@@ -33,7 +33,7 @@ flowchart TB
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 | open | |
+| T-01 | merged, verified (the merged tree is the one the ticket checked) | `ef9abef` |
 | T-02 | open | |
 | T-03 | open | |
 | T-04 | open | |
