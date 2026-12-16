@@ -15,6 +15,6 @@ The operator is away while the epic is finished. These are the instructions, and
 |---|---|---|---|---|
 | 1 | T-05 | The window of US-04 and its eight extra days count from the arrival of an article | History is kept by week of arrival | Another layout of the history, so a new ADR |
 | 2 | T-05 | An ID past the window may be forgotten together with its body, not only at the next expiry | Admission refuses the article by its date anyway | Keep the entry until the next expiry, in the store's expiry |
-| 3 | T-03 | Pebble's background read errors and corruption set `failed` | Otherwise writers stall while the state says `running` | The event listener in `internal/pebblefs/options.go` |
+| 3 | T-03 | Every background error of Pebble sets `failed`, except cancelled compactions and too many open files | Otherwise writers stall while the state says `running` | The event listener in `internal/pebblefs/options.go` |
 
 The worktrees and branches of T-01, T-02 and T-06 had been deleted after their merges, before the instruction to keep them. They were restored from the same commits.
