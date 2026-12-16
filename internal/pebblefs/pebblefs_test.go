@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -171,7 +172,7 @@ func TestFullDiskDuringEveryOperation(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := acknowledged.Load()
-			if err := disk.Close(db); err != nil {
+			if err := disk.Close(context.Background(), db); err != nil {
 				t.Fatal(err)
 			}
 			_, again := open(t, base)
@@ -194,7 +195,7 @@ func TestFullDiskDuringOpen(t *testing.T) {
 			go func() {
 				db, err := disk.Open(t.Context(), dbPath, options())
 				if err == nil {
-					err = errors.Join(commit(db, 1, pebble.Sync), disk.Close(db))
+					err = errors.Join(commit(db, 1, pebble.Sync), disk.Close(context.Background(), db))
 				}
 				done <- err
 			}()
@@ -241,7 +242,7 @@ func TestFullDiskDoesNotHoldDeletions(t *testing.T) {
 		t.Errorf("State() = %v, %v, Held() = %d", state, err, disk.Held())
 	}
 	base.heal()
-	if err := disk.Close(db); err != nil {
+	if err := disk.Close(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
 	// The next start deletes what is left.
@@ -308,7 +309,7 @@ func TestFailureDuringEveryOperation(t *testing.T) {
 			if err := disk.Sync(t.Context(), db); !errors.Is(err, cause) {
 				t.Errorf("Sync after the failure: %v", err)
 			}
-			if err := disk.Close(db); !errors.Is(err, cause) {
+			if err := disk.Close(context.Background(), db); !errors.Is(err, cause) {
 				t.Errorf("Close: %v", err)
 			}
 			time.Sleep(60 * time.Millisecond)
@@ -546,7 +547,7 @@ func TestDatabaseOptions(t *testing.T) {
 	if err := db.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	if err := disk.Close(db); err != nil {
+	if err := disk.Close(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
 	tables := base.count("create .sst")
@@ -574,10 +575,10 @@ func TestCloseWhileWritesAreHeld(t *testing.T) {
 			}()
 			waitFor(t, "a held write", func() bool { return disk.Held() > 0 })
 			began := time.Now()
-			if err := disk.Close(db); !errors.Is(err, pebblefs.ErrFull) {
+			if err := disk.Close(context.Background(), db); !errors.Is(err, pebblefs.ErrFull) {
 				t.Errorf("Close: %v", err)
 			}
-			if err := disk.Close(db); !errors.Is(err, pebblefs.ErrFull) {
+			if err := disk.Close(context.Background(), db); !errors.Is(err, pebblefs.ErrFull) {
 				t.Errorf("the second Close: %v", err)
 			}
 			if took := time.Since(began); took > time.Second {
@@ -596,11 +597,82 @@ func TestCloseWhileWritesAreHeld(t *testing.T) {
 	}
 }
 
+// A sync that never ends, or a flush, must not keep gonn from stopping. The
+// files are left as after a kill.
+func TestCloseIsGivenUp(t *testing.T) {
+	for _, op := range []string{"sync .log", "create .sst"} {
+		t.Run(op, func(t *testing.T) {
+			t.Parallel()
+			mem := newSite(t)
+			reached, release := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			base := &faultyFS{FS: mem, before: func(c call) error {
+				if c.is(op) {
+					once.Do(func() { close(reached) })
+					<-release
+				}
+				return nil
+			}}
+			disk, db := open(t, base)
+			mustCommit(t, db, 1, 100)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			go func() {
+				if op == "create .sst" {
+					_ = db.Flush()
+				} else {
+					_ = disk.Sync(ctx, db)
+				}
+			}()
+			<-reached
+			short, cancelShort := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancelShort()
+			for range 2 {
+				if err := disk.Close(short, db); !errors.Is(err, context.DeadlineExceeded) {
+					t.Errorf("Close: %v", err)
+				}
+			}
+			if err := disk.Sync(t.Context(), db); err == nil {
+				t.Error("Sync after Close succeeds")
+			}
+			before := len(base.trace())
+			close(release)
+			time.Sleep(100 * time.Millisecond)
+			// The operation that hung may still end, and nothing follows it.
+			if after := base.trace()[before:]; len(after) > 1 {
+				t.Errorf("after Close: %v", after)
+			}
+			_, again := open(t, everythingWritten(mem))
+			mustHave(t, again, 100)
+		})
+	}
+}
+
+// With a context that has ended, Close only stops the writing. It is what is
+// left to a caller whose own calls hang.
+func TestCloseWithAnEndedContext(t *testing.T) {
+	mem := newSite(t)
+	base := &faultyFS{FS: mem}
+	disk, db := open(t, base)
+	mustCommit(t, db, 1, 100)
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	before := len(base.trace())
+	if err := disk.Close(ended, db); !errors.Is(err, context.Canceled) {
+		t.Errorf("Close: %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	mustHave(t, db, 100) // panics if Pebble has closed the database
+	if after := base.trace()[before:]; len(after) > 0 {
+		t.Errorf("Close made %v", after)
+	}
+}
+
 func TestCloseTwice(t *testing.T) {
 	disk, db := open(t, newSite(t))
 	mustCommit(t, db, 1, 10)
 	for range 2 { // Pebble itself panics the second time.
-		if err := disk.Close(db); err != nil {
+		if err := disk.Close(context.Background(), db); err != nil {
 			t.Fatal(err)
 		}
 	}

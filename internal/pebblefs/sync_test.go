@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
 
 	"gonn/internal/pebblefs"
@@ -182,7 +183,7 @@ func TestConcurrentRounds(t *testing.T) {
 				if last, err := check(after); err != nil || last < covered {
 					t.Errorf("%d records after a power loss, %d were synced: %v", last, covered, err)
 				}
-				_ = cut.Close(after)
+				_ = cut.Close(context.Background(), after)
 			}
 		})
 	}
@@ -212,6 +213,101 @@ func TestRoundOnAFullDisk(t *testing.T) {
 	}
 	// The round that gave up may have cost a sync, the others did not.
 	if got := base.count("sync .log"); got > 2 {
+		t.Errorf("%d syncs of the log", got)
+	}
+}
+
+// A caller may leave a round behind in Pebble, and then close the database.
+// Pebble panics if the round gets there later. So Close waits for it, and the
+// database is open until then.
+func TestCloseWaitsForAbandonedRounds(t *testing.T) {
+	for _, reason := range []string{"canceled", "full"} {
+		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
+			syncing, release := make(chan struct{}), make(chan struct{})
+			var block atomic.Bool
+			base := &faultyFS{FS: newSite(t), before: func(c call) error {
+				if c.is("sync .log") && block.CompareAndSwap(true, false) {
+					close(syncing)
+					<-release
+				}
+				return nil
+			}}
+			disk, db := open(t, base)
+			mustCommit(t, db, 1, 10)
+			block.Store(true)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			round := make(chan error, 1)
+			go func() { round <- disk.Sync(ctx, db) }()
+			<-syncing
+			want := context.Canceled
+			if reason == "full" {
+				// Another write is held, and space returns before Close.
+				want = pebblefs.ErrFull
+				base.failOn("create other", syscall.ENOSPC, 0)
+				created := make(chan struct{})
+				go func() { _, _ = disk.FS().Create("site/other", ""); close(created) }()
+				if err := <-round; !errors.Is(err, want) {
+					t.Fatalf("Sync: %v", err)
+				}
+				base.heal()
+				<-created
+			} else {
+				cancel()
+				if err := <-round; !errors.Is(err, want) {
+					t.Fatalf("Sync: %v", err)
+				}
+			}
+			closed := make(chan error, 1)
+			go func() { closed <- disk.Close(context.Background(), db) }()
+			time.Sleep(60 * time.Millisecond)
+			mustHave(t, db, 10) // panics if the database is closed
+			select {
+			case err := <-closed:
+				t.Fatalf("Close did not wait for the round: %v", err)
+			default:
+			}
+			close(release)
+			if err := <-closed; err != nil {
+				t.Fatal(err)
+			}
+			if err := disk.Sync(t.Context(), db); !errors.Is(err, pebble.ErrClosed) {
+				t.Errorf("Sync after Close: %v", err)
+			}
+		})
+	}
+}
+
+// The same when the context ends at any moment of the round, also before it
+// has reached Pebble.
+func TestCloseRightAfterACanceledRound(t *testing.T) {
+	t.Parallel()
+	for range 300 {
+		disk, db := open(t, newSite(t))
+		mustCommit(t, db, 1, 3)
+		ctx, cancel := context.WithCancel(t.Context())
+		go cancel()
+		if err := disk.Sync(ctx, db); err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+		if err := disk.Close(context.Background(), db); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRoundWithAnEndedContext(t *testing.T) {
+	base := &faultyFS{FS: newSite(t)}
+	disk, db := open(t, base)
+	mustCommit(t, db, 1, 3)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := disk.Sync(ctx, db); !errors.Is(err, context.Canceled) {
+		t.Errorf("Sync: %v", err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := base.count("sync .log"); got != 0 {
 		t.Errorf("%d syncs of the log", got)
 	}
 }

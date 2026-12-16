@@ -118,9 +118,13 @@ type Disk struct {
 	closeOnce sync.Once
 	closeErr  error
 
+	closeMu sync.Mutex     // guards closing, and running against a late Add
+	closing bool           // no new rounds
+	running sync.WaitGroup // rounds that may still reach the database
+
 	held     atomic.Int64          // operations being held
 	rounds   atomic.Int64          // calls of Sync so far
-	syncing  atomic.Int64          // calls of Sync that Pebble has not answered
+	syncing  atomic.Int64          // the number of rounds in running
 	space    atomic.Pointer[space] // the last reading, never nil
 	written  atomic.Int64          // bytes since the last early reading
 	readSoon chan struct{}         // asks for an early reading
@@ -178,8 +182,12 @@ func (d *Disk) Open(ctx context.Context, path string, opts *pebble.Options) (*pe
 //
 // It returns ErrFull, and has then made nothing durable, if the round cannot
 // finish because writes are held. Once the disk has failed it returns the
-// failure. It must not be called after Close.
+// failure, and after Close pebble.ErrClosed. If ctx ends first, the round may
+// still finish later.
 func (d *Disk) Sync(ctx context.Context, db *pebble.DB) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// A round that gave up is still waiting in Pebble. Without this check a
 	// disk that stays full would collect one more with every round.
 	if d.syncing.Load() > 0 {
@@ -187,32 +195,81 @@ func (d *Disk) Sync(ctx context.Context, db *pebble.DB) error {
 			return err
 		}
 	}
+	if err := d.beginRound(); err != nil {
+		return err
+	}
 	d.rounds.Add(1)
 	return d.run(ctx, true, func() error {
-		d.syncing.Add(1)
-		defer d.syncing.Add(-1)
+		defer d.endRound()
 		// An empty record makes Pebble sync the log it is writing. If Pebble
 		// has changed to a new log since, it has synced the old one.
 		return db.LogData(nil, pebble.Sync)
 	})
 }
 
-// Close closes the database. If writes are held, or the disk has failed,
-// Pebble could not finish that. Close then returns ErrFull or the failure,
-// and leaves the files as if the process had been killed: the next Open
-// recovers every acknowledged commit, but not in this process, because the
-// database stays locked.
+// beginRound registers a round before it starts, so that Close waits for it
+// also when Sync has given it up. A round that reached the database after
+// Close would make Pebble panic.
+func (d *Disk) beginRound() error {
+	d.closeMu.Lock()
+	defer d.closeMu.Unlock()
+	if state, err := d.State(); state == Failed {
+		return err
+	}
+	if d.closing {
+		return pebble.ErrClosed
+	}
+	d.syncing.Add(1)
+	d.running.Add(1)
+	return nil
+}
+
+func (d *Disk) endRound() {
+	d.syncing.Add(-1)
+	d.running.Done()
+}
+
+// Close closes the database, after the rounds that are still running. If it
+// cannot finish, it leaves the files as if the process had been killed: the
+// next Open recovers every acknowledged commit, but not in this process,
+// because the database stays locked. It then returns ErrFull if writes are
+// held, the failure if the disk has failed, or the error of ctx. ctx is for
+// what neither of these shows: a sync that never ends, or a database that
+// has stalled. If it has ended before the call, Close only stops the writing.
 //
-// No other call may use the database any more, reads included. Nothing is
-// written after Close. Further calls return the result of the first.
-func (d *Disk) Close(db *pebble.DB) error {
+// No other call may use the database any more, reads included. Commits must
+// have returned; a caller that cannot wait for them passes a ctx that has
+// ended. Nothing new is written after Close. Further calls return the result
+// of the first.
+func (d *Disk) Close(ctx context.Context, db *pebble.DB) error {
 	d.closeOnce.Do(func() {
-		defer d.stop()
-		if d.closeErr = d.stuck(); d.closeErr == nil {
-			d.closeErr = d.run(context.Background(), true, db.Close)
-		}
+		d.closeErr = d.close(ctx, db)
+		d.stop()
 	})
 	return d.closeErr
+}
+
+func (d *Disk) close(ctx context.Context, db *pebble.DB) error {
+	d.closeMu.Lock()
+	d.closing = true
+	d.closeMu.Unlock()
+	if state, err := d.State(); state == Failed {
+		return err
+	}
+	if err := errors.Join(ctx.Err(), d.stuck()); err != nil {
+		return err
+	}
+	return d.run(ctx, true, func() error {
+		d.running.Wait()
+		select {
+		case <-d.failed:
+			return d.err
+		case <-d.stopped:
+			return nil // Close has given up, and nobody reads this.
+		default:
+			return db.Close()
+		}
+	})
 }
 
 // State returns the state, with ErrFull if it is Full and the first failure
@@ -247,13 +304,11 @@ func (d *Disk) Free() (uint64, error) {
 // those that are held for good. It never blocks.
 func (d *Disk) Held() int64 { return d.held.Load() }
 
-// run calls fn, which waits for Pebble, and returns its error. It returns
-// early if fn may never end: when the disk fails, when ctx ends, and if
-// unlessHeld is set also when writes are held. fn then goes on by itself.
+// run calls fn, which waits for Pebble, and returns its error. fn is called
+// in any case, because a round must end to be counted out. run returns early
+// if fn may never end: when the disk fails, when ctx ends, and if unlessHeld
+// is set also when writes are held. fn then goes on by itself.
 func (d *Disk) run(ctx context.Context, unlessHeld bool, fn func() error) error {
-	if state, err := d.State(); state == Failed {
-		return err
-	}
 	done := make(chan error, 1)
 	go func() { done <- fn() }()
 	tick := time.NewTicker(retryEvery)

@@ -57,7 +57,7 @@ func openStore(base vfs.FS, path string, opts *pebble.Options) (*store, error) {
 		DB:     db,
 		commit: func(n uint64) error { return commit(db, n, pebble.Sync) },
 		sync:   func() error { return disk.Sync(context.Background(), db) },
-		close:  func() error { return disk.Close(db) },
+		close:  func() error { return disk.Close(context.Background(), db) },
 	}, nil
 }
 

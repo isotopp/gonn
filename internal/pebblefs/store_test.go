@@ -1,6 +1,7 @@
 package pebblefs_test
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -59,7 +60,7 @@ func open(t testing.TB, base vfs.FS) (*pebblefs.Disk, *pebble.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = disk.Close(db) })
+	t.Cleanup(func() { _ = disk.Close(context.Background(), db) })
 	return disk, db
 }
 
