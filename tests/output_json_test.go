@@ -82,7 +82,8 @@ func outputSite(t *testing.T) (binary, site string) {
 
 // The text form of the commands with JSON output is the same as before
 // they had it (US-09), except that group list now shows the submission
-// form and peer status the agreed connections. Readers are listed without their verifiers.
+// form, peer status the agreed connections, and stats the web newsreader.
+// Readers are listed without their verifiers.
 func TestTextOutputIsUnchanged(t *testing.T) {
 	t.Parallel()
 	binary, site := outputSite(t)
@@ -321,6 +322,7 @@ type statsJSON struct {
 	OverLimit     json.RawMessage `json:"posts_over_limit"`
 	Forwarded     json.RawMessage `json:"posts_forwarded"`
 	ForwardFailed json.RawMessage `json:"posts_forward_failed"`
+	WebReader     json.RawMessage `json:"web_reader"`
 	Filing        json.RawMessage `json:"filing"`
 	Spools        json.RawMessage `json:"spools"`
 	SyncRounds    int64           `json:"sync_rounds"`

@@ -199,6 +199,14 @@ func (s *Set) borrow(ctx context.Context, account string, create bool) (*DB, err
 	}
 }
 
+// Count returns how many databases are open, at most maxOpen. Those being
+// opened or closed count too.
+func (s *Set) Count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.count
+}
+
 // openDatabase opens d, and takes it out of the Set again if that fails.
 func (s *Set) openDatabase(d *database, create bool) {
 	db, err := openFile(s.path(d.account), create)

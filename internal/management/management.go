@@ -14,6 +14,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/articles"
+	"gonn/internal/counters"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
@@ -114,6 +115,10 @@ type Service struct {
 	verify func(peers.ManagementCredential, string) bool
 	// readerAPI is the newsreader's interface, or nil without one.
 	readerAPI http.Handler
+	// users are the readers' databases, or nil, and webReader counts the
+	// requests of their interface.
+	users     *userdb.Set
+	webReader counters.WebReader
 }
 
 // SetLoginWait sets how long a login waits for a hashing slot before it
@@ -141,10 +146,11 @@ func New(options Options) *Service {
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,
+		users:      options.Users,
 	}
 	s.SetLoginWait(0)
 	if options.Readers != nil {
-		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins})
+		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins, Counters: &s.webReader})
 	}
 	return s
 }
