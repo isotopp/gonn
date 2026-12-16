@@ -628,6 +628,8 @@ func TestReaderLoad(t *testing.T) {
 		body := max(loadSetting(t, "GONN_LOAD_BODY", 2048), 2048)
 		t.Setenv("GONN_LOAD_BUFFER", fmt.Sprintf("%dMiB", 64+articles/1024*(body+1024)/1024))
 	}
+	// The daily expiry must not fall into a run.
+	t.Setenv("GONN_ARTICLES_EXPIRE_AT", time.Now().Add(12*time.Hour).Format("15:04"))
 	nobody := webLoad{threads: true}
 	people := webLoad{readers: loadSetting(t, "GONN_LOAD_READERS", 50), threads: true}
 	one, many := people, people
