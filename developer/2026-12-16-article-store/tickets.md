@@ -47,7 +47,9 @@ T-08 was planned as a gate. The operator has approved it in advance (2026-12-16)
 | T-02 | merged, baseline measured (see reports/T-02.md) | `8433b3d` |
 | T-03 | merged, verified after an independent review (see reports/T-03.md) | `315a07c` |
 | T-06 | merged, verified (see reports/T-06.md) | `ad8e770` |
-| T-04, T-05, T-07 to T-13 | not started | |
+| T-04 | merged, verified (see reports/T-04.md) | `252d1bd` |
+| T-05 | in progress | |
+| T-07 to T-13 | not started | |
 
 ## Shared definition of done
 
