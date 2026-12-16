@@ -15,7 +15,8 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 | T-03 | merged, verified; INN comparison still to run ([report](reports/T-03.md)) | `9c2bab5` |
 | T-06 | merged, verified ([report](reports/T-06.md)) | `4a9ed91` |
 | T-07 | merged, verified ([report](reports/T-07.md)) | `2421c30` |
-| T-10, T-11, T-12 | in progress | |
+| T-11 | merged, verified ([report](reports/T-11.md)) | `bf2c7ab` |
+| T-10, T-12 | in progress | |
 | T-13 to T-19 | not started | |
 
 The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. This branch contains that epic up to its T-06 (`ad8e770`), the interface in front of the metadata, and merges into `main` only after that epic. Decisions made while the operator is away are in [`decisions.md`](decisions.md). Worktrees and branches are kept.
@@ -266,7 +267,7 @@ US-13, US-14. Prerequisites: T-15, T-16, T-17. *Load, race.*
 
 US-15. Prerequisites: T-18. Documentation, no tests.
 
-- Handbook chapters for configuration, readers, monitoring, backup, security and troubleshooting, with an example for a reverse proxy. The readers' handout says what the operator can see.
+- Handbook chapters for configuration, readers, monitoring, backup, security and troubleshooting, with an example for a reverse proxy, which must pass `%2F` in a path on unchanged. The readers' handout says what the operator can see.
 - The rest of `reader-api.md`. The demands in `gonn-demands.md` are marked as done.
 
 **Evidence.** The demo follows the handbook on a fresh site.

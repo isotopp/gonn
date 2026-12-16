@@ -30,3 +30,6 @@ Each entry says what was decided, why, and how to change it.
 | D-22 | T-07 | The version of the list of groups is made from the visible groups. A group that gets hidden changes it. | A client with an old list gets `409` and cannot drop a group it no longer sees, and learns nothing about hidden ones. | `internal/readerapi` |
 | D-23 | T-07 | A user cannot unsubscribe from a group he may not see now; it comes back with the right. | US-07. The answer may not name it. | – |
 | D-24 | T-07 | `PUT /settings` changes only the names it has; `null` removes one. Two devices: the last change wins. | Settings are small and rarely changed. | Give them a version like the groups |
+| D-25 | T-11 | An attachment goes out as `application/octet-stream` to save, whatever type it claims. Only a PNG, JPEG, GIF or WebP whose bytes fit can be shown. | Articles come from strangers, and the peers' app has the same origin. | `internal/readerapi/data.go` |
+| D-26 | T-11 | `Newsgroups` and `Followup-To` are shown as posted, also when they name a group hidden from the account; `Xref` and gonn's own fields name visible groups only. | NNRP does the same. | – |
+| D-27 | T-11 | The browser may keep an article, but asks gonn each time whether it is still good. | A cancel or a lost right counts at once; only the transfer is saved. | – |
