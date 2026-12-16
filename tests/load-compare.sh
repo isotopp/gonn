@@ -188,7 +188,7 @@ done
 	for load in $LOADS; do
 		first=
 		for rev in $revisions; do
-			summary=$(awk -v load="$load" -v rev="$rev" '$1 == load && $3 == rev {print $4, $5}' "$results" | sort -n | awk '
+			summary=$(awk -v name="$load" -v rev="$rev" '$1 == name && $3 == rev {print $4, $5}' "$results" | sort -n | awk '
 				{rate[NR] = $1; if (NR == 1 || $2 < least) least = $2}
 				END {print int((rate[int((NR + 1) / 2)] + rate[int(NR / 2) + 1]) / 2 + 0.5), rate[1] "-" rate[NR], least}')
 			set -- $summary
