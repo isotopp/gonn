@@ -304,12 +304,7 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
-		next, err := s.readers.Change(s.nnrpDir(), req.Action, req.Args)
-		if err != nil {
-			return "", err
-		}
-		s.readers = next
-		return "", nil
+		return s.changeReaders(req.Action, req.Args)
 	case "peer.pause":
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":

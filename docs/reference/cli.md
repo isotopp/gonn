@@ -388,7 +388,7 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
 | `reader disable <username>` | Block logins. An open session gets `480` at its next command that reads or posts, and closes. |
 | `reader enable <username>` | Allow logins again. |
-| `reader remove <username> [--yes]` | Delete the account and its post ownership. Asks first on a terminal. |
+| `reader remove <username> [--yes]` | Delete the account, its post ownership and its [web reader database](site-directory.md#the-readers-databases). Asks first on a terminal. |
 
 ## `gonn moderators`
 

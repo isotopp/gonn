@@ -32,6 +32,7 @@ import (
 	"gonn/internal/storage"
 	"gonn/internal/submission"
 	"gonn/internal/syncround"
+	"gonn/internal/userdb"
 )
 
 // daemon is a running site. It builds the subsystems, holds the active
@@ -76,8 +77,9 @@ import (
 //     and reservation locks, nntp's Access lock, outbound's queue locks
 //     (the map of open queues, then one slot), management's request
 //     tracker, the login failure counter's lock (loginguard.Counter), the
-//     post counter's lock (postlimit.Counter), and the admission state's
-//     lock (admissionstate.Tracker), which is taken last of all.
+//     post counter's lock (postlimit.Counter), the lock of the web readers'
+//     databases (userdb.Set), and the admission state's lock
+//     (admissionstate.Tracker), which is taken last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the session settings it publishes read the catalogue
@@ -151,6 +153,9 @@ type daemon struct {
 
 	// logins counts failed logins for transit, reader and management.
 	logins *loginguard.Counter
+
+	// users are the databases of the web readers.
+	users *userdb.Set
 }
 
 func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags site.Lookup, out io.Writer, certificateChecks <-chan time.Time) error {
@@ -302,6 +307,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
+	server.users = userdb.Open(filepath.Join(nnrpDir, usersDir))
+	defer server.users.Close()
+	server.removeUnknownUserDatabases()
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
 	defer stopLoginSweep()

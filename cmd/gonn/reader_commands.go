@@ -32,7 +32,7 @@ func readerCommand(site *string) *cobra.Command {
 			},
 		}
 		if operation.name == "remove" {
-			asks(command, says("Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts)"))
+			asks(command, says("Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts), and its web reader data"))
 		}
 		user.AddCommand(command)
 	}
