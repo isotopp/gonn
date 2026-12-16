@@ -106,23 +106,3 @@ func Classify(err error) Kind {
 	}
 	return Unclassified
 }
-
-// storeErrors returns the errors joined in err, each with its context, that
-// are a failure of the article store or carry an SQLite result code.
-func storeErrors(err error) []error {
-	if err == nil {
-		return nil
-	}
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		var found []error
-		for _, e := range joined.Unwrap() {
-			found = append(found, storeErrors(e)...)
-		}
-		return found
-	}
-	var coded interface{ Code() int }
-	if permanent(err) || errors.As(err, &coded) {
-		return []error{err}
-	}
-	return nil
-}

@@ -239,10 +239,18 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		slog.Warn("record group creation times", "error", err)
 	}
 	history, err := openArticleStore(ctx, siteDir, cfg, articlesWithFaults(hooks, settings.ArticleOptions()))
+	if err != nil && ctx.Err() != nil {
+		slog.Info("stopped before the article store was open", "error", err)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	defer closeArticleStore(history)
+	// A filing that waits for space keeps its session open, and reader posts
+	// also hold off commands that wait for them. So when gonn begins to stop,
+	// they give up, and everything below can end.
+	defer context.AfterFunc(ctx, history.StopWaiting)()
 	var round siteRound
 	storageDir := sitefile.Path(siteDir, cfg.Paths.Storage)
 	storageManager, err := storage.Open(siteDir, storageDir, round.spoolOptions(spoolWithFaults(hooks, storageDir, settings.Spool)), history)
@@ -280,9 +288,14 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	defer os.Remove(addressFile)
 
-	// The admission state: filing, posting and expiry consult it, and the
-	// sync round and the queues report permanent failures to it.
+	// The admission state: filing, posting and expiry consult it. It follows
+	// the article store, and the sync round and the queues report permanent
+	// failures to it.
 	state := admissionstate.New(nil)
+	state.FollowArticles(func() error {
+		_, err := history.State()
+		return err
+	})
 	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
@@ -295,11 +308,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	// stopped, and before the stores close: the deferred calls run in
 	// reverse order. So every filing has ended before the article store
 	// closes, and closing it cuts none off.
-	var checkFreeSpace func()
+	checkSpace := state.Update
 	if settings.MinFree > 0 {
-		checkFreeSpace = newFreeSpaceCheck(settings.MinFree, hooks, storageDir, server.outbound, state).run
+		freeSpace := newFreeSpaceCheck(settings.MinFree, hooks, storageDir, server.outbound, state)
+		checkSpace = func() { freeSpace.run(); state.Update() }
 	}
-	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, controls, server.outbound, state, checkFreeSpace)
+	server.rounds = round.start(settings.Spool.SyncInterval, storageManager, history, controls, server.outbound, state, checkSpace)
 	defer round.stop()
 	server.admission = admission.New(admission.Options{
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
@@ -339,6 +353,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	stopStorageCounts := server.storage.WatchReferences(ctx, settings.StorageMetricsPeriod())
 	defer stopStorageCounts()
 	fmt.Fprintln(out, "gonn ready")
+	defer history.StopWaiting() // If serve has ended by itself.
 	return server.serve(ctx)
 }
 
@@ -358,9 +373,18 @@ func checkMetadataAtStart(ctx context.Context, controls *metadata.Store) error {
 // group numbers of the articles, their owners, the storage references, and
 // the metabuf state. A site without one gets an empty one. The daemon owns the
 // store, and each subsystem uses the part of it that it names as its
-// ArticleStore. On a full disk it waits for space until ctx ends.
+// ArticleStore. On a full disk it waits for space until ctx ends, and logs that
+// it does.
 func openArticleStore(ctx context.Context, siteDir string, cfg site.Config, options articles.Options) (*articles.Store, error) {
-	return articles.Open(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), articles.Dirname), options)
+	path := filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), articles.Dirname)
+	options.Waiting = func(waiting bool) {
+		if waiting {
+			slog.Warn("start waits for space to open the article store", "path", path)
+		} else {
+			slog.Info("start goes on, the article store has space again", "path", path)
+		}
+	}
+	return articles.Open(ctx, path, options)
 }
 
 // articleCloseLimit is how long the article store may take to close. It has

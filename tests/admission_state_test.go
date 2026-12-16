@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -9,9 +8,8 @@ import (
 	"time"
 )
 
-// gonn keeps one admission state (T-08 of the durability epic). A write
-// that fails for lack of space defers its article and sets disk_full until
-// a commit succeeds again. A permanent failure of the article store or of the
+// gonn keeps one admission state (T-08 of the durability epic). While the
+// article store has no space, it is disk_full (full_disk_test.go). A permanent failure of the article store or of the
 // metadata database sets failed, which only a restart clears. A failed cycbuff or peer queue
 // shows in the admission line but leaves admission alone. These tests use
 // the fault hooks of a gonnfaults build on the sync round site, whose
@@ -154,42 +152,6 @@ func waitDelivered(t *testing.T, s *syncRoundSite, id string) {
 		case <-deadline:
 			t.Fatalf("%s was not delivered", id)
 		}
-	}
-}
-
-func TestDiskFullDefersArticlesUntilACommitSucceeds(t *testing.T) {
-	t.Parallel()
-	// Otherwise low_space comes first.
-	setDaemonEnv(t, "GONN_MIN_FREE", "0")
-	s := newAdmissionSite(t)
-	expectAdmission(t, s, "running")
-	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
-	defer conn.Close()
-	for run := range 2 {
-		setFaults(t, s.site, "space articles 0")
-		offerUntil(t, conn, reader, fmt.Sprintf("full-%d", run), 436)
-		// Each article tries its own commit and is deferred.
-		var ids []string
-		for i := range 3 {
-			id := fmt.Sprintf("<full-%d-%d@example.net>", run, i)
-			offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "deferred while the disk is full\r\n"), 436)
-			ids = append(ids, id)
-		}
-		expectAdmission(t, s, "disk_full", "reason: article store out of space", "no space left on device")
-		expectLogged(t, s, "WARN admission state changed state=disk_full", run+1)
-		expectRetrievable(t, s, warmUp)
-
-		// The first commit that finds space again ends the state.
-		setFaults(t, s.site)
-		offerUntil(t, conn, reader, fmt.Sprintf("space-%d", run), 235)
-		for _, id := range ids {
-			offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "filed once there is space\r\n"), 235)
-		}
-		expectAdmission(t, s, "running")
-		expectLogged(t, s, "INFO admission state changed state=running", run+1)
-	}
-	if line := s.admission(); line != "running" {
-		t.Fatalf("admission: %s; want running without failed stores", line)
 	}
 }
 

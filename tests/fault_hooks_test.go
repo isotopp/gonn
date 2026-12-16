@@ -222,9 +222,9 @@ func TestFaultFillsTheArticleStore(t *testing.T) {
 	offerUntil(t, conn, reader, "full", 436)
 	const id = "<held@example.net>"
 	raw := ihaveArticle(id, "local.carried", time.Now(), "", "filed once there is space\r\n")
-	offerArticle(t, conn, reader, id, raw, 436)
-	if lines := waitLogLines(t, s.log, "article transfer deferred message-id="+id); !strings.Contains(lines[0], "no space left on device") {
-		t.Fatalf("want a deferral for lack of space, got:\n%s", strings.Join(s.log.lines(), "\n"))
+	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 436)
+	if lines := waitLogLines(t, s.log, "state=disk_full"); !strings.Contains(lines[0], "no space left on device") {
+		t.Fatalf("want disk_full for lack of space, got:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
 	setFaults(t, s.site)
 	offerUntil(t, conn, reader, "space-again", 235)
