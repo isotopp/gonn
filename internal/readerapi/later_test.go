@@ -105,28 +105,25 @@ func TestLater(t *testing.T) {
 	})
 }
 
-// Headers come from strangers: the answer cuts long ones and says when one
-// turns the direction of writing.
+// Headers come from strangers: the answer cuts long ones, and leaves those in
+// that turn the direction of writing, for the app to isolate.
 func TestLaterWithOddHeaders(t *testing.T) {
 	testLater(t, func(t *testing.T, a *api, file func(newsgroups, id, header string), cookie string) {
 		file("local.talk", "<long@example.net>", "From: \"Long, \\\"Name\\\"\" <b@example.net>\nDate: Wed, 16 Dec 2026 07:00:00 +0000\nSubject: "+strings.Repeat("ä", 400)+" ‮end")
 		file("local.talk", "<turned@example.net>", "From: \"‮A\" <a@example.net>\nDate: Wed, 16 Dec 2026 07:00:00 +0000\nSubject: \"<b>\"")
 		a.expect(200, "", "POST", marksPath, `{"group":"local.talk","later":[[1,2]]}`, cookie)
 		var got struct {
-			Articles []struct {
-				Subject, From string
-				Bidi          bool
-			}
+			Articles []struct{ Subject, From string }
 		}
 		body := a.expect(200, "", "GET", laterPath, "", cookie).body
 		if err := json.Unmarshal([]byte(body), &got); err != nil || len(got.Articles) != 2 {
 			t.Fatalf("%s: %v", body, err)
 		}
 		long, turned := got.Articles[0], got.Articles[1]
-		if long.Subject != strings.Repeat("ä", 250) || long.From != `Long, "Name"` {
+		if long.Subject != strings.Repeat("ä", 199)+"…" || long.From != `Long, "Name"` {
 			t.Errorf("long subject of %d bytes, from %q", len(long.Subject), long.From)
 		}
-		if turned.Subject != `"<b>"` || turned.From != "‮A" || !turned.Bidi {
+		if turned.Subject != `"<b>"` || turned.From != "‮A" {
 			t.Errorf("article with a turned name: %+v", turned)
 		}
 	})

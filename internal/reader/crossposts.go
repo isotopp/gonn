@@ -16,14 +16,11 @@ import (
 // nothing open between.
 func (g Group) WalkCrossposts(ctx context.Context, first, last int64, visit func(others []articles.GroupMembership) error) error {
 	return g.Walk(ctx, first, last, func(entry articles.GroupArticle) error {
-		indexed, err := g.view.service.articles.IndexedArticle(ctx, entry.MessageID)
+		_, visible, err := g.view.locate(ctx, entry.MessageID)
 		if err != nil {
 			return err
 		}
-		others := slices.DeleteFunc(indexed.Memberships, func(m articles.GroupMembership) bool {
-			_, visible := g.view.Group(m.Group)
-			return !visible || m.Group == g.Name
-		})
+		others := slices.DeleteFunc(visible, func(m articles.GroupMembership) bool { return m.Group == g.Name })
 		if len(others) == 0 {
 			return nil
 		}

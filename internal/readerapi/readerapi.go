@@ -80,5 +80,6 @@ func New(options Options) http.Handler {
 	handle(s, "GET /groups/{group}/articles/{number}", (*service).getArticle)
 	handle(s, "GET /groups/{group}/articles/{number}/parts/{part}", (*service).getPart)
 	handle(s, "GET /groups/{group}/articles/{number}/source", (*service).getSource)
+	handle(s, "GET /groups/{group}/menu", (*service).getMenu)
 	return s
 }

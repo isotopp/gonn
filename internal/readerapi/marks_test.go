@@ -19,9 +19,9 @@ import (
 
 const marksPath = readerapi.Prefix + "marks"
 
-// shelf is an article store in memory that knows the numbers of articles in
+// crosspostStore is an article store in memory that knows the numbers of articles in
 // their groups. It panics when asked for anything else.
-type shelf struct {
+type crosspostStore struct {
 	watermarks
 	groups map[string][]articles.GroupArticle
 	posted map[string][]articles.GroupMembership
@@ -32,7 +32,7 @@ type shelf struct {
 }
 
 // file files an article in the groups and gives it their next numbers.
-func (s *shelf) file(names ...string) {
+func (s *crosspostStore) file(names ...string) {
 	id := fmt.Sprintf("<%d@example.net>", len(s.posted))
 	for _, name := range names {
 		marks := s.watermarks[name]
@@ -44,13 +44,13 @@ func (s *shelf) file(names ...string) {
 }
 
 // skip leaves out numbers of a group, as if their articles were cancelled.
-func (s *shelf) skip(group string, count int64) {
+func (s *crosspostStore) skip(group string, count int64) {
 	marks := s.watermarks[group]
 	marks.High += count
 	s.watermarks[group] = marks
 }
 
-func (s *shelf) GroupArticles(_ context.Context, group string, first, last int64, limit int) ([]articles.GroupArticle, error) {
+func (s *crosspostStore) GroupArticles(_ context.Context, group string, first, last int64, limit int) ([]articles.GroupArticle, error) {
 	list := s.groups[group]
 	start, _ := slices.BinarySearchFunc(list, first, func(a articles.GroupArticle, number int64) int { return cmp.Compare(a.Number, number) })
 	list = list[start:]
@@ -61,7 +61,7 @@ func (s *shelf) GroupArticles(_ context.Context, group string, first, last int64
 	return list, nil
 }
 
-func (s *shelf) IndexedArticle(_ context.Context, id string) (articles.IndexedArticle, error) {
+func (s *crosspostStore) IndexedArticle(_ context.Context, id string) (articles.IndexedArticle, error) {
 	if s.looked != nil {
 		s.looked()
 	}
@@ -78,13 +78,13 @@ func (a *api) serve(options reader.Options) {
 	a.client = server.Client()
 }
 
-// testMarks runs a test with a shelf for four groups, of which alice sees
+// testMarks runs a test with a crosspostStore for four groups, of which alice sees
 // the three below local.
-func testMarks(t *testing.T, run func(t *testing.T, a *api, s *shelf, cookie string)) {
+func testMarks(t *testing.T, run func(t *testing.T, a *api, s *crosspostStore, cookie string)) {
 	t.Helper()
 	test(t, func(t *testing.T, a *api) {
 		a.carry(groups.Group{Name: "local.talk"}, groups.Group{Name: "local.other"}, groups.Group{Name: "local.third"}, groups.Group{Name: "secret.talk"})
-		s := &shelf{watermarks: a.articles, groups: make(map[string][]articles.GroupArticle), posted: make(map[string][]articles.GroupMembership)}
+		s := &crosspostStore{watermarks: a.articles, groups: make(map[string][]articles.GroupArticle), posted: make(map[string][]articles.GroupMembership)}
 		a.serve(reader.Options{Articles: s})
 		run(t, a, s, a.session())
 	})
@@ -117,7 +117,7 @@ const (
 // kept in its own group only. A hidden group is neither changed nor named,
 // and the same call again changes nothing.
 func TestMarksReachCrossposts(t *testing.T) {
-	testMarks(t, func(t *testing.T, a *api, s *shelf, cookie string) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
 		s.file("local.talk")
 		s.file("local.other", "secret.talk", "local.talk") // 1, 1, 2
 		s.file("local.talk", "local.other")                // 3, 2
@@ -146,7 +146,7 @@ func TestMarksReachCrossposts(t *testing.T) {
 // Undo sends the opposite: unread, with the old selection. What becomes
 // unread does so in the other groups too, also when it gets a mark.
 func TestMarksUndo(t *testing.T) {
-	testMarks(t, func(t *testing.T, a *api, s *shelf, cookie string) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
 		for range 4 {
 			s.file("local.talk", "local.other")
 		}
@@ -171,7 +171,7 @@ func TestMarksUndo(t *testing.T) {
 // Nothing is read before it arrived: not beyond the newest article, and not
 // what arrives during the call. Nor does a lookup hold the database.
 func TestMarksEndAtTheNewestArticle(t *testing.T) {
-	testMarks(t, func(t *testing.T, a *api, s *shelf, cookie string) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
 		s.file("local.talk", "local.other")
 		s.file("local.talk", "local.other")
 		s.looked = func() {
@@ -197,7 +197,7 @@ func TestMarksEndAtTheNewestArticle(t *testing.T) {
 // One call finishes a large group. Articles that are read already are not
 // looked up again.
 func TestMarksOfManyArticles(t *testing.T) {
-	testMarks(t, func(t *testing.T, a *api, s *shelf, cookie string) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
 		for number := range 5000 {
 			if number%2 == 0 {
 				s.file("local.talk", "local.other")
@@ -229,7 +229,7 @@ func TestMarksOfManyArticles(t *testing.T) {
 // Of very many articles, only the newest 100,000 numbers are looked up for
 // crossposts. The group itself changes as a whole.
 func TestMarksLookUpTheNewestOnly(t *testing.T) {
-	testMarks(t, func(t *testing.T, a *api, s *shelf, cookie string) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
 		s.file("local.talk", "local.other")
 		s.file("local.talk", "local.other")
 		s.skip("local.talk", 99_998)
@@ -244,7 +244,7 @@ func TestMarksLookUpTheNewestOnly(t *testing.T) {
 // Crossposts that need more ranges than one change of the database takes
 // are all marked.
 func TestMarksSplitManyCrossposts(t *testing.T) {
-	testMarks(t, func(t *testing.T, a *api, s *shelf, cookie string) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
 		const count = 100
 		for range count {
 			s.file("local.talk", "local.other", "local.third")
@@ -262,7 +262,7 @@ func TestMarksSplitManyCrossposts(t *testing.T) {
 }
 
 func TestMarksRefused(t *testing.T) {
-	testMarks(t, func(t *testing.T, a *api, s *shelf, cookie string) {
+	testMarks(t, func(t *testing.T, a *api, s *crosspostStore, cookie string) {
 		for range userdb.MaxMarked + 1 {
 			s.file("local.talk")
 		}

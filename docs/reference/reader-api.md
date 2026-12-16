@@ -324,14 +324,85 @@ The last one marked comes first. Articles that are gone and those in groups the 
 
 | Field | Meaning |
 |---|---|
-| `subject` | Decoded, at most 500 bytes. Empty without one. |
-| `from` | The author's name, or the address if there is no name, at most 500 bytes. The sender chooses it, so it proves nothing. |
-| `date` | When the article was written, as the sender says. `null` if it cannot be read. |
-| `bidi` | `true` if the subject or the name has characters that change the direction of writing. The app must keep their effect inside. Otherwise the field is missing. |
+| `subject`, `from`, `date` | As in the [menu of a group](#the-menu-of-a-group) |
 | `since` | When it was marked |
 | `more` | The list was cut off: it has at most 500 articles, and gonn tries at most 10,000 marks for them. Older ones come up when newer ones are read. |
 
 The call has no errors of its own.
+
+## The menu of a group
+
+| Method and path | Session | Purpose |
+|---|---|---|
+| `GET /readers/api/v1/groups/{group}/menu` | yes | The unread threads of a group |
+
+### `GET /groups/{group}/menu`
+
+```json
+{
+  "group": "local.talk",
+  "through": 5,
+  "olderUnread": 0,
+  "threads": [
+    {
+      "subject": "Re: Tee für alle",
+      "startMissing": true,
+      "older": 1,
+      "articles": [
+        {"number": 2, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 1, "depth": 0, "state": "selected"},
+        {"number": 4, "from": "Jürgen", "date": "2026-12-16T09:00:00Z", "lines": 2, "depth": 1, "state": "unread"}
+      ]
+    },
+    {
+      "subject": "Go 1.28",
+      "articles": [
+        {"number": 5, "from": "r.sample@example.net", "date": "2026-12-16T08:30:00Z", "lines": 3, "depth": 0, "state": "later"}
+      ]
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `through` | The group's highest article number when the menu was begun. Nothing above it is in the menu, so "mark all read" means up to here. |
+| `olderUnread` | How many unread articles the options `newest` and `since` left out. Like `unread` in the list of groups, it can be too high by articles that are gone. It is `0` if nothing was left out. |
+| `threads` | In the order of their oldest article in the answer. Empty if there is nothing to show. |
+
+Each thread has
+
+| Field | Meaning |
+|---|---|
+| `subject` | The decoded subject of the first article in `articles`, with its "Re:" |
+| `startMissing` | `true` if the thread began with an article that is not in the answer: it was read, is older than the options allow, or is not here. Left out otherwise. |
+| `older` | How many articles that those in `articles` name in `References`, or `In-Reply-To` without it, are in this group but not in the answer. Left out if there are none. With `startMissing` and no `older`, nothing of the beginning is here. Read answers that no article in the menu refers to are not counted. |
+| `articles` | In reading order: each before its answers |
+
+and each article
+
+| Field | Meaning |
+|---|---|
+| `number` | Its number in this group |
+| `from` | The author's name, or the address if there is none. If the name has an `@` and so looks like an address, the whole decoded `From` field. |
+| `date` | When it was sent, in UTC. `Date` can be any date if the article has an `Injection-Date`. So `Injection-Date` is used instead if `Date` is more than a day later, or before 1970. |
+| `lines` | The lines of the body as it is stored, attachments included |
+| `depth` | How many articles in the answer are above it. If the article it answers is missing, the nearest one above that counts. |
+| `state` | `unread`, `selected`, `later`, or with `all=1` also `read` |
+
+Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. Asking changes nothing.
+
+Subjects are cut at 200 characters and names at 80, with `…` as the last one. Both are text from strangers, without control characters. Show them as text and never as HTML, and keep each inside its own element with the direction isolated (`<bdi>`), since they can have characters that change the direction of writing.
+
+| Option | Meaning |
+|---|---|
+| `newest=500` | At most so many articles, the newest by number: 1 to 5,000. Without it 5,000. |
+| `since=2026-12-16T08:00:00Z` | Of these, only those whose `date` is at this time (RFC 3339) or later. A plus sign in the time is written `%2B`. |
+| `all=1` | Read articles too. They count for `newest`, but not for `olderUnread`. |
+
+| Status | `code` | Cause |
+|---|---|---|
+| `400` | `bad_request` | An option is unknown, is there twice, or has an invalid value. The text says which. |
+| `404` | `not_found` | The group does not exist, or the account may not see it |
 
 ## Sessions
 
