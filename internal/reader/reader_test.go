@@ -73,7 +73,7 @@ func newCore(t *testing.T) *core {
 	t.Cleanup(func() { _ = manager.Close() })
 	catalogue, err := groups.NewCatalogue([]groups.Group{
 		{Name: "local.open", Description: "Open"}, {Name: "local.hidden", Description: "Hidden"},
-		{Name: "local.moderated", Moderated: true},
+		{Name: "local.moderated", Moderated: true}, {Name: "local.other"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +213,7 @@ func TestViewShowsOnlyVisibleGroups(t *testing.T) {
 	for group := range view.Groups() {
 		names = append(names, group.Name)
 	}
-	if !slices.Equal(names, []string{"local.moderated", "local.open"}) {
+	if !slices.Equal(names, []string{"local.moderated", "local.open", "local.other"}) {
 		t.Errorf("visible groups %q", names)
 	}
 	for _, name := range []string{"local.hidden", "local.unknown", ""} {
