@@ -26,5 +26,9 @@ The operator is away while the epic is finished. These are the instructions, and
 | 10 | T-05 | Expiry reports how many weeks of history it forgot, not how many entries | Entries of a week go together and are not counted | Counting would mean reading each week first |
 | 11 | T-05 | While a full disk holds writes, expiry and changes to metabufs return an error instead of waiting as filings do. The change may still be made later | The operator gets an answer, and all of them can be repeated | `maintain` in `internal/articles/expiry.go` |
 | 12 | T-05 | If the clock is so wrong that articles keep arriving in a week being forgotten, that expiry goes on for as long as they do | Filing is not affected, and a limit would leave the week half done | A limit on the rounds in `forget` |
+| 13 | T-07 | The article store has 30 seconds to close. After that the daemon logs the error and stops as if killed | Long enough for a slow disk, short enough for a service manager | `articleCloseLimit` in `cmd/gonn/daemon.go` |
+| 14 | T-07 | A reader post whose sync round finds the disk full gets `441`, although the article is filed | `240` promises that the post is on disk. A failed sync is answered the same way | `articleRound` in `cmd/gonn/sync_round.go` |
+| 15 | T-07 | Filing waits while the store syncs its log. With SQLite it went on | Pebble has one writer for its log, which also syncs. The speed goal is met with it | Nothing in gonn. Less frequent rounds, with `GONN_SYNC_INTERVAL`, make it rarer |
+| 16 | T-07 | Two checks are gone from the tests: the arrival time of a rejected article, and that a long `NEWNEWS` does not hold back the checkpoint of SQLite's log | The new store does not tell the first and has nothing like the second | — |
 
 The worktrees and branches of T-01, T-02 and T-06 had been deleted after their merges, before the instruction to keep them. They were restored from the same commits.
