@@ -14,7 +14,9 @@ import (
 const BufferSize = 4096
 
 // ReadArticle returns these errors after consuming the whole data block, so
-// the session can reply and continue.
+// the session can reply and continue. ErrArticleFraming wins if both hold: a
+// badly framed block is not the article the sender meant, so its size says
+// nothing about that article.
 var (
 	ErrArticleTooLarge = errors.New("article exceeds the size limit")
 	ErrArticleFraming  = errors.New("invalid article framing")
@@ -37,23 +39,22 @@ func ReadArticle(reader *bufio.Reader, maxBytes int) ([]byte, error) {
 			return article, rejection
 		}
 
-		if rejection == nil {
-			if !validArticleFragment(part, complete, previousCR) {
-				rejection = ErrArticleFraming
-			}
-			if !continued && part[0] == '.' {
-				if len(part) < 2 || part[1] != '.' {
-					rejection = ErrArticleFraming
+		// Only bad framing needs no further look: it can still follow the
+		// size limit, and wins over it.
+		if rejection != ErrArticleFraming {
+			stuffed := !continued && part[0] == '.'
+			switch {
+			case !validArticleFragment(part, complete, previousCR), stuffed && (len(part) < 2 || part[1] != '.'):
+				rejection, article = ErrArticleFraming, nil
+			case rejection == nil:
+				if stuffed {
+					part = part[1:]
 				}
-				part = part[1:]
-			}
-			if len(part) > maxBytes-len(article) {
-				rejection = ErrArticleTooLarge
-			}
-			if rejection == nil {
-				article = append(article, part...)
-			} else {
-				article = nil
+				if len(part) > maxBytes-len(article) {
+					rejection, article = ErrArticleTooLarge, nil
+				} else {
+					article = append(article, part...)
+				}
 			}
 		}
 		continued = !complete

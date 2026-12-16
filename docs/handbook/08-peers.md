@@ -92,7 +92,7 @@ gonn peer subscription request --site /var/lib/gonn news.example.net 'comp.*,sci
 gonn stats --site /var/lib/gonn | grep '^articles'
 ```
 
-`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, the article is too old or too large, or it is malformed. See chapter 17 if most articles are rejected.
+`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, the article is too old or too large, or it is malformed. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
 
 ## Outbound: you feed the peer
 

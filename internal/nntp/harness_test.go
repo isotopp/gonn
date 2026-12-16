@@ -255,6 +255,17 @@ func (s *testSite) filed(id string) bool {
 	return known
 }
 
+// stored reports whether the site has the article itself, and not only its
+// Message-ID in history.
+func (s *testSite) stored(id string) bool {
+	s.t.Helper()
+	entry, err := s.history.Lookup(context.Background(), id)
+	if err != nil && !errors.Is(err, metadata.ErrUnknown) {
+		s.t.Fatal(err)
+	}
+	return entry.Body != nil
+}
+
 // recordedDelivery stands in for outbound delivery: it records the
 // Message-IDs queued and the feed they came from.
 type recordedDelivery struct {

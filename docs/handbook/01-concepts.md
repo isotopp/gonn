@@ -78,7 +78,7 @@ A site starts with one metabuf, `default`, holding one 1 GiB buffer, `default.cy
 
 ### Known is not the same as available
 
-**History** remembers every Message-ID the site has accepted, so it can refuse duplicates. It keeps an entry for the **history window** (90 days by default) even after the body has been overwritten. An article can therefore be known to the site but no longer readable. Overview rows can also briefly outlive their bodies.
+**History** remembers every Message-ID the site does not want to see again: of each article it accepted, and of each it decided against, for example because no group is carried. So gonn can refuse a second offer before the transfer. It keeps an entry for the **history window** (90 days by default) even after the body has been overwritten. An article can therefore be known to the site but no longer readable. Overview rows can also briefly outlive their bodies.
 
 Articles older than the history window are refused on offer, so a forgotten Message-ID cannot come back.
 

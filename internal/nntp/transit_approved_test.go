@@ -9,7 +9,7 @@ import (
 
 // RFC 5537 section 3.7 step 5: an unapproved article to a moderated group
 // is refused, 437 to IHAVE and 439 to TAKETHIS, and counted as rejected.
-// The approved copy with the same Message-ID is wanted and accepted.
+// An approved article is accepted.
 func TestTransitRefusesUnapprovedArticlesInModeratedGroups(t *testing.T) {
 	s := newTestSite(t, nntp.TransitRole, siteOptions{})
 	c := s.feed()
@@ -20,10 +20,10 @@ func TestTransitRefusesUnapprovedArticlesInModeratedGroups(t *testing.T) {
 	approved := func(id string) string {
 		return strings.Replace(unapproved(id), "\r\n\r\n", "\r\nApproved: mod@example.net\r\n\r\n", 1)
 	}
-	takethis := func(raw, want string) {
+	takethis := func(id, raw, want string) {
 		t.Helper()
-		wait := c.writeAsync("TAKETHIS " + viaTAKETHIS + "\r\n" + wire(raw))
-		c.expectLine(want + " " + viaTAKETHIS)
+		wait := c.writeAsync("TAKETHIS " + id + "\r\n" + wire(raw))
+		c.expectLine(want + " " + id)
 		if err := wait(); err != nil {
 			t.Fatal(err)
 		}
@@ -32,9 +32,9 @@ func TestTransitRefusesUnapprovedArticlesInModeratedGroups(t *testing.T) {
 	c.do("IHAVE "+viaIHAVE, 335)
 	c.write(wire(unapproved(viaIHAVE)))
 	c.expectLine("437 Article rejected: no Approved header for moderated group " + moderatedGroup)
-	takethis(unapproved(viaTAKETHIS), "439")
+	takethis(viaTAKETHIS, unapproved(viaTAKETHIS), "439")
 	for _, id := range []string{viaIHAVE, viaTAKETHIS} {
-		if s.filed(id) {
+		if s.stored(id) {
 			t.Fatalf("%s is unapproved but was filed", id)
 		}
 	}
@@ -42,9 +42,9 @@ func TestTransitRefusesUnapprovedArticlesInModeratedGroups(t *testing.T) {
 		t.Fatalf("rejected transfers = %d, want 2", got)
 	}
 
-	c.do("IHAVE "+viaIHAVE, 335)
-	c.write(wire(approved(viaIHAVE)))
+	const okIHAVE, okTAKETHIS = "<ihave-approved@example.net>", "<takethis-approved@example.net>"
+	c.do("IHAVE "+okIHAVE, 335)
+	c.write(wire(approved(okIHAVE)))
 	c.expect(235)
-	c.do("CHECK "+viaTAKETHIS, 238)
-	takethis(approved(viaTAKETHIS), "239")
+	takethis(okTAKETHIS, approved(okTAKETHIS), "239")
 }

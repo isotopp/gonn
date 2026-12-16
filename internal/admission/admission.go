@@ -312,34 +312,107 @@ var errDateInFuture = errors.New("article date is more than 24 hours in the futu
 // moderated group (RFC 5537 section 3.7 step 5), and stores an accepted
 // one with the site's identity and a Path diagnostic added (RFC 5537
 // section 3.2.1).
+//
+// A final rejection enters history before File returns, so the caller must
+// hold the Message-ID's reservation until then.
 func (a *Service) File(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
-	disposition, err := a.fileArticle(ctx, transfer, id, raw)
-	a.inbound.Record(disposition, len(raw))
-	return disposition, err
+	arrived := a.now()
+	decided := a.fileArticle(ctx, transfer, id, raw, arrived)
+	a.remember(ctx, decided, id, arrived)
+	a.inbound.Record(decided.disposition, len(raw))
+	return decided.disposition, decided.err
 }
 
-func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string, raw []byte) (counters.TransferDisposition, error) {
+// RejectTransfer is File for an article that nntpwire.ReadArticle refused
+// with err, so that there is nothing to file. The caller holds the
+// Message-ID's reservation, and answers with a rejection. It is not counted.
+func (a *Service) RejectTransfer(ctx context.Context, id string, err error) {
+	decided := rejectedCopy(err)
+	if errors.Is(err, nntpwire.ErrArticleTooLarge) {
+		decided = rejected(err)
+	}
+	a.remember(ctx, decided, id, a.now())
+}
+
+// decision is what admission decided about a transferred article. The
+// functions below make every rejection, so each says whether it is final.
+type decision struct {
+	disposition counters.TransferDisposition
+	err         error
+	// final decisions against an article enter history, so that no peer
+	// transfers it again.
+	final bool
+}
+
+// refused is a final decision against an article that has been here before.
+func refused(err error) decision {
+	return decision{disposition: counters.TransferRefused, err: err, final: true}
+}
+
+// rejected is a final decision against an article, whoever sends it.
+func rejected(err error) decision {
+	return decision{disposition: counters.TransferRejected, err: err, final: true}
+}
+
+// rejectedCopy turns down what the peer sent without deciding on the
+// article it offered, of which another copy may be good.
+func rejectedCopy(err error) decision {
+	return decision{disposition: counters.TransferRejected, err: err}
+}
+
+// deferred leaves the article for a later transfer.
+func deferred(err error) decision {
+	return decision{disposition: counters.TransferDeferred, err: err}
+}
+
+// unparsed decides on an article offered as id that article.Parse refused.
+// Only an article with the offered Message-ID and a good Path has been
+// decided on: each peer's copy has its own Path.
+func unparsed(id string, err error) decision {
+	var parse *article.ParseError
+	if errors.As(err, &parse) && parse.Fault == article.FaultField && parse.MessageID == id {
+		return rejected(err)
+	}
+	return rejectedCopy(err)
+}
+
+// remember enters the Message-ID of an article finally decided against into
+// history, without a body. The arrival is also the entry's posting time, by
+// which expiry prunes: the article's own date may be missing or far off. A
+// failed write does not change the decision, but changes the admission state
+// as that of a filing does.
+func (a *Service) remember(ctx context.Context, decided decision, id string, arrived time.Time) {
+	if !decided.final {
+		return
+	}
+	err := a.history.Remember(ctx, metadata.History{MessageID: id, PostedAt: arrived, ArrivedAt: arrived})
+	a.state.MetadataWrite(err)
+	if err != nil && !errors.Is(err, metadata.ErrKnown) {
+		slog.Warn("rejected article not entered in history", "message-id", id, "error", err)
+	}
+}
+
+func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string, raw []byte, arrived time.Time) decision {
 	parsed, err := article.Parse(raw)
 	if err != nil {
-		return counters.TransferRejected, err
+		return unparsed(id, err)
 	}
 	if parsed.MessageID != id {
-		return counters.TransferRejected, errors.New("article Message-ID differs from offer")
+		return rejectedCopy(errors.New("article Message-ID differs from offer"))
 	}
 	if parsed.PathNames([]string{transfer.PathIdentity}) {
 		slog.Debug("article refused: Path names this site", "message-id", id, "peer", transfer.Peer)
-		return counters.TransferRefused, errPathNamesSite
+		return refused(errPathNamesSite)
 	}
 	active := a.State()
-	arrived := a.now()
 	if err := validateArticle(active.Articles, len(raw), parsed.PostedAt, arrived); err != nil {
-		return counters.TransferRejected, err
+		return rejected(err)
 	}
 	// PostedAt is Injection-Date, or Date without it. Reader posts have
 	// their own check at injection.
 	if parsed.PostedAt.After(arrived.Add(maxDateAhead)) {
 		slog.Debug("article rejected: date too far in the future", "message-id", id, "peer", transfer.Peer)
-		return counters.TransferRejected, errDateInFuture
+		return rejected(errDateInFuture)
 	}
 
 	var filed []string
@@ -356,24 +429,29 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	if moderated != "" && !parsed.Approved() {
 		slog.Log(ctx, a.unapprovedLevel(transfer.Peer, arrived), "article rejected: no Approved header for moderated group",
 			"group", moderated, "message-id", id, "peer", transfer.Peer)
-		return counters.TransferRejected, fmt.Errorf("no Approved header for moderated group %s", moderated)
+		return rejected(fmt.Errorf("no Approved header for moderated group %s", moderated))
 	}
 	if len(filed) == 0 {
-		return counters.TransferRejected, errors.New("article has no carried newsgroup")
+		return rejected(errors.New("article has no carried newsgroup"))
 	}
 	destination, found := groups.SelectStorageDestination(active.Storage.Rules, parsed.Newsgroups)
 	if !found {
-		return counters.TransferDeferred, errors.New("article storage has no matching rule")
+		return deferred(errors.New("article storage has no matching rule"))
 	}
 	raw, parsed, err = article.RelayPath(raw, parsed, transfer.PathIdentity, transfer.Identities)
 	if err != nil {
-		return counters.TransferDeferred, err
+		return deferred(err)
 	}
 
 	incoming := Article{Source: transfer.Peer, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination}
 	committed, err := a.Commit(ctx, active, incoming)
 	a.Finish(ctx, incoming, committed)
-	return committed.Result, err
+	if errors.Is(err, spool.ErrRecordDoesNotFit) {
+		// Too large as well: the buffer is too small for every peer's copy.
+		return rejected(err)
+	}
+	// The only other rejection is ErrKnown: history has the ID already.
+	return decision{disposition: committed.Result, err: err}
 }
 
 func validateArticle(cfg site.ArticleSettings, size int, posted, arrived time.Time) error {

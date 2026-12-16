@@ -66,6 +66,7 @@ func (s *nntpSession) receiveIHAVE(id string, release func()) (counters.Transfer
 	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
 	read := time.Now()
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
+		admission.RejectTransfer(s.service.ctx, id, err)
 		return counters.TransferRejected, read, err
 	}
 	if err != nil {

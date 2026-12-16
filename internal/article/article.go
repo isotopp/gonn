@@ -50,12 +50,17 @@ func (p Parsed) Approved() bool {
 }
 
 // Parse verifies the mandatory Netnews fields and extracts their values.
+// Its error is a *ParseError.
 func Parse(raw []byte) (Parsed, error) {
 	headers, _, err := readHeaders(raw)
 	if err != nil {
-		return Parsed{}, err
+		return Parsed{}, parseError(raw, err)
 	}
-	return parseHeaders(headers)
+	parsed, err := parseHeaders(headers)
+	if err != nil {
+		return Parsed{}, parseError(raw, err)
+	}
+	return parsed, nil
 }
 
 func readHeaders(raw []byte) (textproto.MIMEHeader, int, error) {

@@ -105,7 +105,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Item | Size |
 |---|---|
 | Each buffer | Its configured capacity, allocated up front |
-| `metadata.sqlite` | Grows with the articles in history and their groups; watch it |
+| `metadata.sqlite` | Grows with the articles in history, rejected ones included, and their groups; watch it |
 | `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
 | Everything else | Kilobytes |
 

@@ -164,12 +164,10 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	}
 	admission := s.service.admission
 	raw, err := nntpwire.ReadArticle(s.reader, admission.State().Articles.MaxBytes)
+	var unread error // Why a whole article was not taken in.
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) || errors.Is(err, nntpwire.ErrArticleFraming) {
-		flow.FinishInbound(s.inbound)
-		s.queueReply(nntpReply{code: 439, text: id})
-		return false, nil
-	}
-	if err != nil {
+		unread = err
+	} else if err != nil {
 		flow.FinishInbound(s.inbound)
 		return true, err
 	}
@@ -199,6 +197,15 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 		workers <- struct{}{}
 		reply := takeReply(id, func() (counters.TransferDisposition, bool, error) {
 			disposition, release, pending := admission.OfferTransfer(ctx, id, true)
+			if unread != nil {
+				// Rejected whatever the offer says, but only the holder of
+				// the Message-ID may decide on it.
+				if disposition == counters.TransferWanted {
+					defer release()
+					admission.RejectTransfer(ctx, id, unread)
+				}
+				return counters.TransferRejected, false, unread
+			}
 			if disposition != counters.TransferWanted {
 				return disposition, pending, nil
 			}

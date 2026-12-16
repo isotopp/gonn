@@ -209,6 +209,7 @@ Apart from a few state changes, the daily expiry run, rejected unapproved articl
 | `scheduled expiry finished` | The daily expiry run ended well, with what it removed (chapter 12). If this line is missing for a day, the run did not happen. |
 | `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn storage expire` (chapter 12). |
 | `article transfer deferred`, `streaming article transfer deferred` | An incoming article could not be filed; the sender will retry. |
+| `rejected article not entered in history` | The Message-ID of a rejected article could not be written to the metadata database, so the article will be transferred again. The `admission:` line of `gonn stats` shows whether the database has failed. |
 | `local post deferred` | A reader post could not be filed. |
 | `post not sent to the moderator` | A reader's post to a moderated group could not be mailed, with the account, the group, the Message-ID, the step and the error. The reader got a `441` ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)). |
 | `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
