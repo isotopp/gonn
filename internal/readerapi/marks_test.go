@@ -74,7 +74,7 @@ func (s *crosspostStore) IndexedArticle(_ context.Context, id string) (articles.
 // by one for it.
 func (a *api) serve(options reader.Options) {
 	a.core = reader.New(options, a.settings)
-	server := httptest.NewTestServer(a.t, readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins}))
+	server := httptest.NewTestServer(a.t, withPatience(readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins})))
 	a.t.Cleanup(server.Close)
 	a.client = server.Client()
 }

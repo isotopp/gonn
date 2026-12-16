@@ -72,6 +72,7 @@ var layers = []layer{
 		"internal/userdb",
 		"internal/walsync",
 		"internal/weblogin",
+		"internal/webserver",
 		"internal/withdrawal",
 		"web",
 	}},

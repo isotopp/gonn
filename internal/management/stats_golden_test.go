@@ -100,7 +100,20 @@ func TestCountersJSON(t *testing.T) {
 		OverLimit     map[string]int64 `json:"posts_over_limit"`
 		Forwarded     int64            `json:"posts_forwarded"`
 		ForwardFailed map[string]int64 `json:"posts_forward_failed"`
-		Filing        struct {
+		WebReader     struct {
+			Requests  map[string]int64 `json:"requests"`
+			Running   int64            `json:"running"`
+			OverLimit map[string]int64 `json:"over_limit"`
+			Sessions  int              `json:"sessions_active"`
+			Databases int              `json:"databases_open"`
+			Menu      struct{ Count int64 }
+			Calls     []struct {
+				Call     string
+				Requests map[string]int64
+				Duration struct{ Count int64 }
+			}
+		} `json:"web_reader"`
+		Filing struct {
 			Batches     int64   `json:"batches"`
 			Items       int64   `json:"items"`
 			BusySeconds float64 `json:"busy_seconds"`
@@ -139,6 +152,11 @@ func TestCountersJSON(t *testing.T) {
 		t.Errorf("posts over limit %v", got.OverLimit)
 	case got.Forwarded != 5 || len(got.ForwardFailed) != 8 || got.ForwardFailed["prepare"] != 2 || got.ForwardFailed["connect"] != 1:
 		t.Errorf("posts forwarded %d, failed %v", got.Forwarded, got.ForwardFailed)
+	case !maps.Equal(got.WebReader.Requests, map[string]int64{"ok": 2, "refused": 7, "failed": 1, "aborted": 7}),
+		!maps.Equal(got.WebReader.OverLimit, map[string]int64{"user": 3, "site": 1}),
+		got.WebReader.Running != 2, got.WebReader.Sessions != 4, got.WebReader.Databases != 5, got.WebReader.Menu.Count != 2,
+		len(got.WebReader.Calls) != 2, got.WebReader.Calls[0].Call != "POST /marks", got.WebReader.Calls[1].Duration.Count != 2:
+		t.Errorf("web reader %+v", got.WebReader)
 	case got.Articles["accepted"] != 12 || got.Articles["accepted_bytes"] != 34567 || got.Articles["deferred"] != 1:
 		t.Errorf("articles %v", got.Articles)
 	case takethis.Count != 3 || takethis.P50 == nil || *takethis.P50 != 0.000175 || got.Transit["ihave"].P50 != nil:

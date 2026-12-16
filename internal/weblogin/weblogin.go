@@ -17,15 +17,15 @@ import (
 	"time"
 
 	"gonn/internal/loginguard"
+	"gonn/internal/webserver"
 )
 
 const (
 	// maxHashes is how many password hashes run at once. Each takes 64 MiB.
 	maxHashes = 4
 	// replyTime is the time left to read the request and write the reply
-	// after a login waited, as the server's ReadTimeout and WriteTimeout
-	// allow without a wait.
-	replyTime = 15 * time.Second
+	// after a login waited, as without a wait.
+	replyTime = webserver.Timeout
 )
 
 // Gate is the way in for logins. It is safe for concurrent use.

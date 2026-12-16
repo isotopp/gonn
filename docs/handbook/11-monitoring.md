@@ -56,7 +56,7 @@ outbound downstream.example.com takethis round trip p99: 91ms
 ...
 ```
 
-The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
+The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the web newsreader, the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
 
 Read it from the top:
 
@@ -68,6 +68,7 @@ Read it from the top:
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
+- **Web newsreader.** The lines that start with `web reader` are zero while `web.readers` is off. `failed` should stay zero; the log has the cause of each. `over user limit` points at an app that sends too much at once, `over site limit` at more readers than gonn answers at a time. `menu` is the time to make a group's menu, normally well below a second.
 
 Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
 
@@ -151,6 +152,9 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
 | Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
+| Web newsreader errors | `sum by (call) (increase(gonn_web_reader_requests_total{result="failed"}[1h]))` | Zero |
+| Web newsreader over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
+| Time for a menu | `histogram_quantile(0.99, rate(gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu"}[1h]))` | Well below a second |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
 ## Alerts

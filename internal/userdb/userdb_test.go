@@ -124,6 +124,9 @@ func TestOpenDatabasesAreLimited(t *testing.T) {
 			borrowed = append(borrowed, borrow(t, set, account(i)))
 		}
 		borrow(t, set, account(5)).Return() // shared, so it needs no place
+		if got := set.Count(); got != 64 {
+			t.Errorf("%d databases open, want 64", got)
+		}
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()

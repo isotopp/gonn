@@ -1,5 +1,5 @@
-// Package counters counts articles and downstream replies since the daemon
-// started. Admission and outbound record into them on the per-article path,
+// Package counters counts articles, downstream replies and the requests of
+// the web newsreader since the daemon started. Admission and outbound record into them on the per-article path,
 // so recording is atomic and does not allocate.
 package counters
 
@@ -252,6 +252,8 @@ type Snapshot struct {
 	// Databases holds the syncs of the metadata database, then of each
 	// open peer queue by peer.
 	Databases []Database
+	// WebReader counts the requests of the web newsreader.
+	WebReader WebReaderSnapshot
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
 }

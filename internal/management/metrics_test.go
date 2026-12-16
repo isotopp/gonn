@@ -39,6 +39,13 @@ func latencyFixture() counters.Snapshot {
 	c.Forwarded = 5
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepPrepare)] = 2
 	c.ForwardFailed[slices.Index(submission.Steps[:], submission.StepConnect)] = 1
+	c.WebReader = counters.WebReaderSnapshot{
+		Running: 2, OverUser: 3, OverSite: 1, Sessions: 4, Databases: 5,
+		Calls: []counters.WebCallSnapshot{
+			{Name: "POST /marks", Requests: [4]int64{0, 6, 1, 0}},
+			{Name: "GET /groups/{group}/menu", Requests: [4]int64{2, 1, 0, 7}, Duration: observed(30*time.Millisecond, 30*time.Millisecond)},
+		},
+	}
 	c.SyncRounds = 3
 	c.SyncRoundWaiting = 2
 	c.SyncRoundDurations = observed(2*time.Millisecond, 2*time.Millisecond, 40*time.Millisecond)
@@ -63,6 +70,17 @@ func TestCountersReportPercentiles(t *testing.T) {
 		"reader posts forwarded: 5\n",
 		"reader posts forward failed prepare: 2\n",
 		"reader posts forward failed message: 0\n",
+		"web reader requests ok: 2\n",
+		"web reader requests refused: 7\n",
+		"web reader requests failed: 1\n",
+		"web reader requests aborted: 7\n",
+		"web reader requests running: 2\n",
+		"web reader requests over user limit: 3\n",
+		"web reader requests over site limit: 1\n",
+		"web reader menu p50: 35ms\n",
+		"web reader menu p99: 49.7ms\n",
+		"web reader sessions active: 4\n",
+		"web reader databases open: 5\n",
 		"filing batch p50: 1.5ms\n",
 		"filing batch p99: 1.99ms\n",
 		"spool default sync p50: 3.5ms\n",
@@ -109,6 +127,17 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		"# TYPE gonn_posts_forward_failed_total counter\n",
 		`gonn_posts_forward_failed_total{step="prepare"} 2` + "\n",
 		`gonn_posts_forward_failed_total{step="message"} 0` + "\n",
+		"# TYPE gonn_web_reader_requests_total counter\n",
+		`gonn_web_reader_requests_total{call="GET /groups/{group}/menu",result="aborted"} 7` + "\n",
+		`gonn_web_reader_requests_total{call="POST /marks",result="refused"} 6` + "\n",
+		"# TYPE gonn_web_reader_request_duration_seconds histogram\n",
+		`gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu",le="0.05"} 2` + "\n",
+		"# TYPE gonn_web_reader_requests_running gauge\n",
+		"gonn_web_reader_requests_running 2\n",
+		`gonn_web_reader_over_limit_total{limit="user"} 3` + "\n",
+		`gonn_web_reader_over_limit_total{limit="site"} 1` + "\n",
+		"gonn_web_reader_sessions_active 4\n",
+		"gonn_web_reader_databases_open 5\n",
 		"# TYPE gonn_filing_batch_duration_seconds histogram\n",
 		`gonn_filing_batch_duration_seconds_bucket{le="0.002"} 2` + "\n",
 		"gonn_filing_batch_duration_seconds_count 2\n",
@@ -136,6 +165,9 @@ func TestPrometheusTextHasHistograms(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("metrics lack %q", strings.TrimSpace(want))
 		}
+	}
+	if strings.Contains(text, `gonn_web_reader_request_duration_seconds_count{call="POST /marks"}`) {
+		t.Error("a call without an answer has a histogram")
 	}
 	if t.Failed() {
 		t.Log(text)

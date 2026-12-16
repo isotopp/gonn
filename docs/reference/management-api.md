@@ -13,7 +13,7 @@ The management listener serves the peers' subscription app and its API, the news
 | `web.login-wait` | `20s` | How long a login waits for a password check slot; see [below](#authentication-for-subscription-endpoints). |
 | `web.trusted-proxies` | none | Reverse proxies whose `X-Forwarded-For` gives the client's address; see [`site.yaml`](site-yaml.md#behind-a-reverse-proxy). |
 
-The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or later), HTTP/1.1 and HTTP/2. A plain HTTP request gets `400`. Timeouts: 5 s to read headers, 15 s to read a request, 15 s to write a response, 60 s idle. Headers are limited to 16 KiB.
+The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or later), HTTP/1.1 and HTTP/2. A plain HTTP request gets `400`. Timeouts: 5 s to read headers, 15 s to read a request, 60 s idle. A client must take each 16 KiB of a response within 15 s, so a long one may take longer on a slow line, while a client that stops reading is cut off. Headers are limited to 16 KiB.
 
 `gonn stats` shows the bound address as `management HTTPS`.
 

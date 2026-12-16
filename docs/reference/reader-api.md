@@ -37,6 +37,29 @@ The examples below are laid out to be read. gonn sends an answer on one line, an
 
 **Text from strangers.** Subjects, names, header fields and the text of articles are whatever their senders wrote. gonn decodes them and removes control characters, but a `<` in them is only a character. Show them as text and never as HTML. They can also have characters that change the direction of writing: keep each inside its own element with the direction isolated (`<bdi>`).
 
+## Limits
+
+| Limit | Value | Beyond it |
+|---|---|---|
+| Requests of a user at once, over all his devices | 8 | `429` `too_many_requests` |
+| Requests of a user at once, with those whose replies are still being sent | 32 | `429` `too_many_requests` |
+| Requests of all users at once | 64 | `503` `busy` |
+| Size of a body | 1 MiB, unless the call says otherwise | `413` `too_large` |
+| Time to send a request | 15 s | The connection ends, or the reply is an error |
+| Time to take each 16 KiB of a reply | 15 s | The reply is cut off |
+
+A request counts for its user from the moment its session is found valid, also while its body arrives, and for the site once the body is there. It counts for neither once its answer is ready, except among the 32. A request without a session and a login do not count.
+
+gonn refuses a request over the limit at once and does nothing of what it asked. `Retry-After` is 1 second. So an app can send the same request again, also one that changes something.
+
+**What an app should do.** A browser sends many requests at once over HTTP/2, for example when the images of an article load, and does not repeat an `<img>` that got `429`. An app should therefore
+
+- have at most 4 requests for attachments on their way, and load the next one when one is done, or only those on the screen. This leaves places for what the user does next, and for his other devices,
+- wait for the answer to `POST /marks` before it sends the next one. They are carried out one after the other anyway,
+- after `429` or `503`, wait for `Retry-After` and a little longer each time, and stop after a few attempts.
+
+A large attachment on a slow line may take minutes. It is cut off only when nothing moves for 15 s.
+
 ## Errors
 
 An error has one form. `code` stays the same between versions. `text` is for people and may change.
@@ -59,10 +82,12 @@ An error has one form. `code` stays the same between versions. `text` is for peo
 | `413` | `too_large` | The body is too large, or has more than the call takes |
 | `415` | `not_json` | The content type is missing or not JSON |
 | `429` | `locked_out` | The client's address is locked out after failed logins. `Retry-After` has the length of a lockout in seconds. |
+| `429` | `too_many_requests` | The user has [too many requests at once](#limits) |
 | `500` | `internal` | An error of the server, or the user's database is damaged. The log has the cause. |
 | `503` | `unavailable` | At a login, no password check slot was free within `web.login-wait`. At any call, gonn is stopping. Try again after `Retry-After`. |
+| `503` | `busy` | The site has [too many requests at once](#limits) |
 
-Every call can get `500` and `503`, every one but the login `no_session`, and every one with a body `bad_request`, `too_large` and `not_json`. The calls below name only what they add to this. After an error nothing is changed, with one exception at [`POST /marks`](#post-marks).
+Every call can get `500` and `503`, every one but the login `no_session` and `too_many_requests`, and every one with a body `bad_request`, `too_large` and `not_json`. The calls below name only what they add to this. After an error nothing is changed, with one exception at [`POST /marks`](#post-marks).
 
 ## Sessions
 

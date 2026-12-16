@@ -11,12 +11,15 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/reader"
 	"gonn/internal/userdb"
 )
 
-// maxBody is the largest request body of a call, in bytes.
+// maxBody is the largest request body of a call, in bytes, unless the call
+// is registered with handleUpTo.
 const maxBody = 1 << 20
 
 // call is a request with a valid session.
@@ -38,22 +41,39 @@ type call struct {
 type none struct{}
 
 // handle registers a call for readers who are logged in. pattern is a method
-// and a path below Prefix, in the syntax of http.ServeMux.
+// and a path below Prefix, in the syntax of http.ServeMux. It also names the
+// call in the metrics.
 func handle[In any](s *service, pattern string, run func(*service, *call, In) (any, error)) {
-	s.route(pattern, func(w http.ResponseWriter, r *http.Request) (any, error) {
-		identity, session, db, err := s.resume(w, r)
+	handleUpTo(s, pattern, func() int64 { return maxBody }, run)
+}
+
+// handleUpTo is handle for a call whose body may have as many bytes as limit
+// says at the time.
+func handleUpTo[In any](s *service, pattern string, limit func() int64, run func(*service, *call, In) (any, error)) {
+	s.route(pattern, func(x *exchange, r *http.Request) (any, error) {
+		identity, session, db, err := s.resume(x, r)
 		if err != nil {
 			return nil, err
 		}
 		defer func() { db.Return() }()
+		s.web.SessionUsed(session)
+		// Only now, so that nobody without a session takes a place.
+		if x.place, err = s.places.enter(identity.AccountID()); err != nil {
+			return nil, err
+		}
 		var in In
 		if _, empty := any(in).(none); !empty {
 			// The body may arrive slowly. It is read only now, so that
 			// nobody sends one without a session.
 			db.Return()
-			if err := readJSON(w, r, maxBody, &in); err != nil {
+			if err := readJSON(x, r, limit(), &in); err != nil {
 				return nil, err
 			}
+		}
+		if err := x.begin(); err != nil {
+			return nil, err
+		}
+		if _, empty := any(in).(none); !empty {
 			again, err := s.users.BorrowExisting(r.Context(), identity.AccountID())
 			if err != nil {
 				return nil, err
@@ -71,39 +91,70 @@ func handle[In any](s *service, pattern string, run func(*service, *call, In) (a
 	})
 }
 
-// route registers a handler that needs no session, and writes its result or
-// error.
-func (s *service) route(pattern string, run func(http.ResponseWriter, *http.Request) (any, error)) {
+// route registers a handler that needs no session, writes its result or
+// error, and counts the request. While it writes, the request has neither a
+// database nor a place for work any more.
+func (s *service) route(pattern string, run func(*exchange, *http.Request) (any, error)) {
+	counter := s.web.Call(pattern)
 	method, path, _ := strings.Cut(pattern, " ")
 	s.mux.HandleFunc(method+" "+strings.TrimSuffix(Prefix, "/")+path, func(w http.ResponseWriter, r *http.Request) {
-		var result any
+		x := &exchange{ResponseWriter: w, began: time.Now()}
+		// Also when run panics, which counts as failed.
+		result := counters.WebFailed
+		var took time.Duration
+		defer func() {
+			counter.Record(result, took)
+			if x.place != nil {
+				x.place.leave()
+			}
+		}()
+
+		var reply http.Handler
 		err := checkContentType(r)
 		if err == nil {
-			result, err = run(w, r)
+			var value any
+			if value, err = run(x, r); err == nil {
+				reply, err = replyWith(value)
+			}
+		}
+		took = time.Since(x.began)
+		gone := err != nil && r.Context().Err() != nil
+		if x.place != nil {
+			x.place.finish()
 		}
 		if err != nil {
-			writeError(w, r, err)
-			return
+			writeError(x, r, err)
+		} else {
+			reply.ServeHTTP(x, r)
 		}
-		switch result := result.(type) {
-		case nil:
-			w.WriteHeader(http.StatusNoContent)
-		case http.Handler:
-			result.ServeHTTP(w, r)
-		default:
-			writeJSON(w, r, http.StatusOK, result)
+		if result = resultOf(x.status); gone {
+			result = counters.WebAborted
 		}
 	})
+}
+
+// replyWith makes the reply of a call's result.
+func replyWith(result any) (http.Handler, error) {
+	switch result := result.(type) {
+	case nil:
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }), nil
+	case http.Handler:
+		return result, nil
+	}
+	body, err := json.Marshal(result)
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { sendJSON(w, http.StatusOK, body) }), err
 }
 
 func (s *service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if err := s.origins.Check(r); err != nil {
+		s.unrouted.Record(counters.WebRefused, 0)
 		writeError(w, r, errOtherSite)
 		return
 	}
 	if handler, pattern := s.mux.Handler(r); pattern == "" {
+		s.unrouted.Record(counters.WebRefused, 0)
 		// The mux answers in plain text. Keep only what it found.
 		probe := probe{header: make(http.Header)}
 		handler.ServeHTTP(&probe, r)
@@ -233,6 +284,10 @@ func writeJSON(w http.ResponseWriter, r *http.Request, status int, value any) {
 		writeError(w, r, err)
 		return
 	}
+	sendJSON(w, status, body)
+}
+
+func sendJSON(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))

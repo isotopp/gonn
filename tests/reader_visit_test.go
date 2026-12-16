@@ -165,6 +165,16 @@ func TestWebReaderVisit(t *testing.T) {
 		t.Fatalf("marks: %s; want %s", marked, want)
 	}
 
+	// The operator sees the visit in the statistics.
+	stats := s.control("stats")
+	for _, want := range []string{
+		"web reader requests failed: 0\n", "web reader requests running: 0\n", "web reader sessions active: 1\n", "web reader databases open: 1\n",
+	} {
+		if !strings.Contains(stats, want) {
+			t.Errorf("stats lack %q:\n%s", want, stats)
+		}
+	}
+
 	laptop := s.webDevice()
 	laptop.login("fixture-reader", http.StatusOK)
 	want = "groups [{local.other 0} {local.carried 2}], menu [{Long [{3 later}]} {New [{4 unread}]}], later [{local.carried 3}]"

@@ -14,6 +14,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/articles"
+	"gonn/internal/counters"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
@@ -25,6 +26,7 @@ import (
 	"gonn/internal/syncround"
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
+	"gonn/internal/webserver"
 )
 
 const (
@@ -113,6 +115,10 @@ type Service struct {
 	verify func(peers.ManagementCredential, string) bool
 	// readerAPI is the newsreader's interface, or nil without one.
 	readerAPI http.Handler
+	// users are the readers' databases, or nil, and webReader counts the
+	// requests of their interface.
+	users     *userdb.Set
+	webReader counters.WebReader
 }
 
 // SetLoginWait sets how long a login waits for a hashing slot before it
@@ -140,10 +146,11 @@ func New(options Options) *Service {
 		stopping:   stopping,
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,
+		users:      options.Users,
 	}
 	s.SetLoginWait(0)
 	if options.Readers != nil {
-		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins})
+		s.readerAPI = readerapi.New(readerapi.Options{Readers: options.Readers, Users: options.Users, Logins: s.logins, Counters: &s.webReader})
 	}
 	return s
 }
@@ -202,24 +209,11 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
 	}
-	change.next = &managementEndpoint{
-		bind:     cfg.Address,
-		listener: socket,
-		server: &http.Server{
-			Handler: s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				s.webMux.Load().ServeHTTP(w, r)
-			})),
-			ReadHeaderTimeout: 5 * time.Second,
-			ReadTimeout:       15 * time.Second,
-			WriteTimeout:      15 * time.Second,
-			IdleTimeout:       60 * time.Second,
-			MaxHeaderBytes:    16 << 10,
-			TLSConfig: &tls.Config{
-				MinVersion:     tls.VersionTLS12,
-				GetCertificate: s.certificate,
-			},
-		},
-	}
+	server := webserver.New(s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.webMux.Load().ServeHTTP(w, r)
+	})))
+	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: s.certificate}
+	change.next = &managementEndpoint{bind: cfg.Address, listener: socket, server: server}
 	change.opened = true
 	return change, nil
 }
