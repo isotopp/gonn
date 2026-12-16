@@ -8,7 +8,8 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 |---|---|---|
 | T-01 | merged, verified ([report](reports/T-01.md)) | `ae5886a` |
 | T-02 | merged, verified ([report](reports/T-02.md)) | `8a37afa` |
-| T-03 to T-05, T-09 | in progress | |
+| T-09 | merged, verified ([report](reports/T-09.md)) | `c8caf21` |
+| T-03 to T-05 | in progress | |
 | T-06 to T-08, T-10 to T-19 | not started | |
 
 The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. This branch contains that epic up to its T-06 (`ad8e770`), the interface in front of the metadata, and merges into `main` only after that epic. Decisions made while the operator is away are in [`decisions.md`](decisions.md). Worktrees and branches are kept.
@@ -169,6 +170,7 @@ US-08. Prerequisites: T-04, T-07, T-08, T-09.
 
 - `GET /groups/{group}/menu` as the proposal says, with its options for the limit, the time, and read articles.
 - `through` is fixed before the first article is read. Cancelled and expired articles are left out.
+- An article without a usable `Date` counts with its time of arrival.
 - A thread whose beginning is read or gone says so, with the number of its older articles.
 
 **Evidence.** Package tests through HTTPS on a test spool: articles that arrive during the call, crossposts, encoded subjects, 5,001 articles, a hidden group (`404`).
@@ -216,7 +218,7 @@ US-07 to US-10. Prerequisites: T-11, T-12, T-13. *Load, race.*
 
 US-11. Prerequisites: T-14.
 
-- The calls for rules, and their effect in the menu, as the proposal says. A rule for a thread holds the Message-ID of its root; one for an author compares the address, one for a subject its base.
+- The calls for rules, and their effect in the menu, as the proposal says. A rule for a thread holds the Message-ID of its root; one for an author compares the address, one for a subject its base. A rule for a thread compares `Root` and `Joined` of `internal/threads` and also the Message-ID of the thread's first article, since a forged reference list can put an invented root above it.
 - Selected articles and replies to the user's own posts are found when the menu is made; nothing happens when articles arrive.
 - At most 1,000 rules for a user. Expired ones are deleted after 30 days.
 

@@ -12,3 +12,5 @@ Each entry says what was decided, why, and how to change it.
 | D-04 | T-02 | `web.peers` is on by default, also when it is missing in `site.yaml`; `web.readers` is off. | Switching the listener on gives the peers' app, as before. | `defaultConfig` in `internal/site/site.go` |
 | D-05 | T-02 | With both apps off, the listener still runs, says at `/` that nothing is offered, and serves `/metrics`. | A site may want only the metrics over HTTPS. | – |
 | D-06 | T-02 | `gonn stats` (`management HTTPS`, JSON `management_https`), logs and the handbook still say "management listener". | The ticket names settings and paths only, and scripts may read the JSON. | Rename in a small change of its own |
+| D-07 | T-09 | Threads with the same subject are joined, also when each has references of its own. A weekly posting so becomes one row in the menu. | RFC 5256 says so, and nn groups by subject as well. | `joinSubjects` in `internal/threads` |
+| D-08 | T-09 | Of a very long `References` list, the first ID and the last 29 count. | It bounds the cost of hostile articles. | `maxReferences` in `internal/threads` |
