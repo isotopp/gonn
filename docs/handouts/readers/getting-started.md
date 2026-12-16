@@ -1,6 +1,6 @@
 # Reading news on <site name>
 
-*Operator: fill in the values in angle brackets, delete the rows that do not apply, and send this to new readers. Send the password separately. See [chapter 10 of the handbook](../../handbook/10-readers.md).*
+*Operator: fill in the values in angle brackets, delete the rows and paragraphs that do not apply, and send this to new readers. Send the password separately. See [chapter 10 of the handbook](../../handbook/10-readers.md).*
 
 ---
 
@@ -66,6 +66,22 @@ Some newsreaders can "check for new groups". They then show the groups added sin
 ## Old articles
 
 The server keeps articles for a limited time, roughly `<retention, e.g. 30 days for text groups>`. Older articles disappear, even if your newsreader still lists them. This is normal.
+
+## What the operator can see
+
+We run the server, so we can see some of what you do here:
+
+- **Your posts.** Everybody can read them, and they [name your internet address](posting.md#what-your-post-reveals). For `<30 days>` the server also knows which account made which post.
+- **Failed logins**, with the name and the internet address. Successful ones are not recorded.
+- **What you read:** with a newsreader program, the server keeps no record of it. The list of what you have read is on your own computer.
+
+*Operator: keep the next paragraph only if you offer the web interface.*
+
+If you use the **web interface**, the server keeps your data so that all your devices show the same: the groups you subscribe to, which articles you have read, selected or kept for later, your rules, the name and address you post with, your other settings, which posts are yours, and when your devices were last used. We can see all of this. We look at it only when we have to repair something. It is deleted with your account, and from our backups after `<30 days>`. `<Our web server also writes down which address asked for which article, and keeps that for 7 days.>`
+
+We can also set a new password for your account, for example when you have forgotten yours. We cannot see your password.
+
+**If you lose a device** that is logged in to the web interface, write to `<contact>`. We then give you a new password, which logs out all your devices.
 
 ## Posting
 
