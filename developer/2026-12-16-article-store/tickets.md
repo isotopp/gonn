@@ -39,11 +39,15 @@ T-08 is a gate: if the result on Linux is below the limit in US-01, work stops t
 
 - Integration branch: `epic/article-store`, from `main` **after the closeout epic has merged**. That epic changes the load test, the recovery tests, the outbound service and much of the documentation.
 - The planning commits (ADR, stories, tickets) are taken over from `prototype/pebble-metadata`. The prototype itself stays on its branch and is not merged.
-- Starting commit: recorded here when the branch is made.
+- Starting commit: `6f5e521` (main, 2026-12-16, with the closeout epic merged).
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 to T-13 | not started | |
+| T-01 | in progress | |
+| T-02 | in progress | |
+| T-03 | in progress | |
+| T-06 | in progress | |
+| T-04, T-05, T-07 to T-13 | not started | |
 
 ## Shared definition of done
 
