@@ -1,6 +1,6 @@
 # Demo: the sync round, synced posts and failing disks
 
-This guide walks an operator through the durability epic on a scratch site: watching sync rounds under a feed, a reader post that waits for its round, the free-space pause, a failed database sync, and a failed cycbuff write. A last section describes a hard reset of a Linux VM under load, which shows what a power loss costs; it is **awaiting operator verification**.
+This guide walks an operator through the durability epic on a scratch site: watching sync rounds under a feed, a reader post that waits for its round, the free-space pause, a failed database sync, and a failed cycbuff write. A last section describes a hard reset of a Linux VM under load, which shows what a power loss costs; it was run on 2026-12-16.
 
 ## Revision and results
 
@@ -14,7 +14,7 @@ Every step up to the VM section was run on 2026-12-14 on an Apple M5 Max under m
 | 4. Free-space pause through the `space` fault | Shown: paused and resumed without a restart, one log line each way |
 | 5. A failed metadata sync | Shown: `failed`, `436`, `441`, expiry refused, readers served; `running` after a restart |
 | 6. A failed cycbuff write | Shown: the buffer failed with the state `running`; back after a restart; `ENOSPC` defers only one filing |
-| 7. Hard reset of a Linux VM under load | **Awaiting operator verification**: not run |
+| 7. Hard reset of a Linux VM under load | Shown on 2026-12-16: four resets, all 946 posts answered with `240` retrievable, `running` without a repair command ([results](#results-of-2026-12-16)) |
 
 ## Prerequisites
 
@@ -509,11 +509,28 @@ To reset instead, for another run, stop the daemon, remove `$DEMO/site` and `$DE
 
 ## 7. Hard reset of a Linux VM under load
 
-**Awaiting operator verification.** This step was not run. It needs a hard reset of a virtual machine, which no daemon test can do: the tests kill the process (T-06), and a process crash keeps the kernel's page cache. Here the page cache goes too, as in a power loss. The expected result follows from ADR 0001 and the daemon tests:
+This step needs a hard reset of a virtual machine, which no daemon test can do: the tests kill the process (T-06), and a process crash keeps the kernel's page cache. Here the page cache goes too, as in a power loss. The expected result follows from ADR 0001 and the daemon tests:
 
 - every reader post answered with `240` before the reset is retrievable afterwards;
 - gonn starts on the site without a repair command, with `admission: running`;
 - transit articles from about the last second before the reset may be missing, and the stores recover from any disagreement as chapter 13 of the handbook describes.
+
+### Results of 2026-12-16
+
+Run on the closeout branch (`ba87992` plus the log lines for expiry and outbound connections), in a throwaway Lima VM instead of the Podman machine described below: Ubuntu 26.04 on ext4, 4 CPUs, 4 GiB, with the VM's own `python3`. The reset was `kill -9` on the VM's host process. One connection fed about 500 articles a second and a second one posted in a loop, with the replies recorded on the host.
+
+| Reset | Seconds under load | Confirmed posts | Retrievable afterwards | State after the start | References to lost transit articles cleared by expiry |
+|---|---|---|---|---|---|
+| 1 | 60 | 59 | 59 | `running` | 407 |
+| 2 | 45 | 405 | 405 | `running` | 0 |
+| 3 | 20 | 181 | 181 | `running` | 1 |
+| 4 | 33 | 301 | 301 | `running` | 1 |
+
+In reset 1 the last post was about 30 seconds before the kill: the limit of 60 posts an hour, which is newer than this guide, stopped the loop. For the others it was lifted with `gonn config set reader.posts-per-hour 0`, and posts ran up to the kill. After each reset gonn started with no other command, `gonn storage check` found the metadata database sound, and a new post was accepted and read.
+
+The reset loses the guest's page cache, not the host's: a write the VM had handed to its virtual disk survives. A power loss of the host itself, or a disk that ignores flushes, is not shown.
+
+### Steps
 
 It uses the Linux VM and container image of the INN fixture, `developer/done/2026-11-29-gonn/inn-relay/` (on a Mac, the Podman machine `podman-machine-default`; see that README for starting it and for building a Linux binary). The site must live on the VM's own disk, not on a folder shared from the host, and the record of confirmed posts must live outside the VM, so that the reset loses the one and not the other.
 
@@ -536,7 +553,7 @@ GUESTARCH=arm64                             # the VM's architecture
      --file '$REPO/developer/done/2026-11-29-gonn/inn-relay/Containerfile' '$REPO/developer/done/2026-11-29-gonn/inn-relay'"
    ```
 
-2. In the VM (`podman machine ssh "$MACHINE"`), set `DEMO=$VMDEMO`, `GONN=$VMDEMO/gonn` and the other values of the setup above, copy `$SHARED/gonn-linux` to `$GONN` and `$SHARED/nntp.py` to `$VMDEMO/nntp.py`, and run the site setup block. Then redefine the client helpers to run in the image, on the VM's network:
+2. (Since the operator-interface and moderated-groups epics, the setup block's commands are `gonn config set`, `gonn group add` and `gonn reader add`, and the post limit must be lifted with `gonn config set reader.posts-per-hour 0`.) In the VM (`podman machine ssh "$MACHINE"`), set `DEMO=$VMDEMO`, `GONN=$VMDEMO/gonn` and the other values of the setup above, copy `$SHARED/gonn-linux` to `$GONN` and `$SHARED/nntp.py` to `$VMDEMO/nntp.py`, and run the site setup block. Then redefine the client helpers to run in the image, on the VM's network:
 
    ```sh
    py() { podman run --rm --network host -v "$VMDEMO:$VMDEMO" --entrypoint python3 gonn-demo-client "$VMDEMO/nntp.py" "$@"; }
