@@ -16,6 +16,7 @@ import (
 	"github.com/cockroachdb/pebble/v2/vfs"
 
 	"gonn/internal/articles"
+	"gonn/internal/pebblefs"
 	"gonn/internal/spool"
 )
 
@@ -387,6 +388,65 @@ func TestSyncCoversWhatWasFiled(t *testing.T) {
 	}
 }
 
+// permanent reports whether an error says that the store has failed for good.
+func permanent(err error) bool {
+	var failure *pebblefs.Failure
+	return errors.As(err, &failure) && failure.Permanent()
+}
+
+// The hooks in Options.Faults reach a store in a real directory, also in a
+// build that does not sync.
+func TestFaults(t *testing.T) {
+	t.Parallel()
+	var writing, syncing, free atomic.Pointer[error]
+	call := func(hook *atomic.Pointer[error]) error {
+		if err := hook.Load(); err != nil {
+			return *err
+		}
+		return nil
+	}
+	store, err := articles.Open(t.Context(), filepath.Join(t.TempDir(), articles.Dirname), articles.Options{Faults: articles.Faults{
+		Write: func(string) error { return call(&writing) },
+		Sync:  func(string) error { return call(&syncing) },
+		Free: func(string) (uint64, error) {
+			if call(&free) != nil {
+				return 0, nil
+			}
+			return 1 << 40, nil
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close(context.Background())
+	mustRecord(t, store, testArticle(1, "a"))
+	noSpace := error(syscall.ENOSPC)
+
+	free.Store(&noSpace)
+	waitForState(t, store, articles.Full)
+	if err := store.Record(t.Context(), testArticle(2, "a"), nil); !errors.Is(err, syscall.ENOSPC) || permanent(err) {
+		t.Errorf("Record without free space: %v", err)
+	}
+	free.Store(nil)
+	waitForState(t, store, articles.Running)
+
+	writing.Store(&noSpace)
+	held := make(chan error, 1)
+	go func() { held <- store.Record(t.Context(), testArticle(3, "a"), nil) }()
+	waitForState(t, store, articles.Full)
+	writing.Store(nil)
+	if err := within(t, "the held filing", func() error { return <-held }); err != nil {
+		t.Errorf("the held filing: %v", err)
+	}
+	waitForState(t, store, articles.Running)
+
+	// A sync that fails is a failure, also for lack of space.
+	syncing.Store(&noSpace)
+	if err := store.Sync(t.Context()); !errors.Is(err, syscall.ENOSPC) || !permanent(err) {
+		t.Errorf("Sync: %v", err)
+	}
+}
+
 // US-07: every caller gets the error, and reading goes on.
 func TestFailingDisk(t *testing.T) {
 	t.Parallel()
@@ -415,7 +475,7 @@ func TestFailingDisk(t *testing.T) {
 				}
 			}
 			disk.heal() // Too late.
-			if state, err := store.State(); state != articles.Failed || !errors.Is(err, syscall.EIO) || !store.Changed() {
+			if state, err := store.State(); state != articles.Failed || !errors.Is(err, syscall.EIO) || !permanent(err) || !store.Changed() {
 				t.Errorf("State = %v, %v, Changed = %v", state, err, store.Changed())
 			}
 			if err := within(t, "Record", func() error {
@@ -514,13 +574,13 @@ func TestDamagedTable(t *testing.T) {
 	}
 	store = openOn(t, disk, articles.Options{}) // This writes the table.
 	disk.damaged.Store(true)
-	if _, err := store.Token(t.Context(), messageID(500)); err == nil || errors.Is(err, spool.ErrUnavailable) {
+	if _, err := store.Token(t.Context(), messageID(500)); !permanent(err) {
 		t.Errorf("Token from a damaged table: %v", err)
 	}
-	if state, err := store.State(); state != articles.Failed || err == nil {
+	if state, err := store.State(); state != articles.Failed || !permanent(err) {
 		t.Errorf("State = %v, %v", state, err)
 	}
-	if err := store.Record(t.Context(), testArticle(2000, "a"), nil); err == nil {
+	if err := store.Record(t.Context(), testArticle(2000, "a"), nil); !permanent(err) {
 		t.Error("a damaged store accepts articles")
 	}
 }
