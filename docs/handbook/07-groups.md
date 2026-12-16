@@ -56,7 +56,7 @@ Each command takes effect at once. On a terminal, `remove` asks first (`Stop car
 
 ### What removing a group does
 
-- New offers for the group are refused, unless the article is also posted to another carried group.
+- New articles in the group are rejected, unless they are also posted to another carried group.
 - Readers no longer see the group or its articles.
 - Articles already stored stay in their buffers until they are overwritten or expire. If you carry the group again before then, readers see them again.
 

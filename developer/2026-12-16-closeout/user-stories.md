@@ -6,7 +6,7 @@ Approved by the operator on 2026-12-16.
 
 gonn is about to take a new direction, starting with a container image for a production site. The operator wants the open list closed first, so that the next epic starts from a finished server and from documentation that is true. Three pieces of code are left: one connection per downstream limits delivery to peers that handle each connection on one thread, the reader service lacks `NEWNEWS`, and an article gonn has rejected is transferred again each time another peer offers it, because only accepted articles enter history. The documentation was written chapter by chapter beside seven epics, and nobody has read it as a whole since.
 
-Sources: [future work](../future-work.md), the gaps list in [`docs/README.md`](../../docs/README.md#gaps-found-while-writing), the operator's decisions of 2026-12-16. [Glossary](../done/2026-11-29-gonn/GLOSSARY.md).
+Sources: [future work](../future-work.md), the gaps list in [`docs/README.md`](../../docs/README.md#what-gonn-does-not-have), the operator's decisions of 2026-12-16. [Glossary](../done/2026-11-29-gonn/GLOSSARY.md).
 
 ## Out of scope
 

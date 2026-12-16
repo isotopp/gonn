@@ -122,7 +122,7 @@ paths:
 
 ## Keys
 
-Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `management.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use. `go test ./internal/site` checks the Key, Default and Change columns of these tables against the settings table in the code.
+Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `management.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use.
 
 ### Site
 

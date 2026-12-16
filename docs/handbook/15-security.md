@@ -15,7 +15,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | Outbound connections | gonn, to peers | Outbound password per peer, stored in plain text | Offer articles to the peer |
 | Outbound mail | gonn, to the mail server in `mail.server` | Password in `mail.password-file`, in plain text | Send mail as `mail.from`, to the addresses in the moderators list |
 
-Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `STARTTLS`, and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. Credentials do not cross services: a peer login does not work for reading, a reader login does not work for transit or management.
+Every network service except metrics HTTP requires TLS 1.2 or later, and every NNTP command except `CAPABILITIES`, `HELP`, `STARTTLS`, and `QUIT` requires TLS. Every command that reads, offers, or posts an article also requires a login. A login works only where the table says: a peer login not for reading, a reader login not for transit or management. The one that works in two places is the inbound login, which also manages the peer's subscription; give the peer a dedicated management login if its staff should not have the feed password (chapter 9).
 
 ## The control socket
 
@@ -54,12 +54,12 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 - **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
   ```text
-  WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=[::]:23565
+  WARN plain metrics listener is not on loopback; it serves peer names and traffic without authentication address=[::]:9564
   ```
 
   For a Prometheus on another host, use the token endpoint on the management listener (chapter 11).
 
-Peers are identified by their login, not by their address. gonn has no list of addresses to admit or refuse, as INN's `incoming.conf` has: in the cloud, peers share egress addresses, move between them, and sit behind NAT, so an address says little about who connects. A firewall rule by address is still a useful extra layer where your peers' addresses are stable. Client certificates for peers (mutual TLS) would be a stronger check; gonn does not have them yet.
+Peers are identified by their login, not by their address. gonn has no list of addresses to admit or refuse, as INN's `incoming.conf` has: in the cloud, peers share egress addresses, move between them, and sit behind NAT, so an address says little about who connects. A firewall rule by address is still a useful extra layer where your peers' addresses are stable. Client certificates for peers (mutual TLS) would be a stronger check; gonn does not have them.
 
 ## Logins
 
@@ -192,7 +192,7 @@ The same holds for the mail server: gonn requires `STARTTLS` and verifies the ce
 Anyone can send a cancel message. gonn decides whether to honour one as INN does with `docancels auth`:
 
 - An incoming cancel or `Supersedes` withdraws the target only if the target has no `Cancel-Lock`, or the request carries a matching `Cancel-Key` (RFC 8315, SHA-256 or SHA-512).
-- If the target is not on the site, the request is discarded; a later arrival of the target is accepted as usual.
+- If the target is not on the site, the request has no effect here; a later arrival of the target is accepted as usual.
 - Every local post carries a site lock tied to the reader's account, so only that account can withdraw it, through gonn (chapter 10).
 - Cancel messages are relayed to peers like any other article, so peers make their own decision.
 
@@ -215,7 +215,7 @@ gonn does not check that the `From` of a post is the reader's own address. In [p
 
 ## Control messages
 
-`newgroup`, `rmgroup` and `checkgroups` never change the catalogue by themselves; they wait for your review (chapter 7). **(gap: gonn does not check PGP signatures on control messages.)** Anyone can send one, with any sender. Verify it by other means before you approve it or run its script.
+`newgroup`, `rmgroup` and `checkgroups` never change the catalogue by themselves; they wait for your review (chapter 7). gonn does not check PGP signatures on them. Anyone can send one, with any sender. Verify it by other means before you approve it or run its script.
 
 A feed cannot use control messages to fill your disk or slow the site. The review list lives in `metadata.sqlite`, each message costs one indexed write, a newer message for the same group or scope replaces the older, and the list is capped (`GONN_MAX_PENDING_CONTROLS`, and `GONN_MAX_PENDING_CHECKGROUPS_BYTES` for the group lists of `checkgroups`). Past the cap, messages are still filed and relayed but not listed, and gonn logs a warning at most once a minute. Feeds never write `groups.yaml`.
 

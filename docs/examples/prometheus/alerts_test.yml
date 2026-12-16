@@ -55,14 +55,14 @@ tests:
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: junk}
             exp_annotations:
-              description: "Upstreams send groups that are not carried, or old or large articles."
+              description: "Upstreams send groups that are not carried, or old articles."
               summary: "gonn on junk rejects many transferred articles"
       - eval_time: 60m
         alertname: GonnDeferring
         exp_alerts:
           - exp_labels: {severity: ticket, job: gonn, instance: defer}
             exp_annotations:
-              description: "Storage errors or a missing storage rule."
+              description: "Articles arrive but cannot be filed. Look for a failed buffer in the admission line of gonn stats."
               summary: "gonn on defer is deferring incoming articles"
 
   # Admission: one site leaves the state running, one stays in it.

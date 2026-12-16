@@ -58,7 +58,7 @@ gonn peer inbound set --site /var/lib/gonn upstream.example.org upstream-feed --
 
 gonn stores only an Argon2id verifier of the password. Usernames must be unique across all peers.
 
-Inbound usernames and passwords are separate from reader accounts. A peer login works only on the transit service, and a reader login only on the reader service.
+Inbound usernames and passwords are separate from reader accounts. A peer login works on the transit service, and on the management service to manage the peer's own subscription ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)). A reader login works only on the reader service.
 
 ### 2. Tell the peer how to connect
 
@@ -92,7 +92,7 @@ gonn peer subscription request --site /var/lib/gonn news.example.net 'comp.*,sci
 gonn stats --site /var/lib/gonn | grep '^articles'
 ```
 
-`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, the article is too old or too large, or it is malformed. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
+`articles accepted` rises as the feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, or because the article is too old or malformed. Articles over `articles.max-bytes` are rejected too, but not counted. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
 
 ## Outbound: you feed the peer
 

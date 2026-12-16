@@ -1,6 +1,6 @@
 # Command reference
 
-Every `gonn` command and flag, as of the current code. `gonn <command> --help` prints the same usage lines. This page was written from that output; update it when commands change. `go test ./cmd/gonn` checks the first code span of each Command, Flag and Old path table row against the command tree.
+Every `gonn` command and flag. `gonn <command> --help` prints the same usage lines.
 
 ## Global
 
@@ -461,7 +461,7 @@ gonn: gonn operator group add is deprecated and goes in the next release; use go
 
 ## Not provided
 
-There is no `help` for configuration keys, `reader import`, a cancel command, `backup`, or log-level command. See the gaps list in [docs/README.md](../README.md).
+There is no command to import readers, to cancel a reader's post, to back up a site, or to set a log level. The [documentation index](../README.md#what-gonn-does-not-have) lists what else is missing, with what to do instead.
 
 ## See also
 

@@ -15,7 +15,7 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
 | `peers/*/outbound.sqlite` | Queued deliveries | Optional; useful only for a short outage |
-| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, group creation times, pending control messages, applied `checkgroups` serials, each metabuf's current member and ring horizon | Yes, if you keep the buffers too (below) |
+| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, group creation times, pending control messages, applied `checkgroups` serials, each metabuf's current member and ring horizon | Yes, also if you do not back up the buffers: it saves their articles when only the database is damaged ([below](#a-damaged-metadata-database)) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 | `tls/` or wherever `tls.certificate` and `tls.key` point | Certificate and key | Yes, unless your ACME client can reissue at once |
 | Your metrics token file | Bearer token | Yes, or regenerate |
@@ -39,11 +39,11 @@ Arguments for:
 
 - Local groups (`local.*`) exist only on your site and its peers.
 - Readers lose everything older than the restore.
-- Without the buffers, the metadata database is useless: its entries refer to articles in specific buffers.
+- If the buffers are lost, a backup of the metadata database does not bring the articles back: its entries refer to articles in specific buffers.
 
 A common compromise: keep local groups in their own small metabuf (chapter 6) and back up that buffer and the metadata database together, from a snapshot. Treat the large feed buffers as replaceable.
 
-**`metadata.sqlite` and the buffers belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **Restore both from the same moment, and never put older buffers under a newer database.**
+**`metadata.sqlite` and the buffers belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **When you restore buffers, restore the database from the same moment. Never put older buffers under a newer database.**
 
 The reason is how articles are found. The database records, for each article, its buffer and its position there. A buffer restored from an earlier moment than the database has its write position rolled back with it. gonn then writes new articles at positions that the database still records for older ones, and an older Message-ID can return a newer article: a reader asking for one article gets another. gonn does not detect this at start. A power loss cannot cause it, because gonn syncs each write position before it writes beneath it; only a restore can.
 
@@ -77,7 +77,7 @@ sqlite3 /backup/metadata-$(date +%F).sqlite 'pragma integrity_check'
 
 The same works for a peer's `outbound.sqlite`. Run it as the daemon user or root.
 
-A database copy taken this way is consistent in itself, but the buffers keep changing after it. Pair it with buffers only through one of the next two methods.
+A copy taken this way is enough to repair a site whose buffers are intact ([A damaged metadata database](#a-damaged-metadata-database)). To back up buffers as well, use one of the next two methods, which take both from the same moment.
 
 ### Everything, consistently: a filesystem snapshot
 
@@ -182,17 +182,17 @@ Stop gonn, put the whole site directory back as it was, fix ownership, and start
 
 ### Moving a site to a new host
 
-1. Set up the new host (chapter 3), without starting gonn.
+1. On the new host, install gonn, the daemon user and the systemd unit (chapter 3). Do not run `gonn init`, and do not start gonn.
 2. Stop gonn on the old host.
-3. Copy the whole site directory, keeping permissions: `rsync -aH --numeric-ids /var/lib/gonn/ newhost:/var/lib/gonn/`. The buffers are large; copy them over a fast link, or seed the new host's copy beforehand and let a final `rsync` after the stop transfer only the changes.
+3. Copy the whole site directory, keeping permissions: `rsync -aH --numeric-ids /var/lib/gonn/ newhost:/var/lib/gonn/`. The buffers are large; copy them over a fast link, or seed the new host's copy beforehand and let a final `rsync` after the stop transfer only the changes. If the `gonn` user has another number on the new host, run `chown -R gonn:gonn /var/lib/gonn` there.
 4. Install the certificate for the new host's name if it changes, and update `tls.*` paths if they differ.
 5. Start gonn on the new host, and move the DNS name or address.
-6. Tell peers if the address changed. Outbound peers that verify your certificate by name need no change if the name stayed.
+6. Tell peers if the address changed. Peers that feed you verify your certificate by name, so they need no change if the name stayed.
 
 ## Checklist
 
 - [ ] Configuration archived daily, encrypted, kept off the host
-- [ ] `metadata.sqlite` backed up with `.backup`, if you keep buffers
+- [ ] `metadata.sqlite` backed up with `.backup`
 - [ ] A decision recorded about which buffers are backed up, and how
 - [ ] A restore tested on a spare host this quarter
 

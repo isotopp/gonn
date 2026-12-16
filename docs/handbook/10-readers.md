@@ -68,7 +68,7 @@ A disabled account and a wrong password both get `481 Authentication rejected`; 
 
 ### Many accounts at once
 
-**(gap: gonn has no bulk import.)** A loop works. This reads `username patterns` lines, creates each account with a random password, and writes the passwords to a private file to hand out:
+gonn has no command to import accounts, but a shell loop does it. This one reads `username patterns` lines, creates each account with a random password, and writes the passwords to a private file to hand out:
 
 ```sh
 umask 077
@@ -314,7 +314,7 @@ Send each moderator the [handout](../handouts/moderators/approving.md), also tho
 
 ## Handling abuse
 
-**(gap: gonn has no operator command to cancel a post.)** What you can do today:
+gonn has no command for the operator to cancel a reader's post. What you can do:
 
 1. Disable the account: `gonn reader disable <name>`. This stops further posts at once.
 2. To remove posts the account made within the ownership window, act as the account: set a temporary password with `gonn reader rotate <name>`, log in with a newsreader as that user, and post a cancel for each post. gonn accepts it because the account owns the posts. Then disable the account again.

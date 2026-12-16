@@ -25,7 +25,7 @@ Each site stops the feed it sends first, then removes the login it gave the othe
 ## What happens to articles
 
 - Articles already transferred stay on the receiving site.
-- Articles waiting in a queue when the feed stops are not sent. Ours are discarded at once.
+- Articles waiting in a queue when the feed stops are not sent, unless we agreed to wait until it is empty.
 - We stop accepting articles from you when we remove your login. Articles you offer after that are not received.
 
 ## Pausing instead of ending

@@ -139,7 +139,7 @@ The commands that retrieve by Message-ID, such as `STAT` and `HDR`, check only t
 
 ### Dates
 
-An article whose `Injection-Date`, or `Date` without it, is more than 24 hours after its arrival is refused with `437` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.6); exactly 24 hours ahead is accepted. `CHECK` cannot see the date and answers `238`. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the Message-ID.
+An article whose `Injection-Date`, or `Date` without it, is more than 24 hours after its arrival is refused with `437` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.6); exactly 24 hours ahead is accepted. `CHECK` cannot see the date and answers `238`. The refusal counts as `rejected` in the [metrics](metrics.md#decisions) and is not logged.
 
 ### Approval
 
@@ -147,7 +147,7 @@ An article whose `Newsgroups` names a moderated group this site carries needs an
 
 ### Path
 
-An article whose `Path` already holds gonn's `path-identity` as a Path identity has passed through this site, and is refused with `437 Article rejected: Path already names this site` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.2). The comparison ignores case; the tail entry (`not-for-mail`) and the identities after a `.POSTED` diagnostic do not count. `CHECK` cannot see `Path` and answers `238`. The refusal counts as `refused` in the [metrics](metrics.md#decisions) and is logged at `DEBUG` with the Message-ID. The article is not stored, but its Message-ID [enters history](#rejected-articles).
+An article whose `Path` already holds gonn's `path-identity` as a Path identity has passed through this site, and is refused with `437 Article rejected: Path already names this site` to `IHAVE` and `439` to `TAKETHIS` (RFC 5537 section 3.2). The comparison ignores case; the tail entry (`not-for-mail`) and the identities after a `.POSTED` diagnostic do not count. `CHECK` cannot see `Path` and answers `238`. The refusal counts as `refused` in the [metrics](metrics.md#decisions) and is not logged. The article is not stored, but its Message-ID [enters history](#rejected-articles).
 
 An accepted article is stored with gonn's identity and a Path diagnostic added before the `Path` it arrived with (RFC 5537 section 3.2.1):
 

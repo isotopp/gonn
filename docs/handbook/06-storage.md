@@ -20,7 +20,7 @@ When a member wraps, gonn notices within about 10 seconds and removes the overwr
 
 The current member is recorded in the metadata database, so writing resumes in the same member after a restart.
 
-A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed. A `storage.yaml` written by a gonn release from before metabufs loads as one metabuf per buffer, with the buffer's name, so its rules keep working unchanged.
+A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed.
 
 ## The metadata database
 
@@ -40,7 +40,7 @@ Its size grows with the number of articles in the history window and with the ov
 
 ### Measure your volume
 
-The only reliable figure is your own feed. Run for a day or two, then read the accepted bytes counter:
+The only reliable figure is your own feed. Run for a week, since weekdays and weekends differ, then read the accepted bytes counter:
 
 ```sh
 gonn stats --site /var/lib/gonn | grep 'articles accepted'
@@ -120,7 +120,7 @@ The destination `trash` accepts an article and records its Message-ID in history
 
 Use trash for articles a peer sends you that you have no use for, when you would rather accept and forget them than reject them. History refuses the same article next time, as it does for a rejected one; the difference is that the peer sees it accepted.
 
-To refuse groups entirely, do not carry them (chapter 7). That saves the transfer as well. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
+If you do not want a hierarchy at all, do not carry it (chapter 7), and ask the upstream not to send it: that alone saves the transfer. If you relay a hierarchy to downstream peers, you must store it, at least in a small metabuf.
 
 ### An example layout
 
@@ -195,10 +195,10 @@ A new rule goes just before the final catch-all, unless you place it with `--bef
 gonn storage rule set --site /var/lib/gonn default --groups '*' --to main
 ```
 
-Remove a rule with:
+To remove a rule, name it (not part of this example, which keeps its three rules):
 
 ```sh
-gonn storage rule remove --site /var/lib/gonn binaries
+gonn storage rule remove --site /var/lib/gonn <rule>
 ```
 
 ### Review and apply

@@ -1,6 +1,6 @@
 # 4. TLS certificates
 
-Every gonn service that accepts connections uses TLS: transit, reader, and management. gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
+The transit, reader, and management services accept only TLS connections. The plain metrics listener has no TLS and takes no password (chapter 11). gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
 
 This chapter covers the certificate your site presents. The certificates of the servers your site connects to are part of setting up outbound peers (chapter 8).
 
