@@ -1,0 +1,20 @@
+{
+  "about": "RFC 2046 section 5.1: the parts in order, without preamble and epilogue. The line end before a boundary belongs to the boundary. Part numbers count every body part from 1, the whole article.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Mixed"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=\"a b\""}
+    ],
+    "parts": [
+      {"kind": "text", "text": "No header, so plain text."},
+      {"kind": "text", "text": "Привет"},
+      {"kind": "attachment", "number": 4, "name": "dot.png", "type": "image/png", "size": 8},
+      {"kind": "attachment", "number": 5, "name": "fix.patch", "type": "text/x-diff", "size": 29}
+    ]
+  },
+  "attachments": {
+    "4": "iVBORw0KGgo=",
+    "5": "LS1hIGJjIGlzIG5vIGJvdW5kYXJ5DQorbmV3DQo="
+  }
+}

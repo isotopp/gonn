@@ -1,0 +1,22 @@
+Subject: Flowed
+Content-Type: text/plain; charset=us-ascii; format=flowed
+
+This paragraph 
+goes on 
+over three lines.
+This is a line of its own.
+
+ > a stuffed line, not a quotation
+ From here on
+>> Deep quotation 
+>> goes on.
+> Less deep 
+deep ends the paragraph.
+> > stuffed inside a quotation
+> quoted to the signature 
+> -- 
+> Ada
+last 
+-- 
+Bob, 
+Example City

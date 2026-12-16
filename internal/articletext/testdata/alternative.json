@@ -1,0 +1,13 @@
+{
+  "about": "RFC 2046 section 5.1.4: one of the forms of a text is shown, here the plain one.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Alternative"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/alternative; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Plain"}
+    ]
+  }
+}

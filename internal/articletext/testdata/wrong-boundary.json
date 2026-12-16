@@ -1,0 +1,14 @@
+{
+  "about": "So is one whose boundary does not appear, here inside a multipart that is right.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Wrong boundary"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "--c\n\nText"},
+      {"kind": "text", "text": "More"}
+    ]
+  }
+}

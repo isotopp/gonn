@@ -1,0 +1,28 @@
+Subject: Mixed
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="a b"
+
+Preamble to ignore.
+--a b
+
+No header, so plain text.
+
+--a b  
+Content-Type: text/plain; charset=koi8-r
+Content-Transfer-Encoding: base64
+
+8NLJ18XU
+--a b
+Content-Type: Image/PNG; name="ignored.png"
+Content-Disposition: attachment; filename="dot.png"
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgo=
+--a b
+Content-Type: text/x-diff; name=fix.patch
+
+--a bc is no boundary
++new
+
+--a b--
+Epilogue to ignore.

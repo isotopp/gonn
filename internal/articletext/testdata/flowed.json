@@ -1,0 +1,18 @@
+{
+  "about": "RFC 3676: a blank at the end of a line joins it with the next of the same level; one blank at the start is stuffing; levels have no blanks between them; '-- ' never flows.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Flowed"},
+      {"name": "Content-Type", "value": "text/plain; charset=us-ascii; format=flowed"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "This paragraph goes on over three lines.\nThis is a line of its own.\n\n> a stuffed line, not a quotation\nFrom here on"},
+      {"kind": "quote", "level": 2, "text": "Deep quotation goes on."},
+      {"kind": "quote", "level": 1, "text": "Less deep "},
+      {"kind": "text", "text": "deep ends the paragraph."},
+      {"kind": "quote", "level": 1, "text": "> stuffed inside a quotation\nquoted to the signature \n-- \nAda"},
+      {"kind": "text", "text": "last "},
+      {"kind": "signature", "text": "Bob, Example City"}
+    ]
+  }
+}

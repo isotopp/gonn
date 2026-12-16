@@ -1,0 +1,14 @@
+{
+  "about": "An article without MIME. Blank lines inside a text stay, the line end after it does not.",
+  "article": {
+    "headers": [
+      {"name": "From", "value": "Ada Example <ada@news.example>"},
+      {"name": "Newsgroups", "value": "example.test"},
+      {"name": "Subject", "value": "A plain article"},
+      {"name": "Message-ID", "value": "<plain@news.example>"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Hello,\n\nthis is plain ASCII."}
+    ]
+  }
+}

@@ -45,6 +45,7 @@ var layers = []layer{
 		"internal/admissionstate",
 		"internal/article",
 		"internal/articles",
+		"internal/articletext",
 		"internal/checkgroups",
 		"internal/control",
 		"internal/counters",

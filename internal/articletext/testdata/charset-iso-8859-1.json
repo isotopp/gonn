@@ -1,0 +1,13 @@
+{
+  "about": "Text declared as ISO 8859-1 is read as Windows-1252, which has printable characters where ISO 8859-1 has control characters.",
+  "charset": "windows-1251",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Declared iso-8859-1"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "text/plain; charset=\"iso-8859-1\""},
+      {"name": "Content-Transfer-Encoding", "value": "8bit"}
+    ],
+    "parts": [{"kind": "text", "text": "“smart” quotes"}]
+  }
+}

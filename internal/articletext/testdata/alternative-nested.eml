@@ -1,0 +1,24 @@
+Subject: Nested alternative
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary=b
+
+--b
+Content-Type: multipart/related; boundary=c
+
+--c
+
+Plain inside
+--c--
+--b
+Content-Type: multipart/mixed; boundary=d
+
+--d
+Content-Type: text/html
+
+<p>Rich</p>
+--d
+Content-Type: application/pdf; name=a.pdf
+
+PDF
+--d--
+--b--

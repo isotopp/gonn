@@ -1,0 +1,7 @@
+{
+  "about": "uuencode and yEnc stay the text they are. The yEnc bytes 8B 8C 8D are read as Windows-1252, where 8D is not assigned and gives the replacement character.",
+  "article": {
+    "headers": [{"name": "Subject", "value": "Old encodings"}],
+    "parts": [{"kind": "text", "text": "begin 644 a.txt\n#86)C\n`\nend\n=ybegin line=128 size=3 name=b.txt\n‹Œ�\n=yend size=3"}]
+  }
+}

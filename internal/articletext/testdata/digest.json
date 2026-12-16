@@ -1,0 +1,27 @@
+{
+  "about": "RFC 2046 section 5.1.5: the parts of a digest are messages unless they say otherwise.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Digest"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/digest; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "article",
+       "headers": [
+         {"name": "Subject", "value": "One"}
+       ],
+       "parts": [
+         {"kind": "text", "text": "First"}
+       ]},
+      {"kind": "text", "text": "Not a message"},
+      {"kind": "article",
+       "headers": [
+         {"name": "Subject", "value": "Two"}
+       ],
+       "parts": [
+         {"kind": "text", "text": "Second"}
+       ]}
+    ]
+  }
+}

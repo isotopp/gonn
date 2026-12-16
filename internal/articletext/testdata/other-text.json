@@ -1,0 +1,19 @@
+{
+  "about": "RFC 2046 section 4.1.4: an unknown kind of text is read as plain text. The old type 'text' and one that makes no sense are plain text too.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Other text"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "# Title"},
+      {"kind": "text", "text": "Old"},
+      {"kind": "text", "text": "Nonsense"},
+      {"kind": "attachment", "number": 5, "name": "notes.txt", "type": "text/plain", "size": 5}
+    ]
+  },
+  "attachments": {
+    "5": "Tm90ZXM="
+  }
+}

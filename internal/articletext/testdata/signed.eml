@@ -1,0 +1,21 @@
+Subject: Signed
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=m
+
+--m
+Content-Type: multipart/signed; boundary=s; micalg=pgp-sha256;
+ protocol="application/pgp-signature"
+
+--s
+
+Signed text
+> quoted
+--s
+Content-Type: application/pgp-signature; name=signature.asc
+
+SIG
+--s--
+--m
+
+Footer
+--m--

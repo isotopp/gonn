@@ -1,0 +1,7 @@
+{
+  "about": "8-bit text without a character set that is valid UTF-8, in a header and in the body.",
+  "article": {
+    "headers": [{"name": "Subject", "value": "Grüße aus Köln"}],
+    "parts": [{"kind": "text", "text": "Schöne Grüße, 5 €"}]
+  }
+}

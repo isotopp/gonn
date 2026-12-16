@@ -1,0 +1,10 @@
+Subject: No empty line
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/plain
+Text without a line before it.
+--b
+Text without a header.
+--b--

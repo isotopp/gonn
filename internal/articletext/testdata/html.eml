@@ -1,0 +1,14 @@
+Subject: Only HTML
+MIME-Version: 1.0
+Content-Type: text/html; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html>
+<html><head><title>No title</title>
+<style type=3D"text/css">p { color: red }</style></head>
+<body onload=3D"alert(1)"><p>Gr=FC=DFe &amp; <b>mehr</b>,
+see <a href=3D"javascript:alert(1)">this</a>:</p>
+<blockquote>Quoted</blockquote>
+<ul><li>1 &lt; 2</li></ul>
+<script>document.write("<p>no</p>")</script>
+</body></html>
