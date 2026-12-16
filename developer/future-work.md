@@ -22,7 +22,7 @@ A full epic (decided 2026-12-16): the production site will be built from this im
 
 ### Web newsreader
 
-A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-13, for later sessions. The direction is approved; user stories come next.
+A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The direction is approved; user stories come next.
 
 ## Later
 
@@ -44,6 +44,8 @@ Larger, each an epic or more:
   Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
 - **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
 - **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
+- **Full-text search in articles**, for the web newsreader. Demand [G-07](2026-12-16-web-newsreader/gonn-demands.md#g-07--full-text-search) has what is known; the index's size and speed must be measured first.
+- **Registration of readers.** Nobody reads without an account (2026-12-16), but people could create one themselves in the web app. Questions: who may, how an operator approves or limits it, and how to keep out abuse.
 - **Bulk reader creation.** The handbook shows a shell loop.
 - **Operator cancel:** a command to withdraw a reader's post without acting as the account.
 - **Grafana dashboard.** The handbook suggests a layout.

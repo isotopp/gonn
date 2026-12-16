@@ -1,6 +1,6 @@
 # Web newsreader: research on nn's user interface
 
-Research of 2026-12-16, before planning. The operator has [decided some points](#decided) since; the [open questions](#open-questions) are for the operator. How the app talks to gonn, and where its data lies, is in the [interface proposal](interface-proposal.md). What the newsreader needs from the server is in [`gonn-demands.md`](gonn-demands.md).
+Research of 2026-12-16, before planning. The operator has [decided some points](#decided) since, and no question blocks the user stories. How the app talks to gonn, and where its data lies, is in the [interface proposal](interface-proposal.md). What the newsreader needs from the server is in [`gonn-demands.md`](gonn-demands.md).
 
 ## Goal
 
@@ -193,7 +193,7 @@ Proposal. The letters follow nn where nothing speaks against it.
 | `l` | (label) | Keep the article for later, go on |
 | `*` | Toggle everything in the current thread | Also read the rest of this thread |
 | `↑` `↓`, `.` | Move the cursor; toggle the row | `↑` `↓` scroll |
-| `→` `←` | Open or close the thread; `→` on an article previews it | – |
+| `→` `←` | Open or close the thread (`▸`, `▾`); `→` on an article previews it | – |
 | `PageUp` `PageDown` | Other pages, marking nothing | Scroll |
 | `=`, `Escape` | – | Back to the menu |
 | `Z` | Read the selection now, then come back | Back to the menu |
@@ -208,7 +208,7 @@ Proposal. The letters follow nn where nothing speaks against it.
 | `?` | Keys of this screen | Keys of this screen |
 | `Ctrl`/`Cmd`+`Z` | Undo the last marking | The same |
 
-Differences from nn: in nn's menu `/` moves the cursor up and `=` searches; on the web `/` is the usual key for search. `%` for preview becomes `→`.
+Differences from nn: in nn's menu `/` moves the cursor up and `=` searches; on the web `/` is the usual key for search. `%` for preview becomes `→`. nn opens a collapsed thread with `(` and its letter, and closes it with `)`; `((` and `))` do it for the current row. There is no upper-case key for it. The app takes `(` and `)` too, beside the arrows.
 
 ### Problems of keys in a browser
 
@@ -225,7 +225,7 @@ Differences from nn: in nn's menu `/` moves the cursor up and `=` searches; on t
 |---|---|
 | Click or tap on a row or its label | Toggle the thread, as the letter does |
 | Shift-click | Select a range |
-| Click on the count `[12]` | Open the thread |
+| Click on the `▸` in front of the subject, or on the count `[12]` | Open the thread on the spot, without selecting it; `▾` closes it |
 | A small preview button on the row, also on hover | Preview |
 | The large button at the bottom | What Space does |
 | Right click or the menu button of a row | Later, rule for the thread, rule for the author |
@@ -388,12 +388,13 @@ Follow-ups and new articles go through the same checks as `POST` in NNRP: a text
 
 Each step is usable by itself.
 
-1. **Read with nn's flow:** login, subscriptions, menu, reading with MIME, Space, labels, undo, mouse, and marks in the user's database. Needs G-01, G-03, G-05, G-10 to G-13.
+1. **Read with nn's flow:** login, subscriptions, menu, reading with MIME, Space, labels, undo, mouse, and marks in the user's database. Needs G-01, G-03, G-05 and G-10 to G-14.
 2. **Every day:** rules, *later*, phone. Needs G-08.
 3. **Take part:** follow up, post, cancel.
-4. **Find:** full-text search. Needs G-07.
 
 Before step 1, a clickable prototype with a fixed set of real overview data would test the flow with two or three people, some of whom never used nn. The question to answer: do they understand that a click selects and does not open?
+
+Full-text search (G-07) and registration follow in epics of their own.
 
 ## How to tell that it works
 
@@ -420,16 +421,21 @@ By the operator on 2026-12-16:
 9. No import or export of `.newsrc`.
 10. Undo only as far as it is cheap: by the app, for the last actions.
 
-## Open questions
+11. Articles you passed over become read, as in nn, with a setting to turn it off.
+12. A click on a row selects it. A `▸` on the row opens the thread.
+13. Full-text search is an epic of its own.
+14. The framework is chosen after the prototype.
+15. No listener of its own: the apps share one, under `/readers` and `/peers`, and `/` offers the choice ([paths](interface-proposal.md#paths)).
+16. Nobody reads without an account, ever. A way to register oneself may come in a later epic.
 
-For the operator. The recommendation comes first.
+## Framework
 
-1. **Seen becomes read.** Keep nn's default? *Recommended: yes, with undo, and a setting to turn it off.*
-2. **Click on a row.** Select, as in nn, or open, as in mail? *Recommended: select; test it with the prototype.*
-3. **Full-text search.** In this epic or one of its own? *Recommended: its own, since it has to follow storage and ingest.*
-4. **Framework.** The present app has none. This one has more state, though less than with NNRP in the browser. *Recommended: decide after the prototype; the app must stay small and built into the executable.*
-5. **Address.** Its own listener and name, or a path beside the peers' app? *Recommended: its own, so that reader logins and peer logins do not share an origin.*
-6. **Guests.** Reading without an account? gonn's reader service always needs a login today. *Recommended: not in this epic.*
+The peers' app uses TypeScript, Vite and Vitest, and no framework. That does not lock us in. Vite builds plain TypeScript as well as React, Preact, Solid, Lit, Vue and Svelte, and Vitest tests all of them. What ends up in gonn is only the folder `web/dist`.
+
+Two limits to know before choosing:
+
+- `npm run build` checks types with `tsc`. That covers plain TypeScript and frameworks that write their views in `.ts` or `.tsx` files (React, Preact, Solid, Lit). Vue and Svelte have file formats of their own and need their own checkers. Whether those work with the TypeScript 7 that we pin has to be checked first.
+- The content security policy allows no inline scripts or styles. A framework must work without them.
 
 ## Sources
 

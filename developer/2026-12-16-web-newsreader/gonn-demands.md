@@ -14,13 +14,14 @@ The IDs are stable. Add new demands at the end, and mark dropped ones instead of
 | [G-04](#dropped) | Other news servers | **Dropped** |
 | [G-05](#g-05--one-database-per-user) | One database per user | Step 1 |
 | [G-06](#dropped) | `Xref` in the overview | **Dropped** |
-| [G-07](#g-07--full-text-search) | Full-text search | Step 4 |
+| [G-07](#g-07--full-text-search) | Full-text search | **An epic of its own** |
 | [G-08](#g-08--limits-for-the-web-interface) | Limits for the web interface | Step 2 |
 | [G-09](#g-09--fast-overview-for-large-groups) | Fast overview for large groups | Measure in step 1 |
 | [G-10](#g-10--one-reader-core-for-nnrp-and-web) | One reader core for NNRP and web | Step 1, first |
 | [G-11](#g-11--the-reading-interface) | The reading interface | Step 1 |
 | [G-12](#g-12--decode-mime-and-character-sets) | Decode MIME and character sets | Step 1 |
 | [G-13](#g-13--one-directory-for-nnrp) | One directory for NNRP | Before G-05 |
+| [G-14](#g-14--a-path-for-each-app) | A path for each app | Before G-01 |
 
 ```mermaid
 flowchart LR
@@ -28,7 +29,8 @@ flowchart LR
     G12["G-12 MIME"] --> G11
     G13["G-13 Directory"] --> G05["G-05 User databases"]
     G05 --> G03["G-03 Login"]
-    G01["G-01 Serve the app"] --> G03
+    G14["G-14 Paths"] --> G01["G-01 Serve the app"]
+    G01 --> G03
     G03 --> G11
     G11 --> G08["G-08 Limits"]
     G11 --> G09["G-09 Overview speed"]
@@ -36,7 +38,7 @@ flowchart LR
     G12 --> G07
 ```
 
-G-10, G-12, G-13 and G-01 do not depend on each other.
+G-10, G-12, G-13 and G-14 do not depend on each other.
 
 ## G-01 · Serve the app
 
@@ -46,11 +48,11 @@ G-10, G-12, G-13 and G-01 do not depend on each other.
 
 **Wanted.**
 
-- A listener that can be switched on by itself, off by default. A site that offers the newsreader need not open its management interface to the same people.
+- Under `/readers/` on the shared listener (G-14), with a switch of its own, off by default.
 - The same rules for assets, caching and headers as today.
 - Two apps in `web/` that are built and embedded without mixing.
 
-**Done when** an enabled site shows the app at its address, and a disabled one opens no port.
+**Done when** an enabled site shows the app at `/readers/`, and a site that has it off answers `404` there and does not offer it at `/`.
 
 ## G-03 · Login and session
 
@@ -85,6 +87,8 @@ G-10, G-12, G-13 and G-01 do not depend on each other.
 **Done when** a mark set on one device shows on another; two users writing at once do not wait for each other; and `make load` shows no loss against the baseline while users mark articles.
 
 ## G-07 · Full-text search
+
+Decided on 2026-12-16: not in this epic. Recorded here for the one that takes it up.
 
 **Need.** Find articles by words in their text, over all groups the user may see.
 
@@ -170,6 +174,18 @@ G-10, G-12, G-13 and G-01 do not depend on each other.
 **Wanted.** The directory `nnrp/` as in the [proposal](interface-proposal.md#the-directory), with a `paths.nnrp` setting like the other paths. No migration, as there is no installed base.
 
 **Done when** `gonn init` and all commands use the new places, and the handbook and reference name them.
+
+## G-14 · A path for each app
+
+**Need.** The newsreader and the peers' app share one listener.
+
+**Today.** The peers' app is at `/` and `/assets/`, its API at `/api/v1/peers/{peer}/subscription`.
+
+**Wanted.** The [paths](interface-proposal.md#paths) of the proposal: `/peers/` and `/readers/`, each with its assets and its JSON interface, and a page at `/` that offers what is switched on. `/metrics` stays. No redirects. Two apps in `web/` whose builds know their prefix. Consider `web.*` as the new name of the `management.*` settings for the listener.
+
+**Touches.** `internal/management`, `web/`, the daemon tests for subscriptions and logins, `management-api.md`, `site-yaml.md`, handbook chapter 9, and the handout `feed-subscription.md`.
+
+**Done when** the peers' app works at its new place in a browser, the old paths answer `404`, and no document names them.
 
 ## Dropped
 

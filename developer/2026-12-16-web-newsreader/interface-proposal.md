@@ -36,9 +36,28 @@ NNRP stays for tin, Thunderbird and other newsreaders. They keep their own `.new
 | Pure RPC (JSON-RPC, all `POST`) | Possible, but gives up caching and simple links for nothing |
 | gRPC or Connect, GraphQL | Code generation and dependencies that one app and one server do not need |
 
+## Paths
+
+Decided on 2026-12-16: one listener for everything, with a path for each app. **The JSON endpoints move too**, so that each app has its page, its files and its interface under one prefix.
+
+| Path | Today | Serves |
+|---|---|---|
+| `/` | The peers' app | A small page with the choice: read news, or manage your feed. It shows only what is switched on. |
+| `/readers/`, `/readers/assets/…` | – | The newsreader |
+| `/readers/api/v1/…` | – | Its [calls](#the-calls) |
+| `/peers/`, `/peers/assets/…` | `/`, `/assets/…` | The subscription app |
+| `/peers/api/v1/{peer}/subscription` | `/api/v1/peers/{peer}/subscription` | The subscription API, unchanged but for the path |
+| `/metrics` | `/metrics` | Stays |
+
+- **No redirects from the old paths**, since there is no installed base. The handout for peers, which has `curl` examples, changes in the same commit.
+- The listener is no longer only for management. Its settings are `management.*` today; `web.*` would fit better, with a switch for each app, so that a site can offer one without the other.
+- The version stays in each interface, so the two can change separately.
+
+**What sharing one address costs.** For the browser, both apps are now one origin. A path does not separate them: a script that got into the newsreader could also act in the peers' app, and read a peer's password while it is typed there. Articles come from strangers, so the rules for [showing them](#an-article) matter more: article text is never HTML, no inline scripts, no foreign sources. A site that wants more can still give the two apps different host names in a reverse proxy.
+
 ## The calls
 
-On a listener of its own, under `/api/v1`. All need a session except the login.
+Under `/readers/api/v1`. All need a session except the login.
 
 | Call | Does |
 |---|---|
@@ -56,7 +75,7 @@ On a listener of its own, under `/api/v1`. All need a session except the login.
 | `GET`, `POST /rules`; `PUT`, `DELETE /rules/{id}` | Kill and select rules |
 | `POST /articles` | Post or follow up |
 | `POST /articles/cancel` | Cancel an own article |
-| `GET /search?q=…` | Full-text search, later |
+| `GET /search?q=…` | Full-text search, in a later epic |
 | `GET`, `PUT /settings` | Preferences |
 
 ### The menu
@@ -121,7 +140,7 @@ The answer has the decoded headers and a list of blocks: text, quotation with it
 - Each request checks that the account still exists, is enabled and has the same password, as NNRP sessions do.
 - Failed logins count in the guard that NNTP uses.
 - Go's `http.CrossOriginProtection` refuses changes that come from other sites.
-- The app's address is not the one of the peers' subscription app.
+- The cookie is sent only to `/readers/` (`Path=/readers/`).
 
 ## Storage
 
@@ -223,4 +242,4 @@ flowchart TB
 
 The move of `readers.yaml`, `motd.txt` and `moderators` into `nnrp/` is a ticket of its own, since it touches commands, tests and the handbook.
 
-The questions still open are in the [research](research.md#open-questions).
+All decisions so far are listed in the [research](research.md#decided).
