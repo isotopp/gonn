@@ -30,8 +30,8 @@ func motdCommand(site *string) *cobra.Command {
 		Use:   "set",
 		Short: "Replace the message of the day from a file or standard input",
 		Long: "Replace the message of the day with the contents of --file, or of standard\n" +
-			"input without it, save it to motd.txt and apply it at once. An empty input\n" +
-			"sets an empty message.",
+			"input without it, save it and apply it at once. An empty input sets an empty\n" +
+			"message.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			input := cmd.InOrStdin()
