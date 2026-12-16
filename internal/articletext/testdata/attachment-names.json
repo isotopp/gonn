@@ -1,0 +1,21 @@
+{
+  "about": "Names after RFC 2231 and as senders write them: encoded, continued, as encoded word, in raw 8-bit text, with a path, with a changed direction, too long to be true.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Names"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "attachment", "number": 2, "name": "Grüße.pdf", "type": "application/pdf", "size": 1},
+      {"kind": "attachment", "number": 3, "name": "Grüße 100%41.pdf", "type": "application/pdf", "size": 1},
+      {"kind": "attachment", "number": 4, "name": "Grüße.pdf", "type": "application/pdf", "size": 1},
+      {"kind": "attachment", "number": 5, "name": "Meine Grüße", "type": "application/pdf", "size": 1},
+      {"kind": "attachment", "number": 6, "name": "passwd", "type": "application/pdf", "size": 1},
+      {"kind": "attachment", "number": 7, "name": "b.pdf", "type": "application/pdf", "size": 1},
+      {"kind": "attachment", "number": 8, "name": "evil\u202efdp.exe", "type": "application/pdf", "size": 1, "bidi": true},
+      {"kind": "attachment", "number": 9, "type": "application/pdf", "size": 1},
+      {"kind": "text", "text": "9"}
+    ]
+  }
+}

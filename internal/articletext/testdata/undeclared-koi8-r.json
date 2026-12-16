@@ -1,0 +1,8 @@
+{
+  "about": "8-bit text without a character set, read in the one the caller names.",
+  "charset": "KOI8-R",
+  "article": {
+    "headers": [{"name": "Subject", "value": "Привет"}],
+    "parts": [{"kind": "text", "text": "Это простой текст."}]
+  }
+}

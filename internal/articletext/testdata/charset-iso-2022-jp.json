@@ -1,0 +1,13 @@
+{
+  "about": "A declared character set holds, whatever the caller names.",
+  "charset": "windows-1251",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Declared ISO-2022-JP"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "text/plain; charset=\"ISO-2022-JP\""},
+      {"name": "Content-Transfer-Encoding", "value": "8bit"}
+    ],
+    "parts": [{"kind": "text", "text": "こんにちは"}]
+  }
+}

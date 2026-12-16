@@ -1,0 +1,28 @@
+Subject: Fwd
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=b
+
+--b
+
+See below
+--b
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename=old.eml
+
+From: =?utf-8?Q?J=C3=B6rg?= <j@news.example>
+Subject: Inner
+Content-Type: multipart/mixed; boundary=i
+
+--i
+
+Inner text
+-- 
+Jörg
+--i
+Content-Type: image/gif
+
+GIF89a
+--b
+
+After
+--b--

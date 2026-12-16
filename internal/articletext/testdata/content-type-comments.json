@@ -1,0 +1,11 @@
+{
+  "about": "RFC 2045 section 5.1 and RFC 5322: comments, blanks and folding between all elements, and a quoted pair.",
+  "charset": "koi8-r",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Content-Type with comments"},
+      {"name": "Content-Type", "value": "text/plain (a (nested; comment)); (and \"this\") charset = \"utf\\-8\" (folded)"}
+    ],
+    "parts": [{"kind": "text", "text": "Café"}]
+  }
+}

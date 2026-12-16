@@ -1,0 +1,18 @@
+{
+  "about": "RFC 2045 section 6.4: a part in an unknown transfer encoding can only be saved, whatever its type.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Unknown encoding"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "attachment", "number": 2, "type": "application/octet-stream", "size": 5},
+      {"kind": "attachment", "number": 3, "type": "message/rfc822", "size": 15}
+    ]
+  },
+  "attachments": {
+    "2": "VXJ5eWI=",
+    "3": "U3ViamVjdDogYQ0KDQph"
+  }
+}

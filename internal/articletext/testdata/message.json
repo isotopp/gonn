@@ -1,0 +1,28 @@
+{
+  "about": "RFC 2046 section 5.2.1: an article inside the article, with an attachment of its own.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Fwd"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "See below"},
+      {"kind": "article",
+       "headers": [
+         {"name": "From", "value": "Jörg <j@news.example>"},
+         {"name": "Subject", "value": "Inner"},
+         {"name": "Content-Type", "value": "multipart/mixed; boundary=i"}
+       ],
+       "parts": [
+         {"kind": "text", "text": "Inner text"},
+         {"kind": "signature", "text": "Jörg"},
+         {"kind": "attachment", "number": 6, "type": "image/gif", "size": 6}
+       ]},
+      {"kind": "text", "text": "After"}
+    ]
+  },
+  "attachments": {
+    "6": "R0lGODlh"
+  }
+}

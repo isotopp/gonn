@@ -1,0 +1,13 @@
+{
+  "about": "A plain form without text is not chosen.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Empty plain"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/alternative; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Rich"}
+    ]
+  }
+}

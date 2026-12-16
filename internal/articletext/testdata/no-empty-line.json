@@ -1,0 +1,14 @@
+{
+  "about": "The empty line after a part's header is missing. The first line that can be no field starts the text.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "No empty line"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Text without a line before it."},
+      {"kind": "text", "text": "Text without a header."}
+    ]
+  }
+}

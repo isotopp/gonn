@@ -1,0 +1,13 @@
+{
+  "about": "message/partial is not put together; it stays text.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Split (1/2)"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "message/partial; id=\"a@news.example\"; number=1; total=2"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Subject: Split\n\nFirst half"}
+    ]
+  }
+}

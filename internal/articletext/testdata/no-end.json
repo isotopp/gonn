@@ -1,0 +1,14 @@
+{
+  "about": "A missing last boundary, as in an article that was cut off, inside and outside.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "No end"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Inside"},
+      {"kind": "text", "text": "Outside"}
+    ]
+  }
+}

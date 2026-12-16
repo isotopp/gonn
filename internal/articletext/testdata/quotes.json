@@ -1,0 +1,17 @@
+{
+  "about": "A level is a '>' with at most one blank after it. A blank line that is not quoted separates quotations. All after the last line '-- ' is the signature.",
+  "article": {
+    "headers": [{"name": "Subject", "value": "Re: Levels"}],
+    "parts": [
+      {"kind": "text", "text": "Ada wrote:"},
+      {"kind": "quote", "level": 1, "text": "Bob wrote:"},
+      {"kind": "quote", "level": 2, "text": "Is the first level"},
+      {"kind": "quote", "level": 3, "text": "here the third?"},
+      {"kind": "quote", "level": 1, "text": "Yes.\n\tindented\n   three blanks"},
+      {"kind": "text", "text": "No."},
+      {"kind": "quote", "level": 1, "text": "First quote"},
+      {"kind": "quote", "level": 1, "text": "Second quote"},
+      {"kind": "signature", "text": "Bob > Ada\n>not a quotation"}
+    ]
+  }
+}

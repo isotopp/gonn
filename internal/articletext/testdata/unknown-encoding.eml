@@ -1,0 +1,15 @@
+Subject: Unknown encoding
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/plain
+Content-Transfer-Encoding: x-rot13
+
+Uryyb
+--b
+Content-Type: message/rfc822
+Content-Transfer-Encoding: base64
+
+U3ViamVjdDogYQ0KDQph
+--b--

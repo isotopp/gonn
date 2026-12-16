@@ -1,0 +1,18 @@
+{
+  "about": "An article that is nothing but an attachment.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "An image"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "image/gif"},
+      {"name": "Content-Transfer-Encoding", "value": "base64"},
+      {"name": "Content-Disposition", "value": "inline; filename=a.gif"}
+    ],
+    "parts": [
+      {"kind": "attachment", "number": 1, "name": "a.gif", "type": "image/gif", "size": 6}
+    ]
+  },
+  "attachments": {
+    "1": "R0lGODlh"
+  }
+}

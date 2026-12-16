@@ -1,0 +1,13 @@
+{
+  "about": "RFC 3676 with DelSp=yes: the blank that joins two lines goes, for scripts without blanks between words. Parameter names and values have no case.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "日本"},
+      {"name": "Content-Type", "value": "text/plain; charset=utf-8; format=\"Flowed\"; DelSp=Yes"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "これは長い段落です。\ntwo words"},
+      {"kind": "signature", "text": "Ada"}
+    ]
+  }
+}

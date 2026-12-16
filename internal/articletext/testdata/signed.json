@@ -1,0 +1,19 @@
+{
+  "about": "RFC 1847: what is signed has a mark; the signature is an attachment. The list's footer outside is not signed.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Signed"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed; boundary=m"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Signed text", "signed": true},
+      {"kind": "quote", "level": 1, "text": "quoted", "signed": true},
+      {"kind": "attachment", "number": 4, "name": "signature.asc", "type": "application/pgp-signature", "size": 3},
+      {"kind": "text", "text": "Footer"}
+    ]
+  },
+  "attachments": {
+    "4": "U0lH"
+  }
+}

@@ -1,0 +1,13 @@
+Subject: Empty plain
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary=b
+
+--b
+Content-Type: text/plain
+
+ 
+--b
+Content-Type: text/html
+
+<p>Rich</p>
+--b--

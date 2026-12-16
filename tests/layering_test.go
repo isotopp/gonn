@@ -44,6 +44,7 @@ var layers = []layer{
 	{name: "leaf", peers: true, packages: []string{
 		"internal/admissionstate",
 		"internal/article",
+		"internal/articletext",
 		"internal/checkgroups",
 		"internal/control",
 		"internal/counters",

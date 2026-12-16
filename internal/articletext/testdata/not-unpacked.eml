@@ -1,0 +1,9 @@
+Subject: Old encodings
+
+begin 644 a.txt
+#86)C
+`
+end
+=ybegin line=128 size=3 name=b.txt
+ãåç
+=yend size=3

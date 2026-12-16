@@ -1,0 +1,14 @@
+Subject: Wrong boundary
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: multipart/mixed; boundary=other
+
+--c
+
+Text
+--b
+
+More
+--b--

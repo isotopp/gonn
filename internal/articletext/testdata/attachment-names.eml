@@ -1,0 +1,47 @@
+Subject: Names
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="plain.pdf";
+ filename*=iso-8859-1'de'Gr%FC%DFe.pdf
+
+1
+--b
+Content-Type: application/pdf
+Content-Disposition: attachment;
+ filename*1*=%9Fe%20;
+ filename*0*=utf-8''Gr%C3%BC%C3;
+ filename*2="100%41.pdf"
+
+2
+--b
+Content-Type: application/pdf; name="=?utf-8?Q?Gr=C3=BC=C3=9Fe.pdf?="
+
+3
+--b
+Content-Type: application/pdf; name=Meine Grüße (1).pdf
+
+4
+--b
+Content-Type: application/pdf; name="../../etc/passwd"
+
+5
+--b
+Content-Type: application/pdf; name="C:\\Temp\\b.pdf"
+
+6
+--b
+Content-Type: application/pdf; name*=utf-8''evil%E2%80%AEfdp.exe
+
+7
+--b
+Content-Type: application/pdf; name=".."
+
+8
+--b
+Content-Type: <script>/x; name="ab"
+
+9
+--b--
