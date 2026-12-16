@@ -37,7 +37,7 @@ flowchart TB
 | T-02 | open | |
 | T-03 | open | |
 | T-04 | merged, verified (comparison with a running INN still to do, with T-07) | `540be1b` |
-| T-05 | open | |
+| T-05 | merged, verified | `201f095` |
 | T-06 | open | |
 | T-07 | open | |
 | T-08 | open | |
