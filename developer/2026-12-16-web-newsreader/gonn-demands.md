@@ -2,26 +2,35 @@
 
 Recorded 2026-12-16 with the [research](research.md), for later sessions to implement. Revision 2 of the same day follows the operator's decisions: a REST or RPC interface instead of NNRP, only this gonn's own server, one SQLite file per user. The [interface proposal](interface-proposal.md) has the details.
 
-**Status: direction approved** on 2026-12-16, nothing started. The demands are now the stories of the epic [reader interface](../2026-12-16-reader-interface/user-stories.md), which counts where the two differ.
+**Status:** gonn's side is done but for [what is open](#what-is-open). The epic [reader interface](../2026-12-16-reader-interface/user-stories.md) built it, and counts where the two differ. It is on that epic's branch, `epic/reader-interface`, and gets into `main` after the new article store. The texts below are the demands as they were written; "Today" in them means before the epic.
 
 The IDs are stable. Add new demands at the end, and mark dropped ones instead of deleting them.
 
-| ID | Demand | Needed for |
-|---|---|---|
-| [G-01](#g-01--serve-the-app) | Serve the app | Step 1 |
-| [G-02](#dropped) | NNTP over a WebSocket | **Dropped** |
-| [G-03](#g-03--login-and-session) | Login and session | Step 1 |
-| [G-04](#dropped) | Other news servers | **Dropped** |
-| [G-05](#g-05--one-database-per-user) | One database per user | Step 1 |
-| [G-06](#dropped) | `Xref` in the overview | **Dropped** |
-| [G-07](#g-07--full-text-search) | Full-text search | **An epic of its own** |
-| [G-08](#g-08--limits-for-the-web-interface) | Limits for the web interface | Step 2 |
-| [G-09](#g-09--fast-overview-for-large-groups) | Fast overview for large groups | Measure in step 1 |
-| [G-10](#g-10--one-reader-core-for-nnrp-and-web) | One reader core for NNRP and web | Step 1, first |
-| [G-11](#g-11--the-reading-interface) | The reading interface | Step 1 |
-| [G-12](#g-12--decode-mime-and-character-sets) | Decode MIME and character sets | Step 1 |
-| [G-13](#g-13--one-directory-for-nnrp) | One directory for NNRP | Before G-05 |
-| [G-14](#g-14--a-path-for-each-app) | A path for each app | Before G-01 |
+| ID | Demand | State | Where |
+|---|---|---|---|
+| [G-01](#g-01--serve-the-app) | Serve the app | Done, with a placeholder page; the app is the next epic | `web/readers`, [T-02](../2026-12-16-reader-interface/reports/T-02.md) |
+| [G-02](#dropped) | NNTP over a WebSocket | **Dropped** | |
+| [G-03](#g-03--login-and-session) | Login and session | Done | [Sessions](../../docs/reference/reader-api.md#sessions), [T-06](../2026-12-16-reader-interface/reports/T-06.md) |
+| [G-04](#dropped) | Other news servers | **Dropped** | |
+| [G-05](#g-05--one-database-per-user) | One database per user | Done; the load check is open | `internal/userdb`, [T-05](../2026-12-16-reader-interface/reports/T-05.md), [T-08](../2026-12-16-reader-interface/reports/T-08.md) |
+| [G-06](#dropped) | `Xref` in the overview | **Dropped** | |
+| [G-07](#g-07--full-text-search) | Full-text search | **Not done: an epic of its own** | |
+| [G-08](#g-08--limits-for-the-web-interface) | Limits for the web interface | Done; how many users a site serves is open | [Limits](../../docs/reference/reader-api.md#limits), [T-17](../2026-12-16-reader-interface/reports/T-17.md) |
+| [G-09](#g-09--fast-overview-for-large-groups) | Fast overview for large groups | Measured and decided: no cache, no overview store. To be measured again on the new article store | [Numbers](../2026-12-16-reader-interface/menu-load.md), [T-13](../2026-12-16-reader-interface/reports/T-13.md) |
+| [G-10](#g-10--one-reader-core-for-nnrp-and-web) | One reader core for NNRP and web | Done | `internal/reader`, [T-03](../2026-12-16-reader-interface/reports/T-03.md) |
+| [G-11](#g-11--the-reading-interface) | The reading interface | Done, with rules and posting | [Reference](../../docs/reference/reader-api.md), `internal/readerapi` |
+| [G-12](#g-12--decode-mime-and-character-sets) | Decode MIME and character sets | Done | `internal/articletext`, [T-04](../2026-12-16-reader-interface/reports/T-04.md) |
+| [G-13](#g-13--one-directory-for-nnrp) | One directory for NNRP | Done | [Site directory](../../docs/reference/site-directory.md), [T-01](../2026-12-16-reader-interface/reports/T-01.md) |
+| [G-14](#g-14--a-path-for-each-app) | A path for each app | Done | [Paths](../../docs/reference/management-api.md#endpoints), [T-02](../2026-12-16-reader-interface/reports/T-02.md) |
+
+## What is open
+
+- **G-05, G-08:** T-18 measures what web readers cost the feed, and how many users a site with the default settings serves. The handbook does not give a number until then.
+- **G-07:** full-text search.
+- **G-09:** the menu's times on the new article store, and on the disks of the production site.
+- **G-11:** a test that the TypeScript types of the app fit the JSON. The examples are files that gonn's tests use (`internal/readerapi/testdata/`), for the app to use too.
+
+The demands depended on each other like this:
 
 ```mermaid
 flowchart LR
