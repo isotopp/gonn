@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"gonn/internal/article"
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/nntpwire"
 )
 
@@ -85,7 +85,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command,
 
 	started := false
 	output := bufio.NewWriter(s.conn)
-	err := s.walkReaderNumbers(ctx, numbers, func(entry metadata.GroupArticle) error {
+	err := s.walkReaderNumbers(ctx, numbers, func(entry articles.GroupArticle) error {
 		raw, _, err := s.readGroupArticle(ctx, entry)
 		if err != nil || raw == nil {
 			return err
@@ -124,14 +124,14 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command,
 // readGroupArticle reads the article of a range scan's entry in the
 // current group, with its group memberships. It returns no article if the
 // entry has gone since the scan.
-func (s *nntpSession) readGroupArticle(ctx context.Context, entry metadata.GroupArticle) ([]byte, []metadata.GroupMembership, error) {
+func (s *nntpSession) readGroupArticle(ctx context.Context, entry articles.GroupArticle) ([]byte, []articles.GroupMembership, error) {
 	indexed, err := s.service.history.IndexedArticle(ctx, entry.MessageID)
 	if err != nil {
 		return nil, nil, err
 	}
 	// A number found by the range scan may have expired by now. Check
 	// that the body token still belongs to this exact numbered filing.
-	membership := metadata.GroupMembership{Group: s.readerGroup, Number: entry.Number}
+	membership := articles.GroupMembership{Group: s.readerGroup, Number: entry.Number}
 	if !slices.Contains(indexed.Memberships, membership) {
 		return nil, nil, nil
 	}

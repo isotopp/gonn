@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
 	"gonn/internal/queue"
 )
 
@@ -213,11 +212,7 @@ func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
 	s.stopDaemon()
 
 	// Every control was filed and queued for the downstream peer.
-	history, err := metadata.Open(t.Context(), filepath.Join(s.site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer history.Close()
+	history := openArticles(t, s.site)
 	for _, id := range order {
 		if known, err := history.Known(t.Context(), id); err != nil || !known {
 			t.Fatalf("%s not filed: %v, %v", id, known, err)

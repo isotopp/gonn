@@ -13,7 +13,6 @@ import (
 
 	"gonn/internal/disksync"
 	"gonn/internal/groups"
-	"gonn/internal/metadata"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
@@ -56,7 +55,7 @@ func (b *Buffer) beginWrite() (func(), bool) {
 type Manager struct {
 	site, dir string
 	options   spool.Options
-	history   *metadata.Store
+	history   ArticleStore
 	rotation  *metabufRotation
 	mu        sync.Mutex
 	active    Snapshot // Published under mu.
@@ -69,9 +68,9 @@ type Manager struct {
 
 // Open opens the storage of the site in siteDir: it reads storage.yaml,
 // finishes or undoes interrupted buffer removals, and opens each cycbuff
-// in dir. history is the site's metadata store, which the daemon opens and
+// in dir. history is the site's article store, which the daemon opens and
 // closes; storage keeps the metabuf turns and ring horizons there.
-func Open(siteDir, dir string, options spool.Options, history *metadata.Store) (*Manager, error) {
+func Open(siteDir, dir string, options spool.Options, history ArticleStore) (*Manager, error) {
 	manager := &Manager{site: siteDir, dir: dir, options: options, history: history, rotation: newMetabufRotation(history)}
 	cfg, err := manager.readActive()
 	if err != nil {
@@ -100,11 +99,11 @@ func Open(siteDir, dir string, options spool.Options, history *metadata.Store) (
 }
 
 // Fixed returns a manager that serves already opened buffers under cfg,
-// with history as its metadata store but without a site directory. A
+// with history as its article store but without a site directory. A
 // buffer is retired when cfg says so. It cannot sync or change buffers;
 // daemon tests use it to run commands and expiry over spools they built
 // by hand.
-func Fixed(cfg Configuration, buffers map[string]*spool.Buffer, history *metadata.Store) *Manager {
+func Fixed(cfg Configuration, buffers map[string]*spool.Buffer, history ArticleStore) *Manager {
 	active := Snapshot{Config: cfg, Buffers: make(map[string]*Buffer, len(buffers))}
 	for name, buffer := range buffers {
 		index := bufferIndex(cfg.Buffers, name)

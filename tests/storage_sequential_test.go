@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 )
@@ -176,13 +176,9 @@ func (f *ringFixture) file(first, last int) {
 	}
 }
 
-func (f *ringFixture) openMetadata() *metadata.Store {
+func (f *ringFixture) openArticles() articleStore {
 	f.t.Helper()
-	db, err := metadata.Open(f.t.Context(), filepath.Join(f.site, "storage", metadata.Filename))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return db
+	return openArticles(f.t, f.site)
 }
 
 // ringPlace is where an article was filed: a member and the record slot,
@@ -195,7 +191,7 @@ type ringPlace struct {
 func (p ringPlace) String() string { return fmt.Sprintf("%s#%d", p.member, p.slot) }
 
 // place reports where the metadata says an article was filed.
-func (f *ringFixture) place(db *metadata.Store, i int) (ringPlace, spool.Token) {
+func (f *ringFixture) place(db articleStore, i int) (ringPlace, spool.Token) {
 	f.t.Helper()
 	token, err := db.Token(f.t.Context(), ringID(i))
 	if err != nil {
@@ -211,7 +207,7 @@ func (f *ringFixture) place(db *metadata.Store, i int) (ringPlace, spool.Token) 
 // expectPlaces checks the placement of the articles numbered from first.
 func (f *ringFixture) expectPlaces(first int, want ...ringPlace) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	for n, expected := range want {
 		if got, token := f.place(db, first+n); got != expected || token.Position%f.recordSize != 0 {
@@ -224,7 +220,7 @@ func (f *ringFixture) expectPlaces(first int, want ...ringPlace) {
 // when the reservation has moved positions off record boundaries.
 func (f *ringFixture) expectMember(i int, member string) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	if got, token := f.place(db, i); got.member != member {
 		f.t.Errorf("%s filed in %s at %d; want %s", ringID(i), got.member, token.Position, member)
@@ -246,7 +242,7 @@ func (f *ringFixture) unavailable(last int) []int {
 		defer buffer.Close()
 		buffers[id] = buffer
 	}
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	var lost []int
 	for i := 0; i <= last; i++ {
@@ -342,22 +338,22 @@ func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 		{name: "deleted metabuf state", filed: 5,
 			interrupt: func(f *ringFixture) {
 				f.stop()
-				f.changeState(func(db *metadata.Store) error { return db.DeleteMetabufState(f.t.Context(), "ring") })
+				f.changeState(func(db articleStore) error { return db.DeleteMetabufState(f.t.Context(), "ring") })
 			},
 			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
 		{name: "state naming a removed member", filed: 5,
 			interrupt: func(f *ringFixture) {
 				f.stop()
-				f.changeState(func(db *metadata.Store) error {
-					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "removed", End: 6 * f.recordSize})
+				f.changeState(func(db articleStore) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", articles.MetabufTurn{Member: "removed", End: 6 * f.recordSize})
 				})
 			},
 			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
 		{name: "state naming a member of another metabuf", filed: 5,
 			interrupt: func(f *ringFixture) {
 				f.stop()
-				f.changeState(func(db *metadata.Store) error {
-					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "default", End: 1 << 30})
+				f.changeState(func(db articleStore) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", articles.MetabufTurn{Member: "default", End: 1 << 30})
 				})
 			},
 			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
@@ -365,16 +361,16 @@ func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 			interrupt: func(f *ringFixture) {
 				controlTestCommand(f.t, f.binary, f.site, true, "storage", "buffer", "retire", "large")
 				f.stop()
-				f.changeState(func(db *metadata.Store) error {
-					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "large", End: 6 * f.recordSize})
+				f.changeState(func(db articleStore) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", articles.MetabufTurn{Member: "large", End: 6 * f.recordSize})
 				})
 			},
 			next: "medium", place: &ringPlace{"medium", 0}},
 		{name: "state with a turn end past one capacity ahead", filed: 5,
 			interrupt: func(f *ringFixture) {
 				f.stop()
-				f.changeState(func(db *metadata.Store) error {
-					return db.SetMetabufTurn(f.t.Context(), "ring", metadata.MetabufTurn{Member: "large", End: 12 * f.recordSize})
+				f.changeState(func(db articleStore) error {
+					return db.SetMetabufTurn(f.t.Context(), "ring", articles.MetabufTurn{Member: "large", End: 12 * f.recordSize})
 				})
 			},
 			next: "small", place: &ringPlace{"small", 4}, lost: []int{0}},
@@ -399,10 +395,10 @@ func TestMetabufResumesInTheRightMemberAfterRestart(t *testing.T) {
 	}
 }
 
-// changeState edits the metadata database while the daemon is stopped.
-func (f *ringFixture) changeState(change func(*metadata.Store) error) {
+// changeState edits the article store while the daemon is stopped.
+func (f *ringFixture) changeState(change func(articleStore) error) {
 	f.t.Helper()
-	db := f.openMetadata()
+	db := f.openArticles()
 	defer db.Close()
 	if err := change(db); err != nil {
 		f.t.Fatal(err)
@@ -446,7 +442,7 @@ func TestConcurrentFilingsKeepTurnsAtTheWrap(t *testing.T) {
 	// articles, and an overwritten article then has no place; a race-built
 	// daemon on a busy machine reaches the first sweep during the feed.
 	lost := f.unavailable(last)
-	db := f.openMetadata()
+	db := f.openArticles()
 	var kept []string
 	for i := 0; i <= last; i++ {
 		if !slices.Contains(lost, i) {

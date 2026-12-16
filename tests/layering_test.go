@@ -30,9 +30,9 @@ type layer struct {
 // its own layer when peers is set. Every package of the module must be
 // listed. Add each package here when it is extracted.
 var layers = []layer{
-	// A test-only package sits here, so nothing the daemon is built from may
-	// import it.
-	{name: "tests", packages: []string{"tests", "internal/submission/submissiontest"}},
+	// Test-only packages and tools sit here, so nothing the daemon is built
+	// from may import them.
+	{name: "tests", packages: []string{"tests", "tests/prefill", "internal/submission/submissiontest"}},
 	{name: "cmd/gonn", packages: []string{"cmd/gonn"}},
 	{name: "management", packages: []string{"internal/management"}},
 	{name: "nntp", packages: []string{"internal/nntp"}},
@@ -44,6 +44,7 @@ var layers = []layer{
 	{name: "leaf", peers: true, packages: []string{
 		"internal/admissionstate",
 		"internal/article",
+		"internal/articles",
 		"internal/checkgroups",
 		"internal/control",
 		"internal/counters",

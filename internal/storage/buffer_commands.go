@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/site"
 )
 
@@ -17,9 +17,9 @@ import (
 // lock from start to end. Each takes the command's arguments and returns
 // its output.
 
-func (m *Manager) visitRetained(ctx context.Context, buffer *Buffer, visit func(metadata.BufferReference)) (int, error) {
+func (m *Manager) visitRetained(ctx context.Context, buffer *Buffer, visit func(articles.BufferReference)) (int, error) {
 	count := 0
-	err := m.history.VisitBufferReferences(ctx, buffer.ID(), func(ref metadata.BufferReference) error {
+	err := m.history.VisitBufferReferences(ctx, buffer.ID(), func(ref articles.BufferReference) error {
 		if ref.Unavailable {
 			return nil
 		}
@@ -96,7 +96,7 @@ func (m *Manager) clearBuffer(ctx context.Context, name string, buffer *Buffer) 
 // expiry clears unavailable ones: in bounded transactions, keeping history
 // for the posting cutoff to prune. The caller holds the writers lock, so no
 // new reference appears behind the cursor.
-func clearBufferReferences(ctx context.Context, history *metadata.Store, bufferID [16]byte) error {
+func clearBufferReferences(ctx context.Context, history ArticleStore, bufferID [16]byte) error {
 	last, err := history.LastBufferReference(ctx, bufferID)
 	if err != nil {
 		return err

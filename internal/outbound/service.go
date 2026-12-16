@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"gonn/internal/counters"
-	"gonn/internal/metadata"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
+	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
 
@@ -39,9 +39,15 @@ type Options struct {
 	// connection.
 	StreamWindow int
 	Flow         *peerflow.Flow
-	History      *metadata.Store
+	History      ArticleStore
 	Storage      *storage.Manager
 	Settings     Settings
+}
+
+// ArticleStore is what outbound needs from the article store.
+type ArticleStore interface {
+	// Token returns where the article's body is, or spool.ErrUnavailable.
+	Token(ctx context.Context, messageID string) (spool.Token, error)
 }
 
 // Service is the outbound side of the daemon: the peer queues, the delivery
@@ -54,7 +60,7 @@ type Service struct {
 	wake         wakeups
 	connections  connectionLog
 	flow         *peerflow.Flow
-	history      *metadata.Store
+	history      ArticleStore
 	storage      *storage.Manager
 	// onQueueFailure is Options.OnQueueFailure.
 	onQueueFailure func(peer string, err error)

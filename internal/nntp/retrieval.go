@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"gonn/internal/article"
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/nntpwire"
 )
 
@@ -56,10 +56,10 @@ func (s *nntpSession) retrieveArticle(ctx context.Context, view readerView, comm
 	if err != nil {
 		return s.reply(403, "Article temporarily unavailable")
 	}
-	visible := slices.DeleteFunc(indexedArticle.Memberships, func(m metadata.GroupMembership) bool {
+	visible := slices.DeleteFunc(indexedArticle.Memberships, func(m articles.GroupMembership) bool {
 		return !view.visible(m.Group)
 	})
-	if len(visible) == 0 || !byID && !slices.Contains(visible, metadata.GroupMembership{Group: s.readerGroup, Number: number}) {
+	if len(visible) == 0 || !byID && !slices.Contains(visible, articles.GroupMembership{Group: s.readerGroup, Number: number}) {
 		return s.reply(unavailableCode, unavailableText)
 	}
 	raw, err := s.service.storage.ReadArticle(indexedArticle.Token)
@@ -111,7 +111,7 @@ func (s *nntpSession) replyReaderArticleBlock(code int, result string, first []b
 
 // readerArticleHeaders preserves encoded header lines, replacing the remote
 // Xref and its continuations with group numbers from the reader's view.
-func readerArticleHeaders(headers []byte, pathIdentity string, visible []metadata.GroupMembership) []byte {
+func readerArticleHeaders(headers []byte, pathIdentity string, visible []articles.GroupMembership) []byte {
 	crlf := []byte("\r\n")
 	result := make([]byte, 0, len(headers)+len(pathIdentity))
 	skip := false
@@ -169,11 +169,11 @@ func (s *nntpSession) moveArticle(ctx context.Context, _ readerView, command, ar
 	if s.readerArticle == 0 {
 		return s.reply(420, "Current article number is invalid")
 	}
-	var found metadata.GroupArticle
+	var found articles.GroupArticle
 	var ok bool
 	var err error
 	if command == "NEXT" {
-		var page []metadata.GroupArticle
+		var page []articles.GroupArticle
 		page, err = s.service.history.GroupArticles(ctx, s.readerGroup, s.readerArticle+1, math.MaxInt64, 1)
 		if ok = len(page) != 0; ok {
 			found = page[0]

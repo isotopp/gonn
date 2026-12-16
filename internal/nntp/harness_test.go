@@ -208,7 +208,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	s := &testSite{
 		t: t, history: history, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
-			Site: dir, History: history, Storage: manager, Delivery: delivery, Articles: articles, Groups: catalogue,
+			Site: dir, History: history, Controls: history, Storage: manager, Delivery: delivery, Articles: articles, Groups: catalogue,
 			Now: options.now, State: options.state,
 		}),
 		settings: nntp.Settings{
@@ -226,7 +226,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		failures = loginguard.New(loginguard.Options{DelayAfter: 1000}, nil, nil)
 	}
 	s.service = nntp.New(context.Background(), nntp.Options{
-		Role: role, Access: s.access, Admission: s.admission, Flow: s.flow, History: history, Storage: manager,
+		Role: role, Access: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: history, Storage: manager,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
 		SessionLimit: 32, LoginSessionsPerAddress: 32, IngestLimit: 4,
 		SyncNow: options.syncNow, LoginFailures: failures, PostCounter: options.posts,

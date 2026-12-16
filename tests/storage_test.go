@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
 	"gonn/internal/spool"
 )
 
@@ -70,11 +69,7 @@ func TestStorageRulesActivateOnlyAfterSync(t *testing.T) {
 	sendStorageTestArticle(t, binary, site, afterActivatedRestart)
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	assertBufferHasArticle(t, db, filepath.Join(site, "storage", "default.cycbuff"), before, afterRestart)
 	assertBufferHasArticle(t, db, archive, afterSync, afterActivatedRestart)
 }
@@ -87,7 +82,7 @@ func sendStorageTestArticle(t *testing.T, binary, site, id string) {
 		ihaveArticle(id, "local.carried,local.target,local.other", time.Now(), "", "routing fixture\r\n"), 235)
 }
 
-func assertBufferHasArticle(t *testing.T, db *metadata.Store, path string, ids ...string) {
+func assertBufferHasArticle(t *testing.T, db articleStore, path string, ids ...string) {
 	t.Helper()
 	buffer, err := spool.Open(path)
 	if err != nil {
@@ -141,10 +136,6 @@ func TestFailedStorageSyncPreservesActiveRulesAndRollsBackBuffers(t *testing.T) 
 	}
 	stop()
 
-	db, err := metadata.Open(t.Context(), filepath.Join(site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openArticles(t, site)
 	assertBufferHasArticle(t, db, filepath.Join(dir, "default.cycbuff"), id)
 }

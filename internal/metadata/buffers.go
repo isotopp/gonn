@@ -9,16 +9,6 @@ import (
 	"gonn/internal/spool"
 )
 
-// BufferReference is metadata that still refers to a cycbuff record, even
-// when the article has been overwritten or explicitly marked unavailable.
-type BufferReference struct {
-	HistoryID   int64
-	MessageID   string
-	PostedAt    time.Time
-	Token       spool.Token
-	Unavailable bool
-}
-
 func (s *Store) VisitBufferReferences(ctx context.Context, bufferID [16]byte, visit func(BufferReference) error) error {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT a.history_id, h.message_id, h.posted_at, h.posted_ns, a.token_position, a.token_length, a.unavailable

@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"gonn/internal/admissionstate"
+	"gonn/internal/articles"
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
 	"gonn/internal/spool"
-	"gonn/internal/sqlbatch"
 	"gonn/internal/submission"
 	"gonn/internal/walsync"
 )
@@ -29,7 +29,7 @@ func observed(durations ...time.Duration) latency.Snapshot {
 func latencyFixture() counters.Snapshot {
 	c := counters.Snapshot{Started: time.Now().Add(-time.Minute)}
 	c.Replies[counters.CommandTAKETHIS] = observed(150*time.Microsecond, 150*time.Microsecond, 30*time.Millisecond)
-	c.Filings = sqlbatch.Stats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
+	c.Filings = articles.FilingStats{Batches: 2, Items: 3, Busy: 3 * time.Millisecond, Durations: observed(time.Millisecond+500*time.Microsecond, time.Millisecond+500*time.Microsecond)}
 	c.Spools = []counters.Spool{{Name: "default", Syncs: spool.SyncStats{Syncs: 1, Time: 4 * time.Millisecond, Durations: observed(4 * time.Millisecond)}}}
 	peer := counters.Peer{Name: "down.example", Connections: 3}
 	peer.RoundTrips[counters.CommandCHECK] = observed(800 * time.Microsecond)

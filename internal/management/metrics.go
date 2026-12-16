@@ -37,7 +37,7 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 		rounds := s.syncRounds.Stats()
 		snapshot.SyncRounds, snapshot.SyncRoundDurations, snapshot.SyncRoundWaiting = rounds.Rounds, rounds.Durations, rounds.Waiting
 	}
-	snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "metadata", Syncs: s.history.SyncStats()})
+	snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "metadata", Syncs: s.controls.SyncStats()})
 	for _, open := range s.outbound.OpenQueues() {
 		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: open.Store.SyncStats()})
 	}
