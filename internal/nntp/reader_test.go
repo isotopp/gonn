@@ -46,11 +46,6 @@ func TestReaderCommandsBeforeLogin(t *testing.T) {
 func TestReaderCommandsAfterLogin(t *testing.T) {
 	c := newTestSite(t, nntp.ReaderRole, siteOptions{}).reader()
 	c.do("MODE READER", 200)
-	// Commands the reader service lists but does not implement.
-	for _, command := range []string{"NEWNEWS * 20260101 000000"} {
-		c.write(command + "\r\n")
-		c.expectLine("500 Command unavailable")
-	}
 	c.do("IHAVE <id@example.net>", 500)
 	c.do("MODE STREAM", 501)
 }

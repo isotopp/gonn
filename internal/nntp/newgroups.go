@@ -20,7 +20,7 @@ import (
 // read against admission's clock, which creation times are taken from:
 // its zone is the server's local zone, and its year sets the century.
 func (s *nntpSession) newgroups(ctx context.Context, view readerView, _, args string) error {
-	since, ok := parseNewgroupsTime(args, s.service.admission.Now())
+	since, ok := parseSince(args, s.service.admission.Now())
 	if !ok {
 		return s.reply(501, "Invalid date or time")
 	}
@@ -41,11 +41,12 @@ func (s *nntpSession) newgroups(ctx context.Context, view readerView, _, args st
 	})
 }
 
-// parseNewgroupsTime parses NEWGROUPS's "date time [GMT]" (RFC 3977
-// §7.3.2): a date of 6 or 8 digits, a time of 6 digits, in UTC with GMT
-// and in the zone of now without it. A two-digit year is in the century
-// of now if it is not after now's year, else in the century before.
-func parseNewgroupsTime(args string, now time.Time) (time.Time, bool) {
+// parseSince parses the "date time [GMT]" of NEWGROUPS and NEWNEWS (RFC
+// 3977 §7.3.2, §7.4.2): a date of 6 or 8 digits, a time of 6 digits, in
+// UTC with GMT and in the zone of now without it. A two-digit year is in
+// the century of now if it is not after now's year, else in the century
+// before.
+func parseSince(args string, now time.Time) (time.Time, bool) {
 	date, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	clock, rest := nntpwire.SplitToken(strings.Trim(rest, " \t"))
 	zone, rest := nntpwire.SplitToken(strings.Trim(rest, " \t"))

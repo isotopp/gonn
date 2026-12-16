@@ -373,7 +373,6 @@ The handbook documents the workaround for each. What is planned or kept for late
 - No PGP verification of `newgroup`, `rmgroup` and `checkgroups` control messages.
 - gonn cannot check that an `Approved` header is genuine (chapter 15).
 - No bulk reader provisioning (chapter 10 shows a shell loop).
-- The reader service lacks `NEWNEWS`.
 - No operator command to cancel a reader's post (chapter 10 describes acting as the account).
 - gonn has no tool for moderators. They read mail, and post with their own software or the small program in the handout.
 - The opt-in load test always creates its site under `/tmp`, so it cannot measure another disk without remounting.

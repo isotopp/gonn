@@ -74,6 +74,7 @@ var readerCommands = []commandEntry{
 	{"LISTGROUP", "LISTGROUP [group [range]]", needLogin, readerBrowse((*nntpSession).selectReaderGroup)},
 	{"MODE", "MODE READER", needTLS, (*nntpSession).modeReader},
 	{"NEWGROUPS", "NEWGROUPS date time [GMT]", needLogin, readerBrowse((*nntpSession).newgroups)},
+	{"NEWNEWS", "NEWNEWS wildmat date time [GMT]", needLogin, readerBrowse((*nntpSession).newnews)},
 	{"NEXT", "NEXT", needLogin, readerBrowse((*nntpSession).moveArticle)},
 	{"OVER", "OVER [message-id|range]", needLogin, readerBrowse((*nntpSession).readerOverview)},
 	{"POST", "POST", needLogin, (*nntpSession).post},
@@ -87,7 +88,6 @@ var readerCommands = []commandEntry{
 // before it logs in. After login they answer 500. HELP does not list them.
 var loginFirst = map[Role][]string{
 	TransitRole: {"ARTICLE", "BODY", "GROUP", "HDR", "LAST", "LISTGROUP", "NEWNEWS", "NEXT", "OVER", "POST"},
-	ReaderRole:  {"NEWNEWS"},
 }
 
 // stateSteps are the commands that take a session to its next state. They

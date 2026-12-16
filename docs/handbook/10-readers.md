@@ -92,6 +92,7 @@ The reader service supports what common newsreaders need to browse and post:
 | `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT` | Visible groups only. `LIST COUNTS` adds each group's article count. [Moderated groups](#moderated-groups) have status `m` or `n`. `LIST NEWSGROUPS` gives the descriptions set with `gonn group describe` (chapter 7), with ` (Moderated)` for a moderated group, and leaves out groups without one. |
 | `LIST MOTD` | The [message of the day](#message-of-the-day), or `503` when none is set |
 | `NEWGROUPS` | Visible groups created since a date and time, with or without `GMT` |
+| `NEWNEWS` | Message-IDs of the articles in visible groups that arrived since a date and time ([below](#fetching-new-articles-with-a-program)) |
 | `GROUP`, `LISTGROUP` | Counts and number ranges for visible groups |
 | `OVER`, `XOVER` | Overview in article-number order |
 | `HDR`, `XHDR` | One header, or `:bytes` or `:lines`, of an article or a range; any header works |
@@ -100,11 +101,27 @@ The reader service supports what common newsreaders need to browse and post:
 | `DATE` | The server's time, in UTC |
 | `POST` | |
 
-Not supported: `NEWNEWS`, `XPAT`, `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
+Not supported: `XPAT`, `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
 
 All commands require TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `GONN_MAX_SESSIONS` (default 128) reader sessions run at once, and at most half of them, and 8 from one address (`GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`), may be waiting to log in. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
 Readers see an article while its body is in a buffer. When a buffer wraps or expiry runs, the article disappears from counts and listings, usually within ten seconds (chapter 6).
+
+### Fetching new articles with a program
+
+Newsreaders find new articles by number, group by group. `NEWNEWS` is for programs that copy or archive news: one command names everything that arrived in many groups, and the program fetches each article by its Message-ID. For example, for everything in `comp.*` except `comp.lang.*` since noon UTC on 14 December 2026:
+
+```
+NEWNEWS comp.*,!comp.lang.* 20261214 120000 GMT
+230 List of new articles follows
+<b2@example.net>
+<a1@example.net>
+.
+```
+
+A crosspost is listed once. Only groups the account may see count, and only articles that can still be fetched are listed. The program should take the time from `DATE` before it asks, keep it for the next run, and ask from a little earlier than that: an article can be filed some moments after it arrived. It then meets a few Message-IDs twice and must skip those it has.
+
+`NEWNEWS` is always on; there is no setting for it. A day's articles take well under a second, a history of a million articles a few seconds, while filing and other readers go on. gonn ends a reply that takes longer than 30 seconds by closing the connection, so a program that is behind a slow line should ask often, for short periods.
 
 ## Message of the day
 

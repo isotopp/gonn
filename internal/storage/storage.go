@@ -135,6 +135,18 @@ func (m *Manager) ReadArticle(token spool.Token) ([]byte, error) {
 	return nil, nil
 }
 
+// Overwritten reports whether the token's cycbuff has written over its
+// record, or is gone. It does not touch the disk, so it suits long lists.
+// ReadArticle also finds a damaged record.
+func (s Snapshot) Overwritten(token spool.Token) bool {
+	for _, buffer := range s.Buffers {
+		if buffer.ID() == token.BufferID {
+			return token.Position < buffer.OverwrittenBefore()
+		}
+	}
+	return true
+}
+
 func (m *Manager) readActive() (Configuration, error) {
 	cfg, err := ReadConfiguration(sitefile.Path(m.site, rulesFilename))
 	if errors.Is(err, fs.ErrNotExist) {
