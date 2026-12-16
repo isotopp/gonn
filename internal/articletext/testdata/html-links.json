@@ -1,0 +1,13 @@
+{
+  "about": "The address of a link follows its label, unless the label is that address. Only http, https, mailto and news addresses are given.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Links in HTML"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "text/html; charset=utf-8"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "The minutes are here <https://example.org/minutes?year=2026&month=12>, the site is example.org.\n\nWrite to Ada <mailto:ada@news.example> or in the group <news:example.test>. Next"}
+    ]
+  }
+}

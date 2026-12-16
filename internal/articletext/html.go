@@ -69,11 +69,19 @@ func (d *decoder) htmlText(content []byte, contentType parameters) {
 			continue
 		}
 		w.tag(name, end)
+		if name == "a" {
+			// A link also ends where the next one starts.
+			w.endLink()
+			if !end {
+				w.address = linkAddress(s.href)
+			}
+		}
 		if name == "pre" {
 			// A line end right after the tag is no content.
 			s.rest = strings.TrimPrefix(s.rest, "\n")
 		}
 	}
+	w.endLink()
 	w.breakLine()
 	w.blocks.end()
 }
@@ -83,6 +91,9 @@ func (d *decoder) htmlText(content []byte, contentType parameters) {
 // it would fail again.
 type htmlScanner struct {
 	rest string
+	// href is the first attribute of that name in the last tag, still
+	// escaped.
+	href string
 	// missing holds strings that are not in rest.
 	missing map[string]bool
 }
@@ -107,6 +118,7 @@ func (s *htmlScanner) find(what string, from int) int {
 // "<". A tag that does not end goes to the end of the text.
 func (s *htmlScanner) tag() (name string, end, found bool) {
 	const comment = "<!--"
+	s.href = ""
 	at := len("<")
 	switch {
 	case strings.HasPrefix(s.rest, comment):
@@ -131,28 +143,70 @@ func (s *htmlScanner) tag() (name string, end, found bool) {
 		return "", false, false
 	}
 
-	length := strings.IndexAny(s.rest[at:], " \t\n/>")
-	if length < 0 {
-		length = len(s.rest) - at
+	nameEnd := s.until(at, " \t\n/>")
+	name = s.rest[at:nameEnd]
+	tagEnd := s.attributes(nameEnd)
+	if tagEnd == len(s.rest) {
+		s.href = "" // it may be cut off
 	}
-	name = s.rest[at : at+length]
-	// Attributes matter only because a ">" may be inside quotation marks,
-	// which follow a "=".
-	for at += length; at < len(s.rest) && s.rest[at] != '>'; at++ {
-		if s.rest[at] != '=' {
+	s.skip(tagEnd)
+	return strings.ToLower(name), end, true
+}
+
+// attributes reads the attributes of a tag from a place on, and gives the
+// place of the ">" that ends it.
+func (s *htmlScanner) attributes(at int) int {
+	hasHref := false
+	for at < len(s.rest) && s.rest[at] != '>' {
+		if isBlank(s.rest[at]) || s.rest[at] == '/' {
+			at++
 			continue
 		}
-		for at+1 < len(s.rest) && isBlank(s.rest[at+1]) {
-			at++
+		// A "=" where a name should start belongs to the name.
+		end := s.until(at+1, " \t\n/>=")
+		name := s.rest[at:end]
+		at = s.skipBlanks(end)
+		value := ""
+		if at < len(s.rest) && s.rest[at] == '=' {
+			value, at = s.value(s.skipBlanks(at + 1))
 		}
-		if at+1 < len(s.rest) && (s.rest[at+1] == '"' || s.rest[at+1] == '\'') {
-			if closing := s.find(s.rest[at+1:at+2], at+2); closing >= 0 {
-				at = closing
-			}
+		if !hasHref && strings.EqualFold(name, "href") {
+			s.href, hasHref = value, true
 		}
 	}
-	s.skip(at)
-	return strings.ToLower(name), end, true
+	return at
+}
+
+// value reads the value of an attribute at a place, and gives the place
+// behind it. A quotation mark without its other is a part of the value.
+func (s *htmlScanner) value(at int) (value string, next int) {
+	if at < len(s.rest) && (s.rest[at] == '"' || s.rest[at] == '\'') {
+		if closing := s.find(s.rest[at:at+1], at+1); closing >= 0 {
+			return s.rest[at+1 : closing], closing + 1
+		}
+	}
+	end := s.until(at, " \t\n>")
+	return s.rest[at:end], end
+}
+
+// until gives the place of the first of some characters from a place on, or
+// the end of the text.
+func (s *htmlScanner) until(at int, characters string) int {
+	if at < len(s.rest) {
+		if i := strings.IndexAny(s.rest[at:], characters); i >= 0 {
+			return at + i
+		}
+	}
+	return len(s.rest)
+}
+
+// skipBlanks gives the place of the first character from a place on that is
+// no blank.
+func (s *htmlScanner) skipBlanks(at int) int {
+	for at < len(s.rest) && isBlank(s.rest[at]) {
+		at++
+	}
+	return at
 }
 
 // skip moves behind the character at a place, or to the end of the text if
@@ -207,6 +261,10 @@ type htmlWriter struct {
 	paragraph bool
 	level     int // of block quotations
 	pre       int // of preformatted elements
+	// address is that of the link whose label is being written, and label
+	// is its beginning, as much as an address can have.
+	address string
+	label   strings.Builder
 }
 
 // text adds text that is still escaped.
@@ -224,14 +282,40 @@ func (w *htmlWriter) text(escaped string) {
 			w.endLine()
 		case w.pre > 0 || !isBlank(c):
 			if w.blank && w.line.Len() > 0 {
-				w.line.WriteByte(' ')
+				w.put(' ')
 			}
 			w.blank = false
-			w.line.WriteByte(c)
+			w.put(c)
 		default:
 			w.blank = true
 		}
 	}
+}
+
+// put adds a byte to the line, and to the label of a link.
+func (w *htmlWriter) put(c byte) {
+	w.line.WriteByte(c)
+	w.addLabel(c)
+}
+
+// addLabel adds a byte to the label if it is in a link.
+func (w *htmlWriter) addLabel(c byte) {
+	if w.address != "" && w.label.Len() <= 2*maxAddress {
+		w.label.WriteByte(c)
+	}
+}
+
+// endLink writes the address of a link behind its label, unless the label
+// shows it already.
+func (w *htmlWriter) endLink() {
+	if w.address != "" && !isLabelOf(w.label.String(), w.address) {
+		if w.line.Len() > 0 {
+			w.line.WriteByte(' ')
+		}
+		w.line.WriteString("<" + w.address + ">")
+	}
+	w.address = ""
+	w.label.Reset()
 }
 
 // tag does what a start or end tag does to the lines.
@@ -281,6 +365,7 @@ func (w *htmlWriter) endLine() {
 		w.paragraph = false
 	}
 	w.blocks.add(w.level, w.line.String())
+	w.addLabel('\n')
 	w.line.Reset()
 	w.blank = false
 }

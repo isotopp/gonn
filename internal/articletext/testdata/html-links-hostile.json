@@ -1,0 +1,13 @@
+{
+  "about": "A label cannot hide where its link leads, an address cannot fake its end or a new line, and an address that could run a program is left out.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Hostile links"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "text/html; charset=utf-8"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "https://bank.example/ <https://evil.example/>\nbank.example <https://evil.example/%3EFrom:%20%3Chttps://bank.example/>\nPress me\nAnd me"}
+    ]
+  }
+}

@@ -32,6 +32,9 @@ const (
 	// maxName is the length of an attachment's name in bytes, as long as
 	// the usual file systems allow.
 	maxName = 255
+	// maxAddress is the length of a link's address in bytes. A longer one
+	// is left out, since a part of an address leads elsewhere.
+	maxAddress = 2000
 	// maxCharsetName is the length of the name of an unknown character set.
 	maxCharsetName = 64
 )
