@@ -127,6 +127,14 @@ groups:
           summary: "gonn on {{ $labels.instance }} could not mail posts to moderators (step {{ $labels.step }})"
           description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log."
 
+      - alert: GonnWebReaderFailing
+        expr: sum without (call, result) (increase(gonn_web_reader_requests_total{result="failed"}[1h])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "gonn on {{ $labels.instance }} failed to answer web readers"
+          description: "Look for 'user database failed' and 'reader request failed' in the log."
+
       - alert: GonnCertificateExpiring
         expr: probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < 14 * 86400
         for: 1h
