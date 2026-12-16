@@ -152,7 +152,9 @@ func TestGroupsWithOrderPostingAndUnread(t *testing.T) {
 		if got := a.expect(200, "", "GET", groupsPath+"?all=1", "", cookie); got.body != allGroupsExample {
 			t.Errorf("GET /groups?all=1 = %s; want %s", got.body, allGroupsExample)
 		}
-		a.expect(http.StatusBadRequest, "bad_request", "GET", groupsPath+"?all=yes", "", cookie)
+		for _, query := range []string{"?all=yes", "?all="} {
+			a.expect(http.StatusBadRequest, "bad_request", "GET", groupsPath+query, "", cookie)
+		}
 		a.expect(http.StatusUnauthorized, "no_session", "GET", groupsPath, "")
 
 		// Without mail, only the moderators can post there.
