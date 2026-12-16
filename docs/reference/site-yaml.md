@@ -24,7 +24,7 @@ transit:
   enabled: true
   implicit-tls: 127.0.0.1:1564
   starttls: 127.0.0.1:1118
-  # Most CHECK commands awaiting a reply on each streaming downstream.
+  # Most CHECK commands awaiting a reply on each streaming connection to a downstream.
   # outbound-window: 256
 reader:
   enabled: false
@@ -252,7 +252,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. A further connection gets `400 Too many connections` and is closed. |
 | `concurrency.metadata-readers` | integer | threads | restart | Metadata database connections for queries, beside the writer. |
 | `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one database transaction. |
-| `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming downstream. |
+| `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. |
 | `sync.interval` | duration | `1s` | restart | Time between sync rounds. |
 | `sync.bytes` | size | `64MiB` | restart | Bytes written to one buffer since its last sync that start a round early. |
 | `sync.spool-reserve` | size | `64MiB` | restart | Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer. |

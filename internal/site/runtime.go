@@ -27,8 +27,8 @@ type Runtime struct {
 	MaxSessions     int
 	MetadataReaders int
 	WriteBatch      int
-	// OutboundWindow limits CHECKs outstanding on each streaming downstream
-	// connection. Throughput over a link is at most this many articles per
+	// OutboundWindow limits CHECKs outstanding on each streaming connection
+	// to a downstream. Its throughput is at most this many articles per
 	// round trip, and each one holds its article in memory until answered.
 	OutboundWindow int
 	Spool          spool.Options

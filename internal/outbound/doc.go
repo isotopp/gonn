@@ -1,7 +1,8 @@
 // Package outbound delivers accepted articles to downstream peers. It keeps
 // one queue database per peer, queues each accepted article for the peers
 // whose subscription matches it, and runs one delivery worker per peer that
-// offers the queued articles over IHAVE or streaming (CHECK and TAKETHIS).
+// offers the queued articles over IHAVE or streaming (CHECK and TAKETHIS), on
+// as many connections as the backlog needs and the agreement allows.
 // It also counts each downstream's replies, purges and counts waiting
 // deliveries, and expires the queues.
 //

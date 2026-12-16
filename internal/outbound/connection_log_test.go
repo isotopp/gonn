@@ -53,7 +53,7 @@ func TestConnectionLogLimitsRepeatedFailures(t *testing.T) {
 	} {
 		buf.Reset()
 		if step.err == nil {
-			log.succeeded(step.peer)
+			log.succeeded(step.peer, 1)
 		} else {
 			log.failed(step.peer, step.err, start.Add(step.after))
 		}
@@ -63,6 +63,51 @@ func TestConnectionLogLimitsRepeatedFailures(t *testing.T) {
 		}
 		if strings.Contains(got, "secret") {
 			t.Errorf("%s: logged the password: %q", step.name, got)
+		}
+	}
+}
+
+// A further connection that is refused while others work has its own message
+// and limits. A connection that works ends neither, unless the agreed number
+// is open, and is not logged as a recovery.
+func TestConnectionLogKeepsAdditionalConnectionsApart(t *testing.T) {
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	var log connectionLog
+	start := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	peer := peers.Peer{Name: "down", Outbound: &peers.Outbound{Address: "down.example:563", Connections: 3}}
+	changed := peers.Peer{Name: "down", Outbound: &peers.Outbound{Address: "down.example:563", Connections: 2}}
+	refused := errors.New("downstream greeting refused (status 400)")
+	const warning = "level=WARN msg=\"additional outbound connection refused\" peer=down address=down.example:563 open="
+
+	for _, step := range []struct {
+		name  string
+		after time.Duration // since start
+		peer  peers.Peer
+		open  int
+		works bool
+		want  string
+	}{
+		{"first refusal", 0, peer, 1, false, warning + "1"},
+		{"refused again a minute later", time.Minute, peer, 1, false, ""},
+		{"another connection works", 2 * time.Minute, peer, 2, true, ""},
+		{"the third is refused", 3 * time.Minute, peer, 2, false, ""},
+		{"refused for an hour", time.Hour, peer, 2, false, warning + "2"},
+		{"agreement changed", time.Hour + time.Second, changed, 1, false, warning + "1"},
+		{"all open", time.Hour + 2*time.Second, changed, 2, true, ""},
+		{"refused anew", time.Hour + 3*time.Second, changed, 1, false, warning + "1"},
+	} {
+		buf.Reset()
+		if step.works {
+			log.succeeded(step.peer, step.open)
+		} else {
+			log.additionalFailed(step.peer, step.open, refused, start.Add(step.after))
+		}
+		if got := buf.String(); !strings.Contains(got, step.want) || step.want == "" && got != "" {
+			t.Errorf("%s: logged %q, want %q", step.name, got, step.want)
 		}
 	}
 }

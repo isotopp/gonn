@@ -158,7 +158,10 @@ gonn sends a peer the articles that match both. Chapter 9 explains limits and re
 - gonn connects as soon as there is work, logs in, and offers articles. It uses streaming if the peer advertises it and `IHAVE` otherwise. A streaming connection keeps up to `GONN_OUTBOUND_WINDOW` (default 256) offers outstanding.
 - gonn adds your Path identity to `Path` when it accepts an article, not when it sends one: `your-identity!!peer-identity!...` when the article's leftmost Path identity is one of the sending peer's, else `your-identity!.MISMATCH.peer-identity!...`. Readers see that `Path`, and outgoing articles keep it; they only lose your local `Xref`. Nothing else changes. A `.MISMATCH.` in `Path` from one of your peers usually means its `--path-identity` is not set to the name it puts in `Path`.
 - gonn refuses an incoming article whose `Path` already names your Path identity, so an article that comes back around a loop is not stored again ([NNTP responses](../reference/nntp-responses.md#path)).
-- The connection stays open while there is work and closes after 30 seconds idle.
+- One connection serves a peer with little traffic. While articles wait that no open connection has taken, gonn opens further ones, one after the other, up to the agreed number (`--connections`). Each article is offered on one connection at a time. Several connections send newest first only roughly.
+- A connection stays open while it has work and closes after 30 seconds idle.
+- If a connection breaks, the others go on. The articles it had offered without a final reply are offered again after two seconds.
+- If the peer refuses a further connection, gonn goes on with those it has and tries another after a minute.
 - If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default, newest first.
 
 **gonn logs an outbound connection that fails**, whether the peer is unreachable, fails TLS verification, or refuses the login, and the first one that works again:
@@ -168,7 +171,15 @@ WARN outbound connection failed peer=downstream.example.com address=downstream.e
 INFO outbound connection restored peer=downstream.example.com address=downstream.example.com:563
 ```
 
-gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. After you change the outbound agreement, the next failure is logged at once. A peer that takes the login but then breaks off or defers every article is not logged; it shows as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
+A peer that refuses a further connection while others are open has a message of its own, with the number of open ones:
+
+```text
+WARN additional outbound connection refused peer=downstream.example.com address=downstream.example.com:563 open=2 error="downstream greeting refused (status 400)"
+```
+
+Set `--connections` to the number the peer allows, and the message stops.
+
+gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. The limits hold for each of the two messages. After you change the outbound agreement, the next failure is logged at once. A peer that takes the login but then breaks off or defers every article is not logged; it shows as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
 
 ```console
 $ gonn peer status --site /var/lib/gonn downstream.example.com

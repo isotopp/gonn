@@ -227,7 +227,7 @@ func TestStreamingDroppedConnectionKeepsUnsettledArticles(t *testing.T) {
 // the next.
 func TestStreamingKeepsTheWindowOfChecks(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, harnessOptions{window: 2})
+	h := newHarness(t, harnessOptions{window: 2, connections: 1})
 	ids := []string{"<a@example.net>", "<b@example.net>", "<c@example.net>"}
 	for i := len(ids) - 1; i >= 0; i-- {
 		h.add(ids[i])
