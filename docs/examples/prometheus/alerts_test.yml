@@ -212,6 +212,26 @@ tests:
               description: "Readers got 441. Run gonn mail check and look for 'post not sent to the moderator' in the log."
       - {eval_time: 100m, alertname: GonnModeratorMailFailing}
 
+  # Two calls of the web interface fail once, for a reader with a damaged
+  # database. Refused requests alone are no reason for an alert.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_web_reader_requests_total{job="gonn",instance="h",call="GET /groups",result="failed"}'
+        values: '0x10 1x110'
+      - series: 'gonn_web_reader_requests_total{job="gonn",instance="h",call="POST /marks",result="failed"}'
+        values: '0x10 1x110'
+      - series: 'gonn_web_reader_requests_total{job="gonn",instance="ok",call="POST /session",result="refused"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: GonnWebReaderFailing
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: h}
+            exp_annotations:
+              summary: "gonn on h failed to answer web readers"
+              description: "Look for 'user database failed' and 'reader request failed' in the log."
+      - {eval_time: 100m, alertname: GonnWebReaderFailing}
+
   # A healthy site fires nothing.
   - interval: 1m
     input_series:

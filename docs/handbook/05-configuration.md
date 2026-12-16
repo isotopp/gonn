@@ -113,7 +113,7 @@ install -m 0600 -o gonn -g gonn groups.yaml.new /var/lib/gonn/groups.yaml
 
 Almost everything applies at once or on `reload`. Two kinds of setting need a restart of `gonn serve`:
 
-- **Data paths** under `paths` in `site.yaml`: `storage`, `peers`, and `control-socket`. `config set` does not accept them. Edit `site.yaml` and restart; a `reload` with changed paths fails with `changes to site data paths require a daemon restart`.
+- **Data paths** under `paths` in `site.yaml`: `storage`, `peers`, `nnrp`, and `control-socket`. `config set` does not accept them. Edit `site.yaml` and restart; a `reload` with changed paths fails with `changes to site data paths require a daemon restart`.
 - **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `metadata`, `controls` and `login` (except `login.deadline`, which `reload` applies), and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
@@ -159,9 +159,49 @@ Each service has an `enabled` switch and one or more addresses:
 
 The transit and reader services can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
 
-The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/`, and `web.readers` the newsreader at `/readers/`, which is only a placeholder page so far. `/` links to what is on, and an app that is off answers `404`. If a reverse proxy stands before the listener, set `web.trusted-proxies`; the [`site.yaml` reference](../reference/site-yaml.md#behind-a-reverse-proxy) says what else the proxy needs.
+The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, which has no web page of its own yet. `/` links to what is on, and an app that is off answers `404`.
 
 The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). If you run transit and reader on the same host, they need different ports or different addresses.
+
+### Behind a reverse proxy
+
+The management listener can stand behind a web server, for example to share port 443 with other sites. Any reverse proxy will do that passes requests on as they are. It must do what the table says:
+
+| The proxy must | Otherwise | Apache |
+|---|---|---|
+| call gonn over HTTPS | `400` | `SSLProxyEngine`, and `https://` in `ProxyPass` |
+| leave paths as they are, above all `%2F` | Articles with a `/` in their Message-ID are not found | `AllowEncodedSlashes NoDecode`, `nocanon` |
+| pass on `Host` as the browser sent it | Changes from some browsers get `403` `other_site` | `ProxyPreserveHost On` |
+| add the client's address to `X-Forwarded-For`, after what the client sent or in its place | All users share one count of failed logins, and posts name the proxy | It does so by itself |
+| wait up to 150 seconds for a reply. gonn can work for two minutes, for example while a mail server takes a post. | The user sees an error, although the post goes out | `timeout=150` |
+| take bodies of 1 MiB, or twice `articles.max-bytes` and 64 KiB more if that is larger | `413` from the proxy for a long post | Its default limit is far higher |
+| give up a connection to gonn that was idle for less than 60 seconds, when gonn closes it | Now and then an error for a request that met the closing | `ttl=30` |
+| pass on `Cookie`, `Set-Cookie`, `Authorization` and `Retry-After` | Nobody can log in, or stay so | It does so by itself |
+
+Offer browsers HTTP/2: the interface has many small requests. Between the proxy and gonn, HTTP/1.1 is enough.
+
+[`examples/proxy/apache.conf`](../examples/proxy/apache.conf) is a virtual host for Apache 2.4 that does all this:
+
+```apache
+AllowEncodedSlashes NoDecode
+ProxyPreserveHost On
+SSLProxyEngine On
+SSLProxyVerify require
+SSLProxyCACertificateFile "/etc/ssl/certs/ca-certificates.crt"
+ProxyPass "/" "https://127.0.0.1:8443/" nocanon timeout=150 ttl=30
+```
+
+Apache checks gonn's certificate against the name in `Host`, since it passes that on. So give gonn a certificate for the public name too, such as the one Apache uses (chapter 4). Apache with LibreSSL, as on macOS, does not accept the certificate that `gonn init` makes; it needs one from a CA.
+
+Then tell gonn the address from which the proxy connects:
+
+```sh
+gonn config set --site /var/lib/gonn web.trusted-proxies 127.0.0.1
+```
+
+From then on `login failed` lines and posts have the address of the client. Check it: log in with a wrong password through the proxy from another computer, and look for the line in the log. The [`site.yaml` reference](../reference/site-yaml.md#behind-a-reverse-proxy) says how gonn reads the header, and whom not to trust.
+
+An access log of the proxy shows which address read which article ([what you can see of a reader](15-security.md#what-you-can-see-of-a-reader)). The example therefore leaves `/readers/` out of it.
 
 ### Article limits
 
@@ -245,7 +285,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 | `site.yaml`, `storage.yaml`, `groups.yaml`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
 | | `tls/key.pem`, the metrics token file, the mail password file |
-| | `storage/`, `peers/*/outbound.sqlite` (data, not configuration) |
+| | `storage/`, `peers/*/outbound.sqlite`, `nnrp/users/` (data, not configuration; the last shows what people read) |
 
 Because gonn saves the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.
 
