@@ -15,7 +15,8 @@
 // wait for a write. Two other calls do wait while a write of the manifest is
 // held, and after a failure for good. They are DB.Metrics and Snapshot.Close,
 // so readers should use an iterator for a consistent view, not a snapshot. For
-// the statistics there are Written, Size and CompactionDebt, which do not wait.
+// the statistics there are Written and Size, which do not wait for writes, and
+// CompactionDebt, which gives up after half a second.
 //
 // After a failure, a Pebble call that writes never returns. So a caller that
 // commits must also wait for Failed. Open, Sync and Close do so themselves.
