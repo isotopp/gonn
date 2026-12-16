@@ -6,9 +6,10 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 
 | Ticket | Status | Merge |
 |---|---|---|
-| T-01, T-02, T-04, T-09 | in progress | |
+| T-01 | merged, verified ([report](reports/T-01.md)) | `ae5886a` |
+| T-02, T-04, T-05, T-09 | in progress | |
 | T-03 and what follows from it | waits for the epic `article-store` | |
-| T-05, T-08 | not started | |
+| T-08 | not started | |
 
 The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. **Decided by the operator on 2026-12-16: we wait for that epic and build on its new code.** T-03, and every ticket after it, starts only when `article-store` is in `main` and `main` is merged into this branch. The tickets of wave 1 do not read article metadata and go on.
 
@@ -117,6 +118,7 @@ US-05. Prerequisites: T-01.
 - The schema of the proposal, with a version number in the file. An unknown version is refused like a damaged file.
 - Settings: read and change, at most 64 KiB.
 - `remove` deletes the file and its WAL, also while it is in use. Files without an account are deleted at the start of the daemon.
+- The handbook's backup command copies `nnrp/` whole since T-01. It must leave out the live databases and name a safe way to copy them, as it does for `outbound.sqlite`.
 - A database error concerns one user: logged with the account ID, at most once a minute.
 
 **Evidence.** Package tests with a test clock: sharing, the limit, idle closing, removal in use, a damaged and a too new file. One holds a user's lock while another user writes.
