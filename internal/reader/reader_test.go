@@ -339,6 +339,38 @@ func TestPostErrors(t *testing.T) {
 	}
 }
 
+// What was filed, or went to a moderator, is noted under the account, also if
+// the poster is not told that it worked. What was refused is not.
+func TestPostsAreNoted(t *testing.T) {
+	t.Parallel()
+	c := newCore(t)
+	identity := c.login()
+	var noted []string
+	c.NotePosts(func(ctx context.Context, accountID, messageID string) {
+		if accountID != identity.AccountID() || ctx.Err() != nil {
+			t.Errorf("noted for the account %q, %v", accountID, ctx.Err())
+		}
+		noted = append(noted, messageID)
+	})
+	post := func(newsgroups, id string) { _, _ = c.Post(t.Context(), identity, postTo(newsgroups, id)) }
+	post("local.open", "<filed@example.net>")
+	post("local.open", "<filed@example.net>")
+	post("local.hidden", "<refused@example.net>")
+	post("local.moderated", "<mail-off@example.net>")
+	var err error
+	if c.settings.Moderators, err = moderators.Parse([]byte("local.moderated:mod@example.net\n")); err != nil {
+		t.Fatal(err)
+	}
+	c.settings.Mail = submission.Settings{Address: "127.0.0.1:1", From: "news@example.net"}
+	c.Publish(c.settings)
+	post("local.moderated", "<mailed@example.net>")
+	c.syncErr = errors.New("disk on fire")
+	post("local.open", "<unsynced@example.net>")
+	if want := []string{"<filed@example.net>", "<mailed@example.net>", "<unsynced@example.net>"}; !slices.Equal(noted, want) {
+		t.Errorf("noted %v; want %v", noted, want)
+	}
+}
+
 // A post whose context has ended, as when its service is switched off during
 // the upload, is not filed.
 func TestAnEndedContextFilesNothing(t *testing.T) {
