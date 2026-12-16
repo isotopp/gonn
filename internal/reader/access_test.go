@@ -1,4 +1,4 @@
-package nntp
+package reader
 
 import (
 	"testing"
@@ -8,7 +8,7 @@ import (
 // HoldPosts is new with the package split (the daemon held its own lock
 // before), and no daemon test changes the policy while a post is filing.
 func TestHoldPostsWaitsForFilingPostAndKeepsNextOut(t *testing.T) {
-	access := NewAccess(Settings{})
+	access := New(Options{}, Settings{})
 	access.posts.RLock() // A post is being filed.
 	held := make(chan func())
 	go func() { held <- access.HoldPosts() }()
@@ -36,15 +36,15 @@ func TestHoldPostsWaitsForFilingPostAndKeepsNextOut(t *testing.T) {
 }
 
 func TestPublishedSettingsDecideReaderAccess(t *testing.T) {
-	accounts := ReaderAccounts{"reader": {Username: "reader", Verifier: "v", AccountID: "id"}}
-	identity := readerIdentity{username: "reader", verifier: "v", accountID: "id"}
-	access := NewAccess(Settings{Readers: accounts})
-	if _, ok := access.readerAccess(identity); ok {
-		t.Fatal("reader allowed while the reader service is disabled")
+	accounts := Accounts{"reader": {Username: "reader", Verifier: "v", AccountID: "id"}}
+	identity := Identity{username: "reader", verifier: "v", accountID: "id"}
+	access := New(Options{}, Settings{})
+	if _, ok := access.View(identity); ok {
+		t.Fatal("reader allowed without an account")
 	}
-	access.Publish(Settings{Readers: accounts, ReaderEnabled: true, PathIdentity: "news.example"})
-	view, ok := access.readerView(identity)
-	if !ok || view.pathIdentity != "news.example" {
+	access.Publish(Settings{Accounts: accounts, PathIdentity: "news.example"})
+	view, ok := access.View(identity)
+	if !ok || view.settings.PathIdentity != "news.example" {
 		t.Fatalf("published settings not read: %+v, %v", view, ok)
 	}
 }

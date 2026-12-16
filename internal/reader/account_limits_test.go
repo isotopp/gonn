@@ -1,4 +1,4 @@
-package nntp
+package reader
 
 import (
 	"encoding/json"
@@ -11,10 +11,10 @@ import (
 )
 
 // limitedAccounts is a site directory with one account, alice.
-func limitedAccounts(t *testing.T) (site string, change func(args ...string) error, accounts func() ReaderAccounts) {
+func limitedAccounts(t *testing.T) (site string, change func(args ...string) error, accounts func() Accounts) {
 	t.Helper()
 	site = t.TempDir()
-	current, err := ReaderAccounts{}.Change(site, "user.add", []string{"alice", "local.*", "alice-fixture-password"})
+	current, err := Accounts{}.Change(site, "user.add", []string{"alice", "local.*", "alice-fixture-password"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func limitedAccounts(t *testing.T) (site string, change func(args ...string) err
 			current = next
 		}
 		return err
-	}, func() ReaderAccounts { return current }
+	}, func() Accounts { return current }
 }
 
 // user.limit sets each of an account's own limits, keeps the one it is not
@@ -51,11 +51,11 @@ func TestReaderLimit(t *testing.T) {
 		if err := change("alice", step.posts, step.moderated); err != nil {
 			t.Fatalf("limit %q %q: %v", step.posts, step.moderated, err)
 		}
-		saved, err := ReadReaderAccounts(site)
+		saved, err := ReadAccounts(site)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for from, list := range map[string]ReaderAccounts{"active": accounts(), "saved": saved} {
+		for from, list := range map[string]Accounts{"active": accounts(), "saved": saved} {
 			if got := list["alice"].postLimits(siteLimits); got != step.want {
 				t.Errorf("limit %q %q: %s limits %+v; want %+v", step.posts, step.moderated, from, got, step.want)
 			}
@@ -71,7 +71,7 @@ func TestReaderLimit(t *testing.T) {
 	if accounts()["alice"].AccountID != id {
 		t.Error("a changed limit changed the account ID")
 	}
-	if data, err := os.ReadFile(filepath.Join(site, ReaderAccountsFile)); err != nil || strings.Contains(string(data), "per-hour") {
+	if data, err := os.ReadFile(filepath.Join(site, AccountsFile)); err != nil || strings.Contains(string(data), "per-hour") {
 		t.Errorf("readers.yaml after a reset = %s, %v; want no limits", data, err)
 	}
 }
@@ -79,7 +79,7 @@ func TestReaderLimit(t *testing.T) {
 func TestReaderLimitRefusesBadValues(t *testing.T) {
 	t.Parallel()
 	site, change, _ := limitedAccounts(t)
-	before, err := os.ReadFile(filepath.Join(site, ReaderAccountsFile))
+	before, err := os.ReadFile(filepath.Join(site, AccountsFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,16 +90,16 @@ func TestReaderLimitRefusesBadValues(t *testing.T) {
 			t.Errorf("limit %q accepted", args)
 		}
 	}
-	after, err := os.ReadFile(filepath.Join(site, ReaderAccountsFile))
+	after, err := os.ReadFile(filepath.Join(site, AccountsFile))
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("a refused limit changed readers.yaml: %v", err)
 	}
 	for _, field := range []string{"posts-per-hour", "moderated-posts-per-hour"} {
 		invalid := strings.Replace(string(before), "    groups:", "    "+field+": -1\n    groups:", 1)
-		if err := os.WriteFile(filepath.Join(site, ReaderAccountsFile), []byte(invalid), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(site, AccountsFile), []byte(invalid), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ReadReaderAccounts(site); err == nil || !strings.Contains(err.Error(), `reader "alice" has an invalid post limit`) {
+		if _, err := ReadAccounts(site); err == nil || !strings.Contains(err.Error(), `reader "alice" has an invalid post limit`) {
 			t.Errorf("%s -1 read with %v; want the reader named", field, err)
 		}
 	}

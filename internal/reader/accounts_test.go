@@ -1,4 +1,4 @@
-package nntp
+package reader
 
 import (
 	"os"
@@ -11,7 +11,7 @@ import (
 
 func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	site := t.TempDir()
-	path := filepath.Join(site, ReaderAccountsFile)
+	path := filepath.Join(site, AccountsFile)
 	verifier, err := password.Hash("legacy-fixture-password")
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +25,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	}
 	invalid := legacy + "  - username: invalid\n    verifier: rejected\n"
 	write(invalid)
-	if _, err := ReadReaderAccounts(site); err == nil {
+	if _, err := ReadAccounts(site); err == nil {
 		t.Fatal("invalid legacy accounts were accepted")
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != invalid {
@@ -33,7 +33,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	}
 
 	write(legacy)
-	accounts, err := ReadReaderAccounts(site)
+	accounts, err := ReadAccounts(site)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || id == "" || !strings.Contains(string(data), "account-id: "+id) {
 		t.Fatalf("legacy reader ID was not persisted: %v", err)
 	}
-	reopened, err := ReadReaderAccounts(site)
+	reopened, err := ReadAccounts(site)
 	if err != nil || reopened["legacy"].AccountID != id {
 		t.Fatalf("reopened account did not keep its ID: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 	// A live reload with the same legacy credentials restores the persisted
 	// identity if an operator's source file omits its newly added field.
 	write(legacy)
-	reloaded, err := LoadReaderAccounts(site, reopened)
+	reloaded, err := LoadAccounts(site, reopened)
 	if err != nil || reloaded["legacy"].AccountID != id {
 		t.Fatalf("legacy reload changed the active account identity: %v", err)
 	}
@@ -59,8 +59,8 @@ func TestReaderAccountIDMigrationPersistsOnlyValidatedAccounts(t *testing.T) {
 // group patterns, and readers.yaml holds them only if there are any (US-02).
 func TestReaderModerates(t *testing.T) {
 	site := t.TempDir()
-	path := filepath.Join(site, ReaderAccountsFile)
-	accounts := ReaderAccounts{}
+	path := filepath.Join(site, AccountsFile)
+	accounts := Accounts{}
 	change := func(action string, args ...string) {
 		t.Helper()
 		next, err := accounts.Change(site, action, args)
@@ -78,11 +78,11 @@ func TestReaderModerates(t *testing.T) {
 		if strings.Contains(string(data), "moderates:") != (want != "") {
 			t.Errorf("readers.yaml with moderates %q:\n%s", want, data)
 		}
-		loaded, err := ReadReaderAccounts(site)
+		loaded, err := ReadAccounts(site)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for source, account := range map[string]ReaderAccount{"changed": accounts["mod"], "loaded": loaded["mod"]} {
+		for source, account := range map[string]Account{"changed": accounts["mod"], "loaded": loaded["mod"]} {
 			if account.Moderates != want || account.moderates.Match("local.review") != match || account.Groups != "local.*" {
 				t.Errorf("%s account: moderates %q, groups %q; want %q and %v", source, account.Moderates, account.Groups, want, match)
 			}
@@ -113,7 +113,7 @@ func TestReaderModerates(t *testing.T) {
 	if err := os.WriteFile(path, []byte(broken), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadReaderAccounts(site); err == nil || !strings.Contains(err.Error(), `reader "mod" has invalid patterns of moderated groups`) {
+	if _, err := ReadAccounts(site); err == nil || !strings.Contains(err.Error(), `reader "mod" has invalid patterns of moderated groups`) {
 		t.Errorf("invalid moderates in readers.yaml: %v", err)
 	}
 }

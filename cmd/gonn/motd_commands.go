@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
-	"gonn/internal/nntp"
+	"gonn/internal/reader"
 	"gonn/internal/sitefile"
 )
 
@@ -43,13 +43,13 @@ func motdCommand(site *string) *cobra.Command {
 				defer opened.Close()
 				input = opened
 			}
-			data, err := io.ReadAll(io.LimitReader(input, nntp.MaxMotdBytes+1))
+			data, err := io.ReadAll(io.LimitReader(input, reader.MaxMotdBytes+1))
 			if err != nil {
 				return err
 			}
 			// Checked here too: the request is JSON, which would replace
 			// bytes that are not UTF-8 before the daemon saw them.
-			if _, err := nntp.ParseMotd(data); err != nil {
+			if _, err := reader.ParseMotd(data); err != nil {
 				return err
 			}
 			return runControlCommand(cmd, *site, control.Request{Action: "motd.set", Args: []string{string(data)}})
@@ -95,11 +95,11 @@ func (s *daemon) motdAction(action string, args []string) (string, error) {
 		if len(args) != 1 {
 			return "", errors.New("motd.set requires the message")
 		}
-		motd, err := nntp.ParseMotd([]byte(args[0]))
+		motd, err := reader.ParseMotd([]byte(args[0]))
 		if err != nil {
 			return "", err
 		}
-		if err := s.replaceNNRPFile(nntp.MotdFile, motd.Text()); err != nil {
+		if err := s.replaceNNRPFile(reader.MotdFile, motd.Text()); err != nil {
 			return "", err
 		}
 		s.motd = motd
@@ -107,13 +107,13 @@ func (s *daemon) motdAction(action string, args []string) (string, error) {
 		if len(args) != 0 {
 			return "", errors.New("motd clear takes no arguments")
 		}
-		if err := sitefile.RemoveFile(filepath.Join(s.nnrpDir(), nntp.MotdFile)); err != nil {
+		if err := sitefile.RemoveFile(filepath.Join(s.nnrpDir(), reader.MotdFile)); err != nil {
 			return "", err
 		}
-		s.motd = nntp.Motd{}
+		s.motd = reader.Motd{}
 	default:
 		return "", fmt.Errorf("unknown control action %q", action)
 	}
-	s.access.Publish(s.sessionSettings())
+	s.readerCore.Publish(s.readerSettings())
 	return "", nil
 }

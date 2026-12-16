@@ -27,6 +27,7 @@ import (
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
+	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/storage"
@@ -63,8 +64,8 @@ import (
 //
 //  1. storage's expiry exclusion (Manager.BeginExpiry), held by a whole
 //     expiry run or wrap sweep pass;
-//  2. nntp's post lock (Access.HoldPosts), held by the control actions that
-//     change what a reader post is authorized under;
+//  2. reader's post lock (Service.HoldPosts), held by the control actions
+//     that change what a reader post is authorized under;
 //  3. the daemon's mutex;
 //  4. admission's groups lock, held by a reload from PrepareGroupsReload
 //     to its commit;
@@ -73,14 +74,15 @@ import (
 //     then its writer lock (spool.Buffer.Close takes both);
 //  6. outbound's Service lock, then the peer flow's lock;
 //  7. locks under which none of the above is taken: admission's settings
-//     and reservation locks, nntp's Access lock, outbound's queue locks
-//     (the map of open queues, then one slot), management's request
-//     tracker, the login failure counter's lock (loginguard.Counter), the
-//     post counter's lock (postlimit.Counter), and the admission state's
-//     lock (admissionstate.Tracker), which is taken last of all.
+//     and reservation locks, nntp's Access lock, reader's settings
+//     lock, outbound's queue locks (the map of open queues, then one slot),
+//     management's request tracker, the login failure counter's lock
+//     (loginguard.Counter), the post counter's lock (postlimit.Counter), and
+//     the admission state's lock (admissionstate.Tracker), which is taken
+//     last of all.
 //
 // One exception: a reload commits the groups before it publishes the
-// registry, and the session settings it publishes read the catalogue
+// registry, and the reader settings it publishes read the catalogue
 // (admission.Groups) while the reload still holds storage's lock. Only a
 // reload holds either lock while it waits for the other, and reloads run
 // one at a time under the daemon's mutex, so this cannot deadlock.
@@ -124,9 +126,9 @@ type daemon struct {
 	runtimeSources []site.Origin
 
 	peers   peers.Registry
-	readers nntp.ReaderAccounts
+	readers reader.Accounts
 	// motd is the message of the day, from motd.txt.
-	motd nntp.Motd
+	motd reader.Motd
 	// moderators is the moderators list, from the file moderators.
 	moderators moderators.List
 	// mail are the settings for submitting mail, from cfg and the files it
@@ -145,6 +147,7 @@ type daemon struct {
 	transit    *nntp.Service
 	reader     *nntp.Service
 	access     *nntp.Access
+	readerCore *reader.Service
 	outbound   *outbound.Service
 	management *management.Service
 	flow       *peerflow.Flow
@@ -201,11 +204,11 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	nnrpDir := sitefile.Path(siteDir, cfg.Paths.NNRP)
-	readers, err := nntp.ReadReaderAccounts(nnrpDir)
+	readers, err := reader.ReadAccounts(nnrpDir)
 	if err != nil {
 		return err
 	}
-	motd, err := nntp.LoadMotd(nnrpDir)
+	motd, err := reader.LoadMotd(nnrpDir)
 	if err != nil {
 		return err
 	}
@@ -304,6 +307,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
+	server.readerCore = reader.New(reader.Options{
+		Admission: server.admission, Articles: articles, Storage: storageManager,
+		SyncNow: postSync(server.rounds), Submitter: server.submitter,
+	}, server.readerSettings())
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
 	defer stopLoginSweep()
@@ -357,6 +364,7 @@ type articleStore interface {
 	admission.ArticleStore
 	management.ArticleStore
 	nntp.ArticleStore
+	reader.ArticleStore
 	outbound.ArticleStore
 	storage.ArticleStore
 }
@@ -377,11 +385,11 @@ func openControlStore(ctx context.Context, siteDir string, cfg site.Config, opti
 
 func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Service {
 	return nntp.New(ctx, nntp.Options{
-		Role: role, Certificate: s.currentCertificate, Access: s.access, Admission: s.admission,
+		Role: role, Certificate: s.currentCertificate, Access: s.access, Readers: s.readerCore, Admission: s.admission,
 		Flow: s.flow, History: s.articles, Controls: s.controls, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
-		IngestLimit: s.runtime.IngestLimit(),
-		SyncNow:     postSync(s.rounds), LoginFailures: s.logins, Submitter: s.submitter,
+		IngestLimit:   s.runtime.IngestLimit(),
+		LoginFailures: s.logins,
 	})
 }
 

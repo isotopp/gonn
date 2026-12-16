@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gonn/internal/nntpwire"
+	"gonn/internal/reader"
 )
 
 // newnewsPage is how many rows of history NEWNEWS reads at a time. A page
@@ -20,7 +21,7 @@ const newnewsPage = 1000
 // them is one row of history, so it is listed once. Each page is read
 // before any of it is written, so a slow client keeps no read transaction
 // open.
-func (s *nntpSession) newnews(ctx context.Context, view readerView, _, args string) error {
+func (s *nntpSession) newnews(ctx context.Context, view *reader.View, _, args string) error {
 	pattern, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	wildmat, ok := parseReaderWildmat(pattern)
 	if !ok || pattern == "" {
@@ -30,7 +31,13 @@ func (s *nntpSession) newnews(ctx context.Context, view readerView, _, args stri
 	if !ok {
 		return s.reply(501, "Invalid date or time")
 	}
-	selected := func(group string) bool { return wildmat.match(group) && view.visible(group) }
+	selected := func(group string) bool {
+		if !wildmat.match(group) {
+			return false
+		}
+		_, visible := view.Group(group)
+		return visible
+	}
 	page, next, err := s.service.history.ArrivalsSince(ctx, since, 0, newnewsPage)
 	if err != nil {
 		return s.reply(403, "Article list temporarily unavailable")

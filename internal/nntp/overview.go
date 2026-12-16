@@ -4,13 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"gonn/internal/article"
 	"gonn/internal/articles"
 	"gonn/internal/nntpwire"
+	"gonn/internal/reader"
 )
 
 var overviewField = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\x00", " ")
@@ -53,7 +54,7 @@ func headerContents(headers []byte, name string) string {
 // readerOverview answers OVER (RFC 3977 §8.3) and XOVER (RFC 2980 §2.8).
 // They differ only in the reply to a range with no articles: OVER gives
 // 423, XOVER 420, as XHDR does.
-func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command, args string) error {
+func (s *nntpSession) readerOverview(ctx context.Context, view *reader.View, command, args string) error {
 	args = strings.Trim(args, " \t")
 	var numbers readerRange
 	if args != "" {
@@ -65,7 +66,8 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command,
 			return s.reply(501, "Invalid article range")
 		}
 	}
-	if s.readerGroup == "" {
+	group, selected := view.Group(s.readerGroup)
+	if !selected {
 		return s.reply(412, "No newsgroup selected")
 	}
 	if args == "" {
@@ -76,7 +78,7 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command,
 	} else {
 		// Freeze the range at the current high-water mark so arrivals cannot
 		// extend a running command.
-		stats, err := s.service.history.GroupWatermarks(ctx, s.readerGroup)
+		stats, err := group.Watermarks(ctx)
 		if err != nil {
 			return s.reply(403, "Group temporarily unavailable")
 		}
@@ -85,11 +87,15 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command,
 
 	started := false
 	output := bufio.NewWriter(s.conn)
-	err := s.walkReaderNumbers(ctx, numbers, func(entry articles.GroupArticle) error {
-		raw, _, err := s.readGroupArticle(ctx, entry)
-		if err != nil || raw == nil {
+	err := group.Walk(ctx, numbers.first, numbers.last, func(entry articles.GroupArticle) error {
+		found, err := group.Read(ctx, entry)
+		if errors.Is(err, reader.ErrNoArticle) {
+			return nil // It has gone since the scan.
+		}
+		if err != nil {
 			return err
 		}
+		raw := found.Raw
 		if _, err := article.Parse(raw); err != nil {
 			return err
 		}
@@ -119,22 +125,4 @@ func (s *nntpSession) readerOverview(ctx context.Context, _ readerView, command,
 	default:
 		return s.reply(423, "No articles in that range")
 	}
-}
-
-// readGroupArticle reads the article of a range scan's entry in the
-// current group, with its group memberships. It returns no article if the
-// entry has gone since the scan.
-func (s *nntpSession) readGroupArticle(ctx context.Context, entry articles.GroupArticle) ([]byte, []articles.GroupMembership, error) {
-	indexed, err := s.service.history.IndexedArticle(ctx, entry.MessageID)
-	if err != nil {
-		return nil, nil, err
-	}
-	// A number found by the range scan may have expired by now. Check
-	// that the body token still belongs to this exact numbered filing.
-	membership := articles.GroupMembership{Group: s.readerGroup, Number: entry.Number}
-	if !slices.Contains(indexed.Memberships, membership) {
-		return nil, nil, nil
-	}
-	raw, err := s.service.storage.ReadArticle(indexed.Token)
-	return raw, indexed.Memberships, err
 }

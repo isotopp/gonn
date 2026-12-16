@@ -14,6 +14,7 @@ import (
 	"gonn/internal/nntpwire"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
+	"gonn/internal/reader"
 )
 
 const (
@@ -35,7 +36,7 @@ type nntpSession struct {
 	encrypted      bool
 	login          string
 	identity       peers.FeedIdentity
-	readerIdentity readerIdentity
+	readerIdentity reader.Identity
 	readerGroup    string
 	readerArticle  int64
 	inbound        *peerflow.InboundLink
@@ -199,7 +200,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		return s.rejectLogin()
 	}
 	if s.service.role == ReaderRole {
-		identity, ok := s.service.access.authenticateReader(login, secret)
+		identity, ok := s.service.loginReader(login, secret)
 		if !ok {
 			return fail()
 		}
@@ -260,7 +261,7 @@ func (s *nntpSession) waitForHashSlot() (func(), bool) {
 }
 
 func (s *nntpSession) authenticated() bool {
-	return s.identity.Peer != "" || s.readerIdentity.username != ""
+	return s.identity.Peer != "" || s.readerIdentity.Username() != ""
 }
 
 func (s *nntpSession) rejectLogin() (bool, error) {
@@ -289,7 +290,7 @@ func (s *nntpSession) capabilities() error {
 	}
 	if s.encrypted && s.service.role == ReaderRole {
 		extra += "READER\r\nHDR\r\nNEWNEWS\r\nOVER\r\n" + listCapability() + "\r\n"
-		if _, ok := s.service.access.readerAccess(s.readerIdentity); ok {
+		if _, ok := s.readerView(); ok {
 			extra += "POST\r\n"
 		}
 	}

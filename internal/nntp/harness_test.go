@@ -33,6 +33,7 @@ import (
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
@@ -72,7 +73,7 @@ var fixtures struct {
 	certificate tls.Certificate
 	roots       *x509.CertPool
 	registry    peers.Registry
-	readers     nntp.ReaderAccounts
+	readers     reader.Accounts
 }
 
 func TestMain(m *testing.M) {
@@ -123,7 +124,7 @@ func makeFixtures(dir string) error {
 	}); err != nil {
 		return err
 	}
-	readers := nntp.ReaderAccounts{}
+	readers := reader.Accounts{}
 	for _, change := range []struct {
 		action string
 		args   []string
@@ -145,8 +146,9 @@ func makeFixtures(dir string) error {
 // and a delivery that records what is queued.
 type testSite struct {
 	t         *testing.T
-	settings  nntp.Settings
-	access    *nntp.Access
+	settings  reader.Settings // What the reader core has at first.
+	access    *reader.Service // The reader core.
+	sessions  *nntp.Access
 	flow      *peerflow.Flow
 	admission *admission.Service
 	history   *metadata.Store
@@ -156,7 +158,7 @@ type testSite struct {
 }
 
 type siteOptions struct {
-	// syncNow is the service's SyncNow; nil confirms a post at once.
+	// syncNow is the reader core's SyncNow; nil confirms a post at once.
 	syncNow func(context.Context) error
 	// failures is the login failure counter; nil selects one that never
 	// delays or locks out, so failed logins in one test cost nothing more.
@@ -165,8 +167,8 @@ type siteOptions struct {
 	// time.Now.
 	now func() time.Time
 	// posts counts the posts for the accounts' limits; nil selects the
-	// service's own. The test sites have no limits unless a test publishes
-	// them.
+	// reader core's own. The test sites have no limits unless a test
+	// publishes them.
 	posts *postlimit.Counter
 	// state is the admission state; nil selects one that admits posts.
 	state *admissionstate.Tracker
@@ -211,12 +213,15 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 			Site: dir, History: history, Controls: history, Storage: manager, Delivery: delivery, Articles: articles, Groups: catalogue,
 			Now: options.now, State: options.state,
 		}),
-		settings: nntp.Settings{
-			Registry: fixtures.registry, Readers: fixtures.readers, ReaderEnabled: true, Catalogue: catalogue,
+		settings: reader.Settings{
+			Accounts: fixtures.readers, Catalogue: catalogue,
 			PathIdentity: pathIdentity, ComplaintsTo: "abuse@example.net",
 		},
 	}
-	s.access = nntp.NewAccess(s.settings)
+	s.access = reader.New(reader.Options{
+		Admission: s.admission, Articles: history, Storage: manager, SyncNow: options.syncNow, PostCounter: options.posts,
+	}, s.settings)
+	s.sessions = nntp.NewAccess(sessionSettings(true))
 	s.now = options.now
 	if s.now == nil {
 		s.now = time.Now
@@ -226,13 +231,30 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		failures = loginguard.New(loginguard.Options{DelayAfter: 1000}, nil, nil)
 	}
 	s.service = nntp.New(context.Background(), nntp.Options{
-		Role: role, Access: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: history, Storage: manager,
+		Role: role, Access: s.sessions, Readers: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: history, Storage: manager,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
 		SessionLimit: 32, LoginSessionsPerAddress: 32, IngestLimit: 4,
-		SyncNow: options.syncNow, LoginFailures: failures, PostCounter: options.posts,
+		LoginFailures: failures,
 	})
 	t.Cleanup(s.service.Close)
 	return s
+}
+
+// sessionSettings are the settings of the test sites' sessions, with the
+// reader service on or off.
+func sessionSettings(readerEnabled bool) nntp.Settings {
+	return nntp.Settings{Registry: fixtures.registry, PathIdentity: pathIdentity, ReaderEnabled: readerEnabled}
+}
+
+// withModerates returns the accounts with the patterns of the groups one of
+// them moderates replaced.
+func withModerates(t *testing.T, accounts reader.Accounts, username, patterns string) reader.Accounts {
+	t.Helper()
+	next, err := accounts.Change(t.TempDir(), "user.moderates", []string{username, patterns})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
 }
 
 // file files a feed article as a transit session would, dated by the

@@ -36,6 +36,7 @@ var layers = []layer{
 	{name: "cmd/gonn", packages: []string{"cmd/gonn"}},
 	{name: "management", packages: []string{"internal/management"}},
 	{name: "nntp", packages: []string{"internal/nntp"}},
+	{name: "reader", packages: []string{"internal/reader"}},
 	{name: "admission", packages: []string{"internal/admission"}},
 	{name: "outbound", packages: []string{"internal/outbound"}},
 	{name: "storage", packages: []string{"internal/storage"}},

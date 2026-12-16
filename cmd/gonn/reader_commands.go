@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
-	"gonn/internal/nntp"
+	"gonn/internal/reader"
 )
 
 func readerCommand(site *string) *cobra.Command {
@@ -42,7 +42,7 @@ func readerCommand(site *string) *cobra.Command {
 			Short: "List reader accounts and their group patterns",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runStructuredCommand[nntp.ReaderList](cmd, *site, control.Request{Action: "user.list"})
+				return runStructuredCommand[reader.AccountList](cmd, *site, control.Request{Action: "user.list"})
 			},
 		}),
 		readerLimitCommand(site),
@@ -71,7 +71,7 @@ reader.posts-per-hour and reader.moderated-posts-per-hour of the site.`,
 				forwarded = strconv.FormatUint(uint64(moderated), 10)
 			}
 			if reset {
-				all, forwarded = nntp.SiteLimit, nntp.SiteLimit
+				all, forwarded = reader.SiteLimit, reader.SiteLimit
 			}
 			return runControlCommand(cmd, *site, control.Request{Action: "user.limit", Args: append(args, all, forwarded)})
 		},

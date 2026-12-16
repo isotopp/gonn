@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"gonn/internal/articles"
-	"gonn/internal/nntp"
+	readercore "gonn/internal/reader"
 
 	"gonn/internal/site"
 )
@@ -59,7 +59,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	readerConn, reader := connectReaderFixture(t, siteDir, implicit, false)
 	defer readerConn.Close()
 	readerFixtureAuth(t, readerConn, reader, "reader-fixture", "fixture-reader", 281)
-	originalAccounts, err := nntp.ReadReaderAccounts(filepath.Join(siteDir, "nnrp"))
+	originalAccounts, err := readercore.ReadAccounts(filepath.Join(siteDir, "nnrp"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,14 +125,14 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	if users != "disabled-fixture\tdisabled\t\nreader-fixture\tenabled\tcomp.*,!comp.test\n" {
 		t.Fatalf("unexpected saved accounts: %q", users)
 	}
-	info, err := os.Stat(filepath.Join(siteDir, "nnrp", nntp.ReaderAccountsFile))
+	info, err := os.Stat(filepath.Join(siteDir, "nnrp", readercore.AccountsFile))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if info.Mode().Perm() != 0600 {
 		t.Fatalf("reader account file has permissions %o", info.Mode().Perm())
 	}
-	accounts, err := nntp.ReadReaderAccounts(filepath.Join(siteDir, "nnrp"))
+	accounts, err := readercore.ReadAccounts(filepath.Join(siteDir, "nnrp"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-reader", 481)
 	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-rotated", 281)
 
-	if err := os.WriteFile(filepath.Join(siteDir, "nnrp", nntp.ReaderAccountsFile), []byte("users: invalid-fixture-secret\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(siteDir, "nnrp", readercore.AccountsFile), []byte("users: invalid-fixture-secret\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if output := controlTestCommand(t, binary, siteDir, false, "reload"); strings.Contains(output, "invalid-fixture-secret") {
@@ -173,7 +173,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	controlTestCommand(t, binary, siteDir, true, "reader", "remove", "reader-fixture")
 	sendNNTPCommand(t, conn, buf, "GROUP comp.misc", 480)
 	controlTestCommand(t, binary, siteDir, true, "reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
-	recreated, err := nntp.ReadReaderAccounts(filepath.Join(siteDir, "nnrp"))
+	recreated, err := readercore.ReadAccounts(filepath.Join(siteDir, "nnrp"))
 	if err != nil {
 		t.Fatal(err)
 	}
