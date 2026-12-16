@@ -46,6 +46,7 @@ type api struct {
 	dir      string
 	core     *reader.Service
 	settings reader.Settings
+	articles watermarks
 	users    *userdb.Set
 	logins   *weblogin.Gate
 	client   *http.Client
@@ -71,7 +72,8 @@ func testAlone(t *testing.T, run func(*testing.T, *api)) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		a.core = reader.New(reader.Options{}, reader.Settings{})
+		a.articles = make(watermarks)
+		a.core = reader.New(reader.Options{Articles: a.articles}, reader.Settings{})
 		a.settings.Motd = motd
 		a.account("verifier: " + verifier)
 		a.users = userdb.Open(filepath.Join(a.dir, "users"))

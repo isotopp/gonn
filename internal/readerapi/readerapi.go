@@ -13,7 +13,7 @@
 //
 //	handle(s, "PUT /subscriptions", (*service).putSubscriptions)
 //
-//	func (s *service) putSubscriptions(c *call, in subscriptions) (any, error)
+//	func (s *service) putSubscriptions(c *call, in subscriptionList) (any, error)
 //
 // The handler runs only for a valid session. in is the request's JSON body;
 // a call that takes none has the type none there. c has the reader's View,
@@ -70,5 +70,7 @@ func New(options Options) http.Handler {
 	s.route("POST /session", s.logIn)
 	handle(s, "GET /session", (*service).getSession)
 	handle(s, "DELETE /session", (*service).logOut)
+	handle(s, "GET /groups", (*service).getGroups)
+	handle(s, "PUT /subscriptions", (*service).putSubscriptions)
 	return s
 }
