@@ -4,53 +4,30 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/groups"
-	"gonn/internal/moderators"
-	"gonn/internal/password"
 	"gonn/internal/peers"
-	"gonn/internal/postlimit"
+	"gonn/internal/reader"
 	"gonn/internal/site"
-	"gonn/internal/submission"
 )
 
-// Settings are the daemon's values that sessions check logins, reader
-// access and reader posts against.
+// Settings are the daemon's values that the sessions themselves work from.
+// What a reader may do is decided by the reader core, from its own settings.
 type Settings struct {
 	// Registry is the peer registry; transit logins authenticate against it.
 	Registry peers.Registry
-	// Readers are the reader accounts; reader logins are allowed only when
-	// ReaderEnabled is set.
-	Readers       ReaderAccounts
-	ReaderEnabled bool
-	// Catalogue is the carried catalogue. A reader sees the groups in it
-	// that the reader's policy allows.
-	Catalogue groups.Catalogue
-	// PathIdentity names the site in Xref and in the Path of a reader post.
+	// PathIdentity is the site's own Path identity, which an offered article
+	// must not name.
 	PathIdentity string
-	// ComplaintsTo is the address a reader post's Injection-Info names.
-	ComplaintsTo string
+	// ReaderEnabled says whether the reader service is on. Reader logins
+	// and commands are refused when it is not.
+	ReaderEnabled bool
 	// LoginDeadline is how long a session may take from its accept to a
 	// successful login. Zero selects site.DefaultLoginDeadline.
 	LoginDeadline time.Duration
-	// PostLimits are the post limits of an account without its own.
-	PostLimits postlimit.Limits
-	// Motd is the message of the day LIST MOTD gives.
-	Motd Motd
-	// Moderators is the moderators list, which LIST MODERATORS gives and
-	// which has the addresses posts to moderated groups are mailed to.
-	Moderators moderators.List
-	// Mail says how posts to moderated groups are mailed to their
-	// moderators. The zero value means that mail is off.
-	Mail submission.Settings
 }
 
-// Access holds the published Settings and the post lock, shared by the
-// transit and the reader service. Use NewAccess to create one.
+// Access holds the published Settings, shared by the transit and the reader
+// service. Use NewAccess to create one.
 type Access struct {
-	// posts is held for reading while a reader post is checked and filed,
-	// and for writing by HoldPosts. It is not held while a post is mailed
-	// to a moderator.
-	posts    sync.RWMutex
 	mu       sync.Mutex
 	settings Settings
 }
@@ -66,15 +43,6 @@ func (a *Access) Publish(settings Settings) {
 	a.mu.Lock()
 	a.settings = settings
 	a.mu.Unlock()
-}
-
-// HoldPosts waits until no reader post is being filed, and keeps new posts
-// from filing until release is called. A post on its way to a moderator does
-// not hold it up. The daemon holds it while it changes what a post is
-// authorized under, so a post is filed under one policy.
-func (a *Access) HoldPosts() (release func()) {
-	a.posts.Lock()
-	return a.posts.Unlock
 }
 
 func (a *Access) current() Settings {
@@ -96,61 +64,21 @@ func (a *Access) authenticateInbound(username, secret string) (peers.FeedIdentit
 	return active.AuthenticateInbound(username, secret)
 }
 
-func (a *Access) authenticateReader(username, secret string) (readerIdentity, bool) {
-	a.mu.Lock()
-	account, exists := a.settings.Readers[username]
-	enabled := a.settings.ReaderEnabled && exists && !account.Disabled
-	a.mu.Unlock()
-
-	if !password.CheckLogin(account.Verifier, enabled, secret) {
-		return readerIdentity{}, false
-	}
-	identity := readerIdentity{username: account.Username, verifier: account.Verifier, accountID: account.AccountID}
-	if _, allowed := a.readerAccess(identity); !allowed {
-		return readerIdentity{}, false
+// loginReader checks a reader's login. It hashes the password also while the
+// reader service is off, so the time it takes does not tell.
+func (s *Service) loginReader(username, secret string) (reader.Identity, bool) {
+	identity, ok := s.readers.Login(username, secret)
+	if !ok || !s.access.current().ReaderEnabled {
+		return reader.Identity{}, false
 	}
 	return identity, true
 }
 
-// readerAccess returns the current group policy for a live reader session.
-func (a *Access) readerAccess(identity readerIdentity) (groups.Policy, bool) {
-	return a.current().readerAccess(identity)
-}
-
-func (s Settings) readerAccess(identity readerIdentity) (groups.Policy, bool) {
-	account, exists := s.Readers[identity.username]
-	if !s.ReaderEnabled || !exists || account.Disabled || (account.Verifier != identity.verifier || account.AccountID != identity.accountID) {
-		return groups.Policy{}, false
+// readerView returns what the session's reader may see now, or false if the
+// login is no longer valid.
+func (s *nntpSession) readerView() (*reader.View, bool) {
+	if !s.service.access.current().ReaderEnabled {
+		return nil, false
 	}
-	return account.policy, true
-}
-
-type readerView struct {
-	policy       groups.Policy
-	catalogue    groups.Catalogue
-	pathIdentity string
-	motd         Motd
-	moderators   moderators.List
-	// status is Settings.groupStatus.
-	status func(groups.Group) string
-}
-
-// everyGroup is the policy of transit, which serves articles from every
-// carried group.
-var everyGroup, _ = groups.Compile("*")
-
-// transitView is what transit's HEAD and STAT read through: every carried
-// group.
-func (a *Access) transitView() readerView {
-	settings := a.current()
-	return readerView{policy: everyGroup, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity}
-}
-
-func (a *Access) readerView(identity readerIdentity) (readerView, bool) {
-	settings := a.current()
-	policy, ok := settings.readerAccess(identity)
-	return readerView{
-		policy: policy, catalogue: settings.Catalogue, pathIdentity: settings.PathIdentity,
-		motd: settings.Motd, moderators: settings.Moderators, status: settings.groupStatus,
-	}, ok
+	return s.service.readers.View(s.readerIdentity)
 }

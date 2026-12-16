@@ -1,0 +1,130 @@
+package reader
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+
+	"gonn/internal/groups"
+	"gonn/internal/moderators"
+	"gonn/internal/password"
+	"gonn/internal/postlimit"
+	"gonn/internal/submission"
+)
+
+// Settings are the daemon's values that logins, access and posts are
+// checked against.
+type Settings struct {
+	Accounts Accounts
+	// Catalogue is the carried catalogue. A reader sees the groups in it
+	// that the reader's policy allows.
+	Catalogue groups.Catalogue
+	// PathIdentity names the site in Xref and in the Path of a post.
+	PathIdentity string
+	// ComplaintsTo is the address a post's Injection-Info names.
+	ComplaintsTo string
+	// PostLimits are the post limits of an account without its own.
+	PostLimits postlimit.Limits
+	// Motd is the message of the day.
+	Motd Motd
+	// Moderators is the moderators list, which has the addresses posts to
+	// moderated groups are mailed to.
+	Moderators moderators.List
+	// Mail says how posts to moderated groups are mailed to their
+	// moderators. The zero value means that mail is off.
+	Mail submission.Settings
+}
+
+// Publish replaces the settings. The daemon publishes after every change to
+// any of them, so a View and a post read all of them from one step.
+func (s *Service) Publish(settings Settings) {
+	s.mu.Lock()
+	s.settings = settings
+	s.mu.Unlock()
+}
+
+// HoldPosts waits until no reader post is being filed, and keeps new posts
+// from filing until release is called. A post on its way to a moderator does
+// not hold it up. The daemon holds it while it changes what a post is
+// authorized under, so a post is filed under one policy.
+func (s *Service) HoldPosts() (release func()) {
+	s.posts.Lock()
+	return s.posts.Unlock
+}
+
+func (s *Service) current() Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settings
+}
+
+// Identity is an account with the password it was used with. It stops being
+// valid when the account is removed or disabled, or its password changes,
+// also if an account with the same name or password follows; View and Post
+// check that each time. The zero Identity is never valid.
+type Identity struct {
+	username  string
+	verifier  string
+	accountID string
+}
+
+// Username is the account's name, or empty for the zero Identity.
+func (i Identity) Username() string { return i.username }
+
+// AccountID is the account's ID, which is never used again for another
+// account.
+func (i Identity) AccountID() string { return i.accountID }
+
+// PasswordMark is a mark of the password the identity was made with. It
+// changes with every change of the password, and tells nothing about it, so
+// it may be kept with AccountID to Resume the identity later.
+func (i Identity) PasswordMark() string {
+	sum := sha256.Sum256([]byte(i.verifier))
+	return hex.EncodeToString(sum[:])
+}
+
+// Login checks a username and password. Every call costs one password hash,
+// in time and memory, whether or not the account exists, so the caller must
+// bound the calls that run at once, and count the failures.
+func (s *Service) Login(username, secret string) (Identity, bool) {
+	account, exists := s.current().Accounts[username]
+	enabled := exists && !account.Disabled
+	if !password.CheckLogin(account.Verifier, enabled, secret) {
+		return Identity{}, false
+	}
+	identity := account.identity()
+	if _, allowed := s.current().account(identity); !allowed {
+		return Identity{}, false
+	}
+	return identity, true
+}
+
+// Resume returns the identity with the account ID and password mark that an
+// earlier one gave, if it is still valid. It hashes no password.
+func (s *Service) Resume(accountID, passwordMark string) (Identity, bool) {
+	settings := s.current()
+	for _, account := range settings.Accounts {
+		if account.AccountID != accountID {
+			continue
+		}
+		identity := account.identity()
+		_, allowed := settings.account(identity)
+		if !allowed || identity.PasswordMark() != passwordMark {
+			return Identity{}, false
+		}
+		return identity, true
+	}
+	return Identity{}, false
+}
+
+func (a Account) identity() Identity {
+	return Identity{username: a.Username, verifier: a.Verifier, accountID: a.AccountID}
+}
+
+// account returns the account of identity, if it is still valid.
+func (s Settings) account(identity Identity) (Account, bool) {
+	account, exists := s.Accounts[identity.username]
+	if !exists || account.Disabled || account.Verifier != identity.verifier || account.AccountID != identity.accountID {
+		return Account{}, false
+	}
+	return account, true
+}

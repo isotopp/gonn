@@ -202,7 +202,7 @@ func changesReaderPostPolicy(action string) bool {
 // without the daemon's mutex; handleLocked runs the rest under it.
 func (s *daemon) handle(ctx context.Context, req control.Request) (string, error) {
 	if changesReaderPostPolicy(req.Action) {
-		release := s.access.HoldPosts()
+		release := s.readerCore.HoldPosts()
 		defer release()
 		// Runs before the post lock is released, so posts see the change
 		// whole.

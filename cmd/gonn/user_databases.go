@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"gonn/internal/nntp"
+	"gonn/internal/reader"
 )
 
 // usersDir is the directory of the web readers' databases, in the nnrp
@@ -35,7 +35,7 @@ func (s *daemon) removeUnknownUserDatabases() {
 // removeDroppedUserDatabases requires the daemon's mutex. After a reload it
 // deletes the databases of the accounts in before that are no longer in
 // s.readers. A failure only leaves files behind for the next start.
-func (s *daemon) removeDroppedUserDatabases(before nntp.ReaderAccounts) {
+func (s *daemon) removeDroppedUserDatabases(before reader.Accounts) {
 	if !s.accountsFileExists() {
 		return
 	}
@@ -57,7 +57,7 @@ func (s *daemon) removeDroppedUserDatabases(before nntp.ReaderAccounts) {
 // readers.yaml means a site without accounts, but also a wrong paths.nnrp or
 // a lost file, so it is no reason to delete what readers stored.
 func (s *daemon) accountsFileExists() bool {
-	_, err := os.Lstat(filepath.Join(s.nnrpDir(), nntp.ReaderAccountsFile))
+	_, err := os.Lstat(filepath.Join(s.nnrpDir(), reader.AccountsFile))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		slog.Warn("check the reader accounts file", "error", err)
 	}

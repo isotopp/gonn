@@ -1,4 +1,4 @@
-package nntp
+package reader
 
 import (
 	"crypto/rand"
@@ -21,11 +21,11 @@ import (
 	"gonn/internal/sitefile"
 )
 
-// ReaderAccountsFile is the reader account file in the nnrp directory.
-const ReaderAccountsFile = "readers.yaml"
+// AccountsFile is the reader account file in the nnrp directory.
+const AccountsFile = "readers.yaml"
 
-// ReaderAccount is one reader login with its group access.
-type ReaderAccount struct {
+// Account is one reader login with its group access.
+type Account struct {
 	Username  string `yaml:"username"`
 	AccountID string `yaml:"account-id,omitempty"`
 	Verifier  string `yaml:"verifier"`
@@ -44,13 +44,13 @@ type ReaderAccount struct {
 }
 
 // Policy returns the compiled group patterns of the account.
-func (a ReaderAccount) Policy() groups.Policy {
+func (a Account) Policy() groups.Policy {
 	return a.policy
 }
 
 // postLimits returns the account's post limits, with the site's for those
 // it has none of its own for.
-func (a ReaderAccount) postLimits(site postlimit.Limits) postlimit.Limits {
+func (a Account) postLimits(site postlimit.Limits) postlimit.Limits {
 	if a.PostsPerHour != nil {
 		site.Posts = *a.PostsPerHour
 	}
@@ -80,34 +80,27 @@ func changeLimit(limit **int, value string) error {
 	return nil
 }
 
-type readerAccountFile struct {
-	Users []ReaderAccount `yaml:"users"`
+type accountFile struct {
+	Users []Account `yaml:"users"`
 }
 
-// ReaderAccounts are the reader logins by username.
-type ReaderAccounts map[string]ReaderAccount
+// Accounts are the reader logins by username.
+type Accounts map[string]Account
 
-// readerIdentity ties a live session to the credentials it presented at login.
-type readerIdentity struct {
-	username  string
-	verifier  string
-	accountID string
-}
-
-// ReadReaderAccounts reads the reader accounts in the nnrp directory dir,
+// ReadAccounts reads the reader accounts in the nnrp directory dir,
 // giving each one without an account ID a new one and saving them.
-func ReadReaderAccounts(dir string) (ReaderAccounts, error) {
-	return LoadReaderAccounts(dir, nil)
+func ReadAccounts(dir string) (Accounts, error) {
+	return LoadAccounts(dir, nil)
 }
 
-// LoadReaderAccounts reads the reader accounts in dir as ReadReaderAccounts
+// LoadAccounts reads the reader accounts in dir as ReadAccounts
 // does, but an account without an ID keeps the one it has in current if its
 // verifier is unchanged.
-func LoadReaderAccounts(dir string, current ReaderAccounts) (ReaderAccounts, error) {
-	path := filepath.Join(dir, ReaderAccountsFile)
+func LoadAccounts(dir string, current Accounts) (Accounts, error) {
+	path := filepath.Join(dir, AccountsFile)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return make(ReaderAccounts), nil
+		return make(Accounts), nil
 	}
 	if err != nil {
 		return nil, err
@@ -121,7 +114,7 @@ func LoadReaderAccounts(dir string, current ReaderAccounts) (ReaderAccounts, err
 	}
 	defer file.Close()
 
-	var entries readerAccountFile
+	var entries accountFile
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&entries); err != nil {
@@ -131,7 +124,7 @@ func LoadReaderAccounts(dir string, current ReaderAccounts) (ReaderAccounts, err
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return nil, fmt.Errorf("%s: expected one reader account document", path)
 	}
-	accounts := make(ReaderAccounts, len(entries.Users))
+	accounts := make(Accounts, len(entries.Users))
 	accountIDs := make(map[string]bool, len(entries.Users))
 	migrated := false
 	for _, account := range entries.Users {
@@ -163,7 +156,7 @@ func LoadReaderAccounts(dir string, current ReaderAccounts) (ReaderAccounts, err
 				account.AccountID = prior.AccountID
 			}
 			if account.AccountID == "" {
-				account.AccountID = newReaderAccountID()
+				account.AccountID = newAccountID()
 			}
 			migrated = true
 		}
@@ -175,24 +168,24 @@ func LoadReaderAccounts(dir string, current ReaderAccounts) (ReaderAccounts, err
 		accounts[account.Username] = account
 	}
 	if migrated {
-		if err := writeReaderAccounts(dir, accounts); err != nil {
+		if err := writeAccounts(dir, accounts); err != nil {
 			return nil, err
 		}
 	}
 	return accounts, nil
 }
 
-// ReaderList is the reply of reader list: the accounts sorted by
+// AccountList is the reply of reader list: the accounts sorted by
 // username, without their verifiers or account IDs.
-type ReaderList struct {
-	Readers []ListedReader `json:"readers"`
+type AccountList struct {
+	Readers []ListedAccount `json:"readers"`
 }
 
-// ListedReader is a reader account in reader list: its username, whether
+// ListedAccount is a reader account in reader list: its username, whether
 // it may log in, its group patterns and those of the groups it moderates,
 // and its own post limits as readers.yaml has them. A limit that is the
 // site's is left out.
-type ListedReader struct {
+type ListedAccount struct {
 	Username  string `json:"username"`
 	Enabled   bool   `json:"enabled"`
 	Groups    string `json:"groups"`
@@ -204,7 +197,7 @@ type ListedReader struct {
 
 // Text lists one line per account: name, state and group patterns, then as
 // key=value the patterns of the groups it moderates and each own limit.
-func (l ReaderList) Text() string {
+func (l AccountList) Text() string {
 	var list strings.Builder
 	for _, reader := range l.Readers {
 		state := "enabled"
@@ -228,11 +221,11 @@ func (l ReaderList) Text() string {
 
 // List lists the accounts sorted by username. It copies no secret: the
 // verifier stays out of the reply.
-func (accounts ReaderAccounts) List() ReaderList {
-	list := ReaderList{Readers: []ListedReader{}}
+func (accounts Accounts) List() AccountList {
+	list := AccountList{Readers: []ListedAccount{}}
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		account := accounts[name]
-		list.Readers = append(list.Readers, ListedReader{
+		list.Readers = append(list.Readers, ListedAccount{
 			Username: name, Enabled: !account.Disabled, Groups: account.Groups, Moderates: account.Moderates,
 			PostsPerHour: account.PostsPerHour, ModeratedPostsPerHour: account.ModeratedPostsPerHour,
 		})
@@ -248,7 +241,7 @@ func (accounts ReaderAccounts) List() ReaderList {
 // groups the account moderates, and the password. The arguments of
 // user.limit after the username are the limits for all posts and for
 // moderated posts, each as changeLimit takes it.
-func (accounts ReaderAccounts) Change(dir, action string, args []string) (ReaderAccounts, error) {
+func (accounts Accounts) Change(dir, action string, args []string) (Accounts, error) {
 	count := 1
 	switch action {
 	case "user.limit":
@@ -271,7 +264,7 @@ func (accounts ReaderAccounts) Change(dir, action string, args []string) (Reader
 			return nil, fmt.Errorf("reader %q already exists", username)
 		}
 		account.Username = username
-		account.AccountID = newReaderAccountID()
+		account.AccountID = newAccountID()
 	} else if !exists {
 		return nil, fmt.Errorf("unknown reader %q", username)
 	}
@@ -322,7 +315,7 @@ func (accounts ReaderAccounts) Change(dir, action string, args []string) (Reader
 	} else {
 		next[username] = account
 	}
-	if err := writeReaderAccounts(dir, next); err != nil {
+	if err := writeAccounts(dir, next); err != nil {
 		return nil, err
 	}
 	return next, nil
@@ -342,21 +335,21 @@ func compilePatterns(value string) (string, groups.Policy, error) {
 	return expression, policy, nil
 }
 
-func newReaderAccountID() string {
+func newAccountID() string {
 	var id [16]byte
 	rand.Read(id[:])
 	return hex.EncodeToString(id[:])
 }
 
-// writeReaderAccounts saves the accounts in dir, creating it when it is
+// writeAccounts saves the accounts in dir, creating it when it is
 // missing.
-func writeReaderAccounts(dir string, accounts ReaderAccounts) error {
+func writeAccounts(dir string, accounts Accounts) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	entries := readerAccountFile{Users: make([]ReaderAccount, 0, len(accounts))}
+	entries := accountFile{Users: make([]Account, 0, len(accounts))}
 	for _, name := range slices.Sorted(maps.Keys(accounts)) {
 		entries.Users = append(entries.Users, accounts[name])
 	}
-	return sitefile.UpdateYAML(filepath.Join(dir, ReaderAccountsFile), entries)
+	return sitefile.UpdateYAML(filepath.Join(dir, AccountsFile), entries)
 }

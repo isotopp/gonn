@@ -12,6 +12,7 @@ import (
 
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
+	"gonn/internal/reader"
 )
 
 // newgroups answers NEWGROUPS of RFC 3977 §7.3 with the visible groups
@@ -19,7 +20,7 @@ import (
 // without a creation time is left out, as §7.3.2 allows. The date is
 // read against admission's clock, which creation times are taken from:
 // its zone is the server's local zone, and its year sets the century.
-func (s *nntpSession) newgroups(ctx context.Context, view readerView, _, args string) error {
+func (s *nntpSession) newgroups(ctx context.Context, view *reader.View, _, args string) error {
 	since, ok := parseSince(args, s.service.admission.Now())
 	if !ok {
 		return s.reply(501, "Invalid date or time")
@@ -95,7 +96,7 @@ func allDigits(value string) bool {
 // listActiveTimes answers LIST ACTIVE.TIMES of RFC 3977 §7.6.4: name,
 // creation time in seconds since 1970, and creator of the visible groups
 // that match the wildmat.
-func (s *nntpSession) listActiveTimes(ctx context.Context, view readerView, args string) error {
+func (s *nntpSession) listActiveTimes(ctx context.Context, view *reader.View, args string) error {
 	wildmat, ok := parseReaderWildmat(args)
 	if !ok {
 		return s.reply(501, "Invalid wildmat")
@@ -109,7 +110,10 @@ func (s *nntpSession) listActiveTimes(ctx context.Context, view readerView, args
 	}
 	output := bufio.NewWriter(s.conn)
 	for _, creation := range creations {
-		if !wildmat.match(creation.Name) || !view.visible(creation.Name) {
+		if !wildmat.match(creation.Name) {
+			continue
+		}
+		if _, visible := view.Group(creation.Name); !visible {
 			continue
 		}
 		if _, err := fmt.Fprintf(output, "%s %d %s\r\n", creation.Name, creation.Created.Unix(), activeTimesCreator(creation)); err != nil {

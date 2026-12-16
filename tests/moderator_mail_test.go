@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntp"
+	"gonn/internal/reader"
 	"gonn/internal/submission/submissiontest"
 )
 
@@ -130,7 +130,7 @@ func TestAPostGoesToTheModeratorAndComesBackApproved(t *testing.T) {
 		t.Errorf("forwarded %s, failed %s; want 2 and 1", sent, failed)
 	}
 
-	accounts, err := nntp.ReadReaderAccounts(filepath.Join(site, "nnrp"))
+	accounts, err := reader.ReadAccounts(filepath.Join(site, "nnrp"))
 	if err != nil {
 		t.Fatal(err)
 	}

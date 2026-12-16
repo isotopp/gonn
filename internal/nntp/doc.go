@@ -3,44 +3,31 @@
 // TAKETHIS), or the reader service, where local readers log in, browse and
 // read the carried groups, and post. Each Service owns its listeners, which
 // a reload changes in two steps: Prepare binds the new endpoints, and the
-// Change is then committed or discarded. The package also reads and changes
-// the reader accounts file.
+// Change is then committed or discarded.
+//
+// What a reader may see and do is decided by the reader core
+// (internal/reader), which has the accounts, finds the articles and posts.
+// This package turns commands into calls to it, and its answers and errors
+// into replies. Transit reads articles for HEAD and STAT through it too.
 //
 // # Settings
 //
-// Sessions work from the peer registry, the reader accounts, whether the
-// reader service is enabled, the carried catalogue, the path identity, the
-// complaints address, the login deadline, the post limits, the message of
-// the day, the moderators list and the mail settings. The daemon owns them
+// Sessions work from the peer registry, the path identity, whether the
+// reader service is enabled, and the login deadline. The daemon owns them
 // and hands them over with Access.Publish after every change, in one step;
 // the Access, shared by both services, keeps the last copy and reads it
-// under its own lock, so the sessions never take the daemon's mutex. Articles are offered and filed through admission,
-// which keeps its own article settings and catalogue.
+// under its own lock, so the sessions never take the daemon's mutex. The
+// reader core gets its settings from the daemon in the same way. Articles
+// are offered through admission, which keeps its own article settings and
+// catalogue.
 //
 // # Locks
 //
-// The post lock of the Access is held for reading while a reader post is
-// checked and filed, and for writing by HoldPosts, which the daemon calls
-// before a change to what a post is authorized under. So a post sees the
-// reader's policy, the catalogue and the settings of one moment, as it did
-// under the daemon's mutex before the package split. The Access lock guards
-// the published Settings, and nothing else is taken while it is held. The
-// counter of the post limits (postlimit.Counter) has a lock of its own, held
-// only within a call, so a slot can be given back without the post lock.
-//
-// A post for a moderator is mailed without any lock. While the post lock is
-// held, the post is checked, and the address, the mail settings and the
-// slots of the post limits are taken (moderatorMail); then the lock is
-// released and the mail is sent. A mail server that hangs so holds up only
-// the poster's session, not reload or another post.
-//
-// Lock order: the post lock, the daemon's mutex (when a caller holds it:
-// Publish, and the listener calls Prepare, Commit, Discard and Address,
-// which must not run concurrently and which the daemon serializes with it),
-// admission's and storage's locks, then the Access lock. A reader post
-// holds the post lock while it reads the Access and calls admission and
-// storage, but holds the Access lock only to copy the Settings. Nothing in
-// this package takes the daemon's mutex, and the peer flow, admission and
-// storage are called with no lock of this package held other than the post
-// lock.
+// The Access lock guards the published Settings, and nothing else is taken
+// while it is held. The order of all locks, with the reader core's post lock,
+// is in that package and in the daemon's documentation. The listener calls
+// Prepare, Commit, Discard and Address must not run concurrently; the daemon
+// serializes them with its mutex, which nothing in this package takes. The
+// reader core, the peer flow, admission and storage are called with no lock
+// of this package held.
 package nntp

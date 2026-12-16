@@ -15,10 +15,9 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/peerflow"
-	"gonn/internal/postlimit"
+	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/storage"
-	"gonn/internal/submission"
 )
 
 const (
@@ -59,14 +58,10 @@ type activeNNTPListener struct {
 	endpoint  *nntpListener
 }
 
-// ArticleStore is what the sessions need from the article store. Offers and
-// posts go through admission.
+// ArticleStore is what the sessions themselves need from the article store.
+// Groups and articles are read through the reader core, offers go through
+// admission.
 type ArticleStore interface {
-	GroupArticles(ctx context.Context, group string, first, last int64, limit int) ([]articles.GroupArticle, error)
-	PreviousGroupArticle(ctx context.Context, group string, before int64) (articles.GroupArticle, bool, error)
-	GroupWatermarks(ctx context.Context, group string) (articles.GroupWatermarks, error)
-	GroupSummary(ctx context.Context, group string) (articles.GroupSummary, error)
-	IndexedArticle(ctx context.Context, messageID string) (articles.IndexedArticle, error)
 	// ArrivalsSince returns a page of the articles that arrived at or after
 	// since, newest first, and the before of the next page, 0 after the
 	// last one.
@@ -82,6 +77,7 @@ type Service struct {
 	tls        *tls.Config
 	admission  *admission.Service
 	access     *Access
+	readers    *reader.Service
 	flow       *peerflow.Flow
 	history    ArticleStore
 	controls   *metadata.Store
@@ -93,16 +89,9 @@ type Service struct {
 	refusalLog *refusalLog
 	auth       chan struct{}
 	ingest     chan struct{} // Limits concurrent article filings.
-	syncNow    func(context.Context) error
 	workers    sync.WaitGroup
 
 	failures *loginguard.Counter // Failed logins, shared with the other services.
-	posts    *postlimit.Counter  // Posts of each reader account in the last hour.
-
-	submitter *submission.Submitter // Mails posts to moderators.
-	// unsendableLogged is when a post that cannot be mailed at all was last
-	// logged, in Unix nanoseconds.
-	unsendableLogged atomic.Int64
 }
 
 // Options are what a Service needs from the daemon.
@@ -111,7 +100,9 @@ type Options struct {
 	// Certificate returns the site's current TLS certificate.
 	Certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	// Access is shared by the transit and the reader service.
-	Access    *Access
+	Access *Access
+	// Readers is the reader core. Transit serves HEAD and STAT through it.
+	Readers   *reader.Service
 	Admission *admission.Service
 	Flow      *peerflow.Flow
 	History   ArticleStore
@@ -125,25 +116,11 @@ type Options struct {
 	SessionLimit            int
 	LoginSessionsPerAddress int
 	IngestLimit             int
-	// SyncNow, when set, waits for a sync round that starts after the
-	// call. A reader post is answered with 240 only once it returns nil,
-	// so the post is on disk when the reader sees the 240. It returns only
-	// the errors that leave the post itself not durable: the daemon's
-	// leaves out those of peer queues.
-	SyncNow func(context.Context) error
 
 	// LoginFailures counts failed logins. The daemon shares one between
 	// transit, reader and management. Nil selects a counter of the
 	// service's own with the default thresholds.
 	LoginFailures *loginguard.Counter
-
-	// PostCounter counts the posts of each reader account for its limits.
-	// Nil selects a counter of the service's own.
-	PostCounter *postlimit.Counter
-
-	// Submitter mails posts to moderators. The daemon shares one, so its
-	// limit holds for all mail. Nil selects one of the service's own.
-	Submitter *submission.Submitter
 }
 
 // New returns a service with no listeners. Prepare and commit a Change to
@@ -153,14 +130,6 @@ func New(ctx context.Context, options Options) *Service {
 	failures := options.LoginFailures
 	if failures == nil {
 		failures = loginguard.New(loginguard.DefaultOptions(), nil, nil)
-	}
-	posts := options.PostCounter
-	if posts == nil {
-		posts = postlimit.New(nil)
-	}
-	submitter := options.Submitter
-	if submitter == nil {
-		submitter = submission.New()
 	}
 	return &Service{
 		role:   options.Role,
@@ -172,6 +141,7 @@ func New(ctx context.Context, options Options) *Service {
 		},
 		admission:  options.Admission,
 		access:     options.Access,
+		readers:    options.Readers,
 		flow:       options.Flow,
 		history:    options.History,
 		controls:   options.Controls,
@@ -179,13 +149,10 @@ func New(ctx context.Context, options Options) *Service {
 		sessions:   make(chan struct{}, options.SessionLimit),
 		logins:     newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
 		failures:   failures,
-		posts:      posts,
-		submitter:  submitter,
 		refusals:   make(chan struct{}, maxRefusals),
 		refusalLog: newRefusalLog(options.Role, time.Now),
 		auth:       make(chan struct{}, maxNNTPAuth),
 		ingest:     make(chan struct{}, options.IngestLimit),
-		syncNow:    options.SyncNow,
 	}
 }
 

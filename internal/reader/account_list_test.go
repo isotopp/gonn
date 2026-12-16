@@ -1,4 +1,4 @@
-package nntp
+package reader
 
 import (
 	"encoding/json"
@@ -12,10 +12,10 @@ import (
 // account ID or a password (US-09).
 func TestReaderList(t *testing.T) {
 	site := t.TempDir()
-	if got, _ := json.Marshal(ReaderAccounts{}.List()); string(got) != `{"readers":[]}` {
+	if got, _ := json.Marshal(Accounts{}.List()); string(got) != `{"readers":[]}` {
 		t.Errorf("empty reader list JSON = %s", got)
 	}
-	accounts := ReaderAccounts{}
+	accounts := Accounts{}
 	for _, change := range []struct {
 		action string
 		args   []string
@@ -40,7 +40,7 @@ func TestReaderList(t *testing.T) {
 	if string(data) != want {
 		t.Errorf("reader list JSON = %s\nwant %s", data, want)
 	}
-	var decoded ReaderList
+	var decoded AccountList
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatal(err)
 	}

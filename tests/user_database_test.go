@@ -9,7 +9,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"gonn/internal/nntp"
+	"gonn/internal/reader"
 	"gonn/internal/sitefile"
 	"gonn/internal/userdb"
 )
@@ -25,7 +25,7 @@ func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 	initControlTestSite(t, binary, siteDir)
 	nnrpDir := filepath.Join(siteDir, "nnrp")
 	usersDir := filepath.Join(nnrpDir, "users")
-	readersFile := filepath.Join(nnrpDir, nntp.ReaderAccountsFile)
+	readersFile := filepath.Join(nnrpDir, reader.AccountsFile)
 	secret := filepath.Join(t.TempDir(), "secret")
 	writeFile(t, secret, "fixture\n")
 	stop := startControlTestDaemon(t, binary, siteDir)
@@ -52,7 +52,7 @@ func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 	add := func(name string) string {
 		t.Helper()
 		controlTestCommand(t, binary, siteDir, true, "reader", "add", name, "--groups", "local.*", "--password-file", secret)
-		accounts, err := nntp.ReadReaderAccounts(nnrpDir)
+		accounts, err := reader.ReadAccounts(nnrpDir)
 		if err != nil {
 			t.Fatal(err)
 		}

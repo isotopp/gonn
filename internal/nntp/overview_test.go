@@ -11,6 +11,7 @@ import (
 
 	"gonn/internal/groups"
 	"gonn/internal/metadata"
+	"gonn/internal/reader"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
@@ -62,20 +63,23 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy, err := groups.Compile(visible)
+	const username = "overview-reader"
+	const secret = "authenticated-fixture"
+	accounts, err := reader.Accounts{}.Change(dir, "user.add", []string{username, visible, secret})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const username = "overview-reader"
-	const verifier = "authenticated-fixture"
 	service := &Service{
-		role: ReaderRole,
-		access: NewAccess(Settings{
-			ReaderEnabled: true, Catalogue: catalogue,
-			Readers: ReaderAccounts{username: {Verifier: verifier, policy: policy}},
-		}),
-		history: history,
-		storage: storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}, history),
+		role:   ReaderRole,
+		access: NewAccess(Settings{ReaderEnabled: true}),
+		readers: reader.New(reader.Options{
+			Articles: history,
+			Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}, history),
+		}, reader.Settings{Accounts: accounts, Catalogue: catalogue}),
+	}
+	identity, ok := service.loginReader(username, secret)
+	if !ok {
+		t.Fatal("login refused")
 	}
 	serverConn, clientConn := net.Pipe()
 	defer clientConn.Close()
@@ -88,7 +92,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	session := &nntpSession{
 		ctx: ctx, service: service,
 		conn: serverConn, encrypted: true, readerGroup: visible,
-		readerIdentity: readerIdentity{username: username, verifier: verifier},
+		readerIdentity: identity,
 	}
 	done := make(chan error, 1)
 	go func() {

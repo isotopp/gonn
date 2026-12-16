@@ -14,6 +14,7 @@ import (
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/submission"
@@ -237,11 +238,11 @@ func (s *daemon) reload() (string, error) {
 	defer groupsReload.Discard()
 	// prepareSite refuses a changed paths.nnrp, so the running one is read.
 	nnrpDir := s.nnrpDir()
-	readers, err := nntp.LoadReaderAccounts(nnrpDir, s.readers)
+	readers, err := reader.LoadAccounts(nnrpDir, s.readers)
 	if err != nil {
 		return "", err
 	}
-	motd, err := nntp.LoadMotd(nnrpDir)
+	motd, err := reader.LoadMotd(nnrpDir)
 	if err != nil {
 		return "", err
 	}
@@ -303,6 +304,7 @@ func (s *daemon) publishPeerRegistry(next peers.Registry) {
 func (s *daemon) publishSettings() {
 	s.outbound.Publish(s.outboundSettings())
 	s.access.Publish(s.sessionSettings())
+	s.readerCore.Publish(s.readerSettings())
 }
 
 // outboundSettings requires the daemon's mutex.
@@ -310,13 +312,21 @@ func (s *daemon) outboundSettings() outbound.Settings {
 	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled}
 }
 
-// sessionSettings requires the daemon's mutex. The catalogue comes from
-// admission.
+// sessionSettings requires the daemon's mutex.
 func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
-		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
+		Registry: s.peers, PathIdentity: s.cfg.PathIdentity,
+		ReaderEnabled: s.cfg.Reader.Enabled, LoginDeadline: s.cfg.Login.Deadline,
+	}
+}
+
+// readerSettings requires the daemon's mutex. The catalogue comes from
+// admission.
+func (s *daemon) readerSettings() reader.Settings {
+	return reader.Settings{
+		Accounts: s.readers, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
-		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
+		Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
 		PostLimits: postlimit.Limits{Posts: s.cfg.Reader.PostsPerHour, Moderated: s.cfg.Reader.ModeratedPostsPerHour},
 	}
 }
@@ -328,4 +338,5 @@ func (s *daemon) publishSessionSettings() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.access.Publish(s.sessionSettings())
+	s.readerCore.Publish(s.readerSettings())
 }

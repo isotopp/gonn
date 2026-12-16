@@ -1,4 +1,4 @@
-package nntp
+package reader
 
 import (
 	"context"
@@ -39,23 +39,10 @@ func (s Settings) moderatorAddress(group string) (string, error) {
 	return s.Moderators.Address(group)
 }
 
-// groupStatus is a group's status field in LIST ACTIVE (RFC 3977 §7.6.3):
-// y, m for a moderated group whose posts this site can forward, or n for
-// any other moderated group, to which readers cannot post.
-func (s Settings) groupStatus(group groups.Group) string {
-	if !group.Moderated {
-		return "y"
-	}
-	if _, err := s.moderatorAddress(group.Name); err != nil {
-		return "n"
-	}
-	return "m"
-}
-
 // prepareModeratorMail requires the post lock. It collects what mailing the
 // post needs and reserves the slots of both post limits. Its error is fit
 // for the poster, and means that the account is over a limit.
-func (s *Service) prepareModeratorMail(settings Settings, identity readerIdentity, checked admission.CheckedPost) (*moderatorMail, error) {
+func (s *Service) prepareModeratorMail(settings Settings, identity Identity, checked admission.CheckedPost) (*moderatorMail, error) {
 	mail := &moderatorMail{accountID: identity.accountID, post: checked.Proto, group: checked.Moderated, settings: settings.Mail}
 	if mail.to, mail.unsendable = settings.moderatorAddress(mail.group.Name); mail.unsendable != nil {
 		return mail, nil
@@ -65,25 +52,10 @@ func (s *Service) prepareModeratorMail(settings Settings, identity readerIdentit
 	return mail, err
 }
 
-// forwardPost mails a post to its moderator and answers the reader. The mail
-// has its own time limit, so the time the upload took does not shorten it,
-// and the session's deadline starts again for the reply. The session does
-// not read meanwhile, so a reader who disconnects does not stop the mail;
-// the end of the session's context, as at a shutdown, does at once.
-func (s *nntpSession) forwardPost(mail *moderatorMail) error {
-	err := s.service.sendToModerator(s.ctx, mail)
-	if deadlineErr := s.conn.SetDeadline(time.Now().Add(nntpIdleTime)); deadlineErr != nil {
-		return deadlineErr
-	}
-	if err != nil {
-		return s.reply(441, "Posting failed: "+forwardFailure(err, mail.group.Name))
-	}
-	return s.reply(240, "Article sent to the moderator for approval "+mail.post.Parsed.MessageID)
-}
-
 // sendToModerator mails the post, and counts and logs the outcome. It is
 // called without the post lock, and holds no lock while the mail server
-// works.
+// works. The mail has its own time limit, so the time the upload took does not
+// shorten it.
 func (s *Service) sendToModerator(ctx context.Context, mail *moderatorMail) error {
 	err := mail.unsendable
 	if err == nil {
