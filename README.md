@@ -27,9 +27,24 @@ gonn config set reader.enabled true
 gonn reader add alice --groups 'local.*'
 ```
 
-Now read and post in `local.test` with a newsreader: server `localhost`, port 1563 with TLS, account `alice`. The certificate is self-signed, so the newsreader asks you to accept it. Nothing is reachable from other machines yet.
+Now read and post as `alice`, for example with tin:
 
-`gonn stats` shows what the site does, `gonn --help` lists the commands, and `kill %1` stops the site. To start over, stop it and delete `news/`.
+```sh
+TIN_HOMEDIR="$GONN_SITE" tin -r -g localhost -p 1563 -k -A local.test
+```
+
+tin suggests your own login name: clear it with Ctrl-U, type `alice`, then the password. In the list of groups, `w` writes a post and Return opens the group. `-k` uses TLS and accepts the self-signed certificate, and `TIN_HOMEDIR` keeps tin's files in `news/`, away from your own.
+
+Some builds of tin have no TLS, among them Homebrew's; they answer `Option not enabled`. gonn lets readers in only over TLS, so put `ncat` (from nmap) in between:
+
+```sh
+ncat -lk 127.0.0.1 1190 --sh-exec 'ncat --ssl localhost 1563' &
+TIN_HOMEDIR="$GONN_SITE" tin -r -g localhost -p 1190 -A local.test
+```
+
+Any other newsreader works too: server `localhost`, port 1563 with TLS. Nothing is reachable from other machines yet.
+
+`gonn stats` shows what the site does, `gonn --help` lists the commands, and `kill %1` stops the site (and `kill %2` stops `ncat`). To start over, stop it and delete `news/`.
 
 ## Documentation
 
