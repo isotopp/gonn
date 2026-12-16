@@ -78,7 +78,7 @@ func TestAMailCheckIsALongAction(t *testing.T) {
 	}
 }
 
-// A storage check reads every page of metadata.sqlite, however large it is.
+// A storage check reads both stores, however large they are.
 func TestAStorageCheckIsALongAction(t *testing.T) {
 	if !control.LongAction("storage.check") {
 		t.Error("storage.check must not end at the control deadline")

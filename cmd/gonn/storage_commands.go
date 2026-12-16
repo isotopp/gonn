@@ -2,15 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
 	"github.com/spf13/cobra"
 
-	"gonn/internal/admissionstate"
 	"gonn/internal/control"
-	"gonn/internal/metadata"
 	"gonn/internal/storage"
 )
 
@@ -128,17 +124,17 @@ func storageCommand(site *string) *cobra.Command {
 	)
 	storage.AddCommand(buffer, metabuf, rule, expiryCommand(site), &cobra.Command{
 		Use:   "check",
-		Short: "Check every page of the metadata database",
-		Long: "Check every page of the metadata database, metadata.sqlite, with SQLite's\n" +
-			"PRAGMA quick_check. It holds the pending control messages and the creation\n" +
-			"times of groups. SQLite reads a page only when a statement needs it, so\n" +
-			"damage can go unnoticed until then. The article store, articles.pebble,\n" +
-			"is not checked.\n\n" +
-			"The check reads the whole file while the daemon runs, so it takes about as\n" +
-			"long as reading the file from disk. Damage is reported with up to ten of\n" +
-			"the problems SQLite found, and fails the metadata store: admission stops\n" +
-			"until a restart, and the start refuses the damaged file unless\n" +
-			"metadata.check-at-start is false. Restore the file from a backup.",
+		Short: "Check the article store and the metadata database for damage",
+		Long: "Check the two stores for damage while the daemon runs:\n\n" +
+			"  metadata.sqlite   every page, with SQLite's PRAGMA quick_check\n" +
+			"  articles.pebble   the checksum of every block of every table\n\n" +
+			"Otherwise damage goes unnoticed until something reads the damaged place.\n" +
+			"The log and the list of tables of the article store are checked at every\n" +
+			"start, not here. The check reads all the files from disk, and prints how\n" +
+			"long each store took.\n\n" +
+			"Damage is reported and stops admission until a restart. The start then\n" +
+			"refuses the damaged store, unless metadata.check-at-start is false.\n" +
+			"Restore the store from a backup.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runControlCommand(cmd, *site, control.Request{Action: "storage.check"})
@@ -237,21 +233,4 @@ func (s *daemon) syncStorage(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return "synced storage configuration\n", nil
-}
-
-// checkMetadata runs the metadata database's integrity check for gonn
-// storage check. Damage fails the metadata store, as a write that hit it
-// would: admission stops until a restart, and the operator restores the
-// file.
-func (s *daemon) checkMetadata(ctx context.Context) (string, error) {
-	started := time.Now()
-	err := s.controls.QuickCheck(ctx)
-	if errors.Is(err, metadata.ErrDamaged) {
-		s.state.StoreFailed(admissionstate.MetadataStore, err)
-		return "", fmt.Errorf("%w; admission stopped until a restart", err)
-	}
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("metadata database ok, checked in %s\n", time.Since(started).Round(time.Millisecond)), nil
 }
