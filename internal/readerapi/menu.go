@@ -23,8 +23,8 @@ import (
 const (
 	// maxMenu is the most articles a menu has.
 	maxMenu = 5000
-	// menuReaders is how many articles are read at once for a menu. The
-	// metadata database has as many connections for readers.
+	// menuReaders is how many articles are read at once for a menu. More
+	// would let one menu take the processors and the disk from the feeds.
 	menuReaders = 4
 	// maxOlderLookups is the most Message-IDs that are looked up for a menu
 	// to find the older articles of its threads.

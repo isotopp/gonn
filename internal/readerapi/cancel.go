@@ -40,7 +40,7 @@ func (s *service) cancelArticle(c *call, in cancelRequest) (any, error) {
 	defer leave()
 
 	// Nobody but this account can have made such a Message-ID.
-	if done, err := s.readers.Filed(ctx, id); err != nil {
+	if done, err := s.filed(ctx, id); err != nil {
 		return nil, postError(err)
 	} else if done {
 		return nil, nil

@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"gonn/internal/counters"
 	"gonn/internal/groups"
 	"gonn/internal/moderators"
 	"gonn/internal/postlimit"
@@ -482,6 +483,41 @@ func TestThePostOutlivesItsRequest(t *testing.T) {
 	})
 }
 
+// A disk that does not answer holds nobody's places for long: not for the
+// post, nor for the question whether an earlier one was filed, nor for those
+// that wait for another attempt.
+func TestAStalledDiskDoesNotLockThePosterOut(t *testing.T) {
+	testArticles(t, func(t *testing.T, n *newsstand) {
+		n.identify("Alice")
+		n.syncNow = func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		for number := range 8 {
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+			<-n.send(ctx, request(number%2, nil))
+			cancel()
+		}
+		time.Sleep(10 * time.Minute)
+		n.get(http.StatusOK, "", groupsPath)
+	})
+}
+
+// A post that fails for a reason at the server is no refusal.
+func TestFailedPostsAreCountedAsFailed(t *testing.T) {
+	testArticles(t, func(t *testing.T, n *newsstand) {
+		n.identify("Alice")
+		n.syncNow = func(context.Context) error { return errors.New("disk on fire") }
+		n.refused(http.StatusServiceUnavailable, "unavailable", postPath, request(1, nil))
+		n.refused(http.StatusForbidden, "group_refused", postPath, request(2, fields{"groups": []string{hiddenGroup}}))
+		for _, call := range n.web.Snapshot().Calls {
+			if call.Name == "POST /articles" && (call.Requests[counters.WebFailed] != 1 || call.Requests[counters.WebRefused] != 1) {
+				t.Errorf("failed %d, refused %d; want 1 of each", call.Requests[counters.WebFailed], call.Requests[counters.WebRefused])
+			}
+		}
+	})
+}
+
 // A post to a moderated group is mailed once. If it is not known whether the
 // mail went out, gonn does not send it again by itself.
 func TestPostToAModerator(t *testing.T) {
@@ -569,6 +605,11 @@ func TestPostToAModerator(t *testing.T) {
 		n.refused(http.StatusConflict, "unconfirmed", postPath, body(3))
 		if len(working.Messages()) != 1 {
 			t.Errorf("%d mails; want 1", len(working.Messages()))
+		}
+		// The moderator did get it, and has published it.
+		n.file(id, reviewGroup, "Approved: mod@example.net\nSubject: Tea\n\nGrüner Tee\n")
+		if again := mailed(3); again != id {
+			t.Errorf("sent again after its publication: %s; want %s", again, id)
 		}
 	})
 }

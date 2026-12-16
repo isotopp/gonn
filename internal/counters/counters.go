@@ -1,6 +1,7 @@
 // Package counters counts articles, downstream replies and the requests of
-// the web newsreader since the daemon started. Admission and outbound record into them on the per-article path,
-// so recording is atomic and does not allocate.
+// the web newsreader since the daemon started. Admission and outbound record
+// into them on the per-article path, so recording there is atomic and does
+// not allocate. WebReader counts sessions too, under a lock of its own.
 package counters
 
 import (

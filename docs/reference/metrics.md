@@ -87,7 +87,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 |---|---|---|
 | `ok` | `2xx`, `304` | Answered. Counts also if the client did not take the whole reply. |
 | `refused` | `4xx`, `503` | Not carried out: wrong, not allowed, not found, or over a limit. A `503` also comes from a login without a free password check slot, and from a gonn that is stopping. |
-| `failed` | `500` | An error of gonn. The log has the cause, for a damaged user database at most once a minute. |
+| `failed` | `500`, `503` to a post | An error of gonn, or a post that it could not file or mail, such as with a full disk or an unusable mail server. The log has the cause, for a damaged user database at most once a minute. |
 | `aborted` | | The client went away before gonn had the answer |
 
 ### Outbound results

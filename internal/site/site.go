@@ -216,7 +216,7 @@ type DataPaths struct {
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
 	// NNRP is the directory of the reader service: accounts, message of
-	// the day and moderators list.
+	// the day, moderators list, and the databases of the web readers.
 	NNRP    string `yaml:"nnrp"`
 	Control string `yaml:"control-socket"`
 }

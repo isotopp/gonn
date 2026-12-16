@@ -166,7 +166,8 @@ func findCrossposts(c *call, group reader.Group, read, unread []userdb.Range) ([
 	type turned struct{ read, unread []int64 }
 	others := make(map[string]*turned)
 	find := func(ranges []userdb.Range, list func(*turned) *[]int64) error {
-		return walkCrossposts(c.Context(), group, newest(ranges, maxCrossposted), func(m articles.GroupMembership) {
+		_, newest := cutNewest(ranges, maxCrossposted)
+		return walkCrossposts(c.Context(), group, newest, func(m articles.GroupMembership) {
 			if others[m.Group] == nil {
 				others[m.Group] = new(turned)
 			}
@@ -210,20 +211,6 @@ func walkCrossposts(ctx context.Context, group reader.Group, ranges []userdb.Ran
 		}
 	}
 	return nil
-}
-
-// newest returns the last count numbers of ranges that are in order.
-func newest(ranges []userdb.Range, count int64) []userdb.Range {
-	for i, r := range slices.Backward(ranges) {
-		if size := r.Last - r.First + 1; size < count {
-			count -= size
-			continue
-		}
-		kept := slices.Clone(ranges[i:])
-		kept[0].First = r.Last - count + 1
-		return kept
-	}
-	return ranges
 }
 
 // toRanges joins numbers that follow each other.

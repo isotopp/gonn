@@ -63,6 +63,7 @@ type newsstand struct {
 	// stop tells the interface that gonn stops, and serve starts a new one.
 	stop, serve func()
 	server      *httptest.Server
+	web         counters.WebReader
 }
 
 // restart begins again with what is on disk.
@@ -121,7 +122,7 @@ func testArticles(t *testing.T, run func(*testing.T, *newsstand)) {
 				SyncNow: func(ctx context.Context) error { return n.syncNow(ctx) },
 			}, a.settings)
 			n.server = httptest.NewTestServer(t, readerapi.New(readerapi.Options{
-				Readers: a.core, Users: a.users, Logins: a.logins, Stopping: stopping,
+				Readers: a.core, Users: a.users, Logins: a.logins, Stopping: stopping, Counters: &n.web,
 			}))
 			// As the real server: the deadlines of a long call must move.
 			n.server.Config.ReadTimeout, n.server.Config.WriteTimeout = 15*time.Second, 15*time.Second

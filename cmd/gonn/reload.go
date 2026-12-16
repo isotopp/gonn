@@ -331,9 +331,9 @@ func (s *daemon) readerSettings() reader.Settings {
 	}
 }
 
-// publishSessionSettings hands the NNTP sessions their settings after a
-// change the daemon's mutex does not cover: the group catalogue, which
-// admission owns.
+// publishSessionSettings hands the NNTP sessions and the reader core their
+// settings after a change the daemon's mutex does not cover: the group
+// catalogue, which admission owns.
 func (s *daemon) publishSessionSettings() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

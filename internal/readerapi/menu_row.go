@@ -38,10 +38,6 @@ type menuRow struct {
 
 // readMenuRow reads the row of an article that Walk gave. It returns
 // reader.ErrNoArticle if the article has gone since.
-//
-// A cache of rows by Message-ID belongs here. Walk names only articles that
-// are there at this moment, so a menu leaves out a cancelled one even if its
-// row is still kept.
 func readMenuRow(ctx context.Context, group reader.Group, entry articles.GroupArticle) (menuRow, error) {
 	found, err := group.Read(ctx, entry)
 	if err != nil {

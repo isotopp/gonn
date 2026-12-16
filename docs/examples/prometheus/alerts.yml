@@ -133,7 +133,7 @@ groups:
           severity: ticket
         annotations:
           summary: "gonn on {{ $labels.instance }} failed to answer web readers"
-          description: "Look for 'user database failed' and 'reader request failed' in the log."
+          description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
 
       - alert: GonnCertificateExpiring
         expr: probe_ssl_earliest_cert_expiry{job="gonn-nntp"} - time() < 14 * 86400

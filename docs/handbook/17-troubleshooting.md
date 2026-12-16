@@ -207,12 +207,12 @@ An error has a `code` beside its status; the [reader API reference](../reference
 | `413` in HTML for a long post | The proxy's limit for bodies is too low. |
 | Any error page from `500` to `504` in HTML, not in JSON | It comes from the proxy, which cannot reach gonn, does not accept its certificate, or gives up too early. The error log of the proxy says which. |
 | `429` `too_many_requests` | More than 8 requests of one reader at once, over all devices. The app or program should wait and ask again. |
-| `503` `busy` | More than 64 requests of all readers at once. Now and then it does no harm. If it stays, look at the time for a menu and at the disk. |
+| `503` `busy` | Too many requests of all readers at once: 64, or 32 for a reader who has one running already. Now and then it does no harm. If it stays, look at the time for a menu and at the disk. |
 | `500` `internal` for one reader | Usually a damaged database. The log has `user database failed` with the file: [repair it](13-backup-and-recovery.md#a-damaged-user-database). |
 | `500` `internal` for all readers | The disk is full or failing, or the daemon user may not write to `nnrp/users/`. The log has the error. |
 | `403` `post_refused`, `group_refused`, `429` `post_limit`, `503` `mail_failed` | As over NNTP; the text has the reason ([Posts are rejected](#posts-are-rejected), [Posts to moderated groups fail](#posts-to-moderated-groups-fail)). |
 | `403` `no_post_identity` | The reader has not set a name and address for posts yet. |
-| New articles look read, or old ones unread | The metadata database or the reader's database was replaced by a copy ([chapter 13](13-backup-and-recovery.md#a-damaged-metadata-database)). gonn knows read articles by their numbers. |
+| New articles look read, or old ones unread | The article store (`storage/articles.pebble`) or the reader's database was replaced by a copy or began empty. gonn knows read articles by their numbers. |
 | A group shows unread articles, but its menu is empty | The unread articles are gone, or [rules](../reference/reader-api.md#hidden-articles) hide them. Marking the group read ends it. |
 
 ## Logins are refused or slow

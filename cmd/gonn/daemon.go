@@ -57,7 +57,8 @@ import (
 // The subsystems own and lock the rest themselves, so the storage
 // commands, the group and control message commands, expiry, peer status
 // and purge, and the counters run without mu; a group change takes mu
-// only to publish the session settings afterwards.
+// only to publish the settings of the sessions and of the reader core
+// afterwards.
 //
 // # Lock order
 //
@@ -66,8 +67,11 @@ import (
 //
 //  1. storage's expiry exclusion (Manager.BeginExpiry), held by a whole
 //     expiry run or wrap sweep pass;
-//  2. reader's post lock (Service.HoldPosts), held by the control actions
-//     that change what a reader post is authorized under;
+//  2. the turns of the web newsreader's interface (readerapi): that of an
+//     article being posted, held while it is checked, filed or mailed, or
+//     that of an account's marks; then reader's post lock
+//     (Service.HoldPosts), held by the control actions that change what a
+//     reader post is authorized under;
 //  3. the daemon's mutex;
 //  4. admission's groups lock, held by a reload from PrepareGroupsReload
 //     to its commit;
@@ -80,8 +84,10 @@ import (
 //     lock, outbound's queue locks (the map of open queues, then one slot),
 //     management's request tracker, the login failure counter's lock
 //     (loginguard.Counter), the post counter's lock (postlimit.Counter), the
-//     lock of the web readers' databases (userdb.Set), and the admission
-//     state's lock (admissionstate.Tracker), which is taken last of all.
+//     lock of the web readers' databases (userdb.Set), readerapi's counts
+//     of running requests, the lock of their sessions' counter
+//     (counters.WebReader), and the admission state's lock
+//     (admissionstate.Tracker), which is taken last of all.
 //
 // One exception: a reload commits the groups before it publishes the
 // registry, and the reader settings it publishes read the catalogue
@@ -466,7 +472,8 @@ func (s *daemon) peerRoot() string {
 }
 
 // nnrpDir requires the daemon's mutex. It is the directory of the reader
-// accounts, the message of the day and the moderators list.
+// accounts, the message of the day, the moderators list, and of users/, the
+// databases of the web readers.
 func (s *daemon) nnrpDir() string {
 	return sitefile.Path(s.site, s.cfg.Paths.NNRP)
 }

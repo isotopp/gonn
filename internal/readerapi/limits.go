@@ -1,6 +1,7 @@
 package readerapi
 
 import (
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -161,10 +162,14 @@ func (x *exchange) begin() error {
 	return nil
 }
 
-// resultOf tells how to count a request by the status of its reply. Every
-// 503 comes from a limit, or from gonn stopping.
-func resultOf(status int) counters.WebResult {
+// resultOf tells how to count a request by the status of its reply and the
+// error, if there was one. A 503 that is no failure comes from a limit, or
+// from gonn stopping.
+func resultOf(status int, err error) counters.WebResult {
+	reply, ok := errors.AsType[*apiError](err)
 	switch {
+	case ok && reply.failure:
+		return counters.WebFailed
 	case status >= 200 && status < 400:
 		return counters.WebOK
 	case status >= 400 && status < 500, status == http.StatusServiceUnavailable:

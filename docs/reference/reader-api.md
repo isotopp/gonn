@@ -596,7 +596,7 @@ The answer is the rule as gonn keeps it:
 
 | `field` | `value` | Matches |
 |---|---|---|
-| `thread` | A Message-ID with its brackets: the `root` of a thread in the menu | The whole thread, also what arrives later. gonn compares the root, the roots of threads joined to it by their subject, the first article that the menu has of it, and what that article names as its beginning. |
+| `thread` | A Message-ID with its brackets: the `root` of a thread in the menu | The whole thread, also what arrives later. gonn compares the root, the roots of threads joined to it by their subject, the first article that the menu has of it, and what that article names as its beginning. A reply that names only the article it answers, and not the beginning, is missed if that article is not in the menu any more. |
 | `subject` | A subject, which can have "Re:" and can be one that a menu has cut off | Each article with the same base subject: without "Re:", "Aw:", "Fwd:" and labels in brackets before it. Case does not matter. The first 150 characters count. |
 | `author` | An address, or a whole `From` field with one, of which the address is kept | Each article whose first author has this address. Case does not matter, and neither does the name. A menu shows only names; the address is in the `From` header of the [article](#get-groupsgrouparticlesnumber). |
 
