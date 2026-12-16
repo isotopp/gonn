@@ -12,8 +12,9 @@ Approved by the operator on 2026-12-16. Derived from the approved [user stories]
 | T-05 | merged, verified ([report](reports/T-05.md)) | `c97f57d` |
 | T-08 | merged, verified ([report](reports/T-08.md)) | `567c41d` |
 | T-04 | merged, verified ([report](reports/T-04.md)) | `7175ba8` |
-| T-03 | in progress | |
-| T-06, T-07, T-10 to T-19 | not started | |
+| T-03 | merged, verified; INN comparison still to run ([report](reports/T-03.md)) | `9c2bab5` |
+| T-06 | in progress | |
+| T-07, T-10 to T-19 | not started | |
 
 The epic `article-store` runs at the same time and changes how `internal/nntp` and the daemon reach article metadata. T-03 moves the same code. This branch contains that epic up to its T-06 (`ad8e770`), the interface in front of the metadata, and merges into `main` only after that epic. Decisions made while the operator is away are in [`decisions.md`](decisions.md). Worktrees and branches are kept.
 
@@ -234,6 +235,7 @@ US-12. Prerequisites: T-14. *Race.*
 - `POST /articles` and `POST /articles/cancel` as the proposal says, through `internal/reader`. A cancel is an ordinary control article with the post's `Cancel-Key`.
 - The app sends a random key with each post. gonn makes the Message-ID from it and the account, so a repeated post is the same article, and the answer is the first one's.
 - Text goes out as `text/plain; charset=utf-8; format=flowed`, as 8-bit or quoted-printable when lines are too long. `From` and `Subject` have encoded words.
+- The end of the HTTP request does not end a post: otherwise a moderator may get the mail without gonn knowing.
 - `References` is cut as RFC 5537 section 3.4.4 allows.
 
 **Evidence.** Package tests that read back with T-04's decoder; each refusal of NNRP with its reason; the repeated post; a name with a line break. Daemon test: a web post reaches an NNRP reader and a peer, and is cancelled.
