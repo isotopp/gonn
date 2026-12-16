@@ -33,6 +33,16 @@ func (e injectedError) Error() string { return fmt.Sprintf("injected (%d): %v", 
 func (e injectedError) Code() int     { return e.code }
 func (e injectedError) Unwrap() error { return e.errno }
 
+// failure is shaped like a failure of the article store, which says itself that
+// it lasts until a restart.
+type failure struct{ err error }
+
+func (f failure) Error() string   { return f.err.Error() }
+func (f failure) Unwrap() error   { return f.err }
+func (f failure) Permanent() bool { return true }
+
+var errDamaged = errors.New("damaged block")
+
 func TestClassify(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -61,6 +71,10 @@ func TestClassify(t *testing.T) {
 		{"SQLITE_BUSY", codeError{5}, admissionstate.Unclassified},
 		{"SQLITE_CONSTRAINT_UNIQUE", codeError{2067}, admissionstate.Unclassified},
 		{"wrapped SQLITE_FULL", fmt.Errorf("commit: %w", codeError{13}), admissionstate.Temporary},
+		// What the article store calls a failure is one with any errno: a sync
+		// that failed for lack of space, and damage, which has none.
+		{"failure with ENOSPC", fmt.Errorf("record: %w", failure{syscall.ENOSPC}), admissionstate.Permanent},
+		{"failure without errno", failure{errDamaged}, admissionstate.Permanent},
 		// The errno decides where there is one: a quota exhausted under an
 		// injected fault is temporary, though its code is SQLITE_IOERR_WRITE.
 		{"injected EDQUOT", injectedError{778, syscall.EDQUOT}, admissionstate.Temporary},

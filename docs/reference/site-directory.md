@@ -16,7 +16,11 @@ Everything a gonn site needs is in one directory, given to every command with `-
 │   └── key.pem                      0600  private key
 ├── storage/                         0700  paths.storage
 │   ├── default.cycbuff              0600  article storage, one file per buffer
-│   ├── metadata.sqlite              0600  history, numbering, overview, ownership, pending controls
+│   ├── articles.pebble/             0700  article store: history, numbering, ownership, storage references
+│   │   ├── *.log                    0600  write-ahead log
+│   │   ├── *.sst                    0600  tables
+│   │   └── …                              its list of tables, options and lock
+│   ├── metadata.sqlite              0600  pending controls, creation times of groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   └── metadata.sqlite-shm          0600  SQLite shared memory
 ├── peers/                           0700  paths.peers
@@ -46,6 +50,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
 | `storage/*.cycbuff` | `init` (`default`), `storage sync` | The daemon | Never. |
+| `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped. Without it, every stored article is lost to readers. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). |
 | `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
 | `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers' identity and subscription files, without their queue. Move one back to `peers/<peer>/` and reload to restore the peer. Delete them by hand when sure. |
@@ -106,7 +111,8 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Item | Size |
 |---|---|
 | Each buffer | Its configured capacity, allocated up front |
-| `metadata.sqlite` | Grows with the articles in history, rejected ones included, and their groups; watch it |
+| `articles.pebble` | Grows with the articles in history, rejected ones included, and their groups; watch it. Its logs and the tables it is rewriting take some hundred MB more at times |
+| `metadata.sqlite` | Grows with the groups and the pending control messages; small |
 | `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
 | Everything else | Kilobytes |
 

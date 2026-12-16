@@ -5,13 +5,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/site"
 	"gonn/internal/storage"
 )
@@ -125,11 +125,7 @@ func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
-	db, err := metadata.Open(t.Context(), filepath.Join(t.TempDir(), metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := articlestest.Open(t, t.TempDir(), articles.Options{})
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
 	for _, c := range []struct {
@@ -138,7 +134,7 @@ func TestScheduledExpiryLogsHowItEnded(t *testing.T) {
 		delivery Delivery
 		want     string
 	}{
-		{"finished", t.Context(), noDelivery{}, `level=INFO msg="scheduled expiry finished" result="cleared 0 body references, 0 history entries, 0 queued deliveries, and 0 ownership records"`},
+		{"finished", t.Context(), noDelivery{}, `level=INFO msg="scheduled expiry finished" result="cleared 0 body references, 0 weeks of history, 0 queued deliveries, and 0 ownership records"`},
 		{"failed", t.Context(), failingDelivery{}, `level=WARN msg="scheduled expiry incomplete" error="queue fixture fails" progress=`},
 		{"stopped", stopped, noDelivery{}, ""},
 	} {

@@ -17,6 +17,15 @@ func Open(string) *Set { return nil }
 // FileSync returns nil: the store keeps its own file sync.
 func (*Set) FileSync(string) func(*os.File) error { return nil }
 
+// StoreSync returns nil: the article store syncs undisturbed.
+func (*Set) StoreSync(string) func(string) error { return nil }
+
+// StoreWrite returns nil: the article store writes undisturbed.
+func (*Set) StoreWrite(string) func(string) error { return nil }
+
+// StoreSpace returns nil: the article store asks the filesystem itself.
+func (*Set) StoreSpace(string) func(string) (uint64, error) { return nil }
+
 // CycbuffSync returns nil: the cycbuffs keep their own file sync.
 func (*Set) CycbuffSync(string) func(*os.File) error { return nil }
 

@@ -50,10 +50,12 @@ func (a *Service) recordGroupChanges(added, removed []string, creator string) {
 		return
 	}
 	if !a.state.WritesMetadata() {
-		slog.Warn("record group creation times", "error", "the metadata database failed")
+		slog.Warn("record group creation times", "error", a.state.Snapshot().Reason)
 		return
 	}
-	if err := a.controls.RecordGroupChanges(context.Background(), added, removed, creator, a.now()); err != nil {
+	err := a.controls.RecordGroupChanges(context.Background(), added, removed, creator, a.now())
+	a.state.ControlWrite(err)
+	if err != nil {
 		slog.Warn("record group creation times", "error", err)
 	}
 }
@@ -67,11 +69,13 @@ func (a *Service) reconcileGroupCreations(catalogue groups.Catalogue) {
 		return
 	}
 	if !a.state.WritesMetadata() {
-		slog.Warn("record group creation times", "error", "the metadata database failed")
+		slog.Warn("record group creation times", "error", a.state.Snapshot().Reason)
 		return
 	}
-	if err := a.controls.ReconcileGroupCreations(context.Background(), groupNames(catalogue),
-		metadata.CreatorOperator, a.now()); err != nil {
+	err := a.controls.ReconcileGroupCreations(context.Background(), groupNames(catalogue),
+		metadata.CreatorOperator, a.now())
+	a.state.ControlWrite(err)
+	if err != nil {
 		slog.Warn("record group creation times", "error", err)
 	}
 }

@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/groups"
-	"gonn/internal/metadata"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
@@ -28,11 +29,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		t.Fatal(err)
 	}
 	defer buffer.Close()
-	history, err := metadata.Open(ctx, filepath.Join(dir, "metadata.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer history.Close()
+	history := articlestest.Open(t, dir, articles.Options{})
 
 	now := time.Now().UTC().Truncate(time.Second)
 	const visible = "local.visible"
@@ -47,11 +44,11 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		if err != nil {
 			t.Fatal(err)
 		}
-		entry := metadata.Article{
-			History: metadata.History{MessageID: id, PostedAt: posted, ArrivedAt: now},
-			Body:    &metadata.BodyMetadata{Token: token, Newsgroups: []string{group}, FiledGroups: []string{group}},
+		entry := articles.Article{
+			History: articles.History{MessageID: id, PostedAt: posted, ArrivedAt: now},
+			Body:    &articles.BodyMetadata{Token: token, Newsgroups: []string{group}, FiledGroups: []string{group}},
 		}
-		if err := history.File(ctx, entry, ""); err != nil {
+		if err := history.Record(ctx, entry, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -103,8 +100,8 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	if _, err := io.ReadFull(clientConn, prefix[:]); err != nil {
 		t.Fatal(err)
 	}
-	var expired []metadata.BufferReference
-	if err := history.VisitBufferReferences(ctx, buffer.ID(), func(ref metadata.BufferReference) error {
+	var expired []articles.BufferReference
+	if err := history.VisitBufferReferences(ctx, buffer.ID(), func(ref articles.BufferReference) error {
 		if ref.MessageID == reused {
 			expired = append(expired, ref)
 		}
@@ -115,8 +112,10 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 	if removed, err := history.ClearBodyReferences(ctx, expired); err != nil || removed != 1 {
 		t.Fatalf("clear old visible reference = %d, %v", removed, err)
 	}
-	if removed, err := history.PruneAbsentHistory(ctx, now, 10); err != nil || removed != 1 {
-		t.Fatalf("prune old visible history = %d, %v", removed, err)
+	// A year later, the history of the week is forgotten. The other article
+	// keeps its body and so its history.
+	if weeks, err := history.PruneHistory(ctx, now.AddDate(1, 0, 0)); err != nil || weeks != 1 {
+		t.Fatalf("prune history = %d weeks, %v", weeks, err)
 	}
 	file(reused, hidden, "new private subject", now)
 

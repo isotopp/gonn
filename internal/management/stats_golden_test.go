@@ -147,7 +147,7 @@ func TestCountersJSON(t *testing.T) {
 		t.Errorf("filing %+v", got.Filing)
 	case len(got.Spools) != 1 || got.Spools[0].Name != "default" || got.Spools[0].SyncSeconds != 0.004:
 		t.Errorf("spools %+v", got.Spools)
-	case got.SyncRounds != 3 || len(got.Databases) != 2 || got.Databases[1].Peer != "down.example":
+	case got.SyncRounds != 3 || len(got.Databases) != 3 || got.Databases[2].Peer != "down.example":
 		t.Errorf("sync rounds %d, databases %+v", got.SyncRounds, got.Databases)
 	case len(got.Outbound) != 2 || *got.Outbound[0].Waiting != 5 || got.Outbound[1].Waiting != nil ||
 		got.Outbound[1].WaitingError != "open queue:\nlocked" || got.Outbound[1].RoundTrips["ihave"].Count != 1 ||

@@ -11,6 +11,7 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 
+	"gonn/internal/pebblefs"
 	"gonn/internal/spool"
 )
 
@@ -40,7 +41,7 @@ func (s *Store) read(ctx context.Context, fn func(view) error) error {
 	weeks := s.weeks.Load()
 	it, err := s.db.NewIter(&options)
 	if err != nil {
-		return err
+		return damaged(err)
 	}
 	for now := s.weeks.Load(); now != weeks; now = s.weeks.Load() {
 		// The list must fit what the iterator sees. If a week was added
@@ -48,14 +49,23 @@ func (s *Store) read(ctx context.Context, fn func(view) error) error {
 		// list would miss it.
 		weeks = now
 		if err := it.Close(); err != nil {
-			return err
+			return damaged(err)
 		}
 		if it, err = s.db.NewIter(&options); err != nil {
-			return err
+			return damaged(err)
 		}
 	}
 	err = fn(view{it, *weeks})
-	return errors.Join(err, it.Close())
+	return damaged(errors.Join(err, it.Close()))
+}
+
+// damaged marks the error of a damaged block as what it is for the store: a
+// failure that lasts until a restart. See State.
+func damaged(err error) error {
+	if pebble.IsCorruptionError(err) {
+		return &pebblefs.Failure{Err: err}
+	}
+	return err
 }
 
 // get returns the value of a key. It is valid until the view is used again.

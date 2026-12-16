@@ -103,6 +103,8 @@ type Options struct {
 	// BatchSize limits how many concurrent filings share one commit. Zero
 	// selects sqlbatch.DefaultSize.
 	BatchSize int
+	// Faults let tests see and disturb what the store does to the disk.
+	Faults Faults
 }
 
 // DefaultMemTableSize is Options.MemTableSize when zero.
@@ -135,7 +137,7 @@ func Open(ctx context.Context, path string, options Options) (*Store, error) {
 }
 
 func open(ctx context.Context, base vfs.FS, path string, options Options) (*Store, error) {
-	s := &Store{disk: pebblefs.New(privateFS{base}), abandoned: make(chan struct{})}
+	s := &Store{disk: pebblefs.New(privateFS{options.Faults.wrap(base)}), abandoned: make(chan struct{})}
 	db, err := s.disk.Open(ctx, path, s.pebbleOptions(options))
 	if err != nil {
 		return nil, fmt.Errorf("open article store %q: %w", path, err)
@@ -158,7 +160,7 @@ func (s *Store) pebbleOptions(options Options) *pebble.Options {
 			// Without this function Pebble ends the process. With it, whoever
 			// reads the block gets an error. Pebble may hold locks here.
 			DataCorruption: func(info pebble.DataCorruptionInfo) {
-				err := fmt.Errorf("article store is damaged: %s: %w", info.Path, info.Details)
+				err := error(&pebblefs.Failure{Err: fmt.Errorf("article store is damaged: %s: %w", info.Path, info.Details)})
 				s.damage.CompareAndSwap(nil, &err)
 			},
 		},

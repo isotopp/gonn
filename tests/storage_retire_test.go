@@ -113,7 +113,7 @@ func TestRetiringMembersWhileFeedsFile(t *testing.T) {
 // append before the retirement, retries in the metabuf's new current member
 // instead of being deferred. The race is too narrow to provoke over the
 // network, so the test files through the daemon's admission in process and
-// holds the metadata store, which keeps an earlier filing inside the
+// holds the article store, which keeps an earlier filing inside the
 // member's gate while the retirement waits for it.
 func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 	f := newRingFixtureOf(t, []ringMember{{"first", 2, 0}, {"second", 4, 0}, {"third", 4, 0}}, "ring fixture\r\n")
@@ -139,7 +139,7 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 		err    error
 	}
 
-	// Hold the metadata store, so the next filing keeps second's gate.
+	// Hold the article store, so the next filing keeps second's gate.
 	held, hold := make(chan struct{}), make(chan struct{})
 	// A failed wait releases the store too, so the test ends.
 	release := sync.OnceFunc(func() { close(hold) })
@@ -147,7 +147,7 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 	holder := make(chan error, 1)
 	go func() {
 		holder <- server.history.Record(t.Context(), articles.Article{History: articles.History{
-			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}}, "",
+			MessageID: "<holder@example.net>", ArrivedAt: time.Now(), PostedAt: f.date}},
 			func(articles.Filing) error { close(held); <-hold; return nil })
 	}()
 	<-held

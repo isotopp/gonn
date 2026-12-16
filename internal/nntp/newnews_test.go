@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/nntp"
 )
 
@@ -123,19 +123,19 @@ func TestNewnewsListsOnlyRetrievableArticles(t *testing.T) {
 	arrive(at, withdrawn, carriedGroup)
 	arrive(at, expired, carriedGroup)
 	arrive(at, kept, carriedGroup)
-	if err := s.history.Record(ctx, metadata.Article{History: metadata.History{MessageID: bodyless, PostedAt: at, ArrivedAt: at}}, "",
-		func(f metadata.Filing) error { return f.Withdraw(withdrawn) }); err != nil {
+	if err := s.history.Record(ctx, articles.Article{History: articles.History{MessageID: bodyless, PostedAt: at, ArrivedAt: at}},
+		func(f articles.Filing) error { return f.Withdraw(withdrawn) }); err != nil {
 		t.Fatal(err)
 	}
-	entry, err := s.history.Lookup(ctx, expired)
+	token, err := s.history.Token(ctx, expired)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.history.VisitBufferReferences(ctx, entry.Body.Token.BufferID, func(ref metadata.BufferReference) error {
+	if err := s.history.VisitBufferReferences(ctx, token.BufferID, func(ref articles.BufferReference) error {
 		if ref.MessageID != expired {
 			return nil
 		}
-		_, err := s.history.ClearBodyReferences(ctx, []metadata.BufferReference{ref})
+		_, err := s.history.ClearBodyReferences(ctx, []articles.BufferReference{ref})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -149,22 +149,21 @@ func TestNewnewsListsOnlyRetrievableArticles(t *testing.T) {
 	expectLines(t, c.doBlock("NEWNEWS * 19700101 000000 GMT", newnewsReply), kept)
 }
 
-// A client that reads its long list slowly keeps no read transaction open:
-// meanwhile articles are filed, and a sync copies the whole log into the
-// database, which an open read would hold back.
+// While a client reads its long list slowly, articles are filed and synced,
+// and other readers find them.
 func TestNewnewsToASlowClientHoldsNothingUp(t *testing.T) {
 	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
 	ctx := context.Background()
-	const articles = 120 // More than a write buffer of Message-IDs.
+	const listed = 120 // More than a write buffer of Message-IDs.
 	id := func(i int) string { return fmt.Sprintf("<%s-%d@example.net>", strings.Repeat("long", 10), i) }
-	for i := range articles {
+	for i := range listed {
 		s.file(id(i), carriedGroup, "body\r\n")
 	}
 	c := s.reader()
 	c.write("NEWNEWS * 19700101 000000 GMT\r\n")
 	c.expectLine(newnewsReply)
-	if line := c.line(); line != id(articles-1) {
-		t.Fatalf("first Message-ID %q, want %q", line, id(articles-1))
+	if line := c.line(); line != id(listed-1) {
+		t.Fatalf("first Message-ID %q, want %q", line, id(listed-1))
 	}
 
 	// The service now waits for the client to read on.
@@ -172,14 +171,11 @@ func TestNewnewsToASlowClientHoldsNothingUp(t *testing.T) {
 	if err := s.history.Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if s.history.CheckpointPending() {
-		t.Fatal("the waiting NEWNEWS held back the checkpoint")
-	}
 	s.reader().do("STAT <meanwhile@example.net>", 223)
 
 	// The article filed meanwhile is not part of the running list.
 	rest := c.block()
-	if len(rest) != articles-1 || rest[len(rest)-1] != id(0) {
-		t.Fatalf("%d more Message-IDs, want %d up to %s", len(rest), articles-1, id(0))
+	if len(rest) != listed-1 || rest[len(rest)-1] != id(0) {
+		t.Fatalf("%d more Message-IDs, want %d up to %s", len(rest), listed-1, id(0))
 	}
 }

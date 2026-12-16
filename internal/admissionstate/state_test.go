@@ -87,16 +87,16 @@ func TestNewTrackerIsRunning(t *testing.T) {
 	if snapshot.Reason != "" || len(snapshot.Failed) != 0 {
 		t.Fatalf("running snapshot %+v", snapshot)
 	}
-	tracker.MetadataWrite(nil)
+	tracker.ArticleWrite(nil)
 	if n := log.count("admission"); n != 0 {
 		t.Fatalf("a successful commit logged:\n%s", strings.Join(log.lines(), "\n"))
 	}
 }
 
-func TestATemporaryMetadataFailureSetsDiskFullUntilACommitSucceeds(t *testing.T) {
+func TestATemporaryArticleFailureSetsDiskFullUntilACommitSucceeds(t *testing.T) {
 	tracker, log := newTracker(t)
 	for range 3 {
-		tracker.MetadataWrite(syscall.ENOSPC)
+		tracker.ArticleWrite(syscall.ENOSPC)
 	}
 	expectState(t, tracker, admissionstate.DiskFull)
 	// Each article still tries its own commit, so that the first one that
@@ -112,11 +112,11 @@ func TestATemporaryMetadataFailureSetsDiskFullUntilACommitSucceeds(t *testing.T)
 	}
 
 	// A failure that does not concern space changes nothing.
-	tracker.MetadataWrite(errors.New("UNIQUE constraint failed"))
+	tracker.ArticleWrite(errors.New("UNIQUE constraint failed"))
 	expectState(t, tracker, admissionstate.DiskFull)
 
-	tracker.MetadataWrite(nil)
-	tracker.MetadataWrite(nil)
+	tracker.ArticleWrite(nil)
+	tracker.ArticleWrite(nil)
 	expectState(t, tracker, admissionstate.Running)
 	if snapshot := tracker.Snapshot(); snapshot.Reason != "" {
 		t.Fatalf("running again with reason %q", snapshot.Reason)
@@ -125,53 +125,53 @@ func TestATemporaryMetadataFailureSetsDiskFullUntilACommitSucceeds(t *testing.T)
 		t.Fatalf("want one line for the return to running, got:\n%s", strings.Join(lines, "\n"))
 	}
 
-	tracker.MetadataWrite(syscall.EDQUOT)
+	tracker.ArticleWrite(syscall.EDQUOT)
 	expectState(t, tracker, admissionstate.DiskFull)
 	if n := log.count("state=disk_full"); n != 2 {
 		t.Fatalf("a second run of failures was not logged once:\n%s", strings.Join(log.lines(), "\n"))
 	}
 }
 
-func TestAPermanentMetadataFailureFailsUntilRestart(t *testing.T) {
+func TestAPermanentArticleFailureFailsUntilRestart(t *testing.T) {
 	tracker, log := newTracker(t)
-	tracker.MetadataWrite(syscall.ENOSPC)
-	tracker.MetadataWrite(syscall.EIO)
+	tracker.ArticleWrite(syscall.ENOSPC)
+	tracker.ArticleWrite(syscall.EIO)
 	expectState(t, tracker, admissionstate.Failed)
 	if tracker.Admits() || tracker.WritesMetadata() {
 		t.Fatal("a failed site admits articles or writes metadata")
 	}
 
 	// Nothing but a restart ends it.
-	tracker.MetadataWrite(nil)
-	tracker.MetadataWrite(syscall.ENOSPC)
-	tracker.MetadataWrite(syscall.EROFS)
-	tracker.StoreFailed("metadata", errors.New("later failure"))
+	tracker.ArticleWrite(nil)
+	tracker.ArticleWrite(syscall.ENOSPC)
+	tracker.ArticleWrite(syscall.EROFS)
+	tracker.StoreFailed("articles", errors.New("later failure"))
 	tracker.SetLowSpace("storage has 5 MiB free")
 	tracker.ClearLowSpace("space again")
 	expectState(t, tracker, admissionstate.Failed)
 
 	snapshot := tracker.Snapshot()
-	if len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != "metadata" || !errors.Is(snapshot.Failed[0].Err, syscall.EIO) {
-		t.Fatalf("failed snapshot %+v; want the metadata store with its first error", snapshot)
+	if len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != "articles" || !errors.Is(snapshot.Failed[0].Err, syscall.EIO) {
+		t.Fatalf("failed snapshot %+v; want the article store with its first error", snapshot)
 	}
-	if snapshot.Reason == "" {
-		t.Fatal("failed without a reason")
+	if snapshot.Reason != "article store failed" {
+		t.Fatalf("reason %q", snapshot.Reason)
 	}
 	lines := log.lines()
 	if len(lines) != 2 || !strings.Contains(lines[1], `level=ERROR msg="admission state changed" state=failed`) ||
-		!strings.Contains(lines[1], "store=metadata") || !strings.Contains(lines[1], "input/output error") {
+		!strings.Contains(lines[1], "store=articles") || !strings.Contains(lines[1], "input/output error") {
 		t.Fatalf("want disk_full, then one error for failed, got:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
-// Expiry writes the metadata database outside filing, and its errors also
-// hold the cycbuffs' read errors, which carry no SQLite result code.
+// Expiry writes the article store outside filing, and its errors also hold the
+// cycbuffs' read errors, which are no failure of the store.
 func TestAPermanentExpiryWriteFails(t *testing.T) {
 	cycbuffRead := fmt.Errorf("expire buffer default: %w", &fs.PathError{Op: "read", Path: "default.cycbuff", Err: syscall.EIO})
 	for _, c := range []struct {
 		name string
 		err  error
-		// failed is the error the failed metadata store keeps, or nil
+		// failed is the error the failed article store keeps, or nil
 		// if the state stays running.
 		failed error
 	}{
@@ -183,6 +183,8 @@ func TestAPermanentExpiryWriteFails(t *testing.T) {
 		{"SQLITE_IOERR_WRITE", fmt.Errorf("prune post ownership: %w", codeError{778}), codeError{778}},
 		{"injected EIO", injectedError{778, syscall.EIO}, injectedError{778, syscall.EIO}},
 		{"injected EROFS", injectedError{778, syscall.EROFS}, injectedError{778, syscall.EROFS}},
+		{"failure with ENOSPC", fmt.Errorf("prune article history: %w", failure{syscall.ENOSPC}), failure{syscall.ENOSPC}},
+		{"damage", failure{errDamaged}, errDamaged},
 		{"joined with a cycbuff read", errors.Join(cycbuffRead, fmt.Errorf("expire buffer other: %w", codeError{778})), codeError{778}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -195,9 +197,9 @@ func TestAPermanentExpiryWriteFails(t *testing.T) {
 				}
 				return
 			}
-			if snapshot.State != admissionstate.Failed || len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != admissionstate.MetadataStore ||
+			if snapshot.State != admissionstate.Failed || len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != admissionstate.ArticlesStore ||
 				!errors.Is(snapshot.Failed[0].Err, c.failed) || strings.Contains(snapshot.Failed[0].Err.Error(), "default.cycbuff") {
-				t.Fatalf("ExpiryWrite(%v): %+v; want failed metadata with %v", c.err, snapshot, c.failed)
+				t.Fatalf("ExpiryWrite(%v): %+v; want failed articles with %v", c.err, snapshot, c.failed)
 			}
 			if n := log.count("state=failed"); n != 1 {
 				t.Fatalf("want one line for failed, got:\n%s", strings.Join(log.lines(), "\n"))
@@ -206,14 +208,37 @@ func TestAPermanentExpiryWriteFails(t *testing.T) {
 	}
 }
 
-func TestAFailedMetadataSyncFails(t *testing.T) {
-	tracker, log := newTracker(t)
-	// A failed sync is permanent whatever its errno: the kernel may have
-	// dropped what it could not write.
-	tracker.StoreFailed("metadata", syscall.ENOSPC)
+func TestAFailedSyncOfTheArticlesOrTheMetadataFails(t *testing.T) {
+	for store, reason := range map[string]string{"articles": "article store failed", "metadata": "metadata database failed"} {
+		tracker, log := newTracker(t)
+		// A failed sync is permanent whatever its errno: the kernel may have
+		// dropped what it could not write.
+		tracker.StoreFailed(store, syscall.ENOSPC)
+		expectState(t, tracker, admissionstate.Failed)
+		// The first failure is the reason, and both are listed.
+		tracker.StoreFailed("articles", syscall.EIO)
+		tracker.StoreFailed("metadata", syscall.EIO)
+		if snapshot := tracker.Snapshot(); snapshot.Reason != reason || len(snapshot.Failed) != 2 {
+			t.Errorf("%s: snapshot %+v; want %q and both stores", store, snapshot, reason)
+		}
+		if n := log.count("state=failed"); n != 1 {
+			t.Errorf("%s: want one line for failed, got:\n%s", store, strings.Join(log.lines(), "\n"))
+		}
+	}
+}
+
+// The control messages write the metadata database, and no article waits for
+// them: only a permanent failure counts.
+func TestControlWrite(t *testing.T) {
+	tracker, _ := newTracker(t)
+	for _, err := range []error{nil, codeError{13}, syscall.ENOSPC, errors.New("no such table"), context.Canceled} {
+		tracker.ControlWrite(err)
+		expectState(t, tracker, admissionstate.Running)
+	}
+	tracker.ControlWrite(fmt.Errorf("hold control message: %w", codeError{778}))
 	expectState(t, tracker, admissionstate.Failed)
-	if n := log.count("state=failed"); n != 1 {
-		t.Fatalf("want one line for failed, got:\n%s", strings.Join(log.lines(), "\n"))
+	if snapshot := tracker.Snapshot(); snapshot.Reason != "metadata database failed" || snapshot.Failed[0].Store != "metadata" {
+		t.Fatalf("snapshot %+v", snapshot)
 	}
 }
 
@@ -245,7 +270,7 @@ func TestOtherFailedStoresLeaveTheStateAlone(t *testing.T) {
 
 func TestLowSpace(t *testing.T) {
 	tracker, log := newTracker(t)
-	tracker.MetadataWrite(syscall.ENOSPC)
+	tracker.ArticleWrite(syscall.ENOSPC)
 	tracker.SetLowSpace("storage has 5 MiB free")
 	expectState(t, tracker, admissionstate.LowSpace)
 	if tracker.Admits() || !tracker.WritesMetadata() {
@@ -257,8 +282,8 @@ func TestLowSpace(t *testing.T) {
 		t.Fatalf("reason %q", got)
 	}
 	// A commit's outcome does not end the pause.
-	tracker.MetadataWrite(nil)
-	tracker.MetadataWrite(syscall.ENOSPC)
+	tracker.ArticleWrite(nil)
+	tracker.ArticleWrite(syscall.ENOSPC)
 	expectState(t, tracker, admissionstate.LowSpace)
 
 	tracker.ClearLowSpace("storage has 2 GiB free")
@@ -281,9 +306,9 @@ func TestConcurrentCommitsLogEachChangeOnce(t *testing.T) {
 		wg.Go(func() {
 			for j := range 200 {
 				if (i+j)%3 == 0 {
-					tracker.MetadataWrite(syscall.ENOSPC)
+					tracker.ArticleWrite(syscall.ENOSPC)
 				} else {
-					tracker.MetadataWrite(nil)
+					tracker.ArticleWrite(nil)
 				}
 				_ = tracker.State()
 				_ = tracker.Snapshot()

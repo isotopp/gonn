@@ -41,7 +41,7 @@ func newgroupsSite(t *testing.T) *testSite {
 		{hiddenGroup, "operator", emptyCreated},
 		{moderatedGroup, "gonn", moderatedCreated},
 	} {
-		if err := s.history.RecordGroupChanges(ctx, []string{record.group}, nil, record.creator, record.at); err != nil {
+		if err := s.controls.RecordGroupChanges(ctx, []string{record.group}, nil, record.creator, record.at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -99,7 +99,7 @@ func TestNewgroups(t *testing.T) {
 func TestNewgroupsCenturyAtNewYear(t *testing.T) {
 	now := time.Date(2027, 1, 1, 1, 0, 0, 0, time.UTC).In(time.FixedZone("UTC-5", -5*60*60))
 	s := newTestSite(t, nntp.ReaderRole, siteOptions{now: func() time.Time { return now }})
-	if err := s.history.RecordGroupChanges(context.Background(), []string{emptyGroup}, nil, "operator", emptyCreated); err != nil {
+	if err := s.controls.RecordGroupChanges(context.Background(), []string{emptyGroup}, nil, "operator", emptyCreated); err != nil {
 		t.Fatal(err)
 	}
 	c := s.reader()

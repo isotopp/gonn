@@ -140,11 +140,9 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 		t.Fatal("password rotation or restart changed persisted account identity")
 	}
 	ownership := openArticles(t, siteDir)
-	entry, err := ownership.Lookup(t.Context(), owned)
-	if err != nil {
-		t.Fatal(err)
-	}
-	deadline := entry.ArrivedAt.Add(2 * time.Hour)
+	reference := ownership.reference(t, owned)
+	arrived := ownership.arrival(t, reference.HistoryID)
+	deadline := arrived.Add(2 * time.Hour)
 	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, accountID, deadline.Add(-time.Nanosecond)); err != nil || !found {
 		t.Fatalf("ownership lost after rotation and restart or changed retention: %v, %v", found, err)
 	}
@@ -186,24 +184,17 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	conn.Close()
 	stop()
 	ownership = openArticles(t, siteDir)
-	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, newID, entry.ArrivedAt); err != nil || found {
+	if _, found, err := ownership.OwnedPostKey(t.Context(), owned, newID, arrived); err != nil || found {
 		t.Fatalf("recreated login inherited earlier post ownership: %v, %v", found, err)
 	}
 
-	var refs []articles.BufferReference
-	if err := ownership.VisitBufferReferences(t.Context(), entry.Body.Token.BufferID, func(ref articles.BufferReference) error {
-		if ref.MessageID == owned {
-			refs = append(refs, ref)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if count, err := ownership.ClearBodyReferences(t.Context(), refs); err != nil || count != 1 {
+	if count, err := ownership.ClearBodyReferences(t.Context(), []articles.BufferReference{reference}); err != nil || count != 1 {
 		t.Fatalf("clear body while retaining ownership: %d, %v", count, err)
 	}
-	if _, err := ownership.PruneAbsentHistory(t.Context(), entry.ArrivedAt.Add(time.Nanosecond), 10); err != nil {
-		t.Fatal(err)
+	// The week of the arrival has passed, with the day that an article can be
+	// dated ahead.
+	if weeks, err := ownership.PruneHistory(t.Context(), arrived.AddDate(0, 0, 8)); err != nil || weeks != 1 {
+		t.Fatalf("prune history = %d weeks, %v", weeks, err)
 	}
 	if known, err := ownership.Known(t.Context(), owned); err != nil || known {
 		t.Fatalf("ordinary history remains before retry: %v, %v", known, err)

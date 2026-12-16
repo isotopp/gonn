@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/articles"
 	"gonn/internal/disksync"
 )
 
@@ -195,8 +196,8 @@ func (f *ringFixture) expectDelivered(ids ...int) {
 	setDownstream(f.t, f.binary, f.site, "127.0.0.1:1")
 }
 
-// storeCopy is a copy of a stopped site's stores: the metadata database,
-// the cycbuffs and the peer queues, at their paths below the site.
+// storeCopy is a copy of a stopped site's stores: the article store, the
+// metadata database, the cycbuffs and the peer queues, at their paths below the site.
 type storeCopy string
 
 // copyStores copies the stores of the stopped site.
@@ -206,7 +207,7 @@ func (f *ringFixture) copyStores() storeCopy {
 		f.t.Fatal("copy the stores of a running site")
 	}
 	dir := storeCopy(f.t.TempDir())
-	for _, pattern := range []string{"storage/metadata.sqlite*", "storage/*.cycbuff", "peers/*/outbound.sqlite*"} {
+	for _, pattern := range []string{"storage/metadata.sqlite*", "storage/articles.pebble/*", "storage/*.cycbuff", "peers/*/outbound.sqlite*"} {
 		paths, err := filepath.Glob(filepath.Join(f.site, pattern))
 		if err != nil {
 			f.t.Fatal(err)
@@ -239,10 +240,22 @@ func (f *ringFixture) restoreDatabase(from storeCopy, relative string) {
 	}
 }
 
-// restoreMetadata rolls the metadata database back to the copy.
+// restoreMetadata rolls the article store and the metadata database back to
+// the copy.
 func (f *ringFixture) restoreMetadata(from storeCopy) {
 	f.t.Helper()
 	f.restoreDatabase(from, filepath.Join("storage", "metadata.sqlite"))
+	relative := filepath.Join("storage", articles.Dirname)
+	if err := os.RemoveAll(filepath.Join(f.site, relative)); err != nil {
+		f.t.Fatal(err)
+	}
+	files, err := os.ReadDir(filepath.Join(string(from), relative))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	for _, file := range files {
+		copyFixtureFile(f.t, filepath.Join(string(from), relative, file.Name()), filepath.Join(f.site, relative, file.Name()))
+	}
 }
 
 // restoreCycbuffRecords rolls the records of each named cycbuff back to

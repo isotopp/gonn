@@ -4,7 +4,13 @@
 //
 // # Classification
 //
-// Classify looks at the errno first, where the error carries one: a
+// The article store says itself when it has failed: its error has a method
+// Permanent that returns true. Classify asks for that first, since such an
+// error can carry any errno, or none if the store is damaged. It returns every
+// other error of the article store as it is, and only a lack of space is
+// temporary there.
+//
+// Then Classify looks at the errno, where the error carries one: a
 // cycbuff write, a file sync, and the injected faults of a gonnfaults
 // build all do. ENOSPC and EDQUOT are temporary: the write did not happen,
 // and it can succeed once space returns. EIO and EROFS are permanent: the
@@ -63,11 +69,21 @@ const (
 	sqliteNotADB   = 26
 )
 
-// Classify returns how err counts: by its errno where it has one,
-// otherwise by its SQLite result code.
+// permanent reports whether err says itself that it is a failure until a
+// restart.
+func permanent(err error) bool {
+	var failure interface{ Permanent() bool }
+	return errors.As(err, &failure) && failure.Permanent()
+}
+
+// Classify returns how err counts: as a failure if it says so itself, by its
+// errno where it has one, otherwise by its SQLite result code.
 func Classify(err error) Kind {
 	if err == nil {
 		return Unclassified
+	}
+	if permanent(err) {
+		return Permanent
 	}
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
@@ -91,21 +107,21 @@ func Classify(err error) Kind {
 	return Unclassified
 }
 
-// databaseErrors returns the errors joined in err, each with its context,
-// that carry an SQLite result code.
-func databaseErrors(err error) []error {
+// storeErrors returns the errors joined in err, each with its context, that
+// are a failure of the article store or carry an SQLite result code.
+func storeErrors(err error) []error {
 	if err == nil {
 		return nil
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		var found []error
 		for _, e := range joined.Unwrap() {
-			found = append(found, databaseErrors(e)...)
+			found = append(found, storeErrors(e)...)
 		}
 		return found
 	}
 	var coded interface{ Code() int }
-	if errors.As(err, &coded) {
+	if permanent(err) || errors.As(err, &coded) {
 		return []error{err}
 	}
 	return nil

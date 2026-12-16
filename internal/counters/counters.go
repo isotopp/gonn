@@ -15,7 +15,6 @@ import (
 	"gonn/internal/postlimit"
 	"gonn/internal/spool"
 	"gonn/internal/submission"
-	"gonn/internal/walsync"
 )
 
 // TransferDisposition is the decision made for an offered or posted article.
@@ -249,19 +248,20 @@ type Snapshot struct {
 	SyncRounds         int64
 	SyncRoundDurations latency.Snapshot
 	SyncRoundWaiting   int
-	// Databases holds the syncs of the metadata database, then of each
-	// open peer queue by peer.
+	// Databases holds the syncs of the article store, then of the metadata
+	// database, then of each open peer queue by peer.
 	Databases []Database
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
 }
 
-// Database is one SQLite database's sync statistics: Database is
+// Database is one database's sync statistics: Database is "articles",
 // "metadata" or "queue", and Peer names a queue's peer.
 type Database struct {
-	Database string
-	Peer     string
-	Syncs    walsync.Stats
+	Database  string
+	Peer      string
+	Syncs     int64
+	Durations latency.Snapshot
 }
 
 // Spool is one cycbuff's sync statistics.

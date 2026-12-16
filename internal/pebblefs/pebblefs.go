@@ -94,6 +94,18 @@ const (
 // temporary failure wherever gonn sorts its storage errors.
 var ErrFull = fmt.Errorf("article store: %w", syscall.ENOSPC)
 
+// Failure is an error after which the store takes no more writes until gonn
+// restarts. Its text is that of Err. Package admissionstate recognizes it by
+// the method Permanent, whatever Err is: a sync can fail with ENOSPC, which
+// is temporary only for a write.
+type Failure struct{ Err error }
+
+func (f *Failure) Error() string { return f.Err.Error() }
+func (f *Failure) Unwrap() error { return f.Err }
+
+// Permanent is always true.
+func (f *Failure) Permanent() bool { return true }
+
 // State says whether the store can take new articles.
 type State int
 
@@ -128,7 +140,7 @@ type Disk struct {
 
 	failOnce sync.Once
 	failed   chan struct{} // closed by the first failure
-	err      error         // the first failure, set before failed is closed
+	err      error         // the first failure, a *Failure, set before failed is closed
 
 	stopOnce sync.Once
 	stopped  chan struct{} // closed when nothing more may be written
@@ -294,7 +306,8 @@ func (d *Disk) close(ctx context.Context, db *pebble.DB) error {
 }
 
 // State returns the state, with ErrFull if it is Full and the first failure
-// if it is Failed. It never blocks, and is cheap enough for every article.
+// if it is Failed, as a *Failure. It never blocks, and is cheap enough for
+// every article.
 func (d *Disk) State() (State, error) {
 	select {
 	case <-d.failed:
@@ -377,7 +390,7 @@ func (d *Disk) fail(op, name string, err error) {
 		if !errors.As(err, &path) && !errors.As(err, &link) {
 			err = &fs.PathError{Op: op, Path: name, Err: err}
 		}
-		d.err = err
+		d.err = &Failure{err}
 		close(d.failed)
 	})
 }

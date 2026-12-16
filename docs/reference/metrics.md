@@ -36,7 +36,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 |---|---|---|---|
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
-| `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
+| `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
 | `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred` |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
@@ -44,17 +44,17 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_over_limit_total` | counter | `limit` | Reader posts refused because the account reached a [post limit](site-yaml.md#post-limits): `posts` for all posts, `moderated` for posts forwarded to moderators. A refused post counts for one of them. |
 | `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
-| `gonn_filing_batches_total` | counter | | Database transactions run by the filing writer |
+| `gonn_filing_batches_total` | counter | | Commits made by the filing writer |
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts and the history entries of [rejected articles](nntp-responses.md#rejected-articles) |
-| `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent running transactions |
-| `gonn_filing_batch_duration_seconds` | histogram | | Time of each of those transactions |
+| `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent on commits |
+| `gonn_filing_batch_duration_seconds` | histogram | | Time of each of those commits |
 | `gonn_spool_syncs_total` | counter | `buffer` | Data syncs of each buffer, retired ones included |
 | `gonn_spool_sync_seconds_total` | counter | `buffer` | Time spent in those syncs |
 | `gonn_spool_sync_duration_seconds` | histogram | `buffer` | Time of each of those syncs |
 | `gonn_sync_rounds_total` | counter | | Sync rounds run; see [Sync rounds](#sync-rounds) |
 | `gonn_sync_round_waiting` | gauge | | Reader posts waiting for a sync round that has not started yet |
 | `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
-| `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
+| `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of the article store (`database="articles"`), of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress |
@@ -92,10 +92,10 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
-| `gonn_filing_batch_duration_seconds` | | One transaction of the filing writer |
+| `gonn_filing_batch_duration_seconds` | | One commit of the filing writer, with the articles it files together |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
-| `gonn_database_sync_duration_seconds` | | One sync of a database's write-ahead log. The checkpoint that follows it in the round is not included. |
+| `gonn_database_sync_duration_seconds` | | One sync of a store's write-ahead log. The checkpoint that follows it in the round, in `metadata.sqlite` and the queues, is not included. |
 | `gonn_outbound_round_trip_seconds{command="ihave"}` | Sending `IHAVE` | The final reply: the whole offer, the article included |
 | `…{command="check"}`, `…{command="takethis"}` | Writing the command | Reading its reply |
 
@@ -107,11 +107,11 @@ Spool series appear for every configured buffer, retired ones included, until it
 
 ### Sync rounds
 
-One sync round writes the stores out together: every changed buffer, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a buffer passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
+One sync round writes the stores out together: every changed buffer, then the article store, then `metadata.sqlite`, then every changed peer queue. Rounds run every `GONN_SYNC_INTERVAL`, early when a buffer passes `GONN_SYNC_BYTES` ([environment variables](environment.md#syncing-the-stores)), and at once for a reader post, which is answered only after its round; posts that arrive during a round share the next one. A round that finds nothing changed still counts in `gonn_sync_rounds_total` and is timed, but syncs no file, so on an idle site the round counter rises while the sync series stay still.
 
 `gonn_sync_round_waiting` (`sync round waiting` in `gonn stats`) counts the reader posts that are filed and wait for a round that has not started yet, usually because a round is still running. These are the articles gonn has taken from a reader but not yet confirmed, and no peer can send them again. A nonzero value for a moment is normal while posts arrive during a round. A value that stays above zero means rounds are slow or stalled, so posts wait for a sync: look at `sync round p99` and the per-store sync times, and at the disk. The buffers' syncs in a round are the spool syncs above; a buffer also syncs on its own when it writes a cursor reservation, and those syncs are not counted.
 
-The `metadata` database series is always there. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the outbound agreement is removed. `peer remove` ends it, since it deletes the queue.
+The `articles` and `metadata` series are always there. Filing articles changes only the article store, so `metadata` grows when a group is added or removed, or a control message is held or reviewed. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the outbound agreement is removed. `peer remove` ends it, since it deletes the queue.
 
 ### Admission state
 
@@ -120,19 +120,20 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 | `state` | Set by | Offers (`IHAVE`, `CHECK`, `TAKETHIS`) | Reader posts | Expiry | Ends |
 |---|---|---|---|---|---|
 | `running` | start | taken | taken | runs | |
-| `disk_full` | a metadata commit that failed for lack of space | taken; each article tries its commit, and is deferred (`436`, or `400` for `TAKETHIS`) if it fails | taken; `441 Posting temporarily unavailable` if the commit fails | runs | the next commit that succeeds |
-| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
-| `failed` | a permanent failure of `metadata.sqlite` | deferred, as for `low_space` | `441 Posting temporarily unavailable` | skips every write to `metadata.sqlite`; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
+| `disk_full` | an article store without free space for the article | taken; each article tries its commit, and is deferred (`436`, or `400` for `TAKETHIS`) if it fails | taken; `441 Posting temporarily unavailable` if the commit fails | runs | the next commit that succeeds |
+| `low_space` | a sync round that finds less than `GONN_MIN_FREE` free on a filesystem holding the article store, `metadata.sqlite` or a peer queue ([free space](environment.md#free-space)); the reason names each such filesystem and its free space | deferred: `436`, `431`, and `400` to `TAKETHIS`, which closes the connection | `441 Posting temporarily unavailable` | runs, so it can free space | the first round that finds enough space on all of them |
+| `failed` | a permanent failure of the article store or of `metadata.sqlite` | deferred, as for `low_space` | `441 Posting temporarily unavailable` | skips every write to the article store; expires the peer queues only, and `gonn storage expire` reports the skip | a restart |
 
 Readers, the delivery of queued articles, posts mailed to moderators, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
 
-**Temporary and permanent failures.** A failed write counts by its errno where it has one: `ENOSPC` and `EDQUOT` are temporary, and `EIO` and `EROFS` permanent. A failed write to a database carries only SQLite's result code: `SQLITE_FULL` is temporary, and the `SQLITE_IOERR` and `SQLITE_READONLY` codes are permanent, as are `SQLITE_CORRUPT` and `SQLITE_NOTADB`, a damaged database. `gonn storage check` fails the metadata store the same way when it finds damage. A failed sync is always permanent, because the kernel may have dropped what it could not write. SQLite reports a write that fails with `EDQUOT` the same way as one that fails with `EIO`, so **an exhausted quota under `metadata.sqlite` or a peer queue counts as permanent**: admission stops until a restart instead of pausing.
+**Temporary and permanent failures.** A failed write counts by its errno where it has one: `ENOSPC` and `EDQUOT` are temporary, and `EIO` and `EROFS` permanent. A failed write to a database carries only SQLite's result code: `SQLITE_FULL` is temporary, and the `SQLITE_IOERR` and `SQLITE_READONLY` codes are permanent, as are `SQLITE_CORRUPT` and `SQLITE_NOTADB`, a damaged database. `gonn storage check` fails `metadata.sqlite` the same way when it finds damage. The article store recovers by itself from `ENOSPC`, and fails permanently on any other error of a write, `EDQUOT` included, and on damage it reads. A failed sync is always permanent, because the kernel may have dropped what it could not write. SQLite reports a write that fails with `EDQUOT` the same way as one that fails with `EIO`, so **an exhausted quota under the article store, `metadata.sqlite` or a peer queue counts as permanent**: admission stops until a restart instead of pausing.
 
 What each store does on a failure:
 
 | Store | Temporary failure | Permanent failure |
 |---|---|---|
-| `metadata.sqlite` | The article is deferred; the state becomes `disk_full`. A write of an expiry run fails only that run. | The state becomes `failed`, also for a write of an expiry run |
+| the article store | A write that finds the disk full is repeated until there is space, and the articles being filed wait for it. Further articles, and those below 10 MB of free space, are deferred; the state becomes `disk_full`. A write of an expiry run fails only that run. A sync round that cannot finish logs `sync waits for space` once, and reader posts waiting for it get `441`. | The state becomes `failed`, also for a write of an expiry run |
+| `metadata.sqlite` | The control message is not held, or the creation time of a group not recorded, with a warning in the log. Articles are filed. | The state becomes `failed` |
 | a buffer | The filing is deferred; the next filing tries again | A failed write or a failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. Readers still retrieve its articles. The state is unchanged. |
 | a peer queue | The article stays accepted but is not queued for the peer. One warning, `append outbound queue after article acceptance`, is logged until an append succeeds again, which logs `outbound queue appends resumed`. | Queuing for the peer stops until a restart, logged once as `outbound queue failed, queuing stopped until a restart`. A queue database that cannot be opened because it is corrupt fails the same way. The state is unchanged. |
 
@@ -191,9 +192,12 @@ sync rounds: 431
 sync round waiting: 0
 sync round p50: 17.5µs
 sync round p99: 9.9ms
-database metadata syncs: 8
+database articles syncs: 8
+database articles sync p50: 3.5ms
+database articles sync p99: 4.97ms
+database metadata syncs: 1
 database metadata sync p50: 3.5ms
-database metadata sync p99: 9.75ms
+database metadata sync p99: 4.97ms
 database queue downstream.example.com syncs: 6
 database queue downstream.example.com sync p50: 3.25ms
 database queue downstream.example.com sync p99: 4.95ms
@@ -222,7 +226,7 @@ storage default capacity bytes: 1073741824
 |---|---|
 | listener lines | Bound addresses; empty when off |
 | `uptime` | now − `gonn_start_time_seconds` |
-| `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: metadata database failed; failed: metadata (database sync failed: …)`. |
+| `admission` | `gonn_admission_state`, `gonn_store_failed`. The state, then `; reason: <reason>` unless running, then `; failed: <store> (<error>), …` for each failed store. For example `admission: failed; reason: article store failed; failed: articles (write …: input/output error)`. The reason is `metadata database failed` for `metadata.sqlite`. |
 | `articles accepted`, `refused`, `rejected`, `deferred` | `gonn_articles_total` |
 | `articles accepted bytes` | `gonn_accepted_bytes_total` |
 | `transit <command> reply p50`, `p99` | `gonn_transit_reply_duration_seconds` |
@@ -239,8 +243,8 @@ storage default capacity bytes: 1073741824
 | `sync rounds` | `gonn_sync_rounds_total` |
 | `sync round waiting` | `gonn_sync_round_waiting` |
 | `sync round p50`, `p99` | `gonn_sync_round_duration_seconds` |
-| `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
-| `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |
+| `database articles syncs`, `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
+| `database articles sync p50`, `p99`; `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |

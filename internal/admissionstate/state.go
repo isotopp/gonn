@@ -15,15 +15,15 @@ type State int32
 const (
 	// Running takes articles.
 	Running State = iota
-	// DiskFull follows a metadata commit that failed for lack of space.
+	// DiskFull follows a filing that failed for lack of space.
 	// Each article still tries its own commit, and the first that
 	// succeeds returns the state to Running.
 	DiskFull
-	// LowSpace pauses admission while a filesystem holding a database is
+	// LowSpace pauses admission while a filesystem holding a store is
 	// below the free-space threshold. The sync round sets and clears it.
 	LowSpace
-	// Failed follows a permanent failure of the metadata database. Only a
-	// restart clears it.
+	// Failed follows a permanent failure of the article store or of the
+	// metadata database. Only a restart clears it.
 	Failed
 )
 
@@ -93,17 +93,18 @@ func (t *Tracker) Admits() bool {
 	return state == Running || state == DiskFull
 }
 
-// WritesMetadata reports whether expiry may write the metadata database:
-// in every state but Failed.
+// WritesMetadata reports whether expiry and the control messages may write
+// the article store and the metadata database: in every state but Failed.
 func (t *Tracker) WritesMetadata() bool {
 	return t.State() != Failed
 }
 
-// MetadataWrite records the outcome of a metadata commit that files an
-// article or remembers a rejected one. A success after a temporary failure returns the state to
-// Running. A temporary failure sets DiskFull, and a permanent one Failed.
-// Other errors change nothing. A success costs one atomic load.
-func (t *Tracker) MetadataWrite(err error) {
+// ArticleWrite records the outcome of a commit to the article store that files
+// an article or remembers a rejected one. A success after a temporary failure
+// returns the state to Running. A temporary failure sets DiskFull, and a
+// permanent one Failed. Other errors change nothing. A success costs one
+// atomic load.
+func (t *Tracker) ArticleWrite(err error) {
 	if err == nil {
 		if t.State() == DiskFull {
 			t.change(DiskFull, Running, "", nil)
@@ -113,18 +114,29 @@ func (t *Tracker) MetadataWrite(err error) {
 	switch Classify(err) {
 	case Temporary:
 		if t.State() == Running {
-			t.change(Running, DiskFull, "metadata database out of space: "+err.Error(), err)
+			t.change(Running, DiskFull, "article store out of space: "+err.Error(), err)
 		}
 	case Permanent:
+		t.StoreFailed(ArticlesStore, err)
+	}
+}
+
+// ControlWrite records the outcome of a write to the metadata database, which
+// holds the control messages and the creation times of groups. A permanent
+// failure sets Failed. A temporary one changes nothing, because articles are
+// filed elsewhere.
+func (t *Tracker) ControlWrite(err error) {
+	if Classify(err) == Permanent {
 		t.StoreFailed(MetadataStore, err)
 	}
 }
 
 // StoreFailed records a permanent failure of the named store: a failed
 // sync, or a write that Classify finds permanent. The first error of
-// each store is kept. A failure of the metadata store sets Failed, which
-// lasts until a restart. Any other store leaves the state alone, and its
-// failure is the caller's to log.
+// each store is kept. A failure of the article store or of the metadata
+// database sets Failed, which lasts until a restart. The first of the two
+// gives the reason. Any other store leaves the state alone, and its failure is
+// the caller's to log.
 func (t *Tracker) StoreFailed(store string, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -132,12 +144,21 @@ func (t *Tracker) StoreFailed(store string, err error) {
 		return
 	}
 	t.failed[store] = err
-	if store != MetadataStore {
+	reason := ""
+	switch store {
+	case ArticlesStore:
+		reason = "article store failed"
+	case MetadataStore:
+		reason = "metadata database failed"
+	default:
 		return
 	}
 	from := t.State()
+	if from == Failed {
+		return
+	}
 	t.state.Store(int32(Failed))
-	t.reason = "metadata database failed"
+	t.reason = reason
 	t.logger.Error("admission state changed", "state", Failed, "reason", t.reason, "from", from, "store", store, "error", err)
 }
 
@@ -204,16 +225,17 @@ func (t *Tracker) Snapshot() Snapshot {
 	return snapshot
 }
 
-// ExpiryWrite records the errors of an expiry run's writes to the metadata
-// database. A permanent one sets Failed, as in MetadataWrite. A temporary
+// ExpiryWrite records the errors of an expiry run's writes to the article
+// store. A permanent one sets Failed, as in ArticleWrite. A temporary
 // one changes nothing: expiry frees space, and the next filing commit
 // finds out whether there is any. err may join the errors of several
-// steps, and expiry also reads the cycbuffs, so only the errors that carry
-// an SQLite result code count as the database's.
+// steps, and expiry also reads the cycbuffs, so an errno alone does not
+// count: only the errors that the store itself calls permanent do, and those
+// that carry an SQLite result code.
 func (t *Tracker) ExpiryWrite(err error) {
-	for _, failure := range databaseErrors(err) {
+	for _, failure := range storeErrors(err) {
 		if Classify(failure) == Permanent {
-			t.StoreFailed(MetadataStore, failure)
+			t.StoreFailed(ArticlesStore, failure)
 			return
 		}
 	}

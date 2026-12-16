@@ -13,13 +13,18 @@
 //
 // The file holds one fault per line. Blank lines and text after "#" are
 // ignored, and an invalid line is logged and ignored. A store is named as
-// in the sync round: "cycbuff:<name>", "metadata" or "queue:<peer>".
+// in the sync round: "cycbuff:<name>", "articles", "metadata" or
+// "queue:<peer>".
 //
 //	sync <store> hold          the store's file syncs wait until the line goes
 //	sync <store> fail [errno]  the store's file syncs fail, with EIO by default
 //	write <store> <errno>      commits to metadata or queue:<peer>, or article
 //	                           writes to cycbuff:<name>, fail
-//	space <store> <bytes>      FreeSpace for the store reports bytes
+//	write articles <errno>     each write to a file of the article store fails;
+//	                           the store repeats it as long as it is ENOSPC,
+//	                           and has failed after any other
+//	space <store> <bytes>      FreeSpace for the store reports bytes; below
+//	                           10 MB the article store refuses new articles
 //	hash hold                  password hashes wait until the line goes
 //	hash slow <duration>       each password hash first sleeps for duration
 //

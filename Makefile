@@ -89,7 +89,7 @@ load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROU
 relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL)
 	$(LOADENV) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
 
-prefill: build ## Make a site with a large history for the load tests in PREFILL=dir (ENTRIES; 10 million take about a minute and 3.5 GB of memory)
+prefill: build ## Make a site with a large history for the load tests in PREFILL=dir (ENTRIES; 10 million take about 40 seconds and 0.8 GB of memory)
 	$(GO) run $(GOFLAGS) ./tests/prefill -gonn ./$(BINARY) -site "$(PREFILL)" -entries $(ENTRIES)
 
 vet: ## Run go vet, also on the gonnfaults and gonnnosync builds
