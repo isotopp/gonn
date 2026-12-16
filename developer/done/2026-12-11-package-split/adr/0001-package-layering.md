@@ -12,6 +12,7 @@ All daemon and command code lives in `package main` (`cmd/gonn`). One `controlSe
    - `cmd/gonn`
    - `management`
    - `nntp`
+   - `reader` (added by the reader-interface epic)
    - `admission`
    - `outbound`
    - `storage`
