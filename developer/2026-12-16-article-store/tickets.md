@@ -176,7 +176,6 @@ T-01, T-02, T-03 and T-06 share no code and can run in parallel.
 - The fault hooks work for the store `articles`: hold or fail its sync, and fail its writes.
 - The test helper reads a copy of the store while a daemon runs, because only one process may open it.
 - The recovery tests copy and restore the new store.
-- gonn stops within its usual time while a filing waits for space on a full disk. This was part of T-09, and is here because T-07 goes into `main`.
 
 **Evidence.** All daemon tests pass. The three tests that expect an ID to be forgotten at once follow the weekly rule, and the report lists every test that changed and why. `make test-race` passes. The Mac numbers of T-02 are repeated: at least four times the baseline with 10 million entries.
 
