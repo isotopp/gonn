@@ -4,18 +4,7 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 ## Next
 
-Two epics, in this order, before the project takes a new direction.
-
-### 1. Closeout
-
-Planned in [`2026-12-16-closeout/`](2026-12-16-closeout/user-stories.md):
-
-- More than one outbound connection per peer.
-- `NEWNEWS` on the reader service.
-- Rejected articles: enter their Message-IDs in history, so that they are not transferred again.
-- A full review of `docs/`, last, against the finished code.
-
-### 2. Container image
+### Container image
 
 A full epic (decided 2026-12-16): the production site will be built from this image, so it has to fit that site and not only run gonn. Planning starts with grilling the operator. Questions to bring:
 
@@ -77,6 +66,9 @@ From the list of what gonn does not have in [`docs/README.md`](../docs/README.md
 From the closeout epic:
 
 - **Control messages in the groups they name.** gonn files a cancel in the group it was posted to, where readers see it. INN files it only in `control.cancel`, and RFC 5537 section 3.7 advises against the named groups. Decide whether readers should still see them there, and what feeds that select by group would then get.
+- **Proposals from the review of `docs/`**, with reasons in [`docs-review.md`](done/2026-12-16-closeout/docs-review.md#proposals-for-the-operator): a page with the log messages, removing the notes on old releases and the deprecated command paths, one home for each repeated explanation, splitting `cli.md`, shortening chapter 14, and tests for the metrics table and the reply texts.
+- **Counters.** Count articles that are refused while they are read (too large, badly framed) as `rejected`, and count deferred offers. Today neither shows in the metrics.
+- **A pause outlives its agreement.** A peer that is paused, removed and set up again starts paused and gets nothing. Removing the agreement could clear the pause.
 
 ## Decisions
 

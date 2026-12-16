@@ -6,12 +6,12 @@ Approved by the operator on 2026-12-16.
 
 gonn is about to take a new direction, starting with a container image for a production site. The operator wants the open list closed first, so that the next epic starts from a finished server and from documentation that is true. Three pieces of code are left: one connection per downstream limits delivery to peers that handle each connection on one thread, the reader service lacks `NEWNEWS`, and an article gonn has rejected is transferred again each time another peer offers it, because only accepted articles enter history. The documentation was written chapter by chapter beside seven epics, and nobody has read it as a whole since.
 
-Sources: [future work](../future-work.md), the gaps list in [`docs/README.md`](../../docs/README.md#what-gonn-does-not-have), the operator's decisions of 2026-12-16. [Glossary](../done/2026-11-29-gonn/GLOSSARY.md).
+Sources: [future work](../../future-work.md), the gaps list in [`docs/README.md`](../../../docs/README.md#what-gonn-does-not-have), the operator's decisions of 2026-12-16. [Glossary](../2026-11-29-gonn/GLOSSARY.md).
 
 ## Out of scope
 
 - The container image. It is the next epic, with its own grilling.
-- Everything under "Later", "Backlog" and "To go through" in [future work](../future-work.md), PGP and mutual TLS included.
+- Everything under "Later", "Backlog" and "To go through" in [future work](../../future-work.md), PGP and mutual TLS included.
 - More than one inbound connection per peer: gonn already accepts them.
 - Other commands listed as not provided: `XPAT`, `COMPRESS`, `OVER` by Message-ID, the remaining `LIST` keywords.
 - Cancels and `Supersedes` that arrive before their target. They stay without effect on it, and the target's ID does not enter history.
@@ -67,7 +67,7 @@ As an operator who was not there when gonn was built, I can run a site from `doc
 - **Language:** terms match the glossary, and the text is plain.
 - `docs/README.md` is still the plan the documentation was written from. It becomes an index; the plan goes.
 - Wrong facts, broken links and unclear sentences are fixed in this epic. A change that adds or removes a chapter or moves much text is put to the operator first.
-- The gaps list holds only what is still missing, and agrees with [future work](../future-work.md).
+- The gaps list holds only what is still missing, and agrees with [future work](../../future-work.md).
 
 **Completion evidence.** `docs-review.md` with the resolution of each finding, a log of the commands run, and a link check.
 
@@ -75,11 +75,11 @@ As an operator who was not there when gonn was built, I can run a site from `doc
 
 - Decided by the operator on 2026-12-16: 4 outbound connections per peer by default, and `NEWNEWS` without a setting to turn it off. Rejected IDs go into history instead of a memory of their own, and US-03 needs no load check.
 - The rule behind US-03: a Message-ID stands for its article, so history is what stops loops and repeats. `Path` saves offers that would be refused, and stops loops if history is lost. Checked against the code on 2026-12-16: both `Path` checks exist, on arrival and before queuing for a peer; only history lacked the rejected articles.
-- Early cancels stay as decided in US-12 of the first epic. INN 2.7.3 with `docancels: auth` does the same: in the [relay comparison](../done/2026-11-29-gonn/inn-relay/README.md#t-21b-local-withdrawal-parity) the later target was available on both, and `ARTcancel` in `innd/art.c` (INN `3ae3003e8`) says why: without the target there is no `Cancel-Lock` to check. Only `docancels: all` records the target's ID.
+- Early cancels stay as decided in US-12 of the first epic. INN 2.7.3 with `docancels: auth` does the same: in the [relay comparison](../2026-11-29-gonn/inn-relay/README.md#t-21b-local-withdrawal-parity) the later target was available on both, and `ARTcancel` in `innd/art.c` (INN `3ae3003e8`) says why: without the target there is no `Cancel-Lock` to check. Only `docancels: all` records the target's ID.
 - US-03 follows INN's `remembertrash`, on by default: `ARTpost` records the ID of an article that is unwanted, unapproved, too old, too large or has an unwanted site in `Path`, and not one with an unusable `Path` or one it could not store.
 - Articles that arrive between a `newgroup` and its approval are lost to the new group. Automatic approval of signed control messages, in the PGP backlog item, closes that gap.
 - Several connections change the order of delivery: newest first holds only roughly. News has no guaranteed order, so nothing depends on it, but a follow-up can arrive before its parent more often.
 - US-03 lets a peer block a Message-ID with a false article under it. It gives a peer no new power: a false article in a carried group already does this.
 - US-04 comes last. The three code stories are independent of each other, and only US-01, and US-02 if it changes the database, need the load check.
 - The container epic adds its own handbook chapter. Reviewing the documentation before it means the installation chapters are read once more there.
-- Done before this epic, on 2026-12-16: the hard-reset test of the durability epic ([results](../done/2026-12-13-durability/demo.md#results-of-2026-12-16)), log lines for expiry, failed outbound connections and unapproved articles, the metrics' help texts, and the stale passages in `docs/`. Load check for the log lines against `ba87992`, three alternating rounds, median articles/s: `load CONNS=4` 27,369 against 27,270; `relay-load` 16,553 against 16,341.
+- Done before this epic, on 2026-12-16: the hard-reset test of the durability epic ([results](../2026-12-13-durability/demo.md#results-of-2026-12-16)), log lines for expiry, failed outbound connections and unapproved articles, the metrics' help texts, and the stale passages in `docs/`. Load check for the log lines against `ba87992`, three alternating rounds, median articles/s: `load CONNS=4` 27,369 against 27,270; `relay-load` 16,553 against 16,341.

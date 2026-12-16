@@ -34,7 +34,7 @@ flowchart TB
 | Ticket | Status | Merge commit |
 |---|---|---|
 | T-01 | merged, verified (the merged tree is the one the ticket checked) | `ef9abef` |
-| T-02 | merged, verified (one unexplained 43 s load run in the ticket; 66 runs since were normal, 25 of them watched at the review; look again at the end) | `207a464` |
+| T-02 | merged, verified (one unexplained 43 s load run in the ticket; 66 runs since were normal, 25 of them watched at the review, and so were 25 on the final code) | `207a464` |
 | T-03 | merged, verified (the merged tree is the one the ticket checked) | `e466988` |
 | T-04 | merged, verified; compared with a running INN 2.7.3 in a second merge | `540be1b`, `439e2a8` |
 | T-05 | merged, verified | `201f095` |
@@ -43,6 +43,21 @@ flowchart TB
 | T-08 | merged, verified (the merged tree is the one the ticket checked); proposals for the operator in docs-review.md | `e03d7a8` |
 
 `make test-race` in full on `e466988`, all code tickets merged, 2026-12-16: pass, no race reported.
+
+The [code review](code-review.md) of `29e0c1c..e1cb7be` led to fixes, merged as `3b698ef`. On that commit, 2026-12-16:
+
+- `make check`: pass, on the identical tree before the merge.
+- `make test-race` in full: pass, no race reported.
+- Relay load, 100,000 articles over 4 connections, medians in articles per second, the two versions in turn:
+
+  | Version | Runs | Into the first server | Relayed |
+  |---|---|---|---|
+  | `29e0c1c`, before the epic | 5 | 13,955 | 11,977 |
+  | `3b698ef` | 5 | 13,245 | 12,274 |
+  | `3b698ef`, one after the other | 20 | 12,567 | 11,678 |
+
+  Every run took 10 to 12 seconds. The 43 s of one run in T-02 did not come back and stays unexplained. In an earlier round, one of 20 runs took 24 s while a full test run kept the machine busy (load average 18.7).
+- The [demo](demo.md): run twice, as written.
 
 ## Definition of done, for every ticket
 
