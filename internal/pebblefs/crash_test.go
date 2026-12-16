@@ -3,15 +3,18 @@ package pebblefs_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -75,96 +78,174 @@ func times(t *testing.T, variable string, usual int) int {
 	return n
 }
 
-// TestPowerLoss cuts the power while records are stored and rounds run. Of
-// what was written and not synced, any part may be there afterwards. The
-// database must open, have every record up to the last round, and no record
-// without those before it. A failure names the seed, but the moment of the
-// power loss also depends on the machine.
+// TestPowerLoss stores records, with rounds running and the disk full now and
+// then, and stops before disk operations of every kind to look at what a
+// power loss or a kill would leave at that moment. It also does so while
+// Pebble recovers from a kill. The database must open and have every record
+// that was promised, and no record without those before it. A failure names
+// the seed, but what happens also depends on the machine.
 func TestPowerLoss(t *testing.T) {
-	histories := (times(t, "GONN_POWER_LOSSES", 120) + lossesEach - 1) / lossesEach
-	var failed, records atomic.Int64
+	t.Parallel()
+	want := int64(times(t, "GONN_POWER_LOSSES", 2000))
+	losses := &losses{t: t}
 	slots := make(chan struct{}, 8)
 	var all sync.WaitGroup
-	for seed := range uint64(histories) {
+	for seed := uint64(0); losses.count.Load() < want; seed++ {
 		slots <- struct{}{}
 		all.Go(func() {
 			defer func() { <-slots }()
-			last, err := powerLoss(t, seed)
-			if err != nil {
-				failed.Add(1)
-				t.Errorf("seed %d: %v", seed, err)
-			}
-			records.Add(int64(last))
+			losses.history(seed)
 		})
 	}
 	all.Wait()
-	t.Logf("%d power losses in %d histories, %d of them failed, %d records recovered", histories*lossesEach, histories, failed.Load(), records.Load())
+	t.Logf("%d power losses and %d kills, %d of them failed", losses.count.Load(), losses.kills.Load(), losses.failed.Load())
 }
 
-// lossesEach is how often the power fails in one history of a database. Each
-// time Pebble starts from what the recovery before has left.
-const lossesEach = 3
+type losses struct {
+	t                    *testing.T
+	count, kills, failed atomic.Int64
+}
 
-func powerLoss(t *testing.T, seed uint64) (last uint64, err error) {
-	random := rand.New(rand.NewPCG(seed, 2))
-	mem := newSite(t)
-	for range lossesEach {
-		s, err := openStore(mem, dbPath, options())
-		if err != nil {
-			return last, fmt.Errorf("open: %w", err)
+// dice is a random source for several goroutines.
+type dice struct {
+	mu sync.Mutex
+	*rand.Rand
+}
+
+// hits returns true once in n times.
+func (d *dice) hits(n int) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.IntN(n) == 0
+}
+
+// cut returns disk after a power loss. How much survives differs.
+func (d *dice) cut(disk *lossyFS) *lossyFS {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	percent := []int{0, 100, d.IntN(101), d.IntN(101)}[d.IntN(4)]
+	return disk.afterPowerLoss(percent, d.IntN(2) == 0, d.Rand)
+}
+
+// rarely thins out the operations: one in so many is looked at. Most can go
+// wrong just before a directory is synced. Writes matter least, and there
+// are far more of them than of all others.
+func rarely(c call) int {
+	switch {
+	case c.is("sync db"):
+		return 2
+	case c.op == "write":
+		return 300
+	default:
+		return 60
+	}
+}
+
+// history is the life of one database.
+func (l *losses) history(seed uint64) {
+	random := &dice{Rand: rand.New(rand.NewPCG(seed, 2))}
+	disk := newLossyFS()
+	var stored, synced atomic.Uint64
+	var fullUntil atomic.Int64
+	base := &faultyFS{FS: disk}
+	base.before = func(c call) error {
+		moment := fmt.Sprintf("seed %d, before %s %s", seed, c.op, c.name)
+		if random.hits(rarely(c)) {
+			promised := synced.Load()
+			l.powerLoss(moment, random.cut(disk), promised)
 		}
-		kept, err := check(s.DB)
-		if err != nil {
-			return last, fmt.Errorf("%w, %d were synced", err, last)
+		if random.hits(4 * rarely(c)) {
+			acknowledged, promised := stored.Load(), synced.Load()
+			l.kill(moment, disk.afterKill(), acknowledged, promised, random)
 		}
-		if kept < last {
-			return last, fmt.Errorf("%d records after a power loss, %d were synced", kept, last)
+		// Pebble alone ends the process on a full disk.
+		if alone || seed%4 != 1 || !slices.Contains([]string{"mkdir", "lock", "create", "open", "rename", "write"}, c.op) {
+			return nil
 		}
-		var stored, synced atomic.Uint64
-		stored.Store(kept)
-		synced.Store(kept)
-		stop := make(chan struct{})
-		var rounds sync.WaitGroup
-		rounds.Go(func() {
-			for {
-				select {
-				case <-stop:
-					return
-				case <-time.After(time.Duration(seed%4) * time.Millisecond):
-				}
-				covered := stored.Load()
-				if err := s.sync(); err != nil {
-					t.Error(err)
-				}
+		now := time.Now().UnixMilli()
+		if random.hits(2000) {
+			fullUntil.Store(now + 10)
+		}
+		if now < fullUntil.Load() {
+			return syscall.ENOSPC
+		}
+		return nil
+	}
+	s, err := openStore(base, dbPath, options())
+	if err != nil {
+		l.t.Errorf("seed %d: %v", seed, err)
+		return
+	}
+	stop := make(chan struct{})
+	var rounds sync.WaitGroup
+	rounds.Go(func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(time.Duration(seed%4) * time.Millisecond):
+			}
+			covered := stored.Load()
+			if err := s.sync(); err == nil {
 				synced.Store(covered)
+			} else if !errors.Is(err, pebblefs.ErrFull) {
+				l.t.Error(err)
 			}
-		})
-		for n, end := kept+1, kept+50+random.Uint64N(2000); n <= end; n++ {
-			if err := s.commit(n); err != nil {
-				return last, err
-			}
-			stored.Store(n)
 		}
-		last = synced.Load()
-		mem = mem.CrashClone(vfs.CrashCloneCfg{UnsyncedDataPercent: random.IntN(101), RNG: random})
-		close(stop)
-		rounds.Wait()
-		if err := s.close(); err != nil {
-			return last, err
+	})
+	for n := uint64(1); n <= 1500; n++ {
+		if err := s.commit(n); err != nil {
+			l.t.Error(err)
+			break
 		}
+		stored.Store(n)
 	}
-	s, err := openStore(mem, dbPath, options())
+	close(stop)
+	rounds.Wait()
+	if err := s.close(); err != nil && !errors.Is(err, pebblefs.ErrFull) {
+		l.t.Error(err)
+	}
+}
+
+func (l *losses) powerLoss(moment string, disk *lossyFS, promised uint64) {
+	l.count.Add(1)
+	l.recover(moment+", power loss", disk, promised)
+}
+
+// kill opens the database after a kill. If the power fails while it does,
+// what the first process had synced must be there. Once the database is
+// open, everything must.
+func (l *losses) kill(moment string, disk *lossyFS, acknowledged, promised uint64, random *dice) {
+	if alone {
+		acknowledged = promised // Pebble promises no more. See TestKill.
+	}
+	l.kills.Add(1)
+	base := &faultyFS{FS: disk, before: func(c call) error {
+		if random.hits(10) {
+			l.powerLoss(fmt.Sprintf("%s, kill, before %s %s", moment, c.op, c.name), random.cut(disk), promised)
+		}
+		return nil
+	}}
+	l.recover(moment+", kill", base, acknowledged)
+	l.powerLoss(moment+", kill, restart", random.cut(disk), acknowledged)
+}
+
+// recover opens what is left of a database, and looks for the records.
+func (l *losses) recover(moment string, disk vfs.FS, promised uint64) {
+	s, err := openStore(disk, dbPath, options())
 	if err != nil {
-		return last, fmt.Errorf("open: %w", err)
+		l.failed.Add(1)
+		l.t.Errorf("%s: open: %v", moment, err)
+		return
 	}
-	kept, err := check(s.DB)
-	if err == nil && kept < last {
-		err = fmt.Errorf("%d records after a power loss, %d were synced", kept, last)
+	last, err := check(s.DB)
+	if err == nil && last < promised {
+		err = fmt.Errorf("%d records, %d were promised", last, promised)
 	}
-	if err != nil {
-		return kept, err
+	if err := errors.Join(err, s.close()); err != nil {
+		l.failed.Add(1)
+		l.t.Errorf("%s: %v", moment, err)
 	}
-	return kept, s.close()
 }
 
 // TestKill kills a process that stores records as fast as it can, and looks

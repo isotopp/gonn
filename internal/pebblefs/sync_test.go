@@ -3,7 +3,6 @@ package pebblefs_test
 import (
 	"context"
 	"errors"
-	"io"
 	"math/rand/v2"
 	"sync"
 	"sync/atomic"
@@ -75,37 +74,6 @@ func TestClosedLogIsSynced(t *testing.T) {
 	}
 	if logs < 10 || base.count("rename .log") == 0 {
 		t.Fatalf("only %d logs, %d of them reused", logs, base.count("rename .log"))
-	}
-}
-
-// The marker names the manifest with which Pebble opens the database. A power
-// loss must not leave the new marker without the new manifest, nor none of
-// the markers.
-func TestMarkerFollowsTheDirectory(t *testing.T) {
-	base := &faultyFS{FS: newSite(t)}
-	_, db := open(t, base)
-	mustCommit(t, db, 1, 5000)
-	moves, entries := 0, map[string]bool{} // created, with a directory not synced since
-	for _, c := range base.trace() {
-		switch {
-		case c.is("create marker.manifest"):
-			if len(entries) > 0 {
-				t.Fatalf("%s is there before %v are certain to be", c.name, entries)
-			}
-			entries[c.name] = true
-			moves++
-		case c.is("create MANIFEST"):
-			entries[c.name] = true
-		case c.is("sync db"):
-			clear(entries)
-		case c.is("remove marker.manifest"):
-			if len(entries) > 0 {
-				t.Fatalf("%s is removed before %v is certain to be there", c.name, entries)
-			}
-		}
-	}
-	if moves < 10 {
-		t.Fatalf("only %d markers", moves)
 	}
 }
 
@@ -311,37 +279,3 @@ func TestRoundWithAnEndedContext(t *testing.T) {
 		t.Errorf("%d syncs of the log", got)
 	}
 }
-
-// A process is killed and started again, and then the power fails. The log
-// of the first process was never synced.
-func TestPowerLossAfterAKill(t *testing.T) {
-	t.Parallel()
-	for seed := range uint64(20) {
-		// everythingWritten would count all as synced, so the first process
-		// stays, stopped, on the same disk.
-		mem := newSite(t)
-		shared := unlockedFS{mem}
-		first, db := open(t, shared)
-		mustCommit(t, db, 1, 300)
-		if err := first.Sync(t.Context(), db); err != nil {
-			t.Fatal(err)
-		}
-		mustCommit(t, db, 301, 320+seed*40)
-		first.Stop()
-		second, db := open(t, shared)
-		kept := mustHave(t, db, 320+seed*40)
-		mustCommit(t, db, kept+1, kept+100)
-		if err := second.Sync(t.Context(), db); err != nil {
-			t.Fatal(err)
-		}
-		mustCommit(t, db, kept+101, kept+150)
-		cut := mem.CrashClone(vfs.CrashCloneCfg{UnsyncedDataPercent: 50, RNG: rand.New(rand.NewPCG(seed, 3))})
-		_, after := open(t, cut)
-		mustHave(t, after, kept+100)
-	}
-}
-
-// unlockedFS lets a second process open a database whose first one is dead.
-type unlockedFS struct{ vfs.FS }
-
-func (u unlockedFS) Lock(name string) (io.Closer, error) { return u.FS.Create(name, "") }

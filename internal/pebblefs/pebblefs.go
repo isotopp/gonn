@@ -53,7 +53,7 @@
 // settleMarker.
 //
 // All this depends on how Pebble uses its files. Run this package's tests
-// again, with GONN_POWER_LOSSES=500 and GONN_KILLS=12, whenever Pebble is
+// again, with GONN_POWER_LOSSES=50000 and GONN_KILLS=12, whenever Pebble is
 // updated.
 package pebblefs
 

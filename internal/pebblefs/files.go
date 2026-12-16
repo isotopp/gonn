@@ -137,10 +137,12 @@ func (f *diskFS) RemoveAll(name string) error {
 // settleMarker syncs the directory before a marker is created or removed. The
 // name of a marker says which manifest the database has. To change to a new
 // manifest, Pebble creates it, creates the new marker, removes the old one,
-// and only then syncs the directory. If a power loss kept some of these steps
-// and not those before them, the marker would name a missing file, and Pebble
-// would refuse to open the database. The usual filesystems keep the order,
-// but nothing says that they must. The syncs are rare: one manifest takes
+// and only then syncs the directory. A power loss may keep some of these
+// steps and lose those before them. If only the new marker is there, it names
+// a missing file, and Pebble refuses to open the database. If only the
+// removal of the old one is, there is no marker, and Pebble takes the
+// database for a new one: it opens empty, without an error. The usual
+// filesystems keep the order, but nothing says that they must. The syncs are rare: one manifest takes
 // many thousands of flushes and compactions.
 func (f *diskFS) settleMarker(name string) {
 	if !strings.HasPrefix(f.base.PathBase(name), "marker.") {
