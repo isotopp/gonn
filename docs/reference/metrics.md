@@ -17,7 +17,7 @@ The token file is relative to the site directory unless absolute. It is read on 
 The plain listener has no authentication. Anyone who can reach it reads every series below, including:
 
 - the name of every outbound peer, as the `peer` label;
-- each peer's queue depth (`gonn_outbound_waiting`), and so when a peer is down or slow;
+- each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
 - the article and byte counts, the admission state and failed stores, and the buffer names.
@@ -58,6 +58,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress |
+| `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in; 0 for a peer with none |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
 
 ### Decisions
@@ -79,7 +80,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `refused` | `435`, `437`, `438`, `439` |
 | `deferred` | `436`, `431` |
 
-Series for a peer appear while it has an outbound agreement, and disappear when the agreement is removed. Its reply counters keep their values if the agreement is added again before a restart. `gonn_outbound_waiting` is omitted for a peer whose queue cannot be read; `gonn stats` shows `unknown` with the error.
+Series for a peer appear while it has an outbound agreement, and disappear when the agreement is removed. The counters are sums over all connections to the peer. They keep their values if the agreement is added again before a restart. `gonn_outbound_waiting` is omitted for a peer whose queue cannot be read; `gonn stats` shows `unknown` with the error.
 
 ### Latency histograms
 
@@ -242,6 +243,7 @@ storage default capacity bytes: 1073741824
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
+| `outbound <peer> open connections` | `gonn_outbound_connections` |
 | `outbound <peer> <command> round trip p50`, `p99` | `gonn_outbound_round_trip_seconds` |
 | `storage ...` | none; see [Storage in `gonn stats`](../handbook/06-storage.md#storage-in-gonn-stats) |
 

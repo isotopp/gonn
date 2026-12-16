@@ -183,6 +183,10 @@ func prometheusText(c counters.Snapshot) string {
 			fmt.Fprintf(&out, "gonn_outbound_waiting{peer=%s} %d\n", promLabel(peer.Name), peer.Waiting)
 		}
 	}
+	metric("gonn_outbound_connections", "gauge", "Connections open to each peer.")
+	for _, peer := range c.Peers {
+		fmt.Fprintf(&out, "gonn_outbound_connections{peer=%s} %d\n", promLabel(peer.Name), peer.Connections)
+	}
 	return out.String()
 }
 

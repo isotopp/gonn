@@ -35,6 +35,12 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 		offerArticle(t, up, upReader, id, ihaveArticle(id, "local.carried", time.Now(), "", "fixture\r\n"), 235)
 	}
 	expectPeerFlowStatus(t, binary, site, "outbound queue: 2 waiting")
+	controlTestCommand(t, binary, site, true, "config", "set", "metrics.address", "127.0.0.1:0")
+	controlTestCommand(t, binary, site, true, "config", "set", "metrics.enabled", "true")
+	metrics := "http://" + transitTestAddress(t, controlTestCommand(t, binary, site, true, "stats"), "metrics HTTP") + "/metrics"
+	if got := httpGet(t, metrics); !strings.Contains(got, `gonn_outbound_connections{peer="down"} 0`+"\n") {
+		t.Errorf("metrics lack the open connections of down:\n%s", got)
+	}
 
 	session, sessionReader := dialPeerFlowInbound(t, binary, site, 281)
 	defer session.Close()
@@ -52,6 +58,9 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 		t.Fatalf("peer list still shows the removed peer: %q", list)
 	}
 	controlTestCommand(t, binary, site, false, "peer", "status", "down")
+	if got := httpGet(t, metrics); strings.Contains(got, `peer="down"`) {
+		t.Errorf("metrics still have series of the removed peer:\n%s", got)
+	}
 
 	peerDir := filepath.Join(site, "peers", "down")
 	if _, err := os.Lstat(peerDir); !errors.Is(err, os.ErrNotExist) {

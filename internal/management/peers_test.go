@@ -223,18 +223,23 @@ func TestOutboundConnectionsInThePeerFile(t *testing.T) {
 	}
 }
 
-// TestPeerStatusShowsTheAgreedConnections checks both forms of peer status.
-func TestPeerStatusShowsTheAgreedConnections(t *testing.T) {
+// TestPeerStatusShowsTheConnections checks the open and the agreed number in
+// both forms of peer status.
+func TestPeerStatusShowsTheConnections(t *testing.T) {
 	outbound := &peers.Outbound{Address: "news.example.net:119", Username: "feed-out", Password: "fixture-secret"}
 	for _, c := range []struct {
 		connections peers.Connections
-		text, json  string
+		open        int
+		text        string
+		json        []string
 	}{
-		{0, "\noutbound connections: at most 4\n", `"connections":4`},
-		{7, "\noutbound connections: at most 7\n", `"connections":7`},
+		{0, 0, "\noutbound connections: 0 open, at most 4\n", []string{`"connections":4`, `"outbound_open_connections":0`}},
+		{0, 1, "\noutbound connections: 1 open, at most 4\n", []string{`"connections":4`, `"outbound_open_connections":1`}},
+		{7, 3, "\noutbound connections: 3 open, at most 7\n", []string{`"connections":7`, `"outbound_open_connections":3`}},
 	} {
 		outbound.Connections = c.connections
-		status := management.PeerStatus{PeerDirections: management.DirectionsOf(peers.Peer{Name: "feed", Outbound: outbound})}
+		status := management.PeerStatus{PeerDirections: management.DirectionsOf(peers.Peer{Name: "feed", Outbound: outbound}),
+			OutboundOpenConnections: c.open}
 		if text := status.Text(); !strings.Contains(text, c.text) {
 			t.Errorf("peer status text %q lacks %q", text, c.text)
 		}
@@ -242,8 +247,10 @@ func TestPeerStatusShowsTheAgreedConnections(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(data), c.json) {
-			t.Errorf("peer status JSON %s lacks %s", data, c.json)
+		for _, want := range c.json {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("peer status JSON %s lacks %s", data, want)
+			}
 		}
 	}
 	status := management.PeerStatus{PeerDirections: management.DirectionsOf(peers.Peer{Name: "idle"})}

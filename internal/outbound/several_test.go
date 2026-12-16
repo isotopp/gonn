@@ -413,6 +413,7 @@ func TestFurtherConnectionRefused(t *testing.T) {
 	h.start()
 	m.waitSessions(t, 1)
 	h.waitFor("logged refusal", func() bool { return strings.Contains(log.String(), refusal) })
+	h.waitOpen(1)
 	h.offset.Add(int64(30 * time.Second))
 	h.settle()
 	if got := h.peer.sessions.Load(); got != 2 {
@@ -574,6 +575,77 @@ func TestIdleConnectionsClose(t *testing.T) {
 		if got := h.peer.sessions.Load(); got != 3 {
 			t.Fatalf("%d sessions, want 3", got)
 		}
+	})
+}
+
+// TestOpenConnectionsAreCounted checks the number of open connections with
+// none, one and several, and that it is 0 however the last ones end.
+func TestOpenConnectionsAreCounted(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		breaks bool // The downstream drops each session once released.
+		end    func(*harness, *market)
+	}{
+		{"idle", false, func(h *harness, m *market) {
+			m.release()
+			h.waitQueue()
+			h.waitOpen(3)
+			// A connection may report its last batch only after the clock
+			// moved, and is idle from then on.
+			h.waitFor("closed connections", func() bool {
+				h.offset.Add(int64(31 * time.Second))
+				return h.service.OpenConnections(fakePeer) == 0
+			})
+		}},
+		{"broken", true, func(h *harness, m *market) { m.release() }},
+		{"pause", false, func(h *harness, m *market) {
+			h.publish(func(p *peers.Peer) { p.OutboundPaused = true })
+			m.release()
+		}},
+		{"remove", false, func(h *harness, m *market) {
+			h.publish(nil)
+			<-h.flow.Remove(fakePeer)
+			if got := h.service.OpenConnections(fakePeer); got != 0 {
+				h.t.Errorf("%d connections open after the removal, want 0", got)
+			}
+		}},
+		{"stop", false, func(h *harness, m *market) {
+			h.stop()
+			if got := h.service.OpenConnections(fakePeer); got != 0 {
+				h.t.Errorf("%d connections open after delivery stopped, want 0", got)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bothModes(t, func(t *testing.T, streams bool) {
+				h := newHarness(t, harnessOptions{connections: 3})
+				h.addMany(5)
+				m := newMarket(streams)
+				m.breaks = func(string) bool { return c.breaks }
+				m.serve(h, 3)
+				h.waitOpen(0)
+				h.start()
+				m.waitSessions(t, 1)
+				h.waitOpen(1)
+				for i := range 60 {
+					h.add(fmt.Sprintf("<more-%d@many.test>", i))
+				}
+				m.waitSessions(t, 3)
+				h.waitOpen(3)
+				c.end(h, m)
+				h.waitOpen(0)
+			})
+		})
+	}
+}
+
+// waitOpen waits until n connections are open, as peer status and the
+// counters show them.
+func (h *harness) waitOpen(n int) {
+	h.t.Helper()
+	h.waitFor(fmt.Sprintf("%d open connections", n), func() bool {
+		return h.service.OpenConnections(fakePeer) == n && h.counts().Connections == n
 	})
 }
 

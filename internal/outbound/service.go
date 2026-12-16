@@ -132,12 +132,18 @@ func (s *Service) OpenQueues() []OpenQueue {
 	return s.queues.open()
 }
 
-// PeerCounters returns the named downstream's reply counts and its waiting
-// deliveries.
+// PeerCounters returns the named downstream's reply counts, over all
+// connections, its waiting deliveries and its open connections.
 func (s *Service) PeerCounters(ctx context.Context, name string) counters.Peer {
 	delivery := s.stats.ForPeer(name).Peer(name)
 	delivery.Waiting, delivery.WaitingErr = s.Waiting(ctx, name)
 	return delivery
+}
+
+// OpenConnections is the number of connections open to the named peer that
+// are logged in. It is 0 for a peer without a delivery worker.
+func (s *Service) OpenConnections(name string) int {
+	return s.stats.ForPeer(name).Connections()
 }
 
 // Waiting counts a peer's queued articles that are not in transfer.

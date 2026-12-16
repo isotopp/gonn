@@ -151,11 +151,13 @@ func TestJSONOutput(t *testing.T) {
 		peerDirectionsJSON
 		Waiting  int64 `json:"outbound_queue_waiting"`
 		InFlight int64 `json:"outbound_in_flight"`
+		Open     *int  `json:"outbound_open_connections"`
 	}
 	output := controlTestCommand(t, binary, site, true, "--output", "json", "peer", "status", "both")
 	decodeOne(t, output, &status)
 	if status.Name != "both" || status.Inbound == nil || !status.Inbound.Paused || status.Outbound == nil ||
-		status.Outbound.Address != "news.example.net:563" || status.Waiting != 0 || status.InFlight != 0 {
+		status.Outbound.Address != "news.example.net:563" || status.Waiting != 0 || status.InFlight != 0 ||
+		status.Open == nil || *status.Open != 0 {
 		t.Errorf("peer status JSON = %s", output)
 	}
 	if strings.Contains(output, "fixture-password") || strings.Contains(output, "verifier") {
@@ -332,6 +334,7 @@ type statsJSON struct {
 		Deferred   int64           `json:"deferred"`
 		NotQueued  int64           `json:"not_queued"`
 		Waiting    *int64          `json:"waiting"`
+		Open       int             `json:"open_connections"`
 		RoundTrips json.RawMessage `json:"round_trips"`
 	} `json:"outbound"`
 	Storage struct {

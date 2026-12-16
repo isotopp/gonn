@@ -108,8 +108,8 @@ type DatabaseSyncs struct {
 	Sync     Latency `json:"sync"`
 }
 
-// OutboundCounters is one downstream's replies, waiting deliveries and
-// round trips.
+// OutboundCounters is one downstream's replies, waiting deliveries, open
+// connections and round trips.
 type OutboundCounters struct {
 	Name         string           `json:"name"`
 	Accepted     int64            `json:"accepted"`
@@ -118,6 +118,7 @@ type OutboundCounters struct {
 	NotQueued    int64            `json:"not_queued"`
 	Waiting      *int64           `json:"waiting"`
 	WaitingError string           `json:"waiting_error,omitempty"`
+	Connections  int              `json:"open_connections"`
 	RoundTrips   CommandLatencies `json:"round_trips"`
 }
 
@@ -171,8 +172,9 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 	for _, peer := range c.Peers {
 		outbound := OutboundCounters{
 			Name: peer.Name, Accepted: peer.Accepted, Refused: peer.Refused, Deferred: peer.Deferred,
-			NotQueued:  peer.NotQueued,
-			RoundTrips: commandLatencies(peer.RoundTrips),
+			NotQueued:   peer.NotQueued,
+			Connections: peer.Connections,
+			RoundTrips:  commandLatencies(peer.RoundTrips),
 		}
 		if peer.WaitingErr != nil {
 			outbound.WaitingError = peer.WaitingErr.Error()
@@ -270,6 +272,7 @@ func (c Counters) Text() string {
 		} else {
 			fmt.Fprintf(&out, "outbound %s waiting: %d\n", peer.Name, *peer.Waiting)
 		}
+		fmt.Fprintf(&out, "outbound %s open connections: %d\n", peer.Name, peer.Connections)
 		for _, command := range peer.RoundTrips.each() {
 			percentiles("outbound "+peer.Name+" "+command.command+" round trip", command.latency)
 		}
