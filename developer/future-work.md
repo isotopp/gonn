@@ -74,6 +74,10 @@ From the gaps list in [`docs/README.md`](../docs/README.md#gaps-found-while-writ
 - gonn has no tool for moderators.
 - The load test always creates its site under `/tmp`, so it cannot measure another disk.
 
+From the closeout epic:
+
+- **Control messages in the groups they name.** gonn files a cancel in the group it was posted to, where readers see it. INN files it only in `control.cancel`, and RFC 5537 section 3.7 advises against the named groups. Decide whether readers should still see them there, and what feeds that select by group would then get.
+
 ## Decisions
 
 These hold for all work on gonn.
