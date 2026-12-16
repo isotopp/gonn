@@ -38,7 +38,7 @@ flowchart TB
 | T-03 | merged, verified (the merged tree is the one the ticket checked) | `e466988` |
 | T-04 | merged, verified; compared with a running INN 2.7.3 in a second merge | `540be1b`, `439e2a8` |
 | T-05 | merged, verified | `201f095` |
-| T-06 | open | |
+| T-06 | merged, verified; two small bugs in gonn fixed; the missing list of log messages is for the operator (see reports/T-06.md) | `910e0e0` |
 | T-07 | open | |
 | T-08 | open | |
 
