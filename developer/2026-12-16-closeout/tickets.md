@@ -39,7 +39,7 @@ flowchart TB
 | T-04 | merged, verified; compared with a running INN 2.7.3 in a second merge | `540be1b`, `439e2a8` |
 | T-05 | merged, verified | `201f095` |
 | T-06 | merged, verified; two small bugs in gonn fixed; the missing list of log messages is for the operator (see reports/T-06.md) | `910e0e0` |
-| T-07 | open | |
+| T-07 | merged, verified; one small bug in gonn fixed (see reports/T-07.md for what was not run) | `44f529f` |
 | T-08 | open | |
 
 `make test-race` in full on `e466988`, all code tickets merged, 2026-12-16: pass, no race reported.
