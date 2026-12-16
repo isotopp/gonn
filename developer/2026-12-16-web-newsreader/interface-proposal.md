@@ -88,15 +88,23 @@ One call gives all the app needs for the selection phase, so that paging and ope
 {
   "group": "comp.lang.go",
   "through": 4831,
+  "olderUnread": 0,
   "hidden": 3,
   "threads": [
     {
       "subject": "Go 1.28 release candidate",
-      "state": "selected",
       "why": {"rule": 12},
       "articles": [
-        {"number": 4815, "from": "R. Sample", "date": "2026-12-16T07:55:00Z", "lines": 24, "depth": 0},
-        {"number": 4822, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 9, "depth": 1}
+        {"number": 4815, "from": "R. Sample", "date": "2026-12-16T07:55:00Z", "lines": 24, "depth": 0, "state": "selected"},
+        {"number": 4822, "from": "T. Person", "date": "2026-12-16T08:10:00Z", "lines": 9, "depth": 1, "state": "unread"}
+      ]
+    },
+    {
+      "subject": "Re: Generic methods",
+      "startMissing": true,
+      "older": 7,
+      "articles": [
+        {"number": 4819, "from": "J. Doe", "date": "2026-12-16T08:02:00Z", "lines": 12, "depth": 0, "state": "unread"}
       ]
     }
   ]
@@ -104,9 +112,12 @@ One call gives all the app needs for the selection phase, so that paging and ope
 ```
 
 - `through` is the highest article number in this answer. "Mark all read" means up to here, so an article that arrives meanwhile cannot be marked unseen.
-- `state` is `unread`, `selected` or `later`. `why` names the rule, if one did it.
-- `?show=hidden` adds what the rules hid, `?newest=500` limits a large group, `?all=1` includes read articles.
+- `state` is `unread`, `selected` or `later`, and `read` with `?all=1`. Each article has its own, as the marks do; the app works out that of a thread. `why` names the rule, if one selected the thread.
+- `startMissing` says that the thread began with an article that is not in the answer, and `older` how many of its earlier articles are here, such as read ones.
+- `olderUnread` counts the unread articles that the options left out.
+- `?show=hidden` adds what the rules hid, `?newest=500` limits a large group (5,000 at most), `?since=` gives articles since a time, `?all=1` includes read articles.
 - `GET` changes nothing. A lost connection or a reload cannot mark anything read.
+- `hidden`, `why` and `show` come with the rules (T-15). The [reference](../../docs/reference/reader-api.md#the-menu-of-a-group) has the rest as built in T-10.
 
 ### Marks
 

@@ -74,5 +74,6 @@ func New(options Options) http.Handler {
 	handle(s, "PUT /subscriptions", (*service).putSubscriptions)
 	handle(s, "GET /settings", (*service).getSettings)
 	handle(s, "PUT /settings", (*service).putSettings)
+	handle(s, "GET /groups/{group}/menu", (*service).getMenu)
 	return s
 }
