@@ -90,6 +90,7 @@ The reader service supports what common newsreaders need to browse and post:
 |---|---|
 | `CAPABILITIES`, `MODE READER`, `STARTTLS`, `AUTHINFO USER/PASS`, `QUIT` | |
 | `LIST`, `LIST ACTIVE`, `LIST ACTIVE.TIMES`, `LIST COUNTS`, `LIST NEWSGROUPS`, `LIST HEADERS`, `LIST OVERVIEW.FMT` | Visible groups only. `LIST COUNTS` adds each group's article count. [Moderated groups](#moderated-groups) have status `m` or `n`. `LIST NEWSGROUPS` gives the descriptions set with `gonn group describe` (chapter 7), with ` (Moderated)` for a moderated group, and leaves out groups without one. |
+| `LIST MODERATORS` | The [moderators list](#set-up-moderated-groups), or `503` when none is set |
 | `LIST MOTD` | The [message of the day](#message-of-the-day), or `503` when none is set |
 | `NEWGROUPS` | Visible groups created since a date and time, with or without `GMT` |
 | `NEWNEWS` | Message-IDs of the articles in visible groups that arrived since a date and time ([below](#fetching-new-articles-with-a-program)) |
@@ -103,7 +104,7 @@ The reader service supports what common newsreaders need to browse and post:
 
 Not supported: `XPAT`, `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
 
-All commands require TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `GONN_MAX_SESSIONS` (default 128) reader sessions run at once, and at most half of them, and 8 from one address (`GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`), may be waiting to log in. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
+Every command that reads or posts requires TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `GONN_MAX_SESSIONS` (default 128) reader sessions run at once, and at most half of them, and 8 from one address (`GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`), may be waiting to log in. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
 Readers see an article while its body is in a buffer. When a buffer wraps or expiry runs, the article disappears from counts and listings, usually within ten seconds (chapter 6).
 
@@ -185,7 +186,8 @@ Changes apply at once. A post over a limit gets `441` with the limit and the tim
 | `Path` | `<path-identity>!.POSTED.<host>!not-for-mail` |
 | `Injection-Info` | `<path-identity>; posting-host="<host>:<address>"`, and `mail-complaints-to="<address>"` if set |
 | `Message-ID` | `<random@path-identity>` if the post has none. A Message-ID ending in a loopback or private IPv4 address, as some clients generate, gets your path identity instead. |
-| `Date`, `Injection-Date` | The time of posting, if missing |
+| `Date` | The time of posting, if the post has none |
+| `Injection-Date` | The time of posting, unless the post has it already or came with both a `Message-ID` and a `Date` |
 | `Cancel-Lock` | A lock tied to the account, alongside any the client supplied |
 
 `<host>` is the reader's reverse DNS name if it resolves within a second to a fully qualified name, and the IP address otherwise. **Every published post shows the IP address it was posted from.** Tell your readers; the [posting handout](../handouts/readers/posting.md) does. gonn adds only `Message-ID` and `Date` to a post it mails to a moderator. The approved article then shows the address of the moderator, who posted it.
@@ -278,7 +280,7 @@ gonn reader add --site /var/lib/gonn mona --groups 'local.*' --moderates 'local.
 
 If `alice` has an account already, check that its groups include `local.review`.
 
-**7. Post as `alice`** to `local.review` with a newsreader. The server answers `240 Article sent to the moderator for approval`, the group stays empty, and the journal has:
+**7. Post as `alice`** to `local.review` with a newsreader. The server answers `240 Article sent to the moderator for approval` with the Message-ID, the group stays empty, and the journal has:
 
 ```text
 INFO post sent to the moderator account=f6f2859421fa0b73e7ce6e4432b2e1af group=local.review message-id=<rknqmygtm7miy3j2to23iivrle@news.example.net>

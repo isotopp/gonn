@@ -170,6 +170,7 @@ reader STARTTLS:
 management HTTPS:
 metrics HTTP:
 uptime: 2s
+admission: running
 articles accepted: 0
 ...
 ```

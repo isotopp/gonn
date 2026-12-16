@@ -31,7 +31,7 @@ If you move the socket with `paths.control-socket`, the same rules apply to its 
 
 ## Files and permissions
 
-gonn creates everything in the site directory private to the daemon user (directories `0700`, files `0600`) and checks some of it:
+gonn creates everything in the site directory private to the daemon user (directories `0700`, files `0600`; only the certificate is `0644`, as it is public) and checks some of it:
 
 | File | Holds | gonn checks |
 |---|---|---|
@@ -40,7 +40,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 | `readers.yaml` | Reader verifiers | Refuses to load it unless private |
 | `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
 | Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
-| Metrics token file | Bearer token | Refuses to start or reload unless it is a regular file closed to group and others; answers `503` if it becomes readable |
+| Metrics token file | Bearer token | Refuses to start or reload if it is not a regular file closed to group and others; answers `503` while it is missing or if it becomes readable |
 
 Keep the site directory `0700` and owned by the daemon user. If the TLS key lives outside the site directory, as with the hooks in chapter 4, it must still be owned by the daemon user with mode `0600`.
 
@@ -100,7 +100,7 @@ The connection is closed after the greeting. A session stops counting against th
 
 **Shared addresses.** Readers behind one NAT or carrier-grade NAT share an address. One of them guessing, or a misconfigured newsreader retrying a wrong password, can lock out everyone behind that address for `GONN_LOGIN_LOCKOUT`. If many of your readers come from a few addresses, raise `GONN_LOGIN_LOCKOUT_AFTER`, shorten `GONN_LOGIN_LOCKOUT`, or turn the lockout off with `GONN_LOGIN_LOCKOUT_AFTER=0` and rely on the wait and on fail2ban. The same holds for peers sharing a cloud egress address.
 
-The settings are environment variables of `gonn serve` (chapter 5, the [environment reference](../reference/environment.md#login-failures)). Set them in the systemd unit, and restart.
+The settings are [runtime settings](05-configuration.md#runtime-tuning), listed in the [environment reference](../reference/environment.md#login-failures). Set them in the section `login` of `site.yaml` or as variables in the systemd unit, and restart.
 
 ### The log lines
 

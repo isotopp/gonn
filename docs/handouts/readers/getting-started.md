@@ -47,6 +47,8 @@ Then start tin with TLS and login:
 tin -r -g <host name> -p <563> -T -A
 ```
 
+If tin answers `Option not enabled. Recompile with --with-nntps.`, your tin was built without TLS. Install one with it, or use another newsreader.
+
 ### Other newsreaders
 
 Look for settings named "NNTP server", "SSL" or "TLS", and "authentication" or "login". Use port `<563>` with SSL/TLS. If your newsreader only offers STARTTLS, use port `<119>`.

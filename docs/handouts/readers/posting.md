@@ -27,7 +27,7 @@ If any group in your post breaks a rule, the whole post is refused. Your newsrea
 In a moderated group, a moderator reads each post before it appears. You post as usual, and the server mails your post to the moderator. The answer is then:
 
 ```text
-240 Article sent to the moderator for approval
+240 Article sent to the moderator for approval <message-id of your post>
 ```
 
 **This means sent, not published.** Your newsreader may just say that the post was sent. The article appears when the moderator has approved it. That can take hours or days, because moderators are people with other things to do. They can also decline a post, and may or may not tell you why. Use a `From` address that you read if you want an answer.

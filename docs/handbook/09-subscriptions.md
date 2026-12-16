@@ -31,7 +31,6 @@ gonn peer subscription request --site /var/lib/gonn downstream.example.com 'comp
 
 ```console
 $ gonn peer subscription show --site /var/lib/gonn downstream.example.com
-downstream.example.com
 allowed: comp.*,sci.*,!comp.binaries.*
 requested: comp.lang.*,sci.*
 effective:

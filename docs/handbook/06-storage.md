@@ -179,7 +179,12 @@ Members are written in the order you add them. `--metabuf` must name a metabuf t
 
 ### Add or change a rule
 
+A rule's metabuf must exist, at least staged. `local` and `main` are staged above; stage `bin` in the same way, then set the rules:
+
 ```sh
+gonn storage metabuf add --site /var/lib/gonn bin
+gonn storage buffer add --site /var/lib/gonn bin1 --size 50GiB --metabuf bin
+gonn storage buffer add --site /var/lib/gonn bin2 --size 50GiB --metabuf bin
 gonn storage rule set --site /var/lib/gonn local --groups 'local.*' --to local
 gonn storage rule set --site /var/lib/gonn binaries --groups 'alt.binaries.*' --to bin
 ```

@@ -120,6 +120,15 @@ Also watch:
 - free space on the storage filesystem, for `metadata.sqlite` and the next member you add;
 - the size of `metadata.sqlite`, which grows with the number of articles in history. Rejected articles count too, at one short row each.
 
+gonn checks every page of `metadata.sqlite` at each start. On a site that runs for months, check it now and then, at a quiet time, because the check reads the whole file:
+
+```console
+$ gonn storage check --site /var/lib/gonn
+metadata database ok, checked in 1.804s
+```
+
+If it finds damage, gonn stops taking articles; see [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
+
 ## Accounts and logins
 
 Monthly:

@@ -16,6 +16,7 @@ reader STARTTLS:
 management HTTPS: [::]:8443
 metrics HTTP: 127.0.0.1:9564
 uptime: 26h3m12s
+admission: running
 articles accepted: 1180411
 articles accepted bytes: 4410983317
 articles refused: 2290118
@@ -27,6 +28,9 @@ transit check reply p50: 61.2µs
 transit check reply p99: 1.9ms
 transit takethis reply p50: 1.21ms
 transit takethis reply p99: 8.7ms
+reader post p50: none
+reader post p99: none
+...
 filing batches: 204811
 filing batch items: 1180411
 filing busy: 31m2.114s
@@ -36,6 +40,7 @@ spool main syncs: 93720
 spool main sync time: 6m14.903s
 spool main sync p50: 3.4ms
 spool main sync p99: 9.8ms
+...
 outbound downstream.example.com accepted: 1102877
 outbound downstream.example.com refused: 51302
 outbound downstream.example.com deferred: 0
@@ -48,17 +53,20 @@ outbound downstream.example.com check round trip p50: 24.1ms
 outbound downstream.example.com check round trip p99: 48.7ms
 outbound downstream.example.com takethis round trip p50: 26ms
 outbound downstream.example.com takethis round trip p99: 91ms
+...
 ```
+
+The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
 
 Read it from the top:
 
 - **Listeners.** An empty address means that service is off.
-- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero.
+- **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) explains each state.
+- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero. It counts articles that were sent and could not be filed, not offers that gonn put off while admission was stopped, so watch `admission:` as well.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
 - **Latency.** The `p50` and `p99` lines are the median and the slowest percent since start, estimated from histogram buckets. `transit ... reply` is how long upstream peers wait for an answer once they have sent an article (or a `CHECK`); it grows when the writer or the disk falls behind. A `takethis` p99 far above its p50 points at slow syncs or a busy writer: compare `filing batch` and `spool ... sync`.
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
-
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
 
 Reader posts are not included in the `articles` lines; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
@@ -127,7 +135,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Incoming feed | `rate(gonn_articles_total{decision="accepted"}[5m])` | Steady, follows the daily pattern |
 | Duplicates offered | `rate(gonn_articles_total{decision="refused"}[5m])` | Any level; grows with the number of upstreams |
 | Unwanted transfers | `rate(gonn_articles_total{decision="rejected"}[1h])` | Small next to accepted |
-| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
+| Admission stopped | `gonn_admission_state{state="running"}` | 1 |
+| Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero; offers put off while admission is stopped show only in `gonn_admission_state` |
 | Volume | `rate(gonn_accepted_bytes_total[1d]) * 86400` | Bytes per day, for buffer sizing (chapter 6) |
 | Writer load | `rate(gonn_filing_busy_seconds_total[5m])` | Well below 1 |
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
@@ -154,6 +163,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnRestarted` | More than two restarts in an hour | Crash loop; check the journal |
 | `GonnFeedStopped` | No accepted article for an hour | Upstream down, its login or TLS failing, inbound paused, catalogue empty |
 | `GonnMostlyRejected` | Rejections over half of acceptances for two hours | Upstream sends uncarried groups (chapter 9) |
+| `GonnAdmissionStopped` | The admission state is not `running` for 5 minutes | Disk full or failing, metadata database damaged (chapter 17) |
 | `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error or no matching rule |
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
 | `GonnSlowSync` | Over 0.5 s per flush | Slow or failing disk |
@@ -164,6 +174,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
+
+`GonnDown` looks for the scrape job `gonn`, the plain listener. If you scrape only the HTTPS endpoint, change the job in that rule to `gonn-https`, or it never fires. With both jobs, the alerts on the other gonn metrics fire once for each.
 
 The thresholds are starting points. A small site with a quiet feed needs longer windows for `GonnFeedStopped`; a large one may want a lower backlog limit.
 
@@ -197,13 +209,16 @@ gonn writes logs to standard error, one line each, with a timestamp and level. U
 journalctl -u gonn --since today
 ```
 
-At startup gonn logs its runtime settings:
+At startup gonn logs its runtime settings, where each setting comes from ([chapter 5](05-configuration.md#changing-settings-on-a-running-site)), the [check of the metadata database](13-backup-and-recovery.md#a-damaged-metadata-database), and `gonn ready`:
 
 ```text
-2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=18 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=18 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+2026/12/14 15:12:09 INFO settings sources path-identity=site.yaml mail-complaints-to=default ...
+2026/12/14 15:12:11 INFO metadata database checked took=1.804s
+gonn ready
 ```
 
-Apart from a few state changes, the daily expiry run, rejected unapproved articles and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
+Apart from a few state changes, the daily expiry run, refused connections, rejected unapproved articles and a line for each post mailed to a moderator, everything else is a warning about something that went wrong. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|

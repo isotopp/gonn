@@ -65,6 +65,27 @@ tests:
               description: "Storage errors or a missing storage rule."
               summary: "gonn on defer is deferring incoming articles"
 
+  # Admission: one site leaves the state running, one stays in it.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_admission_state{job="gonn",instance="full",state="running"}'
+        values: '1x10 0x20'
+      - series: 'gonn_admission_state{job="gonn",instance="full",state="low_space"}'
+        values: '0x10 1x20'
+      - series: 'gonn_admission_state{job="gonn",instance="ok",state="running"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GonnAdmissionStopped
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GonnAdmissionStopped
+        exp_alerts:
+          - exp_labels: {severity: page, job: gonn, instance: full, state: running}
+            exp_annotations:
+              description: "A full or failing disk, or a damaged database. Run gonn stats and read the admission line."
+              summary: "gonn on full cannot file articles normally"
+
   # Storage: a saturated writer and slow syncs on one buffer.
   - interval: 1m
     input_series:
