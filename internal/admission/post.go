@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/articles"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
-	"gonn/internal/metadata"
 )
 
 var (
@@ -160,7 +160,7 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 	incoming := Article{
 		Parsed: parsed, Raw: injected.Raw, Arrived: arrived, Filed: parsed.Newsgroups, Destination: post.destination,
 		withdrawal: withdrawal,
-		ownership: &metadata.PostOwnership{
+		ownership: &articles.PostOwnership{
 			AccountID: request.AccountID, Key: injected.Key,
 			ExpiresAt: arrived.Add(active.Articles.OwnerWithdrawalWindow),
 		},

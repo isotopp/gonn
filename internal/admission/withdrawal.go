@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"gonn/internal/article"
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/withdrawal"
@@ -21,7 +21,7 @@ func withdrawalTarget(incoming article.Parsed) string {
 
 // applyWithdrawal evaluates local withdrawal within the incoming article's
 // filing transaction. A target with unavailable headers cannot be withdrawn.
-func applyWithdrawal(filing metadata.Filing, active storage.Snapshot, incoming article.Parsed) error {
+func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming article.Parsed) error {
 	id := withdrawalTarget(incoming)
 	if !article.ValidMessageID(id) || id == incoming.MessageID {
 		return nil

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 )
 
 // oldestArticlePage and oldestArticlePages bound the search for the oldest
@@ -234,7 +234,7 @@ type bufferMetrics struct {
 }
 
 type articleResult struct {
-	article metadata.BufferArticle
+	article articles.BufferArticle
 	found   bool
 	err     error
 }
@@ -429,24 +429,24 @@ func yesNo(b bool) string {
 // order from the first, skipping references whose record the spool has
 // overwritten. It reports nothing found if no retained record turns up
 // within the search bound.
-func (m *Manager) oldestRetainedArticle(ctx context.Context, buffer *Buffer) (metadata.BufferArticle, bool, error) {
+func (m *Manager) oldestRetainedArticle(ctx context.Context, buffer *Buffer) (articles.BufferArticle, bool, error) {
 	var after int64
 	for range oldestArticlePages {
 		page, err := m.history.BufferArticlesAfter(ctx, buffer.ID(), after, oldestArticlePage)
 		if err != nil || len(page) == 0 {
-			return metadata.BufferArticle{}, false, err
+			return articles.BufferArticle{}, false, err
 		}
 		if article, found, err := firstRetained(buffer, page); found || err != nil {
 			return article, found, err
 		}
 		after = page[len(page)-1].HistoryID
 	}
-	return metadata.BufferArticle{}, false, fmt.Errorf("more than %d overwritten references", oldestArticlePage*oldestArticlePages)
+	return articles.BufferArticle{}, false, fmt.Errorf("more than %d overwritten references", oldestArticlePage*oldestArticlePages)
 }
 
 // firstRetained holds the buffer's gate shared, like expiry, only to keep
 // the buffer from being closed while it is read. Filings continue meanwhile.
-func firstRetained(buffer *Buffer, page []metadata.BufferArticle) (metadata.BufferArticle, bool, error) {
+func firstRetained(buffer *Buffer, page []articles.BufferArticle) (articles.BufferArticle, bool, error) {
 	buffer.writers.RLock()
 	defer buffer.writers.RUnlock()
 	for _, article := range page {
@@ -455,7 +455,7 @@ func firstRetained(buffer *Buffer, page []metadata.BufferArticle) (metadata.Buff
 			return article, available, err
 		}
 	}
-	return metadata.BufferArticle{}, false, nil
+	return articles.BufferArticle{}, false, nil
 }
 
 // times is the article's times, nil when none was found, or the error.

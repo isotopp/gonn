@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/nntpwire"
 )
 
@@ -69,7 +69,7 @@ func (s *nntpSession) readerHeaders(ctx context.Context, view readerView, comman
 
 	started := false
 	output := bufio.NewWriter(s.conn)
-	err := s.walkReaderNumbers(ctx, numbers, func(entry metadata.GroupArticle) error {
+	err := s.walkReaderNumbers(ctx, numbers, func(entry articles.GroupArticle) error {
 		raw, memberships, err := s.readGroupArticle(ctx, entry)
 		if err != nil || raw == nil {
 			return err
@@ -105,7 +105,7 @@ func (s *nntpSession) headerByMessageID(ctx context.Context, view readerView, co
 	if err != nil {
 		return s.reply(403, "Article temporarily unavailable")
 	}
-	if !slices.ContainsFunc(indexed.Memberships, func(m metadata.GroupMembership) bool { return view.visible(m.Group) }) {
+	if !slices.ContainsFunc(indexed.Memberships, func(m articles.GroupMembership) bool { return view.visible(m.Group) }) {
 		return s.reply(430, "No article with that Message-ID")
 	}
 	raw, err := s.service.storage.ReadArticle(indexed.Token)
@@ -131,7 +131,7 @@ func (s *nntpSession) headerByMessageID(ctx context.Context, view readerView, co
 
 // writeHeaderLine writes one line: start, a space, and the field's
 // contents. XHDR writes no line for a missing or empty header.
-func writeHeaderLine(output *bufio.Writer, start, field string, raw []byte, view readerView, memberships []metadata.GroupMembership, xhdr bool) error {
+func writeHeaderLine(output *bufio.Writer, start, field string, raw []byte, view readerView, memberships []articles.GroupMembership, xhdr bool) error {
 	contents := fieldContents(raw, field, view, memberships)
 	if xhdr && contents == "" {
 		return nil
@@ -144,7 +144,7 @@ func writeHeaderLine(output *bufio.Writer, start, field string, raw []byte, view
 // metadata item computed as OVER computes it, or the first occurrence of
 // a header, as headerContents gives it. Xref names the groups of the
 // view, as HEAD gives it.
-func fieldContents(raw []byte, field string, view readerView, memberships []metadata.GroupMembership) string {
+func fieldContents(raw []byte, field string, view readerView, memberships []articles.GroupMembership) string {
 	headers, body, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
 	switch {
 	case strings.EqualFold(field, ":bytes"):
@@ -152,7 +152,7 @@ func fieldContents(raw []byte, field string, view readerView, memberships []meta
 	case strings.EqualFold(field, ":lines"):
 		return strconv.Itoa(bytes.Count(body, []byte("\r\n")))
 	}
-	visible := slices.DeleteFunc(slices.Clone(memberships), func(m metadata.GroupMembership) bool {
+	visible := slices.DeleteFunc(slices.Clone(memberships), func(m articles.GroupMembership) bool {
 		return !view.visible(m.Group)
 	})
 	return headerContents(readerArticleHeaders(headers, view.pathIdentity, visible), field)

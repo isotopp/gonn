@@ -171,7 +171,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	})
 	t.Cleanup(func() { _ = server.outbound.Close() })
 	server.admission = admission.New(admission.Options{
-		Site: siteDir, History: history, Storage: storageManager, Delivery: server.outbound, Articles: cfg.Articles,
+		Site: siteDir, History: history, Controls: history, Storage: storageManager, Delivery: server.outbound, Articles: cfg.Articles,
 	})
 	return server
 }

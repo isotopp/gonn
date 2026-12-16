@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"gonn/internal/metadata"
+	"gonn/internal/articles"
 	"gonn/internal/site"
 )
 
@@ -79,7 +79,7 @@ type retention struct {
 }
 
 // expires reports whether a reference expires by retention.
-func (r retention) expires(ref metadata.BufferReference, cutoff time.Time) bool {
+func (r retention) expires(ref articles.BufferReference, cutoff time.Time) bool {
 	return r.retired && (!ref.PostedAt.After(cutoff) || ref.HistoryID < r.horizon)
 }
 
@@ -108,7 +108,7 @@ func (m *Manager) expireBuffer(ctx context.Context, name string, buffer *Buffer,
 // expireBufferPage clears the references of one page that are withdrawn,
 // expired by retention, overwritten or damaged. Only the overwritten ones
 // raise the ring horizon of metabuf.
-func expireBufferPage(ctx context.Context, history *metadata.Store, name string, buffer *Buffer, metabuf string, limits retention, cutoff time.Time, refs []metadata.BufferReference) (int64, error) {
+func expireBufferPage(ctx context.Context, history ArticleStore, name string, buffer *Buffer, metabuf string, limits retention, cutoff time.Time, refs []articles.BufferReference) (int64, error) {
 	expired, overwritten, damaged, err := unavailableReferences(buffer, limits, cutoff, refs)
 	if err != nil {
 		return 0, err
@@ -133,7 +133,7 @@ func expireBufferPage(ctx context.Context, history *metadata.Store, name string,
 // overwrite boundary, which the ring has written over; damaged holds those
 // above it whose records failed their checks, as a crash can leave them.
 // expired holds those cleared for a withdrawal or by retention.
-func unavailableReferences(buffer *Buffer, limits retention, cutoff time.Time, refs []metadata.BufferReference) (expired, overwritten, damaged []metadata.BufferReference, err error) {
+func unavailableReferences(buffer *Buffer, limits retention, cutoff time.Time, refs []articles.BufferReference) (expired, overwritten, damaged []articles.BufferReference, err error) {
 	buffer.writers.RLock()
 	defer buffer.writers.RUnlock()
 	boundary := buffer.OverwrittenBefore()
