@@ -81,7 +81,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 |---|---|
 | `outbound: paused` | Resume with `gonn peer resume <peer> outbound`. |
 | `outbound: disabled` | No outbound agreement. Create one (chapter 8). |
-| `waiting` grows, `accepted` and `refused` do not move | gonn cannot connect, log in, or verify TLS. **It logs nothing.** Test by hand with `openssl s_client` (chapter 8), check the address, TLS mode, `--tls-name`, `--tls-ca`, and the password, and ask the peer what its logs show. |
+| `waiting` grows, `accepted` and `refused` do not move | gonn cannot connect, log in, or verify TLS. Look for `outbound connection failed` in the log, which gives the reason; it is repeated once an hour. Test by hand with `openssl s_client` (chapter 8), check the address, TLS mode, `--tls-name`, `--tls-ca`, and the password, and ask the peer what its logs show. |
 | `waiting` stays 0, nothing sent | Nothing matches the subscription. `gonn peer subscription show <peer>`: both limit and request must select the groups. A new peer selects nothing. |
 | `refused` rises, `accepted` does not | The peer already has the articles, or does not carry the groups. |
 | `deferred` rises | The peer asks to retry later; usually its storage. |

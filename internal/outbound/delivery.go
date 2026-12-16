@@ -275,7 +275,7 @@ func (s *Service) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer,
 		if raw == nil {
 			continue
 		}
-		if err := s.connectOutbound(ctx, peer, connection); err != nil {
+		if err := s.connectOutbound(ctx, peer, now, connection); err != nil {
 			return true, err
 		}
 		if connection.streaming {
@@ -288,30 +288,41 @@ func (s *Service) deliverPeerBatch(link *peerflow.OutboundLink, peer peers.Peer,
 
 // connectOutbound reuses a live connection, or dials and negotiates a new
 // one. A downstream may close an idle feed at any time.
-func (s *Service) connectOutbound(ctx context.Context, peer peers.Peer, connection *outboundConnection) error {
+func (s *Service) connectOutbound(ctx context.Context, peer peers.Peer, now func() time.Time, connection *outboundConnection) error {
 	if connection.client != nil {
 		if connection.client.alive() {
 			return nil
 		}
 		connection.close()
 	}
-	client, err := dialOutbound(ctx, s.site, *peer.Outbound)
+	client, streaming, err := negotiateOutbound(ctx, s.site, *peer.Outbound)
 	if err != nil {
-		return err
-	}
-	streaming, err := client.streaming()
-	if err != nil {
-		client.close()
-		return err
-	}
-	if streaming {
-		if err := client.startStreamReader(); err != nil {
-			client.close()
-			return err
+		if ctx.Err() == nil {
+			s.connections.failed(peer, err, now())
 		}
+		return err
 	}
+	s.connections.succeeded(peer)
 	connection.client, connection.streaming = client, streaming
 	return nil
+}
+
+// negotiateOutbound dials the downstream, logs in and settles whether the
+// session streams.
+func negotiateOutbound(ctx context.Context, site string, agreement peers.Outbound) (*outboundClient, bool, error) {
+	client, err := dialOutbound(ctx, site, agreement)
+	if err != nil {
+		return nil, false, err
+	}
+	streaming, err := client.streaming()
+	if err == nil && streaming {
+		err = client.startStreamReader()
+	}
+	if err != nil {
+		client.close()
+		return nil, false, err
+	}
+	return client, streaming, nil
 }
 
 func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *outboundConnection, entries []queue.Entry) error {

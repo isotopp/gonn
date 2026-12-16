@@ -172,7 +172,7 @@ promtool check rules alerts.yml
 promtool test rules alerts_test.yml
 ```
 
-`GonnOutboundStuck` matters most: **gonn does not log failed outbound connections**, so a wrong password or certificate shows up only here. See chapter 8.
+`GonnOutboundStuck` matters most: it fires for every reason a peer gets nothing. If gonn cannot connect or log in, the log says why (`outbound connection failed`). See chapter 8.
 
 ## External checks
 
@@ -211,6 +211,7 @@ Apart from a few state changes and a line for each post mailed to a moderator, e
 | `local post deferred` | A reader post could not be filed. |
 | `post not sent to the moderator` | A reader's post to a moderated group could not be mailed, with the account, the group, the Message-ID, the step and the error. The reader got a `441` ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)). |
 | `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
+| `outbound connection failed`, `outbound connection restored` | gonn could not connect to a peer, verify its TLS certificate or log in, with the peer, the address and the error; and when a connection worked again. The same failure is logged once an hour (chapter 8). |
 | `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated. |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
@@ -229,7 +230,7 @@ A post that was mailed logs `INFO post sent to the moderator`. These lines name 
 grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/readers.yaml
 ```
 
-**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log successful logins, outbound connection failures, or successful expiry runs. Monitor the counters instead.
+**(gap: no log level or format setting.)** gonn has no debug logging you can turn on, and does not log successful logins or successful expiry runs. Monitor the counters instead.
 
 ## Dashboards
 

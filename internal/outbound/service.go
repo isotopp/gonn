@@ -52,6 +52,7 @@ type Service struct {
 	queues       *queues
 	stats        counters.Outbound
 	wake         wakeups
+	connections  connectionLog
 	flow         *peerflow.Flow
 	history      *metadata.Store
 	storage      *storage.Manager

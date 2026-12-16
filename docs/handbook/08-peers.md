@@ -156,7 +156,14 @@ gonn sends a peer the articles that match both. Chapter 9 explains limits and re
 - The connection stays open while there is work and closes after 30 seconds idle.
 - If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default, newest first.
 
-**gonn does not log failed outbound connections.** A wrong password, a TLS name mismatch, or an unreachable peer shows up only as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
+**gonn logs an outbound connection that fails**, whether the peer is unreachable, fails TLS verification, or refuses the login, and the first one that works again:
+
+```text
+WARN outbound connection failed peer=downstream.example.com address=downstream.example.com:563 error="downstream authentication rejected (status 481)"
+INFO outbound connection restored peer=downstream.example.com address=downstream.example.com:563
+```
+
+gonn retries every two seconds, but logs the same failure only once an hour, and a different one at most once a minute. After you change the outbound agreement, the next failure is logged at once. A peer that takes the login but then breaks off or defers every article is not logged; it shows as a waiting count that grows while `accepted` stays still. Check the status after setting up a peer:
 
 ```console
 $ gonn peer status --site /var/lib/gonn downstream.example.com

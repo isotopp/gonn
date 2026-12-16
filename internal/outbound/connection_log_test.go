@@ -1,0 +1,68 @@
+package outbound
+
+import (
+	"bytes"
+	"errors"
+	"log/slog"
+	"net"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"gonn/internal/peers"
+)
+
+// The same failure is logged once an hour, another one after a minute, and
+// any failure at once after the operator changed the agreement. The local
+// port in a network error does not make it another failure. The first
+// connection that works after a logged failure is logged.
+func TestConnectionLogLimitsRepeatedFailures(t *testing.T) {
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	var log connectionLog
+	start := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	peer := peers.Peer{Name: "down", Outbound: &peers.Outbound{Address: "down.example:563", Password: "secret"}}
+	changed := peers.Peer{Name: "down", Outbound: &peers.Outbound{Address: "down.example:563", Password: "other-secret"}}
+	reset := func(port int) error {
+		return &net.OpError{Op: "read", Net: "tcp", Source: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: port}, Err: syscall.ECONNRESET}
+	}
+	refused := errors.New("downstream authentication rejected (status 481)")
+
+	for _, step := range []struct {
+		name  string
+		after time.Duration // since start
+		peer  peers.Peer
+		err   error // nil: the connection works
+		want  string
+	}{
+		{"works from the start", 0, peer, nil, ""},
+		{"first failure", 0, peer, reset(50001), "level=WARN msg=\"outbound connection failed\" peer=down address=down.example:563"},
+		{"same failure, another port", 2 * time.Minute, peer, reset(50002), ""},
+		{"another failure", 3 * time.Minute, peer, refused, "status 481"},
+		{"back within the minute", 3*time.Minute + 59*time.Second, peer, reset(50003), ""},
+		{"same failure within the hour", 62 * time.Minute, peer, refused, ""},
+		{"same failure after an hour", 63 * time.Minute, peer, refused, "status 481"},
+		{"agreement changed", 63*time.Minute + time.Second, changed, refused, "status 481"},
+		{"works again", 64 * time.Minute, changed, nil, "level=INFO msg=\"outbound connection restored\" peer=down address=down.example:563"},
+		{"still works", 65 * time.Minute, changed, nil, ""},
+		{"fails anew", 65 * time.Minute, changed, refused, "status 481"},
+	} {
+		buf.Reset()
+		if step.err == nil {
+			log.succeeded(step.peer)
+		} else {
+			log.failed(step.peer, step.err, start.Add(step.after))
+		}
+		got := buf.String()
+		if !strings.Contains(got, step.want) || step.want == "" && got != "" {
+			t.Errorf("%s: logged %q, want %q", step.name, got, step.want)
+		}
+		if strings.Contains(got, "secret") {
+			t.Errorf("%s: logged the password: %q", step.name, got)
+		}
+	}
+}
