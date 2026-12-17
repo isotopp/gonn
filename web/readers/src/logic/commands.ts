@@ -3,13 +3,13 @@
 
 import { isSingle } from "./keys";
 
-export type ScreenName = "groups" | "all" | "later" | "rules" | "menu" | "article";
+export type ScreenName = "groups" | "all" | "later" | "rules" | "catchUp" | "menu" | "article";
 
 export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
-  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind"
+  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
@@ -46,6 +46,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "rowMenu", keys: [","], label: "Open the menu of the group" },
     { id: "findGroups", keys: ["A"], label: "Find and choose groups" },
     { ...laterList, keys: ["L"] },
+    { id: "catchUp", keys: ["C"], label: "After a long time: one decision for each group" },
     ...anywhere,
   ],
   all: [
@@ -63,6 +64,12 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "later", keys: ["l"], label: "Keep the article no longer" },
     { id: "rowMenu", keys: [","], label: "Open the menu of the row" },
     { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups" },
+    ...anywhere,
+  ],
+  catchUp: [
+    { id: "go", keys: ["Space"], label: "Do what is chosen, or show my groups" },
+    { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups, and do nothing" },
+    laterList,
     ...anywhere,
   ],
   rules: [

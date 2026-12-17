@@ -205,6 +205,26 @@ describe("finding", () => {
   });
 });
 
+describe("catching up", () => {
+  it("asks with one radio button for each choice, and keeps the focus on the chosen one", async () => {
+    const { one, press } = await show(fakeSite({ a: Array.from({ length: 501 }, () => 1) }).site, "#/group/a");
+    expect(one("legend").textContent).toBe("a has 501 unread articles. What do you want to see?");
+    expect(root!.querySelectorAll("input[type=radio]").length).toBe(7);
+    await press("ArrowDown");
+    expect(document.activeElement?.closest("label")?.textContent).toContain("the newest 100");
+    expect(document.activeElement).toBe(one("[data-home]"));
+  });
+
+  it("has a list with a name for each group", async () => {
+    const { app, one } = await show(fakeSite({ a: [1], b: [1] }).site, "#/catch-up");
+    const choice = one("#decide-a") as HTMLSelectElement;
+    expect(choice.labels?.[0]?.textContent).toContain("a");
+    await act(async () => { choice.value = "read"; choice.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(app.state.catchUp.choices).toEqual({ a: "read" });
+    expect(one("#go").textContent).toContain("Do this for 1 group");
+  });
+});
+
 describe("a narrow window", () => {
   it("has no labels, and everything else under More and in the menu of a row", async () => {
     const { app, one, wait } = await show(fakeSite({ a: [2, 1], b: [1] }).site, "#/group/a");

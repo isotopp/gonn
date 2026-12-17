@@ -60,6 +60,9 @@ function focus(target: EventTarget | null): Focus {
     if (target.id === "filter" || target.id === "find") {
       return "filter";
     }
+    if (target.matches("input[type=radio]")) {
+      return "page"; // Its arrows choose, and Space goes on.
+    }
     if (target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) {
       return "field";
     }

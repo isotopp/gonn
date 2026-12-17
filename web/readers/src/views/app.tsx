@@ -4,6 +4,7 @@ import { texts } from "../logic/texts";
 import { endOfThread, readingPlace } from "../logic/reading";
 import { chosenThreads, hiddenThreads, isLastPage, pageNumber } from "../logic/visit";
 import { ArticleView } from "./article";
+import { AskingView, CatchUpView } from "./catchup";
 import { CommandButton } from "./command";
 import { AllGroupsView, GroupsView } from "./groups";
 import { DialogView } from "./dialogs";
@@ -54,6 +55,7 @@ export function AppView({ app }: { app: App }) {
         {app.motd && <MotdView text={app.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
         {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
+        {state.place.screen === "catchUp" && <CatchUpView app={app} state={state} />}
         {state.place.screen === "rules" && <RulesView app={app} state={state} />}
         {state.place.screen === "later" && (app.shown ? <ArticleView app={app} state={state} shown={app.shown} /> : <LaterView app={app} state={state} />)}
         {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
@@ -104,6 +106,8 @@ function title({ place }: State): string {
       return texts.laterTitle;
     case "rules":
       return texts.rulesTitle;
+    case "catchUp":
+      return texts.catchUpTitle;
     case "group":
       return place.group;
   }
@@ -114,6 +118,7 @@ function placeText(app: App): string {
   const { groups, visit, awaiting, later } = state;
   switch (app.screen) {
     case "all":
+    case "catchUp":
       return "";
     case "groups":
       return groups ? texts.groupsWithNews(groups.groups.filter((group) => group.unread > 0).length) : "";
@@ -156,6 +161,9 @@ function GroupView({ app, state, group }: { app: App; state: State; group: strin
   }
   if (state.visit) {
     return <MenuView app={app} visit={state.visit} />;
+  }
+  if (state.asking) {
+    return <AskingView app={app} asking={state.asking} />;
   }
   return (
     <div class="start">

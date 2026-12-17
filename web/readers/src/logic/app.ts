@@ -4,6 +4,8 @@
 import { Ahead, articlesAhead, withVanished } from "./ahead";
 import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type MenuArticle, type Rule, type Session, type Settings } from "./api";
 import { blocksOf, headerOf } from "./article";
+import * as catchup from "./catchup";
+import type { Asking, CatchUp, ChoiceId } from "./catchup";
 import * as finding from "./find";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, restoring, type Edit } from "./groups";
@@ -39,6 +41,10 @@ export interface State {
   readonly cursor: string | undefined;
   /** The open group, once its menu is here. */
   readonly visit: Visit | undefined;
+  /** The group has very many unread articles, and the reader is asked what to show. */
+  readonly asking: Asking | undefined;
+  /** One decision for each group. */
+  readonly catchUp: CatchUp;
   /** Why the menu of the place is not here. */
   readonly menuProblem: string;
   /** Articles looked at on the way, over the menu or the article read. The last one shows. */
@@ -107,6 +113,8 @@ export interface Mine {
   /** Groups that were left with unread articles, and how many. Only more than these are news. */
   readonly left: Map<string, number>;
   readonly actions: Action[];
+  /** The groups where the reader said what to show of very many articles. */
+  readonly answered: Set<string>;
   /** The empty menus whose numbers were cleared. */
   readonly cleared: Set<string>;
   /** The finished groups whose count is still to be compared with gonn's. */
@@ -135,6 +143,8 @@ const initial: State = {
   motd: undefined,
   cursor: undefined,
   visit: undefined,
+  asking: undefined,
+  catchUp: { choices: {}, busy: undefined },
   menuProblem: "",
   peeks: [],
   charset: "",
@@ -213,7 +223,8 @@ export class App {
         },
         group: () => {
           const { place, visit } = this.state;
-          return place.screen === "groups" ? this.newsAfter(undefined) : place.screen === "group" && visit ? this.newsAfter(place.group) : undefined;
+          const next = place.screen === "groups" ? this.newsAfter(undefined) : place.screen === "group" && visit ? this.newsAfter(place.group) : undefined;
+          return next !== undefined && this.hasTooMany(next) ? undefined : next;
         },
         loadMenu: (group) => this.menuAfterMarks(group),
         arrived: (menu) => this.menuArrived(menu),
@@ -223,7 +234,7 @@ export class App {
         refused: (error) => this.say(texts.subscriptionFailed(error.code === "not_found" ? texts.groupGone : message(error))),
         sessionEnded: (error) => void this.sessionEnded(error),
       }),
-      left: new Map(), actions: [], cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, stale: undefined, unsaved: {}, saving: undefined,
+      left: new Map(), actions: [], answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, stale: undefined, unsaved: {}, saving: undefined,
     };
   }
 
@@ -465,6 +476,14 @@ export class App {
       case "rules":
         void rules.loadRules(this);
         break;
+      case "catchUp":
+        if (!login && this.state.catchUp.busy === undefined) {
+          this.decideAll("leave");
+        }
+        if (login !== "fresh") {
+          void this.refreshGroups();
+        }
+        break;
       case "group":
         if (login !== "back" || !this.state.visit) {
           this.openGroup(this.state.place.group);
@@ -588,6 +607,8 @@ export class App {
         return this.go({ screen: "later" });
       case "rules":
         return this.go({ screen: "rules" });
+      case "catchUp":
+        return this.go({ screen: "catchUp" });
     }
     if (this.screen === "later") {
       return this.runInLater(command);
@@ -734,7 +755,7 @@ export class App {
         return this.backToMenu();
     }
     if (!visit) {
-      return;
+      return command === "up" || command === "down" ? catchup.move(this, command === "up" ? -1 : 1) : undefined;
     }
     switch (command) {
       case "toggle":
@@ -782,13 +803,59 @@ export class App {
   // ---------- the menu of a group ----------
 
   private openGroup(group: string): void {
-    this.set({ visit: undefined, menuProblem: "", peeks: [], charset: "", awaiting: undefined });
+    this.set({ visit: undefined, asking: undefined, menuProblem: "", peeks: [], charset: "", awaiting: undefined });
+    if (this.hasTooMany(group)) {
+      return this.set({ asking: { group, unread: this.unreadIn(group)!, choice: "all", busy: false } });
+    }
+    this.showGroup(group);
+  }
+
+  private hasTooMany(group: string): boolean {
+    return (this.unreadIn(group) ?? 0) > catchup.tooMany && !this.mine.answered.has(group);
+  }
+
+  /** Shows the menu of the group, without a question. */
+  showGroup(group: string): void {
+    this.set({ asking: undefined });
     const next = this.mine.ahead.take(group);
     if (next?.menu) {
       this.begin(next.menu);
     } else {
       void this.loadMenu(group, next?.coming);
     }
+  }
+
+  /** All of the group was marked read, so the next one follows. */
+  leaveRead(group: string): void {
+    const next = this.leave(group);
+    this.set({ asking: undefined });
+    this.move(next ? { screen: "group", group: next } : { screen: "groups" });
+  }
+
+  chooseCatchUp(choice: ChoiceId): void {
+    const { asking } = this.state;
+    if (asking && !asking.busy) {
+      this.set({ asking: { ...asking, choice } });
+    }
+  }
+
+  /** The groups that need a decision. */
+  get catchUpGroups(): readonly Group[] {
+    return (this.state.groups?.groups ?? []).filter(({ name, unread }) => unread > 0 || this.state.catchUp.busy === name);
+  }
+
+  decide(group: string, choice: ChoiceId | "leave"): void {
+    const { [group]: _, ...others } = this.state.catchUp.choices;
+    this.set({ catchUp: { ...this.state.catchUp, choices: choice === "leave" ? others : { ...others, [group]: choice } } });
+  }
+
+  decideAll(choice: ChoiceId | "leave"): void {
+    this.set({ catchUp: { ...this.state.catchUp, choices: choice === "leave" ? {} : Object.fromEntries(this.catchUpGroups.map(({ name }) => [name, choice])) } });
+  }
+
+  /** How many of the groups have a decision. */
+  get decided(): number {
+    return this.catchUpGroups.filter(({ name }) => this.state.catchUp.choices[name]).length;
   }
 
   private begin(menu: Menu): void {
@@ -1194,6 +1261,8 @@ export class App {
       case "all":
       case "rules":
         return texts.myGroups;
+      case "catchUp":
+        return this.state.catchUp.busy !== undefined ? texts.catchUpBusy(this.state.catchUp.busy) : this.decided > 0 ? texts.catchUpDo(this.decided) : texts.myGroups;
       case "later": {
         const kept = this.state.later?.articles.length ?? 0;
         return kept > 0 ? texts.readArticles(kept) : texts.myGroups;
@@ -1211,7 +1280,7 @@ export class App {
           : at + 1 < queue.length ? texts.nextArticle : this.leavingText;
       }
       case "menu":
-        return !visit ? (this.state.menuProblem ? texts.tryAgain : texts.starting) : !visits.isLastPage(visit) ? texts.nextPage : visit.found ? texts.endFind
+        return this.state.asking && !visit ? (this.state.asking.busy ? texts.starting : texts.choices[this.state.asking.choice]) : !visit ? (this.state.menuProblem ? texts.tryAgain : texts.starting) : !visits.isLastPage(visit) ? texts.nextPage : visit.found ? texts.endFind
           : visit.chosen.size > 0 ? texts.read(visits.chosenThreads(visit)) : this.leavingText;
     }
   }
@@ -1248,6 +1317,8 @@ export class App {
       case "all":
       case "rules":
         return this.go({ screen: "groups" });
+      case "catchUp":
+        return this.state.catchUp.busy !== undefined ? undefined : this.decided > 0 ? void catchup.doAll(this, this.catchUpGroups) : this.go({ screen: "groups" });
       case "later": {
         const { articles } = this.state.later ?? { articles: [] };
         const at = articles.findIndex((article) => later.keyOf(article) === this.state.cursor);
@@ -1259,6 +1330,8 @@ export class App {
         // Space never passes a menu that the reader could not see.
         if (visit) {
           this.leavePage(visit, true);
+        } else if (this.state.asking) {
+          void catchup.answer(this);
         } else if (this.state.menuProblem && this.state.place.screen === "group") {
           void this.loadMenu(this.state.place.group);
         }
@@ -1695,7 +1768,10 @@ export class App {
     if (changes) {
       const back = changes.map(({ group, before, after }) => ({ group, before: after, after: before }));
       this.mark(back);
-      back.forEach(({ group }) => this.mine.left.delete(group));
+      back.forEach(({ group }) => {
+        this.mine.left.delete(group);
+        this.mine.answered.delete(group);
+      });
       unread = changes.reduce((sum, { before, after }) => sum + [...after].filter(([number, state]) => state === "read" && before.get(number) !== "read").length, 0);
     }
     if (there) {
@@ -1703,7 +1779,9 @@ export class App {
         this.ports.address.write(hashOf(there));
       }
       this.set({ place: there, visit: undefined, menuProblem: "", peeks: [], awaiting: undefined, ...(list ? { later: list } : {}) });
-      if (this.shown) {
+      if (there.screen === "group") {
+        this.openGroup(there.group);
+      } else if (this.shown) {
         void this.showArticle(false);
       }
     }
@@ -1716,7 +1794,7 @@ export class App {
       if (!samePlace(place, this.state.place)) {
         this.ports.address.write(hashOf(place));
       }
-      this.set({ place, visit, menuProblem: "", peeks: [], awaiting: undefined, cursor: undefined, charset: this.state.visit?.menu === before.menu ? this.state.charset : "" });
+      this.set({ place, visit, asking: undefined, menuProblem: "", peeks: [], awaiting: undefined, cursor: undefined, charset: this.state.visit?.menu === before.menu ? this.state.charset : "" });
       const now = { ...visit, marks: known };
       this.sendMarks(now, visit, changedMarks(name, known, visit.marks));
       unread = -reading.newlyRead(now, visit);

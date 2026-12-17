@@ -84,6 +84,7 @@ export function GroupsView({ app, state }: { app: App; state: State }) {
       <p class="page-actions">
         <button class="button is-framed" onClick={() => app.go({ screen: "all" })}>{texts.findGroups}</button>
         <CommandButton app={app} id="laterList" class="button is-framed">{texts.laterTitle}</CommandButton>
+        <CommandButton app={app} id="catchUp" class="button is-framed">{texts.catchUp}</CommandButton>
       </p>
     </div>
   );

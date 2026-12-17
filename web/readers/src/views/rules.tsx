@@ -1,4 +1,3 @@
-import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Rule } from "../logic/api";
 import type { App, State } from "../logic/app";
@@ -58,20 +57,22 @@ interface ChoiceProps<Value extends string> {
   value: Value;
   options: readonly (readonly [Value, string])[];
   choose: (value: Value) => void;
+  disabled?: boolean;
+  /** Whether the focus of the screen is here. */
+  home?: boolean;
 }
 
 /** One of a few, each of them visible. */
-export function Choice<Value extends string>({ legend, name, value, options, choose, children }: ChoiceProps<Value> & { children?: ComponentChildren }) {
+export function Choice<Value extends string>({ legend, name, value, options, choose, disabled, home }: ChoiceProps<Value>) {
   return (
     <fieldset class="choice">
       <legend class="rule-legend">{legend}</legend>
       {options.map(([option, text]) => (
         <label key={option} class="setting-label choice-label">
-          <input class="setting-box" type="radio" name={name} checked={option === value} onChange={() => choose(option)} />
+          <input class="setting-box" type="radio" name={name} checked={option === value} disabled={disabled} data-home={(home && option === value) || undefined} onChange={() => choose(option)} />
           <bdi class="choice-text">{text}</bdi>
         </label>
       ))}
-      {children}
     </fieldset>
   );
 }

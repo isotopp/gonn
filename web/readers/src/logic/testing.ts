@@ -95,7 +95,7 @@ export function menuOf(sizes: readonly number[], group = "local.talk", more: Par
 }
 
 /** A gonn with these threads in its groups, that counts and keeps marks. */
-export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, menus: Readonly<Record<string, Partial<Menu>>> = {}) {
+export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, menus: Readonly<Record<string, Partial<Menu>>> = {}, most = 5000) {
   const states = new Map(Object.entries(sizes).map(([name, threads]) =>
     [name, new Map(Array.from({ length: threads.reduce((sum, size) => sum + size, 0) }, (_, at): [number, ArticleState] => [at + 1, "unread"]))]));
   const unread = (name: string) => [...states.get(name)!.values()].filter((state) => state !== "read").length;
@@ -133,9 +133,11 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
     },
     menu: async (group, { all = false, hidden: withHidden = false } = {}) => {
       const menu = menuOf(sizes[group]!, group, menus[group]);
+      const there = [...states.get(group)!].filter(([, state]) => all || state !== "read").map(([number]) => number);
+      const newest = new Set(there.slice(-most));
       const threads = menu.threads.map((thread) => ({
         ...thread,
-        articles: thread.articles.map((article) => ({ ...article, state: states.get(group)!.get(article.number)! })).filter(({ state }) => all || state !== "read"),
+        articles: thread.articles.map((article) => ({ ...article, state: states.get(group)!.get(article.number)! })).filter(({ number }) => newest.has(number)),
       }));
       // Selecting beats hiding, and marks of the user beat both. An author is "name@example.net" in lower case.
       const ruled = threads.map((thread) => {
@@ -153,6 +155,7 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
         .map((range): Range => (typeof range === "number" ? [range, range] : range));
       return {
         ...menu,
+        olderUnread: menu.olderUnread + there.length - newest.size,
         hiddenArticles,
         hidden: rules.length === 0 ? menu.hidden : ruled.filter(({ articles }) => articles.every(isHidden)).length,
         threads: withHidden ? ruled : ruled.map((thread) => ({ ...thread, articles: thread.articles.filter((article) => !isHidden(article)) })).filter(({ articles }) => articles.length > 0),
