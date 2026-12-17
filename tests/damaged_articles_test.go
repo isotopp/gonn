@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,12 +34,21 @@ func newArticleSite(t *testing.T) (binary, site, dir string) {
 	const half = 2000
 	for start := 0; start < 2*half; start += half {
 		db := openArticles(t, site)
-		for n := start; n < start+half; n++ {
-			history := articles.History{MessageID: articleID(n), PostedAt: time.Now(), ArrivedAt: time.Now()}
-			if err := db.Record(t.Context(), articles.Article{History: history}, nil); err != nil {
-				t.Fatal(err)
-			}
+		// Many at a time share a batch. One by one, each would wait for its own.
+		var filing sync.WaitGroup
+		const filers = 100
+		for filer := range filers {
+			filing.Go(func() {
+				for n := start + filer; n < start+half; n += filers {
+					history := articles.History{MessageID: articleID(n), PostedAt: time.Now(), ArrivedAt: time.Now()}
+					if err := db.Record(t.Context(), articles.Article{History: history}, nil); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			})
 		}
+		filing.Wait()
 		if err := db.Sync(t.Context()); err != nil {
 			t.Fatal(err)
 		}

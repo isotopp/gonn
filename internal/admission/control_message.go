@@ -392,7 +392,7 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 // checkgroups size cap. scopeKey and
 // scope name the control's scope in the log. The caller holds groupsMu.
 func (a *Service) putPendingControl(ctx context.Context, control metadata.PendingControl, scopeKey, scope string) {
-	if !a.state.WritesMetadata() {
+	if !a.state.WritesStores() {
 		slog.Warn("save pending group control after article acceptance", "message-id", control.MessageID,
 			"error", a.state.Snapshot().Reason)
 		return

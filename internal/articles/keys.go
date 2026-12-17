@@ -24,8 +24,7 @@ import (
 //	i                         -> last history ID
 //	f                         -> week                 the newest one that expiry has begun to forget
 //
-// SQLite kept these rows together with constraints and cascades. Here the
-// writer does, and these rules hold after every commit:
+// The writer keeps these rows together. These rules hold after every commit:
 //
 //   - An article row has a history entry with its ID, and a reference in its
 //     buffer. There are no other references.

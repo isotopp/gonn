@@ -33,7 +33,7 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 	end := a.storage.BeginExpiry()
 	defer end()
 
-	if !a.state.WritesMetadata() {
+	if !a.state.WritesStores() {
 		var result ExpiryResult
 		removed, err := a.delivery.ExpireQueues(ctx, now)
 		result.Queues += removed

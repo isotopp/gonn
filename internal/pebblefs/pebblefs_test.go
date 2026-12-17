@@ -24,6 +24,7 @@ import (
 // A disk that fills up during a write has taken a part of it. The write goes
 // on with the rest, and the file has every byte once.
 func TestWriteGoesOnWhereTheDiskWasFull(t *testing.T) {
+	t.Parallel()
 	data := func() []byte { return []byte("The quick brown fox jumps over the lazy dog") }
 	for name, write := range map[string]func(vfs.File) (int, error){
 		"Write":   func(f vfs.File) (int, error) { return f.Write(data()) },
@@ -75,6 +76,7 @@ func TestWriteGoesOnWhereTheDiskWasFull(t *testing.T) {
 
 // ErrFull counts as temporary where gonn sorts its errors.
 func TestErrFullIsTemporary(t *testing.T) {
+	t.Parallel()
 	if got := admissionstate.Classify(pebblefs.ErrFull); got != admissionstate.Temporary {
 		t.Errorf("ErrFull counts as %v", got)
 	}
@@ -124,6 +126,7 @@ func before(op string) uint64 {
 // held in each place where it can be. Reading goes on, and so does writing
 // as soon as there is space.
 func TestFullDiskDuringEveryOperation(t *testing.T) {
+	t.Parallel()
 	for _, op := range operations {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
@@ -185,6 +188,7 @@ func TestFullDiskDuringEveryOperation(t *testing.T) {
 
 // Opening writes too. It waits for space, and can be given up.
 func TestFullDiskDuringOpen(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"mkdir", "lock", "create MANIFEST", "create marker", "create .log", "write", "rename OPTIONS"} {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
@@ -253,6 +257,7 @@ func TestFullDiskDoesNotHoldDeletions(t *testing.T) {
 // Any other error ends writing for good. The callers do not get it from
 // Pebble, whose calls never return, but from the Disk.
 func TestFailureDuringEveryOperation(t *testing.T) {
+	t.Parallel()
 	failures := []string{"sync .log", "sync .sst", "sync MANIFEST", "sync db", "close .log", "close .sst", "remove"}
 	for _, op := range append(failures, operations...) {
 		cause := syscall.EIO
@@ -328,6 +333,7 @@ func TestFailureDuringEveryOperation(t *testing.T) {
 }
 
 func TestOpenFails(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"mkdir", "lock", "opendir", "create", "write", "sync", "rename"} {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
@@ -342,6 +348,7 @@ func TestOpenFails(t *testing.T) {
 
 // That the database is in use is an answer, not a fault of the disk.
 func TestOpenADatabaseInUse(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	open(t, mem)
 	second := pebblefs.New(mem)
@@ -356,6 +363,7 @@ func TestOpenADatabaseInUse(t *testing.T) {
 // Tables that cannot be read stop the compactions. Level 0 then fills up and
 // Pebble stalls the writers, without an error for anybody but its listener.
 func TestUnreadableTables(t *testing.T) {
+	t.Parallel()
 	for name, damage := range map[string]func(p []byte) error{
 		"read error": func([]byte) error { return &fs.PathError{Op: "read", Path: "table", Err: syscall.EIO} },
 		"corruption": func(p []byte) error { p[len(p)/2] ^= 1; return nil },
@@ -402,6 +410,7 @@ func TestUnreadableTables(t *testing.T) {
 
 // Pebble also reports errors that pass, or that do not matter.
 func TestBackgroundErrorsThatAreNoFault(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]func(*faultyFS){
 		"free space": func(base *faultyFS) { base.setFree(0, syscall.EIO) },
 		"too many open files": func(base *faultyFS) {
@@ -434,6 +443,7 @@ func TestBackgroundErrorsThatAreNoFault(t *testing.T) {
 // These errors answer a question that Pebble asks, and say nothing about the
 // disk.
 func TestAnswersPassThrough(t *testing.T) {
+	t.Parallel()
 	disk := pebblefs.New(newSite(t))
 	files := disk.FS()
 	for _, name := range []string{"site/a", "site/b"} {
@@ -465,6 +475,7 @@ func TestAnswersPassThrough(t *testing.T) {
 
 // A file that takes less than it was given without an error would lose data.
 func TestShortWriteIsAFailure(t *testing.T) {
+	t.Parallel()
 	base := &shortFS{newSite(t)}
 	disk := pebblefs.New(base)
 	f, err := disk.FS().Create("site/file", "")
@@ -520,6 +531,7 @@ func TestReserve(t *testing.T) {
 // Preallocating a log takes the size of a memtable at once, and must leave
 // the reserve alone.
 func TestPreallocationLeavesTheReserve(t *testing.T) {
+	t.Parallel()
 	base := &faultyFS{FS: newSite(t)}
 	base.setFree(64<<20, nil)
 	disk, _ := open(t, base)
@@ -591,6 +603,7 @@ func TestStateDoesNotWaitForTheDisk(t *testing.T) {
 
 // Pebble changes to a newer format and never back.
 func TestNewerFormatIsRefused(t *testing.T) {
+	t.Parallel()
 	base := newSite(t)
 	db, err := pebble.Open(dbPath, &pebble.Options{FS: base, Logger: quiet{}, FormatMajorVersion: pebble.FormatWALSyncChunks})
 	if err != nil {
@@ -624,6 +637,7 @@ func TestNewerFormatIsRefused(t *testing.T) {
 // The database stays at the format in which a power loss can be recovered,
 // and Pebble does not sync its tables piece by piece.
 func TestDatabaseOptions(t *testing.T) {
+	t.Parallel()
 	base := &faultyFS{FS: newSite(t)}
 	disk := pebblefs.New(base)
 	opts := options()
@@ -653,6 +667,7 @@ func TestDatabaseOptions(t *testing.T) {
 // a crash would, and the held writes are not made when there is space again:
 // another process may have opened the database by then.
 func TestCloseWhileWritesAreHeld(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"write .log", "write .sst"} {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
@@ -693,6 +708,7 @@ func TestCloseWhileWritesAreHeld(t *testing.T) {
 // A sync that never ends, or a flush, must not keep gonn from stopping. The
 // files are left as after a kill.
 func TestCloseIsGivenUp(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"sync .log", "create .sst"} {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
@@ -744,6 +760,7 @@ func TestCloseIsGivenUp(t *testing.T) {
 // With a context that has ended, Close only stops the writing. It is what is
 // left to a caller whose own calls hang.
 func TestCloseWithAnEndedContext(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	base := &faultyFS{FS: mem}
 	disk, db := open(t, base)
@@ -762,6 +779,7 @@ func TestCloseWithAnEndedContext(t *testing.T) {
 }
 
 func TestCloseTwice(t *testing.T) {
+	t.Parallel()
 	disk, db := open(t, newSite(t))
 	mustCommit(t, db, 1, 10)
 	for range 2 { // Pebble itself panics the second time.

@@ -15,6 +15,7 @@ import (
 
 // What Pebble counts itself is the measure of what the Disk counts.
 func TestStatisticsAgreeWithPebble(t *testing.T) {
+	t.Parallel()
 	disk, db := open(t, newSite(t))
 	if got := disk.Written(); got.Flushes != 0 || got.Compactions != 0 {
 		t.Fatalf("a new database has written %+v", got)
@@ -72,6 +73,7 @@ type holdingFS struct {
 // Pebble answers no question about its tables while it writes the manifest.
 // The statistics must not wait for that.
 func TestStatisticsWhileTheManifestIsHeld(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		hold  func(*holdingFS) (release func())
@@ -151,6 +153,7 @@ func TestStatisticsWhileTheManifestIsHeld(t *testing.T) {
 }
 
 func TestStatisticsAfterClose(t *testing.T) {
+	t.Parallel()
 	disk, db := open(t, newSite(t))
 	mustCommit(t, db, 1, 10)
 	if err := disk.Close(context.Background(), db); err != nil {

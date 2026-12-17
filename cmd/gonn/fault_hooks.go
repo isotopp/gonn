@@ -14,7 +14,8 @@ import (
 // through their test seams, under the store names of the sync round. In
 // any other build the hooks are nil and the options stay as they are.
 
-func metadataWithFaults(hooks *faults.Set, options metadata.Options) metadata.Options {
+func metadataWithFaults(hooks *faults.Set) metadata.Options {
+	var options metadata.Options
 	if sync := hooks.FileSync(admissionstate.MetadataStore); sync != nil {
 		options.FileSync = sync
 	}

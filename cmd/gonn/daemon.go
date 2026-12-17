@@ -229,9 +229,9 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	hooks := faults.Open(siteDir)
 	hashWithFaults(hooks)
-	controls, err := openControlStore(ctx, siteDir, cfg, metadataWithFaults(hooks, settings.MetadataOptions()))
+	controls, err := openControlStore(ctx, siteDir, cfg, metadataWithFaults(hooks))
 	if err != nil {
-		return err
+		return explainOldMetadata(err, siteDir, cfg)
 	}
 	defer controls.Close()
 	// Both checks come before anything below changes a store.
@@ -249,8 +249,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err := admission.MovePendingControls(ctx, siteDir, controls, catalogue, groupControls); err != nil {
 		return err
 	}
-	// Every carried group has a creation time: one without, at the upgrade
-	// that added them or from a file edited while stopped, gets this start.
+	// Every carried group has a creation time: one without, in a new metadata
+	// database or from a file edited while stopped, gets this start.
 	// The group file is the catalogue, so a failure does not stop the
 	// start; with metadata.check-at-start off, a damaged database is found
 	// by the next write or check, and the next start times the groups.

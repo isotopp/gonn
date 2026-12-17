@@ -28,6 +28,7 @@ func onlySynced(mem *vfs.MemFS) *vfs.MemFS { return mem.CrashClone(vfs.CrashClon
 // An acknowledged commit is in the log, though the log is synced only when a
 // round asks for it.
 func TestCommitWritesAndRoundSyncs(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	base := &faultyFS{FS: mem}
 	disk, db := open(t, base)
@@ -55,6 +56,7 @@ func TestCommitWritesAndRoundSyncs(t *testing.T) {
 // Pebble changes to a new log whenever a memtable is full. No round reaches
 // the old log any more, so it is synced before the new one is there.
 func TestClosedLogIsSynced(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	base := &faultyFS{FS: mem}
 	_, db := open(t, base)
@@ -80,6 +82,7 @@ func TestClosedLogIsSynced(t *testing.T) {
 // A round that begins during the sync of an earlier one waits for that sync,
 // and a commit that was acknowledged after it needs another.
 func TestRoundDuringASync(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	syncing, release := make(chan struct{}), make(chan struct{})
 	var block atomic.Bool
@@ -189,6 +192,7 @@ func TestRoundOnAFullDisk(t *testing.T) {
 // Pebble panics if the round gets there later. So Close waits for it, and the
 // database is open until then.
 func TestCloseWaitsForAbandonedRounds(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"canceled", "full"} {
 		t.Run(reason, func(t *testing.T) {
 			t.Parallel()
@@ -266,6 +270,7 @@ func TestCloseRightAfterACanceledRound(t *testing.T) {
 }
 
 func TestRoundWithAnEndedContext(t *testing.T) {
+	t.Parallel()
 	base := &faultyFS{FS: newSite(t)}
 	disk, db := open(t, base)
 	mustCommit(t, db, 1, 3)

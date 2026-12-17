@@ -16,7 +16,7 @@ The most specific form wins: the flag, then the variable, then `site.yaml`, then
 An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective runtime settings in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=268435456 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
 The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them:
@@ -77,11 +77,10 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 
 | Variable | Key and flag | Change | Default | Meaning |
 |---|---|---|---|---|
-| `GONN_THREADS` | `concurrency.threads` | restart | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the two defaults below. |
+| `GONN_THREADS` | `concurrency.threads` | restart | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the default of `GONN_INGEST_WORKERS` and of [`GONN_ARTICLE_CACHE`](#memory-of-the-article-store). |
 | `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | restart | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
 | `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
 | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
-| `GONN_METADATA_READERS` | `concurrency.metadata-readers` | restart | `GONN_THREADS` | Connections to `metadata.sqlite` for queries, alongside the single writer. Articles are not looked up through them. |
 | `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings, or queue appends for one peer, that share one commit. |
 | `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. A connection carries at most this many articles per round trip, and each holds its article in memory until answered. |
 
@@ -134,6 +133,14 @@ WARN admission state changed state=low_space reason="low free space: /srv/news/s
 ```
 
 The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with the article store, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
+
+## Memory of the article store
+
+| Variable | Key and flag | Change | Default | Meaning |
+|---|---|---|---|---|
+| `GONN_ARTICLE_CACHE` | `metadata.article-cache` | restart | 16 MiB × `GONN_THREADS`, at least 256 MiB and at most 1 GiB | Memory for the tables of `articles.pebble`. A size such as `512MiB`. |
+
+The article store fills this cache as it reads its tables, and keeps it. Up to 128 MiB for the newest entries come on top. A smaller cache makes filing slower: below 16 MiB for each thread, connections wait for each other. Make it smaller only if the machine has little memory.
 
 ## Checking the stores at start
 

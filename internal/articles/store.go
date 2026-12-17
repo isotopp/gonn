@@ -120,11 +120,12 @@ type Options struct {
 // DefaultMemTableSize is Options.MemTableSize when zero.
 const DefaultMemTableSize = 64 << 20
 
-// defaultCacheSize depends on the number of processors because Pebble divides
-// the cache among them, four parts for each. If a part would be smaller than
-// 4 MiB, it makes only four parts in all, and the searches of all connections
-// then queue for their locks: on 18 processors that cost a tenth of the speed.
-func defaultCacheSize() int64 {
+// DefaultCacheSize is Options.CacheSize when zero. It depends on the number of
+// processors because Pebble divides the cache among them, four parts for each.
+// If a part would be smaller than 4 MiB, it makes only four parts in all, and
+// the searches of all connections then queue for their locks: on 18 processors
+// that cost a tenth of the speed.
+func DefaultCacheSize() int64 {
 	return int64(min(max(16*runtime.GOMAXPROCS(0), 256), 1024)) << 20
 }
 
@@ -213,7 +214,7 @@ func (s *Store) pebbleOptions(options Options) *pebble.Options {
 		},
 	}
 	if o.CacheSize == 0 {
-		o.CacheSize = defaultCacheSize()
+		o.CacheSize = DefaultCacheSize()
 	}
 	if o.MemTableSize == 0 {
 		o.MemTableSize = DefaultMemTableSize

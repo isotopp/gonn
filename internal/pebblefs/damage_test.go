@@ -134,6 +134,7 @@ func verify(t testing.TB, disk vfs.FS) error {
 func synced(log []byte) int { return bytes.Index(log, []byte("gonn synced")) - 100 }
 
 func TestDamagedFiles(t *testing.T) {
+	t.Parallel()
 	mem := closedDatabase(t)
 	sound := content(t, mem)
 	if err := verify(t, mem); err != nil {
@@ -196,6 +197,7 @@ func TestDamagedFiles(t *testing.T) {
 // Every byte of a table counts, but for those of the footer that mean nothing.
 // This looks at some of them.
 func TestDamageAnywhereInATable(t *testing.T) {
+	t.Parallel()
 	mem := closedDatabase(t)
 	name := last(t, content(t, mem), ".sst")
 	table := content(t, mem)[name]
@@ -211,6 +213,7 @@ func TestDamageAnywhereInATable(t *testing.T) {
 // What a kill or a power loss leaves at the end of a log is no damage. The
 // database opens with all that was synced. TestPowerLoss has more of this.
 func TestTornLogIsNoDamage(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	disk, db := open(t, mem)
 	mustCommit(t, db, 1, 50)
@@ -239,6 +242,7 @@ func TestTornLogIsNoDamage(t *testing.T) {
 // While a memtable waits to be written out, two logs are needed. The first was
 // closed, so it must be whole, also after its last sync round.
 func TestDamageInAnOlderLog(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	release := make(chan struct{})
 	base := &faultyFS{FS: mem, before: func(c call) error {
@@ -277,6 +281,7 @@ func TestDamageInAnOlderLog(t *testing.T) {
 }
 
 func TestVerifyWithoutADatabase(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	if err := verify(t, mem); err != nil {
 		t.Errorf("no directory: %v", err)
@@ -293,6 +298,7 @@ func TestVerifyWithoutADatabase(t *testing.T) {
 }
 
 func TestVerifyADatabaseInUse(t *testing.T) {
+	t.Parallel()
 	mem := newSite(t)
 	open(t, mem)
 	if err := verify(t, mem); !errors.Is(err, pebblefs.ErrInUse) {
@@ -303,6 +309,7 @@ func TestVerifyADatabaseInUse(t *testing.T) {
 // Compactions replace tables while they are verified. A table that is gone is
 // damage only if the database still needs it.
 func TestVerifyTablesWhileTheyChange(t *testing.T) {
+	t.Parallel()
 	mem := closedDatabase(t)
 	var tables []uint64
 	now := func() ([]uint64, error) { return append(tables, 999), nil }
@@ -322,6 +329,7 @@ func TestVerifyTablesWhileTheyChange(t *testing.T) {
 }
 
 func TestVerifyStops(t *testing.T) {
+	t.Parallel()
 	mem := closedDatabase(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	base := &faultyFS{FS: mem}

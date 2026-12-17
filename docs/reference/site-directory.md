@@ -17,7 +17,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 │   │   ├── *.log                    0600  write-ahead log
 │   │   ├── *.sst                    0600  tables
 │   │   └── …                              its list of tables, options and lock
-│   ├── metadata.sqlite              0600  pending controls, creation times of groups
+│   ├── metadata.sqlite              0600  pending controls, applied checkgroups, creation times of groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   └── metadata.sqlite-shm          0600  SQLite shared memory
 ├── peers/                           0700  paths.peers
@@ -57,7 +57,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
 | `storage/*.cycbuff` | `init` (`default`), `storage sync` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped. Without it, every stored article is lost to readers. |
-| `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). |
+| `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
 | `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
 | `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers' identity and subscription files, without their queue. Move one back to `peers/<peer>/` and reload to restore the peer. Delete them by hand when sure. |
 | `run/control.sock` | `serve` | | No. |
@@ -66,6 +66,22 @@ Everything a gonn site needs is in one directory, given to every command with `-
 `init` creates `nnrp/`. If the directory is missing, the site has no reader accounts, no message of the day and no moderators list, as with a missing `peers/` it has no peers. The first command that saves one of these files creates the directory again. If you move it with `paths.nnrp`, check that the new path is right: gonn does not report a missing directory.
 
 gonn writes every YAML file with two-space indentation and keeps the comments and key order of the files an operator edits (every file here, and the peer files except `effective.yaml`); see the handbook chapter on [configuration](../handbook/05-configuration.md). It saves a file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A buffer being removed is first renamed to `.<name>.cycbuff.removing`; after a crash, the next start finishes the removal, or undoes it if `storage.yaml` still lists the buffer. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
+
+## A metadata database from an older gonn
+
+Until schema version 14, `metadata.sqlite` also held the history, numbers and owners of the articles. They are in `articles.pebble` now, and gonn cannot convert them. It refuses to start on such a file, changes nothing, and lists what to delete:
+
+```text
+gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite" is from an older gonn: it has schema version 14, and this gonn needs 15
+The history, articles and article numbers in it cannot be used. gonn did not start, and nothing was changed.
+To start with an empty history, delete these files and start gonn again:
+  /var/lib/gonn/storage/metadata.sqlite
+  /var/lib/gonn/peers/example/outbound.sqlite
+Leave the buffers (*.cycbuff). New articles overwrite the old ones, which can no longer be read.
+Article numbers begin at 1 again. Posts waiting for peers and control messages waiting for review are lost.
+```
+
+It lists the files that exist, with `-wal` and `-shm` files after a kill, and the queue of every peer, because the queues name articles that only the old database could find. Groups, accounts, peers, subscriptions and settings stay. Peers may offer old articles again, and gonn takes those within the history window as new. Newsreaders must forget what they have read of the site, as the numbers begin again. To keep the old articles, go on with the older gonn.
 
 ## The message of the day
 

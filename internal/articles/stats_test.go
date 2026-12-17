@@ -7,6 +7,7 @@ import (
 )
 
 func TestDiskStatsRise(t *testing.T) {
+	t.Parallel()
 	store := openOn(t, newDisk(), articles.Options{})
 	read := func() articles.DiskStats {
 		t.Helper()
@@ -45,6 +46,7 @@ func TestDiskStatsRise(t *testing.T) {
 
 // Filing waits while the disk is full. Who asks for the statistics does not.
 func TestDiskStatsOnAFullDisk(t *testing.T) {
+	t.Parallel()
 	disk := newDisk()
 	store := openOn(t, disk, articles.Options{})
 	mustRecord(t, store, testArticle(1, "a.group"))

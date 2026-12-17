@@ -104,10 +104,6 @@ func seedHistory(t *testing.T, s *testSite, rows int, now time.Time, span time.D
 					entry.Body = &articles.BodyMetadata{
 						Token:      spool.Token{BufferID: token.BufferID, Position: 1<<40 + int64(i)*4096, Length: 3000},
 						Newsgroups: names, FiledGroups: names,
-						Headers: articles.Headers{
-							From: "A Poster of Average Name <poster@example.net>", Date: at.Format(time.RFC1123Z),
-							Subject: "Re: A subject of about the usual length for a thread", Newsgroups: carriedGroup,
-						},
 					}
 				}
 				if err := s.history.Record(context.Background(), entry, nil); err != nil {

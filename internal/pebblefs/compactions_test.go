@@ -125,6 +125,7 @@ func starve(t *testing.T, op string) (*tightDisk, *pebblefs.Disk, *pebble.DB, *a
 // again now and then. Writing goes on until Pebble makes it wait. Then the
 // disk counts as full, until there is space.
 func TestCompactionWithoutSpace(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"create", "write", "sync"} {
 		t.Run(op, func(t *testing.T) {
 			t.Parallel()
