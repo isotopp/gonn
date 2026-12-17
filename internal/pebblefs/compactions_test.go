@@ -135,12 +135,14 @@ func TestCompactionWithoutSpace(t *testing.T) {
 			if n := base.failures.Load(); n > 4 {
 				t.Errorf("%d attempts in a moment", n)
 			}
-			if state, err := disk.State(); state != pebblefs.Full || !errors.Is(err, syscall.ENOSPC) {
-				t.Errorf("State() = %v, %v", state, err)
-			}
-			if err := disk.Sync(t.Context(), db); !errors.Is(err, pebblefs.ErrFull) {
-				t.Errorf("Sync: %v", err)
-			}
+			// A commit may wait only for a moment at first, for a flush.
+			waitFor(t, "the full state", func() bool {
+				state, err := disk.State()
+				return state == pebblefs.Full && errors.Is(err, syscall.ENOSPC)
+			})
+			waitFor(t, "a round that gives up", func() bool {
+				return errors.Is(disk.Sync(t.Context(), db), pebblefs.ErrFull)
+			})
 			waitFor(t, "the deletion of the tables", func() bool { return base.left() == 0 })
 			answersReads(t, db, 2000)
 
