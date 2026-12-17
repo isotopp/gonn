@@ -77,9 +77,9 @@ type Syncer struct {
 
 // Open starts watching the database at path through a connection of its own
 // from db, which it holds until Close. Commits made after Open count as
-// changes, so call it before the schema is written. fileSync, if
-// not nil, replaces the system call that flushes a file, so tests can count
-// and fail syncs.
+// changes, so call it before the schema is written. fileSync, if not nil,
+// replaces the system call that flushes a file, so tests can count and fail
+// syncs.
 func Open(ctx context.Context, db *sql.DB, path string, fileSync func(*os.File) error) (*Syncer, error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {

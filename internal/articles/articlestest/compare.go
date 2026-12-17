@@ -57,9 +57,9 @@ var errRefused = errors.New("refused by the callback")
 // difference.
 type Options struct {
 	// RemembersLonger allows the one difference between the model and a
-	// store that forgets history by the week: the second store may
-	// know an expired ID for up to eight days longer. It may never forget
-	// one that the first store knows.
+	// store that forgets history by the week: the second store may know an
+	// expired ID for up to eight days longer. It may never forget one that
+	// the first store knows.
 	//
 	// The days count from the arrival, because that decides the week. So a
 	// store may know an ID for the history window and eight days after the
