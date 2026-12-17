@@ -29,7 +29,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
 | `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
-| `storage/queues/*.sqlite` | Queued deliveries, one file for each peer | Optional; useful only for a short outage |
+| `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 
 Also keep copies of files outside the site directory: the systemd unit and drop-ins, firewall rules, TLS hook scripts, and Prometheus configuration.
@@ -89,7 +89,7 @@ sqlite3 /var/lib/gonn/storage/metadata.sqlite ".backup /backup/metadata-$(date +
 sqlite3 /backup/metadata-$(date +%F).sqlite 'pragma integrity_check'
 ```
 
-The same works for a peer's queue in `storage/queues/`. Run it as the daemon user or root.
+Run it as the daemon user or root.
 
 **This copy does not contain the articles, their history or their numbers.** Those are in the article store.
 
@@ -106,6 +106,28 @@ systemctl start gonn
 ```
 
 This copy is enough to repair a site whose buffers are intact ([A damaged article store](#a-damaged-article-store)). To back up buffers as well, use one of the next two methods, which take everything from the same moment.
+
+### The peers' queues, while running
+
+The queues are text files that only grow, so a plain copy is good while gonn runs:
+
+```sh
+umask 077
+tar --create --file /backup/gonn-queues-$(date +%F).tar -C /var/lib/gonn/storage queues
+```
+
+`tar` may report a file that changed or is gone. That is harmless: gonn appends to the files, and deletes one when all of it is delivered. Without any queued article yet, there is no `queues`.
+
+To restore the queues, stop gonn, move `storage/queues` away if it is there, and unpack the copy as root:
+
+```sh
+systemctl stop gonn
+mv /var/lib/gonn/storage/queues /var/lib/gonn/storage/queues.old
+tar --extract --file /backup/gonn-queues-2026-12-17.tar -C /var/lib/gonn/storage
+systemctl start gonn
+```
+
+An older queue does no harm. gonn offers again what was delivered since the copy, and the peer refuses it. It skips articles that are gone. Articles queued after the copy are missing, and the peers get them only from other feeds. The same holds for all waiting articles if you restore no queue: gonn starts an empty one with the next article.
 
 ### The readers' databases, while running
 
@@ -171,6 +193,7 @@ On start:
 
 - It removes the stale control socket and takes the site lock.
 - The article store and the databases recover from their logs. For the article store this takes a second or so.
+- The queues open as they are. gonn cuts off a line that is only half written, and offers again what a peer answered since the last sync round.
 - gonn checks `metadata.sqlite` and the article store, and logs `metadata database checked` and `article store checked` with the time it took. It reads all the files, so a large history delays the start by as long as reading it takes. Damage stops the start ([article store](#a-damaged-article-store), [metadata database](#a-damaged-metadata-database)). What a crash leaves at the end of the log is no damage.
 - Each buffer resumes writing at the position its last cursor update reserved. The oldest retained articles covered by the reservation (`GONN_SPOOL_RESERVE`, default 64 MiB per buffer) become unavailable. This happens after a process crash too.
 - Peers resend articles whose transfer did not finish, because gonn had not acknowledged them.
@@ -182,6 +205,8 @@ After an OS crash or a power loss, the stores may disagree in these ways, and go
 | A history entry whose body is missing or damaged | The checksum check makes the article unavailable: readers get `430`, and delivery skips it. Daily expiry clears the reference and logs `cleared references to damaged buffer records` once. History still knows the Message-ID, so a peer's new offer of it is refused until the history window ends. |
 | A queue entry whose article is missing or unavailable | Delivery settles the entry without offering the article, and the queue empties. |
 | A body without a history entry | Harmless. Readers cannot reach it, the ring overwrites it in time, and a peer's later offer of the article is accepted and filed again. |
+| A queue with lines that cannot be read | gonn skips these lines, logs `outbound queue has lines that cannot be read, they are skipped` once for each file, and delivers the rest. |
+| The record of what a peer has answered is lost or damaged | gonn offers that part of the queue again, and the peer refuses what it has. |
 | A history entry without its delivery entries | Accepted. The downstream peer gets the article from another feed. |
 | The article store lost commits that the buffers kept | Filing continues. Article numbers can be handed out again, so a newsreader that saw the old number of a group's article may skip the new article with that number. Accepted, not prevented. |
 | A metabuf's current member, turn or ring horizon older than its buffers | A stale current member hands off safely to the next member, and a lost ring horizon starts again at zero. Every article the article store knows stays retrievable. |
