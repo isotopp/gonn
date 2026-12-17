@@ -1,6 +1,6 @@
 # Management HTTPS API reference
 
-The management listener serves the peers' subscription app and its API, the newsreader, and optionally authenticated Prometheus metrics. Chapter 9 of the handbook explains how to use the subscription part; this page lists every endpoint and response.
+The management listener serves the peers' subscription app and its API, the newsreader, the handbooks, and optionally authenticated Prometheus metrics. Chapter 9 of the handbook explains how to use the subscription part; this page lists every endpoint and response.
 
 ## Listener
 
@@ -21,8 +21,10 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 
 | Method and path | Authentication | Purpose |
 |---|---|---|
-| `GET /` | none | A page with links to the apps that are on |
-| `GET /start.css` | none | The stylesheet of that page |
+| `GET /` | none | A page with links to the apps that are on, and to the handbooks |
+| `GET /style.css` | none | The stylesheet of that page and of the handbooks |
+| `GET /handbooks/` | none | The list of the handbooks (HTML) |
+| `GET /handbooks/operator/…` | none | This documentation: pages (HTML), and its pictures and example files |
 | `GET /peers/` | none | Redirects to the current version of the subscription web app, `/peers/v1/` |
 | `GET /peers/v1/` | none | The subscription web app, version 1 (HTML) |
 | `GET /peers/v1/assets/{name}` | none | Its scripts and styles |
@@ -36,13 +38,17 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 
 Every path under `/peers/` answers `404` while `web.peers` is off, and every path under `/readers/` while `web.readers` is off. An app can have several versions side by side. `/peers/` and `/readers/` lead to the current one, so links and bookmarks should use them. `/peers` and `/readers` do the same, and `/peers/v1` and `/readers/v1` lead to the form with the slash. All these redirects are temporary (`307`, `Cache-Control: no-cache`), so a browser asks again at each visit.
 
+The handbooks have no switch of their own: they are there whenever `web.enabled` is on, for everybody. They are part of the program and show nothing of the site. A page has the path of its Markdown file without `.md`, such as `/handbooks/operator/handbook/05-configuration`, and a `README.md` is the page of its directory. Example files keep their names and are sent as plain text. `/handbooks` and a directory without its last slash redirect like `/peers`. Every other path below `/handbooks/` answers `404`.
+
+A path with `..` in it answers `404` on the whole listener.
+
 The pages and their files load nothing from other hosts and have no inline scripts or styles. They are sent with `X-Content-Type-Options: nosniff` and this `Content-Security-Policy`:
 
 ```text
 default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
 ```
 
-A browser checks the pages and `/start.css` again on each visit (`Cache-Control: no-cache`). It keeps the files under `assets/` for a year, since a changed file gets a new name.
+A browser checks the pages, `/style.css` and the files of the handbooks again on each visit (`Cache-Control: no-cache`). Each has a strong `ETag`, so the answer is a short `304` if nothing has changed. It keeps the files under `assets/` for a year, since a changed file gets a new name.
 
 ## Versions of the interface
 

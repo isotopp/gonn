@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/articles"
 	"gonn/internal/counters"
+	"gonn/internal/handbooks"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
@@ -79,6 +82,9 @@ type Options struct {
 	Users   *userdb.Set
 	// PeersApp and ReadersApp are the web apps with their versions.
 	PeersApp, ReadersApp web.App
+	// Handbooks are the books at /handbooks/. Their pages are made when the
+	// listener opens for the first time.
+	Handbooks []handbooks.Handbook
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -126,6 +132,9 @@ type Service struct {
 	webReader counters.WebReader
 	// peersApp and readersApp are the web apps with their versions.
 	peersApp, readersApp web.App
+	// handbookPages makes the pages of the handbooks at its first call, and
+	// returns the same ones after that.
+	handbookPages func() (map[string]handbooks.File, error)
 }
 
 // SetLoginWait sets how long a login waits for a hashing slot before it
@@ -155,6 +164,9 @@ func New(options Options) *Service {
 		verify:     verify,
 		users:      options.Users,
 		peersApp:   options.PeersApp, readersApp: options.ReadersApp,
+		handbookPages: sync.OnceValues(func() (map[string]handbooks.File, error) {
+			return handbooks.Render(options.Handbooks, stylesheet)
+		}),
 	}
 	s.SetLoginWait(0)
 	if options.Readers != nil {
@@ -202,7 +214,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	}
 	mux, err := s.newWebMux(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("prepare the start page: %w", err)
+		return nil, fmt.Errorf("prepare the web pages: %w", err)
 	}
 	change.publish = func() {
 		s.logins.SetTrustedProxies(proxies)
@@ -218,6 +230,12 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
 	}
 	server := webserver.New(s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// ServeMux would redirect to the path without the dots. Browsers
+		// resolve them before they ask, so no link needs that.
+		if leadsUpwards(r.URL.EscapedPath()) {
+			http.NotFound(w, r)
+			return
+		}
 		s.webMux.Load().ServeHTTP(w, r)
 	})))
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: s.certificate}
@@ -264,6 +282,18 @@ func (c *Change) Commit() {
 func (m *managementEndpoint) close() {
 	_ = m.listener.Close()
 	_ = m.server.Close()
+}
+
+// leadsUpwards reports whether a path as it was sent has "..", also encoded, as
+// a whole part. Dots between encoded slashes belong to a name, such as a
+// Message-ID.
+func leadsUpwards(escapedPath string) bool {
+	for part := range strings.SplitSeq(escapedPath, "/") {
+		if name, err := url.PathUnescape(part); err == nil && name == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {

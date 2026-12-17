@@ -63,6 +63,7 @@ func TestPathsAndContentTypes(t *testing.T) {
 	))
 	const page, plain = "text/html; charset=utf-8", "text/plain; charset=utf-8"
 	want := map[string]string{
+		"/handbooks/":                        page,
 		"/handbooks/cooking/":                page,
 		"/handbooks/cooking/soups/":          page,
 		"/handbooks/cooking/soups/01-leek":   page,
@@ -87,6 +88,20 @@ func TestPathsAndContentTypes(t *testing.T) {
 		`<h1>Tools</h1>`, `<a href="/handbooks/cooking/tools/oven.conf">oven.conf</a>`)
 }
 
+func TestListOfHandbooks(t *testing.T) {
+	t.Parallel()
+	garden := handbooks.Handbook{Name: "garden", Title: "Garden & yard", Readers: "For people with <green> fingers.", Files: tree("README.md", "# Garden")}
+	kitchen := cooking("README.md", "# Start")
+	kitchen.Readers = "For people who cook."
+	list := string(render(t, kitchen, garden)["/handbooks/"].Body)
+	contains(t, list, "<title>Handbooks – gonn</title>", "<h1>Handbooks</h1>", `<link rel="stylesheet" href="/handbooks/style.css">`,
+		"For people who cook.", "For people with &lt;green&gt; fingers.")
+	_, text, _ := strings.Cut(list, "<main")
+	if got, want := links(text), []string{"/handbooks/cooking/ Cookery book", "/handbooks/garden/ Garden &amp; yard"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // The addresses are those that GitHub gives these headings.
 func TestHeadingAddresses(t *testing.T) {
 	t.Parallel()
@@ -103,8 +118,9 @@ func TestHeadingAddresses(t *testing.T) {
 		"## Twice",
 		"Setext\n---",
 	}, "\n\n"))
+	text, _, _ := strings.Cut(page, "</main>") // the headings of the navigation come later
 	var got []string
-	for _, match := range regexp.MustCompile(`<h\d id="([^"]*)"`).FindAllStringSubmatch(page, -1) {
+	for _, match := range regexp.MustCompile(`<h\d id="([^"]*)"`).FindAllStringSubmatch(text, -1) {
 		got = append(got, match[1])
 	}
 	want := []string{
@@ -213,7 +229,8 @@ func TestNavigation(t *testing.T) {
 	))
 	page := string(files["/handbooks/cooking/soups/02-pea"].Body)
 
-	contains(t, page, `<a class="skip" href="#Text">`, `<main id="Text"`, `<a href="/handbooks/">`)
+	contains(t, page, `<a class="skip" href="#Text">`, `<main id="Text"`, `<a href="/handbooks/">`,
+		`<a href="/">gonn</a>`, `<a href="#Chapters">`, `<a href="#Contents">`)
 	if got, want := links(nav(t, page, "Chapters")), []string{
 		"/handbooks/cooking/ Start",
 		"/handbooks/cooking/soups/ All soups",
@@ -228,6 +245,12 @@ func TestNavigation(t *testing.T) {
 		"#you-need You need", "#water--peas Water &amp; peas", "#steps Steps",
 	}; !slices.Equal(got, want) {
 		t.Errorf("contents: got %q, want %q", got, want)
+	}
+
+	// On a phone, and without a stylesheet, the text comes before the long
+	// list of chapters.
+	if strings.Index(page, "<main") > strings.Index(page, `<nav class="chapters"`) {
+		t.Error("the chapters come before the text")
 	}
 
 	for path, want := range map[string][]string{
@@ -253,10 +276,17 @@ func TestNavigation(t *testing.T) {
 	contains(t, string(files["/handbooks/cooking/tarts/x/"].Body), `<a href="/handbooks/cooking/tarts/" aria-current="true">`)
 }
 
-// nav returns the navigation area with a label.
+// nav returns the navigation area with a label, or with a heading that names
+// it.
 func nav(t *testing.T, page, label string) string {
 	t.Helper()
 	_, rest, found := strings.Cut(page, `aria-label="`+label+`"`)
+	if heading := regexp.MustCompile(`<nav [^>]*aria-labelledby="(\w+)">\s*<h2 id="(\w+)">` + label + `</h2>`).FindStringSubmatchIndex(page); heading != nil {
+		if page[heading[2]:heading[3]] != page[heading[4]:heading[5]] {
+			t.Errorf("the area %q has the name of another heading", label)
+		}
+		rest, found = page[heading[1]:], true
+	}
 	if !found {
 		t.Fatalf("no navigation area %q in\n%s", label, page)
 	}

@@ -29,7 +29,7 @@ type Handbook struct {
 	// Name is the handbook's directory below /handbooks/.
 	Name  string
 	Title string
-	// Readers says in a sentence whom the handbook is for, for a list of
+	// Readers says in a sentence whom the handbook is for, for the list of
 	// handbooks. Its own pages do not show it.
 	Readers string
 	Files   fs.FS
@@ -56,9 +56,8 @@ type File struct {
 // Render returns the pages and files of all books by URL path, decoded and
 // beginning with /handbooks/. A Markdown file loses its suffix, and README.md
 // becomes the address of its directory, which ends with a slash. A directory
-// without one gets a list of its files. There is no entry for /handbooks/
-// itself, which every page links to. stylesheet is the address of the pages'
-// style sheet.
+// without one gets a list of its files, and /handbooks/ a list of the books.
+// stylesheet is the address of the pages' stylesheet.
 //
 // The error names the file and line of each thing that would not work on the
 // web: links and headings that do not exist, and HTML in the Markdown.
@@ -72,6 +71,7 @@ func Render(books []Handbook, stylesheet string) (map[string]File, error) {
 			library.finish(shelf, page, stylesheet)
 		}
 	}
+	library.list(stylesheet)
 	if err := errors.Join(library.problems...); err != nil {
 		return nil, err
 	}
@@ -234,7 +234,25 @@ func (l *library) put(url string, file File) {
 //go:embed page.html
 var pageSource string
 
-var pageTemplate = template.Must(template.New("page").Parse(pageSource))
+var pageTemplates = template.Must(template.New("").Parse(pageSource))
+
+// list writes the page that lists the handbooks.
+func (l *library) list(stylesheet string) {
+	var books []map[string]string
+	for _, shelf := range l.shelves {
+		books = append(books, map[string]string{"URL": root + shelf.Name + "/", "Title": shelf.Title, "Readers": shelf.Readers})
+	}
+	l.write(root, "list", map[string]any{"Title": "Handbooks", "Of": "gonn", "Stylesheet": stylesheet, "Books": books})
+}
+
+// write makes the page at url from a template.
+func (l *library) write(url, name string, data map[string]any) {
+	var body bytes.Buffer
+	if err := pageTemplates.ExecuteTemplate(&body, name, data); err != nil {
+		l.problems = append(l.problems, fmt.Errorf("%s: %w", url, err))
+	}
+	l.put(url, File{"text/html; charset=utf-8", body.Bytes()})
+}
 
 // finish writes a page with its navigation. All pages are known by then.
 func (l *library) finish(shelf *shelf, p *page, stylesheet string) {
@@ -281,15 +299,10 @@ func (l *library) finish(shelf *shelf, p *page, stylesheet string) {
 		text = template.HTML(l.render(p))
 		headings = p.markdown.headings
 	}
-	var body bytes.Buffer
-	err := pageTemplate.Execute(&body, map[string]any{
-		"Title": p.Title, "Book": shelf.Title, "Stylesheet": stylesheet,
+	l.write(p.URL, "page", map[string]any{
+		"Title": p.Title, "Of": shelf.Title, "Stylesheet": stylesheet, "Class": "book",
 		"Root": root, "Start": root + shelf.Name + "/",
 		"Chapters": chapters, "Headings": headings, "Text": text, "List": p.list,
 		"Previous": previous, "Next": next,
 	})
-	if err != nil {
-		l.problems = append(l.problems, fmt.Errorf("%s: %w", p.URL, err))
-	}
-	l.put(p.URL, File{"text/html; charset=utf-8", body.Bytes()})
 }

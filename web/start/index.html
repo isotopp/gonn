@@ -3,8 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
-    <link rel="stylesheet" href="/start.css" />
+    <link rel="stylesheet" href="/style.css" />
     <title>gonn</title>
   </head>
   <body>
@@ -16,9 +15,7 @@
       {{- if .Peers}}
       <p><a href="/peers/">Manage your feed</a>, for peers of this site</p>
       {{- end}}
-      {{- if not (or .Readers .Peers)}}
-      <p>This site offers nothing here.</p>
-      {{- end}}
+      <p><a href="/handbooks/">Handbooks</a></p>
     </main>
   </body>
 </html>

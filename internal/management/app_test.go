@@ -104,6 +104,8 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 				}
 			}
 			slices.Sort(links)
+			offered = append(offered, "/handbooks/") // always
+			slices.Sort(offered)
 			if !slices.Equal(links, offered) {
 				t.Errorf("the start page offers %v, want %v", links, offered)
 			}
@@ -186,7 +188,10 @@ func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 		return got
 	}
 	for _, c := range []struct{ page, text, files, cache string }{
-		{"/", "gonn", "/start.css", "no-cache"},
+		{"/", "gonn", "/style.css", "no-cache"},
+		{"/handbooks/", "For people who cook.", "/style.css", "no-cache"},
+		{"/handbooks/cooking/", "Start", "/style.css", "no-cache"},
+		{"/handbooks/cooking/soups/01-leek", "Leek soup", "/handbooks/cooking/soups/pot.svg", "no-cache"},
 		{"/peers/v1/", "Peer subscriptions", "/peers/v1/assets/", "public, max-age=31536000, immutable"},
 		{"/readers/v1/", "Newsreader", "/readers/v1/assets/", "public, max-age=31536000, immutable"},
 	} {
@@ -206,6 +211,7 @@ func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 			case strings.HasPrefix(link, c.files):
 				get(link, c.cache)
 				loaded++
+			case strings.HasPrefix(link, "#"):
 			case !strings.HasPrefix(link, "/") || strings.HasPrefix(link, "//"):
 				t.Errorf("%s refers to %s, outside the listener", c.page, link)
 			}

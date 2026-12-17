@@ -20,6 +20,7 @@ import (
 	"gonn/internal/control"
 	"gonn/internal/disksync"
 	"gonn/internal/faults"
+	"gonn/internal/handbooks"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
@@ -369,7 +370,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		SyncRounds: server.rounds, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
-		PeersApp: web.Peers, ReadersApp: web.Readers,
+		PeersApp: web.Peers, ReadersApp: web.Readers, Handbooks: handbooks.Published,
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
 	listeners, err := server.prepareListeners(cfg)

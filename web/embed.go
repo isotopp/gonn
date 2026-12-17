@@ -2,8 +2,9 @@
 //
 //   - peers/ is the peers' subscription app, served below /peers/.
 //   - readers/ is the newsreader, served below /readers/.
-//   - start/ is the page at /, which links to the two. It is a Go template
-//     and a stylesheet, and needs no build.
+//   - start/ is the page at /, which leads to the two and to the handbooks. It
+//     is a Go template and needs no build. Its stylesheet, style.css, is also
+//     that of the handbooks.
 //
 // Each app has its own index.html and src/, and is built on its own into
 // the directory of its version, such as dist/peers/v1/ for /peers/v1/. Run
@@ -48,7 +49,7 @@ type Version struct {
 }
 
 // Peers and Readers are the built apps. Start is the start page: index.html,
-// a template that takes the site.WebSettings, and start.css.
+// a template that takes the site.WebSettings, and style.css.
 var (
 	Peers = App{Current: "v1", Versions: []Version{
 		{Name: "v1", Files: sub("dist/peers/v1")},

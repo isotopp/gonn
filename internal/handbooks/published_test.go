@@ -37,6 +37,9 @@ func TestPublished(t *testing.T) {
 		}
 		page := string(files[path].Body) // or a picture, which obeys the same policy
 		noInlineCode(t, path, page)
+		if n := strings.Count(page, "<h1"); n != 1 && strings.HasPrefix(files[path].ContentType, "text/html") {
+			t.Errorf("%s has %d headings of level 1, want one", path, n)
+		}
 		for _, match := range address.FindAllStringSubmatch(page, -1) {
 			link, err := url.Parse(html.UnescapeString(match[1]))
 			if err != nil {
@@ -51,7 +54,7 @@ func TestPublished(t *testing.T) {
 			}
 			target := link.Path
 			switch target {
-			case "/handbooks/", stylesheet:
+			case "/", stylesheet:
 				continue // not made here
 			case "":
 				target = path
@@ -67,6 +70,7 @@ func TestPublished(t *testing.T) {
 			visit(target)
 		}
 	}
+	visit("/handbooks/")
 	for _, book := range handbooks.Published {
 		if book.Title == "" || book.Readers == "" {
 			t.Errorf("handbook %s has no title, or does not say whom it is for", book.Name)
