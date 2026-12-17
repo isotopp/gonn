@@ -106,7 +106,7 @@ func TestStateNames(t *testing.T) {
 func TestNewTrackerIsRunning(t *testing.T) {
 	_, tracker, log := newFollower(t)
 	expectState(t, tracker, admissionstate.Running)
-	if !tracker.Admits() || !tracker.WritesMetadata() {
+	if !tracker.Admits() || !tracker.WritesStores() {
 		t.Fatal("a running site does not admit articles or write metadata")
 	}
 	snapshot := tracker.Snapshot()
@@ -128,7 +128,7 @@ func TestAFullArticleStoreSetsDiskFullUntilItHasSpace(t *testing.T) {
 		t.Fatal("disk_full admits articles")
 	}
 	expectState(t, tracker, admissionstate.DiskFull)
-	if !tracker.WritesMetadata() {
+	if !tracker.WritesStores() {
 		t.Fatal("disk_full stops metadata writes")
 	}
 	if snapshot := tracker.Snapshot(); snapshot.Reason != "out of space: article store: no space left on device" || len(snapshot.Failed) != 0 {
@@ -162,7 +162,7 @@ func TestAFailedArticleStoreFailsUntilRestart(t *testing.T) {
 	expectState(t, tracker, admissionstate.DiskFull)
 	// What the store calls a failure is one whatever its errno.
 	store.set(failure{fmt.Errorf("sync: %w", syscall.ENOSPC)})
-	if tracker.Admits() || tracker.WritesMetadata() {
+	if tracker.Admits() || tracker.WritesStores() {
 		t.Fatal("a failed site admits articles or writes metadata")
 	}
 	expectState(t, tracker, admissionstate.Failed)
@@ -267,7 +267,7 @@ func TestLowSpace(t *testing.T) {
 	tracker, log := newTracker(t)
 	tracker.SetLowSpace("storage has 5 MiB free")
 	expectState(t, tracker, admissionstate.LowSpace)
-	if tracker.Admits() || !tracker.WritesMetadata() {
+	if tracker.Admits() || !tracker.WritesStores() {
 		t.Fatal("low_space admits articles or stops expiry")
 	}
 	// A later round may report other figures; the state stays.

@@ -14,9 +14,9 @@ import (
 // TimeCarriedGroups brings the creation times in the metadata store in
 // line with the catalogue at start: groups that stay keep their times,
 // groups without one get now and the creator gonn, and groups no longer
-// carried lose theirs. After the upgrade that adds the times, this times
-// every carried group at that start (forced upgrade, US-02). A group
-// added to the file while the daemon was stopped is timed the same way.
+// carried lose theirs. With a new metadata store, this times every carried
+// group at that start. A group added to the file while the daemon was stopped
+// is timed the same way.
 func TimeCarriedGroups(ctx context.Context, controls *metadata.Store, catalogue groups.Catalogue, now time.Time) error {
 	return controls.ReconcileGroupCreations(ctx, groupNames(catalogue), metadata.CreatorGonn, now)
 }
@@ -49,7 +49,7 @@ func (a *Service) recordGroupChanges(added, removed []string, creator string) {
 	if len(added) == 0 && len(removed) == 0 || a.controls == nil {
 		return
 	}
-	if !a.state.WritesMetadata() {
+	if !a.state.WritesStores() {
 		slog.Warn("record group creation times", "error", a.state.Snapshot().Reason)
 		return
 	}
@@ -68,7 +68,7 @@ func (a *Service) reconcileGroupCreations(catalogue groups.Catalogue) {
 	if a.controls == nil {
 		return
 	}
-	if !a.state.WritesMetadata() {
+	if !a.state.WritesStores() {
 		slog.Warn("record group creation times", "error", a.state.Snapshot().Reason)
 		return
 	}

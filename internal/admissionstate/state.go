@@ -131,9 +131,9 @@ func (t *Tracker) State() State {
 // Admits reports whether offers and posts are taken: only while running.
 func (t *Tracker) Admits() bool { return t.State() == Running }
 
-// WritesMetadata reports whether expiry and the control messages may write
+// WritesStores reports whether expiry and the control messages may write to
 // the article store and the metadata database: in every state but Failed.
-func (t *Tracker) WritesMetadata() bool { return t.State() != Failed }
+func (t *Tracker) WritesStores() bool { return t.State() != Failed }
 
 // ControlWrite records the outcome of a write to the metadata database, which
 // holds the control messages and the creation times of groups. A permanent
