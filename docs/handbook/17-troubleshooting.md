@@ -210,7 +210,7 @@ An error has a `code` beside its status; the [reader API reference](../reference
 |---|---|
 | "No connection to the server" in the newsreader | The browser does not reach gonn. The reader can go on with what is loaded, and the app sends the marks when the connection is back. If it stays for one reader, look at his network; if for all, at gonn and the proxy. |
 | The keys do nothing in the newsreader | The reader turned them off: **Settings**, "Use letters, digits and signs as keys". Space, Enter and the arrows always work. |
-| A group has unread articles in the list, but its menu is empty | The articles were cancelled or have expired. The count is right again after the reader leaves the group with Space. |
+| A group has unread articles in the list, but its menu is empty | The articles were cancelled or have expired. The app corrects the count when it has loaded the empty menu. Look at the list again. |
 | `404` for `/readers/` and every call | `web.readers` is off. |
 | `401` `login_failed` with the right password | The account is disabled, or the password was changed. `gonn reader list` shows it. The peers' logins do not work here. |
 | `401` `no_session` for a reader who was logged in | The session ended: 30 days without use, a new password, or the account was disabled meanwhile. The reader logs in again. If it happens at once after each login, the client or the proxy drops the cookie: it goes only over HTTPS, and only to paths below `/readers/`. |

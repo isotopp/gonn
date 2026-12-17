@@ -74,7 +74,7 @@ At the first visit, choose the groups you want to read. From then on, one key is
 2. After the last page, Space opens the articles you selected, one screen after the other.
 3. After the last article, Space goes to the next group.
 
-**What you pass over counts as read.** Everything you saw in the menu and did not select is gone the next time. If that was a mistake, click **Undo** in the message, or press `Ctrl`+`Z` (`Cmd`+`Z` on a Mac). It takes back up to ten steps. To leave a group without marking anything more, press `Shift`+`N`. Under **Settings** you can keep what you pass over unread.
+**What you pass over counts as read.** Everything you saw in the menu and did not select is gone the next time. If that was a mistake, click **Undo** in the message, or press `Ctrl`+`Z` (`Cmd`+`Z` on a Mac). It takes back up to ten steps. If you leave a group early with `Shift`+`N`, this holds for the pages that you left with Space, but not for the one on the screen. Under **Settings** you can keep what you pass over unread.
 
 | Key | What it does |
 |---|---|
