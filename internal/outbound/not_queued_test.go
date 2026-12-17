@@ -1,29 +1,26 @@
 package outbound
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
-	"gonn/internal/admissionstate"
 	"gonn/internal/article"
 	"gonn/internal/peerflow"
+	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
 	"gonn/internal/spool"
 )
 
-// A corrupt queue database fails the queue at the first article for the
-// peer, once, as a permanent append failure does, and every article for
-// the peer counts as not queued from then on. Another peer's queue is not
-// touched.
-func TestCorruptQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
-	root := t.TempDir()
+// An I/O error stops queuing for the peer at the first article, and is reported
+// once. Every article for the peer counts as not queued from then on. Another
+// peer's queue is not touched.
+func TestBrokenQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
 	subscription, err := peers.CompileEffectiveSubscription("*", "*")
 	if err != nil {
 		t.Fatal(err)
@@ -36,9 +33,6 @@ func TestCorruptQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
 			Subscription: peers.Subscription{Allowed: "*", Requested: "*", Effective: subscription},
 		})
 	}
-	if err := os.WriteFile(filepath.Join(root, "broken.sqlite"), bytes.Repeat([]byte("garbage!"), 16), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	registry, err := peers.NewRegistry(entries)
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +40,13 @@ func TestCorruptQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
 	var mu sync.Mutex
 	var failures []error
 	s := New(Options{
-		QueueRoot: root, Flow: peerflow.New(registry), Settings: Settings{Registry: registry},
+		QueueRoot: t.TempDir(), Flow: peerflow.New(registry), Settings: Settings{Registry: registry},
+		QueueOptions: func(peer string) (options peerqueue.Options) {
+			if peer == "broken" {
+				options.Write = func(*os.File, []byte) (int, error) { return 0, syscall.EIO }
+			}
+			return options
+		},
 		OnQueueFailure: func(peer string, err error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -59,34 +59,33 @@ func TestCorruptQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 
 	for i := range 3 {
-		s.Enqueue(t.Context(), "up", article.Parsed{
+		s.Enqueue("up", article.Parsed{
 			MessageID: fmt.Sprintf("<%d@not-queued.test>", i), Newsgroups: []string{"local.test"},
 		}, spool.Token{}, time.Now())
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(failures) != 1 || admissionstate.Classify(failures[0]) != admissionstate.Permanent ||
-		!strings.Contains(failures[0].Error(), "file is not a database") {
-		t.Fatalf("queue failures %v; want one permanent failure for the corrupt file", failures)
+	if len(failures) != 1 || !errors.Is(failures[0], syscall.EIO) {
+		t.Fatalf("queue failures %v; want one, the I/O error", failures)
 	}
-	if got := s.PeerCounters(t.Context(), "broken").NotQueued; got != 3 {
+	if got := s.PeerCounters("broken").NotQueued; got != 3 {
 		t.Fatalf("broken not queued %d; want 3", got)
 	}
-	if got := s.PeerCounters(t.Context(), "fine").NotQueued; got != 0 {
+	if got := s.PeerCounters("fine").NotQueued; got != 0 {
 		t.Fatalf("fine not queued %d; want 0", got)
 	}
-	waiting, err := s.Waiting(t.Context(), "fine")
+	waiting, err := s.Waiting("fine")
 	if err != nil || waiting != 3 {
 		t.Fatalf("fine waiting %d, %v; want 3", waiting, err)
 	}
 }
 
-// An open that fails for another reason, here a directory where the
-// database file should be, is retried for each article and does not fail
+// An open that fails for another reason, here a file where the directory of the
+// queue should be, is retried for each article and does not fail
 // the queue; each article still counts as not queued.
 func TestQueueThatCannotBeOpenedIsRetried(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "down.sqlite"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "down"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	subscription, err := peers.CompileEffectiveSubscription("*", "*")
@@ -108,14 +107,14 @@ func TestQueueThatCannotBeOpenedIsRetried(t *testing.T) {
 	})
 	t.Cleanup(func() { _ = s.Close() })
 	for i := range 2 {
-		s.Enqueue(t.Context(), "up", article.Parsed{
+		s.Enqueue("up", article.Parsed{
 			MessageID: fmt.Sprintf("<%d@retried.test>", i), Newsgroups: []string{"local.test"},
 		}, spool.Token{}, time.Now())
 	}
 	if failed.Error() != "no failure" {
 		t.Fatalf("the queue failed: %v", failed)
 	}
-	if got := s.PeerCounters(t.Context(), "down").NotQueued; got != 2 {
+	if got := s.PeerCounters("down").NotQueued; got != 2 {
 		t.Fatalf("not queued %d; want 2", got)
 	}
 }

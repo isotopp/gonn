@@ -15,9 +15,8 @@ import (
 // A corrupt metadata database stops the daemon at its start, with a message
 // that names the file and SQLite's reason, and the file stays as it was:
 // gonn neither repairs it nor puts a new empty database in its place, so
-// the operator can still restore it (US-05 of the test review). A corrupt
-// peer queue does not stop the start; outbound_failure_test.go shows what
-// it does.
+// the operator can still restore it (US-05 of the test review). A damaged
+// peer queue does not stop the start: see outbound_failure_test.go.
 
 // corruptions damage a metadata database that the daemon closed cleanly.
 var corruptions = []struct {

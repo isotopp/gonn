@@ -35,8 +35,8 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 
 	if !a.state.WritesStores() {
 		var result ExpiryResult
-		removed, err := a.delivery.ExpireQueues(ctx, now)
-		result.Queues += removed
+		removed, err := a.delivery.ExpireQueues(now)
+		result.Queues = int64(removed)
 		failed := fmt.Errorf("%s: expiry skips its writes until a restart", a.state.Snapshot().Reason)
 		return result, errors.Join(failed, err)
 	}
@@ -62,8 +62,8 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 		errs = append(errs, fmt.Errorf("prune post ownership: %w", err))
 	}
 
-	removed, err := a.delivery.ExpireQueues(ctx, now)
-	result.Queues += removed
+	removed, err := a.delivery.ExpireQueues(now)
+	result.Queues = int64(removed)
 	if err != nil {
 		errs = append(errs, err)
 	}

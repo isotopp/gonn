@@ -2,25 +2,10 @@ package outbound
 
 import (
 	"bytes"
-	"context"
 	"errors"
 
 	"gonn/internal/article"
-	"gonn/internal/spool"
 )
-
-// readStoredArticle resolves the current body from its Message-ID. It returns
-// nil if the metadata or spool record is already unavailable.
-func (s *Service) readStoredArticle(ctx context.Context, id string) ([]byte, error) {
-	token, err := s.history.Token(ctx, id)
-	if errors.Is(err, spool.ErrUnavailable) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return s.storage.ReadArticle(token)
-}
 
 // outboundArticleBytes drops the Xref header field and sends the rest as
 // stored: admission added the site's identity to Path when it accepted

@@ -147,7 +147,7 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 		defer s.mu.Unlock()
 		return management.ListPeers(s.peers), true, nil
 	case "peer.status":
-		status, err := s.peerStatus(ctx, req.Args)
+		status, err := s.peerStatus(req.Args)
 		return status, true, err
 	case "storage.buffer.list":
 		list, err := s.listBuffers(ctx, req.Args)
@@ -282,7 +282,7 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 	case "mail.check":
 		return s.checkMail(ctx, req.Args)
 	case "peer.purge":
-		return s.purgePeer(ctx, req.Args)
+		return s.purgePeer(req.Args)
 	case "peer.remove":
 		return s.removePeer(ctx, req.Args)
 	default:

@@ -370,8 +370,13 @@ func TestCleanStopSyncsEveryStoreInAFinalRound(t *testing.T) {
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	s.start()
 	after := s.waitRounds(5)
-	if after.cycbuff != 0 || after.articles != 0 || after.metadata != 0 || after.queue != 0 {
+	if after.cycbuff != 0 || after.articles != 0 || after.metadata != 0 {
 		t.Errorf("stores had unsynced writes after a clean stop and restart: %+v", after)
+	}
+	// A queue cannot tell whether an earlier process has synced its files, so it
+	// syncs them once.
+	if after.queue != 1 {
+		t.Errorf("the queue was synced %d times after a restart; want once", after.queue)
 	}
 	conn, read := s.newsreader()
 	defer conn.Close()

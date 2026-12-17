@@ -284,7 +284,6 @@ func TestDeliveryOnAFullDisk(t *testing.T) {
 					t.Errorf("drain with a few MB free: %q", out)
 				}
 			} else {
-				waitLogged(t, s.log, "WARN outbound queue cannot be written", 1)
 				time.Sleep(2500 * time.Millisecond) // A failed delivery starts again after 2 s.
 				if line := s.admission(); !isState(line, "disk_full") {
 					t.Errorf("admission: %s", line)

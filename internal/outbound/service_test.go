@@ -1,13 +1,15 @@
 package outbound
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gonn/internal/peerflow"
+	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
-	"gonn/internal/queue"
 )
 
 // TestPublishGatesWorkerAttach checks that a delivery worker attaches only
@@ -45,42 +47,53 @@ func TestPublishGatesWorkerAttach(t *testing.T) {
 }
 
 // TestOpenQueuesListsOpenedQueuesByPeer checks that only queues opened so
-// far are listed, sorted by peer, so the sync round reads them each round,
-// each with its database file, whose filesystem the free-space check reads.
+// far are listed, sorted by peer, so the sync round reads them each round. Looking
+// for a queue that does not exist makes none.
 func TestOpenQueuesListsOpenedQueuesByPeer(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "queues")
 	registry, err := peers.NewRegistry([]peers.Peer{{Name: "alpha"}, {Name: "zulu"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := New(Options{QueueRoot: root, Flow: peerflow.New(registry), Settings: Settings{Registry: registry}})
 	t.Cleanup(func() { _ = s.Close() })
+	if waiting, err := s.Waiting("alpha"); err != nil || waiting != 0 {
+		t.Fatalf("waiting without a queue: %d, %v", waiting, err)
+	}
 	if open := s.OpenQueues(); len(open) != 0 {
 		t.Fatalf("OpenQueues before any open = %v", open)
 	}
-	if missing, err := s.ExistingQueue(t.Context(), "absent"); err != nil || missing != nil {
-		t.Fatalf("ExistingQueue(absent) = %v, %v", missing, err)
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the directory of the queues before the first one: %v", err)
 	}
-	opened := map[string]*queue.Store{}
+	opened := map[string]*peerqueue.Queue{}
 	for _, peer := range []string{"zulu", "alpha"} {
-		store, err := s.Queue(t.Context(), peer)
-		if err != nil {
+		if opened[peer], err = s.queues.open(peer, true); err != nil {
 			t.Fatal(err)
 		}
-		opened[peer] = store
 	}
 	open := s.OpenQueues()
 	if len(open) != 2 || open[0].Peer != "alpha" || open[1].Peer != "zulu" {
 		t.Fatalf("OpenQueues = %+v; want alpha and zulu in order", open)
 	}
 	for _, q := range open {
-		if q.Store != opened[q.Peer] {
-			t.Fatalf("OpenQueues gives another store for %s", q.Peer)
-		}
-		if want := filepath.Join(root, q.Peer+".sqlite"); q.Path != want {
-			t.Fatalf("OpenQueues gives %s the path %q; want %q", q.Peer, q.Path, want)
+		if q.Queue != opened[q.Peer] {
+			t.Fatalf("OpenQueues gives another queue for %s", q.Peer)
 		}
 	}
+}
+
+// queueOf opens the queue of a registered peer with one article in it.
+func queueOf(t *testing.T, s *Service, peer string) *peerqueue.Queue {
+	t.Helper()
+	queue, err := s.queues.open(peer, true)
+	if err == nil {
+		err = queue.Append(peerqueue.Entry{QueuedAt: time.Now(), MessageID: "<a@example.net>"})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return queue
 }
 
 // TestRemovedPeerGetsNoNewQueue checks that an append that still reads the old
@@ -93,18 +106,55 @@ func TestRemovedPeerGetsNoNewQueue(t *testing.T) {
 	}
 	s := New(Options{QueueRoot: root, Flow: peerflow.New(registry), Settings: Settings{Registry: registry}})
 	t.Cleanup(func() { _ = s.Close() })
-	if _, err := s.Queue(t.Context(), "down"); err != nil {
-		t.Fatal(err)
-	}
+	old := queueOf(t, s, "down")
 	s.Publish(Settings{})
 	if err := s.DiscardQueue("down"); err != nil {
 		t.Fatal(err)
 	}
 	s.ForgetQueue("down")
-	if _, err := s.Queue(t.Context(), "down"); err == nil {
+	if err := old.Append(peerqueue.Entry{QueuedAt: time.Now(), MessageID: "<b@example.net>"}); err == nil {
+		t.Error("an append to the discarded queue succeeded")
+	}
+	if err := old.Sync(); err != nil {
+		t.Errorf("a round that still has the discarded queue: %v", err)
+	}
+	if _, err := s.queues.open("down", true); err == nil {
 		t.Error("a queue opened for a peer that is not registered")
 	}
 	if files, err := os.ReadDir(root); err != nil || len(files) != 0 {
 		t.Errorf("the removed peer has files in the queue directory: %v, %v", files, err)
+	}
+}
+
+// TestFindQueuesOpensThoseOfPeers checks that a start opens the queues of peers,
+// so a long backlog is counted before the first article, and no other.
+func TestFindQueuesOpensThoseOfPeers(t *testing.T) {
+	root := t.TempDir()
+	settings := func(names ...string) Settings {
+		var entries []peers.Peer
+		for _, name := range names {
+			entries = append(entries, peers.Peer{Name: name})
+		}
+		registry, err := peers.NewRegistry(entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Settings{Registry: registry}
+	}
+	before := New(Options{QueueRoot: root, Settings: settings("down", "gone")})
+	queueOf(t, before, "down")
+	queueOf(t, before, "gone")
+	if err := before.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "new.sqlite"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(Options{QueueRoot: root, Settings: settings("down", "new")})
+	t.Cleanup(func() { _ = s.Close() })
+	s.FindQueues()
+	if open := s.OpenQueues(); len(open) != 1 || open[0].Peer != "down" || open[0].Queue.Waiting(0) != 1 {
+		t.Errorf("open after the start: %+v; want the queue of down with its article", open)
 	}
 }

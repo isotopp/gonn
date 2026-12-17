@@ -13,7 +13,7 @@ func (s *daemon) pausePeer(args []string, pause bool) (string, error) {
 	return s.savePeer(s.flow.Pause(args, pause))
 }
 
-func (s *daemon) peerStatus(ctx context.Context, args []string) (management.PeerStatus, error) {
+func (s *daemon) peerStatus(args []string) (management.PeerStatus, error) {
 	if len(args) != 1 {
 		return management.PeerStatus{}, errors.New("expected a peer name")
 	}
@@ -21,23 +21,23 @@ func (s *daemon) peerStatus(ctx context.Context, args []string) (management.Peer
 	if !found {
 		return management.PeerStatus{}, fmt.Errorf("unknown peer %q", args[0])
 	}
-	waiting, err := s.outbound.Waiting(ctx, peer.Name)
+	waiting, err := s.outbound.Waiting(peer.Name)
 	if err != nil {
 		return management.PeerStatus{}, err
 	}
 	return management.PeerStatus{
 		PeerDirections:          management.DirectionsOf(peer),
-		OutboundQueueWaiting:    waiting,
+		OutboundQueueWaiting:    int64(waiting),
 		OutboundInFlight:        int64(len(inFlight)),
 		OutboundOpenConnections: s.outbound.OpenConnections(peer.Name),
 	}, nil
 }
 
-func (s *daemon) purgePeer(ctx context.Context, args []string) (string, error) {
+func (s *daemon) purgePeer(args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a peer name")
 	}
-	count, err := s.outbound.Purge(ctx, args[0])
+	count, err := s.outbound.Purge(args[0])
 	if err != nil {
 		return "", err
 	}
@@ -50,9 +50,9 @@ const peerRemovalWait = 10 * time.Second
 
 // outboundWork counts a peer's queued articles waiting for delivery and
 // those in transfer, as peer status shows them. It only reads.
-func (s *daemon) outboundWork(ctx context.Context, name string) (waiting int64, inTransfer int, err error) {
+func (s *daemon) outboundWork(name string) (waiting, inTransfer int, err error) {
 	_, inFlight, _ := s.flow.Status(name)
-	waiting, err = s.outbound.Waiting(ctx, name)
+	waiting, err = s.outbound.Waiting(name)
 	return waiting, len(inFlight), err
 }
 
@@ -77,9 +77,7 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 	if _, found := s.peers.Lookup(name); !found {
 		return "", fmt.Errorf("unknown peer %q", name)
 	}
-	// Counted while the peer is registered, so the queue's retention
-	// applies as in peer status.
-	waiting, inTransfer, err := s.outboundWork(ctx, name)
+	waiting, inTransfer, err := s.outboundWork(name)
 	if err != nil {
 		return "", err
 	}

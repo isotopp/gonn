@@ -9,7 +9,7 @@ import (
 
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
-	"gonn/internal/queue"
+	"gonn/internal/peerqueue"
 	"gonn/internal/spool"
 )
 
@@ -38,7 +38,7 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop := startControlTestDaemon(t, binary, site)
-	defer stop()
+	defer func() { stop() }()
 	configureIHAVEPeer(t, binary, site)
 	controlTestCommand(t, binary, site, true, "group", "add", "local.carried")
 	for _, name := range []string{"short", "long"} {
@@ -47,6 +47,8 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 			t.Fatal(err)
 		}
 		controlTestCommand(t, binary, site, true, "peer", "outbound", "set", name, "127.0.0.1:1", "gonn", "--password-file", secret)
+		runSubscriptionCLI(t, binary, site, true, "limit", name, "*")
+		runSubscriptionCLI(t, binary, site, true, "request", name, "*")
 	}
 	shortIdentity := filepath.Join(site, "peers", "short", "identity.yaml")
 	doc, err := os.ReadFile(shortIdentity)
@@ -57,6 +59,9 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 		t.Fatal(err)
 	}
 	controlTestCommand(t, binary, site, true, "reload")
+	for _, name := range []string{"short", "long"} { // So only the expiry run looks at the queues.
+		controlTestCommand(t, binary, site, true, "peer", "pause", name, "outbound")
+	}
 
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2400h")
 	const wrappedOld = "<wrapped-old@example.net>"
@@ -83,17 +88,26 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	send(kept, old, "active buffer keeps an old article")
 	controlTestCommand(t, binary, site, true, "config", "set", "articles.history-window", "2160h")
 
-	q := make(map[string]*queue.Store)
+	// Each queue is left with one article two hours old and one from now, and so
+	// with two segments.
+	stop()
+	_ = conn.Close()
 	for _, name := range []string{"short", "long"} {
-		store := openDaemonQueue(t, peerQueuePath(site, name))
-		defer store.Close()
-		q[name] = store
-		for id, at := range map[string]time.Time{wrappedRecent: now, kept: now.Add(-2 * time.Hour)} {
-			if err := retryBusy(t, "enqueue "+id, func() error { return store.Enqueue(t.Context(), id, at, time.Time{}) }); err != nil {
-				t.Fatal(err)
-			}
+		path := peerQueuePath(site, name)
+		queued := map[string]peerqueue.Entry{}
+		for _, entry := range queueEntries(t, path) {
+			queued[entry.MessageID] = entry
 		}
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		older, newer := queued[kept], queued[wrappedRecent]
+		older.QueuedAt, newer.QueuedAt = now.Add(-2*time.Hour), now
+		appendToQueue(t, path, older, newer)
 	}
+	stop = startControlTestDaemon(t, binary, site)
+	conn, reader = dialIHAVEPeer(t, binary, site)
+	defer conn.Close()
 
 	if out := controlTestCommand(t, binary, site, true, "config", "show"); !strings.Contains(out, "expire-at: \"03:14\"") {
 		t.Fatalf("default expiry schedule missing: %q", out)
@@ -118,11 +132,11 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 	if _, err := db.Token(t.Context(), kept); err != nil {
 		t.Fatalf("expiry discarded an old body in an active cycbuff: %v", err)
 	}
-	if list, err := q["short"].Newest(t.Context(), time.Time{}, 10); err != nil || len(list) != 0 {
-		t.Fatalf("short queue = %v, %v", list, err)
+	if ids := queuedIDs(t, peerQueuePath(site, "short")); len(ids) != 0 {
+		t.Fatalf("short queue = %v", ids)
 	}
-	if list, err := q["long"].Newest(t.Context(), time.Time{}, 10); err != nil || len(list) != 1 || list[0].MessageID != kept {
-		t.Fatalf("long queue = %v, %v; want only %s", list, err, kept)
+	if ids := queuedIDs(t, peerQueuePath(site, "long")); len(ids) != 1 || ids[0] != kept {
+		t.Fatalf("long queue = %v; want only %s", ids, kept)
 	}
 
 	sendNNTPCommand(t, conn, reader, "IHAVE "+wrappedRecent, 435)

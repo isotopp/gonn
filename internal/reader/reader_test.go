@@ -36,8 +36,8 @@ const (
 // noDelivery stands in for outbound delivery.
 type noDelivery struct{}
 
-func (noDelivery) Enqueue(context.Context, string, article.Parsed, spool.Token, time.Time) {}
-func (noDelivery) ExpireQueues(context.Context, time.Time) (int64, error)                  { return 0, nil }
+func (noDelivery) Enqueue(string, article.Parsed, spool.Token, time.Time) {}
+func (noDelivery) ExpireQueues(time.Time) (int, error)                    { return 0, nil }
 
 // core is a reader core over a site in a temporary directory, with one
 // account that sees local.* without local.hidden. No test here has a

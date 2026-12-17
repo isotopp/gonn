@@ -16,14 +16,15 @@ import (
 	"testing"
 	"time"
 
+	"gonn/internal/article"
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
 	"gonn/internal/counters"
 	"gonn/internal/nntpwire"
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
+	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
-	"gonn/internal/queue"
 	"gonn/internal/site"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
@@ -235,7 +236,6 @@ type harness struct {
 	service *outbound.Service
 	flow    *peerflow.Flow
 	entry   peers.Peer // as published
-	queue   *queue.Store
 	history *articles.Store
 	buffer  *spool.Buffer
 	peer    *downstream
@@ -250,13 +250,11 @@ type harness struct {
 type harnessOptions struct {
 	window      int
 	connections peers.Connections // 0: the default
-	// disk, if set, is what the queue is on.
-	disk *queueDisk
+	queue       peerqueue.Options
 }
 
 func newHarness(t testing.TB, o harnessOptions) *harness {
 	t.Helper()
-	ctx := t.Context()
 	dir := t.TempDir()
 	h := &harness{t: t, site: dir, queued: time.Now().Add(-time.Minute), ticks: make(chan time.Time)}
 	h.peer = newDownstream(t, dir)
@@ -273,7 +271,11 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 	history := articlestest.Open(t, dir, articles.Options{})
 	h.history = history
 
-	h.entry = peers.Peer{Name: fakePeer, Outbound: &peers.Outbound{
+	everything, err := peers.CompileEffectiveSubscription("*", "*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.entry = peers.Peer{Name: fakePeer, Subscription: peers.Subscription{Effective: everything}, Outbound: &peers.Outbound{
 		Address: h.peer.listener.Addr().String(), Username: fakeUser, Password: fakePassword, TLSCA: "cert.pem",
 		Connections: o.connections,
 	}}
@@ -286,21 +288,13 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 		window = streamDefault
 	}
 	h.flow = peerflow.New(registry)
-	var onDisk queue.Options
-	if o.disk != nil {
-		onDisk.Connector = o.disk.wrap
-	}
 	h.service = outbound.New(outbound.Options{
-		QueueOptions: onDisk,
+		QueueOptions: func(string) peerqueue.Options { return o.queue },
 		Site:         dir, QueueRoot: filepath.Join(dir, "queues"), StreamWindow: window,
 		Flow: h.flow, History: history,
 		Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"test": buffer}, history),
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: true},
 	})
-	h.queue, err = h.service.Queue(ctx, fakePeer)
-	if err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(h.close)
 	return h
 }
@@ -338,49 +332,54 @@ func (h *harness) freeze() {
 	h.frozen.Store(&at)
 }
 
-// add files an article and queues it for the downstream. Each article is
-// queued after the previous one, so delivery offers the last one first.
+// add files an article and queues it for the downstream.
 func (h *harness) add(id string) {
 	h.t.Helper()
 	h.queued = h.queued.Add(time.Millisecond)
-	if err := h.file(id, h.queued); err != nil {
+	token, err := h.file(id, h.queued)
+	if err != nil {
 		h.t.Fatal(err)
 	}
+	h.enqueue(id, token, h.queued)
 }
 
-// addMany adds n articles, many at a time, and returns their Message-IDs.
+func (h *harness) enqueue(id string, token spool.Token, at time.Time) {
+	h.service.Enqueue("upstream", article.Parsed{MessageID: id, Newsgroups: []string{fakeGroup}}, token, at)
+}
+
+// addMany files n articles, many at a time, queues them one after the other, and
+// returns their Message-IDs.
 func (h *harness) addMany(n int) []string {
 	h.t.Helper()
 	ids := make([]string, n)
-	errs := make([]error, n)
+	tokens, errs := make([]spool.Token, n), make([]error, n)
 	var filing sync.WaitGroup
 	for i := range ids {
 		ids[i] = fmt.Sprintf("<%d@many.test>", i)
-		h.queued = h.queued.Add(time.Millisecond)
-		at := h.queued
-		filing.Go(func() { errs[i] = h.file(ids[i], at) })
+		at := h.queued.Add(time.Duration(i+1) * time.Millisecond)
+		filing.Go(func() { tokens[i], errs[i] = h.file(ids[i], at) })
 	}
 	filing.Wait()
 	if err := errors.Join(errs...); err != nil {
 		h.t.Fatal(err)
 	}
+	for i, id := range ids {
+		h.queued = h.queued.Add(time.Millisecond)
+		h.enqueue(id, tokens[i], h.queued)
+	}
 	return ids
 }
 
-func (h *harness) file(id string, at time.Time) error {
-	ctx := h.t.Context()
+func (h *harness) file(id string, at time.Time) (spool.Token, error) {
 	token, err := h.buffer.Store([]byte(storedArticle(id)))
 	if err != nil {
-		return err
+		return token, err
 	}
 	entry := articles.Article{
 		History: articles.History{MessageID: id, PostedAt: at, ArrivedAt: at},
 		Body:    &articles.BodyMetadata{Token: token, Newsgroups: []string{fakeGroup}, FiledGroups: []string{fakeGroup}},
 	}
-	if err := h.history.Record(ctx, entry, nil); err != nil {
-		return err
-	}
-	return h.queue.Enqueue(ctx, id, at, time.Time{})
+	return token, h.history.Record(h.t.Context(), entry, nil)
 }
 
 // start runs delivery; it dispatches once at once. Ticks follow every few
@@ -465,10 +464,16 @@ func (h *harness) close() {
 	_ = h.buffer.Close()
 }
 
-// queuedIDs returns the queued Message-IDs, newest first.
+// queuedIDs returns the queued Message-IDs as they are on disk, in the order of
+// peerqueue.Queue.Take.
 func (h *harness) queuedIDs() []string {
 	h.t.Helper()
-	entries, err := h.queue.Newest(h.t.Context(), time.Time{}, 100)
+	for _, open := range h.service.OpenQueues() {
+		if err := open.Queue.Sync(); err != nil { // Saves what is settled.
+			h.t.Fatal(err)
+		}
+	}
+	entries, err := peerqueue.Read(filepath.Join(h.site, "queues", fakePeer))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -479,7 +484,14 @@ func (h *harness) queuedIDs() []string {
 	return ids
 }
 
-// waitQueue waits until exactly the given IDs, newest first, are queued.
+func (h *harness) wantWaiting(want int) {
+	h.t.Helper()
+	if got, err := h.service.Waiting(fakePeer); err != nil || got != want {
+		h.t.Errorf("%d articles waiting, %v; want %d", got, err, want)
+	}
+}
+
+// waitQueue waits until exactly the given IDs are queued, in the order of queuedIDs.
 func (h *harness) waitQueue(want ...string) {
 	h.t.Helper()
 	deadline := time.Now().Add(fakeWait)
@@ -497,7 +509,7 @@ func (h *harness) waitQueue(want ...string) {
 
 // counts returns the downstream's reply counts.
 func (h *harness) counts() counters.Peer {
-	return h.service.PeerCounters(h.t.Context(), fakePeer)
+	return h.service.PeerCounters(fakePeer)
 }
 
 func (h *harness) wantCounts(accepted, refused, deferred int64) {

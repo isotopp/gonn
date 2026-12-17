@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/queue"
+	"gonn/internal/peerqueue"
 )
 
 // Every deadline, timeout and wait on a test daemon goes through daemonWait,
@@ -107,47 +106,51 @@ func waitForGoroutine(t testing.TB, state string, frames ...string) {
 	})
 }
 
-// sqliteBusy is SQLite's primary result code for a database locked by
-// another connection.
-const sqliteBusy = 5
-
-// retryBusy calls f until it returns an error other than SQLITE_BUSY, and
-// returns that error, or nil. A test that opens or writes a database of a
-// running daemon competes with the daemon's own connections, whose syncs
-// can hold a lock longer than the store's busy timeout on a busy machine.
-func retryBusy(t testing.TB, what string, f func() error) error {
-	t.Helper()
-	var err error
-	waitUntil(t, what+" without SQLITE_BUSY", func() (bool, any) {
-		err = f()
-		var coded interface{ Code() int }
-		return !errors.As(err, &coded) || coded.Code()&0xff != sqliteBusy, err
-	})
-	return err
-}
-
-// peerQueuePath is the file of a peer's outbound queue in a site whose storage
-// directory is in its default place.
+// peerQueuePath is the directory of a peer's outbound queue in a site whose
+// storage directory is in its default place.
 func peerQueuePath(site, peer string) string {
-	return filepath.Join(site, "storage", "queues", peer+".sqlite")
+	return filepath.Join(site, "storage", "queues", peer)
 }
 
-// openDaemonQueue opens the outbound queue at path, which a running daemon
-// may hold open. It makes one that the daemon has not made yet, and its
-// directory. The caller closes it.
-func openDaemonQueue(t testing.TB, path string) *queue.Store {
+// queueEntries returns the entries of the queue at path, in the order in which
+// gonn offers them. A running daemon may have settled some of them since its last
+// sync round.
+func queueEntries(t testing.TB, path string) []peerqueue.Entry {
+	t.Helper()
+	entries, err := peerqueue.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+// queuedIDs returns the Message-IDs of queueEntries.
+func queuedIDs(t testing.TB, path string) []string {
+	t.Helper()
+	var ids []string
+	for _, entry := range queueEntries(t, path) {
+		ids = append(ids, entry.MessageID)
+	}
+	return ids
+}
+
+// appendToQueue adds entries to the queue at path, which no daemon may have open.
+// It makes a queue that does not exist.
+func appendToQueue(t testing.TB, path string, entries ...peerqueue.Entry) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
-	var store *queue.Store
-	err := retryBusy(t, "open "+path, func() error {
-		var err error
-		store, err = queue.Open(t.Context(), path)
-		return err
-	})
+	queue, err := peerqueue.Open(path, peerqueue.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return store
+	for _, entry := range entries {
+		if err := queue.Append(entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := queue.Close(); err != nil {
+		t.Fatal(err)
+	}
 }

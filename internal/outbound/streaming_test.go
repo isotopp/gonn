@@ -22,8 +22,7 @@ func TestStreamingCorrelatesReorderedReplies(t *testing.T) {
 		rejected = "<rejected@example.net>"
 		deferred = "<deferred@example.net>"
 	)
-	// Queued oldest first; offered newest first.
-	for _, id := range []string{deferred, rejected, refused, accepted} {
+	for _, id := range []string{accepted, refused, rejected, deferred} {
 		h.add(id)
 	}
 	h.peer.play(func(w *wire) error {
@@ -110,8 +109,8 @@ func TestStreamingUnexpectedReplyEndsSession(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t, harnessOptions{})
-			h.add(other)
 			h.add(awaiting)
+			h.add(other)
 			h.peer.play(func(w *wire) error {
 				if err := streamingCapabilities(w); err != nil {
 					return err
@@ -178,7 +177,7 @@ func TestStreamingDroppedConnectionKeepsUnsettledArticles(t *testing.T) {
 		refused  = "<refused@example.net>"
 		awaiting = "<awaiting@example.net>"
 	)
-	for _, id := range []string{awaiting, refused, sent} {
+	for _, id := range []string{sent, refused, awaiting} {
 		h.add(id)
 	}
 	h.peer.play(func(w *wire) error {
@@ -229,8 +228,8 @@ func TestStreamingKeepsTheWindowOfChecks(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, harnessOptions{window: 2, connections: 1})
 	ids := []string{"<a@example.net>", "<b@example.net>", "<c@example.net>"}
-	for i := len(ids) - 1; i >= 0; i-- {
-		h.add(ids[i])
+	for _, id := range ids {
+		h.add(id)
 	}
 	h.peer.play(func(w *wire) error {
 		if err := streamingCapabilities(w); err != nil {

@@ -112,7 +112,7 @@ func TestPublishArticlesReschedulesExpiryOnlyWhenItsTimeChanges(t *testing.T) {
 // failingDelivery is outbound delivery whose queues cannot be expired.
 type failingDelivery struct{ noDelivery }
 
-func (failingDelivery) ExpireQueues(context.Context, time.Time) (int64, error) {
+func (failingDelivery) ExpireQueues(time.Time) (int, error) {
 	return 0, errors.New("queue fixture fails")
 }
 

@@ -47,5 +47,5 @@ func (s *daemon) stats(ctx context.Context) statsReply {
 		ManagementHTTPS: s.management.Address(), MetricsHTTP: s.management.MetricsAddress(),
 	}
 	s.mu.Unlock()
-	return statsReply{Listeners: addresses, Counters: s.management.StatsCounters(ctx), Storage: s.storage.Stats(ctx)}
+	return statsReply{Listeners: addresses, Counters: s.management.StatsCounters(), Storage: s.storage.Stats(ctx)}
 }

@@ -32,6 +32,7 @@ type market struct {
 	released sync.Once
 	sessions int              // started
 	offers   map[string][]int // sessions each article was offered to
+	order    []string         // the offers, as they came
 	held     map[string]int   // offers without a final reply, by session
 	taken    map[string]int   // transfers answered 235 or 239
 	doubled  []string         // offered while another session held it
@@ -94,6 +95,7 @@ func (m *market) offered(id string, session int) {
 		}
 		m.held[id] = session
 		m.offers[id] = append(m.offers[id], session)
+		m.order = append(m.order, id)
 	})
 }
 
@@ -241,10 +243,10 @@ func TestSeveralConnectionsShareTheQueue(t *testing.T) {
 	})
 }
 
-// TestOldestArticlesAreFoundBehindTakenOnes has one connection take more
+// TestLastArticlesAreFoundBehindTakenOnes has one connection take more
 // articles than delivery reads at a time. They stay queued until it is done
-// with them, and must not hide the older ones from the other connection.
-func TestOldestArticlesAreFoundBehindTakenOnes(t *testing.T) {
+// with them, and must not hide the rest from the other connection.
+func TestLastArticlesAreFoundBehindTakenOnes(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, harnessOptions{window: 512, connections: 2})
 	ids := h.addMany(1024 + 10) // The first connection takes two windows.
@@ -253,8 +255,8 @@ func TestOldestArticlesAreFoundBehindTakenOnes(t *testing.T) {
 	h.start()
 	m.waitSessions(t, 2)
 	m.mu.Lock()
-	if got := m.offers[ids[9]]; len(got) != 1 || got[0] != 2 {
-		t.Errorf("the second connection was not offered the newest article left: %v", got)
+	if got := m.offers[ids[1024]]; len(got) != 1 || got[0] != 2 {
+		t.Errorf("the second connection was not offered the first article left: %v", got)
 	}
 	m.mu.Unlock()
 	m.release()
@@ -517,7 +519,7 @@ func TestFencesHoldForAllConnections(t *testing.T) {
 			h.publish(func(p *peers.Peer) { p.OutboundPaused = true })
 		}, 98},
 		{"purge", func(h *harness) {
-			if removed, err := h.service.Purge(h.t.Context(), fakePeer); err != nil || removed != 98 {
+			if removed, err := h.service.Purge(fakePeer); err != nil || removed != 98 {
 				h.t.Errorf("purged %d, %v; want 98", removed, err)
 			}
 		}, 0},
