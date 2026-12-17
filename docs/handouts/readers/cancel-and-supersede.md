@@ -11,6 +11,7 @@ You can withdraw (**cancel**) a post, or replace it with a corrected version (**
 Most newsreaders have a command for it:
 
 - **Thunderbird**: select your post, then **Message**, **Cancel Message**.
+- **The newsreader in the browser**: open your post and click **Take it back**.
 - **tin**: select your post and press `D`.
 - Others: look for "cancel", "delete article", or "withdraw".
 

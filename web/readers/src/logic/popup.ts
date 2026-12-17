@@ -1,0 +1,87 @@
+// The menu of a row: what applies to a thread, an article or a group. A
+// button on the row opens it, a right click, and a key.
+
+import type { App } from "./app";
+import { moveBy } from "./groups";
+import { keyOf, openLater, releaseLater } from "./later";
+import { texts } from "./texts";
+import { rowsOf, type Row } from "./visit";
+
+/** What a menu is opened for: a row of the page or of the list, or a group. */
+export type PopupAt = { readonly kind: "row"; readonly at: number } | { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly at: number };
+
+/** What it is about. The rows can change while it is open, so it does not go by their place. */
+export type Popup = { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly key: string }
+  | { readonly kind: "row"; readonly root: string; /** For a row of a single article in an open thread. */ readonly article?: number };
+
+export interface PopupItem {
+  readonly label: string;
+  readonly run: () => void;
+}
+
+export function placed(app: App, popup: PopupAt): Popup | undefined {
+  if (popup.kind === "group") {
+    return popup;
+  }
+  if (popup.kind === "later") {
+    const article = app.state.later?.articles[popup.at];
+    return article && { kind: "later", key: keyOf(article) };
+  }
+  const row = app.state.visit && rowsOf(app.state.visit)[popup.at];
+  return row && { kind: "row", root: row.source.root, ...(row.article === undefined ? {} : { article: row.first.number }) };
+}
+
+/** Where it is now, or -1. */
+function atOf(app: App, popup: Exclude<Popup, { kind: "group" }>): number {
+  if (popup.kind === "later") {
+    return app.state.later?.articles.findIndex((article) => keyOf(article) === popup.key) ?? -1;
+  }
+  return rowsIn(app).findIndex((row) => row.source.root === popup.root && (popup.article === undefined ? row.article === undefined : row.article !== undefined && row.first.number === popup.article));
+}
+
+const rowsIn = (app: App): readonly Row[] => (app.state.visit ? rowsOf(app.state.visit) : []);
+
+export function titleOf(app: App, popup: Popup): string {
+  if (popup.kind === "group") {
+    return popup.name;
+  }
+  if (popup.kind === "later") {
+    return app.state.later?.articles[atOf(app, popup)]?.subject ?? "";
+  }
+  const row = rowsIn(app)[atOf(app, popup)];
+  return !row ? "" : row.article === undefined ? row.source.subject : `${row.first.from}, ${row.source.subject}`;
+}
+
+export function itemsOf(app: App, popup: Popup): readonly PopupItem[] {
+  if (popup.kind === "group") {
+    const { name } = popup;
+    const names = (app.state.groups?.groups ?? []).map((group) => group.name);
+    return [
+      ...([-1, 1] as const).filter((by) => moveBy(names, name, by)).map((by) => ({ label: by < 0 ? texts.up : texts.down, run: () => app.moveGroup(name, by) })),
+      { label: texts.unsubscribe, run: () => app.unsubscribe(name) },
+    ];
+  }
+  const at = atOf(app, popup);
+  if (at < 0) {
+    return [];
+  }
+  if (popup.kind === "later") {
+    return [
+      { label: texts.readHere, run: () => openLater(app, at) },
+      { label: texts.keepNoLonger, run: () => releaseLater(app, at) },
+      { label: texts.markRead, run: () => releaseLater(app, at, "read") },
+    ];
+  }
+  const row = rowsIn(app)[at]!;
+  const rule = app.state.rules?.find(({ id }) => id === row.why?.rule);
+  const items = [
+    { label: row.chosen === "all" ? texts.release : texts.select, run: () => app.toggleRow(at) },
+    row.open !== undefined && { label: row.open ? texts.hideArticles : texts.showArticles(row.source.articles.length), run: () => app.openRow(at, !row.open) },
+    { label: row.open === undefined ? texts.readHere : texts.readFirstHere, run: () => app.peekRow(at) },
+    { label: row.read ? texts.markUnread : texts.markRead, run: () => app.markRow(at, row.read ? "unread" : "read") },
+    { label: row.allLater ? texts.keepNoLonger : texts.keep, run: () => app.keepRow(at) },
+    { label: texts.hideOrSelect, run: () => app.makeRuleOf(at) },
+    ...(rule ? [{ label: texts.ruleAbout(app.ruleText(rule.id)), run: () => app.editRule(rule) }] : []),
+  ];
+  return items.filter((item) => item !== false);
+}

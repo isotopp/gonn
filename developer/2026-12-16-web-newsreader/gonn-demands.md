@@ -8,7 +8,7 @@ The IDs are stable. Add new demands at the end, and mark dropped ones instead of
 
 | ID | Demand | State | Where |
 |---|---|---|---|
-| [G-01](#g-01--serve-the-app) | Serve the app | Done, with a placeholder page; the app is the next epic | `web/readers`, [T-02](../2026-12-16-reader-interface/reports/T-02.md) |
+| [G-01](#g-01--serve-the-app) | Serve the app | Done | `web/readers`, [T-02](../2026-12-16-reader-interface/reports/T-02.md) |
 | [G-02](#dropped) | NNTP over a WebSocket | **Dropped** | |
 | [G-03](#g-03--login-and-session) | Login and session | Done | [Sessions](../../docs/reference/reader-api.md#sessions), [T-06](../2026-12-16-reader-interface/reports/T-06.md) |
 | [G-04](#dropped) | Other news servers | **Dropped** | |

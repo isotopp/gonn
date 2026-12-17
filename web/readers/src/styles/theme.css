@@ -1,0 +1,115 @@
+/* All colours, fonts, sizes of text, distances and radii. A theme sets these
+   again in a style sheet of its own; see THEMING.md. */
+
+:root {
+  color-scheme: light;
+
+  --color-page: #fbfbfa;
+  --color-panel: #ffffff;
+  --color-text: #1d2126;
+  --color-text-quiet: #5a636d;
+  --color-line: #e4e5e3;
+  --color-field-line: #7d868f;
+  --color-hover: #f0f2f3;
+  --color-accent: #0b6e66;
+  --color-on-accent: #ffffff;
+  --color-selected: #e2f2ef;
+  --color-quote-1: #0b6e66;
+  --color-quote-2: #8a5a00;
+  --color-quote-3: #6b4fa0;
+  --color-error: #a3271b;
+  --color-message: #1d2126;
+  --color-on-message: #fbfbfa;
+  --color-backdrop: #00000077;
+
+  --font-text: system-ui, sans-serif;
+  --font-article: var(--font-text);
+  --font-code: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --text-tiny: 0.75rem;
+  --text-small: 0.875rem;
+  --text-normal: 1rem;
+  --text-title: 1.0625rem;
+  --text-heading: 1.5rem;
+  --text-symbol: 1.25rem;
+  --line-normal: 1.5;
+  --line-tight: 1.25;
+  --line-article: 1.6;
+  --weight-strong: 600;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+
+  --space-message: 4.75rem;
+
+  --radius-small: 0.25rem;
+  --radius: 0.4rem;
+  --radius-large: 0.65rem;
+  --border: 1px;
+  --border-strong: 3px;
+  --focus: 2px;
+
+  --row-height: 2.125rem;
+  --symbol-size: 1.5rem;
+  --button-height: 2.25rem;
+  --width-list: 65rem;
+  --height-text: 12rem;
+  --width-article: 46rem;
+  --width-form: 22rem;
+  --width-dialog: 38rem;
+  --width-author: 9.5rem;
+  --width-number: 2.75rem;
+  --indent: 1rem;
+
+  /* Set by the app where the menu of a row opens. */
+  --popup-x: 0px;
+  --popup-y: 0px;
+
+  /* What a phone keeps for itself at the edges of its screen. */
+  --edge-top: env(safe-area-inset-top, 0px);
+  --edge-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-left: env(safe-area-inset-left, 0px);
+  --edge-right: env(safe-area-inset-right, 0px);
+}
+
+/* For a finger. */
+@media (pointer: coarse), (max-width: 40em) {
+  :root {
+    --row-height: max(2.75rem, 44px);
+    --button-height: max(2.75rem, 44px);
+  }
+}
+
+/* A row of the menu has two lines here. */
+@media (max-width: 40em) {
+  :root {
+    --row-height: max(3.75rem, 60px);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --color-page: #17191c;
+    --color-panel: #1f2226;
+    --color-text: #e6e8ea;
+    --color-text-quiet: #a3acb5;
+    --color-line: #31363c;
+    --color-field-line: #7f8892;
+    --color-hover: #282c31;
+    --color-accent: #4fc3b5;
+    --color-on-accent: #10211f;
+    --color-selected: #1d3835;
+    --color-quote-1: #4fc3b5;
+    --color-quote-2: #d9a441;
+    --color-quote-3: #b39ddb;
+    --color-error: #f2968b;
+    --color-message: #e6e8ea;
+    --color-on-message: #17191c;
+    --color-backdrop: #000000aa;
+  }
+}
