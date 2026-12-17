@@ -38,7 +38,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 | File | Holds | gonn checks |
 |---|---|---|
 | `peers/<peer>/identity.yaml` | Inbound verifier; **outbound password in plain text** | Refuses to load it unless it is a regular file closed to group and others |
-| `peers/<peer>/` | Peer files and queue | Refuses to write to it unless it is private |
+| `peers/<peer>/` | Peer files | Refuses to write to it unless it is private |
 | `nnrp/readers.yaml` | Reader verifiers | Refuses to load it unless private |
 | `storage/users/*.sqlite` | [What each web reader reads](#what-you-can-see-of-a-reader), and hashes of session secrets | Nothing; it creates them `0600` in a directory of mode `0700` |
 | `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
