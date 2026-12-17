@@ -375,3 +375,53 @@ func TestNoteWithoutSpace(t *testing.T) {
 	_, again := open(t, everythingWritten(mem))
 	mustHave(t, again, 10)
 }
+// The log of a quiet site can have a single note of how far it was synced.
+// Damage is found wherever in a block of 32 KiB that note is, also when the end
+// of the block cuts it in two.
+func TestDamageIsFoundWhereverTheClaimIs(t *testing.T) {
+	t.Parallel()
+	const block = 32 << 10
+	for before := block - 300; before < block; before++ {
+		mem := newSite(t)
+		big := options()
+		big.MemTableSize = 1 << 20 // Else the record goes to a table at once.
+		disk := pebblefs.New(mem)
+		db, err := disk.Open(t.Context(), dbPath, big)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Set([]byte("a"), make([]byte, before), pebble.Sync); err != nil {
+			t.Fatal(err)
+		}
+		if err := disk.Sync(t.Context(), db); err != nil {
+			t.Fatal(err)
+		}
+		if err := disk.Close(context.Background(), db); err != nil {
+			t.Fatal(err)
+		}
+		names, err := mem.List(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names {
+			if mem.PathBase(name)[0] != '0' {
+				continue
+			}
+			f, err := mem.OpenReadWrite(mem.PathJoin(dbPath, name), vfs.WriteCategoryUnspecified)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteAt([]byte("damage"), 1000); err != nil {
+				t.Fatal(err)
+			}
+			_ = f.Close()
+		}
+		again := pebblefs.New(mem)
+		if db, err := again.Open(t.Context(), dbPath, options()); !errors.Is(err, pebblefs.ErrDamaged) {
+			t.Errorf("%d bytes before the claim: Open: %v", before, err)
+			if err == nil {
+				_ = again.Close(context.Background(), db)
+			}
+		}
+	}
+}

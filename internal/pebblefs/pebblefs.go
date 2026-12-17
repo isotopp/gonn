@@ -326,7 +326,7 @@ func (d *Disk) Sync(ctx context.Context, db *pebble.DB) error {
 		}
 		// The claim needs no sync. If it is lost, less is claimed.
 		if synced := d.synced.Load(); synced != nil {
-			return db.LogData(synced.encode(), pebble.NoSync)
+			return db.LogData(synced.record(), pebble.NoSync)
 		}
 		return nil
 	})
