@@ -28,6 +28,13 @@ A newsreader in the browser with the flow of nn, served by gonn. The [research](
 
 Versions for the web apps, a rule for those of the JSON interfaces, the documentation as public web pages, and a page at `/` to choose from. The [stories](2026-12-17-web-versions-and-handbooks/user-stories.md) are approved (2026-12-17).
 
+### Accessible pages that work on phones
+
+All pages gonn serves (welcome page, handbooks, the peers' app, the newsreader) have ARIA labels where they apply and work on a phone (operator, 2026-12-17). The stories of the handbooks, the welcome page and the newsreader ask for phones and screen readers already. What no story covers is the peers' app. For all of them:
+
+- Use the HTML element that says what it is, and an ARIA label only where no visible text names a thing: several `nav` on one page, buttons with only an icon, tables that scroll.
+- Check each page at the width of a phone and with a screen reader.
+
 ## Later
 
 Small, kept on the list without a date:
