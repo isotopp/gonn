@@ -178,7 +178,7 @@ describe("the list over all groups", () => {
     test.app.go({ screen: "later" });
     await settled();
     await test.app.logout();
-    test.api.login.mockResolvedValueOnce({ username: "bob", motd: null });
+    test.api.login.mockResolvedValueOnce({ username: "bob", postIdentity: null, motd: null });
     await test.app.login("bob", "x");
     answer();
     await settled();

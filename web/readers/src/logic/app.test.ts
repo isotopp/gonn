@@ -47,7 +47,7 @@ describe("a login that fails", () => {
     api.login.mockRejectedValue(error);
     await app.login("alice", "wrong");
     expect(app.state).toMatchObject({ phase: "login", login: { busy: false, error: text, username: "alice" } });
-    api.login.mockResolvedValue({ username: "alice", motd: null });
+    api.login.mockResolvedValue({ username: "alice", postIdentity: null, motd: null });
     await app.login("alice", "right");
     expect(app.state.phase).toBe("in");
   });
@@ -81,7 +81,7 @@ describe("a session that has ended", () => {
 
   it("shows nothing of it to another user", async () => {
     const { app, api } = await ended();
-    api.login.mockResolvedValueOnce({ username: "bob", motd: null });
+    api.login.mockResolvedValueOnce({ username: "bob", postIdentity: null, motd: null });
     await app.login("bob", "secret");
     expect(app.state.session?.username).toBe("bob");
     expect(api.groups).toHaveBeenCalledTimes(2);
@@ -157,7 +157,7 @@ it("the message of the day appears until it was closed, and again when it change
   await next.app.start();
   expect(next.app.state.motd).toBeUndefined();
 
-  const changed = testApp({ settings: async () => saved, session: async () => ({ username: "alice", motd: "Maintenance.\n" }) });
+  const changed = testApp({ settings: async () => saved, session: async () => ({ username: "alice", postIdentity: null, motd: "Maintenance.\n" }) });
   await changed.app.start();
   expect(changed.app.state.motd).toBe("Maintenance.");
 });

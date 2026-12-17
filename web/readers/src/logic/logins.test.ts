@@ -13,7 +13,7 @@ async function site(api: Partial<Api> = {}, hash = "#/group/a") {
   const gonn = fakeSite({ a: [1, 1], b: [1] });
   let user = "alice";
   const now = { fail: undefined as Error | undefined };
-  const session = async (): Promise<Session> => ({ username: user, motd: null });
+  const session = async (): Promise<Session> => ({ username: user, postIdentity: null, motd: null });
   const test = testApp({
     ...gonn.site, session,
     login: async (username) => {

@@ -37,6 +37,8 @@ export function fakeApi(replace: Partial<Api> = {}) {
     addRule: async (rule) => ({ ...rule, id: 9 }),
     changeRule: async (id, rule) => ({ ...rule, id }),
     deleteRule: async () => undefined,
+    post: async ({ key }) => ({ messageId: `<${key}@news.example>`, result: "filed" }),
+    cancel: async () => undefined,
     settings: async () => settings,
     saveSettings: async () => undefined,
     ...replace,
@@ -46,7 +48,20 @@ export function fakeApi(replace: Partial<Api> = {}) {
   };
 }
 
-export function testApp(replace: Partial<Api> = {}, hash = "") {
+/** What a browser keeps beyond a reload. */
+export function memory(value?: string) {
+  const store = {
+    value,
+    read: () => store.value,
+    write: (text: string | undefined): boolean => {
+      store.value = text;
+      return true;
+    },
+  };
+  return store;
+}
+
+export function testApp(replace: Partial<Api> = {}, hash = "", drafts = memory()) {
   const api = fakeApi(replace);
   const address = {
     hash,
@@ -54,6 +69,7 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
     write: (next: string) => void (address.hash = next),
   };
   const open = vi.fn<(url: string) => void>();
+  const mail = vi.fn<(url: string) => void>();
   // An article with so many more screens below.
   const page = {
     below: 0,
@@ -64,8 +80,8 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
     line: vi.fn(),
   };
   const message = { held: false };
-  const app = new App({ api, address, page, open, onMessage: () => message.held, sleep: async () => undefined });
-  return { app, api, address, page, open, message };
+  const app = new App({ api, address, page, open, mail, drafts, onMessage: () => message.held, sleep: async () => undefined });
+  return { app, api, address, page, open, mail, message };
 }
 
 /** A key of a US keyboard; "X" is Shift and x. */

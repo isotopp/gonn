@@ -205,6 +205,36 @@ describe("finding", () => {
   });
 });
 
+describe("writing", () => {
+  const answer = async () => {
+    const shown = await show({ ...fakeSite({ a: [1] }).site, session: async () => ({ username: "ada", postIdentity: null, motd: null }) }, "#/group/a");
+    await shown.press("a", " ", "F");
+    return shown;
+  };
+
+  it("begins below the quotation, with a name for each field", async () => {
+    const { one } = await answer();
+    const text = one("#write-text") as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(one("#write-name")); // Until he has a name, the reader is asked first.
+    expect([text.selectionStart, text.value.endsWith("\n\n")]).toEqual([text.value.length, true]);
+    root!.querySelectorAll<HTMLInputElement>("#write input, #write textarea").forEach((field) => expect(field.labels?.[0]?.textContent).not.toBe(""));
+    expect(one("#write-address").getAttribute("aria-describedby")).toBe("write-seen");
+    expect(one("#title").textContent).toBe("Answer");
+  });
+
+  it("says what is wrong, and leaves a way back to the text", async () => {
+    const { app, one } = await answer();
+    const text = one("#write-text") as HTMLTextAreaElement;
+    await act(async () => { text.value += "Yes"; text.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => one("#go").click());
+    expect(one("[role=alert]").textContent).toContain("address");
+    await act(async () => app.closeWriting());
+    expect(document.activeElement).toBe(one("#article"));
+    await act(async () => one("#draft button").click());
+    expect((one("#write-text") as HTMLTextAreaElement).value).toMatch(/Yes$/);
+  });
+});
+
 describe("catching up", () => {
   it("asks with one radio button for each choice, and keeps the focus on the chosen one", async () => {
     const { one, press } = await show(fakeSite({ a: Array.from({ length: 501 }, () => 1) }).site, "#/group/a");

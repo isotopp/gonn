@@ -3,8 +3,15 @@
 
 export type Posting = "open" | "moderated" | "closed";
 
+/** The name and the address that others see. */
+export interface Identity {
+  readonly name: string;
+  readonly address: string;
+}
+
 export interface Session {
   readonly username: string;
+  readonly postIdentity: Identity | null;
   readonly motd: string | null;
 }
 
@@ -139,6 +146,23 @@ export interface Article {
   readonly headers: readonly Header[];
   readonly parts: readonly Part[];
   readonly cut?: readonly string[];
+  /** Whether the reader posted it here and can take it back. */
+  readonly canCancel?: boolean;
+}
+
+export interface PostRequest {
+  /** The same for each attempt. */
+  readonly key: string;
+  readonly answers?: string;
+  readonly groups: readonly string[];
+  readonly subject: string;
+  readonly text: string;
+}
+
+export interface Posted {
+  readonly messageId: string;
+  /** `mailed` to the moderator of a group. */
+  readonly result: "filed" | "mailed";
 }
 
 export interface MarksRequest {
@@ -198,6 +222,8 @@ export interface Api {
   addRule(rule: RuleRequest): Promise<Rule>;
   changeRule(id: number, rule: RuleRequest): Promise<Rule>;
   deleteRule(id: number): Promise<void>;
+  post(post: PostRequest): Promise<Posted>;
+  cancel(messageId: string): Promise<void>;
   settings(): Promise<Settings>;
   saveSettings(changes: Settings): Promise<void>;
 }
@@ -268,6 +294,8 @@ export function createApi(options: ApiOptions = {}): Api {
     addRule: async (rule) => (await call("POST", "/rules", rule)) as Rule,
     changeRule: async (id, rule) => (await call("PUT", `/rules/${id}`, rule)) as Rule,
     deleteRule: async (id) => void (await call("DELETE", `/rules/${id}`)),
+    post: async (post) => (await call("POST", "/articles", post)) as Posted,
+    cancel: async (messageId) => void (await call("POST", "/articles/cancel", { messageId })),
     settings: async () => (await call("GET", "/settings")) as Settings,
     saveSettings: async (changes) => void (await call("PUT", "/settings", changes)),
   };

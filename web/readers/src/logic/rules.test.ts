@@ -294,7 +294,7 @@ describe("the list of rules", () => {
     app.editRule(app.state.rules![0]!);
     app.closeDialog();
     await app.logout();
-    api.login.mockResolvedValueOnce({ username: "bob", motd: null });
+    api.login.mockResolvedValueOnce({ username: "bob", postIdentity: null, motd: null });
     await app.login("bob", "x");
     await settled();
     expect([app.state.rules, app.state.draft]).toEqual([undefined, undefined]);

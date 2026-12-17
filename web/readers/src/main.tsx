@@ -8,8 +8,32 @@ const scroller = () => document.getElementById("main")!;
 const lineHeight = () => parseFloat(getComputedStyle(scroller()).lineHeight);
 const below = () => scroller().scrollHeight - scroller().clientHeight - scroller().scrollTop;
 
+const draftKey = "gonn-readers-draft";
+
 const app = new App({
   open: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
+  mail: (url) => void (location.href = url),
+  drafts: {
+    read: () => {
+      try {
+        return localStorage.getItem(draftKey) ?? undefined;
+      } catch {
+        return undefined; // The reader allows no storage.
+      }
+    },
+    write: (text) => {
+      try {
+        if (text === undefined) {
+          localStorage.removeItem(draftKey);
+        } else {
+          localStorage.setItem(draftKey, text);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  },
   page: {
     more: () => below() > 4,
     forward: () => scroller().scrollBy({ top: scroller().clientHeight - 2 * lineHeight(), behavior: "instant" }),
@@ -34,6 +58,7 @@ const narrow = matchMedia("(max-width: 40em)");
 narrow.addEventListener("change", () => app.setNarrow(narrow.matches));
 app.setNarrow(narrow.matches);
 
+window.addEventListener("storage", (event) => (event.key === draftKey || event.key === null) && app.draftChanged());
 window.addEventListener("popstate", () => app.addressChanged());
 
 window.addEventListener("online", () => app.tryAgain());

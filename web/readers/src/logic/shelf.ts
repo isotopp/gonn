@@ -73,6 +73,15 @@ export class Shelf {
     return slot;
   }
 
+  /** The article was cancelled. */
+  forget(messageId: string): void {
+    for (const [key, slot] of this.slots) {
+      if (slot.status === "ready" && slot.article.messageId === messageId) {
+        this.slots.delete(key);
+      }
+    }
+  }
+
   /** What failed can be loaded ahead again. */
   forgetFailed(): void {
     for (const [key, { status }] of this.slots) {

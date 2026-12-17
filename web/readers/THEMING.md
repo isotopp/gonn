@@ -33,6 +33,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--border`, `--border-strong`, `--focus` | The width of lines, of the mark of a quotation, and of the focus |
 | `--row-height` | The height of a row in the menu. It decides how many fit on a page. It has a second value for a finger and a third for a narrow window, and so has `--button-height`. |
 | `--symbol-size`, `--button-height` | Symbols and labels, and buttons and fields |
+| `--height-text` | The least height of the field for a text |
 | `--width-list`, `--width-article`, `--width-form`, `--width-dialog` | The greatest widths |
 | `--popup-x`, `--popup-y` | Where the menu of a row opens. The app sets them; a theme does not. |
 | `--edge-top`, `--edge-bottom`, `--edge-left`, `--edge-right` | What a phone keeps for itself at the edges of its screen |
@@ -59,6 +60,9 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#groups`, `#all-groups`, `.groups` | The subscribed groups, all groups, and both lists |
 | `.group`, `.group-open`, `.group-text`, `.group-name`, `.group-description`, `.group-count`, `.group-mark`, `.group-actions` | A group and its parts. `.group` has `.has-news`, `.is-subscribed`, or `.is-target` while another one is dragged over it. |
 | `#kept`, `.kept`, `.kept-subject`, `.kept-from`, `.kept-age`, `.kept-note` | What is kept for later, over all groups. Its rows are like those of groups. |
+| `#write`, `.write`, `.write-label`, `.write-field`, `#write-text`, `.write-text`, `.write-note`, `.write-notes`, `.write-error`, `#write-name`, `#write-address`, `#write-seen`, `#write-groups`, `#write-groups-notes`, `#write-subject` | The form for an answer or a new thread. A note that the reader should not miss has `.is-warning`. |
+| `#draft`, `.draft`, `.draft-text` | The line that says that a text waits |
+| `.article-follow`, `.article-mail`, `.article-cancel` | Answer, mail to the author, and take back, next to the other buttons of an article |
 | `#asking`, `.asking` | The question before a very long menu |
 | `#catch-up`, `.catch-up`, `#catch-up-all`, `.catch-up-all`, `.catch-up-choice` | One decision for each group, with rows like those of groups |
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |

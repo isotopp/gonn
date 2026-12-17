@@ -18,6 +18,8 @@ export function DialogView({ app, state }: { app: App; state: State }) {
       return <GoToView app={app} state={state} />;
     case "logout":
       return <LogoutView app={app} />;
+    case "cancel":
+      return <CancelView app={app} />;
     case "popup":
       return <PopupView key={JSON.stringify(state.popup)} app={app} />;
     case "rule":
@@ -82,10 +84,23 @@ function HelpView({ app }: { app: App }) {
 function LogoutView({ app }: { app: App }) {
   return (
     <Dialog id="logout" title={texts.logout} onClose={() => app.closeDialog()}>
-      <p class="dialog-text">{texts.logoutUnsent}</p>
+      {app.unsent && <p class="dialog-text">{texts.logoutUnsent}</p>}
+      {app.hasDraft && <p class="dialog-text">{texts.logoutDraft}</p>}
       <p class="dialog-actions">
         <button class="button is-main" onClick={() => app.closeDialog()}>{texts.stay}</button>
         <button class="button is-framed" onClick={() => void app.logout(true)}>{texts.logoutNow}</button>
+      </p>
+    </Dialog>
+  );
+}
+
+function CancelView({ app }: { app: App }) {
+  return (
+    <Dialog id="cancel" title={texts.cancelTitle} onClose={() => app.closeDialog()}>
+      <p class="dialog-text">{texts.cancelText}</p>
+      <p class="dialog-actions">
+        <button class="button is-main" onClick={() => app.closeDialog()}>{texts.cancelNot}</button>
+        <button class="button is-framed" onClick={() => void app.cancelArticle()}>{texts.cancelNow}</button>
       </p>
     </Dialog>
   );

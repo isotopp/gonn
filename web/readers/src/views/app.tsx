@@ -13,10 +13,11 @@ import { LoginView } from "./login";
 import { MenuView } from "./menu";
 import { RulesView } from "./rules";
 import { useApp } from "./use";
+import { DraftView, WriteView } from "./write";
 
 export function AppView({ app }: { app: App }) {
   const state = useApp(app);
-  const name = texts.documentTitle(state.phase === "in" ? title(state) : texts.appName);
+  const name = texts.documentTitle(state.phase === "in" ? title(app) : texts.appName);
   useEffect(() => {
     document.title = name;
   }, [name]);
@@ -35,7 +36,7 @@ export function AppView({ app }: { app: App }) {
     <>
       <header id="header" class="app-header" aria-label={texts.headerName}>
         <button class="button" onClick={() => app.go({ screen: "groups" })}>{texts.groups}</button>
-        <h1 id="title" class="app-title">{title(state)}</h1>
+        <h1 id="title" class="app-title">{title(app)}</h1>
         <span id="caps" class="caps" role="status">{state.caps && app.singleKeys && texts.capsLock}</span>
         <span id="place" class="app-place quiet">{placeText(app)}</span>
         {/* A narrow window has no room for them, and shows them under "More". */}
@@ -51,14 +52,9 @@ export function AppView({ app }: { app: App }) {
           </p>
         )}
       </div>
+      {app.hasDraft && app.screen !== "write" && <DraftView app={app} />}
       <main id="main" class="app-main" aria-labelledby="title" onScroll={() => app.scrolled()}>
-        {app.motd && <MotdView text={app.motd} onClose={() => app.closeMotd()} />}
-        {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
-        {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
-        {state.place.screen === "catchUp" && <CatchUpView app={app} state={state} />}
-        {state.place.screen === "rules" && <RulesView app={app} state={state} />}
-        {state.place.screen === "later" && (app.shown ? <ArticleView app={app} state={state} shown={app.shown} /> : <LaterView app={app} state={state} />)}
-        {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
+        {app.screen === "write" ? <WriteView app={app} writing={state.writing!} /> : <ScreenView app={app} state={state} />}
       </main>
       <footer id="footer" class="app-footer" aria-label={texts.footerName}>
         {state.visit && state.visit.starts.length > 1 && app.screen === "menu" && (
@@ -68,6 +64,9 @@ export function AppView({ app }: { app: App }) {
         {state.visit && app.screen === "menu" && !state.narrow && (state.visit.showHidden || hiddenThreads(state.visit) > 0) && (
           <CommandButton app={app} id="hiddenThreads" class="button">{state.visit.showHidden ? texts.leaveOutHidden : texts.showHidden(hiddenThreads(state.visit))}</CommandButton>
         )}
+        {app.screen === "menu" && state.visit && app.mayPost && !state.narrow && <CommandButton app={app} id="newThread" class="button">{texts.newThread}</CommandButton>}
+        {app.screen === "write" && <CommandButton app={app} id="closeWriting" class="button" label={texts.keepForNow}>{state.narrow ? texts.keepForNowShort : texts.keepForNow}</CommandButton>}
+        {app.screen === "write" && <CommandButton app={app} id="discard" class="button">{texts.discard}</CommandButton>}
         <span class="grow" />
         {app.screen === "article" && <CommandButton app={app} id="back" class="button" label={app.backText}>{state.narrow ? (app.backText === texts.backToMenu ? texts.backToMenuShort : texts.previousPageShort) : app.backText}</CommandButton>}
         {app.screen === "article" && !state.narrow && <CommandButton app={app} id="later" class="button">{texts.keep}</CommandButton>}
@@ -96,7 +95,24 @@ export function AppView({ app }: { app: App }) {
   );
 }
 
-function title({ place }: State): string {
+function ScreenView({ app, state }: { app: App; state: State }) {
+  return (
+    <>
+      {app.motd && <MotdView text={app.motd} onClose={() => app.closeMotd()} />}
+      {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
+      {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
+      {state.place.screen === "catchUp" && <CatchUpView app={app} state={state} />}
+      {state.place.screen === "rules" && <RulesView app={app} state={state} />}
+      {state.place.screen === "later" && (app.shown ? <ArticleView app={app} state={state} shown={app.shown} /> : <LaterView app={app} state={state} />)}
+      {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
+    </>
+  );
+}
+
+function title({ state: { place, writing } }: App): string {
+  if (writing?.open) {
+    return writing.answers === undefined ? texts.newThread : texts.answerTitle;
+  }
   switch (place.screen) {
     case "groups":
       return texts.myGroups;
@@ -119,6 +135,7 @@ function placeText(app: App): string {
   switch (app.screen) {
     case "all":
     case "catchUp":
+    case "write":
       return "";
     case "groups":
       return groups ? texts.groupsWithNews(groups.groups.filter((group) => group.unread > 0).length) : "";

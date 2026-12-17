@@ -3,13 +3,13 @@
 
 import { isSingle } from "./keys";
 
-export type ScreenName = "groups" | "all" | "later" | "rules" | "catchUp" | "menu" | "article";
+export type ScreenName = "groups" | "all" | "later" | "rules" | "catchUp" | "menu" | "article" | "write";
 
 export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
-  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp"
+  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp" | "followUp" | "mailAuthor" | "newThread" | "cancelArticle" | "closeWriting" | "discard"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
@@ -90,6 +90,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "openLabel", keys: ["("], label: "Open the thread whose label follows" },
     { id: "later", keys: ["L"], label: "Keep for later: the label of a thread follows, or L for the row of the cursor" },
     { id: "rule", keys: ["K"], label: "Hide or select the thread of the cursor by a rule, or its subject or author" },
+    { id: "newThread", keys: ["W"], label: "Write a new thread in this group" },
     { id: "find", keys: ["/"], label: "Find threads by subject and author" },
     { id: "chooseFound", keys: ["*"], label: "Select all that the search found, or release it" },
     { id: "endFind", keys: ["Escape"], label: "End the search" },
@@ -116,6 +117,10 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "addThread", keys: ["*"], label: "Read the rest of this thread too" },
     { id: "later", keys: ["l"], label: "Keep the article for later, and go on" },
     { id: "rule", keys: ["K"], label: "Hide or select the thread by a rule, or its subject or author" },
+    { id: "followUp", keys: ["F"], label: "Answer in the group" },
+    { id: "mailAuthor", keys: ["R"], label: "Answer the author by mail, in your mail program" },
+    { id: "newThread", keys: ["W"], label: "Write a new thread in this group" },
+    { id: "cancelArticle", keys: [], label: "Take back this article, if it is mine" },
     { id: "quotes", keys: ["q"], label: "Open or fold the quotations" },
     { id: "answered", keys: ["a"], label: "Show the article that this one answers" },
     { id: "older", keys: ["o"], label: "List the older articles of this thread" },
@@ -124,6 +129,13 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     ...betweenGroups,
     laterList,
     ...anywhere,
+  ],
+  // Only buttons: a key belongs to the text.
+  write: [
+    { id: "go", keys: [], label: "Post it. Ctrl or Cmd and Enter does that too" },
+    { id: "closeWriting", keys: [], label: "Go back. The text waits here" },
+    { id: "discard", keys: [], label: "Discard the text" },
+    ...anywhere.filter(({ id }) => ["help", "settings", "logout"].includes(id)).map((command) => ({ ...command, keys: [] })),
   ],
 };
 

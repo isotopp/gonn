@@ -6,6 +6,7 @@ import type { Later } from "./later";
 import type { Place } from "./place";
 import type { RuleChange } from "./rules";
 import type { Visit } from "./visit";
+import type { Writing } from "./write";
 
 /** Marks that an action changed outside of the open group. */
 export interface Change {
@@ -20,6 +21,8 @@ export interface Action {
   readonly after?: Visit | undefined;
   readonly changes?: readonly Change[];
   readonly rule?: RuleChange;
+  /** A text that was discarded. */
+  readonly writing?: Writing;
   /** Where undo leads, if not to the group of the visit. */
   readonly place?: Place;
   /** The list of what is kept for later, before the action. */

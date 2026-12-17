@@ -67,6 +67,9 @@ function ByLine({ app, state, article }: { app: App; state: State; article: Arti
         {article.answers && article.answers.groups.length > 0 && (
           <CommandButton app={app} id="answered" class="button article-answers"><bdi>{texts.answers(author ?? "")}</bdi></CommandButton>
         )}
+        {app.mayPost && <CommandButton app={app} id="followUp" class="button article-follow">{texts.answer}</CommandButton>}
+        <CommandButton app={app} id="mailAuthor" class="button article-mail">{texts.mailAuthor}</CommandButton>
+        {article.canCancel && <CommandButton app={app} id="cancelArticle" class="button article-cancel" popup="dialog">{texts.cancelArticle}</CommandButton>}
         {state.narrow && <CommandButton app={app} id="later" class="button article-keep">{texts.keep}</CommandButton>}
         <CommandButton app={app} id="older" class="button article-older" expanded={state.older !== undefined}>{texts.older}</CommandButton>
         {place && <a class="button article-source" href={sourcePath(place.group, place.number)} target="_blank" rel="noopener noreferrer" aria-keyshortcuts={source.shortcuts}>{texts.source}{source.shown}</a>}

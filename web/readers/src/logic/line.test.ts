@@ -3,8 +3,8 @@ import type { Session } from "./api";
 import { Line } from "./line";
 import { fakeApi, offline, refusal, settled } from "./testing";
 
-const alice: Session = { username: "alice", motd: null };
-const bob: Session = { username: "bob", motd: null };
+const alice: Session = { username: "alice", postIdentity: null, motd: null };
+const bob: Session = { username: "bob", postIdentity: null, motd: null };
 const marks = { group: "a", read: [1] };
 
 function line(replace = {}) {

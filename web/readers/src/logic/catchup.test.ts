@@ -196,7 +196,7 @@ describe("all groups at once", () => {
     const { app, api } = await site("#/catch-up", groups());
     app.decideAll("read");
     await app.logout();
-    api.login.mockResolvedValueOnce({ username: "bob", motd: null });
+    api.login.mockResolvedValueOnce({ username: "bob", postIdentity: null, motd: null });
     await app.login("bob", "x");
     expect(app.state.catchUp.choices).toEqual({});
   });

@@ -26,6 +26,8 @@ import { texts } from "./texts";
 import { takeBack, undoable, type Action, type Change } from "./undo";
 import * as visits from "./visit";
 import type { Visit } from "./visit";
+import * as write from "./write";
+import type { DraftStore, Writing } from "./write";
 
 export interface State {
   readonly phase: "starting" | "login" | "in";
@@ -61,9 +63,11 @@ export interface State {
   readonly offline: boolean;
   /** Whether Caps Lock is on, as far as the last key or click told. */
   readonly caps: boolean;
-  readonly dialog: "goTo" | "help" | "settings" | "logout" | "popup" | "rule" | undefined;
+  readonly dialog: "goTo" | "help" | "settings" | "logout" | "popup" | "rule" | "cancel" | undefined;
   /** What the open menu of a row is for, with the dialog `popup`. */
   readonly popup: Popup | undefined;
+  /** The text that the reader writes, or that waits. */
+  readonly writing: Writing | undefined;
   /** The rule that the dialog `rule` is about. */
   readonly draft: Draft | undefined;
   /** The rules of the reader, once they were needed. */
@@ -95,6 +99,9 @@ export interface Ports {
   readonly address: { read(): string; write(hash: string): void };
   /** Opens an address of gonn in a new tab. */
   open(url: string): void;
+  /** Opens a mailto: address in the mail program. */
+  mail(url: string): void;
+  readonly drafts: DraftStore;
   /** The part of the page that scrolls. */
   readonly page: { more(): boolean; forward(): void; backward(): boolean; line(by: 1 | -1): void };
   /** Whether the message has the focus or the pointer. */
@@ -121,6 +128,8 @@ export interface Mine {
   readonly finished: Map<string, Visit>;
   /** The subjects of threads by the Message-ID that a rule names. */
   readonly subjects: Map<string, string>;
+  /** Whether the browser could not keep the text of the reader. */
+  draftLost: boolean;
   /** Counts changes of rules, so that an older menu is not taken for the newest. */
   ruleTurn: number;
   /** The open group, if its menu is to be loaded again once its marks are in. */
@@ -153,6 +162,7 @@ const initial: State = {
   more: false,
   dialog: undefined,
   popup: undefined,
+  writing: undefined,
   draft: undefined,
   rules: undefined,
   rulesProblem: "",
@@ -181,7 +191,7 @@ export class App {
 
   mine: Mine;
 
-  constructor(private readonly ports: Ports) {
+  constructor(readonly ports: Ports) {
     this.mine = this.newLogin();
   }
 
@@ -234,13 +244,13 @@ export class App {
         refused: (error) => this.say(texts.subscriptionFailed(error.code === "not_found" ? texts.groupGone : message(error))),
         sessionEnded: (error) => void this.sessionEnded(error),
       }),
-      left: new Map(), actions: [], answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, stale: undefined, unsaved: {}, saving: undefined,
+      left: new Map(), actions: [], answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, draftLost: false, stale: undefined, unsaved: {}, saving: undefined,
     };
   }
 
   get screen(): ScreenName {
-    const { place } = this.state;
-    return place.screen !== "group" && place.screen !== "later" ? place.screen : this.shown ? "article" : place.screen === "later" ? "later" : "menu";
+    const { place, writing } = this.state;
+    return writing?.open ? "write" : place.screen !== "group" && place.screen !== "later" ? place.screen : this.shown ? "article" : place.screen === "later" ? "later" : "menu";
   }
 
   /** The article on the screen. */
@@ -322,7 +332,7 @@ export class App {
     this.closeDialog();
     if (!sure) {
       await Promise.all([outbox.settled(), subscriptions.settled(), this.mine.saving]);
-      if (this.unsent) {
+      if (this.unsent || this.hasDraft) {
         return this.set({ dialog: "logout" });
       }
     }
@@ -341,7 +351,7 @@ export class App {
   /** Whether something that the reader did waits for a better time or a login. */
   get unsent(): boolean {
     const { outbox, subscriptions, unsaved, saving } = this.mine;
-    return outbox.waiting || !subscriptions.empty || (!saving && Object.keys(unsaved).some((name) => name !== "motd-seen"));
+    return this.mine.draftLost || outbox.waiting || !subscriptions.empty || (!saving && Object.keys(unsaved).some((name) => name !== "motd-seen"));
   }
 
   /**
@@ -350,7 +360,8 @@ export class App {
    * anything.
    */
   private renew(): boolean {
-    const lost = this.unsent || !this.mine.outbox.empty;
+    const lost = this.unsent || this.hasDraft || !this.mine.outbox.empty;
+    this.ports.drafts.write(undefined);
     this.mine.line.end();
     this.mine = this.newLogin();
     this.mine.line.away = this.away;
@@ -380,6 +391,7 @@ export class App {
     if (!back) {
       const [settings, groups] = await Promise.all([api.settings(), api.groups()]);
       this.set({ settings, groups, place: placeOf(this.ports.address.read()) });
+      write.restoreDraft(this, session.username);
       if (groups.groups.length === 0 && this.state.place.screen === "groups") {
         this.go({ screen: "all" });
       }
@@ -421,6 +433,7 @@ export class App {
 
   /** Goes where the reader wants. What he passed over in the open group is marked then. */
   go(place: Place): void {
+    write.closeWriting(this);
     if (!samePlace(place, this.state.place)) {
       const told = this.leaveMenu();
       this.move(place);
@@ -442,6 +455,7 @@ export class App {
 
   /** The address was changed, by the browser's back button or by hand. */
   addressChanged(): void {
+    write.closeWriting(this);
     const place = placeOf(this.ports.address.read());
     if (!samePlace(place, this.state.place)) {
       const told = this.leaveMenu();
@@ -609,6 +623,15 @@ export class App {
         return this.go({ screen: "rules" });
       case "catchUp":
         return this.go({ screen: "catchUp" });
+      case "closeWriting":
+        return write.closeWriting(this);
+      case "discard":
+        return write.discardWriting(this);
+      case "newThread":
+        return this.newThread();
+    }
+    if (this.screen === "write") {
+      return command === "go" ? void this.post() : undefined;
     }
     if (this.screen === "later") {
       return this.runInLater(command);
@@ -697,6 +720,11 @@ export class App {
         return true;
       case "rule":
         this.ruleOfShown();
+        return true;
+      case "followUp":
+      case "mailAuthor":
+      case "cancelArticle":
+        this.answerShown(command);
         return true;
       case "skipThread":
         if (queue) {
@@ -894,6 +922,94 @@ export class App {
       this.announce(show ? texts.hidden(visits.hiddenThreads(next)) : texts.leaveOutHidden);
     } catch (error) {
       this.failed(error);
+    }
+  }
+
+  // ---------- writing ----------
+
+  /** Whether the reader may post in the group where he is, as far as that is known. */
+  get mayPost(): boolean {
+    const { place, groups, all } = this.state;
+    const name = this.screen === "article" ? this.placeOfShown()?.group : place.screen === "group" ? place.group : undefined;
+    return (groups?.groups.find((group) => group.name === name) ?? all?.find((group) => group.name === name))?.posting !== "closed";
+  }
+
+  /** Whether the article on the screen is the reader's, and can be taken back. */
+  get mayCancel(): boolean {
+    return this.article?.canCancel === true;
+  }
+
+  /** Whether the reader has written something that is not posted. */
+  get hasDraft(): boolean {
+    return write.isTouched(this.state.writing);
+  }
+
+  get draftLost(): boolean {
+    return this.mine.draftLost;
+  }
+
+  /** Which of the named groups have a moderator, as far as that is known. */
+  moderatedOf(names: string): readonly string[] {
+    const known = [...(this.state.groups?.groups ?? []), ...(this.state.all ?? [])];
+    return names.split(/[\s,]+/).filter((name) => known.some((group) => group.name === name && group.posting === "moderated"));
+  }
+
+  private newThread(): void {
+    const { place } = this.state;
+    const group = this.screen === "article" ? this.placeOfShown()?.group : place.screen === "group" ? place.group : undefined;
+    if (group !== undefined) {
+      return this.mayPost ? write.newThread(this, group) : this.say(texts.mayNotPost);
+    }
+  }
+
+  private answerShown(command: "followUp" | "mailAuthor" | "cancelArticle"): void {
+    const { article } = this;
+    if (!article) {
+      return this.say(texts.notLoaded);
+    }
+    switch (command) {
+      case "followUp":
+        return this.mayPost ? write.followUp(this, article) : this.say(texts.mayNotPost);
+      case "mailAuthor": {
+        const url = write.mailOf(article);
+        return url === undefined ? this.say(texts.noMail) : this.ports.mail(url);
+      }
+      case "cancelArticle":
+        return this.mayCancel ? this.set({ dialog: "cancel" }) : this.say(texts.notMine);
+    }
+  }
+
+  changeWriting(changes: Parameters<typeof write.changeWriting>[1]): void {
+    write.changeWriting(this, changes);
+  }
+
+  closeWriting(): void {
+    write.closeWriting(this);
+  }
+
+  /** Shows the text that waits. */
+  goOnWriting(): void {
+    const { writing } = this.state;
+    if (writing) {
+      this.set({ writing: { ...writing, open: true } });
+    }
+  }
+
+  discardWriting(): void {
+    write.discardWriting(this);
+  }
+
+  draftChanged(): void {
+    write.draftChanged(this);
+  }
+
+  post(): Promise<void> {
+    return write.post(this);
+  }
+
+  async cancelArticle(): Promise<void> {
+    if (this.article) {
+      await write.cancelArticle(this, this.article);
     }
   }
 
@@ -1258,6 +1374,10 @@ export class App {
   get goText(): string {
     const { visit, peeks, more } = this.state;
     switch (this.screen) {
+      case "write": {
+        const { busy, again } = this.state.writing!;
+        return busy ? texts.posting : again ? texts.postAgain : texts.post;
+      }
       case "all":
       case "rules":
         return texts.myGroups;
@@ -1314,6 +1434,8 @@ export class App {
   goOn(): void {
     const { visit, peeks } = this.state;
     switch (this.screen) {
+      case "write":
+        return void this.post();
       case "all":
       case "rules":
         return this.go({ screen: "groups" });
@@ -1752,6 +1874,13 @@ export class App {
     const action = this.mine.actions.pop();
     if (!action) {
       return this.say(texts.nothingToUndo);
+    }
+    write.closeWriting(this);
+    if (action.writing) {
+      if (!write.undoDiscard(this, action.writing)) {
+        this.mine.actions.push(action);
+        return;
+      }
     }
     if (action.rule) {
       void rules.undoRule(this, action.rule).then((done) => {
