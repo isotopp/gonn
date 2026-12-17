@@ -56,6 +56,7 @@ func TestExitCodes(t *testing.T) {
 		{"stopped site", stopped, []string{"stats"}, 3, "gonn: find the running site in " + stopped + " (from --site): "},
 		{"missing socket", missingSocket, []string{"reload"}, 3, "gonn: connect to the running site in " + missingSocket + " (from --site): "},
 		{"refused connection", refused, []string{"peer", "list"}, 3, "gonn: connect to the running site in " + refused + " (from --site): "},
+		{"empty storage path", t.TempDir(), []string{"init", "--storage", ""}, 2, "--storage needs a path"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

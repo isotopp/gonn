@@ -19,7 +19,7 @@ func main() {
 }
 
 func command() *cobra.Command {
-	var siteDir, cert, key string
+	var siteDir, storage, cert, key string
 	root := &cobra.Command{
 		Use:           "gonn",
 		Short:         "Run and administer a Usenet site",
@@ -42,10 +42,16 @@ func command() *cobra.Command {
 		Use:   "init",
 		Short: "Initialize a site",
 		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
-			return site.Init(siteDir, cert, key)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			// Such as from an unset shell variable. The data must not end up
+			// in the site directory unnoticed.
+			if storage == "" && cmd.Flags().Changed("storage") {
+				return usageErrorf("--storage needs a path")
+			}
+			return site.Init(siteDir, storage, cert, key)
 		},
 	}
+	init.Flags().StringVar(&storage, "storage", "", "storage directory for all data, missing or empty (default storage in the site directory)")
 	init.Flags().StringVar(&cert, "tls-cert", "", "path to an existing PEM certificate chain")
 	init.Flags().StringVar(&key, "tls-key", "", "path to the matching PEM private key")
 

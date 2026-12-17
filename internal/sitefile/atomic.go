@@ -42,11 +42,7 @@ func RemoveFile(path string) error {
 	} else if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	if err := syncDirectory(dir); err != nil {
-		return &fs.PathError{Op: "sync directory", Path: dir, Err: err}
-	}
-	return nil
+	return SyncDirectory(filepath.Dir(path))
 }
 
 // StagedFile is a complete file written and synced under a temporary name
@@ -119,14 +115,19 @@ func (f StagedFile) Publish() error {
 	if err := os.Rename(f.temp, f.path); err != nil {
 		return &fs.PathError{Op: "publish", Path: f.path, Err: err}
 	}
-	dir := filepath.Dir(f.path)
+	return SyncDirectory(filepath.Dir(f.path))
+}
+
+// SyncDirectory syncs the directory dir, so that the files made in it are
+// there after a power loss. Its error names the directory.
+func SyncDirectory(dir string) error {
 	if err := syncDirectory(dir); err != nil {
 		return &fs.PathError{Op: "sync directory", Path: dir, Err: err}
 	}
 	return nil
 }
 
-// syncDirectory syncs the directory dir. Package tests replace it to see
+// syncDirectory does the work of SyncDirectory. Package tests replace it to see
 // when the directory is synced.
 var syncDirectory = func(dir string) error {
 	file, err := os.Open(dir)

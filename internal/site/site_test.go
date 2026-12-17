@@ -11,7 +11,7 @@ import (
 
 func TestInitCreatesSiteThatReads(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "site")
-	if err := Init(dir, "", ""); err != nil {
+	if err := Init(dir, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{File, "tls/cert.pem", "tls/key.pem", "storage/" + defaultCycbuffName, "peers"} {
@@ -35,8 +35,11 @@ func TestInitCreatesSiteThatReads(t *testing.T) {
 	if _, err := cfg.LoadCertificate(dir); err != nil {
 		t.Fatalf("LoadCertificate of the generated certificate: %v", err)
 	}
-	if err := Init(dir, "", ""); err == nil || !strings.Contains(err.Error(), "already initialized") {
+	if err := Init(dir, "", "", ""); err == nil || !strings.Contains(err.Error(), "already initialized") {
 		t.Fatalf("second Init = %v; want already initialized", err)
+	}
+	if err := Init(dir, filepath.Join(dir, "storage"), "", ""); err == nil || !strings.Contains(err.Error(), "already initialized") {
+		t.Fatalf("second Init with its storage directory = %v; want already initialized", err)
 	}
 }
 
@@ -49,10 +52,10 @@ func TestInitUsesGivenCertificate(t *testing.T) {
 	cert, key := filepath.Join(certs, files.Certificate), filepath.Join(certs, files.Key)
 
 	dir := filepath.Join(t.TempDir(), "site")
-	if err := Init(dir, cert, ""); err == nil {
+	if err := Init(dir, "", cert, ""); err == nil {
 		t.Fatal("Init accepted a certificate without a key")
 	}
-	if err := Init(dir, cert, key); err != nil {
+	if err := Init(dir, "", cert, key); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := Read(dir)
