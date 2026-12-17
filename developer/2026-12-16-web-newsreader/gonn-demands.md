@@ -2,7 +2,7 @@
 
 Recorded 2026-12-16 with the [research](research.md), for later sessions to implement. Revision 2 of the same day follows the operator's decisions: a REST or RPC interface instead of NNRP, only this gonn's own server, one SQLite file per user. The [interface proposal](interface-proposal.md) has the details.
 
-**Status:** gonn's side is done but for [what is open](#what-is-open). The epic [reader interface](../2026-12-16-reader-interface/user-stories.md) built it, and counts where the two differ. It is in `main` since 2026-12-17.
+**Status:** gonn's side is done but for [what is open](#what-is-open). The epic [reader interface](../2026-12-16-reader-interface/user-stories.md) built it, and counts where the two differ. It is in `main` since 2026-12-17. The texts below are the demands as they were written; "Today" in them means before the epic.
 
 The IDs are stable. Add new demands at the end, and mark dropped ones instead of deleting them.
 
@@ -27,7 +27,7 @@ The IDs are stable. Add new demands at the end, and mark dropped ones instead of
 
 - **G-05, G-08:** T-18 measured 50 readers in a hurry beside a feed: none was refused, and they cost the feed about a tenth ([numbers](../2026-12-16-reader-interface/load.md#on-the-article-store)). How many more a site serves was not measured.
 - **G-07:** full-text search.
-- **G-09:** Measured on the new article store: one reader is within the targets ([numbers](../2026-12-16-reader-interface/menu-load.md#on-the-article-store)).
+- **G-09:** Measured on the new article store: one reader is within the targets ([numbers](../2026-12-16-reader-interface/menu-load.md#on-the-article-store)). The disks of the production site are still to be measured.
 - **G-11:** a test that the TypeScript types of the app fit the JSON. The examples are files that gonn's tests use (`internal/readerapi/testdata/`), for the app to use too.
 
 The demands depended on each other like this:
