@@ -6,23 +6,10 @@ import (
 	"time"
 )
 
-// groupCreationMigration adds the creation time and creator of each
-// carried group, for NEWGROUPS and LIST ACTIVE.TIMES (RFC 3977 sections
-// 7.3 and 7.6.4). created is in Unix nanoseconds. The group file remains
-// the catalogue; the daemon reconciles this table with it at start, which
-// times the groups of a site from before the table with the creator gonn.
-const groupCreationMigration = `
-CREATE TABLE group_creations (
-	name    TEXT PRIMARY KEY COLLATE BINARY,
-	created INTEGER NOT NULL,
-	creator TEXT NOT NULL
-) WITHOUT ROWID;
-`
-
 const (
 	// CreatorGonn is the creator of a group that gonn found carried
-	// without a creation time: at the upgrade that added them, or in a
-	// group file changed while the daemon was stopped.
+	// without a creation time: in a new metadata database, or in a group
+	// file changed while the daemon was stopped.
 	CreatorGonn = "gonn"
 	// CreatorOperator is the creator of a group added by command, by a
 	// checkgroups script, or by a groups reload.

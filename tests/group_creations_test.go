@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -122,36 +121,18 @@ func TestGroupCreationTimesAndCreators(t *testing.T) {
 	}
 }
 
-// A site from before the creation times starts with every carried group
-// timed at the upgrade, with the creator gonn (forced upgrade, US-02).
-func TestUpgradeTimesEveryCarriedGroup(t *testing.T) {
+// A site whose metadata database was deleted, as when an old one is refused,
+// starts with every carried group timed at that start, with the creator gonn.
+func TestANewDatabaseTimesEveryCarriedGroup(t *testing.T) {
 	t.Parallel()
 	s := startControlSite(t, nil)
 	s.carry("add local.one", "add local.two moderated")
 	s.stopDaemon()
-
-	// Back to the schema before the creation times, undoing schema 14's
-	// applied serials and schema 13's description column and text serials
-	// first.
-	db, err := sql.Open("sqlite", filepath.Join(s.site, "storage", metadata.Filename))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(t.Context(), `
-DROP TABLE applied_checkgroups;
-ALTER TABLE pending_controls DROP COLUMN description;
-ALTER TABLE pending_controls DROP COLUMN serial;
-ALTER TABLE pending_controls ADD COLUMN serial INTEGER;
-DROP TABLE group_creations;
-PRAGMA user_version = 11`); err != nil {
-		_ = db.Close()
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
+	if err := os.Remove(filepath.Join(s.site, "storage", metadata.Filename)); err != nil {
 		t.Fatal(err)
 	}
 
-	upgraded := timed(func() {
+	started := timed(func() {
 		s.start()
 		s.command("group", "list")
 	})
@@ -159,8 +140,8 @@ PRAGMA user_version = 11`); err != nil {
 	creations := s.creations()
 	for _, name := range []string{"local.admin", "local.one", "local.two"} {
 		got, found := creations[name]
-		if !found || got.Creator != metadata.CreatorGonn || !upgraded.holds(got.Created) {
-			t.Errorf("%s = %+v, %v; want creator gonn, time in [%v, %v]", name, got, found, upgraded.from, upgraded.to)
+		if !found || got.Creator != metadata.CreatorGonn || !started.holds(got.Created) {
+			t.Errorf("%s = %+v, %v; want creator gonn, time in [%v, %v]", name, got, found, started.from, started.to)
 		}
 	}
 	if len(creations) != 3 {

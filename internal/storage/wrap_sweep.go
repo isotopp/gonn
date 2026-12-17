@@ -11,8 +11,8 @@ import (
 // pass.
 const wrapSweepInterval = 10 * time.Second
 
-// wrapSweepBatch references are cleared per transaction. Larger pages than
-// expiry's take the SQLite write lock from filings less often.
+// wrapSweepBatch references are cleared per commit. Larger pages than expiry's
+// take the store's writer from filings less often.
 const wrapSweepBatch = 2048
 
 // WrapSweeper clears references to overwritten articles between daily

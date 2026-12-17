@@ -22,7 +22,6 @@ var decisionOneKeys = map[string]string{
 	"GONN_THREADS":                        "concurrency.threads",
 	"GONN_INGEST_WORKERS":                 "concurrency.ingest-workers",
 	"GONN_MAX_SESSIONS":                   "concurrency.max-sessions",
-	"GONN_METADATA_READERS":               "concurrency.metadata-readers",
 	"GONN_WRITE_BATCH":                    "concurrency.write-batch",
 	"GONN_OUTBOUND_WINDOW":                "transit.outbound-window",
 	"GONN_SYNC_INTERVAL":                  "sync.interval",
@@ -199,7 +198,6 @@ concurrency:
     threads: 6
     ingest-workers: 40
     max-sessions: 512
-    metadata-readers: 3
     write-batch: 64
 sync:
     interval: 250ms
@@ -257,7 +255,7 @@ func TestSiteYAMLSetsEveryRuntimeSetting(t *testing.T) {
 	}
 	got, err := RuntimeFrom(cfg, nil, nil)
 	want := Runtime{
-		Threads: 6, IngestWorkers: 40, MaxSessions: 512, MetadataReaders: 3, WriteBatch: 64, OutboundWindow: 1024,
+		Threads: 6, IngestWorkers: 40, MaxSessions: 512, WriteBatch: 64, OutboundWindow: 1024,
 		Spool:                  spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
 		StorageMetricsInterval: 30 * time.Second,
 		MinFree:                0,
@@ -305,10 +303,11 @@ func TestASiteWithoutRuntimeKeysKeepsTheDefaults(t *testing.T) {
 
 func TestUnknownRuntimeKeysAreRefused(t *testing.T) {
 	for name, dir := range map[string]string{
-		"concurrency.thread":      writeRuntimeSite(t, "", "", "concurrency:\n    thread: 6\n"),
-		"login.window as a list":  writeRuntimeSite(t, "", "", "login:\n    window: [1h]\n"),
-		"reader.outbound-window":  writeRuntimeSite(t, "", "", "reader:\n    outbound-window: 8\n"),
-		"metrics.storage-intrval": writeRuntimeSite(t, "", "    storage-intrval: 1m\n", ""),
+		"concurrency.thread":           writeRuntimeSite(t, "", "", "concurrency:\n    thread: 6\n"),
+		"login.window as a list":       writeRuntimeSite(t, "", "", "login:\n    window: [1h]\n"),
+		"concurrency.metadata-readers": writeRuntimeSite(t, "", "", "concurrency:\n    metadata-readers: 8\n"),
+		"reader.outbound-window":       writeRuntimeSite(t, "", "", "reader:\n    outbound-window: 8\n"),
+		"metrics.storage-intrval":      writeRuntimeSite(t, "", "    storage-intrval: 1m\n", ""),
 	} {
 		if _, err := Read(dir); err == nil {
 			t.Errorf("site.yaml with %s accepted", name)
@@ -321,7 +320,7 @@ func TestTheRuntimeSettingsLogLineKeepsItsNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.Threads, settings.IngestWorkers, settings.MetadataReaders = 8, 64, 8
+	settings.Threads, settings.IngestWorkers = 8, 64
 	var line strings.Builder
 	logger := slog.New(slog.NewTextHandler(&line, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 		if a.Key == slog.TimeKey {
@@ -332,7 +331,7 @@ func TestTheRuntimeSettingsLogLineKeepsItsNames(t *testing.T) {
 	logger.Info("runtime settings", settings.LogArgs()...)
 	// The line in docs/reference/environment.md, from before the settings
 	// table; the doc must still show it.
-	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
+	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
 	if line.String() != want {
 		t.Fatalf("log line\n%s\nwant\n%s", line.String(), want)
 	}

@@ -32,5 +32,4 @@ type ArticleStore interface {
 	HistoryArrival(ctx context.Context, historyID int64) (time.Time, bool, error)
 }
 
-// The store that replaces metadata.Store has all of it.
 var _ ArticleStore = (*articles.Store)(nil)

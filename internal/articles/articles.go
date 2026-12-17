@@ -1,10 +1,6 @@
-// Package articles defines what gonn records about articles: their history,
-// body locators, group numbers and ownership. The stores and their callers
-// share these types, so a caller does not depend on the database that holds
-// them. Each caller names the operations it needs in an interface of its own.
-//
-// Store is the store that the daemon uses, on Pebble. The SQLite store of
-// package metadata has the same operations, and only the tests use them.
+// Package articles records what gonn knows about articles: their history,
+// body locators, group numbers and ownership. Store keeps it on Pebble. Each
+// caller names the operations it needs in an interface of its own.
 package articles
 
 import (
@@ -18,9 +14,6 @@ import (
 // ErrKnown means an article with the exact Message-ID already has history or live post ownership.
 var ErrKnown = errors.New("message ID already in history")
 
-// ErrUnknown means the requested Message-ID is absent from history.
-var ErrUnknown = errors.New("message ID not in history")
-
 // History records the exact Message-ID, validated posting time and the receipt
 // time, which can precede filing. Numbering follows successful filing order.
 type History struct {
@@ -29,26 +22,13 @@ type History struct {
 	ArrivedAt time.Time
 }
 
-// Headers holds the values used for display and lookup. Filing preserves the
-// first 512 bytes of each value without interpreting its encoding.
-type Headers struct {
-	From       string
-	Date       string
-	Subject    string
-	Newsgroups string
-}
-
 // BodyMetadata identifies a spool record and the groups associated with it.
 // Newsgroups is the full parsed set and FiledGroups is the locally filed subset.
-// The token may have become stale since filing. Unavailable marks an explicit
-// expiry while the record still has metadata references.
+// The token may have become stale since filing.
 type BodyMetadata struct {
 	Token       spool.Token
 	Newsgroups  []string
 	FiledGroups []string
-	Headers     Headers
-	ExpiresAt   *time.Time
-	Unavailable bool
 }
 
 // Article combines known history with any retained body metadata. A

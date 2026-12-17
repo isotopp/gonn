@@ -11,51 +11,6 @@ import (
 	"gonn/internal/groups"
 )
 
-// pendingControlMigration adds the control messages waiting for the
-// operator's review. kind is the control command and scope what it
-// applies to: the group of a newgroup or rmgroup, or the hierarchy of a
-// checkgroups. One entry is pending per (kind, scope). received orders the
-// list, oldest first.
-const pendingControlMigration = `
-CREATE TABLE pending_controls (
-	id         INTEGER PRIMARY KEY,
-	kind       TEXT NOT NULL COLLATE BINARY,
-	scope      TEXT NOT NULL COLLATE BINARY,
-	message_id TEXT NOT NULL COLLATE BINARY UNIQUE,
-	moderated  INTEGER NOT NULL DEFAULT 0 CHECK (moderated IN (0, 1)),
-	received   INTEGER NOT NULL,
-	UNIQUE (kind, scope)
-);
-CREATE INDEX pending_controls_by_received ON pending_controls (received, id);
-`
-
-// checkgroupsMigration adds what a pending checkgroups proposes. groups
-// is NULL for other kinds; for a checkgroups it lists one group per line,
-// its name followed by " moderated" for a moderated group. serial is NULL
-// without a serial number, and posted is the article's Date in Unix
-// nanoseconds. groups_size is the length of groups in bytes, so the size
-// cap sums a small column rather than the lists.
-const checkgroupsMigration = `
-ALTER TABLE pending_controls ADD COLUMN serial INTEGER;
-ALTER TABLE pending_controls ADD COLUMN posted INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE pending_controls ADD COLUMN sender TEXT NOT NULL DEFAULT '';
-ALTER TABLE pending_controls ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE pending_controls ADD COLUMN groups TEXT;
-ALTER TABLE pending_controls ADD COLUMN groups_size INTEGER NOT NULL DEFAULT 0;
-`
-
-// descriptionMigration adds the description a pending newgroup brings,
-// empty without one, and makes serial decimal text, so a serial of any
-// length is kept (RFC 5537 §5.2.3). A checkgroups' groups lines may now
-// end in a TAB and the group's description.
-const descriptionMigration = `
-ALTER TABLE pending_controls ADD COLUMN description TEXT NOT NULL DEFAULT '';
-ALTER TABLE pending_controls ADD COLUMN serial_text TEXT;
-UPDATE pending_controls SET serial_text = CAST(serial AS TEXT) WHERE serial IS NOT NULL;
-ALTER TABLE pending_controls DROP COLUMN serial;
-ALTER TABLE pending_controls RENAME COLUMN serial_text TO serial;
-`
-
 // DefaultMaxPendingCheckgroupsBytes is the default bound on the stored
 // group lists of all pending checkgroups together,
 // GONN_MAX_PENDING_CHECKGROUPS_BYTES. The bound keeps a feed from growing

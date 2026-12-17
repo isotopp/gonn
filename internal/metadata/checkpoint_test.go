@@ -6,8 +6,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"gonn/internal/groups"
 	"gonn/internal/metadata"
 )
 
@@ -46,10 +49,20 @@ func openCheckpointStore(t *testing.T, path string, options metadata.Options) *m
 	return store
 }
 
+// commitMany makes n commits of some pages each: the checkgroups of n scopes,
+// with a group list of 8 KB.
 func commitMany(t *testing.T, store *metadata.Store, prefix string, n int) {
 	t.Helper()
+	list := []groups.Group{{Name: "local.large", Description: strings.Repeat("x", 8<<10)}}
 	for i := range n {
-		remember(t, store, fmt.Sprintf("<%s-%d@example.net>", prefix, i))
+		control := metadata.PendingControl{
+			Kind: "checkgroups", Scope: fmt.Sprintf("%s-%d", prefix, i), MessageID: fmt.Sprintf("<%s-%d@example.net>", prefix, i),
+			Received: time.Unix(1797000000, 0), Checkgroups: &metadata.PendingCheckgroups{Groups: list},
+		}
+		result, err := store.PutPendingControl(t.Context(), control, n, metadata.DefaultMaxPendingCheckgroupsBytes)
+		if err != nil || result != metadata.PendingStored {
+			t.Fatalf("put %d = %v, %v", i, result, err)
+		}
 	}
 }
 
@@ -88,7 +101,7 @@ func TestSyncRetriesACheckpointAReaderHeldBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	if err := reader.QueryRow("SELECT COUNT(*) FROM history").Scan(&count); err != nil {
+	if err := reader.QueryRow("SELECT COUNT(*) FROM pending_controls").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	database := fileSize(t, path)

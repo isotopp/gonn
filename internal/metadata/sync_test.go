@@ -1,6 +1,7 @@
 package metadata_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"gonn/internal/metadata"
 )
@@ -53,9 +55,14 @@ func openSyncStore(t *testing.T, path string) (*metadata.Store, *fileSyncs) {
 	return store, syncs
 }
 
-func remember(t *testing.T, store *metadata.Store, id string) {
+// addGroup commits one small change: the creation time of a group.
+func addGroup(store *metadata.Store, name string) error {
+	return store.RecordGroupChanges(context.Background(), []string{name}, nil, metadata.CreatorOperator, time.Unix(1797000000, 0))
+}
+
+func mustAddGroup(t *testing.T, store *metadata.Store, name string) {
 	t.Helper()
-	if err := store.Remember(t.Context(), testHistory(id)); err != nil {
+	if err := addGroup(store, name); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -71,7 +78,7 @@ func syncedLog(names []string) bool {
 
 func TestSyncLeavesStoreCleanUntilTheNextCommit(t *testing.T) {
 	store, syncs := openSyncStore(t, filepath.Join(t.TempDir(), "metadata.sqlite"))
-	remember(t, store, "<first@example.net>")
+	mustAddGroup(t, store, "local.first")
 	if !store.Changed() {
 		t.Fatal("Changed = false after a commit; want true")
 	}
@@ -85,7 +92,7 @@ func TestSyncLeavesStoreCleanUntilTheNextCommit(t *testing.T) {
 		t.Fatalf("Sync synced %q; want the write-ahead log", names)
 	}
 
-	remember(t, store, "<second@example.net>")
+	mustAddGroup(t, store, "local.second")
 	if !store.Changed() {
 		t.Fatal("Changed = false after a commit made after Sync; want true")
 	}
@@ -93,7 +100,7 @@ func TestSyncLeavesStoreCleanUntilTheNextCommit(t *testing.T) {
 
 func TestSyncWithoutCommitsSyncsNoFile(t *testing.T) {
 	store, syncs := openSyncStore(t, filepath.Join(t.TempDir(), "metadata.sqlite"))
-	remember(t, store, "<only@example.net>")
+	mustAddGroup(t, store, "local.only")
 	if err := store.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +122,7 @@ func TestSyncWithoutCommitsSyncsNoFile(t *testing.T) {
 func TestReopenedStoreIsClean(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "metadata.sqlite")
 	store, _ := openSyncStore(t, path)
-	remember(t, store, "<kept@example.net>")
+	mustAddGroup(t, store, "local.kept")
 	if err := store.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +157,7 @@ func openReader(t *testing.T, path string) {
 	}
 	t.Cleanup(func() { _ = tx.Rollback() })
 	var count int
-	if err := tx.QueryRow("SELECT COUNT(*) FROM history").Scan(&count); err != nil {
+	if err := tx.QueryRow("SELECT COUNT(*) FROM group_creations").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -158,12 +165,12 @@ func openReader(t *testing.T, path string) {
 func TestSyncCoversCommitsWhileAReaderHoldsASnapshot(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "metadata.sqlite")
 	store, syncs := openSyncStore(t, path)
-	remember(t, store, "<before@example.net>")
+	mustAddGroup(t, store, "local.before")
 	if err := store.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	openReader(t, path)
-	remember(t, store, "<while-reading@example.net>")
+	mustAddGroup(t, store, "local.while-reading")
 	before := len(syncs.synced())
 	if err := store.Sync(t.Context()); err != nil {
 		t.Fatal(err)
@@ -178,7 +185,7 @@ func TestSyncCoversCommitsWhileAReaderHoldsASnapshot(t *testing.T) {
 
 func TestFailedSyncIsReturnedAndKeepsStoreChanged(t *testing.T) {
 	store, syncs := openSyncStore(t, filepath.Join(t.TempDir(), "metadata.sqlite"))
-	remember(t, store, "<lost@example.net>")
+	mustAddGroup(t, store, "local.lost")
 	failure := errors.New("injected sync failure")
 	syncs.setFail(failure)
 	if err := store.Sync(t.Context()); !errors.Is(err, failure) {
@@ -201,8 +208,8 @@ func TestFailedSyncIsReturnedAndKeepsStoreChanged(t *testing.T) {
 
 func TestSyncIsTimed(t *testing.T) {
 	store, _ := openSyncStore(t, filepath.Join(t.TempDir(), "metadata.sqlite"))
-	for _, id := range []string{"<one@example.net>", "<two@example.net>"} {
-		remember(t, store, id)
+	for _, name := range []string{"local.one", "local.two"} {
+		mustAddGroup(t, store, name)
 		if err := store.Sync(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -222,9 +229,12 @@ func TestFullFsyncOnlyOnDarwin(t *testing.T) {
 }
 
 func TestSyncWithThePlatformFileSync(t *testing.T) {
-	store := openStore(t, filepath.Join(t.TempDir(), "metadata.sqlite"))
+	store, err := metadata.Open(t.Context(), filepath.Join(t.TempDir(), "metadata.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
-	remember(t, store, "<real@example.net>")
+	mustAddGroup(t, store, "local.real")
 	if err := store.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +249,7 @@ func TestSyncDuringConcurrentCommits(t *testing.T) {
 	for w := range 4 {
 		writers.Go(func() {
 			for n := range 50 {
-				if err := store.Remember(t.Context(), testHistory(fmt.Sprintf("<%d.%d@example.net>", w, n))); err != nil {
+				if err := addGroup(store, fmt.Sprintf("local.%d.%d", w, n)); err != nil {
 					t.Error(err)
 					return
 				}

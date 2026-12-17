@@ -30,12 +30,12 @@ func TestRuntimeSettingsFromVariables(t *testing.T) {
 		t.Fatalf("defaults = %+v, %v; want %+v", got, err, defaults)
 	}
 	got, err := RuntimeFrom(Config{}, nil, lookupFrom(map[string]string{
-		"GONN_THREADS": "6", "GONN_INGEST_WORKERS": "40", "GONN_MAX_SESSIONS": "512", "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "16", "GONN_METADATA_READERS": "3", "GONN_WRITE_BATCH": "64",
+		"GONN_THREADS": "6", "GONN_INGEST_WORKERS": "40", "GONN_MAX_SESSIONS": "512", "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "16", "GONN_WRITE_BATCH": "64",
 		"GONN_OUTBOUND_WINDOW": "1024", "GONN_SYNC_INTERVAL": "250ms", "GONN_SYNC_BYTES": "16MiB", "GONN_SPOOL_RESERVE": "1GiB",
 		"GONN_STORAGE_METRICS_INTERVAL": "30s", "GONN_MIN_FREE": "512MiB",
 	}))
 	want := Runtime{
-		Threads: 6, IngestWorkers: 40, MaxSessions: 512, MetadataReaders: 3, WriteBatch: 64, OutboundWindow: 1024,
+		Threads: 6, IngestWorkers: 40, MaxSessions: 512, WriteBatch: 64, OutboundWindow: 1024,
 		Spool:                  spool.Options{SyncInterval: 250 * time.Millisecond, SyncBytes: 16 << 20, Reserve: 1 << 30},
 		StorageMetricsInterval: 30 * time.Second,
 		MinFree:                512 << 20,
@@ -48,7 +48,7 @@ func TestRuntimeSettingsFromVariables(t *testing.T) {
 		t.Fatalf("configured = %+v, %v; want %+v", got, err, want)
 	}
 	for _, bad := range []map[string]string{
-		{"GONN_THREADS": "0"}, {"GONN_THREADS": "many"}, {"GONN_INGEST_WORKERS": "0"}, {"GONN_MAX_SESSIONS": "-1"}, {"GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "0"}, {"GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "eight"}, {"GONN_METADATA_READERS": ""},
+		{"GONN_THREADS": "0"}, {"GONN_THREADS": "many"}, {"GONN_INGEST_WORKERS": "0"}, {"GONN_MAX_SESSIONS": "-1"}, {"GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "0"}, {"GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS": "eight"},
 		{"GONN_WRITE_BATCH": "1.5"}, {"GONN_OUTBOUND_WINDOW": "0"}, {"GONN_SYNC_INTERVAL": "0s"}, {"GONN_SYNC_INTERVAL": "-1s"}, {"GONN_SYNC_INTERVAL": "soon"},
 		{"GONN_SYNC_BYTES": "0MiB"}, {"GONN_SYNC_BYTES": "64"}, {"GONN_SPOOL_RESERVE": "lots"},
 		{"GONN_STORAGE_METRICS_INTERVAL": "0s"}, {"GONN_STORAGE_METRICS_INTERVAL": "often"},
@@ -109,12 +109,12 @@ func TestRuntimeSettingsApplySetsThreads(t *testing.T) {
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 
 	applied := Runtime{Threads: 3}.Apply()
-	if runtime.GOMAXPROCS(0) != 3 || applied.Threads != 3 || applied.MetadataReaders != 3 || applied.IngestWorkers != 24 {
-		t.Fatalf("applied %+v with GOMAXPROCS %d; want 3 threads and readers, 24 ingest workers", applied, runtime.GOMAXPROCS(0))
+	if runtime.GOMAXPROCS(0) != 3 || applied.Threads != 3 || applied.IngestWorkers != 24 {
+		t.Fatalf("applied %+v with GOMAXPROCS %d; want 3 threads and 24 ingest workers", applied, runtime.GOMAXPROCS(0))
 	}
-	applied = Runtime{MetadataReaders: 2}.Apply()
-	if applied.Threads != 3 || applied.MetadataReaders != 2 {
-		t.Fatalf("unset threads applied as %+v; want the current GOMAXPROCS and 2 readers", applied)
+	applied = Runtime{}.Apply()
+	if applied.Threads != 3 {
+		t.Fatalf("unset threads applied as %+v; want the current GOMAXPROCS", applied)
 	}
 }
 
