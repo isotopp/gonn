@@ -14,6 +14,12 @@ No lost or wrong data was found in the store. The power-loss tests were repeated
 | F4 | low | The wrap sweep swallows a read error and moves on. Older than the epic | T-14 |
 | F5 | low | A stop during the check at the start ends with an error code | T-14 |
 
+All of T-14 is merged (`569053c`), with one more fault of the same kind as F1 that it found, in the lock for reader posts. Writing the demo then found another:
+
+| # | Severity | Finding | Resolution |
+|---|---|---|---|
+| F6 | medium | On APFS a full disk can show only at the sync of the article store's log. gonn then went to `failed` until a restart, against US-06. T-09 had named the limit without seeing it | T-15, `bacdab4` |
+
 ## Standards
 
 | # | Finding | Resolution |

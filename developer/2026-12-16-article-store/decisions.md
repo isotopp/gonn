@@ -52,5 +52,6 @@ The operator is away while the epic is finished. These are the instructions, and
 | 36 | T-14 | "Too many open files" pauses filing and ends by itself. It shows as `disk_full`, with the true reason | A state of its own would change the metrics and the dashboards | `Tracker.Update` in `internal/admissionstate/state.go` |
 | 37 | T-14 | If a peer's queue cannot be written, gonn remembers up to about 10,000 delivered articles for each peer in memory | Otherwise the peer gets the same newest articles offered again and again, and never the older ones. That was so before this epic too | `maxUnwritten` in `internal/outbound/unwritten.go` |
 | 38 | T-14 | A queue that has failed for good still offers its newest articles again and again until a restart | As before this epic. It needs a restart anyway | `unwritten.settle` |
+| 39 | T-15 | If a sync of the store's log or manifest finds no space, gonn keeps what was not synced in memory, writes it again and syncs again | APFS reports a full disk this way, and gonn then needed a restart. Writing again makes it safe, whatever the kernel dropped | `syncAgain` in `internal/pebblefs/files.go` |
 
 The worktrees and branches of T-01, T-02 and T-06 had been deleted after their merges, before the instruction to keep them. They were restored from the same commits.
