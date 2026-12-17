@@ -129,7 +129,7 @@ WARN admission state changed state=disk_full reason="out of space: article store
 WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 600 MiB free, below 1 GiB" from=disk_full
 ```
 
-The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with the article store, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
+The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with the article store, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available.
 
 ## Memory of the article store
 

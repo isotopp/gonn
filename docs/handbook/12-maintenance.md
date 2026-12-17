@@ -22,10 +22,10 @@ A gonn site needs little routine work: storage is circular, expiry runs by itsel
 
 ## Expiry
 
-Expiry clears what is no longer needed from the metadata database:
+Expiry clears what is no longer needed from the article store and the peer queues:
 
 - **Body references** for articles that have been overwritten in an active buffer, or, in a retired buffer, that were filed before its metabuf's ring horizon or are older than the history window. It also deletes retired buffers marked for automatic removal once they are empty.
-- **History entries** for articles whose bodies are gone and whose posting date is older than `articles.history-window` (default 90 days). Until then, gonn remembers the Message-ID and refuses the article if offered again. The entry of a rejected article expires that long after its arrival, whatever date the article has.
+- **Weeks of history.** gonn keeps history by the week in which articles arrived, and forgets a week in one step when all of it is older than `articles.history-window` (default 90 days). So it remembers a Message-ID for at least the window after the arrival, and at most eight days longer, and refuses the article if offered again. This holds for rejected articles too, whatever date they have. The entry of an article whose body is still in a buffer stays.
 - **Queued deliveries** older than each peer's queue window, or whose article is gone.
 - **Ownership records** older than `articles.owner-withdrawal-window`.
 
@@ -44,7 +44,7 @@ The value is `HH:MM` with two digits each. On a day when that time does not exis
 A run that ends well logs what it removed:
 
 ```text
-INFO scheduled expiry finished result="cleared 3 body references, 0 history entries, 0 queued deliveries, and 0 ownership records"
+INFO scheduled expiry finished result="cleared 3 body references, 1 weeks of history, 0 queued deliveries, and 0 ownership records"
 ```
 
 If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progress so far, and tries again the next day.
@@ -53,7 +53,7 @@ If a run fails part-way, gonn logs `scheduled expiry incomplete` with the progre
 
 ```console
 $ gonn storage expire --site /var/lib/gonn
-cleared 3 body references, 0 history entries, 0 queued deliveries, and 0 ownership records
+cleared 3 body references, 1 weeks of history, 0 queued deliveries, and 0 ownership records
 ```
 
 Run it:
@@ -117,17 +117,29 @@ Retired buffers should empty and go. Those marked `auto-remove` are deleted by t
 
 Also watch:
 
-- free space on the storage filesystem, for `metadata.sqlite` and the next member you add;
-- the size of `metadata.sqlite`, which grows with the number of articles in history. Rejected articles count too, at one short row each.
+- how full the storage filesystem is. Keep it below 80 %, buffers included, because the article store needs spare room to rewrite its files ([chapter 6](06-storage.md#disk-space)), and leave room for the next member you add;
+- the size of the article store, which grows with the number of articles in history. Rejected articles count too, at one short entry each:
 
-gonn checks every page of `metadata.sqlite` at each start. On a site that runs for months, check it now and then, at a quiet time, because the check reads the whole file:
+  ```console
+  $ gonn stats --site /var/lib/gonn | grep '^article store'
+  article store size bytes: 246836346
+  article store log written bytes: 295768575
+  article store flush written bytes: 112694539
+  article store compaction written bytes: 135545412
+  article store compaction debt bytes: 0
+  ```
+
+  The compaction debt is the work that the store has put off. It may go up and down, but should not grow for hours ([chapter 11](11-monitoring.md#the-article-store)).
+
+gonn checks the article store and `metadata.sqlite` for damage at each start. On a site that runs for months, check them now and then as well. Filing goes on meanwhile. The command reads all of `metadata.sqlite` and every table of the article store, with pauses. It does not read the article store's log and manifest; gonn checks those at each start:
 
 ```console
 $ gonn storage check --site /var/lib/gonn
-metadata database ok, checked in 1.804s
+metadata database ok, checked in 0s
+article store ok, checked in 105ms
 ```
 
-If it finds damage, gonn stops taking articles; see [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
+If it finds damage, gonn stops taking articles; see [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store) and [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 
 ## Accounts and logins
 
@@ -179,7 +191,7 @@ Cron mails the output to the `gonn` user if mail is set up. The `grep` drops the
 ## Outside gonn
 
 - **Logs.** Under systemd, the journal rotates them. Keep at least a week.
-- **Disk.** Alert on free space for the site directory's filesystem (node exporter's `node_filesystem_avail_bytes`).
+- **Disk.** Alert when the site directory's filesystem is more than 80 % full (node exporter's `node_filesystem_avail_bytes`). `GonnDiskFilling` in the [example rules](11-monitoring.md#alerts) does that.
 - **Operating system updates.** Restarting gonn is safe; a clean stop loses nothing (chapter 13). Schedule reboots outside the expiry time.
 - **Clock.** Run NTP. Expiry, posting-age checks, and TLS all depend on the clock.
 

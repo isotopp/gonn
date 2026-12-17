@@ -113,6 +113,35 @@ tests:
             exp_annotations:
               summary: "buffer slow on h takes over 0.5 s per sync"
 
+  # Article store: one site falls behind with compaction, one has a debt that
+  # goes up and down. One disk fills up, one has room.
+  - interval: 1m
+    input_series:
+      - series: 'gonn_article_store_compaction_debt_bytes{job="gonn",instance="behind"}'
+        values: '0+10000000x300'
+      - series: 'gonn_article_store_compaction_debt_bytes{job="gonn",instance="ok"}'
+        values: '0+20000000x40 800000000-20000000x40 0+20000000x40 800000000-20000000x40 0+20000000x40 800000000-20000000x40'
+      - series: 'node_filesystem_avail_bytes{job="node",instance="h",mountpoint="/var/lib/gonn"}'
+        values: '30x60 15x240'
+      - series: 'node_filesystem_size_bytes{job="node",instance="h",mountpoint="/var/lib/gonn"}'
+        values: '100x300'
+    alert_rule_test:
+      - eval_time: 240m
+        alertname: GonnCompactionBehind
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: gonn, instance: behind}
+            exp_annotations:
+              summary: "the article store of gonn on behind has 2.235GiB still to compact, and it grows"
+              description: "The disk is too slow for the feed, or nearly full. Filing may have to wait."
+      - {eval_time: 60m, alertname: GonnDiskFilling}
+      - eval_time: 120m
+        alertname: GonnDiskFilling
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: node, instance: h, mountpoint: /var/lib/gonn}
+            exp_annotations:
+              summary: "/var/lib/gonn on h is 85% full"
+              description: "The article store needs spare room to rewrite its files. See docs/handbook/06-storage.md, Disk space."
+
   # Outbound: a stuck peer, a peer with a backlog that still delivers,
   # a peer that refuses everything, and a healthy peer.
   - interval: 1m
@@ -239,3 +268,4 @@ tests:
       - {eval_time: 179m, alertname: GonnDeferring}
       - {eval_time: 179m, alertname: GonnWriterSaturated}
       - {eval_time: 179m, alertname: GonnSlowSync}
+      - {eval_time: 179m, alertname: GonnCompactionBehind}

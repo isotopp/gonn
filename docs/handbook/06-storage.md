@@ -1,6 +1,6 @@
 # 6. Setting up storage
 
-gonn keeps article bodies in **buffers**, grouped into **metabufs**, and everything it knows about articles in a **metadata database**. This chapter explains how they work, how to size storage for the retention you want, how to send different groups to different places, and how to grow, shrink, and retire storage on a running site.
+gonn keeps article bodies in **buffers**, grouped into **metabufs**, and what it knows about articles in the **article store**. This chapter explains how they work, how to size storage for the retention you want, how to send different groups to different places, and how to grow, shrink, and retire storage on a running site.
 
 ## How buffers and metabufs work
 
@@ -18,23 +18,41 @@ There is no age limit on active members. An article stays readable until the rin
 
 When a member wraps, gonn notices within about 10 seconds and removes the overwritten articles from group counts and listings. A few filed out of order can stay listed until daily expiry. Their history entries stay for the full history window, so the articles are still refused if offered again.
 
-The current member is recorded in the metadata database, so writing resumes in the same member after a restart.
+The current member is recorded in the article store, so writing resumes in the same member after a restart.
 
 A new site has one metabuf, `default`, with one member, the buffer `default` of 1 GiB in `storage/default.cycbuff`. That is enough to try gonn out but will wrap within hours on a real feed.
 
-## The metadata database
+## The article store
 
-`storage/metadata.sqlite` holds:
+The directory `storage/articles.pebble` holds:
 
-- **history**: the Message-ID of every accepted or rejected article, kept for the history window (90 days by default);
-- **overview**: the per-group article summaries readers browse;
+- **history**: the Message-ID of every accepted or rejected article, kept for at least the history window (90 days by default) and up to eight days longer;
 - **article numbers** for each carried group;
+- **where each article is**: its buffer and the position there;
 - **ownership records** for reader posts, which allow cancel and supersede;
-- the **creation time and creator** of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers;
-- **pending control messages**, and the serials of applied `checkgroups` (chapter 7);
 - each metabuf's current member and **ring horizon** (see [Retiring a member](#retiring-a-member)).
 
-Its size grows with the number of articles in the history window and with the overview kept for retained articles, not with article bodies. Watch the file's size during the first weeks and leave room for it to grow until the history window is full. The database lives in the same directory as the buffers. Put that directory on fast storage: SSD or NVMe makes a large difference to the database, much less to the buffers.
+It does not hold subjects or authors. gonn makes the overview lines that readers browse from the headers in the buffers.
+
+The store is a database of the library Pebble, which is part of the gonn executable, so there is nothing to install. It has three kinds of files that you may meet in a message:
+
+- **The log** (`*.log`). gonn writes every change there first, and syncs it once a second.
+- **Tables** (`*.sst`). gonn keeps the newest entries in memory as well. When there are 64 MiB of them, it writes them out as sorted tables. In the background it merges tables into larger ones; this is called **compaction**.
+- **The manifest** (`MANIFEST-*`), the list of the tables.
+
+The files belong together. Do not delete, change or copy single ones, except as [chapter 13](13-backup-and-recovery.md#a-damaged-article-store) says. Only one process can open the store, so no other program can look into it while gonn runs. `gonn stats` shows its size and what it writes.
+
+What it needs:
+
+| | |
+|---|---|
+| Disk | About 100 MB for each million articles in history, and 1 GB for logs and tables being rewritten ([measurements](14-performance.md#size-of-the-article-store)). It grows until the history window is full, so watch it during the first months |
+| Spare room | Compaction writes new tables before it deletes the old ones. Keep the filesystem [below 80 % full](#disk-space) |
+| Memory | A cache of 16 MiB for each thread, at least 256 MiB and at most 1 GiB ([`metadata.article-cache`](../reference/environment.md#memory-of-the-article-store)), and up to 128 MiB for the newest entries |
+| Open files | Up to about 1,000. The systemd unit in `docs/examples` allows gonn 65,536 |
+| Speed | SSD or NVMe. gonn files no articles while it syncs the log, about once a second |
+
+Beside it is `storage/metadata.sqlite`, the **metadata database**. It is small and changes rarely. It holds the creation time and creator of each carried group, which `NEWGROUPS` and `LIST ACTIVE.TIMES` give readers, the control messages waiting for review, and the serials of applied `checkgroups` (chapter 7).
 
 ## Sizing storage
 
@@ -74,12 +92,14 @@ Split that into members of a convenient size, for example four of 54 GiB or one 
 
 Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast, and on ext4 and XFS a buffer never needs more space later. ZFS and Btrfs are different; see [Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs). Leave room for:
 
-- the metadata database and its write-ahead log,
+- the article store (see [above](#the-article-store)) and the small metadata database,
 - outbound queues under `peers/`,
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
 - the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
-All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to `metadata.sqlite`. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
+**Choose the filesystem so that all of this takes less than 80 % of it.** Compaction needs the rest: it writes new tables before it deletes the old ones, and how much room that takes at its worst has not been measured. Since the buffers never grow, only the article store and the queues move the number. An [alert](11-monitoring.md#alerts) should tell you when it passes 80 %. Then delete a retired buffer, or enlarge the filesystem.
+
+All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to the article store. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
 
 ### Copy-on-write filesystems: ZFS and Btrfs
 
@@ -89,14 +109,12 @@ On a copy-on-write filesystem, preallocating a file does not set its blocks asid
 - **Btrfs.** `fallocate` reserves extents, but only for the first write to each block. Once the ring wraps, every overwrite is written to new space.
 - **Snapshots**, on either filesystem, keep the blocks that the ring has overwritten, so the storage grows by everything written between a snapshot and its deletion.
 
-So on ZFS or Btrfs, a successful `storage sync` does not mean the space is there. If the filesystem fills later, a buffer write fails with `ENOSPC` (or `EDQUOT` under a quota). gonn treats that as temporary: that filing is deferred, the peer offers the article again later, and the next filing tries again. The buffer is not marked failed. Because `metadata.sqlite` is on the same filesystem as the buffers, the free-space check usually pauses admission first, once less than `GONN_MIN_FREE` is left (see [Durability](#durability)). That pause protects the database, but while the buffers are still growing into the free space, it lasts until you make room.
+So on ZFS or Btrfs, a successful `storage sync` does not mean the space is there. If the filesystem fills later, a buffer write fails with `ENOSPC`. gonn treats that as temporary: that filing is deferred, the peer offers the article again later, and the next filing tries again. The buffer is not marked failed. Because the article store is on the same filesystem as the buffers, the free-space check usually pauses admission first, once less than `GONN_MIN_FREE` is left (see [Durability](#durability)). That pause protects the article store, but while the buffers are still growing into the free space, it lasts until you make room.
 
 Give the storage a guarantee instead:
 
-- On ZFS, put the storage directory in its own dataset and give it a reservation of at least the total size of its buffers, plus the database and the margin: `zfs set reservation=250G tank/gonn`. Do not keep snapshots of it longer than you need them.
+- On ZFS, put the storage directory in its own dataset and give it a reservation of at least the total size of its buffers, plus the article store, its spare room and the margin: `zfs set reservation=250G tank/gonn`. Do not keep snapshots of it longer than you need them.
 - On Btrfs, which has no reservations, put the storage directory on its own filesystem, or limit the other subvolumes on the filesystem with quota groups. Alternatively, mark the empty storage directory no-copy-on-write before creating any buffer (`chattr +C /var/lib/gonn/storage`). Files created in it afterwards are overwritten in place, without Btrfs checksums or compression; gonn checks its own records. The attribute has no effect on files that already have data.
-
-A quota on the site's own dataset limits gonn rather than protecting it. gonn reads free space the way `df` reports it, so a quota that `df` shows on the storage directory, such as a ZFS dataset quota, counts in the free-space check. User and group quotas do not show there, and gonn cannot see them. A database write that runs into such a quota stops admission until a restart, as described under [Durability](#durability).
 
 ## Storage rules
 
@@ -372,21 +390,24 @@ Times are RFC 3339 UTC, or `none` without articles. The figures are approximate.
 
 ## Durability
 
-An accepted article lives in three stores: its body in a buffer, its history entry, group numbers and overview in `metadata.sqlite`, and a delivery entry for each downstream peer in that peer's `outbound.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept more than ten thousand articles a second.
+An accepted article lives in three stores: its body in a buffer, its history entry and group numbers in the article store, and a delivery entry for each downstream peer in that peer's `outbound.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept tens of thousands of articles a second.
 
 ### The sync round
 
 Each round syncs, in this order:
 
 1. every buffer written to since the last round, active and retired,
-2. `metadata.sqlite`,
-3. every peer queue with changes since the last round.
+2. the article store,
+3. `metadata.sqlite`, which changes only with groups and control messages,
+4. every peer queue with changes since the last round.
 
 A store without writes is skipped, so an idle site syncs nothing. A round runs every `GONN_SYNC_INTERVAL` (1 second), and early when one buffer has taken `GONN_SYNC_BYTES` (64 MiB) since its last sync; an early round syncs every store, not only that buffer. A clean shutdown ends with a final round.
 
-Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails to sync a buffer or `metadata.sqlite`, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round. A failed peer queue does not refuse posts.
+Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A post starts a round at once, and gonn answers `240` only after that round has finished, so a confirmed post survives even a power loss. Posts that arrive during a round share the next one. If the round fails to sync a buffer, the article store or `metadata.sqlite`, the reader gets `441 Posting temporarily unavailable`; the post stays filed and may still reach the disk in a later round. A failed peer queue does not refuse posts.
 
-`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), shows the reader posts waiting for the next round (`sync round waiting`; one that stays above zero means rounds are slow or stuck), and each database sync (`database metadata sync p50`, …); the buffers' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
+There is one short wait for everybody: while a round syncs the log of the article store, no new article is filed. That takes as long as the disk needs for one sync ([measurements](14-performance.md#what-the-sync-round-costs)).
+
+`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), shows the reader posts waiting for the next round (`sync round waiting`; one that stays above zero means rounds are slow or stuck), and each sync of the article store and the databases (`database articles sync p50`, …); the buffers' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
 
 ### What a crash or power loss costs
 
@@ -415,30 +436,30 @@ Three runtime settings change these limits: `sync.interval`, `sync.bytes` and `s
 | `GONN_SYNC_BYTES` | `64MiB` | Rounds start sooner on a busy buffer | Fewer, larger syncs |
 | `GONN_SPOOL_RESERVE` | `64MiB` | Less skipped after an unclean stop, more position updates | Fewer position updates, more skipped |
 
-The interval covers all three stores: the databases have the same bound as the buffers. The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch `sync round p99` in `gonn stats` after any change: if rounds take most of the interval, the disk cannot keep up. A shorter interval does not slow reader posts, which start their own rounds.
+The interval covers all stores alike. The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch `sync round p99` in `gonn stats` after any change: if rounds take most of the interval, the disk cannot keep up. A shorter interval does not slow reader posts, which start their own rounds.
 
-On Linux a sync is `fdatasync`. On macOS the buffers use `F_FULLFSYNC`, and the databases SQLite's `fullfsync` and `checkpoint_fullfsync`, which flush the drive's cache too and are much slower; macOS figures say little about Linux performance.
+On Linux a sync is `fdatasync`. On macOS the buffers use `F_FULLFSYNC`, the article store the same, and the databases SQLite's `fullfsync` and `checkpoint_fullfsync`. These flush the drive's cache too and are much slower; macOS figures say little about Linux performance.
 
 ### Full and failing disks
 
-gonn keeps an **admission state**, shown in the `admission:` line of `gonn stats` and as `gonn_admission_state`. In `low_space` and `failed`, gonn defers offers (`436` for `IHAVE`, `431` for `CHECK`) and refuses posts with `441 Posting temporarily unavailable`, so peers and readers try again later. In `disk_full`, each article still tries its commit and is deferred in the same way if the commit fails. Readers, delivery of queued articles, and `gonn stats` keep working in every state.
+gonn keeps an **admission state**, shown in the `admission:` line of `gonn stats` and as `gonn_admission_state`. In every state but `running`, gonn defers offers (`436` for `IHAVE`, `431` for `CHECK`) and refuses posts with `441 Posting temporarily unavailable`, so peers and readers try again later. Readers and `gonn stats` keep working in every state, and so does delivery, as long as the peers' queues can be written. If more than one state applies, you see the worst: `failed`, then `disk_full`, then `low_space`.
 
 | State | Cause | gonn's reaction | What to do |
 |---|---|---|---|
 | `running` | Normal | | |
-| `low_space` | A filesystem holding `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` (default `1GiB`) free | Pauses admission; expiry keeps running | Free space or add it. Admission resumes by itself within a round. |
-| `disk_full` | Filing an article in `metadata.sqlite` failed for lack of space | Defers each article whose commit fails | As for `low_space`. The first commit that succeeds ends it. |
-| `failed` | `metadata.sqlite` could not be synced, or a write to it failed with an I/O error or on a read-only filesystem | Stops admission; expiry writes nothing | Check the disk and the kernel log, fix the cause, and restart gonn. Only a restart ends it. |
+| `low_space` | A filesystem holding the article store, `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` (default `1GiB`) free | Pauses admission; expiry keeps running | Free space or add it. Admission resumes by itself within a round. |
+| `disk_full` | The article store's filesystem has less than 10 MB free, or the store found no space for a write | Pauses admission. The article being written waits, and its sender gets no reply until it is stored. Expiry keeps running as far as it can | Free space ([how](17-troubleshooting.md#admission-paused-or-stopped)). With 20 MB free the state ends by itself within a second, without a restart. |
+| `failed` | The article store or `metadata.sqlite` could not be synced, a write to it failed with an I/O error or on a read-only filesystem, or it is damaged | Stops admission; expiry does not touch the article store | Check the disk and the kernel log, fix the cause, and restart gonn. Only a restart ends it. |
 
-A full disk loses nothing: the failed commit rolls back, and the article is deferred. A failed sync or an I/O error may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed buffer takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer, and reader posts are still confirmed. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
+A full disk loses nothing: what was being written waits for space, and other articles are deferred. The last 10 MB are kept for expiry and for the store's own work. A failed sync or an I/O error may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed buffer takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer, and reader posts are still confirmed. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
 
-`GONN_MIN_FREE` takes a size like `GONN_SYNC_BYTES`, and `0` turns the check off. The buffers are not checked on their own, because they are preallocated; on ZFS and Btrfs, where they still take space, the check of the storage directory's filesystem sees it ([Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs)). **The check does not see quotas that `df` does not show**, such as user and group quotas. SQLite cannot tell an exhausted quota from an I/O error, so a database write that runs into one sets `failed`, and admission stays stopped until a restart. Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), goes through each case.
+`GONN_MIN_FREE` takes a size like `GONN_SYNC_BYTES`, and `0` turns that check off; `disk_full` still guards the last 10 MB. The buffers are not checked on their own, because they are preallocated; on ZFS and Btrfs, where they still take space, the check of the storage directory's filesystem sees it ([Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs)). Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), goes through each case.
 
 ## Checklist
 
 - [ ] Daily volume measured
 - [ ] Metabufs sized for the retention target, plus headroom, split into members of a convenient size
-- [ ] Storage directory on a filesystem with room for the buffers, the database, and the next member
+- [ ] Storage directory on a filesystem with room for the buffers, the article store, and the next member, and less than 80 % full with all of them
 - [ ] Rules ordered so the most important groups match first; final rule `*`
 - [ ] `storage sync` run and `storage rule list` shows no pending changes
 - [ ] The initial 1 GiB `default` buffer retired and marked for automatic removal once larger members have replaced it

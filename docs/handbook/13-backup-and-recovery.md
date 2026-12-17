@@ -1,6 +1,6 @@
 # 13. Backup and recovery
 
-A news site holds two kinds of data. **Configuration and state** (settings, accounts, peer agreements, the metadata database) is small and hard to recreate. **Articles** in buffers are large and, for most sites, replaceable: the feed refills them. Back up the first kind carefully. Decide deliberately about the second.
+A news site holds two kinds of data. **Configuration and state** (settings, accounts, peer agreements) is small and hard to recreate. **Articles** in buffers are large and, for most sites, replaceable: the feed refills them. Between the two is the **article store**, which knows where each article is. Back up the first kind carefully. Decide deliberately about the others.
 
 ## What to back up
 
@@ -15,7 +15,8 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
 | `peers/*/outbound.sqlite` | Queued deliveries | Optional; useful only for a short outage |
-| `storage/metadata.sqlite` | History, article numbers, overview index, post ownership, group creation times, pending control messages, applied `checkgroups` serials, each metabuf's current member and ring horizon | Yes, also if you do not back up the buffers: it saves their articles when only the database is damaged ([below](#a-damaged-metadata-database)) |
+| `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
+| `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 | `tls/` or wherever `tls.certificate` and `tls.key` point | Certificate and key | Yes, unless your ACME client can reissue at once |
 | Your metrics token file | Bearer token | Yes, or regenerate |
@@ -39,15 +40,17 @@ Arguments for:
 
 - Local groups (`local.*`) exist only on your site and its peers.
 - Readers lose everything older than the restore.
-- If the buffers are lost, a backup of the metadata database does not bring the articles back: its entries refer to articles in specific buffers.
+- If the buffers are lost, a backup of the article store does not bring the articles back: its entries refer to articles in specific buffers.
 
-A common compromise: keep local groups in their own small metabuf (chapter 6) and back up that buffer and the metadata database together, from a snapshot. Treat the large feed buffers as replaceable.
+A common compromise: keep local groups in their own small metabuf (chapter 6) and back up that buffer and the article store together, from a snapshot. Treat the large feed buffers as replaceable.
 
-**`metadata.sqlite` and the buffers belong together.** Each buffer has an identity recorded in its header and referenced by the database. A database restored without its buffers, or buffers without their database, cannot be used. **When you restore buffers, restore the database from the same moment. Never put older buffers under a newer database.**
+**The article store and the buffers belong together.** Each buffer has an identity recorded in its header and referenced by the store. A store restored without its buffers, or buffers without their store, cannot be used. **When you restore buffers, restore the article store from the same moment. Never put older buffers under a newer article store.**
 
-The reason is how articles are found. The database records, for each article, its buffer and its position there. A buffer restored from an earlier moment than the database has its write position rolled back with it. gonn then writes new articles at positions that the database still records for older ones, and an older Message-ID can return a newer article: a reader asking for one article gets another. gonn does not detect this at start. A power loss cannot cause it, because gonn syncs each write position before it writes beneath it; only a restore can.
+The reason is how articles are found. The store records, for each article, its buffer and its position there. A buffer restored from an earlier moment than the store has its write position rolled back with it. gonn then writes new articles at positions that the store still records for older ones, and an older Message-ID can return a newer article: a reader asking for one article gets another. gonn does not detect this at start. A power loss cannot cause it, because gonn syncs each write position before it writes beneath it; only a restore can.
 
-The opposite case is safe: an older copy of the database beside the current buffers. gonn finds that newer articles have overwritten some of those the database names, and answers `430` for them. So if only the database is lost or damaged, restore it alone ([below](#a-damaged-metadata-database)).
+The opposite case is safe: an older copy of the article store beside the current buffers. gonn finds that newer articles have overwritten some of those the store names, and answers `430` for them. So if only the article store is lost or damaged, restore it alone ([below](#a-damaged-article-store)).
+
+`metadata.sqlite` depends on neither. A copy from any day fits.
 
 ## Taking backups
 
@@ -77,7 +80,20 @@ sqlite3 /backup/metadata-$(date +%F).sqlite 'pragma integrity_check'
 
 The same works for a peer's `outbound.sqlite`. Run it as the daemon user or root.
 
-A copy taken this way is enough to repair a site whose buffers are intact ([A damaged metadata database](#a-damaged-metadata-database)). To back up buffers as well, use one of the next two methods, which take both from the same moment.
+**This copy does not contain the articles, their history or their numbers.** Those are in the article store.
+
+### The article store, after a brief stop
+
+`articles.pebble` is a directory of files that gonn writes and deletes all the time. Never copy it while gonn runs: the copy can lack files, or look sound and lack articles. Take it from a [filesystem snapshot](#everything-consistently-a-filesystem-snapshot), or stop gonn for the copy. For ten million articles in history it is about 400 MB, so the stop is short:
+
+```sh
+systemctl stop gonn
+tar --create --file /backup/gonn-articles-$(date +%F).tar \
+    -C /var/lib/gonn/storage articles.pebble metadata.sqlite
+systemctl start gonn
+```
+
+This copy is enough to repair a site whose buffers are intact ([A damaged article store](#a-damaged-article-store)). To back up buffers as well, use one of the next two methods, which take everything from the same moment.
 
 ### Everything, consistently: a filesystem snapshot
 
@@ -105,8 +121,8 @@ After a crash, start gonn as usual. It needs no repair command. What the crash c
 On start:
 
 - It removes the stale control socket and takes the site lock.
-- The databases recover from their write-ahead logs.
-- gonn checks every page of `metadata.sqlite` and logs `metadata database checked` with the time it took. It reads the whole file, so a large database delays the start. A damaged one stops it ([below](#a-damaged-metadata-database)).
+- The article store and the databases recover from their logs. For the article store this takes a second or so.
+- gonn checks `metadata.sqlite` and the article store, and logs `metadata database checked` and `article store checked` with the time it took. It reads all the files, so a large history delays the start by as long as reading it takes. Damage stops the start ([article store](#a-damaged-article-store), [metadata database](#a-damaged-metadata-database)). What a crash leaves at the end of the log is no damage.
 - Each buffer resumes writing at the position its last cursor update reserved. The oldest retained articles covered by the reservation (`GONN_SPOOL_RESERVE`, default 64 MiB per buffer) become unavailable. This happens after a process crash too.
 - Peers resend articles whose transfer did not finish, because gonn had not acknowledged them.
 
@@ -118,8 +134,8 @@ After an OS crash or a power loss, the stores may disagree in these ways, and go
 | A queue entry whose article is missing or unavailable | Delivery settles the entry without offering the article, and the queue empties. |
 | A body without a history entry | Harmless. Readers cannot reach it, the ring overwrites it in time, and a peer's later offer of the article is accepted and filed again. |
 | A history entry without its delivery entries | Accepted. The downstream peer gets the article from another feed. |
-| The metadata database lost commits that the buffers kept | Filing continues. Article numbers can be handed out again, so a newsreader that saw the old number of a group's article may skip the new article with that number. Accepted, not prevented. |
-| A metabuf's current member, turn or ring horizon older than its buffers | A stale current member hands off safely to the next member, and a lost ring horizon starts again at zero. Every article the database knows stays retrievable. |
+| The article store lost commits that the buffers kept | Filing continues. Article numbers can be handed out again, so a newsreader that saw the old number of a group's article may skip the new article with that number. Accepted, not prevented. |
+| A metabuf's current member, turn or ring horizon older than its buffers | A stale current member hands off safely to the next member, and a lost ring horizon starts again at zero. Every article the article store knows stays retrievable. |
 | The ownership record of a reader post lost | Cannot happen for a post answered with `240`. An unconfirmed post may be lost entirely; its reader did not see it confirmed. |
 
 A restart starts with the [admission state](06-storage.md#full-and-failing-disks) `running`, also if a store had failed before it. If the cause remains, the state changes again within a round or at the next write.
@@ -134,6 +150,56 @@ gonn peer list --site /var/lib/gonn
 
 that the `admission:` line reads `running`, and that `articles accepted` rises again.
 
+### A damaged article store
+
+A failing disk, or a program that changed files of the store, can damage `storage/articles.pebble`. gonn checks the store at each start, before it opens it. If it finds damage, it does not start and changes nothing. The message names the file:
+
+```text
+gonn: check article store "/var/lib/gonn/storage/articles.pebble": damaged: 000041.sst: pebble: file 000000: block 783130/1600: crc32c checksum mismatch e11720a != 95caf0d4
+gonn: check article store "/var/lib/gonn/storage/articles.pebble": damaged: 000039.log is not valid at byte 224769, but was synced up to byte 450359
+gonn: check article store "/var/lib/gonn/storage/articles.pebble": damaged: MANIFEST-000038 is not valid at byte 0
+```
+
+A table that is cut short or missing is reported with `object size mismatch` or `file does not exist`. **`in use by another process` is no damage**: another gonn, or a copy of one, has the store open. Stop that one.
+
+A running gonn finds damage when it reads the damaged place, or when you run `gonn storage check`. It then takes no articles until a restart (`admission: failed`), and the start refuses the store.
+
+Check the disk first (`dmesg`, `journalctl -k`, `smartctl -a`). Then stop gonn if it runs, and choose by what you have. `cd /var/lib/gonn/storage` first, and keep what you move away until the site works again.
+
+**You have a backup of the store.** This works for any damage. Leave the buffers as they are.
+
+```sh
+mv articles.pebble /var/lib/gonn/articles.damaged
+tar --extract --file /backup/gonn-articles-2026-12-17.tar articles.pebble
+chown -R gonn:gonn articles.pebble
+systemctl start gonn
+```
+
+Lost: the articles filed since the backup, for readers; they get `430`. History does not know them either, so gonn takes them as new if a peer offers them again. Their article numbers are given out again, so newsreaders may skip some articles. Readers cannot cancel posts they made since the backup. Everything older is there, as far as the buffers still hold it.
+
+**The message names a `.log` file, and you have no backup, or an old one.** You can do without the log. Move it away, **with every `.log` file that has a higher number**, and leave the rest:
+
+```sh
+mkdir /var/lib/gonn/articles.logs
+mv articles.pebble/000039.log /var/lib/gonn/articles.logs/
+systemctl start gonn
+```
+
+Lost: every article whose entry was only in these logs, as above. **That can be much more than the last second.** gonn writes entries from the log to tables only when there are 64 MiB of them, which is about 150,000 articles, and at each start. So on a busy site you lose up to some 300,000 articles, and on a quiet one everything since gonn was last started. A clean stop does not empty the log.
+
+**The message names a `.sst` file or the manifest, and you have no backup.** The store cannot be repaired. Move all of it away; gonn creates an empty one:
+
+```sh
+mv articles.pebble /var/lib/gonn/articles.damaged
+systemctl start gonn
+```
+
+Lost: all stored articles, for readers, though the buffers still hold them; history, so peers may offer old articles again and gonn takes them as new; the ownership of reader posts, so readers cannot cancel them; and the article numbers, which begin at 1 again, so newsreaders should reset their read markers. Articles waiting in the queues of peers can no longer be read, and gonn drops those entries. Groups, accounts, peers and pending control messages stay.
+
+`metadata.check-at-start: false` leaves out the check of the tables, not that of the log and the manifest ([reference](../reference/site-yaml.md#runtime-settings)). gonn then starts with a damaged table, if it does not need it at once, and takes no more articles as soon as it meets the damage. While it opens the store it may already write new files, so copy the store first. Use this only to read what is still readable.
+
+Three kinds of damage go unnoticed: a log that was cut short or deleted, damage behind the last sync before a crash, and damage in the last entry of the manifest.
+
 ### A damaged metadata database
 
 A failing disk can damage pages inside `metadata.sqlite`. gonn then does not start:
@@ -144,13 +210,32 @@ gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite": database disk i
 
 Up to ten lines with the damaged places follow. A running daemon finds damage when it uses a damaged page, or when you run `gonn storage check`; admission is then `failed` until a restart. Check the disk first, then:
 
-1. Stop gonn, if it runs, and move `metadata.sqlite`, `metadata.sqlite-wal` and `metadata.sqlite-shm` out of `storage/`. Leave the buffers where they are.
+1. Stop gonn, if it runs, and move `metadata.sqlite`, `metadata.sqlite-wal` and `metadata.sqlite-shm` out of `storage/`. Leave the buffers and the article store where they are.
 2. Copy your latest backup of the database to `storage/metadata.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: gonn creates an empty one.
 3. Start gonn.
 
-With a backup, the articles filed since then are lost to readers, and peers may offer them again; they are accepted as new. Article numbers given out since the backup are given out again, so newsreaders may skip some articles. With an empty database, all stored articles are lost to readers, history and post ownership are empty, article numbers start at 1, and the control messages waiting for review are gone. The groups, accounts and peers are in files of their own and stay.
+No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review are gone, and so are the serials of applied `checkgroups`. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
 
-`metadata.check-at-start: false` starts gonn on a damaged database ([reference](../reference/site-yaml.md#runtime-settings)). Use it only to save what can still be read.
+### If one of the two is missing
+
+gonn creates what is missing, without a message. It does not notice that the other store is there:
+
+| Deleted while gonn was stopped | Still there | What happens |
+|---|---|---|
+| `metadata.sqlite` | `articles.pebble` | As with an [empty metadata database](#a-damaged-metadata-database): no article is lost |
+| `articles.pebble` | `metadata.sqlite` | As with an [empty article store](#a-damaged-article-store): no stored article can be read, numbers begin at 1. Pending control messages and the creation times of groups stay |
+
+So if a site suddenly has empty groups, look whether `storage/articles.pebble` is the old directory before you let it run on.
+
+### What has been tested
+
+The tests below are part of gonn's source tree. You need them only if you want to check the durability on your own hardware. They need Go and the source tree.
+
+| Test | Command | Run so far |
+|---|---|---|
+| Simulated power losses and real `kill -9` of the article store | `GONN_POWER_LOSSES=5000 GONN_KILLS=12 go test -mod=vendor -count=1 -v ./internal/articles` | Yes, on macOS and on Linux with XFS |
+| A full filesystem. It fills the filesystem for about a minute, so use a small one that nothing else needs | `GONN_FULL_VOLUME=/mnt/test go test -mod=vendor -count=1 -v -run 'TestFullVolume$' ./internal/articles` | Yes: on macOS with APFS, on Linux with XFS |
+| **A real power loss** | By hand: cut the power while a feed runs, start gonn again, and compare with what it had acknowledged. `developer/done/2026-12-13-durability/demo.md`, section 7, does this with a virtual machine | **No.** The virtual machine was reset with the older store in SQLite. Nobody has tried it with the article store, neither with a virtual machine nor with real power |
 
 ## Restoring
 
@@ -159,7 +244,7 @@ With a backup, the articles filed since then are lost to readers, and peers may 
 Use this after losing the disk when you did not keep the buffers.
 
 1. Install gonn and create the daemon user (chapter 3).
-2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, `metadata.sqlite`, the buffers, or the outbound queues.
+2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, `articles.pebble`, the buffers, or the outbound queues. You may restore `metadata.sqlite` into `storage/` after step 3; it keeps the pending control messages and the creation times of the groups.
 3. The site has no buffer yet, and `gonn init` refuses to run over an existing `site.yaml`. Borrow a fresh buffer from a temporary site:
 
    ```sh
@@ -171,7 +256,7 @@ Use this after losing the disk when you did not keep the buffers.
    ```
 
 4. Fix ownership: `chown -R gonn:gonn /var/lib/gonn`.
-5. Start gonn. It creates a new metadata database.
+5. Start gonn. It creates an empty article store, and `metadata.sqlite` if you did not restore it.
 6. Recreate your metabufs, buffers, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` buffer ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
 
 Everything else is back: groups, accounts, peers, subscriptions. History is empty, so peers' next offers are accepted. Reader post ownership is lost: readers cannot cancel posts made before the restore. Article numbers restart at 1, so newsreaders should reset their read markers for the site.
@@ -192,7 +277,8 @@ Stop gonn, put the whole site directory back as it was, fix ownership, and start
 ## Checklist
 
 - [ ] Configuration archived daily, encrypted, kept off the host
-- [ ] `metadata.sqlite` backed up with `.backup`
+- [ ] `metadata.sqlite` backed up with `.backup`, or together with the article store
+- [ ] The article store backed up from a snapshot or a stopped gonn, or a decision recorded to do without
 - [ ] A decision recorded about which buffers are backed up, and how
 - [ ] A restore tested on a spare host this quarter
 
