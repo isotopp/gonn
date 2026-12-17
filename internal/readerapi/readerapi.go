@@ -92,6 +92,7 @@ type service struct {
 	mux     *http.ServeMux
 	origins http.CrossOriginProtection
 	marking turns
+	reading menuWork
 	places  places
 	web     *counters.WebReader
 	// unrouted counts the requests that reach no call.
@@ -110,7 +111,7 @@ func New(options Options) http.Handler {
 	}
 	s := &service{
 		readers: options.Readers, users: options.Users, logins: options.Logins, mux: http.NewServeMux(),
-		places: places{counters: web}, web: web, stopping: options.Stopping,
+		places: places{counters: web}, web: web, reading: newMenuWork(), stopping: options.Stopping,
 	}
 	noteOwnPosts(options.Readers, options.Users)
 	s.route("POST /session", s.logIn)
