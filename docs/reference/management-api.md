@@ -23,16 +23,18 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 |---|---|---|
 | `GET /` | none | A page with links to the apps that are on |
 | `GET /start.css` | none | The stylesheet of that page |
-| `GET /peers/` | none | The subscription web app (HTML) |
-| `GET /peers/assets/{name}` | none | The web app's scripts and styles |
+| `GET /peers/` | none | Redirects to the current version of the subscription web app, `/peers/v1/` |
+| `GET /peers/v1/` | none | The subscription web app, version 1 (HTML) |
+| `GET /peers/v1/assets/{name}` | none | Its scripts and styles |
 | `GET /peers/api/v1/{peer}/subscription` | peer login | Read a peer's subscription |
 | `PUT /peers/api/v1/{peer}/subscription` | peer login | Change the peer's request |
-| `GET /readers/` | none | A placeholder page (HTML); there is no newsreader app yet |
-| `GET /readers/assets/{name}` | none | The stylesheet of that page |
+| `GET /readers/` | none | Redirects to the current version of the newsreader, `/readers/v1/` |
+| `GET /readers/v1/` | none | A placeholder page (HTML); there is no newsreader app yet |
+| `GET /readers/v1/assets/{name}` | none | The stylesheet of that page |
 | `/readers/api/v1/…` | reader session | The newsreader's calls; see the [reader API reference](reader-api.md) |
 | `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |
 
-Every path under `/peers/` answers `404` while `web.peers` is off, and every path under `/readers/` while `web.readers` is off. `/peers` and `/readers` redirect (`307`) to the form with the slash.
+Every path under `/peers/` answers `404` while `web.peers` is off, and every path under `/readers/` while `web.readers` is off. An app can have several versions side by side. `/peers/` and `/readers/` lead to the current one, so links and bookmarks should use them. `/peers` and `/readers` do the same, and `/peers/v1` and `/readers/v1` lead to the form with the slash. All these redirects are temporary (`307`, `Cache-Control: no-cache`), so a browser asks again at each visit.
 
 The pages and their files load nothing from other hosts and have no inline scripts or styles. They are sent with `X-Content-Type-Options: nosniff` and this `Content-Security-Policy`:
 

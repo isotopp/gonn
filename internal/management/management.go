@@ -27,6 +27,7 @@ import (
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
 	"gonn/internal/webserver"
+	"gonn/web"
 )
 
 const (
@@ -76,6 +77,8 @@ type Options struct {
 	// newsreader's interface. Without Readers there is none.
 	Readers *reader.Service
 	Users   *userdb.Set
+	// PeersApp and ReadersApp are the web apps with their versions.
+	PeersApp, ReadersApp web.App
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -121,6 +124,8 @@ type Service struct {
 	// requests of their interface.
 	users     *userdb.Set
 	webReader counters.WebReader
+	// peersApp and readersApp are the web apps with their versions.
+	peersApp, readersApp web.App
 }
 
 // SetLoginWait sets how long a login waits for a hashing slot before it
@@ -149,6 +154,7 @@ func New(options Options) *Service {
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,
 		users:      options.Users,
+		peersApp:   options.PeersApp, readersApp: options.ReadersApp,
 	}
 	s.SetLoginWait(0)
 	if options.Readers != nil {

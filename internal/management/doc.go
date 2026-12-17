@@ -1,6 +1,6 @@
 // Package management serves the web apps (the built assets of gonn/web),
-// each under its own prefix while it is switched on; the peers' API below
-// /peers/, where a peer's dedicated login reads and changes the peer's
+// each version under its own prefix while its app is switched on; the peers'
+// API below /peers/, where a peer's dedicated login reads and changes the peer's
 // requested subscription; the newsreader's API (internal/readerapi) below
 // /readers/; and the metrics: over HTTPS with a bearer token,
 // and over plain HTTP on a listener of its own.
