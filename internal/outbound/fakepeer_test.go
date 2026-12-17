@@ -238,19 +238,23 @@ type harness struct {
 	entry   peers.Peer // as published
 	history *articles.Store
 	buffer  *spool.Buffer
-	peer    *downstream
-	queued  time.Time
-	offset  atomic.Int64
-	frozen  atomic.Pointer[time.Time]
-	ticks   chan time.Time
-	ticked  atomic.Int64 // ticks delivery took since start
-	stop    func()
+	// unreadable is there with harnessOptions.unreadable.
+	unreadable *spool.Buffer
+	peer       *downstream
+	queued     time.Time
+	offset     atomic.Int64
+	frozen     atomic.Pointer[time.Time]
+	ticks      chan time.Time
+	ticked     atomic.Int64 // ticks delivery took since start
+	stop       func()
 }
 
 type harnessOptions struct {
 	window      int
 	connections peers.Connections // 0: the default
 	queue       peerqueue.Options
+	// unreadable adds a second buffer, whose bodies cannot be read.
+	unreadable bool
 }
 
 func newHarness(t testing.TB, o harnessOptions) *harness {
@@ -259,14 +263,7 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 	h := &harness{t: t, site: dir, queued: time.Now().Add(-time.Minute), ticks: make(chan time.Time)}
 	h.peer = newDownstream(t, dir)
 
-	path := filepath.Join(dir, "test.cycbuff")
-	if err := spool.Create(path, 1<<20); err != nil {
-		t.Fatal(err)
-	}
-	buffer, err := spool.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	buffer := newBuffer(t, filepath.Join(dir, "test.cycbuff"))
 	h.buffer = buffer
 	history := articlestest.Open(t, dir, articles.Options{})
 	h.history = history
@@ -288,15 +285,32 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 		window = streamDefault
 	}
 	h.flow = peerflow.New(registry)
+	buffers := map[string]*spool.Buffer{"test": buffer}
+	if o.unreadable {
+		h.unreadable = newBuffer(t, filepath.Join(dir, "unreadable.cycbuff"))
+		buffers["unreadable"] = h.unreadable
+	}
 	h.service = outbound.New(outbound.Options{
 		QueueOptions: func(string) peerqueue.Options { return o.queue },
 		Site:         dir, QueueRoot: filepath.Join(dir, "queues"), StreamWindow: window,
 		Flow: h.flow, History: history,
-		Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"test": buffer}, history),
+		Storage:  storage.Fixed(storage.Configuration{}, buffers, history),
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: true},
 	})
 	t.Cleanup(h.close)
 	return h
+}
+
+func newBuffer(t testing.TB, path string) *spool.Buffer {
+	t.Helper()
+	if err := spool.Create(path, 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	buffer, err := spool.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buffer
 }
 
 // publish changes the downstream's entry, or removes it when change is nil,
@@ -337,6 +351,20 @@ func (h *harness) add(id string) {
 	h.t.Helper()
 	h.queued = h.queued.Add(time.Millisecond)
 	token, err := h.file(id, h.queued)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.enqueue(id, token, h.queued)
+}
+
+// addUnreadable queues an article whose body cannot be read.
+func (h *harness) addUnreadable(id string) {
+	h.t.Helper()
+	h.queued = h.queued.Add(time.Millisecond)
+	token, err := h.unreadable.Store([]byte(storedArticle(id)))
+	if err == nil {
+		err = h.unreadable.Close()
+	}
 	if err != nil {
 		h.t.Fatal(err)
 	}

@@ -42,12 +42,12 @@ type segment struct {
 	damaged bool
 }
 
-// held is an entry that somebody has taken, or that Take returns again once it
-// is due.
+// held is an entry that somebody has taken, or that Take returns again.
 type held struct {
 	entry Entry
 	taken bool
-	due   time.Time
+	// due is zero unless the entry was deferred.
+	due time.Time
 }
 
 func (s *segment) path() string {
@@ -92,7 +92,7 @@ func loadSegment(dir string, number int64) (s *segment, progress bool, err error
 	s.size = info.Size()
 	for {
 		s.unread = 0
-		s.size, err = s.scan(0, func(entry Entry) bool {
+		end, err := s.scan(0, func(entry Entry) bool {
 			if offset := entry.Sequence - number; offset >= next {
 				s.unread++
 			} else if unsettled[offset] {
@@ -103,6 +103,7 @@ func loadSegment(dir string, number int64) (s *segment, progress bool, err error
 		if err != nil {
 			return nil, false, err
 		}
+		s.size = end
 		if next <= s.size {
 			break
 		}
@@ -146,38 +147,38 @@ func (s *segment) scan(offset int64, each func(Entry) bool) (int64, error) {
 	}
 }
 
-// take is Queue.Take for one segment. With an error it returns the entries before
-// the place it cannot read.
-func (s *segment) take(now, cutoff time.Time, limit int) ([]Entry, error) {
+// hand gives the caller of Queue.Take an entry, or settles it if it was queued at
+// cutoff or before.
+func (s *segment) hand(entry Entry, cutoff time.Time, entries []Entry) []Entry {
+	if !entry.QueuedAt.After(cutoff) {
+		delete(s.held, entry.Sequence)
+		s.changed = true
+		return entries
+	}
+	s.held[entry.Sequence] = held{entry: entry, taken: true, due: s.held[entry.Sequence].due}
+	return append(entries, entry)
+}
+
+// take returns up to limit entries that were not deferred: those that were
+// released, and then those that nobody has taken yet. With an error it returns
+// the entries before the place it cannot read.
+func (s *segment) take(cutoff time.Time, limit int) ([]Entry, error) {
 	var entries []Entry
-	take := func(entry Entry) bool {
-		if entry.QueuedAt.After(cutoff) {
-			s.held[entry.Sequence] = held{entry: entry, taken: true}
-			entries = append(entries, entry)
-		} else {
-			delete(s.held, entry.Sequence)
-			s.changed = true
-		}
-		return len(entries) < limit
-	}
-	var due []int64
-	for sequence, h := range s.held {
-		if !h.taken && !h.due.After(now) {
-			due = append(due, sequence)
-		}
-	}
-	slices.Sort(due)
-	for _, sequence := range due {
-		if !take(s.held[sequence].entry) {
+	for _, sequence := range slices.Sorted(maps.Keys(s.held)) {
+		if len(entries) == limit {
 			return entries, nil
 		}
+		if h := s.held[sequence]; !h.taken && h.due.IsZero() {
+			entries = s.hand(h.entry, cutoff, entries)
+		}
 	}
-	if s.next == s.size {
+	if len(entries) == limit || s.next == s.size {
 		return entries, nil
 	}
 	next, err := s.scan(s.next, func(entry Entry) bool {
 		s.unread--
-		return take(entry)
+		entries = s.hand(entry, cutoff, entries)
+		return len(entries) < limit
 	})
 	s.next = next
 	if s.next == s.size {
@@ -189,13 +190,18 @@ func (s *segment) take(now, cutoff time.Time, limit int) ([]Entry, error) {
 // expired reports whether nobody has an entry of the segment, and all that wait
 // are from cutoff or before, or their article is gone.
 func (s *segment) expired(cutoff time.Time, gone func(spool.Token) bool) (bool, error) {
+	for _, h := range s.held {
+		if h.taken {
+			return false, nil
+		}
+	}
 	expired := true
 	check := func(entry Entry) bool {
 		expired = !entry.QueuedAt.After(cutoff) || gone(entry.Token)
 		return expired
 	}
 	for _, h := range s.held {
-		if h.taken || !check(h.entry) {
+		if !check(h.entry) {
 			return false, nil
 		}
 	}

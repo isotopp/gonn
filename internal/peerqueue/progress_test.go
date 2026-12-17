@@ -65,9 +65,6 @@ func TestSettledEntriesStayAway(t *testing.T) {
 			q.Defer(taken[3:4], start.Add(time.Hour))
 			q.Release(taken[4:5])
 			wantWaiting(t, q, 4)
-			if n := q.Waiting(1); n != 3 {
-				t.Errorf("%d wait beside the one in transfer; want 3", n)
-			}
 			if !q.Changed() {
 				t.Error("no change after Settle")
 			}
@@ -107,12 +104,36 @@ func TestDeferredEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want(t, "when the first is due", entries, "a3 a5")
-	entries, err = q.Take(start.Add(2*time.Second), time.Time{}, 10)
+	want(t, "at the limit, when the first is due", entries, "a3")
+	q.Defer(entries, start.Add(3*time.Second))
+	entries, err = q.Take(start.Add(time.Minute), time.Time{}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want(t, "when all are due", entries, "a1 a2")
+	want(t, "at the limit, when all are due", entries, "a1 a2 a3")
+	q.Settle(entries[:1])
+	want(t, "below the limit again", take(t, q, 10), "a5")
+}
+
+// Entries that were deferred come after all others, the one that waited longest
+// first, and one that is to be alone comes alone.
+func TestDeferredEntriesComeLast(t *testing.T) {
+	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{})
+	add(t, q, 0, "a1", "a2", "a3")
+	add(t, q, time.Hour, "b1", "b2", "b3")
+	taken := take(t, q, 5)
+	want(t, "Take", taken, "b1 b2 b3 a1 a2")
+	taken[1].Alone = true
+	q.Defer(taken[:1], start.Add(-time.Second))
+	q.Defer(taken[1:2], start.Add(-2*time.Second))
+	q.Defer(taken[2:4], start.Add(-3*time.Second))
+	q.Release(taken[4:])
+	first := take(t, q, 10)
+	want(t, "before the one alone", first, "a2 a3 a1 b3")
+	q.Release(first)
+	want(t, "the same after Release", take(t, q, 10), "a2 a3 a1 b3")
+	want(t, "alone", take(t, q, 10), "b2")
+	want(t, "the last", take(t, q, 10), "b1")
 }
 
 // What was settled or purged does not come back, whatever is called for it.
@@ -127,7 +148,7 @@ func TestEntriesGivenBackTooLate(t *testing.T) {
 	q.Defer(taken[1:2], start)
 	q.Defer(taken[1:2], start)
 	wantWaiting(t, q, 3)
-	want(t, "Take", take(t, q, 10), "a2 a4")
+	want(t, "Take", take(t, q, 10), "a4 a2")
 	if n, err := q.Purge([]int64{taken[2].Sequence}); n != 2 || err != nil {
 		t.Fatalf("Purge = %d, %v; want 2", n, err)
 	}
@@ -250,7 +271,12 @@ func TestSettledSegmentIsDeleted(t *testing.T) {
 	wantSegments(t, dir, 2) // a3 keeps it, and appends go to the other.
 	q.Defer(taken[3:], start)
 	wantSegments(t, dir, 2)
-	q.Settle(take(t, q, 10))
+	last, err := q.Take(start.Add(time.Hour), time.Time{}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, "the last", last, "a3")
+	q.Settle(last)
 	wantSegments(t, dir, 1)
 	if _, err := q.Take(start.Add(119*time.Minute), time.Time{}, 1); err != nil {
 		t.Fatal(err)

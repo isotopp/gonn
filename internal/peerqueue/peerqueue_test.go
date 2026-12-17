@@ -257,11 +257,17 @@ func TestDamagedEnd(t *testing.T) {
 	}
 }
 
-func TestDamagedLinesAreSkipped(t *testing.T) {
+// captureLog returns what is logged until the test ends.
+func captureLog(t *testing.T) *bytes.Buffer {
 	var log bytes.Buffer
 	before := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-	defer slog.SetDefault(before)
+	t.Cleanup(func() { slog.SetDefault(before) })
+	return &log
+}
+
+func TestDamagedLinesAreSkipped(t *testing.T) {
+	log := captureLog(t)
 
 	dir := filepath.Join(t.TempDir(), "peer")
 	q := open(t, dir, peerqueue.Options{})

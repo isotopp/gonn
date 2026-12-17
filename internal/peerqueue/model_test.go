@@ -73,7 +73,10 @@ func (m *model) step(random *rand.Rand, step int, killed bool) string {
 	}
 	switch n := random.IntN(100); {
 	case n < 35:
-		// Now and then the clock goes back.
+		// Now and then the clock goes back, also by hours.
+		if random.IntN(50) == 0 {
+			m.now = m.now.Add(-time.Duration(random.IntN(120)) * time.Minute)
+		}
 		m.append(fmt.Sprint(step), m.now.Add(-time.Duration(random.IntN(90))*time.Second))
 		return "Append"
 	case n < 55:
@@ -87,17 +90,18 @@ func (m *model) step(random *rand.Rand, step int, killed bool) string {
 		return "Settle"
 	case n < 76:
 		entries, until := some(), m.now.Add(time.Duration(random.IntN(300))*time.Second)
-		m.q.Defer(queueEntries(entries), until)
 		for _, e := range entries {
+			e.entry.Alone = random.IntN(3) == 0
 			e.taken, e.due = false, until
 		}
+		m.q.Defer(queueEntries(entries), until)
 		m.check()
 		return "Defer"
 	case n < 84:
 		entries := some()
 		m.q.Release(queueEntries(entries))
 		for _, e := range entries {
-			e.taken, e.due = false, time.Time{}
+			e.taken = false
 		}
 		m.check()
 		return "Release"
@@ -153,11 +157,17 @@ func (m *model) settled(entries []*modelEntry, unsaved bool) {
 	}
 }
 
-// inOrder returns the entries in the order in which they are offered.
+// inOrder returns the entries that can be offered, in their order.
 func (m *model) inOrder() []*modelEntry {
-	entries := slices.Clone(m.entries)
-	slices.SortStableFunc(entries, func(a, b *modelEntry) int { return cmp.Compare(b.segment, a.segment) })
-	return entries
+	deferred := filter(m.entries, func(e *modelEntry) bool { return !e.due.IsZero() })
+	others := filter(m.entries, func(e *modelEntry) bool { return e.due.IsZero() && !e.taken })
+	slices.SortStableFunc(others, func(a, b *modelEntry) int { return cmp.Compare(b.segment, a.segment) })
+	if len(deferred) >= modelDeferred {
+		others = nil
+	}
+	due := filter(deferred, func(e *modelEntry) bool { return !e.taken && !e.due.After(m.now) })
+	slices.SortStableFunc(due, func(a, b *modelEntry) int { return a.due.Compare(b.due) })
+	return append(others, due...)
 }
 
 // check compares the counter, and the segments that there are.
@@ -205,6 +215,7 @@ func (m *model) open() {
 	m.unsaved = filter(entries, func(e *modelEntry) bool { return !there[e.entry.MessageID] })
 	for _, e := range m.entries {
 		e.taken, e.due = false, time.Time{}
+		e.entry.Alone = false
 	}
 	if len(there) != len(m.entries) {
 		m.t.Errorf("%d entries are back; want %d", len(there), len(m.entries))
@@ -229,7 +240,8 @@ func (m *model) append(name string, at time.Time) {
 		if n := len(m.entries); n > 0 && e.Sequence <= m.entries[n-1].entry.Sequence {
 			m.t.Errorf("the sequence %d follows %d", e.Sequence, m.entries[n-1].entry.Sequence)
 		}
-		m.entries = append(m.entries, &modelEntry{entry: e, segment: newest(m.t, m.dir)})
+		segment := newest(m.t, m.dir)
+		m.entries = append(m.entries, &modelEntry{entry: e, segment: segment})
 	}
 	m.check()
 }
@@ -240,18 +252,18 @@ func (m *model) take(cutoff time.Time, limit int) {
 		m.t.Error(err)
 	}
 	var expected, old []*modelEntry
-	deferred := filter(m.entries, func(e *modelEntry) bool { return !e.taken && e.due.After(m.now) })
 	for _, e := range m.inOrder() {
-		if len(expected) == limit || len(deferred) >= modelDeferred {
+		alone := e.entry.Alone && !e.due.IsZero()
+		if len(expected) == limit || alone && len(expected) > 0 {
 			break
 		}
-		if e.taken || e.due.After(m.now) {
+		if !e.entry.QueuedAt.After(cutoff) {
+			old = append(old, e)
 			continue
 		}
-		if e.entry.QueuedAt.After(cutoff) {
-			expected = append(expected, e)
-		} else {
-			old = append(old, e)
+		expected = append(expected, e)
+		if alone {
+			break
 		}
 	}
 	m.settled(old, true)

@@ -396,10 +396,7 @@ func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch) 
 
 	entries := batch.entries
 	for i, entry := range entries {
-		raw, err := attempt.eligibleArticle(entry)
-		if err != nil {
-			return err
-		}
+		raw := attempt.eligibleArticle(entry)
 		if raw == nil {
 			continue
 		}
