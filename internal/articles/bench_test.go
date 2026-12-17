@@ -30,6 +30,8 @@ import (
 //
 //	GONN_BENCH_HISTORY=10000000 GONN_BENCH_DIR=/var/tmp/bench \
 //	go test -run '^$' -bench Filing -benchtime 1000000x ./internal/articles
+//
+// GONN_BENCH_STATS=1ms reads DiskStats after each pause of that length.
 func BenchmarkFiling(b *testing.B) {
 	history := benchHistory(b, 0)
 	dir := os.Getenv("GONN_BENCH_DIR")
@@ -59,6 +61,29 @@ func BenchmarkFiling(b *testing.B) {
 			}
 		}
 	})
+	if value := os.Getenv("GONN_BENCH_STATS"); value != "" {
+		pause, err := time.ParseDuration(value)
+		if err != nil {
+			b.Fatal(err)
+		}
+		syncing.Go(func() {
+			var slowest time.Duration
+			readings, unknown := 0, 0
+			for {
+				select {
+				case <-stop:
+					b.Logf("%d readings, the slowest took %s, %d without a compaction debt", readings, slowest, unknown)
+					return
+				case <-time.After(pause):
+					began := time.Now()
+					if stats := store.DiskStats(); stats.CompactionDebtErr != nil {
+						unknown++
+					}
+					readings, slowest = readings+1, max(slowest, time.Since(began))
+				}
+			}
+		})
+	}
 	// Each run goes on with other Message-IDs, in the same weeks.
 	first := history + rand.Int64N(1<<40)
 	var next atomic.Int64

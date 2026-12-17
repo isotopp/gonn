@@ -140,7 +140,7 @@ type daemon struct {
 	controls *metadata.Store
 	storage  *storage.Manager
 	// state is the admission state, which gonn storage check fails when
-	// it finds the metadata database damaged.
+	// it finds the metadata database or the article store damaged.
 	state      *admissionstate.Tracker
 	admission  *admission.Service
 	transit    *nntp.Service
@@ -220,8 +220,13 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	defer controls.Close()
+	// Both checks come before anything below changes a store.
+	articleOptions := articlesWithFaults(hooks, settings.ArticleOptions())
 	if settings.CheckMetadataAtStart {
 		if err := checkMetadataAtStart(ctx, controls); err != nil {
+			return err
+		}
+		if err := checkArticlesAtStart(ctx, articleStorePath(siteDir, cfg), articleOptions); err != nil {
 			return err
 		}
 	}
@@ -238,7 +243,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err := admission.TimeCarriedGroups(ctx, controls, catalogue, time.Now()); err != nil {
 		slog.Warn("record group creation times", "error", err)
 	}
-	history, err := openArticleStore(ctx, siteDir, cfg, articlesWithFaults(hooks, settings.ArticleOptions()))
+	history, err := openArticleStore(ctx, siteDir, cfg, articleOptions)
 	if err != nil {
 		return err
 	}
@@ -342,25 +347,18 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	return server.serve(ctx)
 }
 
-// checkMetadataAtStart runs the metadata database's integrity check
-// (metadata.check-at-start) and logs how long it took. A damaged database
-// stops the start; the file stays as it is, for the operator to restore.
-func checkMetadataAtStart(ctx context.Context, controls *metadata.Store) error {
-	started := time.Now()
-	if err := controls.QuickCheck(ctx); err != nil {
-		return err
-	}
-	slog.Info("metadata database checked", "took", time.Since(started).Round(time.Millisecond))
-	return nil
-}
-
 // openArticleStore opens storage/articles.pebble, which holds the history and
 // group numbers of the articles, their owners, the storage references, and
 // the metabuf state. A site without one gets an empty one. The daemon owns the
 // store, and each subsystem uses the part of it that it names as its
-// ArticleStore. On a full disk it waits for space until ctx ends.
+// ArticleStore. On a full disk it waits for space until ctx ends. Damage in the
+// store's log or manifest stops the start also without the check.
 func openArticleStore(ctx context.Context, siteDir string, cfg site.Config, options articles.Options) (*articles.Store, error) {
-	return articles.Open(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), articles.Dirname), options)
+	return articles.Open(ctx, articleStorePath(siteDir, cfg), options)
+}
+
+func articleStorePath(siteDir string, cfg site.Config) string {
+	return filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), articles.Dirname)
 }
 
 // articleCloseLimit is how long the article store may take to close. It has

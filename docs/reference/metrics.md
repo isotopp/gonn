@@ -20,6 +20,7 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer's queue depth (`gonn_outbound_waiting`) and open connections (`gonn_outbound_connections`), and so when a peer is down or slow;
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
+- the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
 - the article and byte counts, the admission state and failed stores, and the buffer names.
 
 Keep it on loopback, or on a network only the scraper can reach. While it is bound to anything else, gonn logs once at start, once on each `reload` and once on each `config set`:
@@ -55,6 +56,9 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_sync_round_waiting` | gauge | | Reader posts waiting for a sync round that has not started yet |
 | `gonn_sync_round_duration_seconds` | histogram | | Time of each whole round |
 | `gonn_database_sync_duration_seconds` | histogram | `database`, `peer` | Time of each sync of the article store (`database="articles"`), of `metadata.sqlite` (`database="metadata"`) or of a peer queue (`database="queue"`, with `peer`) |
+| `gonn_article_store_size_bytes` | gauge | | Length of all files of the article store; see [Article store](#article-store) |
+| `gonn_article_store_written_bytes_total` | counter | `source` | Bytes the article store wrote to its files, by what wrote them: `log`, `flush` or `compaction` |
+| `gonn_article_store_compaction_debt_bytes` | gauge | | Estimate of the bytes that compactions still have to rewrite |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
 | `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress |
@@ -113,6 +117,33 @@ One sync round writes the stores out together: every changed buffer, then the ar
 
 The `articles` and `metadata` series are always there. Filing articles changes only the article store, so `metadata` grows when a group is added or removed, or a control message is held or reviewed. A peer queue's series appears once its queue is opened, which happens when an article is queued for the peer or when delivery or `gonn stats` reads the queue, and stays until the daemon stops, also after the outbound agreement is removed. `peer remove` ends it, since it deletes the queue.
 
+### Article store
+
+The article store (`storage/articles.pebble`) writes each filing to its log, collects the entries in memory, and writes them from there to sorted tables: a flush. Compactions later merge the tables into larger ones. So an article's metadata is written several times. These series show how much that is.
+
+| `source` of `gonn_article_store_written_bytes_total` | What it counts |
+|---|---|
+| `log` | Every commit, of filings, expiry and storage changes |
+| `flush` | Entries going from memory to tables, about once per 64 MiB of them. A start also flushes what it finds in the log. |
+| `compaction` | Tables written by merging others, finished or not |
+
+The store's list of its tables and a few small files are not counted. A write is counted when it is complete, so one that waits for space is not in the number yet. Like all counters these start at zero with the daemon, while `gonn_article_store_size_bytes` is what is on disk.
+
+**Bytes written per filed article**, over a day:
+
+```promql
+sum without (source) (increase(gonn_article_store_written_bytes_total[1d]))
+  / increase(gonn_filing_items_total[1d])
+```
+
+Use a long range. The log grows with each article, but flushes and compactions follow in bursts. An hour without a compaction shows too little, and the next one too much. The denominator also counts reader posts and the history entries of rejected articles, which write to the store too. Without the `sum`, and with `/ ignoring (source) group_left`, the same expression shows the three parts.
+
+`gonn_article_store_size_bytes` adds up the lengths of the store's files: tables, logs, and files that are replaced but not deleted yet. It rises during a compaction, which writes the new tables before it deletes the old ones. Space that the filesystem has reserved for the log beyond its end is not included, so `du` can show more, by the size of a log or two.
+
+`gonn_article_store_compaction_debt_bytes` stands for the compactions that are waiting. The store does not count those; it estimates how many bytes compactions have to rewrite until its tables are in order. The value goes up with each flush and down with each compaction, and a small store or an idle one need not reach zero. A value that grows for hours means that compactions do not keep up with filing, usually because the disk is too slow.
+
+The debt is not known while the store writes its list of tables. If that takes longer than half a second, because the disk is slow or full or has failed, the series is absent from that scrape, and `gonn stats` shows `unknown` with the reason. The size is treated the same way if the directory cannot be read. Reading these values does not hold up filing.
+
 ### Admission state
 
 The admission state says whether gonn takes new articles. Filing, posting and expiry consult it.
@@ -126,7 +157,7 @@ The admission state says whether gonn takes new articles. Filing, posting and ex
 
 Readers, the delivery of queued articles, posts mailed to moderators, and `gonn stats` keep working in every state. Each change of state is logged once, as `admission state changed state=<state>`: at error level for `failed`, with the store and the error, at warning level for `disk_full` and `low_space`, and at info level for the return to `running`.
 
-**Temporary and permanent failures.** A failed write counts by its errno where it has one: `ENOSPC` and `EDQUOT` are temporary, and `EIO` and `EROFS` permanent. A failed write to a database carries only SQLite's result code: `SQLITE_FULL` is temporary, and the `SQLITE_IOERR` and `SQLITE_READONLY` codes are permanent, as are `SQLITE_CORRUPT` and `SQLITE_NOTADB`, a damaged database. `gonn storage check` fails `metadata.sqlite` the same way when it finds damage. The article store recovers by itself from `ENOSPC`, and fails permanently on any other error of a write, `EDQUOT` included, and on damage it reads. A failed sync is always permanent, because the kernel may have dropped what it could not write. SQLite reports a write that fails with `EDQUOT` the same way as one that fails with `EIO`, so **an exhausted quota under the article store, `metadata.sqlite` or a peer queue counts as permanent**: admission stops until a restart instead of pausing.
+**Temporary and permanent failures.** A failed write counts by its errno where it has one: `ENOSPC` and `EDQUOT` are temporary, and `EIO` and `EROFS` permanent. A failed write to a database carries only SQLite's result code: `SQLITE_FULL` is temporary, and the `SQLITE_IOERR` and `SQLITE_READONLY` codes are permanent, as are `SQLITE_CORRUPT` and `SQLITE_NOTADB`, a damaged database. `gonn storage check` fails a store the same way when it finds damage. The article store recovers by itself from `ENOSPC`, and fails permanently on any other error of a write, `EDQUOT` included, and on damage it reads: if a reader or an offer meets it, the next sync round changes the state. A failed sync is always permanent, because the kernel may have dropped what it could not write. SQLite reports a write that fails with `EDQUOT` the same way as one that fails with `EIO`, so **an exhausted quota under the article store, `metadata.sqlite` or a peer queue counts as permanent**: admission stops until a restart instead of pausing.
 
 What each store does on a failure:
 
@@ -201,6 +232,11 @@ database metadata sync p99: 4.97ms
 database queue downstream.example.com syncs: 6
 database queue downstream.example.com sync p50: 3.25ms
 database queue downstream.example.com sync p99: 4.95ms
+article store size bytes: 3604
+article store log written bytes: 621
+article store flush written bytes: 0
+article store compaction written bytes: 0
+article store compaction debt bytes: 0
 outbound downstream.example.com accepted: 2
 outbound downstream.example.com refused: 0
 outbound downstream.example.com deferred: 0
@@ -245,6 +281,9 @@ storage default capacity bytes: 1073741824
 | `sync round p50`, `p99` | `gonn_sync_round_duration_seconds` |
 | `database articles syncs`, `database metadata syncs`, `database queue <peer> syncs` | `_count` of `gonn_database_sync_duration_seconds` |
 | `database articles sync p50`, `p99`; `database metadata sync p50`, `p99`; `database queue <peer> sync p50`, `p99` | `gonn_database_sync_duration_seconds` |
+| `article store size bytes` | `gonn_article_store_size_bytes` |
+| `article store log written bytes`, `flush written bytes`, `compaction written bytes` | `gonn_article_store_written_bytes_total` |
+| `article store compaction debt bytes` | `gonn_article_store_compaction_debt_bytes` |
 | `outbound <peer> accepted`, `refused`, `deferred` | `gonn_outbound_replies_total` |
 | `outbound <peer> not queued` | `gonn_outbound_not_queued_total` |
 | `outbound <peer> waiting` | `gonn_outbound_waiting` |
