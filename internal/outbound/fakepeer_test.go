@@ -250,6 +250,8 @@ type harness struct {
 type harnessOptions struct {
 	window      int
 	connections peers.Connections // 0: the default
+	// disk, if set, is what the queue is on.
+	disk *queueDisk
 }
 
 func newHarness(t testing.TB, o harnessOptions) *harness {
@@ -284,8 +286,13 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 		window = streamDefault
 	}
 	h.flow = peerflow.New(registry)
+	var onDisk queue.Options
+	if o.disk != nil {
+		onDisk.Connector = o.disk.wrap
+	}
 	h.service = outbound.New(outbound.Options{
-		Site: dir, QueueRoot: filepath.Join(dir, "peers"), StreamWindow: window,
+		QueueOptions: onDisk,
+		Site:         dir, QueueRoot: filepath.Join(dir, "peers"), StreamWindow: window,
 		Flow: h.flow, History: history,
 		Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"test": buffer}, history),
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: true},

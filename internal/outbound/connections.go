@@ -34,8 +34,10 @@ import (
 // Reads and releases happen on the same goroutine, so none falls between a
 // read and the look at the claims after it. A read that still saw an entry
 // before step 3 therefore finds its claim in place, and a read after the
-// release sees the committed result. If the commit failed, the entry is still
-// queued without a claim, and is offered again: late, but not lost.
+// release sees the committed result. If the commit failed because the disk is
+// full, the result is remembered before the release, and step 1 leaves out the
+// entry for that: see unwritten. After another error the entry is still queued
+// without a claim, and is offered again: late, but not lost.
 //
 // A connection reports on every way out, through a defer, and the owner
 // receives until every connection has ended, so no claim is stranded. An
@@ -256,8 +258,8 @@ func (d *peerDelivery) mayConnect() bool {
 }
 
 // readQueue expires old entries and reads the next ones that no connection
-// has. As claimed entries are still queued, the read is larger by their
-// number: it returns an unclaimed entry if there is one, however many newer
+// has. As claimed entries are still queued, and also those that could not be
+// removed, the read is larger by their number: it returns an unclaimed entry if there is one, however many newer
 // ones are claimed.
 func (d *peerDelivery) readQueue() error {
 	ctx := d.link.Context()
@@ -265,18 +267,26 @@ func (d *peerDelivery) readQueue() error {
 	if err != nil || store == nil {
 		return err
 	}
-	at := d.now()
-	cutoff := at.Add(-d.peer.Outbound.QueueRetention())
-	if _, err := store.Expire(ctx, cutoff, outboundDeliveryBatch); err != nil {
+	slot, err := d.service.queues.slot(d.peer.Name)
+	if err != nil {
 		return err
 	}
-	entries, err := store.NewestEligible(ctx, cutoff, at, outboundDeliveryBatch+len(d.claimed))
+	at := d.now()
+	if err := slot.unwritten.write(ctx, d.peer.Name, store, at); err != nil {
+		return err
+	}
+	// Without space nothing is expired, but the read leaves it out.
+	cutoff := at.Add(-d.peer.Outbound.QueueRetention())
+	if _, err := store.Expire(ctx, cutoff, outboundDeliveryBatch); onlyFull(err) != nil {
+		return err
+	}
+	entries, err := store.NewestEligible(ctx, cutoff, at, outboundDeliveryBatch+len(d.claimed)+slot.unwritten.count())
 	if err != nil {
 		return err
 	}
 	entries = slices.DeleteFunc(entries, func(entry queue.Entry) bool {
 		_, claimed := d.claimed[entry.MessageID]
-		return claimed
+		return claimed || slot.unwritten.has(entry)
 	})
 	d.store, d.ready = store, entries[:min(len(entries), outboundDeliveryBatch)]
 	// The window runs empty at the end of each batch, so with a full read,

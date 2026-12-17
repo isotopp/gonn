@@ -225,6 +225,62 @@ func TestCommandsGiveUpWhileAFilingIsHeld(t *testing.T) {
 	}
 }
 
+// Articles that are queued for a peer are delivered while the disk is full, also
+// if not even the queue can be written. Then each is offered once all the same,
+// and leaves the queue when there is space.
+func TestDeliveryOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	for name, faults := range map[string][]string{
+		"a few MB free": {"space articles 5000000"},
+		"nothing free":  {"space articles 0", "write articles ENOSPC", "write metadata ENOSPC", "write queue:down ENOSPC"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newFullDiskSite(t)
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			var ids []string
+			for n := range 20 {
+				ids = append(ids, fmt.Sprintf("<queued-%d@example.net>", n))
+				if line := feedOne(conn, reader, ids[n]); !strings.HasPrefix(line, "235 ") {
+					t.Fatal(line)
+				}
+			}
+			setFaults(t, s.site, faults...)
+			waitAdmission(t, s, "disk_full")
+			s.control("peer", "resume", "down", "outbound")
+			offered := map[string]int{}
+			for len(offered) < len(ids)+1 { // And the one from the setup.
+				event := s.downstream.receive(t)
+				if event.kind != "article" {
+					t.Fatalf("%+v", event)
+				}
+				offered[event.id]++
+			}
+			if len(faults) > 1 {
+				waitLogged(t, s.log, "WARN outbound queue cannot be written", 1)
+				time.Sleep(2500 * time.Millisecond) // A failed delivery starts again after 2 s.
+				if line := s.admission(); !isState(line, "disk_full") {
+					t.Errorf("admission: %s", line)
+				}
+			}
+			setFaults(t, s.site)
+			waitDownstreamQueueEmpty(t, s.site)
+			select {
+			case event := <-s.downstream.events:
+				t.Errorf("offered again: %+v", event)
+			default:
+			}
+			for id, n := range offered {
+				if n != 1 {
+					t.Errorf("%s was offered %d times", id, n)
+				}
+			}
+			waitAdmission(t, s, "running")
+		})
+	}
+}
+
 // What waits for space gets the error when the disk fails.
 func TestAHeldArticleIsDeferredWhenTheDiskFails(t *testing.T) {
 	t.Parallel()

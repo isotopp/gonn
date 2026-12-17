@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -225,6 +226,7 @@ func (s *Service) isCurrent(peer peers.Peer) bool {
 type outboundAttempt struct {
 	server   *Service
 	link     *peerflow.OutboundLink
+	peer     string
 	store    *queue.Store
 	now      func() time.Time
 	window   time.Duration
@@ -237,7 +239,7 @@ type outboundAttempt struct {
 
 func (s *Service) newAttempt(link *peerflow.OutboundLink, peer peers.Peer, store *queue.Store, now func() time.Time) *outboundAttempt {
 	return &outboundAttempt{
-		server: s, link: link, store: store, now: now, window: peer.Outbound.QueueRetention(),
+		server: s, link: link, peer: peer.Name, store: store, now: now, window: peer.Outbound.QueueRetention(),
 		counters:  s.stats.ForPeer(peer.Name),
 		retry:     make(map[string]queue.Entry),
 		transfers: make(map[int64]struct{}),
@@ -340,8 +342,13 @@ func (a *outboundAttempt) deferUnsettled(ctx context.Context) error {
 	for _, entry := range a.retry {
 		entries = append(entries, entry)
 	}
-	for start := 0; start < len(entries); start += 128 {
-		if err := a.store.Defer(ctx, entries[start:min(start+128, len(entries))], a.now().Add(outboundRetryDelay)); err != nil {
+	slot, err := a.server.queues.slot(a.peer)
+	if err != nil {
+		return err
+	}
+	for chunk := range slices.Chunk(entries, 128) {
+		until := a.now().Add(outboundRetryDelay)
+		if err := slot.unwritten.postpone(chunk, until, a.store.Defer(ctx, chunk, until)); err != nil {
 			return err
 		}
 	}
@@ -349,7 +356,8 @@ func (a *outboundAttempt) deferUnsettled(ctx context.Context) error {
 }
 
 // settle marks an entry as finished. It is removed from the queue at the
-// next flush. If that fails, the entry stays queued and is offered again.
+// next flush. If that fails, the entry stays queued and is offered again,
+// except if the disk is full: see unwritten.
 func (a *outboundAttempt) settle(entry queue.Entry) {
 	delete(a.retry, entry.MessageID)
 	a.settled = append(a.settled, entry)
@@ -359,7 +367,12 @@ func (a *outboundAttempt) flushSettled(ctx context.Context) error {
 	if len(a.settled) == 0 {
 		return nil
 	}
-	_, err := a.store.AckAll(ctx, a.settled)
+	slot, err := a.server.queues.slot(a.peer)
+	if err != nil {
+		return err
+	}
+	_, err = a.store.AckAll(ctx, a.settled)
+	err = slot.unwritten.settle(a.peer, a.settled, err)
 	a.settled = a.settled[:0]
 	return err
 }
