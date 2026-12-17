@@ -31,9 +31,9 @@ flowchart TB
 |---|---|---|
 | T-01 | merged, verified | `1432739` |
 | T-02 | active | |
-| T-03 | active | |
+| T-03 | merged, verified | `1d065b5` |
 | T-04 | open | |
-| T-05 | open | |
+| T-05 | active | |
 | T-06 | open | |
 
 ## What leaves this machine
