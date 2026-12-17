@@ -10,8 +10,8 @@ import (
 )
 
 // An article that breaks every session in which it is offered, or whose body
-// cannot be read, does not hold up the others (US-02). Only the session that
-// meets it first can end without taking another.
+// cannot be read, does not hold up the others (US-02). There is always
+// another article here, so only the first session can end without taking one.
 func TestABadArticleDoesNotHoldUpOthers(t *testing.T) {
 	const bad = "<bad@example.net>"
 	for _, what := range []string{"breaks at the offer", "breaks at the body", "unreadable"} {
