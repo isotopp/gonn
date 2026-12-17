@@ -47,7 +47,7 @@ flowchart TB
 | 🟢 [T-13: Find](#t-13) | US-12 | [T-12](#t-12) | `a6de428` |
 | 🟢 [T-14: After a holiday](#t-14) | US-13 | [T-13](#t-13) | `cb602f2` |
 | 🟢 [T-15: Write](#t-15) | US-14 | [T-14](#t-14) | `9c1d88b` |
-| 🟢 [T-16: Learn it, documentation and demo](#t-16) | US-15 | [T-15](#t-15) | |
+| 🟢 [T-16: Learn it, documentation and demo](#t-16) | US-15 | [T-15](#t-15) | `7a1b1ee` |
 
 ## Integration
 
