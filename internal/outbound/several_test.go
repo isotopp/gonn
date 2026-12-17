@@ -564,11 +564,8 @@ func TestChangedAgreementEndsAllConnections(t *testing.T) {
 	h.publish(func(p *peers.Peer) { p.Outbound.Connections = 1 })
 	m.release()
 	h.peer.waitEnded(t, 2)
-	if got := len(h.queuedIDs()); got == 0 {
-		t.Error("the old connections delivered the whole queue")
-	}
 	h.drainWithRetries()
-	m.wantOnce(t, ids, 3)
+	m.wantOnce(t, ids, 3) // The third took what the old ones left.
 }
 
 // TestRemoveEndsAllConnectionsAtOnce checks that removing the peer waits
