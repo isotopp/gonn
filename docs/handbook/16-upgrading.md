@@ -209,7 +209,7 @@ While the major version is 0:
 
 For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
 
-1. Run the checks, which need network access for the second:
+1. Run the checks. GitHub runs the first only on Linux, so do this on a Mac if you can. The second needs network access:
 
    ```sh
    make check
@@ -229,7 +229,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git push origin v0.2.0
    ```
 
-   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64` and tries both, and builds the macOS binary. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and the binary on the release page. If anything fails, it publishes nothing. A tag of another form, or one that is not on `main`, is refused.
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page. If anything fails, it publishes nothing. A tag of another form, or one that is not on `main`, is refused.
 
 4. Watch it finish, and try the image:
 
