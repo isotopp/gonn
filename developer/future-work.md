@@ -6,19 +6,11 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 ### Container image
 
-A full epic (decided 2026-12-16): the production site will be built from this image, so it has to fit that site and not only run gonn. Planning starts with grilling the operator. Questions to bring:
+The production site will be built from this image, so it has to fit that site and not only run gonn (decided 2026-12-16). The epic [container image, versions and CI](2026-12-17-container-image/user-stories.md) also brings version numbers and CI on GitHub.
 
-- The production site itself: host and container runtime (Docker, Podman, Kubernetes), disks, network, peers and their feed size, readers, and who operates it.
-- Base image: none (`scratch`, since the binary is static), distroless, or a small distribution with a shell.
-- The site directory as a volume: who creates it (`gonn init`), under which user, and how the first start works without a shell.
-- Settings from the environment and secrets from files.
-- The buffers, `metadata.sqlite` and the sync round on a container volume, and stopping within the grace period.
-- Listeners on all interfaces inside the container, while the defaults are loopback; the control socket and `docker exec gonn ...`.
-- TLS certificates from outside, and their renewal.
-- A health check, the metrics listener, and logs.
-- Platforms (`linux/amd64`, `linux/arm64`), tags and versions, where the image is published, and who builds it without CI.
-- Tests: a run of the image against the INN fixture, and an upgrade to a new image on the same volume.
-- A handbook chapter and a compose example.
+### Data out of `/etc`
+
+In the container the site directory is `/etc/gonn/site`, and `/etc` should hold no data (2026-12-17). `paths.storage` can already point to `/var/spool/news/gonn`, but two kinds of data still sit among the configuration: the peer queues (`peers/*/outbound.sqlite`) and the web readers' databases (`nnrp/users/`). Move both to the data directory. Then `gonn init` should also take the data path, so that nobody has to move `storage` by hand.
 
 ### Web newsreader
 
@@ -81,7 +73,7 @@ From the closeout epic:
 These hold for all work on gonn.
 
 - **No cgo.** gonn stays on `modernc.org/sqlite`, although SQLite is the ingest bottleneck and `mattn/go-sqlite3` would be faster (2026-12-11). The one exception is `make test-race` on Linux, where Go's race detector needs cgo and a C compiler (2026-12-14).
-- **No CI for now.** The `Makefile` holds the checks: `make check` before a merge, `make test-race`, `make load` and `make relay-load` (2026-12-11), and `make vulncheck` by hand before a release and after a dependency or Go update, since it needs network access (2026-12-14).
+- **CI is minimal.** It runs `make check` and `make web-test`, and builds releases from version tags; if the tests do not fit the runners, it only builds (2026-12-17, replaces "no CI" of 2026-12-11). The other checks stay manual. The `Makefile` holds them all: `make check` before a merge, `make test-race`, `make load` and `make relay-load` (2026-12-11), and `make vulncheck` by hand before a release and after a dependency or Go update, since it needs network access (2026-12-14).
 - **Load check before an ingest change.** Before merging a change to the ingest path (NNTP transit, admission, filing, the spool, the metadata writes or the sync round), run `make load` and `make relay-load`, compare with the [baseline](done/2026-12-13-latency-percentiles/baseline.md) on the same machine, and record the numbers in the epic (2026-12-14).
 - **Tests run without disk syncs**, through the tag `gonnnosync` (`internal/disksync`); release builds never have it. Real syncs stay covered by `internal/disksync`, `internal/spool` and `internal/walsync`, by `make test-race` and the load tests, and by `make check SYNC=1` (2026-12-15).
 - **No `src/` tree.** Unit tests stay next to their code; black-box tests that build and run the daemon live in `tests/` (2026-12-11).
