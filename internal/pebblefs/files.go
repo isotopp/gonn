@@ -231,7 +231,8 @@ func (f *diskFS) file(name string, base vfs.File) *file {
 
 // file is a file that Pebble writes, or a directory that it syncs. Pebble
 // never makes two calls that write or sync the same file at once, so the
-// fields need no lock.
+// fields need no lock. But a flush and a compaction can sync the directory at
+// once, so no sync changes a field of a directory.
 type file struct {
 	base vfs.File
 	disk *Disk
@@ -418,7 +419,7 @@ func (f *file) syncAgain(sync func() error, err error) {
 func (f *file) sync(sync func() error) error {
 	f.disk.enter()
 	if !disksync.Enabled && f.base.Fd() != vfs.InvalidFd {
-		f.unsynced = f.unsynced[:0]
+		f.isSynced()
 		return nil
 	}
 	if f.compaction {
@@ -434,8 +435,14 @@ func (f *file) sync(sync func() error) error {
 		}
 		f.syncAgain(sync, err)
 	}
-	f.unsynced = f.unsynced[:0]
+	f.isSynced()
 	return nil
+}
+
+func (f *file) isSynced() {
+	if !f.dir {
+		f.unsynced = f.unsynced[:0]
+	}
 }
 
 // Close makes up for the syncs that were left out of a log, since no later

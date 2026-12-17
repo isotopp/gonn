@@ -87,12 +87,13 @@ func TestTooManyOpenFiles(t *testing.T) {
 					acknowledged++
 				}
 			})
-			waitFor(t, "the full state", func() bool { state, _ := disk.State(); return state != pebblefs.Running })
-			time.Sleep(60 * time.Millisecond)
-			if state, err := disk.State(); state != pebblefs.Full || !errors.Is(err, cause) || errors.Is(err, syscall.ENOSPC) {
-				t.Errorf("State() = %v, %v", state, err)
-			}
-			if err := disk.Sync(t.Context(), db); !errors.Is(err, cause) {
+			waitFor(t, "the full state, with its cause", func() bool {
+				state, err := disk.State()
+				return state == pebblefs.Full && errors.Is(err, cause) && !errors.Is(err, syscall.ENOSPC)
+			})
+			// A round needs only the log. If another file is missing, it may
+			// finish before it sees that something is held.
+			if err := disk.Sync(t.Context(), db); !errors.Is(err, cause) && (err != nil || kind == "pebble-wal") {
 				t.Errorf("Sync: %v", err)
 			}
 			if n := base.failures.Load(); n > 200 {
