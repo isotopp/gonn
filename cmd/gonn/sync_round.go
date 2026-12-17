@@ -23,9 +23,10 @@ import (
 // siteRound is the daemon's sync round (ADR 0001 of the durability epic).
 // Each round syncs, in this order, every changed cycbuff, active or
 // retired, then the article store, then the metadata database with the
-// control tables, then every changed peer queue. After a power loss an
-// article in the store therefore has its body, and a delivery its article. The
-// groups are read at the start of each round, so buffers added by storage sync
+// control tables, then every changed peer queue. So what a round has synced is
+// complete: an article in the store has its body, and a delivery its article.
+// After a power loss, articles filed since can lack their bodies, because the
+// article store also syncs its log when it begins a new one. The groups are read at the start of each round, so buffers added by storage sync
 // and queues opened for new peers are included from the next round.
 //
 // The cycbuffs are opened before the round can start, since its groups
