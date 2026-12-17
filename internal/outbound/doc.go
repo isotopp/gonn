@@ -1,5 +1,5 @@
 // Package outbound delivers accepted articles to downstream peers. It keeps
-// one queue database per peer, queues each accepted article for the peers
+// one queue (package peerqueue) per peer, queues each accepted article for the peers
 // whose subscription matches it, and runs one delivery worker per peer that
 // offers the queued articles over IHAVE or streaming (CHECK and TAKETHIS), on
 // as many connections as the backlog needs and the agreement allows.
@@ -21,8 +21,8 @@
 // disabled transit. It replaces the daemon's mutex, which guarded the
 // delivery settings before the package split.
 //
-// Lock order: the daemon's mutex (when a caller holds it: Publish), the
-// Service's lock, the peer flow's lock. The queue locks (the map of open
-// queues, then one queue's slot) are never held together with the
-// Service's lock. Nothing in this package takes the daemon's mutex.
+// Lock order: the daemon's mutex (when a caller holds it: Publish), the map of
+// open queues, one queue's slot, the Service's lock, the peer flow's lock.
+// Opening a queue looks at the settings under the slot's lock. Nothing in this
+// package takes the daemon's mutex.
 package outbound

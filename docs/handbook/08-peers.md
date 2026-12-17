@@ -161,11 +161,13 @@ gonn sends a peer the articles that match both. Chapter 9 explains limits and re
 - gonn connects as soon as there is work, logs in, and offers articles. It uses streaming if the peer advertises it and `IHAVE` otherwise. A streaming connection keeps up to `GONN_OUTBOUND_WINDOW` (default 256) offers outstanding.
 - gonn adds your Path identity to `Path` when it accepts an article, not when it sends one: `your-identity!!peer-identity!...` when the article's leftmost Path identity is one of the sending peer's, else `your-identity!.MISMATCH.peer-identity!...`. Readers see that `Path`, and outgoing articles keep it; they only lose your local `Xref`. Nothing else changes. A `.MISMATCH.` in `Path` from one of your peers usually means its `--path-identity` is not set to the name it puts in `Path`.
 - gonn refuses an incoming article whose `Path` already names your Path identity, so an article that comes back around a loop is not stored again ([NNTP responses](../reference/nntp-responses.md#path)).
-- One connection serves a peer with little traffic. While articles wait that no open connection has taken, gonn opens further ones, one after the other, up to the agreed number (`--connections`). Each article is offered on one connection at a time. Several connections send newest first only roughly.
+- One connection serves a peer with little traffic. While articles wait that no open connection has taken, gonn opens further ones, one after the other, up to the agreed number (`--connections`). Each article is offered on one connection at a time.
+- A queue is kept in segments, each with the articles of up to an hour. gonn sends the newest segment first, and within a segment in order of arrival. So after an outage the peer gets recent news first and the backlog later. The [peer files reference](../reference/peer-files.md#the-queue) describes the files.
 - A connection stays open while it has work and closes after 30 seconds idle.
-- If a connection breaks, the others go on. The articles it had offered without a final reply are offered again after two seconds.
+- If a connection breaks, the others go on. The articles it had offered without a final reply are offered again after two seconds or later, one at a time and after all others, as one of them may have broken it.
 - If the peer refuses a further connection, gonn goes on with those it has and tries another after a minute.
-- If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default, newest first.
+- If the peer is down, refuses the login, or fails TLS verification, gonn retries every two seconds. Queued articles wait for up to the peer's queue window, seven days by default.
+- An article the peer defers (`431`, `436`) is offered again after two seconds or later. The others go first. But once [10,000 articles](../reference/peer-files.md#the-queue) wait for another try, the peer is offered only those, until it has taken or refused some.
 
 **gonn logs an outbound connection that fails**, whether the peer is unreachable, fails TLS verification, or refuses the login, and the first one that works again:
 
@@ -398,7 +400,7 @@ Purged 2 waiting deliveries
 
 ### The queue window
 
-Each outbound peer keeps queued articles for seven days by default. Older ones are dropped by expiry. To change it, add `queue-window` to the `outbound` section of the peer's `identity.yaml` and reload:
+Each outbound peer keeps queued articles for seven days by default. Older ones are not sent. `waiting` can count them [for a while longer](../reference/peer-files.md#the-queue). To change it, add `queue-window` to the `outbound` section of the peer's `identity.yaml` and reload:
 
 ```yaml
 outbound:

@@ -17,6 +17,11 @@
 #   relay    relaying 2 KB articles to a second gonn, empty history
 #   large    ingest of 64 KB articles, empty history
 #
+# The figures are articles accepted per second. relay gives three: relay is
+# the rate until the second gonn has every article, relay-in the rate at which
+# the first accepts them meanwhile, and relay-cpu the CPU time of the first, in
+# seconds.
+#
 # Settings, from the environment:
 #
 #   LOADS           loads to run            (empty history relay large)
@@ -138,20 +143,24 @@ results=$DIR/results-$stamp.txt
 logs=$DIR/logs-$stamp
 mkdir "$logs"
 
-# measure runs one load on one revision and prints its articles/s.
+# measure runs one load on one revision and prints its figures, a line with
+# name and value for each.
 measure() {
 	local load=$1 rev=$2 log=$3
-	local test=TestTransitLoad articles=$ARTICLES body=2048 prefill= line='accepted over'
+	local test=TestTransitLoad articles=$ARTICLES body=2048 prefill= in=$load
 	case $load in
 	history) prefill=$DIR/history-$rev-$ENTRIES ;;
-	relay) test=TestRelayLoad line='relayed' ;;
+	relay) test=TestRelayLoad in=relay-in ;;
 	large) articles=$LARGE_ARTICLES body=65536 ;;
 	esac
 	(cd "$root/tests" && GONN_LOAD_BINARY=$DIR/gonn-$rev GONN_LOAD_ARTICLES=$articles \
 		GONN_LOAD_BODY=$body GONN_LOAD_CONNS=$CONNS GONN_LOAD_RANDOM_IDS=1 GONN_LOAD_GROUPS=$NEWSGROUPS \
 		GONN_LOAD_PREFILL=$prefill \
 		"$DIR/load.test" -test.run "^$test\$" -test.v -test.timeout 15m) >"$log" 2>&1 || return 1
-	sed -n "s|.*$line.*: \([0-9]*\) articles/s.*|\1|p" "$log"
+	sed -n -e "s|.*accepted over.*: \([0-9]*\) articles/s.*|$in \1|p" \
+		-e "s|.*relayed.*: \([0-9]*\) articles/s.*|relay \1|p" "$log"
+	[ "$load" != relay ] ||
+		sed -n "s|.*daemon used \([0-9.]*\) s of CPU.*|relay-cpu \1|p" "$log"
 }
 
 {
@@ -160,7 +169,7 @@ measure() {
 	echo "Directory:  $DIR, $(df -P "$DIR" | awk 'END {print $1}')"
 	echo "Settings:   $ARTICLES articles of 2 KB or $LARGE_ARTICLES of 64 KB, $CONNS connections, $NEWSGROUPS groups, $ENTRIES entries"
 	echo
-	echo "load run revision articles/s cpu-idle-before"
+	echo "figure run revision value cpu-idle-before"
 } | tee "$results"
 
 reversed=
@@ -175,8 +184,8 @@ for load in $LOADS; do
 			sleep 2
 			quiet || true
 			log=$logs/$load-$run-$rev.log
-			rate=$(measure "$load" "$rev" "$log") && [ -n "$rate" ] || { tail -30 "$log" >&2; die "$load failed on $rev, see $log"; }
-			echo "$load $run $rev $rate $cpu" | tee -a "$results"
+			figures=$(measure "$load" "$rev" "$log") && [ -n "$figures" ] || { tail -30 "$log" >&2; die "$load failed on $rev, see $log"; }
+			echo "$figures" | while read -r name value; do echo "$name $run $rev $value $cpu"; done | tee -a "$results"
 		done
 	done
 done
@@ -184,16 +193,16 @@ done
 # The change is that of the median, against the first revision.
 {
 	echo
-	printf '%-8s  %-12s  %8s  %-15s  %7s  %s\n' load revision median range change 'least idle'
-	for load in $LOADS; do
+	printf '%-9s  %-12s  %8s  %-15s  %7s  %s\n' figure revision median range change 'least idle'
+	for name in ${LOADS/relay/relay relay-in relay-cpu}; do
 		first=
 		for rev in $revisions; do
-			summary=$(awk -v name="$load" -v rev="$rev" '$1 == name && $3 == rev {print $4, $5}' "$results" | sort -n | awk '
+			summary=$(awk -v name="$name" -v rev="$rev" '$1 == name && $3 == rev {print $4, $5}' "$results" | sort -n | awk -v name="$name" '
 				{rate[NR] = $1; if (NR == 1 || $2 < least) least = $2}
-				END {print int((rate[int((NR + 1) / 2)] + rate[int(NR / 2) + 1]) / 2 + 0.5), rate[1] "-" rate[NR], least}')
+				END {format = name == "relay-cpu" ? "%.1f" : "%.0f"; printf format, (rate[int((NR + 1) / 2)] + rate[int(NR / 2) + 1]) / 2; print "", rate[1] "-" rate[NR], least}')
 			set -- $summary
 			first=${first:-$1}
-			printf '%-8s  %-12s  %8s  %-15s  %7s  %s %%\n' "$load" "$rev" "$1" "$2" \
+			printf '%-9s  %-12s  %8s  %-15s  %7s  %s %%\n' "$name" "$rev" "$1" "$2" \
 				"$(awk -v a="$1" -v b="$first" 'BEGIN {printf "%.2fx", a / b}')" "$3"
 		done
 	done

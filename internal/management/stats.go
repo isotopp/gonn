@@ -1,7 +1,6 @@
 package management
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"strings"
@@ -159,8 +158,8 @@ type OutboundCounters struct {
 }
 
 // StatsCounters reads the counters for gonn stats.
-func (s *Service) StatsCounters(ctx context.Context) Counters {
-	return countersOf(s.counters(ctx), time.Now())
+func (s *Service) StatsCounters() Counters {
+	return countersOf(s.counters(), time.Now())
 }
 
 func countersOf(c counters.Snapshot, now time.Time) Counters {

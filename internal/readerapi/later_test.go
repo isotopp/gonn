@@ -1,7 +1,6 @@
 package readerapi_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -30,8 +29,8 @@ const laterPath = readerapi.Prefix + "later"
 // undelivered stands in for outbound delivery.
 type undelivered struct{}
 
-func (undelivered) Enqueue(context.Context, string, article.Parsed, time.Time) {}
-func (undelivered) ExpireQueues(context.Context, time.Time) (int64, error)     { return 0, nil }
+func (undelivered) Enqueue(string, article.Parsed, spool.Token, time.Time) {}
+func (undelivered) ExpireQueues(time.Time) (int, error)                    { return 0, nil }
 
 // testLater runs a test with a real article store on 2026-12-16. file files
 // an article with the given header lines, and cancels one when they say so.

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,8 @@ import (
 // only after the article's writes reached the kernel, and the kernel keeps
 // them when the process dies. The test turns periodic syncs off, so the
 // survivors sit in the page cache rather than on disk. An OS crash is not
-// covered here.
+// covered here. The test kills gonn during the feed, and again during the
+// delivery of what it had queued.
 func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "1h")
@@ -28,7 +30,11 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	binary := buildControlTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
-	fixture := newDownstreamFixture(t, false, nil)
+	var history sync.Map
+	fixture := newDownstreamWireFixture(t, false, func(f downstreamFixture, conn net.Conn, reader *bufio.Reader) {
+		f.has = &history
+		f.serveIHAVE(conn, reader, nil)
+	})
 
 	process, stopped := startControlTestProcess(t, binary, site)
 	kill := sync.OnceFunc(func() { killDaemon(t, process, stopped) })
@@ -68,8 +74,9 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	t.Logf("%d articles acknowledged before SIGKILL", len(acked))
 	acked = append(acked, posted)
 
-	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
-	t.Cleanup(stop)
+	process, stopped = startControlTestProcess(t, binary, site)
+	killAgain := sync.OnceFunc(func() { killDaemon(t, process, stopped) })
+	t.Cleanup(killAgain)
 	conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
@@ -106,14 +113,31 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	for _, id := range acked {
 		pending[id] = true
 	}
+	// The second kill comes during the delivery: most articles are still queued,
+	// and no round has saved what the downstream has answered.
+	killed, refused := false, 0
 	for len(pending) > 0 {
 		event := fixture.receive(t)
-		if event.kind != "article" {
+		switch {
+		case event.kind == "article":
+			delete(pending, event.id)
+		case killed && event.kind == "offer":
+			refused++
+		case killed && event.err != nil: // Of a connection that the kill broke.
+		default:
 			t.Fatalf("unexpected downstream event after restart: %+v", event)
 		}
-		delete(pending, event.id)
+		if !killed && len(acked)-len(pending) == killAfter/4 {
+			killAgain()
+			killed = true
+			stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+			t.Cleanup(stop)
+		}
 	}
 	waitDownstreamQueueEmpty(t, site)
+	if refused == 0 {
+		t.Error("the downstream was offered nothing again; want what it had answered before the kill")
+	}
 }
 
 // feedUntilKilled streams up to limit articles to the daemon and calls kill

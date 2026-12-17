@@ -242,10 +242,10 @@ func (s *imageSite) checkData() {
 	// podman exec, since a second container would take SELinux's label.
 	script := `find /etc/gonn -name '*.sqlite*' -o -name '*.cycbuff*' -o -name '*.pebble' -o -type f -size +1024k
 cd /var/spool/news/gonn
-ls -d default.cycbuff articles.pebble metadata.sqlite queues/down.sqlite
+ls -d default.cycbuff articles.pebble metadata.sqlite queues/down
 ls users | grep -c '^[0-9a-f]*\.sqlite$'`
 	got := s.podman("", "exec", s.container, "sh", "-ec", script)
-	if want := "articles.pebble\ndefault.cycbuff\nmetadata.sqlite\nqueues/down.sqlite\n1\n"; got != want {
+	if want := "articles.pebble\ndefault.cycbuff\nmetadata.sqlite\nqueues/down\n1\n"; got != want {
 		s.t.Errorf("data in /etc/gonn, and in the storage directory:\n%swant none, and\n%s", got, want)
 	}
 }

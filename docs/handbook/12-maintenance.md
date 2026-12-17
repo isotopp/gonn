@@ -26,7 +26,7 @@ Expiry clears what is no longer needed from the article store and the peer queue
 
 - **Body references** for articles that have been overwritten in an active buffer, or, in a retired buffer, that were filed before its metabuf's ring horizon or are older than the history window. It also deletes retired buffers marked for automatic removal once they are empty.
 - **Weeks of history.** gonn keeps history by the week in which articles arrived, and forgets a week in one step when all of it is older than `articles.history-window` (default 90 days). So it remembers a Message-ID for at least the window after the arrival, and at most eight days longer, and refuses the article if offered again. This holds for rejected articles too, whatever date they have. The entry of an article whose body is still in a buffer stays.
-- **Queued deliveries** older than each peer's queue window, or whose article is gone.
+- **Queued deliveries** older than the peer's queue window, or whose article is gone. Expiry deletes a segment of a queue when this holds for all of it. In a segment that stays, gonn skips such entries when it comes to them; until then `waiting` [can include them](../reference/peer-files.md#the-queue).
 - **Ownership records** older than `articles.owner-withdrawal-window`.
 
 Expiry does not remove articles from active buffers; they stay readable until the ring overwrites them (chapter 6). Readers stop seeing overwritten articles within seconds of the wrap, without waiting for expiry. The wrap sweep that does this every ten seconds also empties retired buffers as the ring horizon moves, so they rarely wait for the daily run.

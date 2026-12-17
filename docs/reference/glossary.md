@@ -92,6 +92,8 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Outbound queue.** The list of Message-IDs waiting to be sent to one downstream peer, kept for that peer's queue window (seven days by default).
 
+**Segment.** One file of an outbound queue, with a line for each article queued in up to an hour. gonn sends the newest segment first, and deletes a segment when every article in it is done.
+
 **Group pattern.** A comma-separated list of exact names (`comp.lang.go`), hierarchies (`comp.*`), and the catch-all `*`. A leading `!` excludes. The most specific match wins; on a tie, exclusion wins.
 
 ## Storage and expiry

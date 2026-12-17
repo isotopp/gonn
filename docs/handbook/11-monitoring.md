@@ -230,7 +230,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnDiskFilling` | The filesystem is more than 80 % full for 30 minutes. Needs the node exporter; set `mountpoint` to your own | Long queues, a feed that has grown, too large a buffer (chapter 6) |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
 | `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused |
-| `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Queue out of space, failed, or corrupt (chapter 17) |
+| `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Disk full or failing, or the queue's files cannot be opened ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
@@ -302,7 +302,12 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `reader request failed` | A call of the web interface failed for another reason, with the call and the error. |
 | `removed the user database of a missing account` | At the start, gonn deleted the database of an account that is not in `nnrp/readers.yaml`. If you did not remove that account, you have lost it: restore both files. |
 | `article rejected: no Approved header for moderated group` | A peer sent an unapproved article for a moderated group you carry, with the group, the Message-ID and the peer. At most one line per peer per minute; the `rejected` count has them all (chapter 17). |
-| `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated. |
+| `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. On a full disk this is logged once, and `outbound queue appends resumed` follows when there is space. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)). |
+| `outbound queue failed, queuing stopped until a restart` | An I/O error in a peer's queue, with the peer and the error (chapter 17). |
+| `outbound queue has lines that cannot be read, they are skipped` | Damage in a file of a queue, with the file and the place of the first such line. The articles in those lines are not sent; the rest are. Logged once for each file. |
+| `outbound queue cannot read a file, its articles wait there until a restart` | A file of a queue cannot be read, with its name and the error. The rest of the queue goes on ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)). |
+| `open outbound queue` | A peer's queue could not be opened, with the peer and the error. gonn tries again when it next needs the queue. |
+| `outbound queue without a peer, it is kept` | There is a queue, but no peer of that name ([reference](../reference/peer-files.md#the-queue)). |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
 | `sweep overwritten articles` | Clearing wrapped articles from the index failed; it is retried. |
 | `metrics token unavailable` | The token file is missing or empty, or group or others can read it. |

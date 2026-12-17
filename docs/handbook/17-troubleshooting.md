@@ -102,7 +102,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 | `deferred` rises | The peer asks to retry later; usually its storage. |
 | The peer gets articles back that it sent | The peer is not named after its Path identity, and `--path-identity` does not give it (chapter 8). `gonn peer status` shows the identities gonn looks for. |
 
-Once the cause is fixed, gonn connects within about two seconds and sends the newest waiting articles first.
+Once the cause is fixed, gonn connects within about two seconds and sends the most recent part of the queue first.
 
 ## Readers see no groups, or empty groups
 
@@ -287,7 +287,7 @@ Readers and the delivery of queued articles keep working in every state. Each ch
 2. `gonn storage expire` works, but may free little: the buffers never shrink, and history goes by whole weeks. `gonn storage buffer cleanup` frees whole buffers.
 3. The state ends by itself about a second after the space is back, without a restart. If less than `GONN_MIN_FREE` is free, it becomes `low_space`.
 4. `storage buffer drain`, `storage buffer retire`, `reload` and the commands that change groups, readers or moderators may give up while an article waits for space. They then change nothing, and say that an article or a post being filed cannot be finished. Free some space and repeat the command.
-5. Queued articles still go to the peers. If gonn cannot write the queues, it remembers in memory what it has delivered, up to about 10,000 articles for each peer; after that, delivery to the peer waits for space. After a restart it offers these articles once more, and the peer refuses them.
+5. Queued articles still go to the peers, and `gonn peer purge` works and frees space. An article that gonn has accepted but cannot queue is missing for that peer ([below](#a-queue-does-not-take-articles)). If you restart gonn while the disk is full, it may offer delivered articles once more, and the peer refuses them.
 6. You may stop gonn in this state. But **a start needs a little free space**. Without any, gonn logs `start waits for space to open the article store` and goes on when there is some, or it fails with `open metadata database … unable to open database file (14)` or `disk I/O error (4618)`. Free some megabytes and start it again.
 
 To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#disk-space)).
@@ -302,9 +302,30 @@ To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#di
 
 **`failed: cycbuff:<name> (<error>)` with `admission: running`.** A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`) only defers that filing and does not fail the buffer.
 
-**`failed: queue:<peer> (<error>)` with `admission: running`.** A sync of that peer's queue failed, a write to it failed permanently, or its database is corrupt and cannot be opened. gonn stops queuing articles for that peer until a restart, and logs `outbound queue failed, queuing stopped until a restart` once. Other peers, admission and reader posts are unaffected. The peer gets the articles it missed from its other feeds; `outbound <peer> not queued` in `gonn stats` counts them. Check the disk, then restart. A corrupt queue database has to be moved aside or restored first: gonn does not replace it. If a queue append fails for lack of space instead, gonn logs `append outbound queue after article acceptance` once, keeps accepting articles without queuing them for that peer, and logs `outbound queue appends resumed` when appends succeed again.
+**`failed: queue:<peer> (<error>)` with `admission: running`.** gonn cannot write or sync one peer's queue: see the [next section](#a-queue-does-not-take-articles).
 
 **`WARN free space unknown store=… path=…`.** gonn could not read the free space of a store's filesystem. It leaves that store out of the check until the reading succeeds again, so the pause cannot protect it meanwhile.
+
+## A queue does not take articles
+
+`outbound <peer> not queued` in `gonn stats` rises. gonn has accepted these articles, but this peer gets them only from its other feeds. Other peers, readers and filing go on, and so does the delivery of what is already queued.
+
+```sh
+gonn stats --site /var/lib/gonn | grep -E '^admission|not queued|waiting'
+journalctl -u gonn | grep -i 'outbound queue'
+```
+
+| What you see | Cause | What to do |
+|---|---|---|
+| `WARN append outbound queue after article acceptance … no space left on device`, once | The disk is full | Free some space, as for `disk_full` above. Queuing resumes by itself, with `INFO outbound queue appends resumed` |
+| `ERROR outbound queue failed, queuing stopped until a restart`, and `failed: queue:<peer> (<error>)` in the `admission:` line | A write or a sync failed with an I/O error, or the filesystem is read-only | Check the disk and the kernel log, then restart gonn. Only a restart ends it |
+| `WARN append outbound queue after article acceptance` for every article, and `waiting: unknown (<error>)` | The queue's directory cannot be read, or its newest file not written, for example because they belong to another user | The error names the file. Correct its owner and mode ([reference](../reference/site-directory.md)). gonn tries again with each article and needs no restart |
+
+**`WARN outbound queue has lines that cannot be read, they are skipped`.** A part of the named file is damaged. gonn skips it and delivers the rest, and you need to do nothing for the queue. But a disk that damages one file may damage others: check it.
+
+**`ERROR outbound queue cannot read a file, its articles wait there until a restart`.** gonn cannot read the named file at all, for example after an I/O error or because it belongs to another user. The rest of the queue goes on, and new articles go into another file. Those in the named file do not count as waiting. Check the disk and the kernel log, or correct the owner and mode, then restart gonn: it tries to read the file again. If you can do without these articles, leave the file: expiry deletes it when it is past the queue window, and `gonn peer purge`, which also drops the other waiting articles, at once.
+
+To see what waits for a peer, read the files with `less`; the [reference](../reference/peer-files.md#the-queue) explains the lines. Do not change them while gonn runs.
 
 ## Getting help
 

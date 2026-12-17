@@ -55,7 +55,7 @@ func (s *Service) serveAuthenticatedMetrics(w http.ResponseWriter, r *http.Reque
 
 func (s *Service) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", prometheusContentType)
-	_, _ = w.Write([]byte(s.prometheusText(r.Context())))
+	_, _ = w.Write([]byte(s.prometheusText()))
 }
 
 // PrepareMetrics opens the plain-HTTP metrics listener when it is enabled,

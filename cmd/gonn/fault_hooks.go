@@ -1,12 +1,14 @@
 package main
 
 import (
+	"os"
+
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
 	"gonn/internal/faults"
 	"gonn/internal/metadata"
 	"gonn/internal/password"
-	"gonn/internal/queue"
+	"gonn/internal/peerqueue"
 	"gonn/internal/spool"
 )
 
@@ -46,15 +48,18 @@ func spoolWithFaults(hooks *faults.Set, storageDir string, options spool.Options
 	return options
 }
 
-// queueWithFaults is outbound's PeerQueueOptions.
-func queueWithFaults(hooks *faults.Set) func(string, queue.Options) queue.Options {
-	return func(peer string, options queue.Options) queue.Options {
+// queueWithFaults is outbound's QueueOptions.
+func queueWithFaults(hooks *faults.Set) func(string) peerqueue.Options {
+	return func(peer string) peerqueue.Options {
 		store := admissionstate.QueueStore(peer)
-		if sync := hooks.FileSync(store); sync != nil {
-			options.FileSync = sync
-		}
-		if connector := hooks.Connector(store); connector != nil {
-			options.Connector = connector
+		options := peerqueue.Options{FileSync: hooks.FileSync(store)}
+		if fault := hooks.StoreWrite(store); fault != nil {
+			options.Write = func(file *os.File, p []byte) (int, error) {
+				if err := fault(file.Name()); err != nil {
+					return 0, err
+				}
+				return file.Write(p)
+			}
 		}
 		return options
 	}

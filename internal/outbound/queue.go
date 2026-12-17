@@ -1,11 +1,9 @@
 package outbound
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,39 +14,20 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/article"
+	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
-	"gonn/internal/queue"
+	"gonn/internal/sitefile"
+	"gonn/internal/spool"
 )
 
-// QueueDir is the directory of the queue databases in the storage directory.
+// QueueDir is the directory of the peer queues in the storage directory.
 const QueueDir = "queues"
 
-// queueSuffix follows the peer's name in the name of its queue database.
-const queueSuffix = ".sqlite"
-
-// QueueFiles returns the paths of the queue databases in the directory root by
-// peer, also those of peers that do not exist. Other files are ignored. A
-// missing directory holds none.
-func QueueFiles(root string) (map[string]string, error) {
-	entries, err := os.ReadDir(root)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	files := map[string]string{}
-	for _, entry := range entries {
-		peer, found := strings.CutSuffix(entry.Name(), queueSuffix)
-		if found && peers.ValidName(peer) && entry.Type().IsRegular() {
-			files[peer] = filepath.Join(root, entry.Name())
-		}
-	}
-	return files, nil
-}
-
-// queues holds the open queue database of each peer.
+// queues holds the open queue of each peer.
 type queues struct {
-	root    string
-	options queue.Options
-	perPeer func(peer string, options queue.Options) queue.Options
+	root string
+	// options, if set, returns the options of a peer's queue.
+	options func(peer string) peerqueue.Options
 	// registered reports whether the published registry has the peer. Only
 	// then is a queue made.
 	registered func(peer string) bool
@@ -58,53 +37,26 @@ type queues struct {
 
 type queueSlot struct {
 	mu    sync.Mutex
-	store *queue.Store
-	path  string // of the database file, set with store
+	queue *peerqueue.Queue // nil until it is open
+	// discarded is set while the peer is being removed or made: the queue is
+	// closed and its directory deleted, and it does not open again until
+	// ForgetQueue drops the slot.
+	discarded bool
+
 	// stopped holds the permanent failure that stopped queuing for the
 	// peer until a restart, and full is set while appends fail for lack of
-	// space. Enqueue reads both without the lock.
+	// space. Both are used without the lock.
 	stopped atomic.Pointer[error]
 	full    atomic.Bool
-	// discarded is set, under mu, while the peer is being removed or made: the
-	// queue is closed and its files deleted, and it does not open again
-	// until ForgetQueue drops the slot.
-	discarded bool
-	// unwritten has its own lock.
-	unwritten unwritten
 }
 
-func newQueues(root string, options queue.Options, perPeer func(string, queue.Options) queue.Options, registered func(string) bool) *queues {
-	return &queues{root: root, options: options, perPeer: perPeer, registered: registered, slots: make(map[string]*queueSlot)}
-}
-
-// file returns the path of the peer's queue database.
-func (q *queues) file(peer string) string {
-	return filepath.Join(q.root, peer+queueSuffix)
-}
-
-// forPeer lazily opens an independent queue database. Failed opens can be
-// retried without discarding any other peer's queue.
-func (q *queues) forPeer(ctx context.Context, peer string) (*queue.Store, error) {
-	slot, err := q.openPeer(ctx, peer, true)
-	if err != nil {
-		return nil, err
-	}
-	return slot.store, nil
-}
-
-func (q *queues) existingForPeer(ctx context.Context, peer string) (*queue.Store, error) {
-	slot, err := q.openPeer(ctx, peer, false)
-	if err != nil || slot == nil {
-		return nil, err
-	}
-	return slot.store, nil
+// dir returns the directory of the peer's queue.
+func (q *queues) dir(peer string) string {
+	return filepath.Join(q.root, peer)
 }
 
 // slot returns the peer's slot, making it if needed.
-func (q *queues) slot(peer string) (*queueSlot, error) {
-	if !peers.ValidName(peer) {
-		return nil, errors.New("invalid peer name for outbound queue")
-	}
+func (q *queues) slot(peer string) *queueSlot {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	slot := q.slots[peer]
@@ -112,63 +64,71 @@ func (q *queues) slot(peer string) (*queueSlot, error) {
 		slot = &queueSlot{}
 		q.slots[peer] = slot
 	}
-	return slot, nil
+	return slot
 }
 
-// openPeer returns the peer's slot with its queue open. Without create it
-// returns nil when the peer has no queue database yet. With it, openPeer makes
-// the database, and the directory if this is the first.
-func (q *queues) openPeer(ctx context.Context, peer string, create bool) (*queueSlot, error) {
-	slot, err := q.slot(peer)
-	if err != nil {
-		return nil, err
+// open returns the peer's queue, opening it on first use. Without create it
+// returns nil when the peer has no queue yet. With it, open makes the directory
+// of the queues if this is the first one; the first append makes the queue's own.
+// A failed open can be tried again, and affects no other peer's queue.
+func (q *queues) open(peer string, create bool) (*peerqueue.Queue, error) {
+	if !peers.ValidName(peer) {
+		return nil, errors.New("invalid peer name for outbound queue")
 	}
+	slot := q.slot(peer)
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
 	if slot.discarded {
 		return nil, errors.New("outbound queue is discarded: its peer is being removed or made")
 	}
-	if slot.store != nil {
-		return slot, nil
+	if slot.queue != nil {
+		return slot.queue, nil
 	}
-	filename := q.file(peer)
 	if create {
 		// An append can still read the registry from before a removal. The
 		// peer leaves the published one before its queue is discarded, so
-		// under the slot's lock this check keeps the file from coming back.
+		// under the slot's lock this check keeps the queue from coming back.
 		if !q.registered(peer) {
 			return nil, errors.New("no outbound queue is made: its peer is removed")
 		}
-		if err := os.Mkdir(q.root, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		if err := q.makeRoot(); err != nil {
 			return nil, err
 		}
-	} else {
-		if _, err := os.Stat(filename); errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		} else if err != nil {
-			return nil, err
-		}
+	} else if _, err := os.Stat(q.dir(peer)); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
 	}
-	options := q.options
-	if q.perPeer != nil {
-		options = q.perPeer(peer, options)
+	var options peerqueue.Options
+	if q.options != nil {
+		options = q.options(peer)
 	}
-	store, err := queue.OpenWithOptions(ctx, filename, options)
+	queue, err := peerqueue.Open(q.dir(peer), options)
 	if err != nil {
 		return nil, err
 	}
-	slot.store, slot.path = store, filename
-	return slot, nil
+	slot.queue = queue
+	return queue, nil
 }
 
-func (q *queues) open() []OpenQueue {
+// makeRoot makes the directory of the queues. The queues sync all that is in it.
+func (q *queues) makeRoot() error {
+	if err := os.Mkdir(q.root, 0700); errors.Is(err, os.ErrExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return sitefile.SyncDirectory(filepath.Dir(q.root))
+}
+
+func (q *queues) list() []OpenQueue {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	var open []OpenQueue
 	for peer, slot := range q.slots {
 		slot.mu.Lock()
-		if slot.store != nil {
-			open = append(open, OpenQueue{Peer: peer, Store: slot.store, Path: slot.path})
+		if slot.queue != nil {
+			open = append(open, OpenQueue{Peer: peer, Queue: slot.queue})
 		}
 		slot.mu.Unlock()
 	}
@@ -177,117 +137,83 @@ func (q *queues) open() []OpenQueue {
 }
 
 func (q *queues) close() error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
 	var err error
-	for _, slot := range q.slots {
-		slot.mu.Lock()
-		if slot.store != nil {
-			err = errors.Join(err, slot.store.Close())
-		}
-		slot.mu.Unlock()
+	for _, open := range q.list() {
+		err = errors.Join(err, open.Queue.Close())
 	}
 	return err
 }
 
-// Enqueue queues an accepted article for every downstream whose effective
-// subscription matches it, which is not its source, and none of whose
-// Path identities is one of the article's (RFC 5537 section 3.6). A
-// queue that cannot take it is skipped; the article stays accepted, and is
-// counted as not queued for the peer. An append that fails for lack of
-// space is logged once while such failures last. An open or an append that
-// fails permanently, a corrupt queue database say, stops queuing for the
-// peer until a restart. Any other failure is logged for each article.
-func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Parsed, at time.Time) {
-	registry := s.current().Registry
-
-	// Hand the article to every matching queue before waiting, so the
-	// per-peer writers commit in parallel.
-	type appended struct {
-		peer string
-		slot *queueSlot
-		wait func() error
-	}
-	var pending []appended
-	for _, peer := range registry.Entries() {
+// Enqueue queues an accepted article, whose body is at token, for every
+// downstream whose effective subscription matches it, which is not its source,
+// and none of whose Path identities is one of the article's (RFC 5537 section
+// 3.6). A queue that cannot take it is skipped; the article stays accepted, and
+// is counted as not queued for the peer. An append that fails for lack of
+// space is logged once while such failures last. One that fails permanently, with
+// an I/O error say, stops queuing for the peer until a restart. Any other failure
+// is logged for each article.
+func (s *Service) Enqueue(source string, parsed article.Parsed, token spool.Token, at time.Time) {
+	entry := peerqueue.Entry{QueuedAt: at, Token: token, MessageID: parsed.MessageID}
+	for _, peer := range s.current().Registry.Entries() {
 		if peer.Outbound == nil || peer.Name == source || parsed.PathNames(peer.Identities()) ||
 			!peer.Subscription.Effective.MatchAny(parsed.Newsgroups) {
 			continue
 		}
-		counts := s.stats.ForPeer(peer.Name)
-		if stopped, err := s.queues.slot(peer.Name); err == nil && stopped.stopped.Load() != nil {
-			counts.NotQueued()
-			continue
-		}
-		slot, err := s.queues.openPeer(ctx, peer.Name, true)
-		if err != nil {
-			counts.NotQueued()
-			if failed, slotErr := s.queues.slot(peer.Name); slotErr == nil && admissionstate.Classify(err) == admissionstate.Permanent {
-				s.stopQueue(peer.Name, failed, err)
-				continue
-			}
-			slog.Warn("open outbound queue after article acceptance", "peer", peer.Name, "message-id", parsed.MessageID, "error", err)
-			continue
-		}
+		slot := s.queues.slot(peer.Name)
 		if slot.stopped.Load() != nil {
-			counts.NotQueued()
+			s.stats.ForPeer(peer.Name).NotQueued()
 			continue
 		}
-		pending = append(pending, appended{peer.Name, slot, slot.store.EnqueueAsync(ctx, parsed.MessageID, at, at.Add(-peer.Outbound.QueueRetention()))})
-	}
-	for _, queued := range pending {
-		err := queued.wait()
-		if err != nil {
-			s.stats.ForPeer(queued.peer).NotQueued()
+		queue, err := s.queues.open(peer.Name, true)
+		if err == nil {
+			err = queue.Append(entry)
 		}
 		if err == nil {
-			if queued.slot.full.Load() && queued.slot.full.CompareAndSwap(true, false) {
-				slog.Info("outbound queue appends resumed", "peer", queued.peer)
+			if slot.full.Load() && slot.full.CompareAndSwap(true, false) {
+				slog.Info("outbound queue appends resumed", "peer", peer.Name)
 			}
-			s.wake.notify(queued.peer)
+			s.wake.notify(peer.Name)
 			continue
 		}
-		switch admissionstate.Classify(err) {
-		case admissionstate.Temporary:
-			if queued.slot.full.CompareAndSwap(false, true) {
-				slog.Warn("append outbound queue after article acceptance", "peer", queued.peer, "message-id", parsed.MessageID, "error", err)
-			}
-		case admissionstate.Permanent:
-			s.stopQueue(queued.peer, queued.slot, err)
-		default:
-			slog.Warn("append outbound queue after article acceptance", "peer", queued.peer, "message-id", parsed.MessageID, "error", err)
+		s.stats.ForPeer(peer.Name).NotQueued()
+		switch kind := admissionstate.Classify(err); {
+		case kind == admissionstate.Permanent:
+			s.FailQueue(peer.Name, err)
+		case kind != admissionstate.Temporary || slot.full.CompareAndSwap(false, true):
+			slog.Warn("append outbound queue after article acceptance", "peer", peer.Name, "message-id", parsed.MessageID, "error", err)
 		}
 	}
 }
 
-// FailQueue stops queuing for the peer until a restart, after its queue
-// failed permanently: the sync round calls it when the queue's sync fails.
-// The failure of a queue discarded with its peer, in a round that started
-// before, is ignored: it must not stop queuing for a later peer of the
-// same name.
+// FailQueue stops queuing for the peer until a restart, logs it once, and
+// reports it to OnQueueFailure. The sync round calls it when the queue's sync fails.
 func (s *Service) FailQueue(peer string, err error) {
-	s.queues.mu.Lock()
-	slot := s.queues.slots[peer]
-	s.queues.mu.Unlock()
-	if slot == nil {
+	if !s.queues.slot(peer).stopped.CompareAndSwap(nil, &err) {
 		return
 	}
-	slot.mu.Lock()
-	discarded := slot.discarded
-	slot.mu.Unlock()
-	if discarded {
-		return
+	slog.Error("outbound queue failed, queuing stopped until a restart", "peer", peer, "error", err)
+	if s.onQueueFailure != nil {
+		s.onQueueFailure(peer, err)
 	}
-	s.stopQueue(peer, slot, err)
 }
 
-// DiscardQueue closes the named peer's queue database, if open, deletes
-// its files, and keeps it from opening again until ForgetQueue. The caller
-// removes the peer from the published registry and stops its delivery
-// worker first, so nothing else uses the queue.
+// DiscardQueue closes the named peer's queue, if open, deletes its directory,
+// and keeps it from opening again until ForgetQueue. The caller removes the
+// peer from the published registry and stops its delivery worker first, so
+// nothing else uses the queue. An error names a file that is left.
 func (s *Service) DiscardQueue(peer string) error {
-	_, err := s.discardQueue(peer)
-	return err
+	if !peers.ValidName(peer) {
+		return errors.New("invalid peer name for outbound queue")
+	}
+	slot := s.queues.slot(peer)
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	slot.discarded = true
+	if slot.queue != nil {
+		_ = slot.queue.Close() // What it cannot save is deleted.
+		slot.queue = nil
+	}
+	return os.RemoveAll(s.queues.dir(peer))
 }
 
 // DiscardLeftQueue deletes a queue that an earlier peer left under the name of
@@ -296,55 +222,15 @@ func (s *Service) DiscardQueue(peer string) error {
 // error it must not: the peer would get what is left of the queue.
 func (s *Service) DiscardLeftQueue(peer string) error {
 	defer s.ForgetQueue(peer)
-	found, err := s.discardQueue(peer)
-	if err != nil {
+	dir := s.queues.dir(peer)
+	_, missing := os.Lstat(dir)
+	if err := s.DiscardQueue(peer); err != nil {
 		return fmt.Errorf("delete the queue left by an earlier peer %q: %w", peer, err)
 	}
-	if found {
-		slog.Info("deleted the queue left by an earlier peer", "peer", peer, "file", s.queues.file(peer))
+	if missing == nil {
+		slog.Info("deleted the queue left by an earlier peer", "peer", peer, "directory", dir)
 	}
 	return nil
-}
-
-// WarnQueuesWithoutPeer logs a warning for each queue database whose peer is not
-// in the registry. Somebody deleted the peer's directory by hand, or the site
-// directory is incomplete. The files stay: the peer may come back.
-func (s *Service) WarnQueuesWithoutPeer() {
-	files, err := QueueFiles(s.queues.root)
-	if err != nil {
-		slog.Warn("look for outbound queues without a peer", "error", err)
-		return
-	}
-	for _, peer := range slices.Sorted(maps.Keys(files)) {
-		if !s.registered(peer) {
-			slog.Warn("outbound queue without a peer, it is kept", "peer", peer, "file", files[peer])
-		}
-	}
-}
-
-// discardQueue is DiscardQueue, and also reports whether it deleted a file.
-func (s *Service) discardQueue(peer string) (found bool, err error) {
-	slot, err := s.queues.slot(peer)
-	if err != nil {
-		return false, err
-	}
-	slot.mu.Lock()
-	defer slot.mu.Unlock()
-	slot.discarded = true
-	if slot.store != nil {
-		err = slot.store.Close()
-		slot.store, slot.path = nil, ""
-	}
-	path := s.queues.file(peer)
-	for _, file := range []string{path + "-wal", path + "-shm", path} {
-		switch removeErr := os.Remove(file); {
-		case removeErr == nil:
-			found = true
-		case !errors.Is(removeErr, os.ErrNotExist):
-			err = errors.Join(err, removeErr)
-		}
-	}
-	return found, err
 }
 
 // ForgetQueue drops the named peer's queue slot after DiscardQueue, once
@@ -356,14 +242,25 @@ func (s *Service) ForgetQueue(peer string) {
 	delete(s.queues.slots, peer)
 }
 
-// stopQueue stops queuing for the peer, logs it once, and reports it to
-// OnQueueFailure.
-func (s *Service) stopQueue(peer string, slot *queueSlot, err error) {
-	if !slot.stopped.CompareAndSwap(nil, &err) {
-		return
+// FindQueues opens the queues that exist, so that counting a long backlog does
+// not hold up the first article for its peer. It logs a warning for each queue
+// whose peer is not in the registry: somebody deleted the peer's directory by
+// hand, or the site directory is incomplete. Such a queue stays, because the
+// peer may come back.
+func (s *Service) FindQueues() {
+	found, err := os.ReadDir(s.queues.root)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("look for outbound queues", "error", err)
 	}
-	slog.Error("outbound queue failed, queuing stopped until a restart", "peer", peer, "error", err)
-	if s.onQueueFailure != nil {
-		s.onQueueFailure(peer, err)
+	for _, entry := range found {
+		peer := entry.Name()
+		if !entry.IsDir() || !peers.ValidName(peer) {
+			continue
+		}
+		if !s.registered(peer) {
+			slog.Warn("outbound queue without a peer, it is kept", "peer", peer, "directory", s.queues.dir(peer))
+		} else if _, err := s.queues.open(peer, false); err != nil {
+			slog.Warn("open outbound queue", "peer", peer, "error", err) // Its next use tries again.
+		}
 	}
 }

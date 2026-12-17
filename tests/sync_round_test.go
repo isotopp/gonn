@@ -138,10 +138,16 @@ func (s *syncRoundSite) counts() syncCounts {
 	}
 }
 
-// socketStats reads the counters of gonn stats over the control socket and
-// renders them as gonn stats prints them. The stats action replies with
-// data, not text, so control.Call would return nothing.
+// socketStats is socketCounters, rendered as gonn stats prints it.
 func socketStats(t *testing.T, ctx context.Context, site string) string {
+	t.Helper()
+	return socketCounters(t, ctx, site).Text()
+}
+
+// socketCounters reads the counters of gonn stats over the control socket.
+// The stats action replies with data, not text, so control.Call would return
+// nothing.
+func socketCounters(t *testing.T, ctx context.Context, site string) management.Counters {
 	t.Helper()
 	resp, err := controlsocket.Exchange(ctx, site, controlsocket.Request{Action: "stats"})
 	if err != nil {
@@ -151,7 +157,7 @@ func socketStats(t *testing.T, ctx context.Context, site string) string {
 	if err := json.Unmarshal(resp.Data, &reply); err != nil {
 		t.Fatalf("stats data: %v\n%s", err, resp.Data)
 	}
-	return reply.Counters.Text()
+	return reply.Counters
 }
 
 // waitRounds waits until at least n more rounds have finished, and returns
@@ -364,8 +370,13 @@ func TestCleanStopSyncsEveryStoreInAFinalRound(t *testing.T) {
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	s.start()
 	after := s.waitRounds(5)
-	if after.cycbuff != 0 || after.articles != 0 || after.metadata != 0 || after.queue != 0 {
+	if after.cycbuff != 0 || after.articles != 0 || after.metadata != 0 {
 		t.Errorf("stores had unsynced writes after a clean stop and restart: %+v", after)
+	}
+	// A queue cannot tell whether an earlier process has synced its files, so it
+	// syncs them once.
+	if after.queue != 1 {
+		t.Errorf("the queue was synced %d times after a restart; want once", after.queue)
 	}
 	conn, read := s.newsreader()
 	defer conn.Close()

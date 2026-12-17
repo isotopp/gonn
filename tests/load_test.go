@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"gonn/internal/disksync"
-	"gonn/internal/queue"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
@@ -101,7 +100,9 @@ func (r loadResult) report(t *testing.T) {
 }
 
 // TestRelayLoad feeds one daemon and measures how fast it forwards the
-// articles to a second gonn daemon over its outbound queue. It runs only
+// articles to a second gonn daemon, until that has accepted the last one. It
+// reports the rate at which the first daemon accepts them meanwhile, the time
+// until the second has them all, and the CPU time of the first. It runs only
 // when GONN_LOAD_ARTICLES is set, and takes the same settings as
 // TestTransitLoad; a prefilled history is copied to both daemons.
 // GONN_LOAD_RTT adds a round-trip delay in milliseconds
@@ -158,43 +159,37 @@ func relayLoad(t *testing.T, articles int, beside webLoad) loadResult {
 	readers := newWebReaders(t, binary, siteDir, beside)
 
 	var watch func() processUse
-	began, feeding := time.Now(), time.Time{}
+	var feeding time.Time
 	ids, _ := feedLoad(t, binary, siteDir, articles, beside.threads, func() {
-		feeding = time.Now()
 		watch = watchProcess(t, pid)
 		readers.start()
+		feeding = time.Now()
 	})
-	fed := time.Since(began)
-	store, err := queue.Open(t.Context(), peerQueuePath(siteDir, "down"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	// A loop of its own rather than waitUntil: it polls every 5 ms, as the
-	// drain time is the measurement, and its guard is the load's size.
+	fed := time.Since(feeding)
+	// The relay's own count says when it has everything. It has no peer to
+	// count a queue for, so asking it costs little. A loop of its own rather
+	// than waitUntil, as this time is the measurement and its guard is the
+	// load's size. The readers' posts are relayed too, and must not stand in
+	// for articles of the feed.
 	for {
-		entries, err := store.Newest(t.Context(), time.Time{}, 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(entries) == 0 {
+		has := int(socketCounters(t, t.Context(), relay).Articles.Accepted)
+		want := len(ids) + readers.posted()
+		if has >= want {
 			break
 		}
-		if time.Since(began) > daemonWait(10*time.Minute) {
-			t.Fatal("outbound queue did not drain")
+		if time.Since(feeding) > daemonWait(10*time.Minute) {
+			t.Fatalf("the relay has only %d of %d articles", has, want)
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
-	elapsed := time.Since(began)
+	elapsed := time.Since(feeding)
+	result := loadResult{rate: float64(len(ids)) / elapsed.Seconds(), use: watch()}
 	t.Logf("relayed %d articles in %v (feed finished after %v): %.0f articles/s",
-		len(ids), elapsed.Round(time.Millisecond), fed.Round(time.Millisecond), float64(len(ids))/elapsed.Seconds())
-	// The line above counts the time in which the articles are made. The
-	// comparison does not.
-	result := loadResult{rate: float64(len(ids)) / time.Since(feeding).Seconds(), use: watch()}
+		len(ids), elapsed.Round(time.Millisecond), fed.Round(time.Millisecond), result.rate)
 	result.report(t)
 	result.calls = readers.stop()
 
-	// Every article must have reached the relay, not merely left the queue.
+	// The relay must know every article of the feed, not merely as many.
 	conn, reader := dialIHAVEPeer(t, binary, relay)
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(daemonWait(time.Minute))); err != nil {

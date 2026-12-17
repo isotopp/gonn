@@ -30,7 +30,7 @@ Each site stops the feed it sends first, then removes the login it gave the othe
 
 ## Pausing instead of ending
 
-If the reason is temporary (maintenance, a move, a volume problem), we can pause the feed instead. We keep queuing articles for you for up to `<7 days>` and send them, newest first, when we resume. A paused incoming feed answers your login with `400 Inbound feed temporarily unavailable`; your server should retry later.
+If the reason is temporary (maintenance, a move, a volume problem), we can pause the feed instead. We keep queuing articles for you for up to `<7 days>` and send them when we resume, in batches of up to an hour, the newest batch first. A paused incoming feed answers your login with `400 Inbound feed temporarily unavailable`; your server should retry later.
 
 ## Changing groups instead
 

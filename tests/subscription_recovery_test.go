@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"gonn/internal/management"
-	"gonn/internal/queue"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
@@ -143,19 +142,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 			accepted = append(accepted, id)
 		})
 	}
-	outbox, err := queue.Open(t.Context(), peerQueuePath(siteDir, "down"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer outbox.Close()
-	entries, err := outbox.Newest(t.Context(), time.Time{}, 20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var queued []string
-	for _, entry := range entries {
-		queued = append(queued, entry.MessageID)
-	}
+	queued := queuedIDs(t, peerQueuePath(siteDir, "down"))
 	slices.Sort(accepted)
 	slices.Sort(queued)
 	if !slices.Equal(accepted, queued) {

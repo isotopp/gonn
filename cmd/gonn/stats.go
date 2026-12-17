@@ -38,8 +38,8 @@ func (s statsReply) Text() string {
 
 func (s *daemon) stats(ctx context.Context) statsReply {
 	// The listener addresses change only under the daemon's mutex, so they
-	// are read under it as one snapshot. Counting queues reads SQLite, so
-	// it runs without the mutex.
+	// are read under it as one snapshot. The counters are read without it,
+	// because counting can open a peer queue.
 	s.mu.Lock()
 	addresses := listenerAddresses{
 		TransitImplicitTLS: s.transit.Address(nntp.ImplicitTLS), TransitStartTLS: s.transit.Address(nntp.StartTLS),
@@ -47,5 +47,5 @@ func (s *daemon) stats(ctx context.Context) statsReply {
 		ManagementHTTPS: s.management.Address(), MetricsHTTP: s.management.MetricsAddress(),
 	}
 	s.mu.Unlock()
-	return statsReply{Listeners: addresses, Counters: s.management.StatsCounters(ctx), Storage: s.storage.Stats(ctx)}
+	return statsReply{Listeners: addresses, Counters: s.management.StatsCounters(), Storage: s.storage.Stats(ctx)}
 }

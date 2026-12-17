@@ -74,17 +74,40 @@ requested: comp.lang.*,sci.*
 
 ## The queue
 
-The peer's delivery queue is not in its directory but with the other data, in `queues/<peer>.sqlite` in the storage directory (`paths.storage`). It has one row per queued Message-ID, with its arrival time and retry state. gonn creates it, and `queues/`, when the first article is queued for the peer. SQLite with a write-ahead log (`-wal`, `-shm` files while open).
+The peer's delivery queue is not in its directory but with the other data, in the directory `queues/<peer>/` in the storage directory (`paths.storage`). gonn makes it, and `queues/`, when the first article is queued for the peer. It holds **segments**:
 
-- Entries are added when an article is accepted and matches the effective subscription.
-- Delivery takes the newest eligible entries first.
-- An entry leaves when the peer accepts or refuses the article, when `peer purge` or `peer remove` runs, or when expiry finds it older than the queue window or its article gone.
-- Removing the outbound agreement leaves the file in place.
-- `peer remove` deletes the file. If it cannot, the peer is removed all the same, and the error names the file that is left.
+```console
+$ ls /var/lib/gonn/storage/queues/downstream.example.com
+1797529009535736000.segment
+1797529010265056000.progress
+1797529010265056000.segment
+$ head -n 2 /var/lib/gonn/storage/queues/downstream.example.com/1797529010265056000.segment
+2026-12-17T17:36:50.265056Z cad838f2778c85a28cb6526e5592a53a 11704390 257 <backlog-041182@example.net>
+2026-12-17T17:36:50.264845Z cad838f2778c85a28cb6526e5592a53a 11704675 257 <backlog-041154@example.net>
+```
 
-A queue can be without a peer, for example when someone deletes the peer's directory by hand. At the start gonn logs `outbound queue without a peer, it is kept` for each, with the file's name, and deletes nothing. If the peer's directory comes back, gonn uses the queue again after a `reload` or a restart. A new peer, made with `peer inbound set` or `peer outbound set`, starts with an empty queue: gonn deletes one left under its name and logs `deleted the queue left by an earlier peer`. If it cannot delete it, the command fails and the peer is not made.
+| File | What it is |
+|---|---|
+| `<start>.segment` | One line for each article: when it was queued (UTC), the identity of its buffer, its position and length there, and its Message-ID. `<start>` is the time of the first line, in nanoseconds since 1970, so the names sort by age. The file only grows. gonn starts a new one when the last has reached 4 MiB, about 30,000 articles, or when the times of its first article and the next are an hour apart. |
+| `<start>.progress` | Which lines of the segment are done. It is there once the peer has answered something. |
 
-Do not edit it. It survives restarts; back it up only if you want to keep a backlog across a restore (chapter 13).
+100,000 articles with Message-IDs of 60 characters take about 14 MB. You can read a segment with `less` and count its lines with `wc -l`, also while gonn runs. The lines include articles that are done; `gonn peer status` shows how many wait.
+
+- An article is added when it is accepted and matches the effective subscription.
+- Delivery takes the newest segment first, and within a segment the articles in order of arrival. So new articles go out before an older backlog. Articles that wait for another try come last, the one that has waited longest first.
+- An entry is done when the peer accepts or refuses the article, when it is older than the queue window, when its article is gone, or when `peer purge` runs. An article the peer defers stays, and is offered again after two seconds or later.
+- What was offered without an answer when a connection broke is offered again in the same way, but one article at a time, as one of them may have broken it. So an article that breaks each connection, or whose body cannot be read, does not hold up the others.
+- At most about 10,000 articles of a peer wait for another try. Until some of them are done, gonn offers the peer no others.
+- gonn deletes a segment when all of it is done. Expiry deletes one in which every entry is past the queue window or its article is gone.
+- The number of waiting articles can include some that will not be sent: those past the queue window, for up to an hour, until all of their segment is, and those whose article is gone, until delivery or expiry reaches them.
+- The progress is saved in each sync round, but not synced to the disk. If it is lost or damaged, gonn offers the segment again, and the peer refuses what it has. Lines that cannot be read are skipped, with one warning for each file.
+- A segment that cannot be read at all does not hold up the others. gonn logs one error with its name, keeps the file, and tries to read it again after a restart. Its articles do not count as waiting. Expiry deletes it when it is past the queue window, and `peer purge` at once.
+- Removing the outbound agreement leaves the queue in place.
+- `peer remove` deletes the queue. If it cannot, the peer is removed all the same, and the error names the file that is left.
+
+A queue can be without a peer, for example when someone deletes the peer's directory by hand. At the start gonn logs `outbound queue without a peer, it is kept` for each, with its directory, and deletes nothing. If the peer's directory comes back, gonn uses the queue again after a `reload` or a restart. A new peer, made with `peer inbound set` or `peer outbound set`, starts with an empty queue: gonn deletes one left under its name and logs `deleted the queue left by an earlier peer`. If it cannot delete it, the command fails and the peer is not made.
+
+Do not edit the files while gonn runs. The queue survives restarts; back it up only if you want to keep a backlog across a restore ([chapter 13](../handbook/13-backup-and-recovery.md#the-peers-queues-while-running)).
 
 ## Other files
 

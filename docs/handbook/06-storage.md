@@ -93,7 +93,7 @@ Split that into members of a convenient size, for example four of 54 GiB or one 
 Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at once. On Linux, gonn reserves the space with `fallocate`, so creation is fast, and on ext4 and XFS a buffer never needs more space later. ZFS and Btrfs are different; see [Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs). Leave room for:
 
 - the article store (see [above](#the-article-store)) and the small metadata database,
-- outbound queues under `peers/`,
+- the [peers' queues](../reference/peer-files.md#the-queue), about 14 MB for each 100,000 waiting articles,
 - the next member you add, and the members you retire until they have emptied (see [Retiring a member](#retiring-a-member)),
 - the free-space margin `GONN_MIN_FREE` (1 GiB by default), below which gonn stops taking articles (see [Durability](#durability)).
 
@@ -390,7 +390,7 @@ Times are RFC 3339 UTC, or `none` without articles. The figures are approximate.
 
 ## Durability
 
-An accepted article lives in three stores: its body in a buffer, its history entry and group numbers in the article store, and a delivery entry for each downstream peer in that peer's queue, `queues/<peer>.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept tens of thousands of articles a second.
+An accepted article lives in three stores: its body in a buffer, its history entry and group numbers in the article store, and a delivery entry for each downstream peer in that peer's queue, `queues/<peer>/`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept tens of thousands of articles a second.
 
 ### The sync round
 
@@ -399,7 +399,7 @@ Each round syncs, in this order:
 1. every buffer written to since the last round, active and retired,
 2. the article store,
 3. `metadata.sqlite`, which changes only with groups and control messages,
-4. every peer queue with changes since the last round.
+4. every peer queue with new articles since the last round.
 
 A store without writes is skipped, so an idle site syncs nothing. A round runs every `GONN_SYNC_INTERVAL` (1 second), and early when one buffer has taken `GONN_SYNC_BYTES` (64 MiB) since its last sync; an early round syncs every store, not only that buffer. A clean shutdown ends with a final round.
 
@@ -407,15 +407,16 @@ Replies to peers (`235`, `239`) do not wait for a round. **Reader posts do.** A 
 
 There is one short wait for everybody: while a round syncs the log of the article store, no new article is filed. That takes as long as the disk needs for one sync ([measurements](14-performance.md#what-the-sync-round-costs)).
 
-`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), shows the reader posts waiting for the next round (`sync round waiting`; one that stays above zero means rounds are slow or stuck), and each sync of the article store and the databases (`database articles sync p50`, …); the buffers' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
+`gonn stats` counts the rounds and times them (`sync rounds`, `sync round p50`, `p99`), shows the reader posts waiting for the next round (`sync round waiting`; one that stays above zero means rounds are slow or stuck), and each sync of the article store, `metadata.sqlite` and the queues (`database articles sync p50`, …); the buffers' syncs are the `spool <name> sync` lines. The [metrics reference](../reference/metrics.md#sync-rounds) has the details.
 
 ### What a crash or power loss costs
 
-**A process crash loses nothing gonn has acknowledged.** When gonn itself dies, through `kill -9`, the OOM killer, or a panic, the kernel keeps running. Everything gonn wrote is in the kernel's page cache, synced or not, and reaches the disk as usual. After a restart, every article acknowledged with `235`, `239` or `240` is retrievable, with its group numbers, and is still queued for delivery. The one cost is the reserved stretch below.
+**A process crash loses nothing gonn has acknowledged.** When gonn itself dies, through `kill -9`, the OOM killer, or a panic, the kernel keeps running. Everything gonn wrote is in the kernel's page cache, synced or not, and reaches the disk as usual. After a restart, every article acknowledged with `235`, `239` or `240` is retrievable, with its group numbers, and is still queued for delivery. There are two small costs: the reserved stretch below, and that gonn offers a peer again what it answered since the last round. The peer refuses what it has.
 
 **An OS crash or a power loss can cost the last moments.** It takes the page cache with it, so each store can lose what was written to it since the last round, at most about one `GONN_SYNC_INTERVAL`:
 
 - **Articles accepted since the last round can be lost.** gonn has already told the sender it has them, so the sender will not resend. Usenet is redundant: readers and downstream peers get them from other feeds. If an article's history entry was lost too, a later offer of it is accepted again.
+- **Articles queued for a peer since the last round can be missing in its queue.** The peer gets them from another feed. Others may be offered to it again, and it refuses them.
 - **Reader posts answered with `240` are not lost.** Their round finished before the reply.
 - **The stores may disagree about the last moments**, for example a body whose history entry was lost, or a history entry whose body was lost. gonn recovers from each case without a repair command. Chapter 13 lists them in [Crash recovery](13-backup-and-recovery.md#crash-recovery).
 
@@ -438,7 +439,7 @@ Three runtime settings change these limits: `sync.interval`, `sync.bytes` and `s
 
 The interval covers all stores alike. The defaults suit most sites. If the server has no battery-backed write cache and power failures are likely, consider `GONN_SYNC_INTERVAL=250ms`. Watch `sync round p99` in `gonn stats` after any change: if rounds take most of the interval, the disk cannot keep up. A shorter interval does not slow reader posts, which start their own rounds.
 
-On Linux a sync is `fdatasync`. On macOS the buffers use `F_FULLFSYNC`, the article store the same, and the databases SQLite's `fullfsync` and `checkpoint_fullfsync`. These flush the drive's cache too and are much slower; macOS figures say little about Linux performance.
+On Linux a sync is `fdatasync`. On macOS the buffers, the article store and the queues use `F_FULLFSYNC`, and the databases SQLite's `fullfsync` and `checkpoint_fullfsync`. These flush the drive's cache too and are much slower; macOS figures say little about Linux performance.
 
 ### Full and failing disks
 
@@ -451,7 +452,7 @@ gonn keeps an **admission state**, shown in the `admission:` line of `gonn stats
 | `disk_full` | The article store's filesystem has less than 10 MB free, or the store found no space for a write. Also if it cannot open a file because too many are open; the reason then says so | Pauses admission. The article being written waits, and its sender gets no reply until it is stored. Expiry keeps running as far as it can | Free space ([how](17-troubleshooting.md#admission-paused-or-stopped)). With 20 MB free the state ends by itself within a second, without a restart. |
 | `failed` | The article store or `metadata.sqlite` could not be synced for another reason than a full disk, a write to it failed with an I/O error or on a read-only filesystem, or it is damaged | Stops admission; expiry does not touch the article store | Check the disk and the kernel log, fix the cause, and restart gonn. Only a restart ends it. |
 
-A full disk loses nothing: what was being written waits for space, and other articles are deferred. The last 10 MB are kept for expiry and for the store's own work. An I/O error, also one of a sync, may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed buffer takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer, and reader posts are still confirmed. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
+A full disk loses no accepted article: what was being written waits for space, and other articles are deferred. If a queue finds no space for an article gonn has accepted, that peer does not get it from gonn ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)). The last 10 MB are kept for expiry and for the store's own work. An I/O error, also one of a sync, may have lost data that gonn believes written, so gonn stops writing to that store until a restart. A failed buffer takes no more writes and its filings are deferred; a failed peer queue stops queuing for that peer, and reader posts are still confirmed. Neither changes the state, but both show in the `admission:` line, for example `admission: running; failed: queue:news.example.org (…)`.
 
 `GONN_MIN_FREE` takes a size like `GONN_SYNC_BYTES`, and `0` turns that check off; `disk_full` still guards the last 10 MB. The buffers are not checked on their own, because they are preallocated; on ZFS and Btrfs, where they still take space, the check of the storage directory's filesystem sees it ([Copy-on-write filesystems](#copy-on-write-filesystems-zfs-and-btrfs)). Chapter 17, [Admission paused or stopped](17-troubleshooting.md#admission-paused-or-stopped), goes through each case.
 

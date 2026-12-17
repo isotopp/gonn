@@ -318,6 +318,16 @@ func (p *webPerson) visit() bool {
 	return p.pause(500*time.Millisecond, 1500*time.Millisecond)
 }
 
+// posted is the number of posts that gonn has accepted so far.
+func (w *webReaders) posted() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if c := w.calls["post"]; c != nil {
+		return len(c.answered)
+	}
+	return 0
+}
+
 // listed counts the articles of a reader's menu.
 func (w *webReaders) listed(articles int) {
 	w.mu.Lock()

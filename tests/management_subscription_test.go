@@ -86,18 +86,9 @@ func TestSubscriptionAPISerializesConditionalUpdatesAndRoutesNewArrivals(t *test
 	}
 	const queuedBefore = "<queued-before-edit@example.net>"
 	ingest(queuedBefore, "local.before")
-	outbox := openDaemonQueue(t, peerQueuePath(site, "down"))
-	defer outbox.Close()
 	queued := func(want ...string) {
 		t.Helper()
-		entries, err := outbox.Newest(t.Context(), time.Time{}, 20)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var ids []string
-		for _, entry := range entries {
-			ids = append(ids, entry.MessageID)
-		}
+		ids := queuedIDs(t, peerQueuePath(site, "down"))
 		slices.Sort(ids)
 		slices.Sort(want)
 		if !slices.Equal(ids, want) {

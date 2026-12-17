@@ -264,7 +264,7 @@ func TestControlWrite(t *testing.T) {
 func TestOtherFailedStoresLeaveTheStateAlone(t *testing.T) {
 	tracker, log := newTracker(t)
 	first := errors.New("buffer sync failed: input/output error")
-	tracker.StoreFailed("queue:down", errors.New("database sync failed"))
+	tracker.StoreFailed("queue:down", errors.New("sync peer queue: input/output error"))
 	tracker.StoreFailed("cycbuff:default", first)
 	tracker.StoreFailed("cycbuff:default", errors.New("second"))
 	expectState(t, tracker, admissionstate.Running)
