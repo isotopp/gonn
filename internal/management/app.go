@@ -29,6 +29,12 @@ const (
 // handbooks. It is not below /handbooks/, so that a proxy can refuse that.
 const stylesheet = "/style.css"
 
+// welcome is what the page at / offers.
+type welcome struct {
+	Apps      site.WebSettings
+	Handbooks []handbooks.Handbook
+}
+
 var startPage = template.Must(template.ParseFS(web.Start, "index.html"))
 
 // newWebMux returns the routes of the web listener with the apps that cfg
@@ -36,7 +42,7 @@ var startPage = template.Must(template.ParseFS(web.Start, "index.html"))
 // no routes, so each of its paths answers 404.
 func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 	var start bytes.Buffer
-	if err := startPage.Execute(&start, cfg); err != nil {
+	if err := startPage.Execute(&start, welcome{cfg, s.handbooks}); err != nil {
 		return nil, err
 	}
 	pages, err := s.handbookPages()

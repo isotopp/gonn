@@ -32,7 +32,7 @@ func linksOf(page string) []string {
 }
 
 // Each switch turns its app on and off, page, assets and interface, on the
-// open listener. The start page links to what is on.
+// open listener. The welcome page links to what is on.
 func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 	h := newHarness(t)
 	h.reload(true, true)
@@ -104,10 +104,10 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 				}
 			}
 			slices.Sort(links)
-			offered = append(offered, "/handbooks/") // always
+			offered = append(offered, "/", "/handbooks/cooking/") // always
 			slices.Sort(offered)
 			if !slices.Equal(links, offered) {
-				t.Errorf("the start page offers %v, want %v", links, offered)
+				t.Errorf("the welcome page offers %v, want %v", links, offered)
 			}
 
 			// The metrics do not depend on the apps.

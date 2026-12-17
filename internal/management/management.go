@@ -132,6 +132,8 @@ type Service struct {
 	webReader counters.WebReader
 	// peersApp and readersApp are the web apps with their versions.
 	peersApp, readersApp web.App
+	// handbooks are for the page at /.
+	handbooks []handbooks.Handbook
 	// handbookPages makes the pages of the handbooks at its first call, and
 	// returns the same ones after that.
 	handbookPages func() (map[string]handbooks.File, error)
@@ -164,6 +166,7 @@ func New(options Options) *Service {
 		verify:     verify,
 		users:      options.Users,
 		peersApp:   options.PeersApp, readersApp: options.ReadersApp,
+		handbooks: options.Handbooks,
 		handbookPages: sync.OnceValues(func() (map[string]handbooks.File, error) {
 			return handbooks.Render(options.Handbooks, stylesheet)
 		}),

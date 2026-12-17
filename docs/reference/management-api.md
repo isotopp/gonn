@@ -21,7 +21,7 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 
 | Method and path | Authentication | Purpose |
 |---|---|---|
-| `GET /` | none | A page with links to the apps that are on, and to the handbooks |
+| `GET /` | none | The welcome page: links to the apps that are on, and to each handbook |
 | `GET /style.css` | none | The stylesheet of that page and of the handbooks |
 | `GET /handbooks/` | none | The list of the handbooks (HTML) |
 | `GET /handbooks/operator/…` | none | This documentation: pages (HTML), and its pictures and example files |
