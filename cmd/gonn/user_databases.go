@@ -11,8 +11,8 @@ import (
 	"gonn/internal/reader"
 )
 
-// usersDir is the directory of the web readers' databases, in the nnrp
-// directory.
+// usersDir is the directory of the web readers' databases, in the
+// storage directory.
 const usersDir = "users"
 
 // removeUnknownUserDatabases deletes the databases of accounts that are not
