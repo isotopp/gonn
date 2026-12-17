@@ -15,9 +15,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05 done
-  class T06 inflight
-  class T07 todo
+  class T01,T02,T03,T04,T05,T06 done
+  class T07 inflight
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -29,8 +28,8 @@ flowchart TB
 | 🟢 [T-02: Pages on the app](#t-02) | US-02, US-03 | [T-01](#t-01), [T-05](#t-05) | `907de9a` |
 | 🟢 [T-03: Example program](#t-03) | US-09 | [T-01](#t-01) | `e4a6232` |
 | 🟢 [T-04: Client guide](#t-04) | US-05 to US-08 | [T-03](#t-03) | `41f45e9` |
-| 🔶 [T-06: Handout and links](#t-06) | US-04 | [T-02](#t-02), [T-04](#t-04) | |
-| 🟥 [T-07: Demo](#t-07) | all | [T-06](#t-06) | |
+| 🟢 [T-06: Handout and links](#t-06) | US-04 | [T-02](#t-02), [T-04](#t-04) | `b46c25a` |
+| 🔶 [T-07: Demo](#t-07) | all | [T-06](#t-06) | |
 
 ## Integration
 
