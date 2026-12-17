@@ -364,7 +364,7 @@ See [chapter 8](../handbook/08-peers.md) and [chapter 9](../handbook/09-subscrip
 | `peer pause <peer> [inbound\|outbound\|all]` | Pause one direction, or both (the default). |
 | `peer resume <peer> [inbound\|outbound\|all]` | Resume. |
 | `peer purge <peer> [--yes]` | Discard every article waiting for the peer, and keep the peer. Asks first on a terminal, with the count. |
-| `peer remove <peer> [--yes]` | Remove the peer: drop it from the registry, end its sessions and transfers at once, discard its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Asks first on a terminal, with the counts `peer status` shows; prints how many waiting articles it discarded. The name can be used again, with an empty queue. |
+| `peer remove <peer> [--yes]` | Remove the peer: drop it from the registry, end its sessions and transfers at once, delete its queue, and move `peers/<peer>/` to `peers/.removed/<peer>-<UTC time>/` as a backup. Asks first on a terminal, with the counts `peer status` shows; prints how many waiting articles it discarded. If the queue cannot be deleted, the peer is removed all the same, and the error names the file. The name can be used again, with an empty queue. |
 | `peer subscription limit <peer> <patterns>` | Set the groups you allow the peer. |
 | `peer subscription request <peer> <patterns>` | Set the groups the peer wants. |
 | `peer subscription show <peer>` | Show limit, request, and the effective patterns. |

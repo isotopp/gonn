@@ -19,14 +19,17 @@ Everything a gonn site needs is in one directory, given to every command with `-
 │   │   └── …                              its list of tables, options and lock
 │   ├── metadata.sqlite              0600  pending controls, applied checkgroups, creation times of groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
-│   └── metadata.sqlite-shm          0600  SQLite shared memory
+│   ├── metadata.sqlite-shm          0600  SQLite shared memory
+│   └── queues/                      0700  queues of the peers, once needed
+│       ├── <peer>.sqlite            0600  one for each peer, created on first use
+│       ├── <peer>.sqlite-wal        0600  SQLite write-ahead log, while open
+│       └── <peer>.sqlite-shm        0600  SQLite shared memory, while open
 ├── peers/                           0700  paths.peers
 │   └── <peer>/                      0700  one per peer
 │       ├── identity.yaml            0600
 │       ├── allowed.yaml             0600
 │       ├── requested.yaml           0600
-│       ├── effective.yaml           0600
-│       └── outbound.sqlite          0600  queue, created on first use
+│       └── effective.yaml           0600
 ├── nnrp/                            0700  paths.nnrp
 │   ├── readers.yaml                 0600  reader accounts (verifiers), once added
 │   ├── motd.txt                     0600  message of the day, once set
@@ -58,8 +61,9 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `storage/*.cycbuff` | `init` (`default`), `storage sync` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
+| `storage/queues/<peer>.sqlite*` | The first article queued for the peer | The daemon; deleted by `peer remove` | Never. See [the queue](peer-files.md#the-queue). |
 | `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
-| `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers' identity and subscription files, without their queue. Move one back to `peers/<peer>/` and reload to restore the peer. Delete them by hand when sure. |
+| `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers' identity and subscription files. Move one back to `peers/<peer>/` and reload to restore the peer. Delete them by hand when sure. |
 | `run/control.sock` | `serve` | | No. |
 | `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
 
@@ -76,12 +80,12 @@ gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite" is from an older
 The history, articles and article numbers in it cannot be used. gonn did not start, and nothing was changed.
 To start with an empty history, delete these files and start gonn again:
   /var/lib/gonn/storage/metadata.sqlite
-  /var/lib/gonn/peers/example/outbound.sqlite
+  /var/lib/gonn/storage/queues/example.sqlite
 Leave the buffers (*.cycbuff). New articles overwrite the old ones, which can no longer be read.
 Article numbers begin at 1 again. Posts waiting for peers and control messages waiting for review are lost.
 ```
 
-It lists the files that exist, with `-wal` and `-shm` files after a kill, and the queue of every peer, because the queues name articles that only the old database could find. Groups, accounts, peers, subscriptions and settings stay. Peers may offer old articles again, and gonn takes those within the history window as new. Newsreaders must forget what they have read of the site, as the numbers begin again. To keep the old articles, go on with the older gonn.
+It lists the files that exist, with `-wal` and `-shm` files after a kill, and every queue in `queues/`, also one without a peer, because the queues name articles that only the old database could find. Groups, accounts, peers, subscriptions and settings stay. Peers may offer old articles again, and gonn takes those within the history window as new. Newsreaders must forget what they have read of the site, as the numbers begin again. To keep the old articles, go on with the older gonn.
 
 ## The message of the day
 
@@ -153,7 +157,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
 | `metadata.sqlite` | Grows with the groups and the pending control messages; small |
-| `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
+| `queues/<peer>.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
 | `nnrp/users/*.sqlite` | Usually well below a megabyte for each web reader |
 | Everything else | Kilobytes |
 

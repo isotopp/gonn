@@ -1,6 +1,6 @@
 # Peer files reference
 
-Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the daemon user. The directory name is the peer's name. gonn reads every subdirectory with a valid peer name and an `identity.yaml` on start and on `gonn reload`. `gonn peer remove` deletes the peer's queue and moves the rest of its directory to `peers/.removed/<peer>-<UTC time>/`; that name is not a valid peer name, so gonn does not load it.
+Each peer has a directory `peers/<peer>/` (under `paths.peers`), private to the daemon user. The directory name is the peer's name. gonn reads every subdirectory with a valid peer name and an `identity.yaml` on start and on `gonn reload`. `gonn peer remove` deletes the peer's [queue](#the-queue) and moves its directory to `peers/.removed/<peer>-<UTC time>/`; that name is not a valid peer name, so gonn does not load it.
 
 ## `identity.yaml`
 
@@ -72,14 +72,17 @@ allowed: comp.*,sci.*,!comp.binaries.*
 requested: comp.lang.*,sci.*
 ```
 
-## `outbound.sqlite`
+## The queue
 
-The peer's delivery queue: one row per queued Message-ID, with its arrival time and retry state. Created when the first article is queued for the peer. SQLite with a write-ahead log (`-wal`, `-shm` files while open).
+The peer's delivery queue is not in its directory but with the other data, in `queues/<peer>.sqlite` in the storage directory (`paths.storage`). It has one row per queued Message-ID, with its arrival time and retry state. gonn creates it, and `queues/`, when the first article is queued for the peer. SQLite with a write-ahead log (`-wal`, `-shm` files while open).
 
 - Entries are added when an article is accepted and matches the effective subscription.
 - Delivery takes the newest eligible entries first.
 - An entry leaves when the peer accepts or refuses the article, when `peer purge` or `peer remove` runs, or when expiry finds it older than the queue window or its article gone.
 - Removing the outbound agreement leaves the file in place.
+- `peer remove` deletes the file. If it cannot, the peer is removed all the same, and the error names the file that is left.
+
+A queue can be without a peer, for example when someone deletes the peer's directory by hand. At the start gonn logs `outbound queue without a peer, it is kept` for each, with the file's name, and deletes nothing. If the peer's directory comes back, gonn uses the queue again after a `reload` or a restart. A new peer, made with `peer inbound set` or `peer outbound set`, starts with an empty queue: gonn deletes one left under its name and logs `deleted the queue left by an earlier peer`. If it cannot delete it, the command fails and the peer is not made.
 
 Do not edit it. It survives restarts; back it up only if you want to keep a backlog across a restore (chapter 13).
 
