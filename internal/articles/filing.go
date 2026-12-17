@@ -33,10 +33,10 @@ func (s *Store) Remember(ctx context.Context, entry History) error {
 // When it returns nil, the article is stored and survives the end of the
 // process, and after the next Sync also a power loss. When it returns an
 // error, nothing of the filing is there, with one exception: if the disk
-// fails or the store is closed while the filing is being written, only the
-// next start shows whether it was stored. A filing that finds no space to be
-// written waits for it, and later ones are refused with an error that wraps
-// ENOSPC.
+// fails, or the store is closed or told to StopWaiting while the filing is
+// being written, only the next start shows whether it was stored. A filing that
+// finds no space to be written waits for it, and later ones are refused with an
+// error that wraps ENOSPC.
 //
 // Concurrent calls share commits, but a failure undoes only that call's
 // changes. The callback runs on the writer's goroutine, so it must be quick
@@ -357,10 +357,13 @@ func (b *batch) commit() error {
 }
 
 // write commits a batch. Once the disk has failed, a commit never returns, so
-// it is left behind then.
+// it is left behind then. After StopWaiting, so is one that waits for space.
 func (s *Store) write(batch *pebble.Batch) error {
 	if state, err := s.disk.State(); state == Failed {
 		return err
+	}
+	if s.gaveUp.Load() {
+		return pebblefs.ErrFull
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -369,20 +372,34 @@ func (s *Store) write(batch *pebble.Batch) error {
 		err := batch.Commit(pebble.Sync)
 		done <- errors.Join(err, batch.Close())
 	}()
-	select {
-	case err := <-done:
-		return err
-	case <-s.disk.Failed():
-		_, err := s.disk.State()
-		return err
-	case <-s.abandoned:
-		if state, err := s.disk.State(); state == Failed {
+	stopping := s.stopping
+	var tick <-chan time.Time
+	for {
+		select {
+		case err := <-done:
 			return err
+		case <-s.disk.Failed():
+			_, err := s.disk.State()
+			return err
+		case <-stopping:
+			stopping = nil
+			ticker := time.NewTicker(giveUpEvery)
+			defer ticker.Stop()
+			tick = ticker.C
+		case <-tick:
+			if s.disk.Held() > 0 {
+				s.gaveUp.Store(true)
+				return pebblefs.ErrFull
+			}
+		case <-s.abandoned:
+			if state, err := s.disk.State(); state == Failed {
+				return err
+			}
+			if s.disk.Held() > 0 {
+				return pebblefs.ErrFull
+			}
+			return ErrClosed
 		}
-		if s.disk.Held() > 0 {
-			return pebblefs.ErrFull
-		}
-		return ErrClosed
 	}
 }
 

@@ -79,16 +79,31 @@ func (f *diskFS) OpenDir(name string) (vfs.File, error) {
 }
 
 // No error of the following four is an answer that Pebble could use. Even if
-// the file or the directory is missing, it ends the process.
+// the file or the directory is missing, it ends the process. The exception is
+// a table that a compaction creates when the disk is full: see compactions.
 
 func (f *diskFS) Create(name string, category vfs.DiskWriteCategory) (vfs.File, error) {
 	f.settleMarker(name)
 	var base vfs.File
-	f.disk.try("create", name, func() (err error) {
+	create := func() (err error) {
 		base, err = f.base.Create(name, category)
 		return err
-	})
-	return f.counted(name, category, base), nil
+	}
+	if category == compactionCategory {
+		if err := f.disk.waitToCompact(); err != nil {
+			return nil, err
+		}
+		if err := f.disk.tryCompaction("create", name, create); err != nil {
+			return nil, err
+		}
+	} else {
+		f.disk.try("create", name, create)
+	}
+	opened := f.file(name, base)
+	opened.compaction = category == compactionCategory
+	opened.flush = category == flushCategory
+	opened.count = f.disk.counts.of(category)
+	return opened, nil
 }
 
 func (f *diskFS) OpenReadWrite(name string, category vfs.DiskWriteCategory, opts ...vfs.OpenOption) (vfs.File, error) {
@@ -208,7 +223,12 @@ type file struct {
 	disk *Disk
 	name string
 	log  bool
-	size int64 // written so far, for a log
+	// compaction is set for a table that a compaction writes. Pebble can do
+	// without it, so it gets an error when the disk is full.
+	compaction bool
+	// flush is set for a table that a flush writes.
+	flush bool
+	size  int64 // written so far, for a log
 	// count, if not nil, adds up the bytes written. See Disk.Written.
 	count *atomic.Int64
 
@@ -235,35 +255,41 @@ func (f *file) Stat() (info vfs.FileInfo, err error) {
 }
 
 func (f *file) Write(p []byte) (int, error) {
-	f.write(p, f.base.Write)
-	return len(p), nil
+	return f.write(p, f.base.Write)
 }
 
 func (f *file) WriteAt(p []byte, offset int64) (int, error) {
-	f.write(p, func(rest []byte) (int, error) {
+	return f.write(p, func(rest []byte) (int, error) {
 		return f.base.WriteAt(rest, offset+int64(len(p)-len(rest)))
 	})
-	return len(p), nil
 }
 
 // write writes all of p. A disk that runs full can take the first part of a
 // write, so each attempt goes on with the rest.
-func (f *file) write(p []byte, write func([]byte) (int, error)) {
+func (f *file) write(p []byte, write func([]byte) (int, error)) (int, error) {
 	f.dirty = true
 	rest := p
-	f.disk.try("write", f.name, func() error {
+	attempt := func() error {
 		n, err := write(rest)
 		rest = rest[n:]
 		if err == nil && len(rest) > 0 {
 			err = io.ErrShortWrite
 		}
 		return err
-	})
+	}
+	if f.compaction {
+		if err := f.disk.tryCompaction("write", f.name, attempt); err != nil {
+			return len(p) - len(rest), err
+		}
+	} else {
+		f.disk.try("write", f.name, attempt)
+	}
 	f.size += int64(len(p))
 	f.disk.wrote(len(p))
 	if f.count != nil {
 		f.count.Add(int64(len(p)))
 	}
+	return len(p), nil
 }
 
 // Preallocate reserves space for a log, more than the size of a memtable at
@@ -283,26 +309,23 @@ func (f *file) Preallocate(offset, length int64) error {
 }
 
 func (f *file) Sync() error {
-	f.syncUnlessSkipped(f.base.Sync)
-	return nil
+	return f.syncUnlessSkipped(f.base.Sync)
 }
 
 func (f *file) SyncData() error {
-	f.syncUnlessSkipped(f.base.SyncData)
-	return nil
+	return f.syncUnlessSkipped(f.base.SyncData)
 }
 
 // SyncTo may start writing out a part of the file. The false it returns says
 // that nothing is certain to be on disk, which allows it to do nothing.
-func (f *file) SyncTo(length int64) (bool, error) {
-	full := false
+func (f *file) SyncTo(length int64) (full bool, err error) {
 	if !f.log {
-		f.sync(func() (err error) {
+		err = f.sync(func() (err error) {
 			full, err = f.base.SyncTo(length)
 			return err
 		})
 	}
-	return full, nil
+	return full, err
 }
 
 // syncUnlessSkipped syncs the file, except a log if no round has begun since
@@ -312,17 +335,16 @@ func (f *file) SyncTo(length int64) (bool, error) {
 // round covers the commits acknowledged before it began. They were in the
 // log by then, and so before that sync. If the sync is still running, Pebble
 // calls this only after it, since syncs of one log follow each other.
-func (f *file) syncUnlessSkipped(sync func() error) {
+func (f *file) syncUnlessSkipped(sync func() error) error {
 	if !f.log {
-		f.sync(sync)
-		return
+		return f.sync(sync)
 	}
 	rounds := f.disk.rounds.Load() // before the sync, not after it
 	if f.rounds == rounds {
 		f.disk.enter()
-		return
+		return nil
 	}
-	f.sync(sync)
+	_ = f.sync(sync) // It returns no error for a log.
 	f.rounds = rounds
 	f.dirty = false
 	// A build that leaves out the syncs claims them too, because it must find
@@ -330,21 +352,30 @@ func (f *file) syncUnlessSkipped(sync func() error) {
 	if number, ok := logNumber(f.disk.base.PathBase(f.name)); ok {
 		f.disk.synced.Store(&claim{uint32(number), f.size})
 	}
+	return nil
 }
 
-// sync returns only if the sync succeeds. It follows the rules of package
+// sync returns only if the sync succeeds, except for a table of a flush or a
+// compaction on a full disk. It follows the rules of package
 // disksync: the calls that Pebble makes below are the same, and a build that
 // does not sync leaves them out. Files in memory, which are there to
 // simulate a power loss, have no descriptor and are synced in any build.
-func (f *file) sync(sync func() error) {
+func (f *file) sync(sync func() error) error {
 	f.disk.enter()
 	if !disksync.Enabled && f.base.Fd() != vfs.InvalidFd {
-		return
+		return nil
+	}
+	if f.compaction {
+		return f.disk.tryCompaction("sync", f.name, sync)
 	}
 	if err := sync(); err != nil {
+		if f.flush && vfs.IsNoSpaceError(err) {
+			return f.disk.retryFlush(err)
+		}
 		f.disk.fail("sync", f.name, err)
 		f.disk.holdForGood()
 	}
+	return nil
 }
 
 // Close makes up for the syncs that were left out of a log, since no later
@@ -352,9 +383,12 @@ func (f *file) sync(sync func() error) {
 // lost.
 func (f *file) Close() error {
 	if f.log && f.dirty {
-		f.sync(f.base.SyncData)
+		_ = f.sync(f.base.SyncData)
 	}
 	err := f.base.Close()
+	if f.compaction && vfs.IsNoSpaceError(err) {
+		return f.disk.compactions.failed(err)
+	}
 	if err != nil && !errors.Is(err, fs.ErrClosed) {
 		f.disk.fail("close", f.name, err)
 		f.disk.holdForGood()

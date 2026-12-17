@@ -15,12 +15,12 @@ type State int32
 const (
 	// Running takes articles.
 	Running State = iota
-	// DiskFull follows a filing that failed for lack of space.
-	// Each article still tries its own commit, and the first that
-	// succeeds returns the state to Running.
+	// DiskFull pauses admission while the article store has no space for an
+	// article. It follows the state of the store.
 	DiskFull
 	// LowSpace pauses admission while a filesystem holding a store is
 	// below the free-space threshold. The sync round sets and clears it.
+	// DiskFull hides it.
 	LowSpace
 	// Failed follows a permanent failure of the article store or of the
 	// metadata database. Only a restart clears it.
@@ -60,16 +60,26 @@ type Snapshot struct {
 	Failed []FailedStore
 }
 
-// Tracker holds the admission state. Filing reads it with one atomic
-// load; the changes are rare and run under its lock. Each change is
+// Tracker holds the admission state. The state of the article store is read
+// whenever the admission state is, and after each sync round, so that a change
+// is noticed also when nobody asks. Each change of the admission state is
 // logged once.
 type Tracker struct {
 	logger *slog.Logger
-	state  atomic.Int32
+	// articles returns why the article store takes no articles, or nil if it
+	// does. It is nil if no store is followed.
+	articles func() error
 
-	mu     sync.Mutex
-	reason string
-	failed map[string]error
+	state atomic.Int32
+	// full is whether the article store was out of space when it was last
+	// read. It changes only under mu.
+	full atomic.Bool
+
+	mu         sync.Mutex
+	failed     map[string]error
+	failReason string // of the first failure that stops admission
+	fullReason string
+	low        string // why admission pauses for low space, empty if it does not
 }
 
 // New returns a running Tracker that logs its changes to logger, or to
@@ -81,45 +91,49 @@ func New(logger *slog.Logger) *Tracker {
 	return &Tracker{logger: logger, failed: make(map[string]error)}
 }
 
+// FollowArticles makes the state follow the article store. why returns nil
+// while the store takes articles, an error that Classify finds temporary while
+// it is out of space, and a permanent one once it has failed. It is called for
+// every offer, so it must be cheap and must not block. Call FollowArticles
+// before the Tracker is shared.
+func (t *Tracker) FollowArticles(why func() error) { t.articles = why }
+
+// Update reads the state of the article store. The methods that return the
+// state or depend on it do so too. The sync round calls it, so that a change is
+// logged also when nothing is offered.
+func (t *Tracker) Update() {
+	if t.articles == nil || t.articles() == nil && !t.full.Load() {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	// Again, because another call may have seen a newer state meanwhile.
+	err := t.articles()
+	switch kind := Classify(err); {
+	case kind == Permanent:
+		t.fail(ArticlesStore, err)
+	case kind == Temporary && !t.full.Load():
+		t.full.Store(true)
+		t.fullReason = "out of space: " + err.Error()
+		t.change("", "error", err)
+	case err == nil && t.full.Load():
+		t.full.Store(false)
+		t.change("the article store has space again")
+	}
+}
+
 // State returns the current state.
 func (t *Tracker) State() State {
+	t.Update()
 	return State(t.state.Load())
 }
 
-// Admits reports whether offers and posts are taken: while running, and
-// while the disk is full, so that the next commit can find space again.
-func (t *Tracker) Admits() bool {
-	state := t.State()
-	return state == Running || state == DiskFull
-}
+// Admits reports whether offers and posts are taken: only while running.
+func (t *Tracker) Admits() bool { return t.State() == Running }
 
 // WritesMetadata reports whether expiry and the control messages may write
 // the article store and the metadata database: in every state but Failed.
-func (t *Tracker) WritesMetadata() bool {
-	return t.State() != Failed
-}
-
-// ArticleWrite records the outcome of a commit to the article store that files
-// an article or remembers a rejected one. A success after a temporary failure
-// returns the state to Running. A temporary failure sets DiskFull, and a
-// permanent one Failed. Other errors change nothing. A success costs one
-// atomic load.
-func (t *Tracker) ArticleWrite(err error) {
-	if err == nil {
-		if t.State() == DiskFull {
-			t.change(DiskFull, Running, "", nil)
-		}
-		return
-	}
-	switch Classify(err) {
-	case Temporary:
-		if t.State() == Running {
-			t.change(Running, DiskFull, "article store out of space: "+err.Error(), err)
-		}
-	case Permanent:
-		t.StoreFailed(ArticlesStore, err)
-	}
-}
+func (t *Tracker) WritesMetadata() bool { return t.State() != Failed }
 
 // ControlWrite records the outcome of a write to the metadata database, which
 // holds the control messages and the creation times of groups. A permanent
@@ -140,6 +154,11 @@ func (t *Tracker) ControlWrite(err error) {
 func (t *Tracker) StoreFailed(store string, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.fail(store, err)
+}
+
+// fail is StoreFailed under the lock.
+func (t *Tracker) fail(store string, err error) {
 	if _, known := t.failed[store]; known {
 		return
 	}
@@ -153,90 +172,86 @@ func (t *Tracker) StoreFailed(store string, err error) {
 	default:
 		return
 	}
-	from := t.State()
-	if from == Failed {
-		return
+	if t.failReason == "" {
+		t.failReason = reason
+		t.change("", "store", store, "error", err)
 	}
-	t.state.Store(int32(Failed))
-	t.reason = reason
-	t.logger.Error("admission state changed", "state", Failed, "reason", t.reason, "from", from, "store", store, "error", err)
 }
 
 // SetLowSpace pauses admission for lack of free space, giving the reason,
-// unless the state is Failed. A later call while paused only updates the
-// reason. The daemon's free-space check calls it after each sync round.
+// unless the state is Failed or DiskFull. A later call while paused only
+// updates the reason. The daemon's free-space check calls it after each sync
+// round.
 func (t *Tracker) SetLowSpace(reason string) {
+	t.Update() // A disk that has filled up at once is logged only as full.
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	switch from := t.State(); from {
-	case Failed:
-		return
-	case LowSpace:
-		t.reason = reason
-	default:
-		t.state.Store(int32(LowSpace))
-		t.reason = reason
-		t.logger.Warn("admission state changed", "state", LowSpace, "reason", reason, "from", from)
-	}
+	t.low = reason
+	t.change("")
 }
 
 // ClearLowSpace ends a pause for lack of free space, logging the reason
-// it ended; in any other state it does nothing. The reason is not kept:
+// it ended; without one it does nothing. The reason is not kept:
 // a running site has none.
 func (t *Tracker) ClearLowSpace(reason string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.State() != LowSpace {
-		return
+	if t.low != "" {
+		t.low = ""
+		t.change(reason)
 	}
-	t.state.Store(int32(Running))
-	t.reason = ""
-	t.logger.Info("admission state changed", "state", Running, "reason", reason, "from", LowSpace)
 }
 
-// change moves the state from one value to another, if it still has the
-// first, and logs the change once.
-func (t *Tracker) change(from, to State, reason string, err error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.State() != from {
+// change sets the state to the most severe one that applies, and logs it with
+// attrs if it is another. ended is the reason for the return to Running. The
+// caller holds the lock.
+func (t *Tracker) change(ended string, attrs ...any) {
+	from, to, level := t.current(), Running, slog.LevelInfo
+	switch {
+	case t.failReason != "":
+		to, level = Failed, slog.LevelError
+	case t.full.Load():
+		to, level = DiskFull, slog.LevelWarn
+	case t.low != "":
+		to, level = LowSpace, slog.LevelWarn
+	}
+	if to == from {
 		return
 	}
 	t.state.Store(int32(to))
-	t.reason = reason
-	level := slog.LevelInfo
-	attrs := []any{"state", to, "from", from}
-	if err != nil {
-		level = slog.LevelWarn
-		attrs = []any{"state", to, "reason", reason, "from", from, "error", err}
+	reason := t.reason()
+	if to == Running {
+		reason = ended
 	}
+	attrs = append([]any{"state", to, "reason", reason, "from", from}, attrs...)
 	t.logger.Log(context.Background(), level, "admission state changed", attrs...)
+}
+
+func (t *Tracker) current() State { return State(t.state.Load()) }
+
+// reason returns why the site is in its state, empty while running.
+func (t *Tracker) reason() string {
+	switch t.current() {
+	case Failed:
+		return t.failReason
+	case DiskFull:
+		return t.fullReason
+	case LowSpace:
+		return t.low
+	default:
+		return ""
+	}
 }
 
 // Snapshot returns the state, its reason and the failed stores.
 func (t *Tracker) Snapshot() Snapshot {
+	t.Update()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	snapshot := Snapshot{State: t.State(), Reason: t.reason}
+	snapshot := Snapshot{State: t.current(), Reason: t.reason()}
 	for store, err := range t.failed {
 		snapshot.Failed = append(snapshot.Failed, FailedStore{Store: store, Err: err})
 	}
 	slices.SortFunc(snapshot.Failed, func(a, b FailedStore) int { return strings.Compare(a.Store, b.Store) })
 	return snapshot
-}
-
-// ExpiryWrite records the errors of an expiry run's writes to the article
-// store. A permanent one sets Failed, as in ArticleWrite. A temporary
-// one changes nothing: expiry frees space, and the next filing commit
-// finds out whether there is any. err may join the errors of several
-// steps, and expiry also reads the cycbuffs, so an errno alone does not
-// count: only the errors that the store itself calls permanent do, and those
-// that carry an SQLite result code.
-func (t *Tracker) ExpiryWrite(err error) {
-	for _, failure := range storeErrors(err) {
-		if Classify(failure) == Permanent {
-			t.StoreFailed(ArticlesStore, failure)
-			return
-		}
-	}
 }

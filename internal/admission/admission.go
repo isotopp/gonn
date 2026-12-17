@@ -48,6 +48,8 @@ type ArticleStore interface {
 	// and returns how many.
 	PruneHistory(ctx context.Context, cutoff time.Time) (weeks int, err error)
 	PruneOwnedPosts(ctx context.Context, now time.Time) (int64, error)
+	// State says whether the store takes articles, and why not.
+	State() (articles.State, error)
 }
 
 // Options are what New needs to build a Service.
@@ -139,6 +141,10 @@ func New(options Options) *Service {
 	state := options.State
 	if state == nil {
 		state = admissionstate.New(nil)
+		state.FollowArticles(func() error {
+			_, err := options.History.State()
+			return err
+		})
 	}
 	now := options.Now
 	if now == nil {
@@ -402,14 +408,12 @@ func unparsed(id string, err error) decision {
 // remember enters the Message-ID of an article finally decided against into
 // history, without a body. The arrival is also the entry's posting time, by
 // which expiry prunes: the article's own date may be missing or far off. A
-// failed write does not change the decision, but changes the admission state
-// as that of a filing does.
+// failed write does not change the decision.
 func (a *Service) remember(ctx context.Context, decided decision, id string, arrived time.Time) {
 	if !decided.final {
 		return
 	}
 	err := a.history.Remember(ctx, articles.History{MessageID: id, PostedAt: arrived, ArrivedAt: arrived})
-	a.state.ArticleWrite(err)
 	if err != nil && !errors.Is(err, articles.ErrKnown) {
 		slog.Warn("rejected article not entered in history", "message-id", id, "error", err)
 	}
@@ -575,9 +579,6 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 		}
 		return applyWithdrawal(filing, active.Storage, parsed)
 	})
-	// A full disk or a failing one changes the admission state, and the
-	// next commit that succeeds after a full disk ends it.
-	a.state.ArticleWrite(recorded)
 	result, err := filingResult(recorded)
 	return Committed{Result: result, retained: entry.Body != nil}, err
 }

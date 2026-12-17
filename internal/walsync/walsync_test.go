@@ -322,7 +322,9 @@ func TestFailedCheckpointIsReturnedOnceAndRetried(t *testing.T) {
 	}
 	defer syncer.Close()
 	f.commit(t)
-	if err := syncer.Sync(ctx); !errors.Is(err, context.Canceled) {
+	err = syncer.Sync(ctx)
+	var checkpoint *walsync.CheckpointError
+	if !errors.Is(err, context.Canceled) || !errors.As(err, &checkpoint) {
 		t.Fatalf("Sync = %v; want the checkpoint to fail with %v", err, context.Canceled)
 	}
 	if !syncer.CheckpointPending() {

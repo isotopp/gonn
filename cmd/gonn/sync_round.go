@@ -17,6 +17,7 @@ import (
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/syncround"
+	"gonn/internal/walsync"
 )
 
 // siteRound is the daemon's sync round (ADR 0001 of the durability epic).
@@ -48,9 +49,10 @@ func (r *siteRound) kick() {
 
 // start starts rounds every interval over the site's stores. A failed
 // sync is permanent: the admission state records it, and a failed queue
-// also stops queuing for its peer. Only the article store can also return an
-// error while it waits for space; see articleRound. afterRound, when not nil,
-// runs after every round: the free-space check.
+// also stops queuing for its peer. A sync that only waits for space is no
+// failure: the round returns its error, which keeps the posts that wait for the
+// round from being confirmed, and the next round tries again. afterRound, when
+// not nil, runs after every round: it looks at the space and the admission state.
 func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, history *articles.Store, controls *metadata.Store, queues *outbound.Service, state *admissionstate.Tracker, afterRound func()) *syncround.Runner {
 	if interval <= 0 {
 		interval = spool.DefaultSyncInterval
@@ -66,28 +68,53 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 		}
 		state.StoreFailed(name, err)
 	}
-	article := &articleRound{store: history}
+	waiting := map[string]bool{} // The stores that wait for space, for the log.
+	waited := map[string]bool{}  // Those of this round.
 	runner := syncround.Start(syncround.Config{
 		Interval: interval,
 		Groups: []syncround.Group{
 			func() []syncround.Store { return cycbuffStores(buffers.Active().Buffers) },
-			func() []syncround.Store { return []syncround.Store{article} },
+			func() []syncround.Store { return []syncround.Store{articleRound{store: history}} },
 			func() []syncround.Store {
 				return []syncround.Store{databaseStore{name: admissionstate.MetadataStore, store: controls}}
 			},
 			func() []syncround.Store { return queueStores(queues.OpenQueues()) },
 		},
 		OnFailure: func(name string, err error) {
-			if name == admissionstate.ArticlesStore && article.waiting {
+			// The state of the article store tells whether it waits, and not
+			// the error: a sync of it that fails with ENOSPC is a failure.
+			waits := checkpointWaits(err)
+			if name == admissionstate.ArticlesStore {
+				state, _ := history.State()
+				waits = state != articles.Failed
+			}
+			if waits {
+				waited[name] = true
+				if !waiting[name] {
+					waiting[name] = true
+					slog.Warn("sync waits for space", "store", name, "error", err)
+				}
 				return
 			}
+			delete(waiting, name)
 			if !logged[name] {
 				logged[name] = true
 				slog.Error("sync failed", "store", name, "error", err)
 				failed(name, err)
 			}
 		},
-		AfterRound: afterRound,
+		AfterRound: func() {
+			for name := range waiting {
+				if !waited[name] {
+					delete(waiting, name)
+					slog.Info("sync succeeded again", "store", name)
+				}
+			}
+			clear(waited)
+			if afterRound != nil {
+				afterRound()
+			}
+		},
 	})
 	r.runner.Store(runner)
 	return runner
@@ -176,36 +203,20 @@ func (s cycbuffStore) Name() string                 { return s.name }
 func (s cycbuffStore) Changed() bool                { return s.buffer.Changed() }
 func (s cycbuffStore) Sync(_ context.Context) error { return s.buffer.Sync() }
 
+// checkpointWaits reports whether a database in the round only needs space to
+// go on: its commits are durable, but its checkpoint found the disk full. SQLite
+// keeps the log until it is copied, so a later round can do it.
+func checkpointWaits(err error) bool {
+	var checkpoint *walsync.CheckpointError
+	return errors.As(err, &checkpoint) && admissionstate.Classify(err) == admissionstate.Temporary
+}
+
 // articleRound is the article store in the round.
-//
-// The store recovers by itself from a full disk, so a sync that could not
-// finish for lack of space is not a failure: the round returns its error, which
-// keeps the posts that wait for the round from being confirmed, and the next
-// round tries again. The state of the store tells the two apart, and not the
-// error: a sync that has failed with ENOSPC is a failure too.
-type articleRound struct {
-	store *articles.Store
-	// waiting is set while syncs do not finish for lack of space. Only the
-	// round's goroutine uses it.
-	waiting bool
-}
+type articleRound struct{ store *articles.Store }
 
-func (r *articleRound) Name() string  { return admissionstate.ArticlesStore }
-func (r *articleRound) Changed() bool { return r.store.Changed() }
-
-func (r *articleRound) Sync(ctx context.Context) error {
-	err := r.store.Sync(ctx)
-	state, _ := r.store.State()
-	waiting := err != nil && state != articles.Failed
-	switch {
-	case waiting && !r.waiting:
-		slog.Warn("sync waits for space", "store", r.Name(), "error", err)
-	case err == nil && r.waiting:
-		slog.Info("sync succeeded again", "store", r.Name())
-	}
-	r.waiting = waiting
-	return err
-}
+func (r articleRound) Name() string                   { return admissionstate.ArticlesStore }
+func (r articleRound) Changed() bool                  { return r.store.Changed() }
+func (r articleRound) Sync(ctx context.Context) error { return r.store.Sync(ctx) }
 
 // database is what the metadata store and a peer queue share for the round.
 type database interface {

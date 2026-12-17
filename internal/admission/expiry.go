@@ -27,8 +27,8 @@ func (r ExpiryResult) String() string {
 // After the article store or the metadata database failed, expiry skips every
 // step that writes the article store, and expires only the delivery queues,
 // which are stores of their own. A write to it that fails permanently during
-// the run fails the store, as a filing's commit does: expiry runs daily
-// without an operator to see its error.
+// the run fails the store, which the admission state follows: expiry runs
+// daily without an operator to see its error.
 func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, error) {
 	end := a.storage.BeginExpiry()
 	defer end()
@@ -61,10 +61,6 @@ func (a *Service) Expire(ctx context.Context, now time.Time) (ExpiryResult, erro
 	if err != nil {
 		errs = append(errs, fmt.Errorf("prune post ownership: %w", err))
 	}
-
-	// The errors so far are the article store's and the cycbuffs';
-	// the queues are stores of their own.
-	a.state.ExpiryWrite(errors.Join(errs...))
 
 	removed, err := a.delivery.ExpireQueues(ctx, now)
 	result.Queues += removed

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"strings"
 	"sync"
@@ -57,6 +56,33 @@ func newTracker(t *testing.T) (*admissionstate.Tracker, *logBuffer) {
 	return admissionstate.New(logger), &log
 }
 
+// articleStore stands for the article store that a tracker follows.
+type articleStore struct {
+	mu  sync.Mutex
+	err error
+}
+
+// set sets why the store takes no articles.
+func (s *articleStore) set(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.err = err
+}
+
+func (s *articleStore) why() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+func newFollower(t *testing.T) (*articleStore, *admissionstate.Tracker, *logBuffer) {
+	t.Helper()
+	store := &articleStore{}
+	tracker, log := newTracker(t)
+	tracker.FollowArticles(store.why)
+	return store, tracker, log
+}
+
 func expectState(t *testing.T, tracker *admissionstate.Tracker, want admissionstate.State) {
 	t.Helper()
 	if got := tracker.State(); got != want {
@@ -78,7 +104,7 @@ func TestStateNames(t *testing.T) {
 }
 
 func TestNewTrackerIsRunning(t *testing.T) {
-	tracker, log := newTracker(t)
+	_, tracker, log := newFollower(t)
 	expectState(t, tracker, admissionstate.Running)
 	if !tracker.Admits() || !tracker.WritesMetadata() {
 		t.Fatal("a running site does not admit articles or write metadata")
@@ -87,71 +113,71 @@ func TestNewTrackerIsRunning(t *testing.T) {
 	if snapshot.Reason != "" || len(snapshot.Failed) != 0 {
 		t.Fatalf("running snapshot %+v", snapshot)
 	}
-	tracker.ArticleWrite(nil)
+	tracker.Update()
 	if n := log.count("admission"); n != 0 {
-		t.Fatalf("a successful commit logged:\n%s", strings.Join(log.lines(), "\n"))
+		t.Fatalf("a running store logged:\n%s", strings.Join(log.lines(), "\n"))
 	}
 }
 
-func TestATemporaryArticleFailureSetsDiskFullUntilACommitSucceeds(t *testing.T) {
-	tracker, log := newTracker(t)
-	for range 3 {
-		tracker.ArticleWrite(syscall.ENOSPC)
+// The state follows the article store, also when nobody files.
+func TestAFullArticleStoreSetsDiskFullUntilItHasSpace(t *testing.T) {
+	store, tracker, log := newFollower(t)
+	full := fmt.Errorf("article store: %w", syscall.ENOSPC)
+	store.set(full)
+	if tracker.Admits() {
+		t.Fatal("disk_full admits articles")
 	}
 	expectState(t, tracker, admissionstate.DiskFull)
-	// Each article still tries its own commit, so that the first one that
-	// finds space again ends the state.
-	if !tracker.Admits() || !tracker.WritesMetadata() {
-		t.Fatal("disk_full stops admission or metadata writes")
+	if !tracker.WritesMetadata() {
+		t.Fatal("disk_full stops metadata writes")
 	}
-	if snapshot := tracker.Snapshot(); !strings.Contains(snapshot.Reason, "no space left on device") || len(snapshot.Failed) != 0 {
+	if snapshot := tracker.Snapshot(); snapshot.Reason != "out of space: article store: no space left on device" || len(snapshot.Failed) != 0 {
 		t.Fatalf("disk_full snapshot %+v", snapshot)
 	}
 	if lines := log.lines(); len(lines) != 1 || !strings.Contains(lines[0], "level=WARN msg=\"admission state changed\" state=disk_full") {
 		t.Fatalf("want one warning for disk_full, got:\n%s", strings.Join(lines, "\n"))
 	}
 
-	// A failure that does not concern space changes nothing.
-	tracker.ArticleWrite(errors.New("UNIQUE constraint failed"))
-	expectState(t, tracker, admissionstate.DiskFull)
-
-	tracker.ArticleWrite(nil)
-	tracker.ArticleWrite(nil)
-	expectState(t, tracker, admissionstate.Running)
-	if snapshot := tracker.Snapshot(); snapshot.Reason != "" {
-		t.Fatalf("running again with reason %q", snapshot.Reason)
-	}
-	if lines := log.lines(); len(lines) != 2 || !strings.Contains(lines[1], "level=INFO msg=\"admission state changed\" state=running") {
+	store.set(nil)
+	tracker.Update()
+	if lines := log.lines(); len(lines) != 2 || !strings.Contains(lines[1], "level=INFO msg=\"admission state changed\" state=running") ||
+		!strings.Contains(lines[1], "has space again") {
 		t.Fatalf("want one line for the return to running, got:\n%s", strings.Join(lines, "\n"))
 	}
+	expectState(t, tracker, admissionstate.Running)
+	if snapshot := tracker.Snapshot(); snapshot.Reason != "" || !tracker.Admits() {
+		t.Fatalf("running again with reason %q", snapshot.Reason)
+	}
 
-	tracker.ArticleWrite(syscall.EDQUOT)
+	store.set(full)
 	expectState(t, tracker, admissionstate.DiskFull)
 	if n := log.count("state=disk_full"); n != 2 {
-		t.Fatalf("a second run of failures was not logged once:\n%s", strings.Join(log.lines(), "\n"))
+		t.Fatalf("a second full disk was not logged once:\n%s", strings.Join(log.lines(), "\n"))
 	}
 }
 
-func TestAPermanentArticleFailureFailsUntilRestart(t *testing.T) {
-	tracker, log := newTracker(t)
-	tracker.ArticleWrite(syscall.ENOSPC)
-	tracker.ArticleWrite(syscall.EIO)
-	expectState(t, tracker, admissionstate.Failed)
+func TestAFailedArticleStoreFailsUntilRestart(t *testing.T) {
+	store, tracker, log := newFollower(t)
+	store.set(syscall.ENOSPC)
+	expectState(t, tracker, admissionstate.DiskFull)
+	// What the store calls a failure is one whatever its errno.
+	store.set(failure{fmt.Errorf("sync: %w", syscall.ENOSPC)})
 	if tracker.Admits() || tracker.WritesMetadata() {
 		t.Fatal("a failed site admits articles or writes metadata")
 	}
+	expectState(t, tracker, admissionstate.Failed)
 
 	// Nothing but a restart ends it.
-	tracker.ArticleWrite(nil)
-	tracker.ArticleWrite(syscall.ENOSPC)
-	tracker.ArticleWrite(syscall.EROFS)
+	store.set(syscall.ENOSPC)
+	expectState(t, tracker, admissionstate.Failed)
+	store.set(nil)
 	tracker.StoreFailed("articles", errors.New("later failure"))
 	tracker.SetLowSpace("storage has 5 MiB free")
 	tracker.ClearLowSpace("space again")
 	expectState(t, tracker, admissionstate.Failed)
 
 	snapshot := tracker.Snapshot()
-	if len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != "articles" || !errors.Is(snapshot.Failed[0].Err, syscall.EIO) {
+	if len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != "articles" || snapshot.Failed[0].Err.Error() != "sync: no space left on device" {
 		t.Fatalf("failed snapshot %+v; want the article store with its first error", snapshot)
 	}
 	if snapshot.Reason != "article store failed" {
@@ -159,52 +185,21 @@ func TestAPermanentArticleFailureFailsUntilRestart(t *testing.T) {
 	}
 	lines := log.lines()
 	if len(lines) != 2 || !strings.Contains(lines[1], `level=ERROR msg="admission state changed" state=failed`) ||
-		!strings.Contains(lines[1], "store=articles") || !strings.Contains(lines[1], "input/output error") {
+		!strings.Contains(lines[1], "store=articles") || !strings.Contains(lines[1], "no space left on device") {
 		t.Fatalf("want disk_full, then one error for failed, got:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
-// Expiry writes the article store outside filing, and its errors also hold the
-// cycbuffs' read errors, which are no failure of the store.
-func TestAPermanentExpiryWriteFails(t *testing.T) {
-	cycbuffRead := fmt.Errorf("expire buffer default: %w", &fs.PathError{Op: "read", Path: "default.cycbuff", Err: syscall.EIO})
-	for _, c := range []struct {
-		name string
-		err  error
-		// failed is the error the failed article store keeps, or nil
-		// if the state stays running.
-		failed error
-	}{
-		{"nil", nil, nil},
-		{"SQLITE_FULL", fmt.Errorf("prune article history: %w", codeError{13}), nil},
-		{"injected ENOSPC", injectedError{13, syscall.ENOSPC}, nil},
-		{"cycbuff read EIO", errors.Join(cycbuffRead), nil},
-		{"context ended", context.Canceled, nil},
-		{"SQLITE_IOERR_WRITE", fmt.Errorf("prune post ownership: %w", codeError{778}), codeError{778}},
-		{"injected EIO", injectedError{778, syscall.EIO}, injectedError{778, syscall.EIO}},
-		{"injected EROFS", injectedError{778, syscall.EROFS}, injectedError{778, syscall.EROFS}},
-		{"failure with ENOSPC", fmt.Errorf("prune article history: %w", failure{syscall.ENOSPC}), failure{syscall.ENOSPC}},
-		{"damage", failure{errDamaged}, errDamaged},
-		{"joined with a cycbuff read", errors.Join(cycbuffRead, fmt.Errorf("expire buffer other: %w", codeError{778})), codeError{778}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			tracker, log := newTracker(t)
-			tracker.ExpiryWrite(c.err)
-			snapshot := tracker.Snapshot()
-			if c.failed == nil {
-				if snapshot.State != admissionstate.Running || len(snapshot.Failed) != 0 || log.count("admission") != 0 {
-					t.Fatalf("ExpiryWrite(%v): %+v; want running without failed stores", c.err, snapshot)
-				}
-				return
-			}
-			if snapshot.State != admissionstate.Failed || len(snapshot.Failed) != 1 || snapshot.Failed[0].Store != admissionstate.ArticlesStore ||
-				!errors.Is(snapshot.Failed[0].Err, c.failed) || strings.Contains(snapshot.Failed[0].Err.Error(), "default.cycbuff") {
-				t.Fatalf("ExpiryWrite(%v): %+v; want failed articles with %v", c.err, snapshot, c.failed)
-			}
-			if n := log.count("state=failed"); n != 1 {
-				t.Fatalf("want one line for failed, got:\n%s", strings.Join(log.lines(), "\n"))
-			}
-		})
+// A store that fails after the other is listed too.
+func TestBothStoresFail(t *testing.T) {
+	store, tracker, log := newFollower(t)
+	tracker.StoreFailed("metadata", syscall.EIO)
+	store.set(failure{errDamaged})
+	if snapshot := tracker.Snapshot(); snapshot.Reason != "metadata database failed" || len(snapshot.Failed) != 2 || !errors.Is(snapshot.Failed[0].Err, errDamaged) {
+		t.Errorf("snapshot %+v; want both stores, and the first as the reason", snapshot)
+	}
+	if n := log.count("state=failed"); n != 1 {
+		t.Errorf("want one line for failed, got:\n%s", strings.Join(log.lines(), "\n"))
 	}
 }
 
@@ -270,7 +265,6 @@ func TestOtherFailedStoresLeaveTheStateAlone(t *testing.T) {
 
 func TestLowSpace(t *testing.T) {
 	tracker, log := newTracker(t)
-	tracker.ArticleWrite(syscall.ENOSPC)
 	tracker.SetLowSpace("storage has 5 MiB free")
 	expectState(t, tracker, admissionstate.LowSpace)
 	if tracker.Admits() || !tracker.WritesMetadata() {
@@ -281,10 +275,6 @@ func TestLowSpace(t *testing.T) {
 	if got := tracker.Snapshot().Reason; got != "storage has 4 MiB free" {
 		t.Fatalf("reason %q", got)
 	}
-	// A commit's outcome does not end the pause.
-	tracker.ArticleWrite(nil)
-	tracker.ArticleWrite(syscall.ENOSPC)
-	expectState(t, tracker, admissionstate.LowSpace)
 
 	tracker.ClearLowSpace("storage has 2 GiB free")
 	tracker.ClearLowSpace("storage has 3 GiB free")
@@ -293,22 +283,56 @@ func TestLowSpace(t *testing.T) {
 		t.Fatalf("reason %q while running", got)
 	}
 	lines := log.lines()
-	if len(lines) != 3 || !strings.Contains(lines[1], "state=low_space") || !strings.Contains(lines[1], "storage has 5 MiB free") ||
-		!strings.Contains(lines[2], "state=running") || !strings.Contains(lines[2], "storage has 2 GiB free") {
-		t.Fatalf("want disk_full, low_space and running once each, the last two with their reasons, got:\n%s", strings.Join(lines, "\n"))
+	if len(lines) != 2 || !strings.Contains(lines[0], "state=low_space") || !strings.Contains(lines[0], "storage has 5 MiB free") ||
+		!strings.Contains(lines[1], "state=running") || !strings.Contains(lines[1], "storage has 2 GiB free") {
+		t.Fatalf("want low_space and running once each with their reasons, got:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
-func TestConcurrentCommitsLogEachChangeOnce(t *testing.T) {
-	tracker, log := newTracker(t)
+// While the article store is full, disk_full hides low_space.
+func TestAFullDiskThatIsAlsoLow(t *testing.T) {
+	store, tracker, log := newFollower(t)
+	expect := func(state admissionstate.State, reason string, logged int) {
+		t.Helper()
+		expectState(t, tracker, state)
+		if got := tracker.Snapshot().Reason; !strings.Contains(got, reason) {
+			t.Errorf("%s with reason %q, want %q", state, got, reason)
+		}
+		if lines := log.lines(); len(lines) != logged || !strings.Contains(lines[logged-1], "state="+state.String()) {
+			t.Errorf("want %d lines, the last for %s, got:\n%s", logged, state, strings.Join(lines, "\n"))
+		}
+	}
+	tracker.SetLowSpace("500 MiB free")
+	expect(admissionstate.LowSpace, "500 MiB free", 1)
+	store.set(syscall.ENOSPC)
+	expect(admissionstate.DiskFull, "out of space", 2)
+	tracker.SetLowSpace("5 MiB free")
+	expect(admissionstate.DiskFull, "out of space", 2)
+	store.set(nil)
+	expect(admissionstate.LowSpace, "5 MiB free", 3)
+	tracker.ClearLowSpace("2 GiB free")
+	expect(admissionstate.Running, "", 4)
+
+	// A disk that fills up between two rounds is full and not low first, and
+	// back to normal at once.
+	store.set(syscall.ENOSPC)
+	tracker.SetLowSpace("5 MiB free")
+	expect(admissionstate.DiskFull, "out of space", 5)
+	store.set(nil)
+	tracker.ClearLowSpace("2 GiB free")
+	expect(admissionstate.Running, "", 6)
+}
+
+func TestConcurrentReadingsLogEachChangeOnce(t *testing.T) {
+	store, tracker, log := newFollower(t)
 	var wg sync.WaitGroup
 	for i := range 16 {
 		wg.Go(func() {
 			for j := range 200 {
 				if (i+j)%3 == 0 {
-					tracker.ArticleWrite(syscall.ENOSPC)
+					store.set(syscall.ENOSPC)
 				} else {
-					tracker.ArticleWrite(nil)
+					store.set(nil)
 				}
 				_ = tracker.State()
 				_ = tracker.Snapshot()
@@ -316,13 +340,9 @@ func TestConcurrentCommitsLogEachChangeOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	full, running := log.count("state=disk_full"), log.count("state=running")
-	if full != running && full != running+1 {
+	store.set(nil)
+	expectState(t, tracker, admissionstate.Running)
+	if full, running := log.count("state=disk_full"), log.count("state=running"); full != running {
 		t.Fatalf("%d changes to disk_full and %d back to running; each change must be logged once", full, running)
 	}
-	want := admissionstate.Running
-	if full > running {
-		want = admissionstate.DiskFull
-	}
-	expectState(t, tracker, want)
 }
