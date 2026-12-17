@@ -1,0 +1,30 @@
+#!/bin/sh
+# Publishes the image of a release, for the release workflow:
+#   publish-image.sh <image> <version>
+# The directory holds gonn-amd64.tar and gonn-arm64.tar. The image gets the
+# tags <version>, MAJOR.MINOR and latest. A version that is in the registry
+# already is never replaced.
+set -eu
+image=$1 version=$2
+
+# Only the registry's own "no" counts. After any other error we do not know.
+if answer=$(skopeo inspect --raw "docker://$image:$version" 2>&1); then
+	echo "$image:$version is published already. Make the next patch version." >&2
+	exit 1
+fi
+case $answer in
+*"manifest unknown"*) ;;
+*)
+	echo "cannot tell whether $image:$version is published already: $answer" >&2
+	exit 1
+	;;
+esac
+
+podman manifest create gonn
+podman manifest add gonn oci-archive:gonn-amd64.tar
+podman manifest add gonn oci-archive:gonn-arm64.tar
+podman manifest push --all gonn "docker://$image:$version"
+for name in "${version%.*}" latest; do
+	skopeo copy --all "docker://$image:$version" "docker://$image:$name"
+done
+skopeo inspect --raw "docker://$image:$version"

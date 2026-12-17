@@ -11,11 +11,12 @@ BINARY    ?= gonn
 PKG       := ./cmd/gonn
 TESTS     := ./tests
 # gonn version prints VERSION; a build without it says devel. Releases are the
-# tags vMAJOR.MINOR.PATCH, so other tags do not count. A build outside the
-# repository gets COMMIT too; Go records the commit itself otherwise.
-VERSION   ?= $(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null)
+# tags vMAJOR.MINOR.PATCH, so other tags do not count; tr keeps a strange one
+# out of the shell. A build outside the repository gets COMMIT too; Go records
+# the commit itself otherwise.
+VERSION   ?= $(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null | tr -cd 'A-Za-z0-9.+_-')
 COMMIT    ?=
-LDFLAGS   := -X main.version=$(VERSION) $(if $(COMMIT),-X main.commit=$(COMMIT))
+LDFLAGS   := -X main.version=$(VERSION) $(if $(COMMIT),-X 'main.commit=$(COMMIT)')
 export CGO_ENABLED = 0
 
 # Load test settings; override on the command line, e.g. make load ARTICLES=50000.
@@ -44,7 +45,7 @@ ROUNDS    ?= 10
 # History entries that `make prefill` writes.
 ENTRIES   ?= 10000000
 
-.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load reader-load menu-load prefill vet fmt fmt-check check vulncheck clean
+.PHONY: all help build image image-test web web-test test test-internal test-daemon test-race load relay-load reader-load menu-load prefill vet fmt fmt-check check vulncheck clean
 
 all: check build ## Format check, vet, test and build
 
@@ -56,13 +57,12 @@ build: ## Build ./gonn
 
 # The image's build has no repository, so it gets the commit that `make build`
 # would record, with Go's mark for a tree with changes.
-PODMAN    ?= podman
 IMAGE     ?= localhost/gonn:latest
 IMAGE_COMMIT = $(or $(COMMIT),$(shell commit=$$(git rev-parse HEAD 2>/dev/null) && \
 	if [ -n "$$(git status --porcelain)" ]; then echo "$$commit (modified)"; else echo "$$commit"; fi))
 
 image: ## Build the container image with Podman (IMAGE; PLATFORM=linux/amd64 or linux/arm64, this machine's by default)
-	$(PODMAN) build $(if $(PLATFORM),--platform $(PLATFORM)) \
+	podman build $(if $(PLATFORM),--platform $(PLATFORM)) \
 		$(if $(VERSION),--build-arg VERSION="$(VERSION)") \
 		$(if $(IMAGE_COMMIT),--build-arg COMMIT="$(IMAGE_COMMIT)") \
 		--tag $(IMAGE) .
