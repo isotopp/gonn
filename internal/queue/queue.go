@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"modernc.org/sqlite"
@@ -51,6 +52,9 @@ type Store struct {
 	db      *sql.DB
 	appends *sqlbatch.Batcher[appendRequest]
 	syncer  *walsync.Syncer
+
+	mu    sync.Mutex
+	taken map[string]struct{} // Message-IDs, see Take.
 }
 
 // Options size the append batches and replace the file sync for tests.
@@ -127,7 +131,7 @@ func OpenWithOptions(ctx context.Context, path string, options Options) (*Store,
 		_ = db.Close()
 		return nil, fmt.Errorf("open outbound queue %q: %w", path, err)
 	}
-	store := &Store{db: db, syncer: syncer}
+	store := &Store{db: db, syncer: syncer, taken: make(map[string]struct{})}
 	store.appends = sqlbatch.New(options.BatchSize, store.appendBatch)
 	return store, nil
 }
@@ -320,14 +324,12 @@ func (s *Store) Ack(ctx context.Context, entry Entry) (bool, error) {
 	return count != 0, err
 }
 
-// Defer sets the next attempt for a bounded batch. It updates only the
-// original, still-pending sequence and cannot recreate removed work.
+// Defer gives entries back, to be offered again at retryAt. It updates only
+// the original, still-pending sequence and cannot recreate removed work. After
+// an error the entries stay taken.
 func (s *Store) Defer(ctx context.Context, entries []Entry, retryAt time.Time) error {
 	if len(entries) == 0 {
 		return nil
-	}
-	if len(entries) > mutationBatch || retryAt.IsZero() {
-		return fmt.Errorf("defer requires a retry time and at most %d queue entries", mutationBatch)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -341,7 +343,11 @@ func (s *Store) Defer(ctx context.Context, entries []Entry, retryAt time.Time) e
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.Release(entries)
+	return nil
 }
 
 // Expire removes the oldest entries at or before cutoff in a bounded write.

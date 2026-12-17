@@ -18,35 +18,11 @@ import (
 // Each connection has a goroutine of its own, serve, which delivers one batch
 // at a time and reports to the owner through events.
 //
-// # Claims
-//
-// An entry handed to a connection is claimed until the connection reports
-// that it is done with it, so it is with at most one connection at a time.
-// The order of the steps makes that hold:
-//
-//  1. The owner reads the queue and leaves out what is claimed.
-//  2. It claims the entries of a batch before it hands the batch over.
-//  3. The connection offers them. At the end of the batch it commits the
-//     result to the queue: settled entries are removed, unsettled ones get
-//     a retry time.
-//  4. Only then does it report, and the owner releases the claims.
-//
-// Reads and releases happen on the same goroutine, so none falls between a
-// read and the look at the claims after it. A read that still saw an entry
-// before step 3 therefore finds its claim in place, and a read after the
-// release sees the committed result. If the commit failed because the disk is
-// full, the result is remembered before the release, and step 1 leaves out the
-// entry for that: see unwritten. After another error the entry is still queued
-// without a claim, and is offered again: late, but not lost.
-//
-// A connection reports on every way out, through a defer, and the owner
-// receives until every connection has ended, so no claim is stranded. An
-// entry the connection did not get to is released as it is and goes to the
-// next connection with room.
-//
-// Claims go by Message-ID, not sequence: should an entry vanish from the
-// queue during its transfer and the article be queued anew, the new entry
-// waits too.
+// An entry is with at most one connection at a time, because the queue gives it
+// out once: see queue.Store.Take. Whatever way a batch ends, its connection
+// first settles, defers or releases every entry of it and only then reports, so
+// the owner's next read finds what is left. The owner releases what it took and
+// did not hand out.
 type peerDelivery struct {
 	// These do not change, and the connections' goroutines use them too.
 	service *Service
@@ -57,14 +33,13 @@ type peerDelivery struct {
 
 	// The rest belongs to the owner.
 
-	// store and ready are the last read of the queue: entries that no
-	// connection has taken, newest first. The queue is read again once all
-	// of them are handed out.
-	store *queue.Store
-	ready []queue.Entry
+	// ready is what the owner took from the queue, store, and has not handed
+	// out, newest first. It takes more once all of them are handed out.
+	store     *queue.Store
+	unwritten *unwritten
+	ready     []queue.Entry
 	// share is how many of ready a streaming connection takes at a time.
-	share   int
-	claimed map[string]struct{}
+	share int
 	// waitingSince is when entries were first found waiting for a connection
 	// to come free. It is zero from a look at the queue that finds none.
 	waitingSince time.Time
@@ -113,17 +88,16 @@ func (c *outboundConnection) close() {
 
 // deliveryBatch is the work of one connection at a time.
 type deliveryBatch struct {
-	store   *queue.Store
-	entries []queue.Entry
-	rested  bool
+	store     *queue.Store
+	unwritten *unwritten
+	entries   []queue.Entry
+	rested    bool
 }
 
-// connectionEvent is a connection's report to the owner. It always gives
-// back the claims on release. Without connected or ended, the connection has
-// finished its batch and can take another.
+// connectionEvent is a connection's report to the owner. Without connected or
+// ended, the connection has finished its batch and can take another.
 type connectionEvent struct {
 	connection *outboundConnection
-	release    []queue.Entry
 	connected  bool
 	ended      bool
 	err        error // Why it ended, if not for lack of work.
@@ -143,8 +117,7 @@ func (f *connectFailure) Unwrap() error { return f.err }
 func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, now func() time.Time, further *furtherBackoff) error {
 	d := &peerDelivery{
 		service: s, link: link, peer: peer, now: now, further: further,
-		claimed: make(map[string]struct{}),
-		events:  make(chan connectionEvent),
+		events: make(chan connectionEvent),
 	}
 	return d.run()
 }
@@ -152,6 +125,11 @@ func (s *Service) deliverPeer(link *peerflow.OutboundLink, peer peers.Peer, now 
 func (d *peerDelivery) run() error {
 	var running sync.WaitGroup
 	defer running.Wait()
+	defer func() {
+		if len(d.ready) != 0 {
+			d.store.Release(d.ready)
+		}
+	}()
 	wake := d.service.wake.forPeer(d.peer.Name)
 	ending := d.link.Context().Done()
 	for stopping := false; ; {
@@ -257,20 +235,14 @@ func (d *peerDelivery) mayConnect() bool {
 	return !slices.ContainsFunc(d.connections, func(c *outboundConnection) bool { return !c.connected })
 }
 
-// readQueue expires old entries and reads the next ones that no connection
-// has. As claimed entries are still queued, and also those that could not be
-// removed, the read is larger by their number: it returns an unclaimed entry if there is one, however many newer
-// ones are claimed.
+// readQueue expires old entries and takes the next ones.
 func (d *peerDelivery) readQueue() error {
 	ctx := d.link.Context()
-	store, err := d.service.queues.existingForPeer(ctx, d.peer.Name)
-	if err != nil || store == nil {
+	slot, err := d.service.queues.openPeer(ctx, d.peer.Name, false)
+	if err != nil || slot == nil {
 		return err
 	}
-	slot, err := d.service.queues.slot(d.peer.Name)
-	if err != nil {
-		return err
-	}
+	store := slot.store
 	at := d.now()
 	if err := slot.unwritten.write(ctx, d.peer.Name, store, at); err != nil {
 		return err
@@ -280,15 +252,11 @@ func (d *peerDelivery) readQueue() error {
 	if _, err := store.Expire(ctx, cutoff, outboundDeliveryBatch); onlyFull(err) != nil {
 		return err
 	}
-	entries, err := store.NewestEligible(ctx, cutoff, at, outboundDeliveryBatch+len(d.claimed)+slot.unwritten.count())
+	entries, err := store.Take(ctx, at, cutoff, outboundDeliveryBatch)
 	if err != nil {
 		return err
 	}
-	entries = slices.DeleteFunc(entries, func(entry queue.Entry) bool {
-		_, claimed := d.claimed[entry.MessageID]
-		return claimed || slot.unwritten.has(entry)
-	})
-	d.store, d.ready = store, entries[:min(len(entries), outboundDeliveryBatch)]
+	d.store, d.unwritten, d.ready = store, &slot.unwritten, entries
 	// The window runs empty at the end of each batch, so with a full read,
 	// which has more behind it, a connection takes two windows. A larger
 	// batch would keep a slow connection busy long after the others ran out
@@ -302,7 +270,7 @@ func (d *peerDelivery) readQueue() error {
 	return nil
 }
 
-// give hands the connection its next batch and claims the entries for it.
+// give hands the connection its next batch.
 func (d *peerDelivery) give(c *outboundConnection) {
 	size := d.share
 	if d.peer.Outbound.ConnectionLimit() == 1 {
@@ -311,11 +279,8 @@ func (d *peerDelivery) give(c *outboundConnection) {
 		size = outboundIHAVEBatch
 	}
 	size = min(size, len(d.ready))
-	batch := deliveryBatch{store: d.store, entries: d.ready[:size:size], rested: c.rested}
+	batch := deliveryBatch{store: d.store, unwritten: d.unwritten, entries: d.ready[:size:size], rested: c.rested}
 	d.ready = d.ready[size:]
-	for _, entry := range batch.entries {
-		d.claimed[entry.MessageID] = struct{}{}
-	}
 	c.state, c.rested = connectionBusy, false
 	c.work <- batch // Does not block: an idle connection has no batch.
 }
@@ -346,9 +311,6 @@ func (d *peerDelivery) closeIdle(all bool) {
 // handle takes a connection's report.
 func (d *peerDelivery) handle(event connectionEvent) {
 	defer d.publishOpen()
-	for _, entry := range event.release {
-		delete(d.claimed, entry.MessageID)
-	}
 	c := event.connection
 	switch {
 	case event.ended:
@@ -409,14 +371,11 @@ func (d *peerDelivery) serve(c *outboundConnection) {
 		d.events <- connectionEvent{connection: c, connected: true}
 	}
 	for batch := range c.work {
-		last.release = batch.entries
-		last.err = d.deliverBatch(c, batch, &last.release)
+		last.err = d.deliverBatch(c, batch)
 		if last.err != nil || c.client == nil {
 			return
 		}
-		done := last.release
-		last.release = nil
-		d.events <- connectionEvent{connection: c, release: done}
+		d.events <- connectionEvent{connection: c}
 	}
 }
 
@@ -434,18 +393,18 @@ func (d *peerDelivery) connect(c *outboundConnection) error {
 // session yet, only when an entry still has a body to send. The connection
 // is without a session afterwards if there was no such entry, if the
 // downstream closed it while it was idle, or if an offer had to be cut off;
-// the owner then opens another for what is left. Claims that the connection
-// gives back early are taken off held.
-func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch, held *[]queue.Entry) (err error) {
+// the owner then opens another for what is left.
+func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch) (err error) {
 	ctx := d.link.Context()
+	attempt := d.service.newAttempt(d.link, d.peer, batch, d.now)
+	defer func() { err = errors.Join(err, attempt.finish(ctx)) }()
+
 	// The check takes an IHAVE session a millisecond, too long for each of
 	// its small batches while one follows the other.
 	if c.client != nil && (batch.rested || !d.smallBatches(c)) && !c.client.alive() {
 		c.close()
 		return nil
 	}
-	attempt := d.service.newAttempt(d.link, d.peer, batch.store, d.now)
-	defer func() { err = errors.Join(err, attempt.finish(ctx)) }()
 
 	entries := batch.entries
 	for i, entry := range entries {
@@ -460,14 +419,13 @@ func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch, 
 			if err := d.connect(c); err != nil {
 				return err
 			}
-			connected := connectionEvent{connection: c, connected: true}
 			if end := i + outboundIHAVEBatch; d.smallBatches(c) && end < len(entries) {
 				// The batch was sized for streaming. Nothing past end has
 				// been touched.
-				entries, connected.release = entries[:end], entries[end:]
-				*held = entries
+				attempt.release(entries[end:])
+				entries = entries[:end]
 			}
-			d.events <- connected
+			d.events <- connectionEvent{connection: c, connected: true}
 		}
 		if c.streaming {
 			return attempt.deliverStreamingBatch(ctx, c.client, entries[i:])
