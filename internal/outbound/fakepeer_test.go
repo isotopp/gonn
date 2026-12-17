@@ -241,6 +241,7 @@ type harness struct {
 	peer    *downstream
 	queued  time.Time
 	offset  atomic.Int64
+	frozen  atomic.Pointer[time.Time]
 	ticks   chan time.Time
 	ticked  atomic.Int64 // ticks delivery took since start
 	stop    func()
@@ -324,7 +325,17 @@ func (h *harness) publish(change func(*peers.Peer)) {
 }
 
 func (h *harness) now() time.Time {
-	return time.Now().Add(time.Duration(h.offset.Load()))
+	at := time.Now()
+	if frozen := h.frozen.Load(); frozen != nil {
+		at = *frozen
+	}
+	return at.Add(time.Duration(h.offset.Load()))
+}
+
+// freeze stops the clock. From then on only retry and the test move it.
+func (h *harness) freeze() {
+	at := time.Now()
+	h.frozen.Store(&at)
 }
 
 // add files an article and queues it for the downstream. Each article is

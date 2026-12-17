@@ -331,18 +331,17 @@ func TestOneConnectionBreaks(t *testing.T) {
 		m.serve(h, 10)
 		h.start()
 		m.waitSessions(t, 2)
+		h.freeze() // A retry would end a transfer that was left behind.
 		m.release()
-		// The other connection delivers everything it can before the clock
-		// moves: only what the broken one had offered waits.
 		rest := len(ids) - 1
 		if streams {
 			rest = len(ids) / 2 // The broken one had a window of offers out.
 		}
-		m.wait(t, "the rest", func() bool { return len(m.taken) >= rest && len(m.held) == 0 })
-		h.settle()
-		if _, inFlight, _ := h.flow.Status(fakePeer); len(inFlight) != 0 {
-			t.Errorf("%d articles still in transfer after their connection broke", len(inFlight))
-		}
+		m.wait(t, "the rest", func() bool { return len(m.taken) >= rest })
+		h.waitFor("end of every transfer", func() bool {
+			_, inFlight, _ := h.flow.Status(fakePeer)
+			return len(inFlight) == 0
+		})
 		h.drainWithRetries()
 		m.mu.Lock()
 		defer m.mu.Unlock()
