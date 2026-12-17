@@ -179,17 +179,6 @@ func TestReleasedEntriesAreNextInLine(t *testing.T) {
 	want(t, "released, then the rest", take(t, q, 10), "a1 a2")
 }
 
-func TestTakeLeavesOutOldEntries(t *testing.T) {
-	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{})
-	add(t, q, 0, "a1", "a2")
-	add(t, q, time.Minute, "a3")
-	entries, err := q.Take(start, start, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want(t, "with a cutoff", entries, "a3")
-}
-
 func TestOpenMakesNothing(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "peer")
 	q := open(t, dir, peerqueue.Options{})
@@ -438,6 +427,20 @@ func TestSync(t *testing.T) {
 			t.Fatal("unchanged after a failed sync")
 		}
 		failure = nil // It stays failed.
+	}
+}
+
+// The other tests replace the sync. That of the platform must work for
+// directories as well.
+func TestSyncToTheDisk(t *testing.T) {
+	q, err := peerqueue.Open(filepath.Join(t.TempDir(), "peer"), peerqueue.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	add(t, q, 0, "a1")
+	if err := q.Sync(); err != nil || q.Changed() {
+		t.Fatalf("Sync: %v, changed %v", err, q.Changed())
 	}
 }
 

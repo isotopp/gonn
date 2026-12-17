@@ -10,7 +10,7 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/spool"
-	"gonn/internal/sqlbatch"
+	"gonn/internal/writebatch"
 )
 
 // Runtime holds the effective runtime settings (RuntimeFrom). A
@@ -73,7 +73,7 @@ type Runtime struct {
 func defaultRuntime() Runtime {
 	return Runtime{
 		MaxSessions:          DefaultMaxSessions,
-		WriteBatch:           sqlbatch.DefaultSize,
+		WriteBatch:           writebatch.DefaultSize,
 		OutboundWindow:       DefaultOutboundWindow,
 		MinFree:              DefaultMinFree,
 		CheckMetadataAtStart: true,
