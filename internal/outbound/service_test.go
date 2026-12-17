@@ -147,7 +147,7 @@ func TestFindQueuesOpensThoseOfPeers(t *testing.T) {
 	if err := before.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "new.sqlite"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "new"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 

@@ -60,7 +60,7 @@ func TestSyncHoldLastsUntilTheFaultIsLifted(t *testing.T) {
 func TestSyncFailureCarriesTheErrno(t *testing.T) {
 	dir := t.TempDir()
 	set := faults.Open(dir)
-	file := tempFile(t, filepath.Join(dir, "queue.sqlite-wal"))
+	file := tempFile(t, filepath.Join(dir, "1.segment"))
 	writeFaults(t, dir, "sync queue:a fail", "sync queue:b fail EROFS")
 	for store, want := range map[string]syscall.Errno{"queue:a": syscall.EIO, "queue:b": syscall.EROFS} {
 		err := set.FileSync(store)(file)
@@ -135,7 +135,7 @@ func TestCycbuffWriteFaultFindsTheBufferByFile(t *testing.T) {
 }
 
 // openDatabase opens a SQLite database in dir through the store's write
-// fault hook, as the metadata and queue stores do.
+// fault hook, as the metadata store does.
 func openDatabase(t *testing.T, set *faults.Set, dir, store string) *sql.DB {
 	t.Helper()
 	uri := url.URL{Scheme: "file", Path: filepath.Join(dir, "test.sqlite")}
@@ -235,7 +235,7 @@ func TestWriteFaultFailsCommitsThatWrite(t *testing.T) {
 func TestWriteFaultErrors(t *testing.T) {
 	dir := t.TempDir()
 	set := faults.Open(dir)
-	db := openDatabase(t, set, dir, "queue:a")
+	db := openDatabase(t, set, dir, "metadata")
 	for name, want := range map[string]struct {
 		errno syscall.Errno
 		code  int
@@ -245,7 +245,7 @@ func TestWriteFaultErrors(t *testing.T) {
 		"EIO":    {syscall.EIO, 778},
 		"EROFS":  {syscall.EROFS, 778},
 	} {
-		writeFaults(t, dir, "write queue:a "+name)
+		writeFaults(t, dir, "write metadata "+name)
 		_, err := db.Exec("INSERT INTO entries (value) VALUES ('x')")
 		expectWriteError(t, name, err, want.errno, want.code)
 	}

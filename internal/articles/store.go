@@ -20,7 +20,7 @@ import (
 
 	"gonn/internal/latency"
 	"gonn/internal/pebblefs"
-	"gonn/internal/sqlbatch"
+	"gonn/internal/writebatch"
 )
 
 // Dirname is the name of a site's article store in its storage directory.
@@ -53,7 +53,7 @@ type Store struct {
 	path   string
 	disk   *pebblefs.Disk
 	db     *pebble.DB
-	writer *sqlbatch.Batcher[*change]
+	writer *writebatch.Batcher[*change]
 
 	// weeks are the weeks that have history, newest first. A slice is never
 	// changed once it is here. A new week is added before its first entry
@@ -109,7 +109,7 @@ type Options struct {
 	// collections are in memory.
 	MemTableSize uint64
 	// BatchSize limits how many concurrent filings share one commit. Zero
-	// selects sqlbatch.DefaultSize.
+	// selects writebatch.DefaultSize.
 	BatchSize int
 	// Waiting, if set, is called when Open begins to wait, with what it waits
 	// for: the error wraps ENOSPC on a full disk, and EMFILE or ENFILE if too
@@ -166,7 +166,7 @@ func open(ctx context.Context, base vfs.FS, path string, options Options) (*Stor
 		_ = s.disk.Close(ctx, db)
 		return nil, fmt.Errorf("open article store %q: %w", path, err)
 	}
-	s.writer = sqlbatch.New(options.BatchSize, s.apply)
+	s.writer = writebatch.New(options.BatchSize, s.apply)
 	return s, nil
 }
 

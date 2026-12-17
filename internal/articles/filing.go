@@ -11,7 +11,7 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 
 	"gonn/internal/spool"
-	"gonn/internal/sqlbatch"
+	"gonn/internal/writebatch"
 )
 
 // maxDateAhead is how long before its date an article can have arrived.
@@ -75,7 +75,7 @@ func (s *Store) Record(ctx context.Context, article Article, apply func(Filing) 
 func (s *Store) change(ctx context.Context, c *change) error {
 	c.ctx = ctx
 	err := s.writer.Do(ctx, c)
-	if errors.Is(err, sqlbatch.ErrClosed) {
+	if errors.Is(err, writebatch.ErrClosed) {
 		return ErrClosed
 	}
 	return err

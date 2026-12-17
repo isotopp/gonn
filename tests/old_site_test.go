@@ -48,9 +48,6 @@ func (f *ringFixture) makeOld(last int) {
 			f.t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(storage, "queues", "down.sqlite"), nil, 0600); err != nil {
-		f.t.Fatal(err)
-	}
 	schema, err := os.ReadFile(filepath.Join("testdata", "metadata-14.sql"))
 	if err != nil {
 		f.t.Fatal(err)

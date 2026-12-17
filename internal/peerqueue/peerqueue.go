@@ -35,7 +35,8 @@ const (
 	maxDeferred = 10_000
 )
 
-// Options are for tests. Zero fields select the defaults.
+// Options are for tests and the fault hooks of a gonnfaults build. Zero fields
+// select the defaults.
 type Options struct {
 	SegmentSize int64
 	SegmentAge  time.Duration
@@ -417,9 +418,9 @@ func (q *Queue) Changed() bool {
 
 // Sync makes every entry appended before the call survive a power loss.
 // Appends do not wait for that. It also saves which entries are settled, so that
-// a process crash does not bring them back. After a failure it returns that failure again,
-// because the kernel may have dropped what it could not write. A queue that is
-// closed, also one that is closed meanwhile, has nothing to sync, and does not fail.
+// a process crash does not bring them back. After a failure it returns that
+// failure again, because the kernel may have dropped what it could not write. A
+// queue that is closed, also meanwhile, has nothing to sync and does not fail.
 func (q *Queue) Sync() error {
 	q.syncing.Lock()
 	defer q.syncing.Unlock()
