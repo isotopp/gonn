@@ -9,6 +9,7 @@ flowchart TB
   T01["T-01: Measure relaying without opening the queue"]
   T02["T-02: Segments: append, read, recover"]
   T03["T-03: Progress, retries and deletion"]
+  T09["T-09: The queue hands out its entries"]
   T04["T-04: Delivery and the daemon use the new queue"]
   T05["T-05: Crashes and disk faults through the daemon"]
   T06["T-06: Remove the SQLite queue"]
@@ -16,6 +17,7 @@ flowchart TB
   T08["T-08: Documents"]
   T02 --> T03
   T03 --> T04
+  T09 --> T04
   T04 --> T05
   T04 --> T06
   T01 --> T07
@@ -26,7 +28,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08 todo
+  class T01,T02,T03,T04,T05,T06,T07,T08,T09 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -36,7 +38,8 @@ flowchart TB
 | 🟥 [T-01: Measure relaying without opening the queue](#t-01) | none | |
 | 🟥 [T-02: Segments: append, read, recover](#t-02) | none | |
 | 🟥 [T-03: Progress, retries and deletion](#t-03) | [T-02](#t-02) | |
-| 🟥 [T-04: Delivery and the daemon use the new queue](#t-04) | [T-03](#t-03) | |
+| 🟥 [T-09: The queue hands out its entries](#t-09) | none | |
+| 🟥 [T-04: Delivery and the daemon use the new queue](#t-04) | [T-03](#t-03), [T-09](#t-09) | |
 | 🟥 [T-05: Crashes and disk faults through the daemon](#t-05) | [T-04](#t-04) | |
 | 🟥 [T-06: Remove the SQLite queue](#t-06) | [T-04](#t-04) | |
 | 🟥 [T-07: Measure the result](#t-07) | [T-01](#t-01), [T-05](#t-05), [T-06](#t-06) | |
@@ -51,7 +54,7 @@ flowchart TB
 
 ## Integration
 
-- T-01 and T-02 can run in parallel, and so can T-05 and T-06. T-05 only adds tests and fixes what they find. If a fix touches `internal/queue` or its remains, T-06 merges first.
+- T-01, T-02 and T-09 can run in parallel, and T-03 beside T-09. So can T-05 and T-06. T-05 only adds tests and fixes what they find. If a fix touches `internal/queue` or its remains, T-06 merges first.
 - T-07 runs on a quiet machine, with no other agents at work.
 - The code review and `demo.md` come after T-08.
 
@@ -151,16 +154,34 @@ Read(dir) ([]Entry, error)                  // what is waiting; changes nothing,
 
 **Evidence.** The tests, and a benchmark that opens a queue with one million entries: less than two seconds on the Mac.
 
+<a id="t-09"></a>
+
+## T-09: The queue hands out its entries
+
+**Story:** US-02, US-05. **Prerequisites:** none.
+
+**Outcome.** The SQLite queue keeps track of which entries are with a connection, and delivery no longer does. Nothing changes for operators or peers: files, order and numbers stay the same. T-04 then exchanges the queue without changing delivery much.
+
+- `internal/queue` gets `Take`, `Settle`, `Defer` and `Release` with the meaning they have in T-02. `Take` gives an entry to one caller only, until it is settled, deferred or released. It still returns the newest first.
+- `peerDelivery` uses them. Its map of claims goes, and so does the larger read that made up for claimed entries. The comment that explains claims moves to the queue and gets shorter.
+- A connection gives back what it did not settle on every way out, as today.
+- What `unwritten.go` remembers when the disk is full stays until T-04.
+- T-02 and this ticket agree on the four calls. Whichever merges second follows the first.
+
+**Tests.** The existing tests of `internal/outbound` pass without changed expectations. New tests of the queue: an entry is taken once, also by many goroutines; a released entry comes back and a settled one does not; a deferred one comes back at its time.
+
+**Evidence.** The tests, also once with the race detector. T-06 deletes the added code in `internal/queue`; it should stay small.
+
 <a id="t-04"></a>
 
 ## T-04: Delivery and the daemon use the new queue
 
-**Story:** US-01, US-02, US-04, US-05, US-06. **Prerequisites:** T-03.
+**Story:** US-01, US-02, US-04, US-05, US-06. **Prerequisites:** T-03, T-09.
 
 **Outcome.** gonn runs on `internal/peerqueue`. `internal/queue` is still there, but nothing outside its own tests uses it.
 
 - **Queuing.** `outbound.Service.Enqueue` appends to each matching queue in turn. It needs the token of the article: `admission` passes it on from the filing.
-- **Delivery.** `peerDelivery` takes, settles, defers and releases through the queue. The map of claims goes, because `Take` gives an entry to one connection only. `unwritten.go` goes.
+- **Delivery.** It makes the same calls as after T-09, now on the new queue. `unwritten.go` goes.
 - **Bodies.** An overwritten body is recognized by its token before the offer. The article store is asked once before a body is sent, so that a withdrawn article is not. With `IHAVE` this happens before the offer, as a `335` cannot be taken back.
 - **Daemon.** The sync round, the free-space check, `peer status`, `purge`, `remove`, `storage expire`, the metrics and `gonn stats` work on the new queue under their present names. The sync of a queue that was discarded meanwhile is no failure. This closes the open point in T-01 of `data-out-of-etc`.
 - **Start.** gonn opens the queues that exist when it starts, so counting a long backlog does not hold up the connection that files the first matching article.
@@ -175,8 +196,6 @@ Read(dir) ([]Entry, error)                  // what is waiting; changes nothing,
 - A daemon test for two of the criteria of US-06: `TestQueueWithoutAPeer` and `TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside` in the new form.
 
 **Evidence.** The tests, also once with `make test-race`. One run of `make relay-load` before and after, as a first look.
-
-**Size.** This is the largest ticket. It is one step because the old queue hands out entries by reading them again, and the new one by taking them. Delivery cannot work with both without an adapter that would be thrown away.
 
 <a id="t-05"></a>
 
