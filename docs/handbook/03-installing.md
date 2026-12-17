@@ -1,6 +1,6 @@
 # 3. Installing a server
 
-This chapter takes you from source code to a gonn site running under systemd, reachable by peers. It assumes a Linux server. gonn also builds and runs on macOS, which is useful for testing; the systemd parts do not apply there.
+This chapter takes you from source code to a gonn site running under systemd, reachable by peers. It assumes a Linux server. gonn also builds and runs on macOS, which is useful for testing; the systemd parts do not apply there. To run gonn in a container, read [chapter 18](18-containers.md) instead.
 
 You will:
 
@@ -129,18 +129,9 @@ journalctl -u gonn
 
 ### In a container
 
-`make image` builds an image of gonn with Podman, and `make image-test` runs a site from it as a check. The image runs `gonn serve` as the user `gonn`, with the number 119. It sets `GONN_SITE=/etc/gonn/site`, so no command in it needs `--site`.
+There is an image of gonn for Podman. [Chapter 18](18-containers.md) sets up a site with it, from an empty disk to a container that starts at boot, and takes the place of this chapter.
 
-Mount two directories of the host: one at `/etc/gonn` for the site directory, one at `/var/spool/news` for the articles. gonn writes nowhere else, so the rest can be read-only. Run Podman as an ordinary user who owns both directories; `--userns` makes the files belong to that user. First create the site:
-
-```sh
-podman run --rm --read-only --userns=keep-id:uid=119,gid=119 \
-    -v /etc/gonn:/etc/gonn -v /var/spool/news:/var/spool/news localhost/gonn init
-```
-
-Then move the directory `storage` from the site directory to `/var/spool/news/gonn`, and set `paths.storage: /var/spool/news/gonn` in `site.yaml`. To run the site, use the same command with these changes: `-d --name gonn --stop-timeout 60` in place of `--rm`, and no `init` at the end. Podman otherwise gives gonn only 10 seconds to stop.
-
-Inside a container nobody can reach a listener on `127.0.0.1`. Set the listeners you need to `[::]` and a port, and publish that port with `-p`. Run administrative commands inside the container too, for example `podman exec gonn gonn stats`, because the control socket is only reachable there. gonn respects the container's CPU limit when choosing how many threads to use.
+`make image` builds the image from the source, and `make image-test` runs a site from it as a check. gonn respects the container's CPU limit when choosing how many threads to use.
 
 ## Administer the running site
 
@@ -239,3 +230,4 @@ Before peers can connect, the site needs a certificate they trust (chapter 4) an
 
 - [TLS certificates](04-tls.md)
 - [Concepts](01-concepts.md), for the site directory layout
+- [Running in a container](18-containers.md)

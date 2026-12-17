@@ -1,6 +1,6 @@
 # 16. Upgrading
 
-gonn is one executable. Upgrading means replacing it and restarting the daemon. On start, the new version updates the site's databases and files if it needs to. This chapter covers the steps, what changes on start, and how to go back.
+gonn is one executable. Upgrading means replacing it and restarting the daemon. On start, the new version updates the site's databases and files if it needs to. This chapter covers the steps, what changes on start, and how to go back. In a container you change the image instead of the binary: [chapter 18](18-containers.md#upgrade) has the steps, and the rest of this chapter holds there too.
 
 ## Before you upgrade
 

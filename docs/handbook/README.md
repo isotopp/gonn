@@ -2,7 +2,7 @@
 
 This handbook explains how to set up, connect, and look after a gonn news site. It is written for the person who runs the site: the operator.
 
-Chapters 1 to 8 take you in order from nothing to a site that exchanges articles with a peer. Add chapter 10 if people will read and post there. Read chapters 11, 13 and 15 before you rely on the site. The others can wait until you need them.
+Chapters 1 to 8 take you in order from nothing to a site that exchanges articles with a peer. For a site in a container, read chapter 18 in place of chapter 3. Add chapter 10 if people will read and post there. Read chapters 11, 13 and 15 before you rely on the site. The others can wait until you need them.
 
 ## Chapters
 
@@ -31,6 +31,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 15. [Security](15-security.md): who can reach what, file permissions, network exposure, credentials, and what the operator can see of readers.
 16. [Upgrading](16-upgrading.md): replacing the binary, what changes on start, and going back.
 17. [Troubleshooting](17-troubleshooting.md): symptoms, how to confirm the cause, and fixes.
+18. [Running in a container](18-containers.md): a site in Podman without root, from an empty disk to a service that starts at boot; it replaces chapter 3.
 
 ## Other documentation
 

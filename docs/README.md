@@ -7,7 +7,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | [Handbook](handbook/README.md) | The operator of a site | How to set up, connect and look after a site: why, and in what order |
 | [Handouts](#handouts) | Peers, readers and moderators | Short documents the operator fills in and sends |
 | [Reference](#reference) | Anyone who looks up a detail | Every command, setting, file, metric and reply |
-| [Examples](#examples) | The operator | Files to copy: systemd, TLS renewal, a reverse proxy, Prometheus |
+| [Examples](#examples) | The operator | Files to copy: systemd, Podman, TLS renewal, a reverse proxy, Prometheus |
 
 ## Where to start
 
@@ -15,6 +15,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 |---|---|
 | Try gonn on one machine | The [quick start](../README.md#quick-start), then [Concepts](handbook/01-concepts.md) |
 | Set up a site that exchanges news | Handbook chapters [1](handbook/01-concepts.md) to [8](handbook/08-peers.md), in order |
+| Run the site in a container | [Running in a container](handbook/18-containers.md) |
 | Add or remove a peer | [Adding peers](handbook/08-peers.md); with INN, [Peering with INN](handbook/08-peers.md#peering-with-inn) |
 | Change which groups flow | [Newsgroups](handbook/07-groups.md) for what you carry, [Subscriptions](handbook/09-subscriptions.md) for what a peer gets |
 | Give people accounts | [Reader accounts](handbook/10-readers.md) |
@@ -57,6 +58,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | Directory | Holds |
 |---|---|
 | [`examples/systemd/`](examples/systemd/) | The unit for the daemon, and a daily report with its timer |
+| [`examples/quadlet/`](examples/quadlet/) | The unit for a container in Podman ([chapter 18](handbook/18-containers.md)) |
 | [`examples/tls/`](examples/tls/) | Hooks that install a renewed certificate, for certbot and Apache `mod_md` |
 | [`examples/proxy/`](examples/proxy/) | A virtual host for Apache as a reverse proxy before the web listener |
 | [`examples/prometheus/`](examples/prometheus/) | Scrape configuration, alert rules with their tests, and a blackbox probe |
@@ -67,7 +69,6 @@ The handbook says what to do instead. What is planned is in [`developer/future-w
 
 - A web page for readers. gonn has the [interface](handbook/10-readers.md#the-web-interface-for-readers) for a newsreader in the browser, but the newsreader is still to be written.
 - Commands to list or end single web sessions ([chapter 10](handbook/10-readers.md#web-sessions)).
-- A container image ([chapter 3](handbook/03-installing.md#in-a-container) says how to run gonn in a container).
 - PGP checks of `newgroup`, `rmgroup` and `checkgroups` control messages ([chapter 7](handbook/07-groups.md#the-review-list)).
 - A check that an `Approved` header is genuine ([chapter 15](handbook/15-security.md#moderated-groups)).
 - Client certificates for peers ([chapter 15](handbook/15-security.md#network-exposure)).

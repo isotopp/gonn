@@ -1,6 +1,6 @@
 # 12. Maintenance jobs
 
-A gonn site needs little routine work: storage is circular, expiry runs by itself, and certificates reload by themselves. What remains is checking that those things happen, reviewing what needs a human decision, and planning ahead. This chapter gives a schedule and explains each job.
+A gonn site needs little routine work: storage is circular, expiry runs by itself, and certificates reload by themselves. What remains is checking that those things happen, reviewing what needs a human decision, and planning ahead. This chapter gives a schedule and explains each job. If gonn runs in a container, the same jobs run on the host, with [slightly different commands](18-containers.md#the-other-chapters-in-a-container).
 
 ## Schedule
 
