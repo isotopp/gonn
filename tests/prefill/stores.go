@@ -114,8 +114,8 @@ func settle(path string) error {
 // through the table's own indexes one after another, so the pages are as
 // full as those of a history that grew by filing.
 //
-// It writes the SQL itself rather than use internal/metadata, so that it can
-// still fill the stores of older revisions when that package has changed.
+// Only revisions up to 6f5e521 have that table. Their own binary made the
+// database, so this needs to know nothing of it but the columns of one table.
 func fillSQLite(ctx context.Context, path string, entries iter.Seq[entry]) error {
 	uri := url.URL{Scheme: "file", Path: path, RawQuery: url.Values{"_pragma": {
 		"locking_mode(EXCLUSIVE)", "journal_mode(OFF)", "synchronous(OFF)", "cache_size(-4000000)",
