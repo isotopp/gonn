@@ -33,7 +33,7 @@ flowchart TB
 | 🟢 [T-06: Undo](#t-06) | US-06 | [T-05](#t-05) | `e772c70` |
 | 🟢 [T-07: Keys and screen readers](#t-07) | US-07 | [T-06](#t-06) | `a65e706` |
 | 🟢 [T-08: No waiting](#t-08) | US-08 | [T-07](#t-07) | `5bf52b8` |
-| 🟢 [T-09: Documentation and demo](#t-09) | all | [T-08](#t-08) | |
+| 🟢 [T-09: Documentation and demo](#t-09) | all | [T-08](#t-08) | `350dc77` |
 
 ## Integration
 
