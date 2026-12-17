@@ -3,8 +3,26 @@ package writebatch
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 )
+
+// queue calls Do on a goroutine of its own, and returns once the item is queued.
+// The function that it returns waits for the result.
+func queue(t *testing.T, b *Batcher[int], item int) (wait func() error) {
+	t.Helper()
+	length := func() int {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return len(b.queue)
+	}
+	before, done := length(), make(chan error, 1)
+	go func() { done <- b.Do(context.Background(), item) }()
+	for length() == before {
+		runtime.Gosched()
+	}
+	return func() error { return <-done }
+}
 
 func TestWaitingItemsShareBatches(t *testing.T) {
 	started, release := make(chan struct{}, 10), make(chan struct{})
@@ -21,10 +39,12 @@ func TestWaitingItemsShareBatches(t *testing.T) {
 		}
 		return errs
 	})
-	waits := []func() error{batcher.submit(t.Context(), 0)}
+	first := make(chan error, 1)
+	go func() { first <- batcher.Do(t.Context(), 0) }()
 	<-started
+	waits := []func() error{func() error { return <-first }}
 	for item := 1; item <= 100; item++ {
-		waits = append(waits, batcher.submit(t.Context(), item))
+		waits = append(waits, queue(t, batcher, item))
 	}
 	close(release)
 	for item, wait := range waits {
@@ -58,16 +78,20 @@ func TestCancelledSubmitFails(t *testing.T) {
 }
 
 func TestCloseRunsQueuedItems(t *testing.T) {
-	release := make(chan struct{})
+	started, release := make(chan struct{}, 10), make(chan struct{})
 	var ran []int
 	batcher := New(1, func(items []int) []error {
+		started <- struct{}{}
 		<-release
 		ran = append(ran, items...)
 		return make([]error, len(items))
 	})
-	var waits []func() error
-	for i := range 5 {
-		waits = append(waits, batcher.submit(context.Background(), i))
+	first := make(chan error, 1)
+	go func() { first <- batcher.Do(t.Context(), 0) }()
+	<-started
+	waits := []func() error{func() error { return <-first }}
+	for i := 1; i < 5; i++ {
+		waits = append(waits, queue(t, batcher, i))
 	}
 	close(release)
 	batcher.Close()

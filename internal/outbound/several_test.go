@@ -23,6 +23,14 @@ type market struct {
 	// breaks, if set, is asked before the reply to each command whether the
 	// session drops.
 	breaks func(command string) bool
+	// bad, if set, is an article at whose offer the session drops, or with badBody
+	// when its body has come. others is how many other articles there are, and
+	// stalls counts the sessions that the bad one ended before they took any,
+	// although some were missing when they began.
+	bad     string
+	badBody bool
+	others  int
+	stalls  int
 	// slow, if set, holds the second session until it is closed.
 	slow chan struct{}
 
@@ -110,7 +118,11 @@ func (m *market) answered(id string) {
 // by breaks, holds nothing any more.
 func (m *market) play(w *wire) error {
 	var session int
-	m.update(func() { m.sessions++; session = m.sessions })
+	took := false
+	m.update(func() {
+		m.sessions++
+		session, took = m.sessions, len(m.taken) == m.others
+	})
 	drop := func() {
 		m.update(func() {
 			for id, holder := range m.held {
@@ -140,6 +152,14 @@ func (m *market) play(w *wire) error {
 			return nil // The client closed the session.
 		}
 		command, id, _ := strings.Cut(strings.TrimSuffix(line, "\r\n"), " ")
+		breaksOnBad := func() {
+			drop()
+			m.update(func() {
+				if !took {
+					m.stalls++
+				}
+			})
+		}
 		var reply string
 		switch command {
 		case "CHECK":
@@ -153,12 +173,21 @@ func (m *market) play(w *wire) error {
 				drop()
 				return nil
 			}
+			if id == m.bad {
+				breaksOnBad()
+				return nil
+			}
 			m.answered(id)
+			took = true
 			reply = "239 " + id
 		default:
 			return fmt.Errorf("unexpected command %q", line)
 		}
 		<-m.gate
+		if id == m.bad && !m.badBody {
+			breaksOnBad()
+			return nil
+		}
 		if m.slow != nil && session == 2 {
 			<-m.slow
 		}
@@ -177,7 +206,12 @@ func (m *market) play(w *wire) error {
 			drop()
 			return nil
 		}
+		if id == m.bad {
+			breaksOnBad()
+			return nil
+		}
 		m.answered(id)
+		took = true
 		if w.send("235 Thanks") != nil {
 			drop()
 			return nil

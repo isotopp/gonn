@@ -277,7 +277,7 @@ func waitRetryQueue(t *testing.T, server *retryTestDaemon, name string, now time
 				t.Fatal(err)
 			}
 			open.Queue.Release(ready)
-			waiting := open.Queue.Waiting(0)
+			waiting := open.Queue.Waiting(time.Time{})
 			return waiting == count && len(ready) == eligible, fmt.Sprintf("%d pending, %d eligible", waiting, len(ready))
 		}
 		return false, "no open queue"

@@ -68,7 +68,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_article_store_compaction_debt_bytes` | gauge | | Estimate of the bytes that compactions still have to rewrite |
 | `gonn_outbound_replies_total` | counter | `peer`, `result` | Replies from each outbound peer: `accepted`, `refused`, `deferred` |
 | `gonn_outbound_not_queued_total` | counter | `peer` | Accepted articles for the peer that its queue did not take: the queue could not be opened, had failed, or the append failed. The peer does not get them from gonn. |
-| `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include articles past the queue window, for up to an hour, and articles that are gone, until delivery or expiry reaches them |
+| `gonn_outbound_waiting` | gauge | `peer` | Articles waiting in the peer's queue, not counting transfers in progress. It can include [some that will not be sent](peer-files.md#the-queue) |
 | `gonn_outbound_connections` | gauge | `peer` | Connections to the peer that are open and logged in; 0 for a peer with none |
 | `gonn_outbound_round_trip_seconds` | histogram | `peer`, `command` | Time from sending `ihave`, `check` or `takethis` to a downstream to its reply |
 
@@ -189,7 +189,7 @@ What each store does on a failure:
 | a buffer | The filing is deferred; the next filing tries again | A failed write or a failed sync marks the buffer failed: it takes no more writes until a restart, and filings to it are deferred. Readers still retrieve its articles. The state is unchanged. |
 | a peer queue | The article stays accepted but is not queued for the peer, and nothing of its line stays in the file. One warning, `append outbound queue after article acceptance`, is logged until an append succeeds again, which logs `outbound queue appends resumed`. Delivery, expiry and `peer purge` go on. What was delivered may be offered once more if gonn restarts before there is space to save the progress. | Queuing for the peer stops until a restart, logged once as `outbound queue failed, queuing stopped until a restart`. Delivery goes on. The state is unchanged. |
 
-A queue that cannot be opened for another reason, such as its files' mode, does not fail: gonn tries again with each article, and logs the warning for each it could not queue. Lines that cannot be read are no failure either. gonn skips them and logs `outbound queue has lines that cannot be read, they are skipped` once for each file.
+A queue that cannot be opened for another reason, such as the mode of its directory, does not fail: gonn tries again with each article, and logs the warning for each it could not queue. Lines that cannot be read are no failure either. gonn skips them and logs `outbound queue has lines that cannot be read, they are skipped` once for each file. A file that cannot be read at all stays out of use until a restart, logged once as `outbound queue cannot read a file, its articles wait there until a restart`; the rest of the queue goes on.
 
 Each article a peer's queue did not take, in all these cases, counts in `gonn_outbound_not_queued_total` and in `outbound <peer> not queued` in `gonn stats`.
 

@@ -20,12 +20,8 @@ func (s *Service) ExpireQueues(now time.Time) (int, error) {
 	for _, peer := range s.current().Registry.Entries() {
 		queue, err := s.queues.open(peer.Name, false)
 		if err == nil && queue != nil {
-			var agreement peers.Outbound // Without one, the default window holds.
-			if peer.Outbound != nil {
-				agreement = *peer.Outbound
-			}
 			var removed int
-			removed, err = queue.Expire(now.Add(-agreement.QueueRetention()), overwritten)
+			removed, err = queue.Expire(queueCutoff(peer, now), overwritten)
 			total += removed
 		}
 		if err != nil {
@@ -33,4 +29,13 @@ func (s *Service) ExpireQueues(now time.Time) (int, error) {
 		}
 	}
 	return total, errors.Join(errs...)
+}
+
+// queueCutoff returns the time that is the peer's queue window before now.
+func queueCutoff(peer peers.Peer, now time.Time) time.Time {
+	var agreement peers.Outbound // Without one, the default window holds.
+	if peer.Outbound != nil {
+		agreement = *peer.Outbound
+	}
+	return now.Add(-agreement.QueueRetention())
 }

@@ -57,19 +57,14 @@ func New[R any](size int, run func([]R) []error) *Batcher[R] {
 // Do submits item and waits for its result. Once submitted, an item runs even if
 // ctx is cancelled; run decides whether to skip it.
 func (b *Batcher[R]) Do(ctx context.Context, item R) error {
-	return b.submit(ctx, item)()
-}
-
-// submit queues item and returns a function that waits for its result.
-func (b *Batcher[R]) submit(ctx context.Context, item R) func() error {
 	if err := ctx.Err(); err != nil {
-		return func() error { return err }
+		return err
 	}
 	request := &pending[R]{item: item, done: make(chan error, 1)}
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
-		return func() error { return ErrClosed }
+		return ErrClosed
 	}
 	b.queue = append(b.queue, request)
 	select { // Before the unlock, because Close closes the channel.
@@ -77,7 +72,7 @@ func (b *Batcher[R]) submit(ctx context.Context, item R) func() error {
 	default:
 	}
 	b.mu.Unlock()
-	return func() error { return <-request.done }
+	return <-request.done
 }
 
 // Close runs every item already queued and refuses later submissions.

@@ -3,6 +3,7 @@ package peerqueue_test
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -50,13 +51,15 @@ type model struct {
 	// unsaved has what was settled since the last sync: it may come back after a
 	// crash.
 	unsaved []*modelEntry
+	// queued has when the newest entry of each segment was queued, settled or not.
+	queued map[string]time.Time
 }
 
 const modelDeferred = 5
 
 func randomSeries(t *testing.T, seed uint64, steps int, killed bool) {
 	random := rand.New(rand.NewPCG(seed, 0))
-	m := &model{t: t, dir: filepath.Join(t.TempDir(), "peer"), now: start}
+	m := &model{t: t, dir: filepath.Join(t.TempDir(), "peer"), now: start, queued: map[string]time.Time{}}
 	m.open()
 	for step := range steps {
 		m.now = m.now.Add(time.Duration(random.IntN(60)) * time.Second)
@@ -73,7 +76,10 @@ func (m *model) step(random *rand.Rand, step int, killed bool) string {
 	}
 	switch n := random.IntN(100); {
 	case n < 35:
-		// Now and then the clock goes back.
+		// Now and then the clock goes back, also by hours.
+		if random.IntN(50) == 0 {
+			m.now = m.now.Add(-time.Duration(random.IntN(120)) * time.Minute)
+		}
 		m.append(fmt.Sprint(step), m.now.Add(-time.Duration(random.IntN(90))*time.Second))
 		return "Append"
 	case n < 55:
@@ -87,17 +93,18 @@ func (m *model) step(random *rand.Rand, step int, killed bool) string {
 		return "Settle"
 	case n < 76:
 		entries, until := some(), m.now.Add(time.Duration(random.IntN(300))*time.Second)
-		m.q.Defer(queueEntries(entries), until)
 		for _, e := range entries {
+			e.entry.Alone = random.IntN(3) == 0
 			e.taken, e.due = false, until
 		}
+		m.q.Defer(queueEntries(entries), until)
 		m.check()
 		return "Defer"
 	case n < 84:
 		entries := some()
 		m.q.Release(queueEntries(entries))
 		for _, e := range entries {
-			e.taken, e.due = false, time.Time{}
+			e.taken = false
 		}
 		m.check()
 		return "Release"
@@ -153,23 +160,36 @@ func (m *model) settled(entries []*modelEntry, unsaved bool) {
 	}
 }
 
-// inOrder returns the entries in the order in which they are offered.
+// inOrder returns the entries that can be offered, in their order.
 func (m *model) inOrder() []*modelEntry {
-	entries := slices.Clone(m.entries)
-	slices.SortStableFunc(entries, func(a, b *modelEntry) int { return cmp.Compare(b.segment, a.segment) })
-	return entries
+	deferred := filter(m.entries, func(e *modelEntry) bool { return !e.due.IsZero() })
+	others := filter(m.entries, func(e *modelEntry) bool { return e.due.IsZero() && !e.taken })
+	slices.SortStableFunc(others, func(a, b *modelEntry) int { return cmp.Compare(b.segment, a.segment) })
+	if len(deferred) >= modelDeferred {
+		others = nil
+	}
+	due := filter(deferred, func(e *modelEntry) bool { return !e.taken && !e.due.After(m.now) })
+	slices.SortStableFunc(due, func(a, b *modelEntry) int { return a.due.Compare(b.due) })
+	return append(others, due...)
 }
 
 // check compares the counter, and the segments that there are.
 func (m *model) check() {
 	m.t.Helper()
-	if n := m.q.Waiting(0); n != len(m.entries) {
+	if n := m.q.Waiting(time.Time{}); n != len(m.entries) {
 		m.t.Errorf("%d entries wait; want %d", n, len(m.entries))
+	}
+	window := m.now.Add(-30 * time.Minute)
+	recent := filter(m.entries, func(e *modelEntry) bool { return m.queued[e.segment].After(window) })
+	if n := m.q.Waiting(window); n != len(recent) {
+		m.t.Errorf("%d entries wait in segments within the window; want %d", n, len(recent))
 	}
 	segments, err := filepath.Glob(filepath.Join(m.dir, "*.segment"))
 	if err != nil {
 		m.t.Fatal(err)
 	}
+	// After the clock went back, a new one can get the name of one that is gone.
+	maps.DeleteFunc(m.queued, func(segment string, _ time.Time) bool { return !slices.Contains(segments, segment) })
 	used := map[string]bool{}
 	for _, e := range m.entries {
 		used[e.segment] = true
@@ -205,6 +225,7 @@ func (m *model) open() {
 	m.unsaved = filter(entries, func(e *modelEntry) bool { return !there[e.entry.MessageID] })
 	for _, e := range m.entries {
 		e.taken, e.due = false, time.Time{}
+		e.entry.Alone = false
 	}
 	if len(there) != len(m.entries) {
 		m.t.Errorf("%d entries are back; want %d", len(there), len(m.entries))
@@ -229,7 +250,11 @@ func (m *model) append(name string, at time.Time) {
 		if n := len(m.entries); n > 0 && e.Sequence <= m.entries[n-1].entry.Sequence {
 			m.t.Errorf("the sequence %d follows %d", e.Sequence, m.entries[n-1].entry.Sequence)
 		}
-		m.entries = append(m.entries, &modelEntry{entry: e, segment: newest(m.t, m.dir)})
+		segment := newest(m.t, m.dir)
+		m.entries = append(m.entries, &modelEntry{entry: e, segment: segment})
+		if at.After(m.queued[segment]) {
+			m.queued[segment] = at
+		}
 	}
 	m.check()
 }
@@ -240,18 +265,18 @@ func (m *model) take(cutoff time.Time, limit int) {
 		m.t.Error(err)
 	}
 	var expected, old []*modelEntry
-	deferred := filter(m.entries, func(e *modelEntry) bool { return !e.taken && e.due.After(m.now) })
 	for _, e := range m.inOrder() {
-		if len(expected) == limit || len(deferred) >= modelDeferred {
+		alone := e.entry.Alone && !e.due.IsZero()
+		if len(expected) == limit || alone && len(expected) > 0 {
 			break
 		}
-		if e.taken || e.due.After(m.now) {
+		if !e.entry.QueuedAt.After(cutoff) {
+			old = append(old, e)
 			continue
 		}
-		if e.entry.QueuedAt.After(cutoff) {
-			expected = append(expected, e)
-		} else {
-			old = append(old, e)
+		expected = append(expected, e)
+		if alone {
+			break
 		}
 	}
 	m.settled(old, true)

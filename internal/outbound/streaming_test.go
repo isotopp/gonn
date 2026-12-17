@@ -139,12 +139,14 @@ func TestStreamingUnexpectedReplyEndsSession(t *testing.T) {
 				if err := streamingCapabilities(w); err != nil {
 					return err
 				}
+				// Either may have broken the session, so each is offered alone.
 				for _, id := range c.queued {
 					if err := w.expect("CHECK " + id); err != nil {
 						return err
 					}
-				}
-				for _, id := range c.queued {
+					if err := w.quiet(20 * time.Millisecond); err != nil {
+						return err
+					}
 					if err := w.send("438 " + id); err != nil {
 						return err
 					}
@@ -168,7 +170,7 @@ func TestStreamingUnexpectedReplyEndsSession(t *testing.T) {
 // TestStreamingDroppedConnectionKeepsUnsettledArticles checks that a
 // connection lost mid-pipeline settles only the articles whose final reply
 // arrived: a refused CHECK is removed, while an article sent with TAKETHIS
-// and one still awaiting its CHECK reply are offered again.
+// and one still awaiting its CHECK reply are offered again, one after the other.
 func TestStreamingDroppedConnectionKeepsUnsettledArticles(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, harnessOptions{})
@@ -207,8 +209,11 @@ func TestStreamingDroppedConnectionKeepsUnsettledArticles(t *testing.T) {
 			if err := w.expect("CHECK " + id); err != nil {
 				return err
 			}
+			if err := w.send("438 " + id); err != nil {
+				return err
+			}
 		}
-		return w.send("438 "+awaiting, "438 "+sent)
+		return nil
 	})
 	h.start()
 	h.peer.wait(t, "dropped session")

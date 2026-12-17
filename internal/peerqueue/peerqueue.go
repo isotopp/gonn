@@ -10,6 +10,7 @@
 package peerqueue
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -31,7 +32,7 @@ const (
 	// The current segment is closed, and a new one started, at this size or age.
 	segmentSize = 4 << 20
 	segmentAge  = time.Hour
-	// maxDeferred entries may wait for their time before Take pauses.
+	// With maxDeferred deferred entries, Take returns no others.
 	maxDeferred = 10_000
 )
 
@@ -56,6 +57,10 @@ type Entry struct {
 	// Sequence names the entry in its queue. It is never 0, and does not change
 	// when the queue is opened again. Append does not need it.
 	Sequence int64
+
+	// Alone has Take return the entry without any other once it is deferred. The
+	// caller sets it before Defer.
+	Alone bool
 
 	segment *segment
 }
@@ -114,10 +119,12 @@ func (q *Queue) load() error {
 	}
 	for _, number := range numbers {
 		s, progress, err := loadSegment(q.dir, number)
-		if err != nil {
+		if err := s.cannotRead(err); err != nil {
 			return err
 		}
-		if !progress { // It must not come into use when the segment has grown.
+		if s.broken { // As far as its name tells. See Append.
+			s.newest = time.Unix(0, number).Add(q.options.SegmentAge)
+		} else if !progress { // It must not come into use when the segment has grown.
 			if err := os.Remove(s.progressPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
@@ -130,22 +137,23 @@ func (q *Queue) load() error {
 		return err
 	}
 	q.namesChanged()
-	file, err := os.OpenFile(q.current().path(), os.O_WRONLY|os.O_APPEND, 0)
-	if err != nil {
-		return err
+	if !q.current().broken {
+		file, err := os.OpenFile(q.current().path(), os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			return err
+		}
+		if err := file.Truncate(q.current().size); err != nil {
+			_ = file.Close()
+			return err
+		}
+		q.file = file
 	}
-	if err := file.Truncate(q.current().size); err != nil {
-		_ = file.Close()
-		return err
-	}
-	q.file = file
 	return q.removeSettled()
 }
 
-// Read returns the entries of the queue in dir in the order in which Take
-// would, also those that somebody has taken or that wait for a retry. It
-// changes nothing, and works while gonn uses the queue: then it may still
-// return what was settled since the last Sync.
+// Read returns the entries of the queue in dir in the order in which Take would
+// after a restart. It changes nothing, and works while gonn uses the queue: then
+// it may still return what was settled since the last Sync.
 func Read(dir string) ([]Entry, error) {
 	numbers, err := findSegments(dir)
 	if err != nil {
@@ -159,7 +167,7 @@ func Read(dir string) ([]Entry, error) {
 		}
 		var more []Entry
 		if err == nil {
-			more, err = s.take(time.Time{}, time.Time{}, math.MaxInt)
+			more, err = s.take(time.Time{}, math.MaxInt)
 		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("read peer queue: %w", err)
@@ -178,8 +186,8 @@ func (q *Queue) Append(entry Entry) error {
 	if q.closed {
 		return fmt.Errorf("append to peer queue: %w", fs.ErrClosed)
 	}
-	if q.file == nil || q.current().size >= q.options.SegmentSize ||
-		entry.QueuedAt.Sub(q.current().started()) >= q.options.SegmentAge {
+	if q.file == nil || q.current().broken || q.current().size >= q.options.SegmentSize ||
+		entry.QueuedAt.Sub(q.current().first).Abs() >= q.options.SegmentAge { // The clock may have gone back.
 		if err := q.startSegment(entry.QueuedAt); err != nil {
 			return fmt.Errorf("start segment of peer queue: %w", err)
 		}
@@ -195,6 +203,7 @@ func (q *Queue) Append(entry Entry) error {
 	}
 	s.size += int64(len(line))
 	s.unread++
+	s.queued(entry.QueuedAt)
 	q.unsynced[s.path()] = true
 	return nil
 }
@@ -209,7 +218,7 @@ func (q *Queue) startSegment(at time.Time) error {
 	if len(q.segments) > 0 { // The clock may have gone back.
 		number = max(number, q.current().number+q.current().size+1)
 	}
-	s := &segment{dir: q.dir, number: number, held: map[int64]held{}}
+	s := &segment{dir: q.dir, number: number, first: at, held: map[int64]held{}}
 	file, err := os.OpenFile(s.path(), os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
@@ -259,45 +268,67 @@ func (q *Queue) namesChanged() {
 	q.unsynced[filepath.Dir(q.dir)] = true
 }
 
-// Take returns up to limit entries to offer to the peer: those of the newest
-// segment first, and within a segment in the order they were appended. Nobody
-// else gets them until Release or Defer gives them back. Those queued at cutoff or
-// before are settled instead.
+// Take returns up to limit entries to offer to the peer. Nobody else gets them
+// until Release or Defer gives them back. Those queued at cutoff or before are
+// settled instead.
 //
-// It returns fewer than limit only if no more can be offered at the time now.
-// While Options.MaxDeferred entries wait for their time, that is none. A segment
-// that cannot be read does not hold up the others: Take returns the error only if
-// it has no entries.
+// First come the entries that were not deferred: those of the newest segment
+// first, and within a segment in the order they were appended. Then come the
+// deferred ones whose time has come by now, the one that has waited longest
+// first. So one that fails each time goes behind all others. One with Entry.Alone
+// comes only if there is nothing before it, and nothing comes with it.
+//
+// Once there are Options.MaxDeferred deferred entries, also if they are due or
+// somebody has them, Take returns no others, so that their number stays small.
+//
+// A segment that cannot be read is logged, and stays out of use until a restart.
+// Take returns an error only if it has no entries.
 func (q *Queue) Take(now, cutoff time.Time, limit int) ([]Entry, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
 		return nil, fmt.Errorf("read peer queue: %w", fs.ErrClosed)
 	}
-	if q.file != nil && q.current().settled() && now.Sub(q.current().started()) >= q.options.SegmentAge {
+	if q.file != nil && q.current().settled() && now.Sub(q.current().first).Abs() >= q.options.SegmentAge {
 		q.closeCurrent() // An idle queue leaves no files.
 	}
 	defer q.removeSettled()
 	deferred := 0
+	var due []held
 	for _, s := range q.segments {
 		for _, h := range s.held {
-			if !h.taken && h.due.After(now) {
-				deferred++
+			if h.due.IsZero() {
+				continue
+			}
+			deferred++
+			if !h.taken && !h.due.After(now) {
+				due = append(due, h)
 			}
 		}
 	}
-	if deferred >= q.options.MaxDeferred {
-		return nil, nil
-	}
 	var entries []Entry
 	var failed error
-	for _, s := range slices.Backward(q.segments) {
-		if len(entries) >= limit {
+	if deferred < q.options.MaxDeferred {
+		for _, s := range slices.Backward(q.segments) {
+			if len(entries) == limit {
+				break
+			}
+			taken, err := s.take(cutoff, limit-len(entries))
+			entries = append(entries, taken...)
+			failed = errors.Join(failed, s.cannotRead(err))
+		}
+	}
+	slices.SortFunc(due, func(a, b held) int {
+		return cmp.Or(a.due.Compare(b.due), cmp.Compare(a.entry.Sequence, b.entry.Sequence))
+	})
+	for _, h := range due {
+		if len(entries) == limit || h.entry.Alone && len(entries) > 0 {
 			break
 		}
-		taken, err := s.take(now, cutoff, limit-len(entries))
-		entries = append(entries, taken...)
-		failed = errors.Join(failed, err)
+		entries = h.entry.segment.hand(h.entry, cutoff, entries)
+		if h.entry.Alone && len(entries) > 0 {
+			break
+		}
 	}
 	if len(entries) == 0 && failed != nil {
 		return nil, fmt.Errorf("read peer queue: %w", failed)
@@ -333,20 +364,31 @@ func (q *Queue) Defer(entries []Entry, until time.Time) {
 	}
 }
 
-// Release gives back entries that were not offered. They are the next in line of
-// their segment.
-func (q *Queue) Release(entries []Entry) { q.Defer(entries, time.Time{}) }
+// Release gives back entries that were not offered. They go where Take found
+// them.
+func (q *Queue) Release(entries []Entry) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, entry := range entries {
+		if h, found := entry.segment.held[entry.Sequence]; found {
+			h.taken = false
+			entry.segment.held[entry.Sequence] = h
+		}
+	}
+}
 
-// Waiting returns how many entries are not settled, without those in transfer,
-// of which the caller gives the number.
-func (q *Queue) Waiting(inTransfer int) int {
+// Waiting returns how many entries are not settled, also those that somebody has.
+// It leaves out the segments in which every entry was queued at cutoff or before.
+func (q *Queue) Waiting(cutoff time.Time) int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	waiting := 0
 	for _, s := range q.segments {
-		waiting += s.waiting()
+		if s.newest.After(cutoff) {
+			waiting += s.waiting()
+		}
 	}
-	return max(0, waiting-inTransfer)
+	return waiting
 }
 
 // Purge settles every entry but those in transfer, of which the caller gives the
@@ -359,7 +401,8 @@ func (q *Queue) Purge(inTransfer []int64) (int, error) {
 
 // Expire deletes the segments in which every entry was queued at cutoff or before,
 // or its article is gone, and returns how many entries that settles. It leaves a
-// segment alone while somebody has an entry of it.
+// segment alone while somebody has an entry of it. Of one that cannot be read,
+// only the age counts.
 func (q *Queue) Expire(cutoff time.Time, gone func(spool.Token) bool) (int, error) {
 	return q.settleSegments("expire", nil, func(s *segment) (bool, error) { return s.expired(cutoff, gone) })
 }

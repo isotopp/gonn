@@ -228,8 +228,9 @@ type outboundAttempt struct {
 	now      func() time.Time
 	window   time.Duration
 	counters *counters.Delivery
-	// An entry of the batch that the queue does not have back yet is in one of
-	// these, by sequence: in untouched, and in retry once it was offered.
+	// An entry of the batch that is not settled yet is in one of these, by
+	// sequence: in retry if it is to wait for another try, because it was offered
+	// or could not be read, and otherwise in untouched.
 	untouched map[int64]peerqueue.Entry
 	retry     map[int64]peerqueue.Entry
 	// transfers are the sequences this attempt has in transfer on the link.
@@ -267,8 +268,8 @@ func (a *outboundAttempt) finishTransfer(sequence int64) {
 }
 
 // finish ends the attempt: transfers cut off by a broken connection are over,
-// since the link lives on with the peer's other connections; what was offered
-// and not settled waits for its retry time, and the rest is released.
+// since the link lives on with the peer's other connections; what is in retry
+// waits for its time, and the rest is released.
 func (a *outboundAttempt) finish() {
 	for sequence := range a.transfers {
 		a.finishTransfer(sequence)
@@ -301,10 +302,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 			// A previous offer aborted its session mid-transfer.
 			return nil
 		}
-		raw, err := a.eligibleArticle(entry)
-		if err != nil {
-			return err
-		}
+		raw := a.eligibleArticle(entry)
 		if raw == nil {
 			continue
 		}
@@ -320,7 +318,7 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		if !a.beginTransfer(entry) {
 			return nil
 		}
-		a.offered(entry)
+		a.retryLater(entry, true)
 		sent := time.Now()
 		result, err := connection.client.offerIHAVE(entry.MessageID, func() ([]byte, error) {
 			// It can have been withdrawn while the peer thought about the offer.
@@ -334,7 +332,9 @@ func (a *outboundAttempt) deliverIHAVEBatch(ctx context.Context, connection *out
 		} else if err == nil {
 			a.counters.Record(result)
 			a.counters.RoundTrip(counters.CommandIHAVE, time.Since(sent))
-			if result != counters.DeliveryDeferred {
+			if result == counters.DeliveryDeferred {
+				a.retryLater(entry, false)
+			} else {
 				a.settle(entry)
 			}
 		}
@@ -354,9 +354,12 @@ func (a *outboundAttempt) release(entries []peerqueue.Entry) {
 	a.queue.Release(entries)
 }
 
-// offered marks an entry as unsettled until the peer's answer settles it.
-func (a *outboundAttempt) offered(entry peerqueue.Entry) {
+// retryLater has the entry wait for another try, unless it is settled before the
+// attempt ends. One that was offered and has no answer is next offered alone: it
+// may be what broke the session, and would take others with it again.
+func (a *outboundAttempt) retryLater(entry peerqueue.Entry, unanswered bool) {
 	delete(a.untouched, entry.Sequence)
+	entry.Alone = unanswered
 	a.retry[entry.Sequence] = entry
 }
 
@@ -371,22 +374,24 @@ func (a *outboundAttempt) withinWindow(entry peerqueue.Entry) bool {
 	return entry.QueuedAt.After(a.now().Add(-a.window))
 }
 
-// eligibleArticle returns the stored article, or nil after settling an entry
-// that is too old or whose body is overwritten.
-func (a *outboundAttempt) eligibleArticle(entry peerqueue.Entry) ([]byte, error) {
+// eligibleArticle returns the stored article. It returns nil for an entry that is
+// too old or whose body is overwritten, which it settles, and for one whose body
+// cannot be read, which has to wait.
+func (a *outboundAttempt) eligibleArticle(entry peerqueue.Entry) []byte {
 	if !a.withinWindow(entry) {
 		a.settle(entry)
-		return nil, nil
+		return nil
 	}
 	raw, err := a.server.storage.ReadArticle(entry.Token)
 	if err != nil {
-		a.offered(entry)
-		return nil, err
+		slog.Debug("read article for a peer", "message-id", entry.MessageID, "error", err)
+		a.retryLater(entry, false)
+		return nil
 	}
 	if raw == nil {
 		a.settle(entry)
 	}
-	return raw, nil
+	return raw
 }
 
 // wireArticle returns the bytes to send, or nil after settling an article
@@ -403,7 +408,8 @@ func (a *outboundAttempt) wireArticle(entry peerqueue.Entry, raw []byte) []byte 
 
 // stillOffered asks the article store whether the article may be sent: the body
 // of a withdrawn one stays in its buffer. If not, or if the entry has become too
-// old, it settles the entry.
+// old, it settles the entry. One that the store cannot look up has to wait. The
+// only error is that ctx has ended.
 func (a *outboundAttempt) stillOffered(ctx context.Context, entry peerqueue.Entry) (bool, error) {
 	if !a.withinWindow(entry) {
 		a.settle(entry)
@@ -415,8 +421,8 @@ func (a *outboundAttempt) stillOffered(ctx context.Context, entry peerqueue.Entr
 		return false, nil
 	}
 	if err != nil {
-		a.offered(entry)
-		return false, err
+		a.retryLater(entry, false)
+		return false, ctx.Err()
 	}
 	return true, nil
 }
@@ -456,6 +462,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 			switch reply.code {
 			case 431:
 				a.counters.Record(counters.DeliveryDeferred)
+				a.retryLater(o.entry, false)
 			case 438:
 				a.counters.Record(counters.DeliveryRefused)
 				a.settle(o.entry)
@@ -511,10 +518,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 			if _, found := transfers[entry.MessageID]; found {
 				continue
 			}
-			raw, err := a.eligibleArticle(entry)
-			if err != nil {
-				return err
-			}
+			raw := a.eligibleArticle(entry)
 			if raw == nil {
 				continue
 			}
@@ -522,7 +526,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				offering = false
 				break
 			}
-			a.offered(entry)
+			a.retryLater(entry, true)
 			checks[entry.MessageID] = offer{entry: entry, body: raw, sent: time.Now()}
 			if _, err := client.writer.WriteString("CHECK " + entry.MessageID + "\r\n"); err != nil {
 				return err

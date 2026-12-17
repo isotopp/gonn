@@ -206,6 +206,7 @@ After an OS crash or a power loss, the stores may disagree in these ways, and go
 | A queue entry whose article is missing or unavailable | Delivery settles the entry without offering the article, and the queue empties. |
 | A body without a history entry | Harmless. Readers cannot reach it, the ring overwrites it in time, and a peer's later offer of the article is accepted and filed again. |
 | A queue with lines that cannot be read | gonn skips these lines, logs `outbound queue has lines that cannot be read, they are skipped` once for each file, and delivers the rest. |
+| A file of a queue that cannot be read at all | gonn logs `outbound queue cannot read a file, its articles wait there until a restart` once, keeps the file, and delivers the rest. If the file can be read again after a restart, its articles go out. |
 | The record of what a peer has answered is lost or damaged | gonn offers that part of the queue again, and the peer refuses what it has. |
 | A history entry without its delivery entries | Accepted. The downstream peer gets the article from another feed. |
 | The article store lost commits that the buffers kept | Filing continues. Article numbers can be handed out again, so a newsreader that saw the old number of a group's article may skip the new article with that number. Accepted, not prevented. |
