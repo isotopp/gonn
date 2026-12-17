@@ -221,7 +221,6 @@ func TestFaultFillsTheArticleStore(t *testing.T) {
 	setFaults(t, s.site, "space articles 0")
 	offerUntil(t, conn, reader, "full", 436)
 	const id = "<held@example.net>"
-	raw := ihaveArticle(id, "local.carried", time.Now(), "", "filed once there is space\r\n")
 	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 436)
 	if lines := waitLogLines(t, s.log, "state=disk_full"); !strings.Contains(lines[0], "no space left on device") {
 		t.Fatalf("want disk_full for lack of space, got:\n%s", strings.Join(s.log.lines(), "\n"))
@@ -229,15 +228,7 @@ func TestFaultFillsTheArticleStore(t *testing.T) {
 	setFaults(t, s.site)
 	offerUntil(t, conn, reader, "space-again", 235)
 
-	setFaults(t, s.site, "write articles ENOSPC")
-	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
-	writeArticle(t, conn, raw)
-	reply := make(chan string, 1)
-	go func() {
-		line, _ := reader.ReadString('\n')
-		reply <- line
-	}()
-	expectNoReply(t, reply, daemonWait(300*time.Millisecond))
+	reply := holdFiling(t, s.site, func() string { return feedOne(conn, reader, id) })
 	setFaults(t, s.site)
 	awaitReply(t, reply, "235")
 	if n := s.log.count("sync failed"); n != 0 {

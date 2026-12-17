@@ -2,11 +2,13 @@ package tests
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,33 +29,77 @@ func newFullDiskSite(t *testing.T) *syncRoundSite {
 	return newAdmissionSite(t)
 }
 
-// heldArticle is an article whose filing waits for space.
-type heldArticle struct {
-	id, raw string
-	reply   chan string // the reply, or the error of reading it
+// holdFiling lets the writes of the article store find no space while file files
+// an article, and returns when its filing is held. The channel gets what file
+// returns: the last reply, after there is space. Use a short sync interval.
+//
+// Another write can be held first, such as the sync of the article before. The
+// article is then rightly deferred, with 436 or 441. So this waits until nothing
+// is left to write, and starts again if the article is deferred all the same.
+func holdFiling(t *testing.T, site string, file func() string) <-chan string {
+	t.Helper()
+	stats := func(name string) string {
+		ctx, cancel := context.WithTimeout(t.Context(), daemonGuard())
+		defer cancel()
+		return statsLine(t, socketStats(t, ctx, site), name)
+	}
+	rounds := func() int {
+		n, err := strconv.Atoi(stats("sync rounds"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	waitState := func(state string, reply <-chan string) (line string, answered bool) {
+		waitUntil(t, "admission state "+state, func() (bool, any) {
+			select {
+			case line = <-reply:
+				answered = true
+				return true, line
+			default:
+			}
+			admission := stats("admission")
+			return isState(admission, state), admission
+		})
+		return line, answered
+	}
+	for range 20 {
+		for began := rounds(); rounds() < began+2; {
+			time.Sleep(10 * time.Millisecond)
+		}
+		setFaults(t, site, "write articles ENOSPC")
+		reply := make(chan string, 1)
+		go func() { reply <- file() }()
+		line, answered := waitState("disk_full", reply)
+		if !answered {
+			select {
+			case line = <-reply:
+			case <-time.After(daemonWait(300 * time.Millisecond)):
+				return reply
+			}
+		}
+		if !strings.HasPrefix(line, "436 ") && !strings.HasPrefix(line, "441 ") {
+			t.Fatalf("an article on a full disk got %q", line)
+		}
+		setFaults(t, site)
+		waitState("running", nil)
+	}
+	t.Fatal("no filing was held")
+	return nil
 }
 
-// hold lets the writes of the article store find no space, and sends an
-// article, which then waits. It returns when gonn has noticed.
+// heldArticle is an article whose filing waits for space.
+type heldArticle struct {
+	id    string
+	reply <-chan string
+}
+
+// hold is holdFiling for an article of a peer.
 func (s *syncRoundSite) hold(id string) heldArticle {
 	s.t.Helper()
 	conn, reader := dialIHAVEPeer(s.t, s.binary, s.site)
 	s.t.Cleanup(func() { _ = conn.Close() })
-	h := heldArticle{id: id, raw: ihaveArticle(id, "local.carried", time.Now(), "", "waits for space\r\n"), reply: make(chan string, 1)}
-	setFaults(s.t, s.site, "write articles ENOSPC")
-	sendNNTPCommand(s.t, conn, reader, "IHAVE "+id, 335)
-	writeArticle(s.t, conn, h.raw)
-	go h.read(reader)
-	waitAdmission(s.t, s, "disk_full")
-	return h
-}
-
-func (h heldArticle) read(reader *bufio.Reader) {
-	line, err := reader.ReadString('\n')
-	if err != nil {
-		line = "read error: " + err.Error()
-	}
-	h.reply <- line
+	return heldArticle{id, holdFiling(s.t, s.site, func() string { return feedOne(conn, reader, id) })}
 }
 
 func TestDiskFullDefersArticlesUntilThereIsSpace(t *testing.T) {
@@ -221,18 +267,30 @@ func feedOne(conn net.Conn, reader *bufio.Reader, id string) string {
 	return line
 }
 
+// postOne is feedOne for a reader's post.
+func postOne(conn net.Conn, reader *bufio.Reader, raw string) string {
+	_, _ = fmt.Fprint(conn, "POST\r\n")
+	line, _ := reader.ReadString('\n')
+	if !strings.HasPrefix(line, "340 ") {
+		return line
+	}
+	_, _ = fmt.Fprint(conn, raw, ".\r\n")
+	line, _ = reader.ReadString('\n')
+	return line
+}
+
 // gonn also stops while a reader's post waits for space, and a command for that
 // post. A start needs some space too. Without it gonn waits, says so, and can be
 // stopped.
 func TestStopAndStartOnAFullDisk(t *testing.T) {
 	t.Parallel()
 	s := newFullDiskSite(t)
-	setFaults(t, s.site, "write articles ENOSPC")
 	const post = "<held-post@submit.example.net>"
 	news, read := s.newsreader()
 	defer news.Close()
-	reply := startPost(t, news, read, readerPostText(post, "", "waits for space"))
-	waitAdmission(t, s, "disk_full")
+	reply := holdFiling(t, s.site, func() string {
+		return postOne(news, read, readerPostText(post, "", "waits for space"))
+	})
 	reload := exec.Command(s.binary, "--site", s.site, "reload")
 	if err := reload.Start(); err != nil {
 		t.Fatal(err)

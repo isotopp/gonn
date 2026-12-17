@@ -163,3 +163,31 @@ func TestStatisticsAfterClose(t *testing.T) {
 		t.Errorf("size %d, %v", size, err)
 	}
 }
+
+// A question that waits for a held write of the manifest does not keep Close
+// from giving up.
+func TestCloseWhileAQuestionWaits(t *testing.T) {
+	t.Parallel()
+	mem := newSite(t)
+	base := &faultyFS{FS: mem}
+	disk, db := open(t, base)
+	mustCommit(t, db, 1, 10)
+	base.failOn("write MANIFEST", syscall.ENOSPC, 0)
+	if _, err := db.AsyncFlush(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the write to be held", inState(disk, pebblefs.Full))
+	waitFor(t, "the question to go unanswered", func() bool {
+		_, err := disk.CompactionDebt(db)
+		return errors.Is(err, pebblefs.ErrBusy)
+	})
+	began := time.Now()
+	if err := disk.Close(context.Background(), db); !errors.Is(err, pebblefs.ErrFull) {
+		t.Errorf("Close: %v", err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Errorf("Close took %v", took)
+	}
+	_, again := open(t, everythingWritten(mem))
+	mustHave(t, again, 10)
+}
