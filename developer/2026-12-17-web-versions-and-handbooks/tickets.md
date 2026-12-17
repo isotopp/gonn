@@ -49,7 +49,7 @@ T-01 to T-04 can start at once, side by side.
 | T-03 | merged, verified; the operator decided on the doubtful findings (see docs-review.md) | `446f830` |
 | T-04 | merged, verified (see reports/T-04.md) | `5de4446` |
 | T-05 | merged, verified (see reports/T-05.md) | `eb3edb5` |
-| T-06 | open | |
+| T-06 | merged, verified; Safari, a screen reader and a real phone are left to the operator (see reports/T-06.md) | `3ec208c` |
 | T-07 | open | |
 | T-08 | open | |
 
