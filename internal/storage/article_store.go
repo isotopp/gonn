@@ -11,6 +11,9 @@ import (
 // to each cycbuff, the state of the metabufs, and the arrival times for the
 // storage metrics.
 type ArticleStore interface {
+	// State says whether the store takes articles, with the reason if not.
+	State() (articles.State, error)
+
 	VisitBufferReferences(ctx context.Context, bufferID [16]byte, visit func(articles.BufferReference) error) error
 	BufferReferencesAfter(ctx context.Context, bufferID [16]byte, after, last int64, limit int) ([]articles.BufferReference, error)
 	LastBufferReference(ctx context.Context, bufferID [16]byte) (int64, error)

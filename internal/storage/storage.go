@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"gonn/internal/disksync"
+	"gonn/internal/gate"
 	"gonn/internal/groups"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
@@ -30,36 +32,53 @@ type Snapshot struct {
 	generation uint64
 }
 
-// Buffer fences each spool append and its metadata filing against
-// operator lifecycle changes and expiry. Filings hold the gate shared, so
-// they can run concurrently and share metadata transactions. Lifecycle
-// changes and expiry pages hold it exclusively. The gate never acquires
-// the Manager's lock.
+// Buffer is an open cycbuff with its gate. A filing is inside the gate from
+// before its spool append until its metadata is filed, and many can be at once.
+// A drain, a retirement or a removal shuts the gate.
+//
+// On a full disk a filing can stay inside until there is space. So nobody may
+// wait for the gate with a lock that others need: filings wait for it without
+// their turn lock, and drain and retire without the Manager's lock. Everybody
+// else only tries.
 type Buffer struct {
 	*spool.Buffer
-	writers sync.RWMutex
-	retired bool // Written under writers and the Manager's lock.
+	filings gate.Gate
+	// retired is written with the Manager's lock held and the gate shut, and
+	// read with either of them or from inside the gate.
+	retired bool
+	// reading is held shared while expiry and the statistics look at records,
+	// so that a removal does not close the file meanwhile. Nothing waits for
+	// the article store under it.
+	reading sync.RWMutex
 }
 
-func (b *Buffer) beginWrite() (func(), bool) {
-	b.writers.RLock()
-	if b.retired {
-		b.writers.RUnlock()
-		return nil, false
+// beginWrite enters the gate for a filing. If the gate is shut, release is nil,
+// and opened is closed when it opens.
+func (b *Buffer) beginWrite() (release func(), opened <-chan struct{}, err error) {
+	leave, opened := b.filings.TryEnter()
+	if leave == nil {
+		return nil, opened, nil
 	}
-	return sync.OnceFunc(b.writers.RUnlock), true
+	if b.retired {
+		leave()
+		return nil, nil, ErrMemberRetired
+	}
+	return sync.OnceFunc(leave), nil, nil
 }
 
-// Manager owns the site's article storage. Its lock guards the active
-// snapshot and the sync in progress.
+// Manager owns the site's article storage. Its lock is held while storage
+// changes, and guards the sync in progress.
 type Manager struct {
 	site, dir string
 	options   spool.Options
 	history   ArticleStore
 	rotation  *metabufRotation
-	mu        sync.Mutex
-	active    Snapshot // Published under mu.
-	syncing   bool     // Under mu.
+	// active is the published snapshot. It is replaced under mu, and read
+	// without: whoever files or reads articles never waits for a storage
+	// change.
+	active  atomic.Pointer[Snapshot]
+	mu      sync.Mutex
+	syncing bool // Under mu.
 	// expiry is held while daily expiry runs (BeginExpiry) and during a
 	// wrap sweep pass, which skips its turn when expiry holds it.
 	expiry sync.Mutex
@@ -84,7 +103,8 @@ func Open(siteDir, dir string, options spool.Options, history ArticleStore) (*Ma
 	if err := manager.recoverBufferRemovals(definitions); err != nil {
 		return nil, err
 	}
-	manager.active = Snapshot{Config: cfg, Rules: layout.rules, Buffers: make(map[string]*Buffer, len(definitions))}
+	active := Snapshot{Config: cfg, Rules: layout.rules, Buffers: make(map[string]*Buffer, len(definitions))}
+	manager.activate(active)
 	for _, entry := range cfg.Buffers {
 		definition := definitions[entry.Name]
 		buffer, err := openBuffer(manager.bufferPath(entry.Name), definition.size, options)
@@ -92,7 +112,7 @@ func Open(siteDir, dir string, options spool.Options, history ArticleStore) (*Ma
 			_ = manager.Close()
 			return nil, err
 		}
-		manager.active.Buffers[entry.Name] = &Buffer{Buffer: buffer, retired: definition.retired}
+		active.Buffers[entry.Name] = &Buffer{Buffer: buffer, retired: definition.retired}
 		removePublishedBufferLink(manager.bufferPath(entry.Name))
 	}
 	return manager, nil
@@ -109,16 +129,16 @@ func Fixed(cfg Configuration, buffers map[string]*spool.Buffer, history ArticleS
 		index := bufferIndex(cfg.Buffers, name)
 		active.Buffers[name] = &Buffer{Buffer: buffer, retired: index >= 0 && cfg.Buffers[index].Retired}
 	}
-	return &Manager{history: history, active: active}
+	manager := &Manager{history: history}
+	manager.activate(active)
+	return manager
 }
 
-// Active returns the published snapshot. It takes the Manager's lock
-// briefly.
-func (m *Manager) Active() Snapshot {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.active
-}
+// Active returns the published snapshot. It never waits.
+func (m *Manager) Active() Snapshot { return *m.active.Load() }
+
+// activate publishes next. Once others use the Manager, it requires mu.
+func (m *Manager) activate(next Snapshot) { m.active.Store(&next) }
 
 // ReadArticle returns the article a token names from whichever active
 // cycbuff holds it, or nil when none does (the token was overwritten or its
@@ -175,7 +195,7 @@ func (m *Manager) readActive() (Configuration, error) {
 func (m *Manager) draft() (Configuration, error) {
 	cfg, err := ReadConfiguration(sitefile.Path(m.site, draftFilename))
 	if errors.Is(err, fs.ErrNotExist) {
-		return cloneConfiguration(m.active.Config), nil
+		return cloneConfiguration(m.Active().Config), nil
 	}
 	if err != nil {
 		return cfg, err
@@ -195,7 +215,7 @@ func (m *Manager) bufferPath(name string) string {
 // any more.
 func (m *Manager) Close() error {
 	var errs []error
-	for _, buffer := range m.active.Buffers {
+	for _, buffer := range m.Active().Buffers {
 		errs = append(errs, buffer.Close())
 	}
 	return errors.Join(errs...)

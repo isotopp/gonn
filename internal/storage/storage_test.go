@@ -278,13 +278,11 @@ func TestRetireAutoRemoveAndDeleteBuffer(t *testing.T) {
 		t.Fatalf("storage.yaml after retire and auto-remove = %+v", cfg.Buffers)
 	}
 
-	extra.writers.Lock()
 	err = manager.deleteBuffer("extra", extra)
-	extra.writers.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manager.active.Buffers["extra"] != nil || bufferIndex(manager.active.Config.Buffers, "extra") >= 0 {
+	if manager.Active().Buffers["extra"] != nil || bufferIndex(manager.Active().Config.Buffers, "extra") >= 0 {
 		t.Fatal("deleted cycbuff is still active")
 	}
 	if cfg := site.read("storage.yaml"); bufferIndex(cfg.Buffers, "extra") >= 0 || !slices.Equal(cfg.Metabufs[0].Members, []string{"default"}) {

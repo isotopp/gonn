@@ -447,8 +447,8 @@ func (m *Manager) oldestRetainedArticle(ctx context.Context, buffer *Buffer) (ar
 // firstRetained holds the buffer's gate shared, like expiry, only to keep
 // the buffer from being closed while it is read. Filings continue meanwhile.
 func firstRetained(buffer *Buffer, page []articles.BufferArticle) (articles.BufferArticle, bool, error) {
-	buffer.writers.RLock()
-	defer buffer.writers.RUnlock()
+	buffer.reading.RLock()
+	defer buffer.reading.RUnlock()
 	for _, article := range page {
 		available, err := buffer.Available(article.Token)
 		if err != nil || available {

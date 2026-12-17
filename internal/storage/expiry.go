@@ -128,14 +128,13 @@ func expireBufferPage(ctx context.Context, history ArticleStore, name string, bu
 // unavailableReferences checks one page against the spool. A record only
 // ever goes from available to overwritten or damaged, so a concurrent
 // filing cannot make the answer wrong: the shared lock only keeps the
-// buffer from being retired and closed while it is read, and filings
-// continue meanwhile. overwritten holds the references below the buffer's
+// buffer from being closed while it is read, and filings continue meanwhile. overwritten holds the references below the buffer's
 // overwrite boundary, which the ring has written over; damaged holds those
 // above it whose records failed their checks, as a crash can leave them.
 // expired holds those cleared for a withdrawal or by retention.
 func unavailableReferences(buffer *Buffer, limits retention, cutoff time.Time, refs []articles.BufferReference) (expired, overwritten, damaged []articles.BufferReference, err error) {
-	buffer.writers.RLock()
-	defer buffer.writers.RUnlock()
+	buffer.reading.RLock()
+	defer buffer.reading.RUnlock()
 	boundary := buffer.OverwrittenBefore()
 	for _, ref := range refs {
 		if ref.Unavailable || limits.expires(ref, cutoff) {

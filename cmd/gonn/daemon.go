@@ -69,9 +69,11 @@ import (
 //  3. the daemon's mutex;
 //  4. admission's groups lock, held by a reload from PrepareGroupsReload
 //     to its commit;
-//  5. storage's Manager lock, held by a reload from PrepareReload to its
-//     commit, then its turn locks, gates, and a cycbuff's sync lock and
-//     then its writer lock (spool.Buffer.Close takes both);
+//  5. a cycbuff's gate, shut by buffer drain and retire before they take
+//     storage's Manager lock, then that lock, held by a reload from
+//     PrepareReload to its commit, then the turn locks, and a cycbuff's sync
+//     lock and then its writer lock (spool.Buffer.Close takes both). A filing
+//     waits for a gate with none of these held;
 //  6. outbound's Service lock, then the peer flow's lock;
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
@@ -80,11 +82,13 @@ import (
 //     post counter's lock (postlimit.Counter), and the admission state's
 //     lock (admissionstate.Tracker), which is taken last of all.
 //
-// One exception: a reload commits the groups before it publishes the
-// registry, and the session settings it publishes read the catalogue
-// (admission.Groups) while the reload still holds storage's lock. Only a
-// reload holds either lock while it waits for the other, and reloads run
-// one at a time under the daemon's mutex, so this cannot deadlock.
+// The article store may keep a filing waiting for as long as the disk is full.
+// So nobody waits for a filing with a lock that others need, and whoever must
+// wait for one (to shut a gate, or in HoldPosts) gives up once the store says
+// that it takes no articles. Everything else in the store returns an error then.
+//
+// A reload commits storage and the groups before it publishes the session
+// settings, which read the catalogue (admission.Groups).
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
 //
@@ -93,8 +97,8 @@ import (
 //
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
-// storage.Manager.Active and outbound.Service.OpenQueues, which take the
-// Manager lock and the queue locks briefly, and then syncs each store
+// storage.Manager.Active, which takes no lock, and outbound.Service.OpenQueues,
+// which takes the queue locks briefly, and then syncs each store
 // under that store's own sync lock. After each round the free-space check
 // (free_space.go) reads OpenQueues again and may change the admission
 // state, under that state's lock.

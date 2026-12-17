@@ -18,17 +18,18 @@ import (
 // rotation. It refuses to retire the last active member of a metabuf that
 // an active rule names. When the buffer was the current member, the next
 // active member becomes current before retire returns. The caller holds
-// the lock and has checked that no sync is in progress.
+// the lock, has shut the buffer's gate and has checked that no sync is in
+// progress.
 func (m *Manager) retire(ctx context.Context, name string, buffer *Buffer) error {
-	if err := m.active.Config.checkRetirement(name); err != nil {
+	if err := m.Active().Config.checkRetirement(name); err != nil {
 		return err
 	}
 	if err := m.markRetired(name, buffer); err != nil {
 		return err
 	}
-	// The gate is released: filings take the turn lock before the gate.
-	if metabuf := m.active.metabufOf(name); metabuf != "" {
-		if err := m.rotation.leave(ctx, m.active, metabuf, name); err != nil {
+	active := m.Active()
+	if metabuf := active.metabufOf(name); metabuf != "" {
+		if err := m.rotation.leave(ctx, active, metabuf, name); err != nil {
 			return fmt.Errorf("retired buffer %s, but could not switch metabuf %s to its next member: %w", name, metabuf, err)
 		}
 	}
@@ -39,28 +40,31 @@ func (m *Manager) retire(ctx context.Context, name string, buffer *Buffer) error
 // active configuration and in a pending proposal alike. The caller holds
 // the lock.
 func (m *Manager) markAutoRemove(name string) error {
-	cfg := markBufferAutoRemove(m.active.Config, name)
+	active := m.Active()
+	cfg := markBufferAutoRemove(active.Config, name)
 	if err := m.publishBufferChange(cfg, markBufferAutoRemove, name); err != nil {
 		return err
 	}
-	m.active.Config = cfg
+	active.Config = cfg
+	m.activate(active)
 	return nil
 }
 
-// markRetired publishes the retirement under the buffer's gate, so no filing
-// appends to the cycbuff once it returns.
+// markRetired publishes the retirement. The caller has shut the buffer's gate,
+// so no filing appends to the cycbuff any more. A filing that then finds it
+// retired reads the new configuration.
 func (m *Manager) markRetired(name string, buffer *Buffer) error {
-	buffer.writers.Lock()
-	defer buffer.writers.Unlock()
 	if buffer.retired {
 		return fmt.Errorf("buffer %q is already retired", name)
 	}
-	cfg := markBufferRetired(m.active.Config, name)
+	active := m.Active()
+	cfg := markBufferRetired(active.Config, name)
 	if err := m.publishBufferChange(cfg, markBufferRetired, name); err != nil {
 		return err
 	}
+	active.Config = cfg
+	m.activate(active)
 	buffer.retired = true
-	m.active.Config = cfg
 	return nil
 }
 
@@ -68,8 +72,8 @@ func (m *Manager) markRetired(name string, buffer *Buffer) error {
 // crash-safe path: rename the data file to its removal marker, publish the
 // configuration without the cycbuff, then delete the marker. Startup
 // recovery finishes or undoes a removal that stopped in between. The caller
-// holds the lock and the buffer's gate exclusively, and has checked that
-// no article references the buffer.
+// holds the lock, has shut the buffer's gate, and has checked that no article
+// references the buffer.
 func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	path := m.bufferPath(name)
 	marker := bufferRemovalPath(path)
@@ -87,13 +91,16 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 		return errors.Join(err, os.Rename(marker, path))
 	}
 
-	cfg := removeNamedBuffer(m.active.Config, name)
+	active := m.Active()
+	cfg := removeNamedBuffer(active.Config, name)
 	if err := m.publishBufferChange(cfg, removeNamedBuffer, name); err != nil {
 		return errors.Join(err, os.Rename(marker, path))
 	}
-	next := maps.Clone(m.active.Buffers)
-	delete(next, name)
-	m.active.Buffers, m.active.Config = next, cfg
+	active.Buffers, active.Config = maps.Clone(active.Buffers), cfg
+	delete(active.Buffers, name)
+	m.activate(active)
+	buffer.reading.Lock() // Until the file is closed.
+	defer buffer.reading.Unlock()
 	// Keep the data file recoverable until the manifest change is durable.
 	if err := syncDirectory(m.site); err != nil {
 		return errors.Join(fmt.Errorf("confirm buffer removal in the active manifest: %w", err), buffer.Close())
@@ -104,13 +111,12 @@ func (m *Manager) deleteBuffer(name string, buffer *Buffer) error {
 	return nil
 }
 
-// findBuffer returns the active cycbuff named by the only argument. The
-// caller holds the lock.
+// findBuffer returns the active cycbuff named by the only argument.
 func (m *Manager) findBuffer(args []string) (*Buffer, error) {
 	if len(args) != 1 {
 		return nil, errors.New("expected a buffer name")
 	}
-	buffer := m.active.Buffers[args[0]]
+	buffer := m.Active().Buffers[args[0]]
 	if buffer == nil {
 		return nil, fmt.Errorf("unknown buffer %q", args[0])
 	}

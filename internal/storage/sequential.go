@@ -31,15 +31,15 @@ var (
 // filings never write past the end of a turn. Appends to one cycbuff are
 // serialized by its spool writer lock anyway.
 //
-// Lock order: the Manager's lock (Manager.mu), turn lock, buffer gate
-// (Buffer.writers), spool writer. Filings start at the turn lock and
-// never take the Manager's lock. Storage changes hold the Manager's lock
-// and take turn locks under it: placeAdded and forget during a sync, and
-// leave when retire ends a retired member's turn. retire releases the
-// buffer gate before it calls leave, since the gate comes after the turn
-// lock. metabufRotation.mu only guards the turns map and is never held
-// while taking another lock. The package documentation gives the whole
-// order, with the daemon's mutex above it.
+// Lock order: the Manager's lock (Manager.mu), turn lock, spool writer.
+// Filings start at the turn lock and never take the Manager's lock. Storage
+// changes hold the Manager's lock and take turn locks under it: placeAdded and
+// forget during a sync, and leave when retire ends a retired member's turn.
+// A filing that finds a buffer's gate shut gives up the turn lock before it
+// waits, because whoever shut the gate may need that lock. metabufRotation.mu
+// only guards the turns map and is never held while taking another lock. The
+// package documentation gives the whole order, with the daemon's mutex above
+// it.
 type metabufRotation struct {
 	history ArticleStore
 	mu      sync.Mutex // guards turns
@@ -97,23 +97,40 @@ func (m *Manager) Store(ctx context.Context, snapshot Snapshot, metabuf string, 
 // that the chosen member was retired after storage was taken; in both cases
 // the caller retries with the published snapshot.
 func (r *metabufRotation) store(ctx context.Context, storage Snapshot, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), error) {
+	for {
+		token, release, opened, err := r.tryStore(ctx, storage, metabuf, raw, protected)
+		if opened == nil {
+			return token, release, err
+		}
+		select {
+		case <-opened:
+		case <-ctx.Done():
+			return spool.Token{}, nil, ctx.Err()
+		}
+	}
+}
+
+// tryStore is store, except that it does not wait for the gate of the current
+// member. If the gate is shut, it returns a channel that is closed when it
+// opens.
+func (r *metabufRotation) tryStore(ctx context.Context, storage Snapshot, metabuf string, raw []byte, protected spool.Token) (spool.Token, func(), <-chan struct{}, error) {
 	turn := r.turn(metabuf)
 	turn.mu.Lock()
 	defer turn.mu.Unlock()
 	buffer, err := r.current(ctx, turn, storage, metabuf, len(raw))
 	if err != nil {
-		return spool.Token{}, nil, err
+		return spool.Token{}, nil, nil, err
 	}
-	release, writable := buffer.beginWrite()
-	if !writable {
-		return spool.Token{}, nil, ErrMemberRetired
+	release, opened, err := buffer.beginWrite()
+	if release == nil {
+		return spool.Token{}, nil, opened, err
 	}
 	token, err := buffer.StorePreserving(raw, protected)
 	if err != nil {
 		release()
-		return spool.Token{}, nil, err
+		return spool.Token{}, nil, nil, err
 	}
-	return token, release, nil
+	return token, release, nil, nil
 }
 
 // current returns the member an article of length bytes goes to, after

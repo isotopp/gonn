@@ -442,7 +442,11 @@ func TestAHangingMailServerHoldsUpNothingElse(t *testing.T) {
 		t.Fatalf("another post: %q", reply)
 	}
 	held := make(chan func(), 1)
-	go func() { held <- s.access.HoldPosts() }()
+	go func() {
+		if release, err := s.access.HoldPosts(t.Context(), func() error { return nil }); err == nil {
+			held <- release
+		}
+	}()
 	select {
 	case release := <-held:
 		// What changes now does not reach the post on its way.

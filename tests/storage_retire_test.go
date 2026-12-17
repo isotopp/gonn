@@ -163,11 +163,11 @@ func TestFilingThatLostTheRaceWithRetirementRetries(t *testing.T) {
 		_, err := server.storage.RetireBuffer(t.Context(), []string{"second"})
 		retired <- err
 	}()
-	waitForGoroutine(t, "sync.RWMutex.Lock", "gonn/internal/storage.(*Manager).markRetired")
+	waitForGoroutine(t, "select", "gonn/internal/storage.(*Manager).RetireBuffer")
 	// This filing chooses second and waits at its gate behind the retirement.
 	later := make(chan outcome, 1)
 	go func() { c, err := commit(4, snapshot); later <- outcome{c, err} }()
-	waitForGoroutine(t, "sync.RWMutex.RLock", "gonn/internal/storage.(*Buffer).beginWrite")
+	waitForGoroutine(t, "select", "gonn/internal/storage.(*metabufRotation).store")
 	release()
 
 	if err := <-holder; err != nil {

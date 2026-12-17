@@ -1,9 +1,11 @@
 package nntp
 
 import (
+	"context"
 	"sync"
 	"time"
 
+	"gonn/internal/gate"
 	"gonn/internal/groups"
 	"gonn/internal/moderators"
 	"gonn/internal/password"
@@ -47,10 +49,9 @@ type Settings struct {
 // Access holds the published Settings and the post lock, shared by the
 // transit and the reader service. Use NewAccess to create one.
 type Access struct {
-	// posts is held for reading while a reader post is checked and filed,
-	// and for writing by HoldPosts. It is not held while a post is mailed
-	// to a moderator.
-	posts    sync.RWMutex
+	// A reader post is inside posts while it is checked and filed, but not
+	// while it is mailed to a moderator. HoldPosts shuts it.
+	posts    gate.Gate
 	mu       sync.Mutex
 	settings Settings
 }
@@ -72,9 +73,12 @@ func (a *Access) Publish(settings Settings) {
 // from filing until release is called. A post on its way to a moderator does
 // not hold it up. The daemon holds it while it changes what a post is
 // authorized under, so a post is filed under one policy.
-func (a *Access) HoldPosts() (release func()) {
-	a.posts.Lock()
-	return a.posts.Unlock
+//
+// On a full disk a post may not be filed until there is space. So while it
+// waits, HoldPosts asks stuck now and then, and gives up with its error.
+// Otherwise all later posts would wait too, instead of getting a reply.
+func (a *Access) HoldPosts(ctx context.Context, stuck func() error) (release func(), err error) {
+	return a.posts.Shut(ctx, stuck)
 }
 
 func (a *Access) current() Settings {
