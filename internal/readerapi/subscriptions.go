@@ -2,7 +2,6 @@ package readerapi
 
 import (
 	"errors"
-	"net/http"
 	"slices"
 
 	"gonn/internal/reader"
@@ -10,9 +9,8 @@ import (
 )
 
 var (
-	errUnknownGroup = &apiError{status: http.StatusNotFound, code: "not_found",
+	errUnknownGroup = &apiError{code: codeNotFound,
 		text: "The list has a group that does not exist or that you may not see."}
-	errChanged = &apiError{status: http.StatusConflict, code: "changed", text: "The subscriptions were changed since."}
 )
 
 // subscriptionList is the list of groups in the user's order. A client sends
@@ -25,14 +23,14 @@ type subscriptionList struct {
 // putSubscriptions replaces the user's list, if it is still the one the
 // client's change is based on. Subscriptions the account may not see now are
 // kept.
-func (s *service) putSubscriptions(c *call, in subscriptionList) (any, error) {
+func (s *service) putSubscriptions(c *call, in subscriptionList) (subscriptionList, error) {
 	if in.Groups == nil {
 		// Not taken for an empty list, which would delete the present one.
-		return nil, badRequest(`The field "groups" is missing.`)
+		return subscriptionList{}, badRequest(`The field "groups" is missing.`)
 	}
 	stored, err := c.DB.Subscriptions(c.Context())
 	if err != nil {
-		return nil, err
+		return subscriptionList{}, err
 	}
 	present, _ := visibleSubscriptions(c.View, stored)
 	switch {
@@ -40,39 +38,31 @@ func (s *service) putSubscriptions(c *call, in subscriptionList) (any, error) {
 		// The client may send a list again whose answer was lost.
 		return subscriptionList{present.Version, present.Groups}, nil
 	case in.Version != present.Version:
-		return conflict(present), nil
+		return subscriptionList{}, conflict(present)
 	}
 	for _, name := range in.Groups {
 		if _, ok := c.View.Group(name); !ok {
-			return nil, errUnknownGroup
+			return subscriptionList{}, errUnknownGroup
 		}
 	}
 	stored, err = c.DB.Subscribe(c.Context(), keepHidden(c.View, stored.Groups, in.Groups), stored.Version)
 	present, _ = visibleSubscriptions(c.View, stored)
 	switch {
 	case errors.Is(err, userdb.ErrSubscriptionsChanged):
-		return conflict(present), nil
+		return subscriptionList{}, conflict(present)
 	case errors.Is(err, userdb.ErrInvalidSubscriptions):
-		return nil, badRequest("The list has a group twice, or too many groups.")
+		return subscriptionList{}, badRequest("The list has a group twice, or too many groups.")
 	case err != nil:
-		return nil, err
+		return subscriptionList{}, err
 	}
 	return subscriptionList{present.Version, present.Groups}, nil
 }
 
-// conflict answers with the present list beside the error, so that the
-// client can make its change again without another request.
-func conflict(present userdb.Subscriptions) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		type details struct {
-			Code string `json:"code"`
-			Text string `json:"text"`
-		}
-		writeJSON(w, r, errChanged.status, struct {
-			Error   details          `json:"error"`
-			Present subscriptionList `json:"present"`
-		}{details{errChanged.code, errChanged.text}, subscriptionList{present.Version, present.Groups}})
-	})
+// conflict is the error with the present list beside it, so that the client
+// can make its change again without another request.
+func conflict(present userdb.Subscriptions) *apiError {
+	return &apiError{code: codeChanged, text: "The subscriptions were changed since.",
+		present: &subscriptionList{present.Version, present.Groups}}
 }
 
 // keepHidden returns the new list with the stored groups that the view does

@@ -272,7 +272,7 @@ func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 		work.mu.Lock()
 		if work.closed {
 			work.mu.Unlock()
-			http.Error(w, "Management service stopping", http.StatusServiceUnavailable)
+			refuse(w, stopping)
 			return
 		}
 		work.active.Add(1)
@@ -311,42 +311,42 @@ func (s *Service) Address() string {
 	return s.management.listener.Addr().String()
 }
 
-func rejectManagementCredential(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", managementBasicChallenge)
-	http.Error(w, "Authentication required", http.StatusUnauthorized)
-}
-
 // authenticateManagement verifies outside the daemon lock. The caller checks
 // that the exact verifier and scope still belong to the user while holding the
 // lock at the point it reads or changes the peer's subscription.
 func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request, peer string) (peers.ManagementCredential, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.TLS == nil {
+		// The listener has nothing but HTTPS, so no client sees this.
 		http.Error(w, "HTTPS required", http.StatusBadRequest)
 		return peers.ManagementCredential{}, false
 	}
 	username, secret, ok := r.BasicAuth()
 	if !ok {
-		rejectManagementCredential(w)
+		refuse(w, unauthenticated)
 		return peers.ManagementCredential{}, false
 	}
 	var credential peers.ManagementCredential
-	refusal := s.logins.Check(w, r, managementService, username, func() bool {
+	login := s.logins.Check(w, r, managementService, username, func() bool {
 		s.locked(func(d Daemon) { credential, _ = d.Registry.ManagementCredential(username) })
 		return s.verify(credential, secret)
 	})
 	switch {
-	case refusal == nil:
-	case refusal.Status == http.StatusUnauthorized:
-		rejectManagementCredential(w)
+	case login == nil:
+	case login.Status == http.StatusUnauthorized:
+		refuse(w, unauthenticated)
 		return peers.ManagementCredential{}, false
 	default:
-		w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfterSeconds()))
-		http.Error(w, refusal.Text, refusal.Status)
+		w.Header().Set("Retry-After", strconv.Itoa(login.RetryAfterSeconds()))
+		if login.Status == http.StatusTooManyRequests {
+			refuse(w, lockedOut)
+		} else {
+			refuse(w, noLoginSlot)
+		}
 		return peers.ManagementCredential{}, false
 	}
 	if credential.Peer != peer {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		refuse(w, wrongPeer)
 		return peers.ManagementCredential{}, false
 	}
 	return credential, true

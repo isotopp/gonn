@@ -30,8 +30,8 @@ const (
 )
 
 var (
-	errTooManyOfUser = &apiError{status: http.StatusTooManyRequests, code: "too_many_requests", text: "You have too many requests at once. Wait for the answers.", retryAfter: 1}
-	errTooManyOfSite = &apiError{status: http.StatusServiceUnavailable, code: "busy", text: "The server is busy. Try again.", retryAfter: 1}
+	errTooManyOfUser = &apiError{code: codeTooManyRequests, text: "You have too many requests at once. Wait for the answers.", retryAfter: 1}
+	errTooManyOfSite = &apiError{code: codeBusy, text: "The server is busy. Try again.", retryAfter: 1}
 )
 
 // places counts the requests at once. Nobody waits for a place: who gets

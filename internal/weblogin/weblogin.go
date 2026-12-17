@@ -48,14 +48,13 @@ func New(failures *loginguard.Counter, stopping <-chan struct{}) *Gate {
 // applies to logins that start waiting after the call.
 func (g *Gate) SetWait(wait time.Duration) { g.wait.Store(int64(wait)) }
 
-// Refusal says why a login was refused, with an HTTP status and a text for
-// the client.
+// Refusal says why a login was refused, with an HTTP status. Each interface has
+// its own text for it.
 type Refusal struct {
 	// Status is 401 for an unknown name or a wrong password, which are not
 	// told apart, 429 for an address that is locked out, and 503 when there
 	// was no slot in time, or the service stopped.
 	Status int
-	Text   string
 	// RetryAfter is the time after which to try again, or zero for a 401.
 	RetryAfter time.Duration
 }
@@ -76,18 +75,18 @@ func (g *Gate) Check(w http.ResponseWriter, r *http.Request, service, name strin
 	delay, lockedOut := g.failures.Check(addr, name)
 	if lockedOut {
 		loginguard.LogFailure(service, name, addr)
-		return &Refusal{http.StatusTooManyRequests, "Too many failed logins", g.failures.Options().Lockout}
+		return &Refusal{http.StatusTooManyRequests, g.failures.Options().Lockout}
 	}
 	// The delay is waited without a slot. The slot comes before the lookup,
 	// so an unknown name waits and hashes as a known one does.
 	if !g.waitDelay(w, r, delay) || !g.acquire(w, r) {
-		return &Refusal{http.StatusServiceUnavailable, "Authentication temporarily unavailable", time.Second}
+		return &Refusal{http.StatusServiceUnavailable, time.Second}
 	}
 	defer func() { <-g.slots }()
 	if !verify() {
 		loginguard.LogFailure(service, name, addr)
 		g.failures.Fail(addr, name)
-		return &Refusal{Status: http.StatusUnauthorized, Text: "Wrong user name or password"}
+		return &Refusal{Status: http.StatusUnauthorized}
 	}
 	g.failures.Succeed(addr, name)
 	return nil

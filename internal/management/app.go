@@ -41,7 +41,7 @@ func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 	})
 	if cfg.Peers {
 		registerApp(mux, "/peers/", s.peersApp)
-		mux.HandleFunc(subscriptionRoute, s.servePeerSubscription)
+		s.registerPeersCalls(mux)
 	}
 	if cfg.Readers {
 		registerApp(mux, "/readers/", s.readersApp)

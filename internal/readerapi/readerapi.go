@@ -13,24 +13,30 @@
 //
 //	handle(s, "PUT /subscriptions", (*service).putSubscriptions)
 //
-//	func (s *service) putSubscriptions(c *call, in subscriptionList) (any, error)
+//	func (s *service) putSubscriptions(c *call, in subscriptionList) (subscriptionList, error)
 //
 // The handler runs only for a valid session. in is the request's JSON body;
 // a call that takes none has the type none there. c has the reader's View,
 // the borrowed database, the client's address and the request, so the
 // context is c.Context(), and a part of the path c.PathValue("group").
 //
-// The result is sent as JSON with status 200, and nil as 204. A result that
-// is an http.Handler writes its own reply, such as an attachment. Either is
-// sent after the database was given back. An error is sent as JSON too: an
-// *apiError with its own status, code and text, reader.ErrNoArticle as 404,
-// and any other as 500, with its cause only in the log. Return errNotFound
-// for what is hidden, unknown or gone alike.
+// The result is sent as JSON with status 200, and one of the type nothing as
+// 204. A result that is an http.Handler writes its own reply, such as an
+// attachment. Either is sent after the database was given back. An error is
+// sent as JSON too: an *apiError with its own text and code, which has its
+// status, reader.ErrNoArticle as 404, and any other as 500, with its cause
+// only in the log. Return errNotFound for what is hidden, unknown or gone
+// alike.
 //
 // A body has at most maxBody bytes. A call that takes more is registered
 // with handleUpTo, which asks for its limit at each request:
 //
 //	handleUpTo(s, "POST /articles", s.maxPost, (*service).postArticle)
+//
+// Clients rely on the calls, on the fields of their input and result, and on
+// the codes of errors. TestTheCodeKeepsTheRecord compares them with
+// internal/apirecord/readers-v1.txt, where an addition has to be entered. Any
+// other change needs a new version (AGENTS.md).
 //
 // # Limits
 //
@@ -90,6 +96,7 @@ type service struct {
 	users   *userdb.Set
 	logins  *weblogin.Gate
 	mux     *http.ServeMux
+	calls   []registration // in the mux
 	origins http.CrossOriginProtection
 	marking turns
 	reading menuWork
@@ -114,7 +121,7 @@ func New(options Options) http.Handler {
 		places: places{counters: web}, web: web, reading: newMenuWork(), stopping: options.Stopping,
 	}
 	noteOwnPosts(options.Readers, options.Users)
-	s.route("POST /session", s.logIn)
+	handleLogin(s, "POST /session", maxLogin, (*service).logIn)
 	handle(s, "GET /session", (*service).getSession)
 	handle(s, "DELETE /session", (*service).logOut)
 	handle(s, "GET /groups", (*service).getGroups)

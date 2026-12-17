@@ -54,7 +54,7 @@ func TestARegisteredCall(t *testing.T) {
 		type input struct {
 			Word string `json:"word"`
 		}
-		handle(s, "PUT /groups/{group}", func(_ *service, c *call, in input) (any, error) {
+		handle(s, "PUT /groups/{group}", func(_ *service, c *call, in input) (map[string]string, error) {
 			if _, ok := c.View.Group(c.PathValue("group")); !ok {
 				return nil, errNotFound
 			}
@@ -67,7 +67,7 @@ func TestARegisteredCall(t *testing.T) {
 			"nothing": nil, "article": fmt.Errorf("read: %w", reader.ErrNoArticle), "broken": errors.New("disk on fire"),
 			"removed": userdb.ErrNoDatabase, "stopping": userdb.ErrClosed, "known": fmt.Errorf("%w: cause", userdb.ErrFailed),
 		}
-		handle(s, "POST /results/{name}", func(_ *service, c *call, _ none) (any, error) { return nil, results[c.PathValue("name")] })
+		handle(s, "POST /results/{name}", func(_ *service, c *call, _ none) (nothing, error) { return nothing{}, results[c.PathValue("name")] })
 
 		// The fixed session spares the password hash.
 		db, err := users.Borrow(t.Context(), account)

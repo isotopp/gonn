@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"net/http"
 	"slices"
 	"strconv"
 
@@ -20,7 +19,7 @@ import (
 // group with very many unread articles.
 const maxCrossposted = 100_000
 
-var errTooManyMarks = &apiError{status: http.StatusRequestEntityTooLarge, code: "too_large",
+var errTooManyMarks = &apiError{code: codeTooLarge,
 	text: "One call can have at most " + strconv.Itoa(userdb.MaxRanges-1) + " numbers and ranges, and mark at most " +
 		strconv.Itoa(userdb.MaxMarked) + " articles selected or later."}
 
@@ -76,6 +75,11 @@ func (m *markChange) ranges(group userdb.Group) (userdb.Change, error) {
 	return change, nil
 }
 
+// changedGroups is the answer to POST /marks.
+type changedGroups struct {
+	Groups []changedGroup `json:"groups"`
+}
+
 // changedGroup is a group in the answer to POST /marks.
 type changedGroup struct {
 	Name   string `json:"name"`
@@ -92,44 +96,44 @@ type changedGroup struct {
 //
 // Only articles whose state turns are looked up. The others had it before,
 // and so had their crossposts.
-func (s *service) postMarks(c *call, in markChange) (any, error) {
+func (s *service) postMarks(c *call, in markChange) (changedGroups, error) {
 	group, ok := c.View.Group(in.Group)
 	if !ok {
-		return nil, errNotFound
+		return changedGroups{}, errNotFound
 	}
 	// Between finding out what turns and changing it, the marks must stay as
 	// they are. Otherwise two devices could leave an article read in one
 	// group and unread in another.
 	done, err := s.marking.take(c.Context(), c.Identity.AccountID())
 	if err != nil {
-		return nil, err
+		return changedGroups{}, err
 	}
 	defer done()
 	// Read once: what arrives from now on is not part of the change.
 	present, err := presentNumbers(c.Context(), group)
 	if err != nil {
-		return nil, err
+		return changedGroups{}, err
 	}
 	change, err := in.ranges(present)
 	if err != nil {
-		return nil, err
+		return changedGroups{}, err
 	}
 	read, unread, err := c.DB.Turned(c.Context(), change)
 	if errors.Is(err, userdb.ErrTooManyMarks) {
-		return nil, errTooManyMarks
+		return changedGroups{}, errTooManyMarks
 	} else if err != nil {
-		return nil, err
+		return changedGroups{}, err
 	}
 
 	// The lookup can take seconds.
 	c.DB.Return()
 	changes, changed, err := findCrossposts(c, group, read, unread)
 	if err != nil {
-		return nil, err
+		return changedGroups{}, err
 	}
 	db, err := s.users.BorrowExisting(c.Context(), c.Identity.AccountID())
 	if err != nil {
-		return nil, err
+		return changedGroups{}, err
 	}
 	defer db.Return()
 	// A client that goes away must not leave the change half done. Sent
@@ -137,21 +141,19 @@ func (s *service) postMarks(c *call, in markChange) (any, error) {
 	ctx := context.WithoutCancel(c.Context())
 	for _, batch := range splitChanges(change, changes) {
 		if err := db.ChangeMarks(ctx, batch); err != nil {
-			return nil, err
+			return changedGroups{}, err
 		}
 	}
 
 	counts, err := unreadCounts(ctx, db, changed)
 	if err != nil {
-		return nil, err
+		return changedGroups{}, err
 	}
 	answer := make([]changedGroup, len(changed))
 	for i, group := range changed {
 		answer[i] = changedGroup{group.Name, counts[i]}
 	}
-	return struct {
-		Groups []changedGroup `json:"groups"`
-	}{answer}, nil
+	return changedGroups{answer}, nil
 }
 
 func presentNumbers(ctx context.Context, group reader.Group) (userdb.Group, error) {
