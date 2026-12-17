@@ -43,15 +43,15 @@ Decided on 2026-12-16: one listener for everything, with a path for each app. **
 | Path | Today | Serves |
 |---|---|---|
 | `/` | The peers' app | A small page with the choice: read news, or manage your feed. It shows only what is switched on. |
-| `/readers/`, `/readers/assets/…` | – | The newsreader |
+| `/readers/v1/`, `/readers/v1/assets/…` | – | The newsreader. `/readers/` leads there. |
 | `/readers/api/v1/…` | – | Its [calls](#the-calls) |
-| `/peers/`, `/peers/assets/…` | `/`, `/assets/…` | The subscription app |
+| `/peers/v1/`, `/peers/v1/assets/…` | `/`, `/assets/…` | The subscription app. `/peers/` leads there. |
 | `/peers/api/v1/{peer}/subscription` | `/api/v1/peers/{peer}/subscription` | The subscription API, unchanged but for the path |
 | `/metrics` | `/metrics` | Stays |
 
 - **No redirects from the old paths**, since there is no installed base. The handout for peers, which has `curl` examples, changes in the same commit.
 - The listener is no longer only for management. Its settings are `management.*` today; `web.*` would fit better, with a switch for each app, so that a site can offer one without the other.
-- The version stays in each interface, so the two can change separately.
+- The version stays in each interface, so the two can change separately. The apps have one too since [versions, handbooks and a welcome page](../2026-12-17-web-versions-and-handbooks/user-stories.md) (2026-12-17).
 
 **What sharing one address costs.** For the browser, both apps are now one origin. A path does not separate them: a script that got into the newsreader could also act in the peers' app, and read a peer's password while it is typed there. Articles come from strangers, so the rules for [showing them](#an-article) matter more: article text is never HTML, no inline scripts, no foreign sources. A site that wants more can still give the two apps different host names in a reverse proxy.
 

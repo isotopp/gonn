@@ -159,7 +159,9 @@ Each service has an `enabled` switch and one or more addresses:
 
 The transit and reader services can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
 
-The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, which has no web page of its own yet. `/` links to what is on, and an app that is off answers `404`.
+The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, which has no web page of its own yet. An app that is off answers `404`. Each app has its version in its path, such as `/peers/v1/`. `/peers/` and `/readers/` lead to the current one, so give people those addresses.
+
+`/` is a welcome page that offers the apps that are on, and the handbooks. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`. It is the same on every site and shows nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep it from the public all the same.
 
 The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). If you run transit and reader on the same host, they need different ports or different addresses.
 
