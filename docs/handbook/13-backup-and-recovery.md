@@ -4,30 +4,39 @@ A news site holds two kinds of data. **Configuration and state** (settings, acco
 
 ## What to back up
 
+The site directory has the settings, and the storage directory (`paths.storage`) has all data. By default the storage directory is `storage/` in the site directory, as in this chapter's examples. With `gonn init --storage` it is elsewhere: use that path in place of `/var/lib/gonn/storage`.
+
+**Settings:**
+
 | Path in the site directory | What | Back up? |
 |---|---|---|
 | `site.yaml` | Site settings | Yes |
 | `groups.yaml` | Carried-group catalogue | Yes |
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
-| `nnrp/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
 | `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules, if you have changed storage | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
-| `peers/*/outbound.sqlite` | Queued deliveries | Optional; useful only for a short outage |
-| `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
-| `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
-| `storage/*.cycbuff` | Article bodies | Your decision (below) |
 | `tls/` or wherever `tls.certificate` and `tls.key` point | Certificate and key | Yes, unless your ACME client can reissue at once |
 | Your metrics token file | Bearer token | Yes, or regenerate |
 | `run/`, `.control-address`, `.serve.lock` | Runtime files | No |
+
+**Data:**
+
+| Path | What | Back up? |
+|---|---|---|
+| `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
+| `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
+| `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
+| `storage/queues/*.sqlite` | Queued deliveries, one file for each peer | Optional; useful only for a short outage |
+| `storage/*.cycbuff` | Article bodies | Your decision (below) |
 
 Also keep copies of files outside the site directory: the systemd unit and drop-ins, firewall rules, TLS hook scripts, and Prometheus configuration.
 
 The backups contain password verifiers, outbound peer passwords, the mail password, and the TLS key. Encrypt them, and restrict who can read them.
 
-gonn has no backup command of its own. The methods below use standard tools. A site in a container has two directories to back up, on two file systems: see [chapter 18](18-containers.md#backup).
+gonn has no backup command of its own. The methods below use standard tools. For a site in a container, also see [chapter 18](18-containers.md#backup).
 
 ## Should you back up the buffers?
 
@@ -63,13 +72,12 @@ The configuration files are small and gonn replaces them atomically, so copying 
 umask 077
 cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
-    --exclude='peers/*/outbound.sqlite*' --exclude='nnrp/users' \
     site.yaml peers nnrp tls \
     $(ls groups.yaml storage.yaml storage-proposed.yaml \
         mail.password metrics.token 2>/dev/null)
 ```
 
-`umask 077` keeps other users of the machine from reading the copy, which has passwords and the TLS key. The two `--exclude` options leave out the SQLite databases. gonn writes to them while `tar` reads, so such a copy can be damaged; the next two sections copy them safely. The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.
+`umask 077` keeps other users of the machine from reading the copy, which has passwords and the TLS key. `storage/` is not in the list: gonn writes to its files while `tar` reads, so such a copy can be damaged. The next sections copy them safely. The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.
 
 ### The metadata database, while running
 
@@ -81,7 +89,7 @@ sqlite3 /var/lib/gonn/storage/metadata.sqlite ".backup /backup/metadata-$(date +
 sqlite3 /backup/metadata-$(date +%F).sqlite 'pragma integrity_check'
 ```
 
-The same works for a peer's `outbound.sqlite`. Run it as the daemon user or root.
+The same works for a peer's queue in `storage/queues/`. Run it as the daemon user or root.
 
 **This copy does not contain the articles, their history or their numbers.** Those are in the article store.
 
@@ -101,10 +109,10 @@ This copy is enough to repair a site whose buffers are intact ([A damaged articl
 
 ### The readers' databases, while running
 
-Each web reader has a database in `nnrp/users/`, named by the `account-id` in `nnrp/readers.yaml`. The directory does not exist before the first one. Copy each database with the same online backup:
+Each web reader has a database in `storage/users/`, named by the `account-id` in `nnrp/readers.yaml`. The directory does not exist before the first one. Copy each database with the same online backup:
 
 ```sh
-cd /var/lib/gonn/nnrp/users &&
+cd /var/lib/gonn/storage/users &&
 copies=/backup/gonn-users-$(date +%F) &&
 mkdir -m 0700 "$copies" &&
 for db in *.sqlite; do
@@ -118,9 +126,26 @@ The copies show [what each person reads](15-security.md#what-you-can-see-of-a-re
 
 ### Everything, consistently: a filesystem snapshot
 
-If the site directory is on LVM, ZFS, Btrfs, or a cloud volume with snapshots, take one snapshot of the whole directory while gonn runs. The snapshot looks to gonn like a power loss at that instant, from which it recovers as described below: it may lack the last moments before the snapshot, but its stores come from one moment. Then copy from the snapshot at leisure.
+If the storage directory is on LVM, ZFS, Btrfs, or a cloud volume with snapshots, take one snapshot of its filesystem while gonn runs. It has all data. The snapshot looks to gonn like a power loss at that instant, from which it recovers as described below: it may lack the last moments before the snapshot, but its stores come from one moment. Then copy from the snapshot at leisure.
 
-The site directory, including `storage/`, must be on one volume for the snapshot to be consistent.
+Mount no other filesystem below the storage directory, or the snapshot lacks what is on it.
+
+If the settings are on another filesystem, copy them [with `tar`](#configuration-only-while-running) right before the snapshot, and keep the two copies together.
+
+### Settings and data from different times
+
+The two copies need not be from the same second. What differs if you restore settings and data that are further apart:
+
+| Difference | What gonn does |
+|---|---|
+| A reader's account is missing in the settings, but their database is there | Deletes the database at the start, as for an account you removed. If you have newer settings, restore them **before** you start gonn |
+| A reader's account is there, but no database | Makes an empty one at the next web login |
+| A peer is missing in the settings, but its queue is there | Keeps the queue and logs `outbound queue without a peer, it is kept`. The queue is used again when the peer's directory is back ([reference](../reference/peer-files.md#the-queue)) |
+| A peer is there, but no queue | Makes an empty one with the next article |
+| `storage.yaml` lists a buffer that is missing | Does not start: `open buffer file "…": no such file or directory` |
+| A buffer is there that `storage.yaml` does not list | Starts, without a message, and leaves the file alone. Its articles cannot be read, until you restore the newer `storage.yaml` and restart. `storage buffer add` refuses the name while the file is there |
+
+So **after each change of your buffers, take both copies again.** `storage.yaml` and the buffers must fit together.
 
 ### Everything, consistently: a brief stop
 
@@ -130,6 +155,8 @@ systemctl stop gonn
 tar --create --file /backup/gonn-site-$(date +%F).tar -C /var/lib gonn
 systemctl start gonn
 ```
+
+If the storage directory is elsewhere, add it to the command: for example `-C / etc/gonn/site var/spool/news/gonn`.
 
 A clean stop runs a final sync round and records exact buffer positions, so nothing is lost. While gonn is down, peers retry and readers cannot connect. Copying large buffers takes time; a snapshot avoids the wait.
 
@@ -216,7 +243,7 @@ mv articles.pebble /var/lib/gonn/articles.damaged
 systemctl start gonn
 ```
 
-Lost: all stored articles, for readers, though the buffers still hold them; history, so peers may offer old articles again and gonn takes them as new; the ownership of reader posts, so readers cannot cancel them; and the article numbers, which begin at 1 again, so newsreaders should reset their read markers. Articles waiting in the queues of peers can no longer be read, and gonn drops those entries. Groups, accounts, peers and pending control messages stay. The databases of web readers in `nnrp/users/` stay too, but they name read articles by number, so new articles with old numbers would look read. Move that directory away before you start gonn; the web readers then choose their groups again.
+Lost: all stored articles, for readers, though the buffers still hold them; history, so peers may offer old articles again and gonn takes them as new; the ownership of reader posts, so readers cannot cancel them; and the article numbers, which begin at 1 again, so newsreaders should reset their read markers. Articles waiting in the queues of peers can no longer be read, and gonn drops those entries. Groups, accounts, peers and pending control messages stay. The databases of web readers in `storage/users/` stay too, but they name read articles by number, so new articles with old numbers would look read. Move that directory away before you start gonn; the web readers then choose their groups again.
 
 `metadata.check-at-start: false` leaves out the check of the tables, not that of the log and the manifest ([reference](../reference/site-yaml.md#runtime-settings)). gonn then starts with a damaged table, if it does not need it at once, and takes no more articles as soon as it meets the damage. While it opens the store it may already write new files, so copy the store first. Use this only to read what is still readable.
 
@@ -261,17 +288,17 @@ The tests below are part of gonn's source tree. You need them only if you want t
 
 ### A damaged user database
 
-A damaged file in `nnrp/users/` concerns one reader, who gets an error in the web reader. gonn serves everyone else, and logs the account and the file, at most once a minute:
+A damaged file in `storage/users/` concerns one reader, who gets an error in the web reader. gonn serves everyone else, and logs the account and the file, at most once a minute:
 
 ```text
-ERROR user database failed account=f6f2859421fa0b73e7ce6e4432b2e1af file=/var/lib/gonn/nnrp/users/f6f2859421fa0b73e7ce6e4432b2e1af.sqlite error="file is not a database (26)"
+ERROR user database failed account=f6f2859421fa0b73e7ce6e4432b2e1af file=/var/lib/gonn/storage/users/f6f2859421fa0b73e7ce6e4432b2e1af.sqlite error="file is not a database (26)"
 ```
 
 `account-id` in `nnrp/readers.yaml` tells whose it is. gonn never repairs or overwrites such a file. It treats a file with an `unsupported user database version`, from a newer gonn, in the same way. An error such as `database or disk is full` is not damage: make room first.
 
 1. Stop gonn.
-2. Move `<account-id>.sqlite`, and `-wal` and `-shm` beside it if they exist, out of `nnrp/users/`.
-3. Copy your latest backup of that database to `nnrp/users/<account-id>.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: the reader's next web login creates an empty one.
+2. Move `<account-id>.sqlite`, and `-wal` and `-shm` beside it if they exist, out of `storage/users/`.
+3. Copy your latest backup of that database to `storage/users/<account-id>.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: the reader's next web login creates an empty one.
 4. Start gonn.
 
 With a backup, the reader finds some articles unread again. Sessions come back too: a device that logged out after the backup is logged in again, unless the password has changed since. If that matters, give the reader a new password with `gonn reader rotate`. With an empty database, the reader has lost their groups, read articles, rules and settings. The account, its password and its posts stay in either case. The same steps bring a reader's data back after a mistake, such as a group marked read that was not.
@@ -283,7 +310,7 @@ With a backup, the reader finds some articles unread again. Sessions come back t
 Use this after losing the disk when you did not keep the buffers.
 
 1. Install gonn and create the daemon user (chapter 3).
-2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, `articles.pebble`, the buffers, the outbound queues, or the readers' databases. The last name read articles by number, and the numbers start again at 1. You may restore `metadata.sqlite` into `storage/` after step 3; it keeps the pending control messages and the creation times of the groups.
+2. Create the site directory and restore the configuration archive into it. Do not restore `storage.yaml`, `storage-proposed.yaml`, or any data except `metadata.sqlite`. In particular, leave out the readers' databases: they name read articles by number, and the numbers start again at 1. You may restore `metadata.sqlite` into `storage/` after step 3; it keeps the pending control messages and the creation times of the groups.
 3. The site has no buffer yet, and `gonn init` refuses to run over an existing `site.yaml`. Borrow a fresh buffer from a temporary site:
 
    ```sh
@@ -294,6 +321,8 @@ Use this after losing the disk when you did not keep the buffers.
    rm -r /var/lib/gonn-tmp
    ```
 
+   If `paths.storage` in the restored `site.yaml` names another directory, use that one in place of `/var/lib/gonn/storage`.
+
 4. Fix ownership: `chown -R gonn:gonn /var/lib/gonn`.
 5. Start gonn. It creates an empty article store, and `metadata.sqlite` if you did not restore it.
 6. Recreate your metabufs, buffers, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` buffer ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
@@ -302,20 +331,20 @@ Everything else is back: groups, accounts, peers, subscriptions. History is empt
 
 ### Everything, from a snapshot or a stopped copy
 
-Stop gonn, put the whole site directory back as it was, fix ownership, and start. gonn recovers as after a power loss. Articles accepted after the backup are gone; peers may offer them again.
+Stop gonn, put the whole site directory and the storage directory back as they were, fix ownership, and start. gonn recovers as after a power loss. Articles accepted after the backup are gone; peers may offer them again.
 
 ### Moving a site to a new host
 
 1. On the new host, install gonn, the daemon user and the systemd unit (chapter 3). Do not run `gonn init`, and do not start gonn.
 2. Stop gonn on the old host.
-3. Copy the whole site directory, keeping permissions: `rsync -aH --numeric-ids /var/lib/gonn/ newhost:/var/lib/gonn/`. The buffers are large; copy them over a fast link, or seed the new host's copy beforehand and let a final `rsync` after the stop transfer only the changes. If the `gonn` user has another number on the new host, run `chown -R gonn:gonn /var/lib/gonn` there.
+3. Copy the whole site directory, keeping permissions: `rsync -aH --numeric-ids /var/lib/gonn/ newhost:/var/lib/gonn/`. Do the same with the storage directory if it is elsewhere. The buffers are large; copy them over a fast link, or seed the new host's copy beforehand and let a final `rsync` after the stop transfer only the changes. If the `gonn` user has another number on the new host, run `chown -R gonn:gonn /var/lib/gonn` there.
 4. Install the certificate for the new host's name if it changes, and update `tls.*` paths if they differ.
 5. Start gonn on the new host, and move the DNS name or address.
 6. Tell peers if the address changed. Peers that feed you verify your certificate by name, so they need no change if the name stayed.
 
 ## Checklist
 
-- [ ] Configuration archived daily, encrypted, kept off the host
+- [ ] Configuration archived daily, and after each change of the buffers; encrypted, kept off the host
 - [ ] `metadata.sqlite` backed up with `.backup`, or together with the article store
 - [ ] The article store backed up from a snapshot or a stopped gonn, or a decision recorded to do without
 - [ ] The readers' databases backed up, if you offer the web interface, and the age at which the copies are deleted

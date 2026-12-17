@@ -99,7 +99,7 @@ Buffers are allocated in full when created: a 216 GiB buffer takes 216 GiB at on
 
 **Choose the filesystem so that all of this takes less than 80 % of it.** Compaction needs the rest: it writes new tables before it deletes the old ones, and how much room that takes at its worst has not been measured. Since the buffers never grow, only the article store and the queues move the number. An [alert](11-monitoring.md#alerts) should tell you when it passes 80 %. Then delete a retired buffer, or enlarge the filesystem.
 
-All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to the article store. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
+All buffers live in the storage directory (`paths.storage`, default `storage` in the site directory), next to the article store and all other data. To spread storage across disks, mount a volume, RAID set, or LVM volume at that directory. Individual buffers cannot be placed on different filesystems.
 
 ### Copy-on-write filesystems: ZFS and Btrfs
 
@@ -390,7 +390,7 @@ Times are RFC 3339 UTC, or `none` without articles. The figures are approximate.
 
 ## Durability
 
-An accepted article lives in three stores: its body in a buffer, its history entry and group numbers in the article store, and a delivery entry for each downstream peer in that peer's `outbound.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept tens of thousands of articles a second.
+An accepted article lives in three stores: its body in a buffer, its history entry and group numbers in the article store, and a delivery entry for each downstream peer in that peer's queue, `queues/<peer>.sqlite`. gonn does not sync them to disk after every article. Once a second, one **sync round** writes all of them out together. This is the same trade-off INN makes, and it is what lets gonn accept tens of thousands of articles a second.
 
 ### The sync round
 

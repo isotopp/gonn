@@ -229,9 +229,9 @@ Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with b
 
 | Key | Default | Holds |
 |---|---|---|
-| `paths.storage` | `storage` | Buffers, `articles.pebble` and `metadata.sqlite` |
-| `paths.peers` | `peers` | One directory per peer, with credentials, subscriptions, and outbound queues |
-| `paths.nnrp` | `nnrp` | Reader accounts, the message of the day, the moderators list, and the web readers' databases |
+| `paths.storage` | `storage` | All data: buffers, `articles.pebble`, `metadata.sqlite`, the peers' queues (`queues/`) and the web readers' databases (`users/`) |
+| `paths.peers` | `peers` | One directory per peer, with credentials and subscriptions |
+| `paths.nnrp` | `nnrp` | Reader accounts, the message of the day, and the moderators list |
 | `paths.control-socket` | `run/control.sock` | The control socket |
 
 Relative paths are relative to the site directory. Changing a path does not move anything: stop the daemon, move the files, edit `site.yaml`, and start it. If you move the control socket, its directory must exist, belong to the daemon user, and be inaccessible to anyone else.
@@ -287,7 +287,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 | `site.yaml`, `storage.yaml`, `groups.yaml`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
 | | `tls/key.pem`, the metrics token file, the mail password file |
-| | `storage/`, `peers/*/outbound.sqlite`, `nnrp/users/` (data, not configuration; the last shows what people read) |
+| | `storage/` (data, not configuration; it also shows what people read) |
 
 Because gonn saves the files itself, commit after each change you make, from a copy rather than by putting the site directory itself under git. Never point git at a live site directory: a checkout can replace a file the daemon is writing.
 
