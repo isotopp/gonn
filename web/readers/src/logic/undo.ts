@@ -2,12 +2,26 @@
 
 import type { ArticleState, Group } from "./api";
 import type { Edit } from "./groups";
+import type { Later } from "./later";
+import type { Place } from "./place";
 import type { Visit } from "./visit";
+
+/** Marks that an action changed outside of the open group. */
+export interface Change {
+  readonly group: string;
+  readonly before: ReadonlyMap<number, ArticleState>;
+  readonly after: ReadonlyMap<number, ArticleState>;
+}
 
 export interface Action {
   /** The visit before the action and after it, unless it was outside of a group. */
-  readonly before?: Visit;
-  readonly after?: Visit;
+  readonly before?: Visit | undefined;
+  readonly after?: Visit | undefined;
+  readonly changes?: readonly Change[];
+  /** Where undo leads, if not to the group of the visit. */
+  readonly place?: Place;
+  /** The list of what is kept for later, before the action. */
+  readonly later?: Later;
   /** Subscribes again, at the same place. */
   readonly edit?: Edit;
   readonly group?: Group;

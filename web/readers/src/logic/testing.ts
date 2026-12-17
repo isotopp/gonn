@@ -30,6 +30,7 @@ export function fakeApi(replace: Partial<Api> = {}) {
     article: async () => article as unknown as Article,
     articleById: async () => article as unknown as Article,
     marks: async (marks: MarksRequest) => ({ groups: [{ name: marks.group, unread: 0 }] }),
+    later: async () => ({ articles: [], more: false }),
     settings: async () => settings,
     saveSettings: async () => undefined,
     ...replace,
@@ -94,6 +95,7 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
   const unread = (name: string) => [...states.get(name)!.values()].filter((state) => state !== "read").length;
   let subscribed: readonly string[] = [...states.keys()];
   let version = 1;
+  let kept: readonly string[] = [];
   const site: Partial<Api> = {
     subscribe: async (list) => {
       subscribed = list.groups;
@@ -114,6 +116,10 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
           const [first, last] = typeof range === "number" ? [range, range] : range;
           for (let number = first; number <= last; number++) {
             if (states.get(group)!.has(number)) {
+              const name = `${group}/${number}`;
+              if (state !== "later" || !kept.includes(name)) {
+                kept = [...(state === "later" ? [name] : []), ...kept.filter((other) => other !== name)];
+              }
               states.get(group)!.set(number, state);
             }
           }
@@ -121,6 +127,14 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
       }
       return { groups: [{ name: group, unread: unread(group) }] };
     },
+    later: async () => ({
+      articles: kept.map((name) => {
+        const [group, number] = [name.split("/")[0]!, Number(name.split("/")[1])];
+        const { subject, articles } = menuOf(sizes[group]!).threads.find(({ articles }) => articles.some((article) => article.number === number))!;
+        return { group, number, subject, from: "Anna", date: articles[0]!.date };
+      }),
+      more: false,
+    }),
     settings: async () => ({}),
   };
   return { site, states };

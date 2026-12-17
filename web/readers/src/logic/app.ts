@@ -7,6 +7,8 @@ import { blocksOf } from "./article";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, restoring, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
+import * as later from "./later";
+import type { Later } from "./later";
 import { Line } from "./line";
 import { changedMarks, type Batch } from "./marks";
 import { Outbox } from "./outbox";
@@ -16,7 +18,7 @@ import { itemsOf, titleOf, type Popup, type PopupItem } from "./popup";
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
-import { takeBack, undoable, type Action } from "./undo";
+import { takeBack, undoable, type Action, type Change } from "./undo";
 import * as visits from "./visit";
 import type { Visit } from "./visit";
 
@@ -30,7 +32,7 @@ export interface State {
   /** Why the start failed, with a way to try again. */
   readonly problem: string;
   readonly motd: string | undefined;
-  /** The group that the keys work on, in both lists of groups. */
+  /** The group that the keys work on, in both lists of groups, or the row in the list of what is kept for later. */
   readonly cursor: string | undefined;
   /** The open group, once its menu is here. */
   readonly visit: Visit | undefined;
@@ -55,8 +57,12 @@ export interface State {
   readonly popup: Popup | undefined;
   /** Whether the window is as narrow as a phone. Labels and long names of buttons need room. */
   readonly narrow: boolean;
-  /** "(" was pressed, and the label of a thread has to follow. */
-  readonly opening: boolean;
+  /** What a key began that the label of a thread has to follow. */
+  readonly awaiting: "open" | "later" | undefined;
+  /** The articles kept for later in all groups, once they were asked for. */
+  readonly later: Later | undefined;
+  /** Why they are not here, or not the present ones. */
+  readonly laterProblem: string;
   /** All groups of the account, once they were asked for. */
   readonly all: readonly KnownGroup[] | undefined;
   readonly filter: string;
@@ -83,7 +89,7 @@ export interface Ports {
 }
 
 /** All that belongs to one login. The next one gets everything new. */
-interface Mine {
+export interface Mine {
   readonly line: Line;
   readonly api: Api;
   readonly shelf: Shelf;
@@ -126,7 +132,9 @@ const initial: State = {
   dialog: undefined,
   popup: undefined,
   narrow: false,
-  opening: false,
+  awaiting: undefined,
+  later: undefined,
+  laterProblem: "",
   all: undefined,
   filter: "",
   message: undefined,
@@ -146,7 +154,7 @@ export class App {
   state: State = initial;
   private readonly listeners = new Set<() => void>();
 
-  private mine: Mine;
+  mine: Mine;
 
   constructor(private readonly ports: Ports) {
     this.mine = this.newLogin();
@@ -184,7 +192,10 @@ export class App {
       }),
       ahead: new Ahead(shelf, {
         possible: () => this.state.phase === "in" && !this.state.offline,
-        articles: () => (this.state.visit ? articlesAhead(this.state.visit).map((number) => this.refOf(number)) : []),
+        articles: () => {
+          const { place, visit, later } = this.state;
+          return place.screen === "later" ? later?.articles.slice(later.at ?? 0, (later.at ?? 0) + 10) ?? [] : visit ? articlesAhead(visit).map((number) => this.refOf(number)) : [];
+        },
         group: () => {
           const { place, visit } = this.state;
           return place.screen === "groups" ? this.newsAfter(undefined) : place.screen === "group" && visit ? this.newsAfter(place.group) : undefined;
@@ -203,14 +214,21 @@ export class App {
 
   get screen(): ScreenName {
     const { place } = this.state;
-    return place.screen !== "group" ? place.screen : this.shown ? "article" : "menu";
+    return place.screen !== "group" && place.screen !== "later" ? place.screen : this.shown ? "article" : place.screen === "later" ? "later" : "menu";
   }
 
   /** The article on the screen. */
   get shown(): ArticleRef | undefined {
-    const { peeks, visit } = this.state;
+    const { peeks, visit, place, later } = this.state;
+    if (peeks.length > 0) {
+      return this.withCharset(peeks[peeks.length - 1]!);
+    }
+    if (place.screen === "later") {
+      const article = later?.at === undefined ? undefined : later.articles[later.at];
+      return article && this.withCharset({ group: article.group, number: article.number });
+    }
     const number = visit && reading.currentArticle(visit);
-    return peeks.length > 0 ? this.withCharset(peeks[peeks.length - 1]!) : number === undefined ? undefined : this.refOf(number);
+    return number === undefined ? undefined : this.refOf(number);
   }
 
   private refOf(number: number): ArticleRef {
@@ -226,7 +244,7 @@ export class App {
     return () => this.listeners.delete(listener);
   }
 
-  private set(changes: Partial<State>): void {
+  set(changes: Partial<State>): void {
     this.state = { ...this.state, ...changes };
     for (const listener of this.listeners) {
       listener();
@@ -366,6 +384,13 @@ export class App {
     return true;
   }
 
+  /** Tells why something failed, unless a new login is the answer. */
+  failed(error: unknown, tell: (text: string) => void = (text) => this.say(text)): void {
+    if (!this.sessionEnded(error)) {
+      tell(message(error));
+    }
+  }
+
   // ---------- places ----------
 
   /** Goes where the reader wants. What he passed over in the open group is marked then. */
@@ -415,6 +440,13 @@ export class App {
       case "all":
         void this.loadAll();
         break;
+      case "later":
+        if (login !== "back" || !this.state.later) {
+          later.closeLater(this);
+          this.set({ visit: undefined, peeks: [], charset: "" });
+          void later.loadLater(this);
+        }
+        break;
       case "group":
         if (login !== "back" || !this.state.visit) {
           this.openGroup(this.state.place.group);
@@ -428,7 +460,7 @@ export class App {
   private messageId = 0;
   private messageTimer: ReturnType<typeof setTimeout> | undefined;
 
-  private say(text: string, undo = false): void {
+  say(text: string, undo = false): void {
     clearTimeout(this.messageTimer);
     this.set({ message: { id: ++this.messageId, text, undo } });
     this.messageTimer = setTimeout(() => this.endMessage(), messageTime);
@@ -442,7 +474,7 @@ export class App {
     }
   }
 
-  private announce(text: string): void {
+  announce(text: string): void {
     this.set({ announcement: { id: ++this.messageId, text } });
   }
 
@@ -491,11 +523,11 @@ export class App {
     }
   }
 
-  /** Takes a label, also the one after "(". */
+  /** Takes a label, also the one after "(" or L. */
   private pressLabel(key: string, repeat: boolean): boolean {
-    const { visit, opening } = this.state;
+    const { visit, awaiting } = this.state;
     const at = key.length === 1 ? visits.labels.indexOf(key) : -1;
-    if (!opening) {
+    if (!awaiting) {
       if (at >= 0 && !repeat) {
         this.toggleRow(at);
       }
@@ -505,13 +537,17 @@ export class App {
       return false;
     }
     if (repeat) {
-      return true; // "(" is still held.
+      return true; // The first key is still held.
     }
-    this.set({ opening: false });
-    if (visit && key === "(") {
-      this.openRow(visit.cursor, true);
-    } else if (at >= 0) {
-      this.openRow(at, true);
+    this.set({ awaiting: undefined });
+    // The same key again stands for the row of the cursor.
+    const row = visit && key === { open: "(", later: "L" }[awaiting] ? visit.cursor : at;
+    if (row >= 0) {
+      if (awaiting === "open") {
+        this.openRow(row, true);
+      } else {
+        this.keepRow(row);
+      }
     }
     return true;
   }
@@ -526,6 +562,11 @@ export class App {
         return this.undo();
       case "logout":
         return void this.logout();
+      case "laterList":
+        return this.go({ screen: "later" });
+    }
+    if (this.screen === "later") {
+      return this.runInLater(command);
     }
     if (this.screen === "menu" || this.screen === "article") {
       return this.runInGroup(command);
@@ -554,6 +595,27 @@ export class App {
     }
   }
 
+  private runInLater(command: CommandId): void {
+    const { cursor } = this.state;
+    const at = this.state.later?.articles.findIndex((article) => later.keyOf(article) === cursor) ?? -1;
+    switch (command) {
+      case "go":
+        return this.goOn();
+      case "up":
+        return this.moveCursor(-1);
+      case "down":
+        return this.moveCursor(1);
+      case "open":
+        return later.openLater(this, Math.max(0, at));
+      case "later":
+        return later.releaseLater(this, Math.max(0, at));
+      case "rowMenu":
+        return this.openPopup({ kind: "later", at: Math.max(0, at) });
+      case "myGroups":
+        return this.go({ screen: "groups" });
+    }
+  }
+
   private runInArticle(command: CommandId): boolean {
     const { page } = this.ports;
     const { visit, peeks } = this.state;
@@ -572,14 +634,21 @@ export class App {
         page.line(command === "up" ? -1 : 1);
         return true;
       case "next":
-        if (queue) {
+        if (this.inLater) {
+          later.advanceLater(this);
+        } else if (queue) {
           this.advanceTo(queue.at + 1);
         }
         return true;
       case "previous":
-        if (queue) {
+        if (this.inLater) {
+          later.previousLater(this);
+        } else if (queue) {
           this.goBackward();
         }
+        return true;
+      case "later":
+        this.keepShown();
         return true;
       case "skipThread":
         if (queue) {
@@ -593,7 +662,7 @@ export class App {
         if (queue) {
           const { visit: next, added } = reading.addThread(visit!);
           if (added > 0) {
-            this.record(visit!, next);
+            this.record({ before: visit!, after: next });
           }
           this.step(next);
           this.say(texts.added(added), added > 0);
@@ -657,7 +726,9 @@ export class App {
       case "rowMenu":
         return this.openPopup({ kind: "row", at: visit.cursor });
       case "openLabel":
-        return this.set({ opening: true });
+        return this.set({ awaiting: "open" });
+      case "later":
+        return this.singleKeys ? this.set({ awaiting: "later" }) : this.keepRow(visit.cursor);
       case "previousPage":
         return this.turnPage(visits.previousPage(visit));
       case "nextPageUnseen":
@@ -674,7 +745,7 @@ export class App {
   // ---------- the menu of a group ----------
 
   private openGroup(group: string): void {
-    this.set({ visit: undefined, menuProblem: "", peeks: [], charset: "", opening: false });
+    this.set({ visit: undefined, menuProblem: "", peeks: [], charset: "", awaiting: undefined });
     const next = this.mine.ahead.take(group);
     if (next?.menu) {
       this.begin(next.menu);
@@ -769,10 +840,61 @@ export class App {
     const row = visit && visits.rowsOf(visit)[at];
     if (row) {
       const next = { ...visits.markNumbers(visit, row.numbers, state), cursor: at };
-      this.record(visit, next);
+      this.record({ before: visit, after: next });
       this.step(next);
       this.say((state === "read" ? texts.articlesMarked : texts.markedUnread)(row.numbers.length), true);
     }
+  }
+
+  /** Keeps what a row stands for, or releases it if all of it is kept. */
+  keepRow(at: number): void {
+    const { visit } = this.state;
+    const row = visit && visits.rowsOf(visit)[at];
+    if (row) {
+      const next = { ...visits.markNumbers(visit, row.numbers, row.allLater ? "unread" : "later"), cursor: at };
+      this.record({ before: visit, after: next });
+      this.step(next);
+      this.say((row.allLater ? texts.released : texts.kept)(row.numbers.length), true);
+    }
+  }
+
+  /**
+   * Keeps the article on the screen. One that is read in its turn makes room
+   * for the next one, and one that is only looked at stays.
+   */
+  private keepShown(): void {
+    const { visit, peeks, place } = this.state;
+    if (this.inLater) {
+      return later.advanceLater(this, true);
+    }
+    if (peeks.length === 0) {
+      this.advanceTo(visit!.reading!.at + 1, "later");
+      return this.say(texts.kept(1), true);
+    }
+    const at = this.placeOfShown();
+    if (!at) {
+      return;
+    }
+    if (visit && place.screen === "group" && place.group === at.group) {
+      // What the menu does not have was read before.
+      const before = visit.marks.has(at.number) ? visit : { ...visit, marks: new Map([...visit.marks, [at.number, "read" as const]]) };
+      const on = before.marks.get(at.number) !== "later";
+      const after = visits.markNumbers(before, [at.number], on ? "later" : "unread");
+      this.set({ visit: before });
+      this.record({ before, after });
+      this.step(after);
+      return this.say((on ? texts.kept : texts.released)(1), true);
+    }
+    // Nobody knows here whether it was read. Undo must not claim that.
+    const changes = [{ group: at.group, before: new Map([[at.number, "unread" as const]]), after: new Map([[at.number, "later" as const]]) }];
+    this.record({ changes });
+    this.mark(changes);
+    this.say(texts.kept(1), true);
+  }
+
+  /** Whether an article of the list of what is kept for later is on the screen. */
+  private get inLater(): boolean {
+    return this.state.place.screen === "later" && this.state.peeks.length === 0 && this.state.later?.at !== undefined;
   }
 
   /** Looks at an article on the way. Nothing is marked, and "back" leads back. */
@@ -788,6 +910,8 @@ export class App {
       if (this.shown) {
         void this.showArticle();
       }
+    } else if (this.inLater) {
+      later.closeLater(this);
     } else if (visit) {
       this.set({ visit: reading.stopReading(visit) });
     }
@@ -800,7 +924,7 @@ export class App {
     const ref = this.shown!;
     this.set({ openQuotes: new Set(), older: undefined });
     const slot = await this.mine.shelf.load(ref);
-    if (skip && slot.status === "gone" && this.state.peeks.length === 0 && this.shown && refKey(this.shown) === refKey(ref)) {
+    if (skip && slot.status === "gone" && this.state.peeks.length === 0 && !this.inLater && this.shown && refKey(this.shown) === refKey(ref)) {
       this.advanceTo(this.state.visit!.reading!.at + 1, "gone");
       this.say(texts.skippedGone(1), this.state.message?.undo);
     }
@@ -858,7 +982,8 @@ export class App {
     }
     const place = this.placeOfShown();
     const key = this.shown && refKey(this.shown);
-    if (!visit || !place || place.group !== visit.menu.group) {
+    const known = visit?.menu.group === place?.group ? visit?.marks : undefined;
+    if (!place) {
       return this.say(texts.noOlder);
     }
     try {
@@ -866,7 +991,7 @@ export class App {
       await outbox.settled();
       const { threads } = await api.menu(place.group, true);
       const thread = threads.find(({ articles }) => articles.some(({ number }) => number === place.number));
-      const older = (thread?.articles ?? []).filter(({ number }) => number !== place.number && visit.marks.get(number) !== "unread" && visit.marks.get(number) !== "selected");
+      const older = (thread?.articles ?? []).filter(({ number }) => number !== place.number && !["unread", "selected"].includes(known?.get(number) ?? ""));
       if (this.shown && refKey(this.shown) === key) {
         this.set({ older });
         if (older.length === 0) {
@@ -900,11 +1025,18 @@ export class App {
     switch (this.screen) {
       case "all":
         return texts.myGroups;
+      case "later": {
+        const kept = this.state.later?.articles.length ?? 0;
+        return kept > 0 ? texts.readArticles(kept) : texts.myGroups;
+      }
       case "groups": {
         const next = this.newsAfter(undefined);
         return next ? texts.startWith(next) : texts.lookForNews;
       }
       case "article": {
+        if (this.inLater && !more) {
+          return this.state.later!.at! + 1 < this.state.later!.articles.length ? texts.nextArticle : this.backText;
+        }
         const { at, queue, then } = visit?.reading ?? { at: 0, queue: [], then: "menu" };
         return more ? texts.readOn : peeks.length > 0 ? this.backText : at + 1 >= queue.length && then === "menu" ? texts.backToMenu
           : at + 1 < queue.length ? texts.nextArticle : this.leavingText;
@@ -930,8 +1062,9 @@ export class App {
 
   /** What "back" leads to. */
   get backText(): string {
-    const { peeks, visit } = this.state;
-    return peeks.length > (visit?.reading ? 0 : 1) ? texts.backToArticle : texts.backToMenu;
+    const { peeks, visit, place, later } = this.state;
+    const listed = place.screen === "later" ? later?.at !== undefined : visit?.reading;
+    return peeks.length > (listed ? 0 : 1) ? texts.backToArticle : place.screen === "later" ? texts.backToList : texts.backToMenu;
   }
 
   private get leavingText(): string {
@@ -945,6 +1078,11 @@ export class App {
     switch (this.screen) {
       case "all":
         return this.go({ screen: "groups" });
+      case "later": {
+        const { articles } = this.state.later ?? { articles: [] };
+        const at = articles.findIndex((article) => later.keyOf(article) === this.state.cursor);
+        return articles.length > 0 ? later.openLater(this, Math.max(0, at)) : this.go({ screen: "groups" });
+      }
       case "groups":
         return this.startRound();
       case "menu":
@@ -967,7 +1105,7 @@ export class App {
           case undefined:
             return;
         }
-        return peeks.length > 0 ? this.backToMenu() : this.advanceTo(visit!.reading!.at + 1);
+        return peeks.length > 0 ? this.backToMenu() : this.inLater ? later.advanceLater(this) : this.advanceTo(visit!.reading!.at + 1);
     }
   }
 
@@ -986,7 +1124,7 @@ export class App {
     } else {
       const next = visits.nextPage(visit, see);
       if (see) {
-        this.record(visit, next);
+        this.record({ before: visit, after: next });
       }
       this.turnPage(next);
     }
@@ -1003,7 +1141,7 @@ export class App {
   private read(visit: Visit, then: "finish" | "menu"): void {
     const next = reading.startReading(visit, then);
     if (then === "finish") {
-      this.record(this.state.visit!, next); // The last page was passed over.
+      this.record({ before: this.state.visit!, after: next }); // The last page was passed over.
     }
     this.set({ visit: next });
     this.arriveAt(0);
@@ -1033,22 +1171,23 @@ export class App {
   /**
    * Goes on in the queue and marks what lies between as read. An article
    * that did not load stays unread, unless the reader skips the `whole` rest.
+   * One kept for `later` stays in any case.
    */
-  private advanceTo(to: number, why: "read" | "whole" | "gone" = "read"): void {
+  private advanceTo(to: number, why: "read" | "whole" | "gone" | "later" = "read"): void {
     const before = this.state.visit!;
     const { queue, at } = before.reading!;
     const unseen = why === "whole" ? [] : queue.slice(at, to).filter((number) => !["ready", "gone"].includes(this.mine.shelf.get(this.refOf(number))?.status ?? ""));
-    const visit = reading.advance(before, to, new Set(unseen));
+    const visit = why === "later" ? reading.advance(visits.markNumbers(before, [queue[at]!], "later"), to, new Set(queue.slice(at, to))) : reading.advance(before, to, new Set(unseen));
     if (!reading.isOver(visit)) {
       // Skipping what is gone is no action of the reader.
       if (why !== "gone") {
-        this.record(before, visit);
+        this.record({ before: before, after: visit });
       }
       this.step(visit);
       this.arriveAt(to);
     } else if (visit.reading!.then === "menu") {
       const menu = reading.stopReading(visit);
-      this.record(before, menu);
+      this.record({ before: before, after: menu });
       this.step(menu);
     } else {
       this.finish(visit);
@@ -1078,7 +1217,7 @@ export class App {
     const before = this.state.visit!;
     const after = reading.finishVisit(visit, this.state.settings["keep-passed-over"] !== true);
     const { group } = after.menu;
-    this.record(before, after);
+    this.record({ before: before, after: after });
     this.set({ visit: after });
     const batch = changedMarks(group, before.marks, after.marks);
     this.sendMarks(before, after, batch);
@@ -1111,7 +1250,7 @@ export class App {
     if (after === visit) {
       return undefined;
     }
-    this.record(visit, after);
+    this.record({ before: visit, after: after });
     this.step(after);
     return () => this.say(texts.markedRead(place.group, reading.newlyRead(visit, after)), true);
   }
@@ -1128,6 +1267,27 @@ export class App {
     if (unread !== undefined) {
       this.setCounts(new Map([[group, Math.max(0, unread - reading.newlyRead(before, after))]]));
     }
+  }
+
+  /** Sends marks of articles that are not in the open group. */
+  mark(changes: readonly Change[]): void {
+    const counts = new Map<string, number>();
+    const unread = (marks: Change["before"]) => [...marks.values()].filter((state) => state !== "read").length;
+    for (const { group, before, after } of changes) {
+      const batch = changedMarks(group, before, after);
+      if (batch) {
+        this.mine.finished.delete(group);
+        this.mine.outbox.push(batch);
+        this.mine.ahead.drop([group]);
+        const less = unread(before) - unread(after);
+        const left = this.mine.left.get(group);
+        if (left !== undefined) {
+          this.mine.left.set(group, Math.max(0, left - less));
+        }
+        counts.set(group, Math.max(0, (this.unreadIn(group) ?? 0) - less));
+      }
+    }
+    this.setCounts(counts);
   }
 
   // ---------- counts that are too high ----------
@@ -1287,6 +1447,9 @@ export class App {
     if (place.screen === "all" && !this.state.all) {
       void this.loadAll();
     }
+    if (place.screen === "later" && (this.state.laterProblem || !this.state.later)) {
+      void later.loadLater(this);
+    }
     this.announce(texts.connectionBack);
   }
 
@@ -1328,8 +1491,11 @@ export class App {
 
   // ---------- undo ----------
 
-  private record(before?: Visit, after?: Visit, more: Pick<Action, "edit" | "group"> = {}): void {
-    this.mine.actions.push({ ...(before && after ? { before, after } : {}), ...more });
+  record(action: Action): void {
+    if (this.state.message?.undo) {
+      this.set({ message: undefined }); // Its button would take back this action, and not what it tells.
+    }
+    this.mine.actions.push(action);
     if (this.mine.actions.length > undoable) {
       this.mine.actions.shift();
     }
@@ -1340,10 +1506,25 @@ export class App {
     if (!action) {
       return this.say(texts.nothingToUndo);
     }
-    const { before, after, edit, group } = action;
+    const { before, after, edit, group, changes, place: there, later: list } = action;
     let unread = 0;
     if (edit) {
       this.edit(edit, group);
+    }
+    if (changes) {
+      const back = changes.map(({ group, before, after }) => ({ group, before: after, after: before }));
+      this.mark(back);
+      back.forEach(({ group }) => this.mine.left.delete(group));
+      unread = changes.reduce((sum, { before, after }) => sum + [...after].filter(([number, state]) => state === "read" && before.get(number) !== "read").length, 0);
+    }
+    if (there) {
+      if (!samePlace(there, this.state.place)) {
+        this.ports.address.write(hashOf(there));
+      }
+      this.set({ place: there, visit: undefined, menuProblem: "", peeks: [], awaiting: undefined, ...(list ? { later: list } : {}) });
+      if (this.shown) {
+        void this.showArticle(false);
+      }
     }
     if (before && after) {
       const name = before.menu.group;
@@ -1354,7 +1535,7 @@ export class App {
       if (!samePlace(place, this.state.place)) {
         this.ports.address.write(hashOf(place));
       }
-      this.set({ place, visit, menuProblem: "", peeks: [], opening: false, cursor: undefined, charset: this.state.visit?.menu === before.menu ? this.state.charset : "" });
+      this.set({ place, visit, menuProblem: "", peeks: [], awaiting: undefined, cursor: undefined, charset: this.state.visit?.menu === before.menu ? this.state.charset : "" });
       const now = { ...visit, marks: known };
       this.sendMarks(now, visit, changedMarks(name, known, visit.marks));
       unread = -reading.newlyRead(now, visit);
@@ -1498,7 +1679,8 @@ export class App {
 
   private moveCursor(by: -1 | 1): void {
     const all = this.state.place.screen === "all";
-    const names = (all ? this.found.slice(0, shownGroups) : this.state.groups?.groups ?? []).map((group) => group.name);
+    const names = this.state.place.screen === "later" ? (this.state.later?.articles ?? []).map(later.keyOf)
+      : (all ? this.found.slice(0, shownGroups) : this.state.groups?.groups ?? []).map((group) => group.name);
     const at = this.state.cursor === undefined ? -1 : names.indexOf(this.state.cursor);
     const name = names[Math.max(0, Math.min(names.length - 1, at + by))];
     if (name !== undefined) {
@@ -1521,7 +1703,7 @@ export class App {
     }
     const { visit, place } = this.state;
     const open = place.screen === "group" ? visit : undefined;
-    this.record(open, open, { edit: restoring(names, name), group: this.state.groups!.groups[at]! });
+    this.record({ before: open, after: open, edit: restoring(names, name), group: this.state.groups!.groups[at]! });
     const next = place.screen === "group" ? this.leave(name) : undefined;
     this.edit({ kind: "remove", name });
     if (this.state.place.screen === "group") {

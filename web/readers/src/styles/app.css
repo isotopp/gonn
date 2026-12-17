@@ -166,7 +166,7 @@ body {
 
 .page:focus { outline: none; }
 .page { max-width: var(--width-list); margin: 0 auto; padding: var(--space-2) var(--space-4) var(--space-5); }
-.page-actions { margin: var(--space-4) 0; }
+.page-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0; }
 
 .done { padding: var(--space-5) 0; }
 .done-title { margin: 0; font-size: var(--text-heading); line-height: var(--line-tight); }
@@ -201,6 +201,11 @@ body {
 .is-subscribed .group-mark { color: var(--color-accent); font-weight: var(--weight-strong); }
 .group-actions { display: flex; opacity: 0; }
 :where(.group:hover, .group:focus-within) .group-actions { opacity: 1; }
+
+.kept-subject { display: block; overflow-wrap: anywhere; }
+.kept-from { display: block; overflow-wrap: anywhere; }
+.kept-age { flex: none; }
+.kept-note { margin: var(--space-4) 0; }
 
 .first-visit { margin: var(--space-4) 0; }
 .filter-label { display: block; margin: var(--space-3) 0 var(--space-1); font-weight: var(--weight-strong); }

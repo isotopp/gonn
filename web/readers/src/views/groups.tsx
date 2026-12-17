@@ -4,10 +4,11 @@ import type { App, State } from "../logic/app";
 import { shownGroups } from "../logic/app";
 import { texts } from "../logic/texts";
 import { classes } from "./classes";
+import { CommandButton } from "./command";
 import { openPopup, PopupButton } from "./popup";
 
 /** Moves the focus to the row of the cursor when a key has moved that. */
-function useCursor(cursor: string | undefined, order: string) {
+export function useCursor(cursor: string | undefined, order: string) {
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (cursor !== undefined) {
@@ -82,6 +83,7 @@ export function GroupsView({ app, state }: { app: App; state: State }) {
       </ul>
       <p class="page-actions">
         <button class="button is-framed" onClick={() => app.go({ screen: "all" })}>{texts.findGroups}</button>
+        <CommandButton app={app} id="laterList" class="button is-framed">{texts.laterTitle}</CommandButton>
       </p>
     </div>
   );

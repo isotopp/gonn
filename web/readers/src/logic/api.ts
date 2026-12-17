@@ -70,6 +70,21 @@ export interface Menu {
   readonly threads: readonly MenuThread[];
 }
 
+export interface LaterArticle {
+  readonly group: string;
+  readonly number: number;
+  readonly subject: string;
+  readonly from: string;
+  readonly date: string;
+}
+
+export interface LaterList {
+  /** The newest mark first. */
+  readonly articles: readonly LaterArticle[];
+  /** Whether more are kept than the list holds. */
+  readonly more: boolean;
+}
+
 export interface GroupNumber {
   readonly group: string;
   readonly number: number;
@@ -155,6 +170,8 @@ export interface Api {
   articleById(messageId: string, charset?: string): Promise<Article>;
   /** `closing` sends it in a way that outlives the page. */
   marks(marks: MarksRequest, closing?: boolean): Promise<MarksAnswer>;
+  /** What is kept for later in all groups. */
+  later(): Promise<LaterList>;
   settings(): Promise<Settings>;
   saveSettings(changes: Settings): Promise<void>;
 }
@@ -218,6 +235,7 @@ export function createApi(options: ApiOptions = {}): Api {
     articleById: async (id, charset) =>
       (await call("GET", `/articles/${encodeURIComponent(id)}${query(charset)}`)) as Article,
     marks: async (marks, closing) => (await call("POST", "/marks", marks, closing)) as MarksAnswer,
+    later: async () => (await call("GET", "/later")) as LaterList,
     settings: async () => (await call("GET", "/settings")) as Settings,
     saveSettings: async (changes) => void (await call("PUT", "/settings", changes)),
   };

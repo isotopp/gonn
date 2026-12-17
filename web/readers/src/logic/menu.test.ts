@@ -41,13 +41,13 @@ describe("keys in the menu", () => {
     press("ArrowLeft", "ArrowRight");
     expect(page()).toBe("a b- c+ d");
     press("(");
-    expect(app.state.opening).toBe(true);
+    expect(app.state.awaiting).toBe("open");
     // A held key is not the label that follows.
     app.press(key("(", { repeat: true }), "page");
     app.press(key("(", { repeat: true }), "page");
-    expect([app.state.opening, page()]).toEqual([true, "a b- c+ d"]);
+    expect([app.state.awaiting, page()]).toEqual(["open", "a b- c+ d"]);
     press("Escape");
-    expect(app.state.opening).toBe(false);
+    expect(app.state.awaiting).toBeUndefined();
   });
 
   it("turn pages, and do nothing more while they are held", async () => {

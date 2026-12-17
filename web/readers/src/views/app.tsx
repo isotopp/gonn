@@ -7,6 +7,7 @@ import { ArticleView } from "./article";
 import { CommandButton } from "./command";
 import { AllGroupsView, GroupsView } from "./groups";
 import { DialogView } from "./dialogs";
+import { LaterView } from "./later";
 import { LoginView } from "./login";
 import { MenuView } from "./menu";
 import { useApp } from "./use";
@@ -52,6 +53,7 @@ export function AppView({ app }: { app: App }) {
         {app.motd && <MotdView text={app.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
         {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
+        {state.place.screen === "later" && (app.shown ? <ArticleView app={app} state={state} shown={app.shown} /> : <LaterView app={app} state={state} />)}
         {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
       </main>
       <footer id="footer" class="app-footer" aria-label={texts.footerName}>
@@ -60,6 +62,7 @@ export function AppView({ app }: { app: App }) {
         )}
         <span class="grow" />
         {app.screen === "article" && <CommandButton app={app} id="back" class="button" label={app.backText}>{state.narrow ? (app.backText === texts.backToMenu ? texts.backToMenuShort : texts.previousPageShort) : app.backText}</CommandButton>}
+        {app.screen === "article" && !state.narrow && <CommandButton app={app} id="later" class="button">{texts.keep}</CommandButton>}
         {app.screen === "article" && state.peeks.length === 0 && state.visit?.reading && endOfThread(state.visit) > state.visit.reading.at + 1 && (
           <CommandButton app={app} id="skipThread" class="button" label={texts.skipThread}>{state.narrow ? texts.skipThreadShort : texts.skipThread}</CommandButton>
         )}
@@ -91,6 +94,8 @@ function title({ place }: State): string {
       return texts.myGroups;
     case "all":
       return texts.findGroups;
+    case "later":
+      return texts.laterTitle;
     case "group":
       return place.group;
   }
@@ -98,13 +103,18 @@ function title({ place }: State): string {
 
 function placeText(app: App): string {
   const { state } = app;
-  const { groups, visit, opening } = state;
+  const { groups, visit, awaiting, later } = state;
   switch (app.screen) {
     case "all":
       return "";
     case "groups":
       return groups ? texts.groupsWithNews(groups.groups.filter((group) => group.unread > 0).length) : "";
+    case "later":
+      return later ? texts.articles(later.articles.length) : "";
     case "article": {
+      if (state.peeks.length === 0 && state.place.screen === "later") {
+        return texts.laterPlace(later!.at! + 1, later!.articles.length);
+      }
       if (state.peeks.length > 0 || !visit?.reading) {
         return texts.preview;
       }
@@ -119,7 +129,7 @@ function placeText(app: App): string {
       const threads = chosenThreads(visit);
       const { hidden, olderUnread } = visit.menu;
       return [
-        opening && texts.openLabel,
+        awaiting && { open: texts.openLabel, later: texts.keepLabel }[awaiting],
         hidden > 0 && texts.hidden(hidden),
         olderUnread > 0 && texts.olderUnread(olderUnread),
         threads > 0 && texts.threadsSelected(threads),

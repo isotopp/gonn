@@ -17,6 +17,8 @@ export interface Visit {
   readonly menu: Menu;
   /** The state of each article as gonn knows it, or will when it has all marks. */
   readonly marks: ReadonlyMap<number, ArticleState>;
+  /** The articles kept for later. One that is chosen and released again is back among them. */
+  readonly kept: ReadonlySet<number>;
   /** The articles to read, by hand or by a rule. */
   readonly chosen: ReadonlySet<number>;
   /** The articles of pages that were left with Space. */
@@ -45,6 +47,8 @@ export interface Row extends Position {
   readonly chosenCount: number;
   readonly read: boolean;
   readonly later: boolean;
+  /** Whether all of it is kept for later. */
+  readonly allLater: boolean;
   /** Missing for a row that cannot be opened. */
   readonly open?: boolean;
 }
@@ -67,7 +71,8 @@ export function beginVisit(menu: Menu, fit: number): Visit {
     }
   }
   const size = clampSize(fit);
-  return { menu, marks, chosen, seen: new Set(), open: new Set(), starts: [{ thread: 0 }], size, fit: size, cursor: 0 };
+  const kept = new Set([...marks].filter(([, state]) => state === "later").map(([number]) => number));
+  return { menu, marks, kept, chosen, seen: new Set(), open: new Set(), starts: [{ thread: 0 }], size, fit: size, cursor: 0 };
 }
 
 const clampSize = (fit: number) => Math.max(4, Math.min(labels.length, fit));
@@ -115,6 +120,7 @@ export function rowsOf(visit: Visit): readonly Row[] {
       chosen: chosenCount === 0 ? "none" : chosenCount === numbers.length ? "all" : "some",
       read: unread.length === 0,
       later: articles.some(({ number }) => visit.marks.get(number) === "later"),
+      allLater: numbers.every((number) => visit.marks.get(number) === "later"),
       ...(articles.length > 1 ? { open: visit.open.has(position.thread) } : {}),
     };
   });
@@ -173,31 +179,21 @@ export function choose(visit: Visit, numbers: readonly number[], on: boolean): V
       marks.set(number, "selected");
     } else {
       chosen.delete(number);
-      marks.set(number, keptForLater(visit.menu).has(number) ? "later" : "unread");
+      marks.set(number, visit.kept.has(number) ? "later" : "unread");
     }
   }
   return { ...visit, chosen, marks };
 }
 
-/** Marks articles as read or unread. Neither is chosen then. */
-export function markNumbers(visit: Visit, numbers: readonly number[], state: "read" | "unread"): Visit {
+/** Marks articles as read, unread or kept for later. None is chosen then. */
+export function markNumbers(visit: Visit, numbers: readonly number[], state: "read" | "unread" | "later"): Visit {
   const gone = new Set(numbers);
   return {
     ...visit,
+    kept: new Set([...[...visit.kept].filter((number) => !gone.has(number)), ...(state === "later" ? numbers : [])]),
     marks: new Map([...visit.marks, ...numbers.map((number) => [number, state] as const)]),
     chosen: new Set([...visit.chosen].filter((number) => !gone.has(number))),
   };
-}
-
-const later = new WeakMap<Menu, ReadonlySet<number>>();
-
-function keptForLater(menu: Menu): ReadonlySet<number> {
-  let found = later.get(menu);
-  if (!found) {
-    found = new Set(menu.threads.flatMap(({ articles }) => articles.filter(({ state }) => state === "later").map(({ number }) => number)));
-    later.set(menu, found);
-  }
-  return found;
 }
 
 /** Chooses the row, or releases it if all of it is chosen. The cursor goes there. */

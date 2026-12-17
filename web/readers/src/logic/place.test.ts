@@ -2,11 +2,11 @@ import { expect, it } from "vitest";
 import { hashOf, placeOf, type Place } from "./place";
 
 it("each place has an address that leads back to it", () => {
-  const places: Place[] = [{ screen: "groups" }, { screen: "all" }, { screen: "group", group: "comp.lang.c++" }, { screen: "group", group: "a/b#?%" }];
+  const places: Place[] = [{ screen: "groups" }, { screen: "all" }, { screen: "later" }, { screen: "group", group: "comp.lang.c++" }, { screen: "group", group: "a/b#?%" }];
   for (const place of places) {
     expect(placeOf(hashOf(place))).toEqual(place);
   }
-  expect(hashOf(places[2]!)).toBe("#/group/comp.lang.c%2B%2B");
+  expect(hashOf(places[3]!)).toBe("#/group/comp.lang.c%2B%2B");
 });
 
 it("an address that means nothing leads to the groups", () => {

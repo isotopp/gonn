@@ -132,6 +132,25 @@ describe("a screen reader", () => {
   });
 });
 
+describe("the list of what is kept for later", () => {
+  it("names each row, keeps the focus, and opens with a click", async () => {
+    const { app, one, press, wait } = await show(fakeSite({ a: [1, 1, 1] }).site, "#/group/a");
+    await press("L", "a", "L", "b");
+    expect(one(".is-later").getAttribute("aria-label")).toContain("kept for later");
+    act(() => app.go({ screen: "later" }));
+    await wait();
+    expect(document.title).toBe("Kept for later · gonn");
+    await press("ArrowDown");
+    expect(document.activeElement?.textContent).toContain("T2Anna · a");
+    await press("l");
+    expect(document.activeElement?.textContent).toContain("T1Anna · a");
+    await press("l");
+    expect(document.activeElement).toBe(one("[data-home]"));
+    expect(one("[role=status]")).not.toBeNull();
+    expect(root!.textContent).toContain("You have kept nothing for later.");
+  });
+});
+
 describe("a narrow window", () => {
   it("has no labels, and everything else under More and in the menu of a row", async () => {
     const { app, one, wait } = await show(fakeSite({ a: [2, 1], b: [1] }).site, "#/group/a");

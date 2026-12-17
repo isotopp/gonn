@@ -58,6 +58,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.done`, `.done-title`, `.done-text` | What shows when all is read |
 | `#groups`, `#all-groups`, `.groups` | The subscribed groups, all groups, and both lists |
 | `.group`, `.group-open`, `.group-text`, `.group-name`, `.group-description`, `.group-count`, `.group-mark`, `.group-actions` | A group and its parts. `.group` has `.has-news`, `.is-subscribed`, or `.is-target` while another one is dragged over it. |
+| `#kept`, `.kept`, `.kept-subject`, `.kept-from`, `.kept-age`, `.kept-note` | What is kept for later, over all groups. Its rows are like those of groups. |
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |
 | `#menu`, `.menu`, `.menu-space`, `.menu-ruler`, `.menu-empty` | The menu of a group, the place for it, what measures the rows, and an empty menu |
 | `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
@@ -65,7 +66,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |
 | `.popup-button`, `#popup`, `.popup`, `.popup-items`, `.popup-item` | The button at the end of a row, and the menu that it opens |
 | `#article`, `.article`, `.article-header`, `#article-title`, `.article-title`, `.article-by`, `.article-author`, `.article-date`, `.article-groups` | An article and its heading. It has `.is-fixed-width` if the reader wants that typeface. |
-| `.article-actions`, `.article-answers`, `.article-older`, `.article-source`, `.article-charset` | What can be done with it |
+| `.article-actions`, `.article-answers`, `.article-older`, `.article-source`, `.article-keep`, `.article-charset` | What can be done with it |
 | `.article-body`, `.article-text`, `.article-note`, `.article-link`, `.article-link-host` | Its text, notes of the app, links, and the real host of a link that hides it |
 | `.article-quotes`, `.article-quote`, `.article-fold` | A quotation with its levels `.is-level-1` to `.is-level-3`, and the button that opens a long one |
 | `.article-signature`, `.article-inner`, `.article-inner-title` | The signature, and an article inside the article |

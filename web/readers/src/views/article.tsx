@@ -26,7 +26,8 @@ export function ArticleView({ app, state, shown }: { app: App; state: State; sho
   // The menu knows enough for a heading before the article is here.
   const known = state.visit && "number" in shown ? find(state.visit, shown.number) : undefined;
   const article = slot?.status === "ready" ? slot.article : undefined;
-  const subject = (article && headerOf(article.headers, "Subject")) || known?.thread.subject || "";
+  const kept = "number" in shown && state.place.screen === "later" ? state.later?.articles.find(({ group, number }) => group === shown.group && number === shown.number) : undefined;
+  const subject = (article && headerOf(article.headers, "Subject")) || known?.thread.subject || kept?.subject || "";
   return (
     <article ref={home} id="article" class={classes("article", state.settings["fixed-width"] === true && "is-fixed-width")} tabIndex={-1} data-home aria-labelledby="article-title" aria-busy={!slot || slot.status === "loading"}>
       <header class="article-header">
@@ -66,6 +67,7 @@ function ByLine({ app, state, article }: { app: App; state: State; article: Arti
         {article.answers && article.answers.groups.length > 0 && (
           <CommandButton app={app} id="answered" class="button article-answers"><bdi>{texts.answers(author ?? "")}</bdi></CommandButton>
         )}
+        {state.narrow && <CommandButton app={app} id="later" class="button article-keep">{texts.keep}</CommandButton>}
         <CommandButton app={app} id="older" class="button article-older" expanded={state.older !== undefined}>{texts.older}</CommandButton>
         {place && <a class="button article-source" href={sourcePath(place.group, place.number)} target="_blank" rel="noopener noreferrer" aria-keyshortcuts={source.shortcuts}>{texts.source}{source.shown}</a>}
         <label class="article-charset quiet">
