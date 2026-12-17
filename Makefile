@@ -54,6 +54,22 @@ help: ## List the targets
 build: ## Build ./gonn
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BINARY) $(PKG)
 
+# The image's build has no repository, so it gets the commit that `make build`
+# would record, with Go's mark for a tree with changes.
+PODMAN    ?= podman
+IMAGE     ?= localhost/gonn:latest
+IMAGE_COMMIT = $(or $(COMMIT),$(shell commit=$$(git rev-parse HEAD 2>/dev/null) && \
+	if [ -n "$$(git status --porcelain)" ]; then echo "$$commit (modified)"; else echo "$$commit"; fi))
+
+image: ## Build the container image with Podman (IMAGE; PLATFORM=linux/amd64 or linux/arm64, this machine's by default)
+	$(PODMAN) build $(if $(PLATFORM),--platform $(PLATFORM)) \
+		$(if $(VERSION),--build-arg VERSION="$(VERSION)") \
+		$(if $(IMAGE_COMMIT),--build-arg COMMIT="$(IMAGE_COMMIT)") \
+		--tag $(IMAGE) .
+
+image-test: ## Run a site from the container image in Podman (IMAGE; TMPDIR needs a little over 1 GiB)
+	GONN_TEST_IMAGE=$(IMAGE) $(GO) test $(GOFLAGS) -count=1 -run 'TestImage$$' -v $(TESTS)
+
 web: ## Rebuild the embedded web apps in web/dist
 	cd web && npm ci && npm run build
 
