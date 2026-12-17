@@ -114,7 +114,7 @@ func (s *Store) copyRetained(ctx context.Context, w week, after, last int64) err
 				if err != nil {
 					return false, err
 				}
-				id, err := decodeNumber(key[1:])
+				id, err := articleID(key)
 				if weekOf(row.arrived) == w {
 					page = append(page, entry{id, hashOf(row.messageID)})
 				}
@@ -182,7 +182,7 @@ func (s *Store) PruneOwnedPosts(ctx context.Context, now time.Time) (int64, erro
 				removed = 0
 				for _, key := range page {
 					// The post can have been filed again since, with a new owner.
-					_, owned, err := b.owner(string(key[1:]), now)
+					_, owned, err := b.owner(keyName(key), now)
 					if err != nil {
 						return err
 					}

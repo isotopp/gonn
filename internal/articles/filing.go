@@ -231,12 +231,8 @@ func (b *batch) available(messageID string) (id int64, row articleRow, found boo
 	if err != nil || !found {
 		return 0, articleRow{}, false, err
 	}
-	value, found, err := b.row(articleKey(id))
-	if err != nil || !found {
-		return 0, articleRow{}, false, err
-	}
-	row, err = decodeArticle(value)
-	return id, row, err == nil && !row.withdrawn, err
+	row, found, err = availableRow(b.row, id)
+	return id, row, found, err
 }
 
 // withdraw takes an available article out of its groups. Its numbers are not
@@ -254,12 +250,7 @@ func (b *batch) removeNumbers(row articleRow) {
 }
 
 func (b *batch) owner(messageID string, now time.Time) (ownerRow, bool, error) {
-	value, found, err := b.row(stringKey(ownerPrefix, messageID))
-	if err != nil || !found {
-		return ownerRow{}, false, err
-	}
-	row, err := decodeOwner(value)
-	return row, err == nil && row.expires.After(now), err
+	return ownerAt(b.row, messageID, now)
 }
 
 // remember adds an entry to history and returns its ID.
@@ -527,7 +518,7 @@ func (f *filing) file(b *batch) error {
 			b.set(groupKey(group.Group, uint64(group.Number)), []byte(row.messageID))
 		}
 		b.setRow(articleKey(id), row.encode())
-		b.set(referenceKey(row.token.BufferID, id), nil)
+		b.set(referenceKey(row.token.BufferID, uint64(id)), nil)
 	}
 	if f.apply == nil {
 		return nil

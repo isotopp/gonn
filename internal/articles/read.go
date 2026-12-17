@@ -149,12 +149,32 @@ func (v view) known(messageID string, h hash, from week, now time.Time) (bool, e
 
 // owner returns the owner of a post at now.
 func (v view) owner(messageID string, now time.Time) (ownerRow, bool, error) {
-	value, found, err := v.get(stringKey(ownerPrefix, messageID))
+	return ownerAt(v.get, messageID, now)
+}
+
+// A getter reads a row: view.get, or batch.row, which knows the changes of the
+// batch.
+type getter func(key []byte) (value []byte, found bool, err error)
+
+// ownerAt returns the owner of a post, unless it has expired by now.
+func ownerAt(get getter, messageID string, now time.Time) (ownerRow, bool, error) {
+	value, found, err := get(stringKey(ownerPrefix, messageID))
 	if err != nil || !found {
 		return ownerRow{}, false, err
 	}
 	row, err := decodeOwner(value)
 	return row, err == nil && row.expires.After(now), err
+}
+
+// availableRow returns the row of an article, unless it has no body or is
+// withdrawn.
+func availableRow(get getter, id int64) (articleRow, bool, error) {
+	value, found, err := get(articleKey(id))
+	if err != nil || !found {
+		return articleRow{}, false, err
+	}
+	row, err := decodeArticle(value)
+	return row, err == nil && !row.withdrawn, err
 }
 
 // available returns the row of an article whose body can be read, as far as
@@ -164,12 +184,7 @@ func (v view) available(messageID string) (articleRow, bool, error) {
 	if err != nil || !found {
 		return articleRow{}, false, err
 	}
-	value, found, err := v.get(articleKey(id))
-	if err != nil || !found {
-		return articleRow{}, false, err
-	}
-	row, err := decodeArticle(value)
-	return row, err == nil && !row.withdrawn, err
+	return availableRow(v.get, id)
 }
 
 // Known queries all of history without checking body availability.
@@ -394,7 +409,7 @@ func (s *Store) ArrivalsSince(ctx context.Context, since time.Time, before int64
 			if err != nil {
 				return false, err
 			}
-			if last, err = decodeNumber(key[1:]); err != nil {
+			if last, err = articleID(key); err != nil {
 				return false, err
 			}
 			anyRecent = anyRecent || !row.arrived.Before(since.Add(-arrivalMargin))

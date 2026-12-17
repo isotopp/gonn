@@ -261,7 +261,7 @@ func (s *Store) load(ctx context.Context) error {
 		}
 		err = v.walk(prefixRange([]byte{markPrefix}), false, func(key, value []byte) (bool, error) {
 			last, err := decodeNumber(value)
-			s.marks[string(key[1:])] = &mark{group: string(key[1:]), last: last, stored: last}
+			s.marks[keyName(key)] = &mark{group: keyName(key), last: last, stored: last}
 			return true, err
 		})
 		if err != nil {
@@ -394,16 +394,12 @@ func (s *Store) Sync(ctx context.Context) error {
 // disk.
 type SyncStats struct {
 	Syncs     int64
-	Time      time.Duration
 	Durations latency.Snapshot
 }
 
 // SyncStats reports the syncs since Open.
 func (s *Store) SyncStats() SyncStats {
-	return SyncStats{
-		Syncs: s.syncs.count.Load(), Time: time.Duration(s.syncs.nanos.Load()),
-		Durations: s.syncs.histogram.Snapshot(),
-	}
+	return SyncStats{Syncs: s.syncs.count.Load(), Durations: s.syncs.histogram.Snapshot()}
 }
 
 // FilingStats reports the writer's work on filings since Open.
