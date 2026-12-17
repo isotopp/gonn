@@ -60,6 +60,7 @@ The opposite case is safe: an older copy of the article store beside the current
 The configuration files are small and gonn replaces them atomically, so copying them while the daemon runs is safe:
 
 ```sh
+umask 077
 cd /var/lib/gonn
 tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
     --exclude='peers/*/outbound.sqlite*' --exclude='nnrp/users' \
@@ -68,13 +69,14 @@ tar --create --gzip --file /backup/gonn-config-$(date +%F).tar.gz \
         mail.password metrics.token 2>/dev/null)
 ```
 
-The two `--exclude` options leave out the SQLite databases. gonn writes to them while `tar` reads, so such a copy can be damaged; the next two sections copy them safely. The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.
+`umask 077` keeps other users of the machine from reading the copy, which has passwords and the TLS key. The two `--exclude` options leave out the SQLite databases. gonn writes to them while `tar` reads, so such a copy can be damaged; the next two sections copy them safely. The `ls` leaves out files your site does not have. Adjust `tls`, `mail.password` and `metrics.token` if your certificate, mail password or metrics token lives elsewhere.
 
 ### The metadata database, while running
 
 `metadata.sqlite` uses SQLite's write-ahead log, so a plain file copy can be inconsistent. Use SQLite's online backup, which is safe while gonn runs:
 
 ```sh
+umask 077
 sqlite3 /var/lib/gonn/storage/metadata.sqlite ".backup /backup/metadata-$(date +%F).sqlite"
 sqlite3 /backup/metadata-$(date +%F).sqlite 'pragma integrity_check'
 ```
@@ -88,6 +90,7 @@ The same works for a peer's `outbound.sqlite`. Run it as the daemon user or root
 `articles.pebble` is a directory of files that gonn writes and deletes all the time. Never copy it while gonn runs: the copy can lack files, or look sound and lack articles. Take it from a [filesystem snapshot](#everything-consistently-a-filesystem-snapshot), or stop gonn for the copy. For ten million articles in history it is about 400 MB, so the stop is short:
 
 ```sh
+umask 077
 systemctl stop gonn
 tar --create --file /backup/gonn-articles-$(date +%F).tar \
     -C /var/lib/gonn/storage articles.pebble metadata.sqlite
@@ -122,6 +125,7 @@ The site directory, including `storage/`, must be on one volume for the snapshot
 ### Everything, consistently: a brief stop
 
 ```sh
+umask 077
 systemctl stop gonn
 tar --create --file /backup/gonn-site-$(date +%F).tar -C /var/lib gonn
 systemctl start gonn
