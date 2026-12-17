@@ -30,7 +30,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 
 ## Handouts
 
-Each starts with a note to the operator. Fill in the values in angle brackets before you send it, and send passwords separately.
+Each starts with a note to the operator. Fill in the values in angle brackets before you send it, and send passwords separately. How peers choose their groups is in the [handbook for peers](peer/README.md), to which their handout leads.
 
 | Send to | Handout |
 |---|---|

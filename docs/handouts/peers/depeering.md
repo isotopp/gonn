@@ -34,7 +34,7 @@ If the reason is temporary (maintenance, a move, a volume problem), we can pause
 
 ## Changing groups instead
 
-To stop receiving only some groups from us, you do not need to end the peering. Change your requested groups (see [Your news feed from \<site name>](feed-subscription.md)), or ask us to.
+To stop receiving only some groups from us, you do not need to end the peering. Change [your requested groups](../../peer/03-using-the-app.md#change-your-request), or ask us to.
 
 ---
 

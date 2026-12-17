@@ -100,7 +100,7 @@ gonn peer user remove --site /var/lib/gonn downstream.example.com downstream-adm
 
 `add` and `rotate` prompt for the password, or take `--password-file`. Usernames must be unique across all peers' feed and management logins. A login can reach only its own peer's subscription.
 
-**3. Send the peer the instructions.** Fill in and send [the feed subscription handout](../handouts/peers/feed-subscription.md), and the login through a separate channel.
+**3. Send the peer the instructions.** Fill in and send [the feed subscription handout](../handouts/peers/feed-subscription.md), and the login through a separate channel. It has the values of your site, and leads to the [handbook for peers](../peer/README.md), which your site serves at `/handbooks/peer/`. The handbook explains the app, the patterns and the messages, and has a [guide for programs](../peer/client/README.md).
 
 A peer's change takes effect at once, for new arrivals, exactly as if you had run `peer subscription request`. `peer subscription show` shows it.
 
@@ -151,7 +151,7 @@ news.example.net) to:
 from <date>. We no longer carry alt.*. Thank you.
 ```
 
-If the upstream runs gonn and has given you a management login, change it yourself in its web app or with its API; see [the feed subscription handout](../handouts/peers/feed-subscription.md), which describes the upstream's side.
+If the upstream runs gonn and has given you a management login, change it yourself, in its web app or with a program. The [handbook for peers](../peer/README.md) says how.
 
 ### Signs that an upstream sends too much
 
@@ -173,6 +173,6 @@ In Prometheus, `rate(gonn_articles_total{decision="rejected"}[1h])` shows the sa
 
 - [Adding peers](08-peers.md)
 - [Group patterns](07-groups.md#group-patterns)
-- [Feed subscription handout](../handouts/peers/feed-subscription.md)
+- [Handbook for peers](../peer/README.md) and [feed subscription handout](../handouts/peers/feed-subscription.md)
 - [Management API reference](../reference/management-api.md)
 - [Peer files reference](../reference/peer-files.md)

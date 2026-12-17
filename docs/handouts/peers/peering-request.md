@@ -62,7 +62,7 @@ We verify your certificate before we send the password, so the name must match. 
 
 We send only articles that arrive after the feed starts. If your server is unreachable we keep articles for you for `<7 days>`, and send the newest first when you return.
 
-`<Delete if you do not offer self-service:>` You can view and change the groups we send you yourself, through a web page or an API. We will send you a separate login and [instructions](feed-subscription.md).
+`<Delete if you do not offer self-service:>` You can view and change the groups we send you yourself, through a web page or an API. We will send you a separate login and [the addresses](feed-subscription.md).
 
 ## Exchanging passwords
 
