@@ -7,26 +7,76 @@ gonn's defaults suit most sites; a small site never needs this chapter. Read it 
 An incoming article passes through three stages, each with its own limit:
 
 1. **Sessions and ingest workers.** Each transit session reads commands; streaming sessions read up to 64 ahead. Articles are parsed and checked by a shared pool of `GONN_INGEST_WORKERS`.
-2. **The filing writer.** One writer records every article in the metadata database. It groups concurrent filings into one transaction of up to `GONN_WRITE_BATCH`. This is usually the ceiling.
-3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then `metadata.sqlite`, then the peer queues, outside the filing path ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
+2. **The filing writer.** One writer records every article in the article store. It groups concurrent filings into one batch of up to `GONN_WRITE_BATCH`. It waits while a sync round syncs the store's log.
+3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then the article store, then `metadata.sqlite` and the peer queues ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
 
 Outgoing, each downstream has up to the agreed number of connections (4 by default, [chapter 8](08-peers.md)), opened while articles are waiting. A streaming connection has up to `GONN_OUTBOUND_WINDOW` offers outstanding.
 
 ## Reference figures
 
-Measured on an 18-core Apple laptop (M5 Max, macOS) with its internal SSD, with 2 KiB articles over TLS on loopback. The loopback figures are medians of five runs of 20,000 articles, from `developer/done/2026-12-13-durability/reports/T-10.md`. The relay figures are for one connection to the peer; the next section has those for 4, the default:
+All rates are articles per second, with articles of 2 KiB over TLS on loopback, unless a line says otherwise. Compare figures only inside one table: each comes from one machine and one day.
+
+**A Mac**: 18-core Apple laptop (M5 Max, macOS) with its internal SSD, 2026-12-17, the CPUs about 83 % idle before the runs. Medians of three runs of 100,000 articles with numbered Message-IDs in one group; the relay has 4 connections to the peer, the default:
 
 | Workload | Rate |
 |---|---|
-| Ingest, one streaming connection | about 22,500 articles/s |
-| Ingest, four connections | about 27,500 articles/s |
-| Relay to another gonn, loopback | about 10,700 articles/s |
-| Relay to another gonn, 40 ms round trip, default window | about 3,300 articles/s |
-| Relay, 40 ms, window 1,024 | about 5,700 articles/s |
+| Ingest, one streaming connection | about 54,000 |
+| Ingest, four connections | about 85,600 |
+| Relay to another gonn, loopback | about 27,700 |
+| Relay to another gonn, 40 ms round trip | about 11,000 |
+
+### A large history
+
+Ten million articles in history hardly slow gonn down. These loads have random Message-IDs, 500 groups and 4 connections, and alternate between the last gonn with its history in SQLite (`6f5e521`) and one with the article store (`a38288d`). Medians and ranges of three runs.
+
+The same Mac, 2026-12-17, the CPUs 85 to 93 % idle before the runs:
+
+| Load | SQLite | Article store | Change |
+|---|---|---|---|
+| Empty site | 19,068 (18,943–19,099) | 80,317 (78,042–80,945) | 4.2x |
+| 10 million entries in history | 10,892 (10,798–10,898) | 79,235 (78,395–79,359) | 7.3x |
+| Relay, loopback | 10,784 (10,750–10,904) | 24,568 (24,287–25,047) | 2.3x |
+| 15,000 articles of 64 KiB | 6,775 (6,614–6,826) | 8,207 (8,124–8,305) | 1.2x |
+
+A Linux server (Ryzen 7 5700G, 16 threads, EL 9, Go 1.27.5), 2026-12-17, on an XFS volume on a SATA SSD (Samsung 860 EVO) that nothing else used, the CPUs 92 to 99 % idle before the runs:
+
+| Load | SQLite | Article store | Change |
+|---|---|---|---|
+| Empty site | 9,728 (9,686–9,933) | 62,754 (62,149–65,746) | 6.5x |
+| 10 million entries in history | 6,233 (6,071–6,244) | 59,139 (56,151–59,523) | 9.5x |
+| Relay, loopback | 5,868 (5,595–6,115) | 14,142 (13,930–14,385) | 2.4x |
+| 15,000 articles of 64 KiB | 4,265 (4,237–4,506) | 4,686 (4,622–4,839) | 1.1x |
+
+The same server, 2026-12-17, on its NVMe SSD (Crucial P3 Plus, XFS), which other services use too, the CPUs 92 to 97 % idle before the runs:
+
+| Load | SQLite | Article store | Change |
+|---|---|---|---|
+| Empty site | 11,274 (11,124–11,291) | 79,032 (77,936–79,162) | 7.0x |
+| 10 million entries in history | 7,225 (7,203–7,226) | 74,335 (74,181–75,567) | 10.3x |
+| Relay, loopback | 7,105 (7,102–7,145) | 17,055 (17,041–17,101) | 2.4x |
+| 15,000 articles of 64 KiB | 8,217 (8,213–8,310) | 10,748 (10,736–10,936) | 1.3x |
+
+A run of 100,000 articles takes the article store less than two seconds. A single run of a million articles on the NVMe SSD, with 10 million entries in history and the CPUs 90 to 96 % idle before it, gave 77,765 articles/s with the article store, against 7,852 with SQLite.
+
+Articles of 64 KiB are limited by how fast the disk takes the bodies. The relay gains less, because the queue of each peer is still an SQLite database.
+
+### Size of the article store
+
+Measured on the same Mac, 2026-12-17. The size does not depend on how busy the machine is:
+
+| Content | Size | For each million |
+|---|---|---|
+| 10 million Message-IDs of articles whose bodies are gone | 418 MB; in SQLite it was 1,510 MB | 42 MB |
+| 1.2 million articles with their bodies, each in one group, just filed | 259 MB, of which 145 MB are logs | |
+| The same after a restart, which empties the logs | 105 MB | 87 MB |
+
+An article whose body is still in a buffer takes more than one that only history remembers, and each group it was posted to adds a little. The logs stay below 200 MB or so. During a compaction the old and the new tables are both there.
+
+gonn writes about 900 bytes to the article store for each article, with ten million articles in history: first to the log, then to a table, and again each time tables are merged (measured with the store alone, `developer/2026-12-16-article-store/reports/T-04.md`). In the run of a million articles on Linux, gonn wrote 3,001 bytes for each article in all, the 2 KiB body included. With SQLite it was 21,381.
 
 ### Several connections to a peer
 
-Measured on the same laptop, three runs each, in articles per second; the details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
+Measured on the same laptop on 2026-12-16, **before the article store**, three runs each, in articles per second; compare the columns, not the rates with those above. The details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
 
 | Peer | 1 connection | 4 connections |
 |---|---|---|
@@ -39,27 +89,20 @@ The peer that works through each connection on one thread gains most. Over a lon
 
 ### What the sync round costs
 
-The same runs, alternating with a build that has no sync round:
-
-| Workload | Without | With the sync round | Change |
-|---|---|---|---|
-| Ingest, one connection | 23,057 (22,310–23,502) | 22,567 (21,761–22,866) | −2.1 % |
-| Ingest, four connections | 27,748 (27,370–27,927) | 27,487 (27,398–27,665) | −0.9 % |
-| Relay, loopback | 11,292 (10,524–11,381) | 10,662 (10,262–10,706) | −5.6 % |
-
-Medians and ranges in articles per second. Ingest pays for the extra database syncs about once a second and is within the noise. The relay pays most, because both daemons sync their databases each round, with `F_FULLFSYNC` on macOS. On Linux a sync is `fdatasync`, which is cheaper.
-
-Latency, from longer relay runs of 200,000 articles (about 15 seconds each, three runs, taken from `gonn stats` of the origin daemon):
+Measured on the same Mac, 2026-12-17, from `gonn stats` of the origin daemon after each of the three relay runs of the [comparison](#a-large-history). Each run takes about four seconds, so these are few rounds:
 
 | | p50 | p99 |
 |---|---|---|
-| Sync round | 31.5–32.9 ms | 49.6–49.7 ms |
-| `metadata.sqlite` sync | 4.5–5.3 ms | 9.9 ms |
-| Peer queue sync | 4.5 ms | 9.9 ms |
-| Buffer sync | 3.8–4.1 ms | 9.7–9.8 ms |
-| Reader post, end of article to `240`, under the same load | 34.9–35.2 ms | 49.7–50.5 ms |
+| Sync round | 15–18 ms | 20–49 ms |
+| Article store sync | 3.1–4.5 ms | 5–20 ms |
+| Peer queue sync | 4–5 ms | 10–20 ms |
+| Buffer sync | 4 ms | 9.8 ms |
 
-A round is longer than its syncs added up, because it also checkpoints the databases. A reader post waits for one round, about 35 ms here; the newsreader posting during the runs saw 31–33 ms at p50 and 46–50 ms at p99. Each post starts a round of its own, so many posts mean many rounds: with a post every 50 ms, about twelve rounds a second instead of one, the relay ran at 12,100 articles/s instead of 13,400. The p99 figures near 50 ms are estimates inside the 20–50 ms bucket of the histograms.
+Replies to peers do not wait for a round, but **new articles wait while the article store syncs its log**: about 4 ms in each second here. On the Linux server of `reports/T-08.md` it was about 7 ms on NVMe and 22 ms on a SATA SSD.
+
+A reader post waits for one round of its own. While four connections fed the same Mac at full speed, 40 posts one after another took 14 ms each at the median, and 20 ms at most. Each post starts a round, so many posts mean many rounds.
+
+The percentiles are estimates inside the buckets of the histograms.
 
 A Linux VM with a virtual disk on the same laptop sustained a capped 150 articles/s of 8 KiB articles with three peers while restarting under load, with no loss (`developer/done/2026-11-29-gonn/inn-relay/README.md`). Real feeds carry larger articles; bytes per second, not articles, usually set the disk load.
 
@@ -73,7 +116,7 @@ GONN_LOAD_ARTICLES=20000 go test -mod=vendor -count=1 -run 'TestTransitLoad$' -v
 
 `make load` runs the same test, and `make relay-load` runs `TestRelayLoad`. Both take `ARTICLES` and `CONNS`, for example `make load ARTICLES=50000 CONNS=4`.
 
-A site with months of history is slower than an empty one, because Message-IDs are random and the history index is large. To measure that, fill a site first, then use copies of it. Ten million entries take about a minute, 3.5 GB of memory and 2.5 GB of disk space:
+A site with months of history should be about as fast as an empty one. To check that, fill a site first, then use copies of it. Ten million entries take half a minute, 1 GB of memory and 1.5 GB of disk space:
 
 ```sh
 make prefill PREFILL=/var/tmp/history ENTRIES=10000000
@@ -107,18 +150,19 @@ Options, as environment variables:
 
 | Symptom (chapter 11) | Likely cause | What to change |
 |---|---|---|
-| `rate(gonn_filing_busy_seconds_total)` near 1 | The filing writer is saturated | Faster disk for `metadata.sqlite`. Raise `GONN_WRITE_BATCH` (more filings per transaction). |
-| Sync time per sync high (tens of ms or more), or `spool <buffer> sync p99` or `database metadata sync p99` high | Slow disk, or `F_FULLFSYNC` on macOS | Faster disk. Raise `GONN_SYNC_INTERVAL` to sync less often, at the cost of more loss in a power loss or OS crash (a process crash loses nothing). |
+| `rate(gonn_filing_busy_seconds_total)` near 1 | The filing writer is saturated | Faster disk for the article store. Raise `GONN_WRITE_BATCH` (more filings per batch). |
+| Sync time per sync high (tens of ms or more), or `spool <buffer> sync p99` or `database articles sync p99` high | Slow disk, or `F_FULLFSYNC` on macOS | Faster disk. Raise `GONN_SYNC_INTERVAL` to sync less often, so that filing waits less often, at the cost of more loss in a power loss or OS crash (a process crash loses nothing). |
 | `sync round p99` near `GONN_SYNC_INTERVAL` | The disk cannot write the stores out once an interval | Faster disk. Rounds then follow each other without a pause, and the bound on what a power loss costs grows with them. |
 | `reader post p99` high | Each post waits for a sync round | Look at `sync round p99`; a post costs one round. |
 | `transit takethis reply p99` high, CPU idle, writer not busy | Too few ingest workers | Raise `GONN_INGEST_WORKERS`. |
-| `transit takethis reply p99` high and `filing batch p99` high | The filing writer's transactions are slow | Faster disk for `metadata.sqlite`. |
+| `transit takethis reply p99` high and `filing batch p99` high | The filing writer waits for the article store | Look at `database articles sync p99` and the compaction debt. Faster disk. |
+| `article store compaction debt bytes` grows for hours | The disk cannot keep up with rewriting tables, or there is little free space, so that compactions give up and start again | Faster disk, or more free space ([chapter 6](06-storage.md#disk-space)). A limit on the feed helps until then. |
 | `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream. If it handles each connection on one thread and `gonn peer status` shows the agreed number open, agree on more connections. |
 | Connections get `400 Too many connections` | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
 | Connections get `400 Too many sessions waiting for login` (`... from your address`) | Half of `GONN_MAX_SESSIONS` (or `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` from one address) have connected but not logged in | Find the client that connects without logging in. Raise `GONN_MAX_SESSIONS`, or the per-address limit for many clients behind one address. |
 | Logins answered late, or `400 Authentication temporarily unavailable` | All four password checks of the service were busy; a login waits for one until its login deadline, 20 s after connecting by default (`login.deadline`) | Many logins at once, or someone guessing: look for `login failed` lines (chapter 15). |
 | `gonn_outbound_waiting` grows for a distant peer whose link is not full | Too few offers outstanding for the round trip | Agree on more connections (`--connections`), which concerns this peer alone, or raise `GONN_OUTBOUND_WINDOW`, which holds for each connection to every peer. |
-| Readers slow while the feed runs | Too few database readers | Raise `GONN_METADATA_READERS`. |
+| Readers slow while the feed runs | Much of the article store is read from the disk | Raise `GONN_ARTICLE_CACHE` if there is free memory; otherwise a faster disk. |
 | CPU saturated | More work than cores | Raise `GONN_THREADS` if it was set lower than the core count; otherwise more cores. |
 
 Change one setting at a time, restart, and compare the same metric over the same time of day.
@@ -140,13 +184,13 @@ systemctl restart gonn
 journalctl -u gonn -n 5 | grep 'runtime settings'
 ```
 
-**`GONN_THREADS`** (default: CPU count, or the container's CPU limit). Sets how many OS threads run Go code, and the defaults for the ingest pool and database readers. Lower it to leave cores for other services on the host.
+**`GONN_THREADS`** (default: CPU count, or the container's CPU limit). Sets how many OS threads run Go code, and the defaults for the ingest pool and the cache of the article store. Lower it to leave cores for other services on the host.
 
 **`GONN_INGEST_WORKERS`** (8 × threads). Articles parsed and filed at once across all transit sessions. More workers let more filings join each writer transaction. Rarely needs changing.
 
-**`GONN_WRITE_BATCH`** (256). Largest number of filings, or appends to one peer's queue, in one database transaction. Larger batches cost fewer transactions under load; a single filing still commits at once.
+**`GONN_WRITE_BATCH`** (256). Largest number of filings in one batch, or of appends to one peer's queue in one database transaction. Larger batches cost fewer of them under load; a single filing still commits at once.
 
-**`GONN_METADATA_READERS`** (threads). Database connections for reader commands, offers, and delivery, beside the writer.
+**`GONN_ARTICLE_CACHE`** (16 MiB × threads, at least 256 MiB, at most 1 GiB). Memory for what was read from the article store. Offers hardly need it; readers who browse many groups do. Beside it the store uses up to 128 MiB for new entries ([reference](../reference/environment.md#memory-of-the-article-store)).
 
 **`GONN_MAX_SESSIONS`** (128). Sessions per service. Each costs a little memory and a goroutine.
 
@@ -154,17 +198,17 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 **`GONN_SYNC_INTERVAL`** (1s), **`GONN_SYNC_BYTES`** (64 MiB), **`GONN_SPOOL_RESERVE`** (64 MiB). Trade what a power loss costs against disk work. See [Durability](06-storage.md#durability) before changing them.
 
-**`GONN_MIN_FREE`** (1 GiB). Free space below which admission pauses. It costs one `statfs` per store and round.
+**`GONN_MIN_FREE`** (1 GiB). Free space below which admission pauses. It costs one `statfs` per store and round. Below 10 MB, admission pauses whatever the setting is.
 
 ## Linux and macOS
 
-On Linux, gonn syncs with `fdatasync`. On macOS it uses `F_FULLFSYNC` for the buffers and SQLite's `fullfsync` for the databases, which force data through the drive's cache and are much slower. Do not judge Linux performance from a Mac.
+On Linux, gonn syncs with `fdatasync`. On macOS it uses `F_FULLFSYNC` for the buffers and the article store, and SQLite's `fullfsync` for the databases, which force data through the drive's cache and are much slower. Do not judge Linux performance from a Mac.
 
 On Linux, new buffers are allocated with `fallocate`, so creating a large buffer is quick on ext4 and XFS.
 
 ## Storage layout
 
-- Put the site directory on the fastest disk you have. The metadata database matters more than the buffers for the filing rate.
+- Put the site directory on the fastest disk you have. The article store needs short sync times, the buffers need bandwidth.
 - Separate buffers by retention (chapter 6), not for speed: one sync round syncs them one after another, and all share one disk.
 
 ## See also
