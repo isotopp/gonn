@@ -25,4 +25,7 @@ Two or three people, at least one who never used nn. Fifteen minutes each.
 
 ## Decisions
 
-To be filled in by the operator: the framework, and changes to the stories.
+The operator approved the prototype on 2026-12-17, without changes to the flow. No trial with other people was recorded, so the table above stays empty.
+
+- **Added by the operator:** ARIA labels, and classes and ids that make it easy to theme the app later. [The tickets](tickets.md#for-every-ticket) say what that means.
+- **Framework: Preact**, with views in `.tsx`. The operator named none, so this was chosen when the tickets were written. It is small, works with the content security policy, and is checked by the `tsc` that we have. It changes only what differs on the page, so the focus and the announcements of a screen reader survive an update. The logic does not import it, and could keep working with another one.
