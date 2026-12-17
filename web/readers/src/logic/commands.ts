@@ -9,7 +9,7 @@ export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
-  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads"
+  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
@@ -83,6 +83,9 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "openLabel", keys: ["("], label: "Open the thread whose label follows" },
     { id: "later", keys: ["L"], label: "Keep for later: the label of a thread follows, or L for the row of the cursor" },
     { id: "rule", keys: ["K"], label: "Hide or select the thread of the cursor by a rule, or its subject or author" },
+    { id: "find", keys: ["/"], label: "Find threads by subject and author" },
+    { id: "chooseFound", keys: ["*"], label: "Select all that the search found, or release it" },
+    { id: "endFind", keys: ["Escape"], label: "End the search" },
     { id: "hiddenThreads", keys: ["H"], label: "Show the threads that rules hide, or leave them out again" },
     { id: "rowMenu", keys: [","], label: "Open the menu of the row: read, unread and more" },
     { id: "previousPage", keys: ["Shift+Space", "PageUp", "<"], label: "Previous page" },

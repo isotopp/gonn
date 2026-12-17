@@ -4,6 +4,7 @@
 import { Ahead, articlesAhead, withVanished } from "./ahead";
 import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type MenuArticle, type Rule, type Session, type Settings } from "./api";
 import { blocksOf, headerOf } from "./article";
+import * as finding from "./find";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, restoring, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
@@ -503,10 +504,14 @@ export class App {
     if (key === undefined || this.state.phase !== "in" || this.state.dialog) {
       return false;
     }
-    const typing = focus === "field" || (focus === "filter" && !["ArrowDown", "Escape"].includes(key));
+    const typing = focus === "field" || (focus === "filter" && !["ArrowDown", "Escape", "Enter"].includes(key));
     const pressing = focus === "control" && (key === "Space" || key === "Enter");
     if (typing || pressing) {
       return false;
+    }
+    if (focus === "filter" && this.screen === "menu" && key !== "Escape") {
+      this.seeFound();
+      return true;
     }
     if (this.screen === "menu" && this.singleKeys && this.pressLabel(key, press.repeat)) {
       return true;
@@ -749,6 +754,12 @@ export class App {
         return this.openPopup({ kind: "row", at: visit.cursor });
       case "rule":
         return this.makeRuleOf(visit.cursor);
+      case "find":
+        return this.find(visit.found?.query ?? "");
+      case "chooseFound":
+        return this.chooseFound();
+      case "endFind":
+        return this.set({ visit: finding.endFind(visit) });
       case "hiddenThreads":
         return void this.toggleHidden();
       case "openLabel":
@@ -762,7 +773,7 @@ export class App {
       case "goUnseen":
         return this.leavePage(visit, false);
       case "finishAll":
-        return this.endSelection(visits.seeAll(visit));
+        return visit.found ? this.say(texts.endFindFirst) : this.endSelection(visits.seeAll(visit));
       case "readNow":
         return visit.chosen.size > 0 ? this.read(visit, "menu") : this.say(texts.nothingSelected);
     }
@@ -910,6 +921,47 @@ export class App {
       if (next !== visit && (next.fit !== visit.fit || next.size !== visit.size)) {
         this.set({ visit: next });
       }
+    }
+  }
+
+  // ---------- finding ----------
+
+  /** Shows the threads that match while the reader types. */
+  find(query: string): void {
+    const { visit } = this.state;
+    if (visit) {
+      this.measured = false; // The field takes room from the rows.
+      this.set({ visit: finding.find(visit, query) });
+    }
+  }
+
+  /** The reader has typed, and wants the rows. */
+  seeFound(): void {
+    const { visit } = this.state;
+    if (visit?.found) {
+      this.set({ visit: { ...visit, found: { ...visit.found, typing: false } } });
+    }
+  }
+
+  /** Whether all that was found is chosen. */
+  get allFoundChosen(): boolean {
+    const { visit } = this.state;
+    const numbers = visit ? finding.foundNumbers(visit) : [];
+    return numbers.length > 0 && numbers.every((number) => visit!.chosen.has(number));
+  }
+
+  chooseFound(): void {
+    const { visit } = this.state;
+    if (!visit?.found) {
+      return this.say(texts.nothingFound);
+    }
+    const on = !this.allFoundChosen;
+    const next = visits.choose(visit, finding.foundNumbers(visit), on);
+    const changed = Math.abs(next.chosen.size - visit.chosen.size);
+    if (changed > 0) {
+      this.record({ before: visit, after: next });
+      this.step(next);
+      this.say((on ? texts.articlesSelected : texts.articlesReleased)(changed), true);
     }
   }
 
@@ -1159,7 +1211,7 @@ export class App {
           : at + 1 < queue.length ? texts.nextArticle : this.leavingText;
       }
       case "menu":
-        return !visit ? (this.state.menuProblem ? texts.tryAgain : texts.starting) : !visits.isLastPage(visit) ? texts.nextPage
+        return !visit ? (this.state.menuProblem ? texts.tryAgain : texts.starting) : !visits.isLastPage(visit) ? texts.nextPage : visit.found ? texts.endFind
           : visit.chosen.size > 0 ? texts.read(visits.chosenThreads(visit)) : this.leavingText;
     }
   }
@@ -1237,6 +1289,9 @@ export class App {
   }
 
   private leavePage(visit: Visit, see: boolean): void {
+    if (visit.found) {
+      return visits.isLastPage(visit) ? this.set({ visit: finding.endFind(visit) }) : this.turnPage(visits.nextPage(visit, false));
+    }
     if (visits.isLastPage(visit)) {
       this.endSelection(see ? visits.seePage(visit) : visit);
     } else {
@@ -1364,8 +1419,9 @@ export class App {
     if (phase !== "in" || place.screen !== "group" || !visit || settings["keep-passed-over"] === true) {
       return undefined;
     }
-    const after = reading.passOver(visit, !visit.reading);
-    if (after === visit) {
+    const whole = finding.endFind(visit);
+    const after = reading.passOver(whole, !visit.reading);
+    if (after === whole) {
       return undefined;
     }
     this.record({ before: visit, after: after });

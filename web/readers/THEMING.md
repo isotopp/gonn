@@ -61,6 +61,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#kept`, `.kept`, `.kept-subject`, `.kept-from`, `.kept-age`, `.kept-note` | What is kept for later, over all groups. Its rows are like those of groups. |
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |
 | `#menu`, `.menu`, `.menu-space`, `.menu-ruler`, `.menu-empty` | The menu of a group, the place for it, what measures the rows, and an empty menu |
+| `.menu-view`, `.find`, `#find`, `.find-field`, `.find-count` | The menu with the search above it, and the parts of the search |
 | `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-by-rule` if only rules selected it, `.is-hidden` if a rule hides it, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
 | `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.thread-more`, `.symbol` | The parts of a row |
 | `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |

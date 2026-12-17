@@ -48,14 +48,21 @@ export function moveBy(names: readonly string[], name: string, by: -1 | 1): Edit
   return { kind: "move", name, before: (by < 0 ? names[to] : names[to + 1]) ?? null };
 }
 
-const plain = (text: string) => text.normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
+/** Letters with a stroke, which Unicode does not take apart. */
+const strokes: Readonly<Record<string, string>> = { ø: "o", ł: "l", đ: "d", ħ: "h", æ: "ae", œ: "oe" };
+
+/** Text to compare, without accents and case. In upper case, ß is SS. */
+export const plain = (text: string) =>
+  text.normalize("NFKD").replace(/\p{Mn}/gu, "").replace(/ẞ/g, "ß").toUpperCase().toLowerCase().replace(/[øłđħæœ]/g, (letter) => strokes[letter]!);
+
+export const wordsOf = (query: string) => plain(query).split(/\s+/).filter((word) => word !== "");
 
 /** The groups with all words of the query in the name or the description. */
 export function findGroups<G extends { readonly name: string; readonly description: string }>(
   groups: readonly G[],
   query: string,
 ): readonly G[] {
-  const words = plain(query).split(/\s+/).filter((word) => word !== "");
+  const words = wordsOf(query);
   if (words.length === 0) {
     return groups;
   }

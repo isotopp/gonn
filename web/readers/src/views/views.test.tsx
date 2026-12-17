@@ -171,6 +171,40 @@ describe("rules", () => {
   });
 });
 
+describe("finding", () => {
+  it("keeps the focus in the field while typing, then on the rows, and tells how many", async () => {
+    const { app, one, press } = await show(fakeSite({ a: [1, 1, 1] }).site, "#/group/a");
+    await press("/");
+    expect(document.activeElement).toBe(one("#find"));
+    const type = async (text: string) => {
+      const field = one("#find") as HTMLInputElement;
+      field.value = text;
+      await act(async () => { field.dispatchEvent(new InputEvent("input", { bubbles: true })); await settled(); });
+    };
+    await type("t2");
+    expect([document.activeElement, one("#find-count").textContent, root!.querySelectorAll("[role=row]").length]).toEqual([one("#find"), "1 of 3 threads", 1]);
+    await type("t2x");
+    expect(one("#find-count").textContent).toBe("No thread matches");
+    expect(document.activeElement).toBe(one("#find"));
+    await type("t3");
+    act(() => void app.press(key("Enter"), "filter"));
+    expect(document.activeElement).toBe(one("[role=row]"));
+    await press("Escape");
+    expect([root!.querySelector("#find"), root!.querySelectorAll("[role=row]").length, document.activeElement?.getAttribute("aria-label")]).toEqual([null, 3, expect.stringContaining("T1")]);
+  });
+
+  it("G goes to a group by a part of its name", async () => {
+    const { app, one, press, wait } = await show(fakeSite({ "de.café": [1], "demo.tea": [1] }).site, "#/");
+    await press("G");
+    const field = one("#go-to-field") as HTMLInputElement;
+    field.value = "CAFE";
+    await act(async () => { field.dispatchEvent(new InputEvent("input", { bubbles: true })); });
+    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    await wait();
+    expect(app.state.place).toEqual({ screen: "group", group: "de.café" });
+  });
+});
+
 describe("a narrow window", () => {
   it("has no labels, and everything else under More and in the menu of a row", async () => {
     const { app, one, wait } = await show(fakeSite({ a: [2, 1], b: [1] }).site, "#/group/a");

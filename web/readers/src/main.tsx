@@ -57,7 +57,7 @@ window.addEventListener("beforeunload", (event) => app.unsent && event.preventDe
 
 function focus(target: EventTarget | null): Focus {
   if (target instanceof Element) {
-    if (target.id === "filter") {
+    if (target.id === "filter" || target.id === "find") {
       return "filter";
     }
     if (target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) {

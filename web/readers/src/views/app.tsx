@@ -62,6 +62,7 @@ export function AppView({ app }: { app: App }) {
         {state.visit && state.visit.starts.length > 1 && app.screen === "menu" && (
           <CommandButton app={app} id="previousPage" class="button" label={texts.previousPage}>{state.narrow ? texts.previousPageShort : texts.previousPage}</CommandButton>
         )}
+        {state.visit && app.screen === "menu" && !state.narrow && !state.visit.found && <CommandButton app={app} id="find" class="button">{texts.find}</CommandButton>}
         {state.visit && app.screen === "menu" && !state.narrow && (state.visit.showHidden || hiddenThreads(state.visit) > 0) && (
           <CommandButton app={app} id="hiddenThreads" class="button">{state.visit.showHidden ? texts.leaveOutHidden : texts.showHidden(hiddenThreads(state.visit))}</CommandButton>
         )}

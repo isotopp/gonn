@@ -3,8 +3,9 @@ import type { MenuArticle } from "../logic/api";
 import type { App } from "../logic/app";
 import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
-import { hiddenThreads, pageNumber, rowsOf, type Row, type Visit } from "../logic/visit";
+import { hiddenThreads, pageNumber, rowsOf, type Found, type Row, type Visit } from "../logic/visit";
 import { classes } from "./classes";
+import { CommandButton } from "./command";
 import { openPopup, PopupButton } from "./popup";
 
 /**
@@ -35,19 +36,45 @@ export function MenuView({ app, visit }: { app: App; visit: Visit }) {
   }, [visit.menu]);
 
   useLayoutEffect(() => {
-    menu.current?.querySelector<HTMLElement>("[data-home]")?.focus();
-  }, [visit.menu, page, visit.cursor, visit.open]);
+    if (!visit.found?.typing) {
+      menu.current?.querySelector<HTMLElement>("[data-home]")?.focus();
+    }
+  }, [visit.menu, page, visit.cursor, visit.open, visit.found?.typing, !visit.found]);
 
   return (
+    <div class="menu-view">
+    {visit.found && <FindView app={app} found={visit.found} of={visit.menu.threads.length} />}
     <div ref={menu} class="menu-space">
       <div ref={ruler} class="menu-ruler" aria-hidden="true" />
-      {rows.length === 0 ? (
+      {rows.length === 0 ? visit.found ? <p class="menu-empty" tabIndex={-1} data-home={!visit.found.typing || undefined}>{texts.foundThreads(0, 0)}</p> : (
         <p class="menu-empty" tabIndex={-1} data-home>{texts.emptyMenu}{hiddenThreads(visit) > 0 && ` ${texts.hidden(hiddenThreads(visit))}.`}</p>
       ) : (
         <div id="menu" class="menu" role="treegrid" aria-multiselectable="true" aria-label={`${texts.menuOf(visit.menu.group)}, ${texts.page(page, pages)}`}>
           {rows.map((row, at) => <RowView key={`${row.thread}/${row.article}`} app={app} row={row} at={at} current={at === visit.cursor} now={now} />)}
         </div>
       )}
+    </div>
+    </div>
+  );
+}
+
+/** The field above the rows. Enter or the arrow down leads to them. */
+function FindView({ app, found, of }: { app: App; found: Found; of: number }) {
+  const field = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (found.typing) {
+      field.current?.focus();
+    }
+  }, [found.typing]);
+  return (
+    <div class="find" role="search">
+      <label class="spoken" for="find">{texts.findLabel}</label>
+      <input ref={field} id="find" class="field find-field" type="text" placeholder={texts.findLabel} autocomplete="off" autocapitalize="none" spellcheck={false}
+        enterkeyhint="search" aria-describedby="find-count" value={found.query} data-home={found.typing || undefined}
+        onFocus={() => !found.typing && app.find(found.query)} onInput={(event) => app.find(event.currentTarget.value)} />
+      <span id="find-count" class="find-count quiet" role="status">{texts.foundThreads(found.threads.size, of)}</span>
+      {found.threads.size > 0 && <CommandButton app={app} id="chooseFound" class="button">{app.allFoundChosen ? texts.releaseFound : texts.selectFound}</CommandButton>}
+      <CommandButton app={app} id="endFind" class="button">{texts.close}</CommandButton>
     </div>
   );
 }
@@ -67,7 +94,7 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
       aria-expanded={single ? undefined : row.open}
       aria-label={rowName(app, row, now)}
       tabIndex={current ? 0 : -1}
-      data-home={current || undefined}
+      data-home={(current && !app.state.visit?.found?.typing) || undefined}
       onContextMenu={(event) => openPopup(app, { kind: "row", at }, event)}
       onClick={(event) => (event.shiftKey ? app.chooseTo(at) : app.toggleRow(at))}
     >

@@ -2,6 +2,7 @@
 // end of the visit. Like visit.ts, each function returns a new visit.
 
 import type { Menu, MenuArticle, MenuThread } from "./api";
+import { endFind } from "./find";
 import { choose, chosenArticles, isHidden, isLeftOut, rowsOf, ruledBy, type Visit } from "./visit";
 
 export interface Reading {
@@ -104,7 +105,7 @@ export function readingPlace(visit: Visit) {
 export function followRules(visit: Visit, newer: Menu): Visit {
   const now = ruledBy(newer);
   const there = new Set(newer.threads.flatMap(({ articles }) => articles.map(({ number }) => number)));
-  const last = rowsOf(visit).at(-1)?.thread ?? -1;
+  const last = Math.max(...[visit, endFind(visit)].map((visit) => rowsOf(visit).at(-1)?.thread ?? -1));
   const stay = new Set(visit.rules.stay);
   for (let thread = 0; thread <= last; thread++) {
     if (!isLeftOut(visit, thread)) {

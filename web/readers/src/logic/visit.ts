@@ -25,6 +25,16 @@ export interface Ruled {
   readonly threads: number;
 }
 
+/** A search in the menu. */
+export interface Found {
+  readonly query: string;
+  /** Whether the reader still types, or looks at the rows. */
+  readonly typing: boolean;
+  readonly threads: ReadonlySet<number>;
+  /** Where the menu was before. */
+  readonly back: Pick<Visit, "starts" | "cursor" | "size" | "open">;
+}
+
 export interface Visit {
   /** As gonn sent it. It stays, so no row moves when articles arrive. */
   readonly menu: Menu;
@@ -48,6 +58,8 @@ export interface Visit {
   /** The rows that the next page can have. */
   readonly fit: number;
   readonly cursor: number;
+  /** Set while only the threads that a search found have rows. */
+  readonly found?: Found;
   /** Set in the second phase. */
   readonly reading?: Reading;
 }
@@ -132,7 +144,7 @@ export function isLeftOut(visit: Visit, thread: number): boolean {
 }
 
 function positions(visit: Visit): Position[] {
-  return visit.menu.threads.flatMap(({ articles }, thread) => isLeftOut(visit, thread) ? [] : [
+  return visit.menu.threads.flatMap(({ articles }, thread) => (visit.found && !visit.found.threads.has(thread)) || isLeftOut(visit, thread) ? [] : [
     { thread },
     ...(opens(visit, thread) ? articles.map((_, article) => ({ thread, article })) : []),
   ]);

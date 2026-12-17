@@ -49,7 +49,7 @@ describe("the keyboard", () => {
     expect(keyName(press("Z", "KeyZ", "CS"))).toBeUndefined();
     for (const screen of Object.keys(commands) as ScreenName[]) {
       const keys = commands[screen].flatMap((command) => command.keys);
-      expect(keys.filter((name) => /^F\d|Tab|Backspace|Home|End|^\/$|^'$/.test(name))).toEqual([]);
+      expect(keys.filter((name) => /^F\d|Tab|Backspace|Home|End|^'$/.test(name))).toEqual([]);
       expect(new Set(keys).size).toBe(keys.length);
     }
   });
