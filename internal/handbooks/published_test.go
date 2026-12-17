@@ -32,10 +32,10 @@ func TestPublished(t *testing.T) {
 			return
 		}
 		seen[path] = true
-		if !strings.HasPrefix(files[path].ContentType, "text/html") {
+		if strings.HasPrefix(files[path].ContentType, "text/plain") {
 			return
 		}
-		page := string(files[path].Body)
+		page := string(files[path].Body) // or a picture, which obeys the same policy
 		noInlineCode(t, path, page)
 		for _, match := range address.FindAllStringSubmatch(page, -1) {
 			link, err := url.Parse(html.UnescapeString(match[1]))
