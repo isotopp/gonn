@@ -2,6 +2,7 @@
 // seen. Each function returns a new visit and leaves the old one as it was.
 
 import type { ArticleState, Menu, MenuArticle, MenuThread } from "./api";
+import type { Reading } from "./reading";
 
 export const labels = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -29,6 +30,8 @@ export interface Visit {
   /** The rows that the next page can have. */
   readonly fit: number;
   readonly cursor: number;
+  /** Set in the second phase. */
+  readonly reading?: Reading;
 }
 
 export interface Row extends Position {

@@ -5,6 +5,9 @@ import { ApiError, type Api, type Group, type GroupList, type KnownGroup, type S
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
+import { changedMarks, type Batch } from "./marks";
+import { Outbox } from "./outbox";
+import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
 import { Shelf, type ArticleRef, type Slot } from "./shelf";
 import { texts } from "./texts";
@@ -29,6 +32,9 @@ export interface State {
   readonly menuProblem: string;
   /** An article shown from the menu, without leaving that. */
   readonly peek: ArticleRef | undefined;
+  /** Whether the article goes on below the screen. */
+  readonly more: boolean;
+  readonly dialog: "goTo" | "help" | "settings" | undefined;
   /** "(" was pressed, and the label of a thread has to follow. */
   readonly opening: boolean;
   /** All groups of the account, once they were asked for. */
@@ -47,6 +53,8 @@ export interface Ports {
   readonly api: Api;
   /** The part of the address behind the path, with its #. */
   readonly address: { read(): string; write(hash: string): void };
+  /** The part of the page that scrolls. */
+  readonly page: { more(): boolean; forward(): void; backward(): boolean; line(by: 1 | -1): void };
 }
 
 const initial: State = {
@@ -62,6 +70,8 @@ const initial: State = {
   visit: undefined,
   menuProblem: "",
   peek: undefined,
+  more: false,
+  dialog: undefined,
   opening: false,
   all: undefined,
   filter: "",
@@ -78,6 +88,7 @@ export class App {
   private readonly listeners = new Set<() => void>();
 
   private readonly shelf: Shelf;
+  private readonly outbox: Outbox;
 
   constructor(private readonly ports: Ports) {
     this.shelf = new Shelf(ports.api, (error) => {
@@ -85,11 +96,25 @@ export class App {
         this.set({});
       }
     });
+    this.outbox = new Outbox((marks, closing) => ports.api.marks(marks, closing), {
+      answered: (answer, waiting) => this.setCounts(new Map(
+        answer.groups.filter(({ name }) => !waiting.has(name)).map(({ name, unread }) => [name, unread]))),
+      refused: ({ group }, error) => this.say(texts.marksRefused(group, message(error))),
+      sessionEnded: (error) => void this.sessionEnded(error),
+      changed: () => this.set({}),
+    });
   }
 
   get screen(): ScreenName {
-    const { place, peek } = this.state;
-    return place.screen !== "group" ? place.screen : peek ? "article" : "menu";
+    const { place } = this.state;
+    return place.screen !== "group" ? place.screen : this.shown ? "article" : "menu";
+  }
+
+  /** The article on the screen. */
+  get shown(): ArticleRef | undefined {
+    const { peek, visit } = this.state;
+    const number = visit && reading.currentArticle(visit);
+    return peek ?? (number === undefined ? undefined : { group: visit!.menu.group, number });
   }
 
   subscribe(listener: () => void): () => void {
@@ -135,6 +160,7 @@ export class App {
   }
 
   async logout(): Promise<void> {
+    await this.outbox.settled();
     try {
       await this.ports.api.logout();
     } catch (error) {
@@ -152,6 +178,8 @@ export class App {
     this.state = { ...initial };
     this.edits = [];
     this.shelf.clear();
+    this.outbox.clear();
+    this.left.clear();
     clearTimeout(this.messageTimer);
   }
 
@@ -172,7 +200,8 @@ export class App {
       session,
       motd: motd && digest(motd) !== this.state.settings["motd-seen"] ? motd : undefined,
     });
-    this.arrived(!back);
+    this.outbox.resume();
+    this.arrived(back ? "back" : "fresh");
     if (this.edits.length > 0) {
       void this.sendEdits();
     }
@@ -209,15 +238,15 @@ export class App {
     }
   }
 
-  /** Loads what a place needs. After a `fresh` start the groups are there. */
-  private arrived(fresh = false): void {
+  /** Loads what a place needs, unless it is there after a login. */
+  private arrived(login?: "fresh" | "back"): void {
     if (this.state.phase !== "in") {
       return;
     }
     this.set({ cursor: undefined });
     switch (this.state.place.screen) {
       case "groups":
-        if (!fresh) {
+        if (login !== "fresh") {
           void this.refreshGroups();
         }
         break;
@@ -225,7 +254,9 @@ export class App {
         void this.loadAll();
         break;
       case "group":
-        this.openGroup(this.state.place.group);
+        if (login !== "back" || !this.state.visit) {
+          this.openGroup(this.state.place.group);
+        }
         break;
     }
   }
@@ -250,7 +281,7 @@ export class App {
   /** Takes a key, and returns whether the browser shall leave it alone. */
   press(press: KeyPress, focus: Focus): boolean {
     const key = keyName(press);
-    if (key === undefined || this.state.phase !== "in") {
+    if (key === undefined || this.state.phase !== "in" || this.state.dialog) {
       return false;
     }
     const typing = focus === "field" && !["ArrowDown", "Escape"].includes(key);
@@ -265,7 +296,9 @@ export class App {
     if (!command) {
       return false;
     }
-    if (!press.repeat || ["up", "down"].includes(command)) {
+    // A held Space scrolls an article, and stops at its end.
+    const held = command === "up" || command === "down" || command === "go" && this.screen === "article" && this.ports.page.more();
+    if (!press.repeat || held) {
       this.run(command);
     }
     return true;
@@ -294,6 +327,12 @@ export class App {
   }
 
   run(command: CommandId): void {
+    switch (command) {
+      case "goTo":
+      case "help":
+      case "settings":
+        return this.set({ dialog: command });
+    }
     if (this.screen === "menu" || this.screen === "article") {
       return this.runInGroup(command);
     }
@@ -322,8 +361,15 @@ export class App {
     if (command === "go") {
       return this.goOn();
     }
-    if (command === "back") {
-      return this.closePeek();
+    switch (command) {
+      case "nextGroup":
+        return this.leaveTo(1);
+      case "previousGroup":
+        return this.leaveTo(-1);
+      case "unsubscribe":
+        return this.state.place.screen === "group" ? this.unsubscribe(this.state.place.group) : undefined;
+      case "back":
+        return this.backToMenu();
     }
     if (!visit) {
       return;
@@ -348,15 +394,18 @@ export class App {
         return this.turnPage(visits.previousPage(visit));
       case "nextPageUnseen":
         return this.turnPage(visits.nextPage(visit, false));
+      case "goUnseen":
+        return this.leavePage(visit, false);
+      case "finishAll":
+        return this.endSelection(visits.seeAll(visit));
+      case "readNow":
+        return visit.chosen.size > 0 ? this.read(visit, "menu") : this.say(texts.nothingSelected);
     }
   }
 
   // ---------- the menu of a group ----------
 
   private openGroup(group: string): void {
-    if (this.state.visit?.menu.group === group) {
-      return; // After a login all is as it was.
-    }
     this.set({ visit: undefined, menuProblem: "", peek: undefined, opening: false });
     void this.loadMenu(group);
   }
@@ -364,6 +413,7 @@ export class App {
   async loadMenu(group: string): Promise<void> {
     this.set({ menuProblem: "" });
     try {
+      await this.outbox.settled();
       const menu = await this.ports.api.menu(group);
       const { place, visit } = this.state;
       if (place.screen === "group" && place.group === group && visit?.menu.group !== group) {
@@ -404,13 +454,13 @@ export class App {
 
   toggleRow(at: number): void {
     if (this.state.visit) {
-      this.set({ visit: visits.toggleRow(this.state.visit, at) });
+      this.step(visits.toggleRow(this.state.visit, at), false);
     }
   }
 
   chooseTo(at: number): void {
     if (this.state.visit) {
-      this.set({ visit: visits.chooseTo(this.state.visit, at) });
+      this.step(visits.chooseTo(this.state.visit, at), false);
     }
   }
 
@@ -431,8 +481,21 @@ export class App {
     }
   }
 
-  closePeek(): void {
-    this.set({ peek: undefined });
+  backToMenu(): void {
+    const { peek, visit } = this.state;
+    if (peek) {
+      this.set({ peek: undefined });
+    } else if (visit) {
+      this.set({ visit: reading.stopReading(visit) });
+    }
+  }
+
+  /** The view has drawn or scrolled an article. */
+  scrolled(): void {
+    const more = this.ports.page.more();
+    if (more !== this.state.more) {
+      this.set({ more });
+    }
   }
 
   slot(ref: ArticleRef): Slot | undefined {
@@ -442,40 +505,189 @@ export class App {
   // ---------- going on ----------
 
   /** What the main button says. */
-  get step(): string {
-    const { visit } = this.state;
+  get goText(): string {
+    const { visit, peek, more } = this.state;
     switch (this.screen) {
       case "all":
         return texts.myGroups;
-      case "article":
-        return texts.backToMenu;
+      case "groups": {
+        const next = this.newsAfter(undefined);
+        return next ? texts.startWith(next) : texts.lookForNews;
+      }
+      case "article": {
+        const { at, queue, then } = visit?.reading ?? { at: 0, queue: [], then: "menu" };
+        return more ? texts.readOn : peek || (at + 1 >= queue.length && then === "menu") ? texts.backToMenu
+          : at + 1 < queue.length ? texts.nextArticle : this.leavingText;
+      }
       case "menu":
-        return visit && !visits.isLastPage(visit) ? texts.nextPage : texts.myGroups;
+        return !visit ? this.leavingText : !visits.isLastPage(visit) ? texts.nextPage
+          : visit.chosen.size > 0 ? texts.read(visits.chosenThreads(visit)) : this.leavingText;
     }
-    const next = this.nextGroup();
-    return next ? texts.startWith(next) : texts.lookForNews;
+  }
+
+  private get leavingText(): string {
+    const { place } = this.state;
+    const next = this.newsAfter(place.screen === "group" ? place.group : undefined);
+    return next ? texts.nextGroupIs(next) : texts.finish;
   }
 
   goOn(): void {
-    const { visit } = this.state;
+    const { visit, peek } = this.state;
     switch (this.screen) {
       case "all":
         return this.go({ screen: "groups" });
-      case "article":
-        return this.closePeek();
+      case "groups":
+        return this.startRound();
       case "menu":
-        return visit && !visits.isLastPage(visit) ? this.turnPage(visits.nextPage(visit, true)) : this.go({ screen: "groups" });
-    }
-    const next = this.nextGroup();
-    if (next) {
-      this.go({ screen: "group", group: next });
-    } else {
-      void this.refreshGroups();
+        return visit ? this.leavePage(visit, true) : this.leaveTo(1);
+      case "article":
+        if (this.ports.page.more()) {
+          return this.ports.page.forward();
+        }
+        return peek ? this.backToMenu() : this.advanceTo(visit!.reading!.at + 1);
     }
   }
 
-  private nextGroup(): string | undefined {
-    return this.state.groups?.groups.find((group) => group.unread > 0)?.name;
+  private startRound(): void {
+    const next = this.newsAfter(undefined);
+    if (next) {
+      return this.go({ screen: "group", group: next });
+    }
+    this.left.clear();
+    void this.refreshGroups();
+  }
+
+  private leavePage(visit: Visit, see: boolean): void {
+    if (visits.isLastPage(visit)) {
+      this.endSelection(see ? visits.seePage(visit) : visit);
+    } else {
+      this.turnPage(visits.nextPage(visit, see));
+    }
+  }
+
+  private endSelection(visit: Visit): void {
+    if (visit.chosen.size > 0) {
+      this.read(visit, "finish");
+    } else {
+      this.finish(visit);
+    }
+  }
+
+  private read(visit: Visit, then: "finish" | "menu"): void {
+    this.set({ visit: reading.startReading(visit, then) });
+    this.showArticle();
+  }
+
+  private showArticle(): void {
+    if (this.shown) {
+      void this.shelf.load(this.shown);
+    }
+  }
+
+  private advanceTo(to: number): void {
+    const visit = reading.advance(this.state.visit!, to);
+    if (!reading.isOver(visit)) {
+      this.step(visit);
+      this.showArticle();
+    } else if (visit.reading!.then === "menu") {
+      this.step(reading.stopReading(visit));
+    } else {
+      this.finish(visit);
+    }
+  }
+
+  /** Takes a step within the group, and sends the marks that it changes. */
+  private step(visit: Visit, urgent = true): void {
+    const before = this.state.visit!;
+    this.set({ visit });
+    this.sendMarks(before, visit, changedMarks(visit.menu.group, before.marks, visit.marks), urgent);
+  }
+
+  /** Finishes the group and goes to the next one with news. */
+  private finish(visit: Visit): void {
+    const before = this.state.visit!;
+    const after = reading.finishVisit(visit, this.state.settings["keep-passed-over"] !== true);
+    const { group } = after.menu;
+    this.set({ visit: after });
+    this.sendMarks(before, after, reading.finishBatch(before, after));
+    const marked = reading.newlyRead(before, after);
+    const next = this.leave(group);
+    this.go(next ? { screen: "group", group: next } : { screen: "groups" });
+    if (marked > 0) {
+      this.say(texts.markedRead(group, marked));
+    }
+  }
+
+  private sendMarks(before: Visit, after: Visit, batch: Batch | undefined, urgent = true): void {
+    if (!batch) {
+      return;
+    }
+    this.outbox.push(batch, urgent);
+    const { group } = after.menu;
+    const unread = this.unreadIn(group);
+    if (unread !== undefined) {
+      this.setCounts(new Map([[group, batch.finish ? reading.unreadCount(after) : Math.max(0, unread - reading.newlyRead(before, after))]]));
+    }
+  }
+
+  // ---------- from group to group ----------
+
+  /** Groups that were left with unread articles, and how many. Only more than these are news. */
+  private readonly left = new Map<string, number>();
+
+  private unreadIn(group: string): number | undefined {
+    return this.state.groups?.groups.find(({ name }) => name === group)?.unread;
+  }
+
+  private setCounts(counts: ReadonlyMap<string, number>): void {
+    const { groups } = this.state;
+    if (groups) {
+      this.set({ groups: { ...groups, groups: groups.groups.map((group) => ({ ...group, unread: counts.get(group.name) ?? group.unread })) } });
+    }
+  }
+
+  hasNews({ name, unread }: Group): boolean {
+    return unread > (this.left.get(name) ?? 0);
+  }
+
+  /** The groups after this one, and then those before it. */
+  private groupsAfter(group: string | undefined): readonly Group[] {
+    const groups = this.state.groups?.groups ?? [];
+    const at = groups.findIndex(({ name }) => name === group);
+    return [...groups.slice(at + 1), ...groups.slice(0, Math.max(0, at))];
+  }
+
+  private newsAfter(group: string | undefined): string | undefined {
+    return this.groupsAfter(group).find((other) => this.hasNews(other))?.name;
+  }
+
+  /** Notes what stays unread in a group, and returns the next one with news. */
+  private leave(group: string): string | undefined {
+    this.left.set(group, this.unreadIn(group) ?? 0);
+    return this.newsAfter(group);
+  }
+
+  /** Goes to the next or previous group with unread articles. Nothing more is marked. */
+  private leaveTo(by: 1 | -1): void {
+    const { place } = this.state;
+    const group = place.screen === "group" ? place.group : undefined;
+    const others = this.groupsAfter(group).filter(({ unread }) => unread > 0);
+    const next = others[by > 0 ? 0 : others.length - 1]?.name;
+    if (next === undefined) {
+      return this.say(texts.noOtherGroup);
+    }
+    if (group !== undefined) {
+      this.leave(group);
+    }
+    this.go({ screen: "group", group: next });
+  }
+
+  closeDialog(): void {
+    this.set({ dialog: undefined });
+  }
+
+  changeSetting(name: "keep-passed-over", value: boolean): void {
+    this.save({ [name]: value });
   }
 
   // ---------- groups ----------
@@ -485,6 +697,7 @@ export class App {
       return; // It ends with a refresh of its own.
     }
     try {
+      await this.outbox.settled(); // Or the counts would be older than the marks.
       const groups = await this.ports.api.groups();
       if (this.edits.length === 0) {
         this.set({ groups });
@@ -546,7 +759,11 @@ export class App {
     if (this.state.place.screen === "groups") {
       this.set({ cursor: names[at + 1] ?? names[at - 1] });
     }
+    const next = this.state.place.screen === "group" ? this.leave(name) : undefined;
     void this.edit({ kind: "remove", name });
+    if (this.state.place.screen === "group") {
+      this.go(next ? { screen: "group", group: next } : { screen: "groups" });
+    }
     this.say(texts.unsubscribed(name));
   }
 

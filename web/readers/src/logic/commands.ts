@@ -5,13 +5,25 @@ export type ScreenName = "groups" | "all" | "menu" | "article";
 
 export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
-  | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back";
+  | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
+  | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings";
 
 export interface Command {
   readonly id: CommandId;
   readonly keys: readonly string[];
   readonly label: string;
 }
+
+const anywhere: readonly Command[] = [
+  { id: "goTo", keys: ["G"], label: "Go to a group by its name" },
+  { id: "help", keys: ["?"], label: "Show the keys of this screen" },
+  { id: "settings", keys: [], label: "Settings" },
+];
+
+const betweenGroups: readonly Command[] = [
+  { id: "nextGroup", keys: ["N"], label: "Next group, marking nothing more" },
+  { id: "previousGroup", keys: ["P"], label: "Previous group, marking nothing more" },
+];
 
 export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
   groups: [
@@ -22,14 +34,17 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "moveDown", keys: ["Shift+ArrowDown"], label: "Move the group down" },
     { id: "unsubscribe", keys: ["U"], label: "Unsubscribe from the group" },
     { id: "findGroups", keys: ["A"], label: "Find and choose groups" },
+    ...anywhere,
   ],
   all: [
     { id: "up", keys: ["ArrowUp"], label: "Previous group" },
     { id: "down", keys: ["ArrowDown"], label: "Next group" },
     { id: "myGroups", keys: ["Escape"], label: "Show my groups" },
+    ...anywhere,
   ],
   menu: [
     { id: "go", keys: ["Space"], label: "Go on: the next page, then the selected articles, then the next group" },
+    { id: "goUnseen", keys: ["Enter"], label: "Go on, but pass nothing over: what is not selected stays unread" },
     { id: "toggle", keys: ["."], label: "Select the row of the cursor, or release it" },
     { id: "up", keys: ["ArrowUp"], label: "Previous row" },
     { id: "down", keys: ["ArrowDown"], label: "Next row" },
@@ -38,13 +53,27 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "openLabel", keys: ["("], label: "Open the thread whose label follows" },
     { id: "previousPage", keys: ["Shift+Space", "PageUp", "<"], label: "Previous page" },
     { id: "nextPageUnseen", keys: ["PageDown"], label: "Next page, passing nothing over" },
+    { id: "finishAll", keys: ["X"], label: "Pass over all pages, then read what is selected" },
+    { id: "readNow", keys: ["Z"], label: "Read what is selected now, then come back" },
+    ...betweenGroups,
+    { id: "unsubscribe", keys: ["U"], label: "Unsubscribe from this group" },
+    ...anywhere,
   ],
   article: [
-    { id: "go", keys: ["Space"], label: "Go on" },
+    { id: "go", keys: ["Space"], label: "Go on: the next screen of text, then the next article, then the next group" },
     { id: "back", keys: ["=", "Escape"], label: "Back to the menu" },
+    ...betweenGroups,
+    ...anywhere,
   ],
 };
 
 export function commandOf(screen: ScreenName, key: string): CommandId | undefined {
   return commands[screen].find((command) => command.keys.includes(key))?.id;
+}
+
+/** The key as it is shown: `X` is printed on the keyboard with Shift. */
+export function keyText(key: string): string {
+  const text = key.replace("ArrowUp", "↑").replace("ArrowDown", "↓").replace("ArrowLeft", "←").replace("ArrowRight", "→")
+    .replace("Escape", "Esc").replace("PageUp", "Page ↑").replace("PageDown", "Page ↓");
+  return /^[A-Z]$/.test(text) ? `Shift+${text}` : text;
 }

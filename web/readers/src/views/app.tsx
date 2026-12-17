@@ -1,8 +1,11 @@
 import type { App, State } from "../logic/app";
 import { texts } from "../logic/texts";
-import { pageNumber, chosenThreads } from "../logic/visit";
+import { keyText } from "../logic/commands";
+import { readingPlace } from "../logic/reading";
+import { chosenThreads, isLastPage, pageNumber } from "../logic/visit";
 import { ArticleView } from "./article";
 import { AllGroupsView, GroupsView } from "./groups";
+import { DialogView } from "./dialogs";
 import { LoginView } from "./login";
 import { MenuView } from "./menu";
 import { useApp } from "./use";
@@ -26,9 +29,11 @@ export function AppView({ app }: { app: App }) {
         <button class="button" onClick={() => app.go({ screen: "groups" })}>{texts.groups}</button>
         <h1 id="title" class="app-title">{title(state)}</h1>
         <span id="place" class="app-place quiet">{placeText(app)}</span>
+        <button class="button" aria-haspopup="dialog" onClick={() => app.run("settings")}>{texts.settings}</button>
+        <button class="button" aria-haspopup="dialog" onClick={() => app.run("help")}>{texts.keys}<kbd class="key">?</kbd></button>
         <button class="button logout" onClick={() => void app.logout()}>{texts.logout}</button>
       </header>
-      <main id="main" class="app-main">
+      <main id="main" class="app-main" onScroll={() => app.scrolled()}>
         {state.motd && state.place.screen !== "group" && <MotdView text={state.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
         {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
@@ -39,11 +44,16 @@ export function AppView({ app }: { app: App }) {
           <button class="button" onClick={() => app.run("previousPage")}>{texts.previousPage}</button>
         )}
         <span class="grow" />
+        {app.screen === "article" && <button class="button" onClick={() => app.run("back")}>{texts.backToMenu}</button>}
+        {app.screen === "menu" && state.visit && state.visit.chosen.size > 0 && !isLastPage(state.visit) && (
+          <button class="button" onClick={() => app.run("readNow")}>{texts.readNow}<kbd class="key">{keyText("Z")}</kbd></button>
+        )}
         <button id="go" class="button is-main go" onClick={() => app.goOn()}>
-          {app.step}
+          {app.goText}
           {state.place.screen !== "all" && <kbd class="key">Space</kbd>}
         </button>
       </footer>
+      <DialogView app={app} state={state} />
       {/* Both stay in the page, so that a screen reader hears each change. */}
       <div id="message" class="message" role="status">
         {state.message && <p key={state.message.id} class="message-box">{state.message.text}</p>}
@@ -67,14 +77,20 @@ function title({ place }: State): string {
 }
 
 function placeText(app: App): string {
-  const { groups, visit, opening } = app.state;
+  const { state } = app;
+  const { groups, visit, opening } = state;
   switch (app.screen) {
     case "all":
       return "";
     case "groups":
       return groups ? texts.groupsWithNews(groups.groups.filter((group) => group.unread > 0).length) : "";
-    case "article":
-      return texts.preview;
+    case "article": {
+      if (state.peek || !visit?.reading) {
+        return texts.preview;
+      }
+      const { thread, threads, article, articles } = readingPlace(visit);
+      return texts.readingPlace(thread, threads, article, articles);
+    }
     case "menu": {
       if (!visit) {
         return "";
@@ -94,8 +110,8 @@ function placeText(app: App): string {
 }
 
 function GroupView({ app, state, group }: { app: App; state: State; group: string }) {
-  if (state.peek) {
-    return <ArticleView app={app} shown={state.peek} />;
+  if (app.shown) {
+    return <ArticleView app={app} shown={app.shown} />;
   }
   if (state.visit) {
     return <MenuView app={app} visit={state.visit} />;

@@ -3,7 +3,22 @@ import { createApi } from "./logic/api";
 import { App, type Focus } from "./logic/app";
 import { AppView } from "./views/app";
 
+// Space leaves two lines of the last screen on top.
+const scroller = () => document.getElementById("main")!;
+const lineHeight = () => parseFloat(getComputedStyle(scroller()).lineHeight);
+const below = () => scroller().scrollHeight - scroller().clientHeight - scroller().scrollTop;
+
 const app = new App({
+  page: {
+    more: () => below() > 4,
+    forward: () => scroller().scrollBy({ top: scroller().clientHeight - 2 * lineHeight(), behavior: "instant" }),
+    backward: () => {
+      const moves = scroller().scrollTop > 0;
+      scroller().scrollBy({ top: 2 * lineHeight() - scroller().clientHeight, behavior: "instant" });
+      return moves;
+    },
+    line: (by) => scroller().scrollBy({ top: 2 * by * lineHeight(), behavior: "instant" }),
+  },
   api: createApi(),
   address: {
     read: () => location.hash,
@@ -28,6 +43,16 @@ function focus(target: EventTarget | null): Focus {
 window.addEventListener("keydown", (event) => {
   const { key, code, shiftKey: shift, ctrlKey: ctrl, metaKey: meta, altKey: alt, repeat } = event;
   if (!event.isComposing && app.press({ key, code, shift, ctrl, meta, alt, repeat, caps: event.getModifierState("CapsLock") }, focus(event.target))) {
+    event.preventDefault();
+  }
+});
+
+// A button does not take the focus from a mouse, so that Space goes on and a
+// dialog gives the focus back to the menu or the article. Dragging needs the
+// event.
+window.addEventListener("mousedown", (event) => {
+  const button = event.target instanceof Element && event.target.closest("button");
+  if (button && !button.closest("[draggable]")) {
     event.preventDefault();
   }
 });

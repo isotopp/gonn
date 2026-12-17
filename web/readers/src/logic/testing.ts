@@ -8,7 +8,7 @@ import groups from "../../../../internal/readerapi/testdata/groups.json";
 import menu from "../../../../internal/readerapi/testdata/menu.json";
 import session from "../../../../internal/readerapi/testdata/session.json";
 import settings from "../../../../internal/readerapi/testdata/settings.json";
-import { ApiError, type Api, type Article, type GroupList, type KnownGroup, type MarksRequest, type Menu } from "./api";
+import { ApiError, type Api, type Article, type ArticleState, type GroupList, type KnownGroup, type MarksRequest, type Menu } from "./api";
 import { App } from "./app";
 import type { KeyPress } from "./keys";
 
@@ -46,7 +46,16 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
     read: () => address.hash,
     write: (next: string) => void (address.hash = next),
   };
-  return { app: new App({ api, address }), api, address };
+  // An article with so many more screens below.
+  const page = {
+    below: 0,
+    above: 0,
+    more: () => page.below > 0,
+    forward: () => { page.below--; page.above++; },
+    backward: () => (page.above > 0 ? (page.below++, page.above--, true) : false),
+    line: vi.fn(),
+  };
+  return { app: new App({ api, address, page }), api, address, page };
 }
 
 /** A key of a US keyboard; "X" is Shift and x. */
@@ -55,8 +64,12 @@ export function key(name: string, more: Partial<KeyPress> = {}): KeyPress {
   return { key: name, code, shift: /^[A-Z]$/.test(name), ctrl: false, meta: false, alt: false, repeat: false, caps: false, ...more };
 }
 
-/** Lets all answers that are ready arrive. */
-export const settled = () => new Promise<void>((done) => setTimeout(done, 0));
+/** Lets all answers that are ready arrive, without a timer. */
+export async function settled(): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    await Promise.resolve();
+  }
+}
 
 /** A menu of threads T1, T2 and so on with so many articles, numbered through. */
 export function menuOf(sizes: readonly number[], group = "local.talk", more: Partial<Menu> = {}): Menu {
@@ -69,4 +82,37 @@ export function menuOf(sizes: readonly number[], group = "local.talk", more: Par
     })),
   }));
   return { group, through: number, olderUnread: 0, hidden: 0, hiddenArticles: [], threads, ...more };
+}
+
+/** A gonn with these threads in its groups, that counts and keeps marks. */
+export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, menus: Readonly<Record<string, Partial<Menu>>> = {}) {
+  const states = new Map(Object.entries(sizes).map(([name, threads]) =>
+    [name, new Map(Array.from({ length: threads.reduce((sum, size) => sum + size, 0) }, (_, at): [number, ArticleState] => [at + 1, "unread"]))]));
+  const unread = (name: string) => [...states.get(name)!.values()].filter((state) => state !== "read").length;
+  const site: Partial<Api> = {
+    groups: async () => ({ version: "1", groups: [...states.keys()].map((name) => ({ name, description: "", posting: "open", unread: unread(name) })) }),
+    menu: async (group) => {
+      const menu = menuOf(sizes[group]!, group, menus[group]);
+      const threads = menu.threads.map((thread) => ({
+        ...thread,
+        articles: thread.articles.map((article) => ({ ...article, state: states.get(group)!.get(article.number)! })).filter(({ state }) => state !== "read"),
+      }));
+      return { ...menu, threads: threads.filter(({ articles }) => articles.length > 0) };
+    },
+    marks: async ({ group, ...lists }) => {
+      for (const state of ["read", "unread", "selected", "later"] as const) {
+        for (const range of lists[state] ?? []) {
+          const [first, last] = typeof range === "number" ? [range, range] : range;
+          for (let number = first; number <= last; number++) {
+            if (states.get(group)!.has(number)) {
+              states.get(group)!.set(number, state);
+            }
+          }
+        }
+      }
+      return { groups: [{ name: group, unread: unread(group) }] };
+    },
+    settings: async () => ({}),
+  };
+  return { site, states };
 }

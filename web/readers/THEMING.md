@@ -58,3 +58,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.symbol` | The parts of a row |
 | `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |
 | `#article`, `.article`, `.article-text`, `.article-note` | An article |
+| `.dialog`, `.dialog-content`, `.dialog-header`, `.dialog-title`, `#help`, `#settings`, `#go-to` | The dialogs: keys, settings, and going to a group |
+| `.commands`, `.command`, `.command-text`, `.command-keys` | The keys of a screen. A `.command` that only explains has `.is-label`. |
+| `.setting`, `.setting-label`, `.setting-box`, `.setting-help` | A setting |
+| `#go-to-field`, `#go-to-list`, `.options`, `.option`, `.option-name`, `.option-count`, `.options-note` | The groups to go to. The one that Enter takes has `.is-current`. |

@@ -273,3 +273,51 @@ body {
 @media (hover: none) {
   .thread-show { visibility: visible; }
 }
+
+.dialog {
+  width: 100%;
+  max-width: var(--width-dialog);
+  max-height: 85%;
+  padding: 0;
+  border: var(--border) solid var(--color-line);
+  border-radius: var(--radius-large);
+  background: var(--color-panel);
+  color: var(--color-text);
+}
+.dialog::backdrop { background: var(--color-backdrop); }
+.dialog-content { padding: var(--space-4) var(--space-5) var(--space-5); }
+.dialog-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.dialog-title { margin: 0; font-size: var(--text-title); }
+
+.commands, .options { margin: 0; padding: 0; list-style: none; }
+.command {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.command.is-label { cursor: default; }
+.command:hover { background: var(--color-hover); }
+.command:focus-visible { outline: var(--focus) solid var(--color-accent); }
+.command-keys { flex: none; color: var(--color-text-quiet); }
+
+.setting { margin: var(--space-3) 0; }
+.setting-label { display: flex; align-items: baseline; gap: var(--space-2); cursor: pointer; }
+.setting-box { accent-color: var(--color-accent); }
+.setting-help { display: block; }
+
+.options { margin-top: var(--space-2); }
+.option { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius); cursor: pointer; }
+.option.is-current { background: var(--color-selected); }
+.option-name { overflow-wrap: anywhere; }
+.option-count { flex: none; }
+.options-note { margin: var(--space-2) 0 0; }

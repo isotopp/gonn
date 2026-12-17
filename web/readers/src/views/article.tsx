@@ -6,7 +6,11 @@ import { texts } from "../logic/texts";
 export function ArticleView({ app, shown }: { app: App; shown: ArticleRef }) {
   const slot = app.slot(shown);
   const home = useRef<HTMLElement>(null);
-  useLayoutEffect(() => home.current?.focus(), [refKey(shown)]);
+  useLayoutEffect(() => {
+    document.getElementById("main")!.scrollTop = 0;
+    home.current?.focus({ preventScroll: true });
+  }, [refKey(shown)]);
+  useLayoutEffect(() => app.scrolled());
   return (
     <article ref={home} id="article" class="article" tabIndex={-1} data-home aria-busy={slot?.status === "loading"}>
       {slot?.status === "gone" && <p class="article-note">{texts.articleGone}</p>}

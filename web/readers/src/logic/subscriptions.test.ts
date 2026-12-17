@@ -103,7 +103,7 @@ describe("the keys in the list of groups", () => {
   it("go to the first group with news on Space, unless a button has it", async () => {
     const { app } = listServer("a", "b", "c");
     await app.start();
-    expect(app.step).toBe("Start with b");
+    expect(app.goText).toBe("Start with b");
     expect(app.press(key(" "), "control")).toBe(false);
     expect(app.press(key(" "), "page")).toBe(true);
     expect(app.state.place).toEqual({ screen: "group", group: "b" });

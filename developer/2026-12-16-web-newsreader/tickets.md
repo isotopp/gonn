@@ -18,9 +18,9 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03 done
-  class T04 inflight
-  class T05,T06,T07,T08,T09 todo
+  class T01,T02,T03,T04 done
+  class T05 inflight
+  class T06,T07,T08,T09 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -29,9 +29,9 @@ flowchart TB
 |---|---|---|---|
 | 🟢 [T-01: Frame, login and theme](#t-01) | US-02 | none | `2c1ac6b` |
 | 🟢 [T-02: Groups](#t-02) | US-02 | [T-01](#t-01) | `cd1fe1c` |
-| 🟢 [T-03: The menu](#t-03) | US-03 | [T-02](#t-02) | |
-| 🔶 [T-04: Space goes on](#t-04) | US-04 | [T-03](#t-03) | |
-| 🟥 [T-05: Reading](#t-05) | US-05 | [T-04](#t-04) | |
+| 🟢 [T-03: The menu](#t-03) | US-03 | [T-02](#t-02) | `3e4e433` |
+| 🟢 [T-04: Space goes on](#t-04) | US-04 | [T-03](#t-03) | |
+| 🔶 [T-05: Reading](#t-05) | US-05 | [T-04](#t-04) | |
 | 🟥 [T-06: Undo](#t-06) | US-06 | [T-05](#t-05) | |
 | 🟥 [T-07: Keys and screen readers](#t-07) | US-07 | [T-06](#t-06) | |
 | 🟥 [T-08: No waiting](#t-08) | US-08 | [T-07](#t-07) | |
