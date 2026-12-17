@@ -38,7 +38,7 @@ Paths are below `docs/`.
 | `handbook/13-backup-and-recovery.md` | lines 64 and 126 are doubtful, see D-3; line 256, see D-2. The account ID in line 263 is made up |
 | `handbook/14-performance.md` | lines 19, 41 and 50 are doubtful, see D-1; lines 75, 79, 101 and 107, see D-2 |
 | `handbook/15-security.md` | lines 114 to 123 are doubtful, see D-4. The rest is what an operator must know; an attacker finds the same in the source |
-| `handbook/16-upgrading.md` | commit IDs, all in the public repository |
+| `handbook/16-upgrading.md` | lines 11 to 24 show the ID and time of a real commit, which is on no branch on GitHub; it reveals nothing |
 | `handbook/17-troubleshooting.md` | nothing |
 | `reference/cli.md` | nothing |
 | `reference/environment.md` | line 204 is doubtful, see D-4 |
