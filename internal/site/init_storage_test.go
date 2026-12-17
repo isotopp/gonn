@@ -153,7 +153,7 @@ func TestInitRefusesAStoragePathAndMakesNothing(t *testing.T) {
 			symlink(t, filepath.Join(base, "gone"), filepath.Join(base, "data"))
 		}, "data", "link to nothing"},
 		{"the directory above is missing", "etc/site", "spool/data", func(*testing.T, string) {},
-			"spool", "file system may not be mounted"},
+			"spool", "filesystem may not be mounted"},
 		{"it is the new site directory", "site", "site", func(*testing.T, string) {},
 			"site", "is the site directory"},
 		{"it is the empty site directory", "site", "link", func(t *testing.T, base string) {

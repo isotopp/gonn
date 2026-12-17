@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"gonn/internal/site"
-	"gonn/internal/sitefile"
 )
 
 // gonn peer remove takes the peer out of the registry, ends its sessions,
@@ -184,14 +183,7 @@ func TestQueueWithoutAPeer(t *testing.T) {
 	if err := os.Rename(filepath.Join(s.site, "storage"), storage); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := site.Read(s.site)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Paths.Storage = storage
-	if err := sitefile.ReplaceYAML(sitefile.Path(s.site, site.File), cfg); err != nil {
-		t.Fatal(err)
-	}
+	editSiteConfig(t, s.site, func(cfg *site.Config) { cfg.Paths.Storage = storage })
 	queues := filepath.Join(storage, "queues")
 	down, left := filepath.Join(queues, "down.sqlite"), filepath.Join(queues, "left.sqlite")
 	copyFixtureFile(t, down, left)

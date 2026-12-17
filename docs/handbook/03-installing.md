@@ -121,7 +121,7 @@ systemctl status gonn
 
 What the unit does:
 
-- **Runs as `gonn`**, with the site directory as the only writable path.
+- **Runs as `gonn`**, with the site directory as the only writable path. If your storage directory is elsewhere, add it: `ReadWritePaths=/etc/gonn/site /var/spool/news/gonn`.
 - **Grants `CAP_NET_BIND_SERVICE`**, so gonn can listen on the standard NNTP ports 119 and 563 without root. Remove it if you only use ports above 1023.
 - **Maps `systemctl reload gonn` to `gonn reload`**, which re-reads the configuration files and certificate without dropping connections.
 - **Waits up to 60 seconds on stop.** A clean shutdown runs a final sync round and records the exact write position in each buffer. A crash or a kill of the process loses no acknowledged article, but gonn then skips a reserved stretch of each buffer, and the oldest articles in it become unavailable (chapter 6).

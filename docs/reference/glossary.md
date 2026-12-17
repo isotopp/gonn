@@ -6,7 +6,9 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Site.** One gonn installation, with its own carried groups, history, and Path identity.
 
-**Site directory.** The directory that holds all of a site's configuration and data. Every command takes it as `--site`, else from `GONN_SITE`, else the current directory.
+**Site directory.** The directory that holds a site's settings, and by default also its data, in the storage directory. Every command takes it as `--site`, else from `GONN_SITE`, else the current directory.
+
+**Storage directory.** The directory that holds all data of a site: buffers, article store, databases, and the queues of the peers. It is `storage` in the site directory, or where `gonn init --storage` put it (`paths.storage`).
 
 **Daemon user.** The unprivileged operating-system user that runs `gonn serve` and owns the site directory. Administrative commands run as this user.
 

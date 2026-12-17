@@ -398,7 +398,7 @@ func makeDirs(dir string) (made []string, err error) {
 // checkStorage checks that dir can be the storage directory of a new site,
 // and reports whether it is missing and must be made. It may be there if it
 // is empty, for example as a mount point. The directory above it must be
-// there, since without it the file system is probably not mounted.
+// there, since without it the filesystem is probably not mounted.
 func checkStorage(site, dir string) (missing bool, err error) {
 	info, err := os.Stat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -408,7 +408,7 @@ func checkStorage(site, dir string) (missing bool, err error) {
 		parent := filepath.Dir(dir)
 		above, err := os.Stat(parent)
 		if errors.Is(err, fs.ErrNotExist) {
-			return false, fmt.Errorf("cannot make storage directory %s: %s does not exist; its file system may not be mounted", dir, parent)
+			return false, fmt.Errorf("cannot make storage directory %s: %s does not exist; its filesystem may not be mounted", dir, parent)
 		}
 		if err != nil {
 			return false, fmt.Errorf("storage directory: %w", err)

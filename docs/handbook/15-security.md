@@ -206,7 +206,7 @@ The same holds for the mail server: gonn requires `STARTTLS` and verifies the ce
 
 ## The systemd unit
 
-[`examples/systemd/gonn.service`](../examples/systemd/gonn.service) runs gonn as the `gonn` user with only `CAP_NET_BIND_SERVICE`, a read-only system except the site directory, private `/tmp`, no new privileges, and a system-call filter. Keep those settings; add `ReadWritePaths` for any other path gonn must write.
+[`examples/systemd/gonn.service`](../examples/systemd/gonn.service) runs gonn as the `gonn` user with only `CAP_NET_BIND_SERVICE`, a read-only system except the site directory, private `/tmp`, no new privileges, and a system-call filter. Keep those settings; add `ReadWritePaths` for any other path gonn must write, such as a storage directory outside the site directory.
 
 ## What you can see of a reader
 

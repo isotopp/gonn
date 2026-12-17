@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -34,14 +33,7 @@ func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 	if err := os.Rename(filepath.Join(siteDir, "storage"), storageDir); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := site.Read(siteDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.Paths.NNRP, cfg.Paths.Storage = nnrpDir, storageDir
-	if err := sitefile.ReplaceYAML(filepath.Join(siteDir, site.File), cfg); err != nil {
-		t.Fatal(err)
-	}
+	editSiteConfig(t, siteDir, func(cfg *site.Config) { cfg.Paths.NNRP, cfg.Paths.Storage = nnrpDir, storageDir })
 	usersDir := filepath.Join(storageDir, "users")
 	readersFile := filepath.Join(nnrpDir, reader.AccountsFile)
 	secret := filepath.Join(t.TempDir(), "secret")
@@ -107,13 +99,8 @@ func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 		t.Fatalf("%s: %v, %v; want a directory of mode 0700", usersDir, info, err)
 	}
 	for _, dir := range []string{siteDir, nnrpDir} {
-		if err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
-			if strings.Contains(filepath.Base(path), ".sqlite") {
-				t.Errorf("%s is outside the storage directory", path)
-			}
-			return err
-		}); err != nil {
-			t.Fatal(err)
+		if found := databasesBelow(t, dir); len(found) != 0 {
+			t.Errorf("databases outside the storage directory: %v", found)
 		}
 	}
 

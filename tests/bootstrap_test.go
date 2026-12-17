@@ -65,10 +65,9 @@ func TestBootstrapExecutable(t *testing.T) {
 		configureEphemeralTransit(t, externalSite)
 		checkServe(t, binary, externalSite)
 	})
-	other := filepath.Join(shortControlTestDir(t), "other")
+	other, storage := filepath.Join(shortControlTestDir(t), "other"), filepath.Join(t.TempDir(), "data")
+	run("init", "--site", other, "--storage", storage)
 	t.Run("keeps an article in the given storage directory", func(t *testing.T) {
-		storage := filepath.Join(t.TempDir(), "data")
-		run("init", "--site", other, "--storage", storage)
 		configureEphemeralTransit(t, other)
 		checkKeepsArticle(t, binary, other)
 		if _, err := os.Stat(filepath.Join(storage, articles.Dirname)); err != nil {

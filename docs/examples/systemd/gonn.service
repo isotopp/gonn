@@ -35,7 +35,8 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 # Each peer, reader, and storage buffer holds file descriptors.
 LimitNOFILE=65536
 
-# Hardening. The daemon only needs to write its site directory.
+# Hardening. The daemon only needs to write its site directory, and the
+# storage directory if that is elsewhere: name both in ReadWritePaths.
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/var/lib/gonn

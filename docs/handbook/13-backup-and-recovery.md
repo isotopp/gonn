@@ -132,6 +132,19 @@ Mount no other filesystem below the storage directory, or the snapshot lacks wha
 
 If the settings are on another filesystem, copy them [with `tar`](#configuration-only-while-running) right before the snapshot, and keep the two copies together.
 
+### Everything, consistently: a brief stop
+
+```sh
+umask 077
+systemctl stop gonn
+tar --create --file /backup/gonn-site-$(date +%F).tar -C /var/lib gonn
+systemctl start gonn
+```
+
+If the storage directory is elsewhere, add it to the command: for example `-C / etc/gonn/site var/spool/news/gonn`.
+
+A clean stop runs a final sync round and records exact buffer positions, so nothing is lost. While gonn is down, peers retry and readers cannot connect. Copying large buffers takes time; a snapshot avoids the wait.
+
 ### Settings and data from different times
 
 The two copies need not be from the same second. What differs if you restore settings and data that are further apart:
@@ -146,19 +159,6 @@ The two copies need not be from the same second. What differs if you restore set
 | A buffer is there that `storage.yaml` does not list | Starts, without a message, and leaves the file alone. Its articles cannot be read, until you restore the newer `storage.yaml` and restart. `storage buffer add` refuses the name while the file is there |
 
 So **after each change of your buffers, take both copies again.** `storage.yaml` and the buffers must fit together.
-
-### Everything, consistently: a brief stop
-
-```sh
-umask 077
-systemctl stop gonn
-tar --create --file /backup/gonn-site-$(date +%F).tar -C /var/lib gonn
-systemctl start gonn
-```
-
-If the storage directory is elsewhere, add it to the command: for example `-C / etc/gonn/site var/spool/news/gonn`.
-
-A clean stop runs a final sync round and records exact buffer positions, so nothing is lost. While gonn is down, peers retry and readers cannot connect. Copying large buffers takes time; a snapshot avoids the wait.
 
 ## Crash recovery
 
