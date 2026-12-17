@@ -37,6 +37,15 @@ it("notes are found in inner articles too", () => {
   expect(notesOf(example as unknown as Article)).toEqual({ bidi: false, signed: false, unknownCharsets: [], cut: false });
 });
 
+it.each([
+  ["Subject", true], ["From", true], ["X-Other", false],
+])("the note on the direction of writing is also for %s: %s", (name, shown) => {
+  const headers = [{ name, value: "x", bidi: true }];
+  const { bidi } = notesOf({ headers, parts: [] } as unknown as Article);
+  const inner = notesOf({ headers: [], parts: [{ kind: "article", headers, parts: [] }] } as unknown as Article);
+  expect([bidi, inner.bidi]).toEqual([shown, shown]);
+});
+
 describe("links", () => {
   const links = (text: string) => piecesOf(text).filter((piece): piece is Link => typeof piece !== "string").map(({ text }) => text);
 

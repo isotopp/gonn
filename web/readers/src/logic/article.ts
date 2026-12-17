@@ -86,8 +86,10 @@ export interface Notes {
 export function notesOf(article: Article): Notes {
   const all = (parts: readonly Part[]): Part[] => parts.flatMap((part) => [part, ...all(part.parts ?? [])]);
   const parts = all(article.parts);
+  const headers = [article, ...parts].flatMap((part) => part.headers ?? []);
   return {
-    bidi: parts.some((part) => part.bidi),
+    // Only of what is shown.
+    bidi: parts.some((part) => part.bidi) || headers.some(({ name, bidi }) => bidi && ["subject", "from"].includes(name.toLowerCase())),
     signed: parts.some((part) => part.signed),
     unknownCharsets: [...new Set(parts.flatMap((part) => part.unknownCharset ?? []))],
     cut: (article.cut?.length ?? 0) > 0,
