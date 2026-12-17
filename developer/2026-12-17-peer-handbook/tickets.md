@@ -15,15 +15,17 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07 todo
+  class T01 done
+  class T05 inflight
+  class T02,T03,T04,T06,T07 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Commit |
 |---|---|---|---|
-| 🟥 [T-01: Handbooks side by side](#t-01) | US-01 | none | |
-| 🟥 [T-05: Help link and messages](#t-05) | US-04, US-10 | none | |
+| 🟢 [T-01: Handbooks side by side](#t-01) | US-01 | none | `9fe2ff7` |
+| 🔶 [T-05: Help link and messages](#t-05) | US-04, US-10 | none | |
 | 🟥 [T-02: Pages on the app](#t-02) | US-02, US-03 | [T-01](#t-01), [T-05](#t-05) | |
 | 🟥 [T-03: Example program](#t-03) | US-09 | [T-01](#t-01) | |
 | 🟥 [T-04: Client guide](#t-04) | US-05 to US-08 | [T-03](#t-03) | |
