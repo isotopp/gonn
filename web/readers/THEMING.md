@@ -41,6 +41,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | Name | What it is |
 |---|---|
 | `.app`, `.app-header`, `.app-title`, `.app-main`, `#header`, `#title`, `#main` | The frame |
+| `#caps`, `.caps` | The note that Caps Lock is on |
 | `.app-footer`, `.app-place`, `#footer`, `#place`, `#go`, `.go` | The bar at the bottom with the button to go on, and the note beside the title |
 | `.button`, `.field`, `.key` | Buttons, text fields, and the name of a key |
 | `.button.is-main`, `.button.is-framed` | The button to go on with, and one with a frame |

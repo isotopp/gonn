@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { App, State } from "../logic/app";
-import { commands, keyText } from "../logic/commands";
+import { commandsOf, keyText, shortcutsOf } from "../logic/commands";
 import { findGroups } from "../logic/groups";
 import { texts } from "../logic/texts";
 import { classes } from "./classes";
@@ -47,20 +47,20 @@ function HelpView({ app }: { app: App }) {
   return (
     <Dialog id="help" title={texts.keysOf[app.screen]} onClose={close}>
       <ul class="commands">
-        {app.screen === "menu" && (
+        {app.screen === "menu" && app.singleKeys && (
           <li class="command is-label">
             <span class="command-text">{texts.labelsHelp}</span>
             <span class="command-keys"><kbd class="key">a–z</kbd><kbd class="key">0–9</kbd></span>
           </li>
         )}
-        {commands[app.screen].filter(({ id }) => id !== "help").map(({ id, keys, label }) => (
+        {commandsOf(app.screen, app.singleKeys).filter(({ id }) => id !== "help").map(({ id, keys, label }) => (
           <li key={id}>
-            <button class="command" onClick={() => {
+            <button class="command" aria-keyshortcuts={shortcutsOf(keys) || undefined} onClick={() => {
               close();
               app.run(id);
             }}>
               <span class="command-text">{label}</span>
-              <span class="command-keys">{keys.map((key) => <kbd key={key} class="key">{keyText(key)}</kbd>)}</span>
+              <span class="command-keys" aria-hidden="true">{keys.map((key) => <kbd key={key} class="key">{keyText(key)}</kbd>)}</span>
             </button>
           </li>
         ))}
@@ -79,6 +79,14 @@ function SettingsView({ app, state }: { app: App; state: State }) {
           {texts.settingPassedOver}
         </label>
         <span id="passed-over-help" class="setting-help quiet">{texts.settingPassedOverHelp}</span>
+      </p>
+      <p class="setting">
+        <label class="setting-label">
+          <input class="setting-box" type="checkbox" aria-describedby="single-keys-help" checked={app.singleKeys}
+            onChange={(event) => app.changeSetting("single-keys", event.currentTarget.checked)} />
+          {texts.settingSingleKeys}
+        </label>
+        <span id="single-keys-help" class="setting-help quiet">{texts.settingSingleKeysHelp}</span>
       </p>
     </Dialog>
   );

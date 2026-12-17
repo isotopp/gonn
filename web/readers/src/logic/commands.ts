@@ -1,6 +1,8 @@
 // What each screen can do, with its keys. The keyboard, the help page and
 // its buttons all come from this table.
 
+import { isSingle } from "./keys";
+
 export type ScreenName = "groups" | "all" | "menu" | "article";
 
 export type CommandId =
@@ -81,8 +83,28 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
   ],
 };
 
-export function commandOf(screen: ScreenName, key: string): CommandId | undefined {
-  return commands[screen].find((command) => command.keys.includes(key))?.id;
+/**
+ * The commands of a screen with the keys that work. Without `single` keys
+ * (letters, digits and signs, WCAG 2.1.4) there are no labels, so Enter
+ * selects the row of the cursor.
+ */
+export function commandsOf(screen: ScreenName, single: boolean): readonly Command[] {
+  if (single) {
+    return commands[screen];
+  }
+  return commands[screen].filter(({ id }) => id !== "openLabel").map((command) => {
+    const keys = { toggle: ["Enter"], goUnseen: [] }[command.id as string] ?? command.keys.filter((key) => !isSingle(key));
+    return { ...command, keys };
+  });
+}
+
+export function commandOf(screen: ScreenName, key: string, single: boolean): CommandId | undefined {
+  return commandsOf(screen, single).find((command) => command.keys.includes(key))?.id;
+}
+
+/** The keys as `aria-keyshortcuts` spells them. */
+export function shortcutsOf(keys: readonly string[]): string {
+  return keys.map((key) => (key === "Undo" ? "Control+Z Meta+Z" : /^[A-Z]$/.test(key) ? `Shift+${key}` : key)).join(" ");
 }
 
 /** The key as it is shown: `X` is printed on the keyboard with Shift. */

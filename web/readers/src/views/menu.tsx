@@ -64,12 +64,13 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
       aria-level={child ? 2 : 1}
       aria-selected={row.chosen === "all"}
       aria-expanded={single ? undefined : row.open}
+      aria-label={rowName(row, app.singleKeys, now)}
       tabIndex={current ? 0 : -1}
       data-home={current || undefined}
       onClick={(event) => (event.shiftKey ? app.chooseTo(at) : app.toggleRow(at))}
     >
       <span role="gridcell" class="thread-state">
-        <span class="thread-label">{row.label}</span>
+        {app.singleKeys && <span class="thread-label">{row.label}</span>}
         <span class="thread-mark" aria-hidden="true">{row.chosen === "all" ? "✓" : row.chosen === "some" ? "–" : ""}</span>
         {row.chosen === "some" && <span class="spoken">{texts.someSelected(row.chosenCount, row.numbers.length)}</span>}
         {row.read && <span class="spoken">{texts.wasRead}</span>}
@@ -118,6 +119,22 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
   );
 }
 
+/** What a screen reader says for a row: its texts without the names of the buttons. */
+function rowName(row: Row, labels: boolean, now: number): string {
+  const { subject, articles, why } = row.source;
+  const child = row.article !== undefined;
+  return [
+    labels && row.label,
+    row.chosen === "some" && texts.someSelected(row.chosenCount, row.numbers.length),
+    row.read && texts.wasRead,
+    ...signsOf(child ? row.first.why : why, row.later).map(([, text]) => text),
+    !child && subject,
+    row.first.from,
+    child ? texts.lines(row.first.lines) : articles.length > 1 && texts.articles(articles.length),
+    ageInWords(row.first.date, now),
+  ].filter(Boolean).join(", ");
+}
+
 /** At the top of a page, an article says again which thread it belongs to. */
 function ChildTitle({ row, at }: { row: Row; at: number }) {
   return (
@@ -131,14 +148,27 @@ function ChildTitle({ row, at }: { row: Row; at: number }) {
 
 const depthClass = ({ depth }: MenuArticle) => `is-depth-${Math.min(depth, 6)}`;
 
+function signsOf(why: Why | undefined, later: boolean): [sign: string, text: string][] {
+  const signs: [string, string][] = [];
+  if (later) {
+    signs.push(["◷", texts.keptForLater]);
+  }
+  if (why?.answersOwn) {
+    signs.push(["↩", texts.answersYou]);
+  }
+  if (why?.rule) {
+    signs.push(["★", texts.byRule]);
+  }
+  return signs;
+}
+
 function SignView({ why, later }: { why: Why | undefined; later: boolean }) {
-  const signs = [later && ["◷", texts.keptForLater], why?.answersOwn && ["↩", texts.answersYou], why?.rule && ["★", texts.byRule]];
   return (
     <>
-      {signs.map((sign) => sign && (
-        <span key={sign[1]} class="thread-sign" title={sign[1]}>
-          <span aria-hidden="true">{sign[0]}</span>
-          <span class="spoken">{sign[1]}</span>
+      {signsOf(why, later).map(([sign, text]) => (
+        <span key={text} class="thread-sign" title={text}>
+          <span aria-hidden="true">{sign}</span>
+          <span class="spoken">{text}</span>
         </span>
       ))}
     </>

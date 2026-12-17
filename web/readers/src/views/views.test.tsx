@@ -69,3 +69,44 @@ describe("the focus", () => {
     expect(document.activeElement?.textContent).toContain("T1");
   });
 });
+
+describe("a screen reader", () => {
+  it("hears how much of a thread is selected", async () => {
+    const { press } = await show(fakeSite({ a: [3] }).site, "#/group/a");
+    const name = () => document.activeElement?.getAttribute("aria-label");
+    expect(name()).toMatch(/^a, T1, .*, 3 articles, /);
+    await press("(", "a", "c", "ArrowUp", "ArrowUp");
+    expect(name()).toMatch(/^a, 1 of 3 selected, T1, /);
+    expect(document.activeElement?.getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("finds a name on every control and region, and sees no label that is off", async () => {
+    const { app, press, one } = await show({ ...fakeSite({ a: [3, 1], b: [1] }).site }, "#/group/a");
+    const unnamed = () => [...root!.querySelectorAll("button, a, input, select, header:not(article header), main, footer, section, nav, dialog, article, [role=treegrid], [role=listbox]")]
+      .filter((element) => {
+        const by = element.getAttribute("aria-labelledby");
+        const label = element.id ? root!.querySelector(`label[for="${element.id}"]`) : null;
+        return !(element.getAttribute("aria-label") ?? (by && root!.querySelector(`#${by}`)?.textContent) ?? label?.textContent ?? element.closest("label")?.textContent ?? element.textContent)?.trim();
+      }).map((element) => element.outerHTML);
+    const look = async () => {
+      await act(async () => undefined);
+      expect(unnamed()).toEqual([]);
+    };
+    await look();
+    for (const dialog of ["help", "settings", "goTo"] as const) {
+      act(() => app.run(dialog));
+      await look();
+      act(() => app.closeDialog());
+    }
+    expect(one(".thread-label").textContent).toBe("a");
+    act(() => app.changeSetting("single-keys", false));
+    expect(one(".thread-label")).toBeNull();
+    expect([...root!.querySelectorAll(".key")].map((key) => key.textContent)).toEqual(["Space"]);
+    await press("Enter", " ");
+    await look();
+    act(() => app.go({ screen: "groups" }));
+    await look();
+    act(() => app.go({ screen: "all" }));
+    await look();
+  });
+});

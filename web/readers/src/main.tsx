@@ -43,10 +43,16 @@ function focus(target: EventTarget | null): Focus {
 
 window.addEventListener("keydown", (event) => {
   const { key, code, shiftKey: shift, ctrlKey: ctrl, metaKey: meta, altKey: alt, repeat } = event;
-  if (!event.isComposing && app.press({ key, code, shift, ctrl, meta, alt, repeat, caps: event.getModifierState("CapsLock") }, focus(event.target))) {
+  if (!event.isComposing && app.press({ key, code, shift, ctrl, meta, alt, repeat }, focus(event.target))) {
     event.preventDefault();
   }
 });
+
+// Each of these events tells whether Caps Lock is on. A Mac sends only keyup
+// for the key itself when it goes off.
+for (const name of ["keydown", "keyup", "mousedown"] as const) {
+  window.addEventListener(name, (event: KeyboardEvent | MouseEvent) => app.setCaps(event.getModifierState("CapsLock")), true);
+}
 
 // A button does not take the focus from a mouse, so that Space goes on and a
 // dialog gives the focus back to the menu or the article. Dragging needs the

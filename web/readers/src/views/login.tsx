@@ -2,7 +2,8 @@ import { useEffect, useRef } from "preact/hooks";
 import type { App, State } from "../logic/app";
 import { texts } from "../logic/texts";
 
-export function LoginView({ app, login }: { app: App; login: State["login"] }) {
+export function LoginView({ app, state }: { app: App; state: State }) {
+  const { login } = state;
   const username = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
 
@@ -21,7 +22,7 @@ export function LoginView({ app, login }: { app: App; login: State["login"] }) {
   };
 
   return (
-    <main class="app-main">
+    <main class="app-main" aria-labelledby="login-title">
       <section id="login" class="login" aria-labelledby="login-title">
         <h1 id="login-title" class="login-title">{texts.login}</h1>
         <p class="login-intro quiet">{login.again ? texts.loginAgain : texts.loginIntro}</p>
@@ -32,6 +33,7 @@ export function LoginView({ app, login }: { app: App; login: State["login"] }) {
           <label class="login-label" for="password">{texts.password}</label>
           <input ref={password} id="password" name="password" class="field" type="password" required
             autocomplete="current-password" aria-describedby="login-error" />
+          <p class="caps" role="status">{state.caps && texts.capsLock}</p>
           <button class="button is-main login-button" type="submit" disabled={login.busy}>
             {login.busy ? texts.loginBusy : texts.login}
           </button>

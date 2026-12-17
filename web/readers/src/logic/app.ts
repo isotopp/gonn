@@ -42,6 +42,8 @@ export interface State {
   readonly older: readonly MenuArticle[] | undefined;
   /** Whether the article goes on below the screen. */
   readonly more: boolean;
+  /** Whether Caps Lock is on, as far as the last key or click told. */
+  readonly caps: boolean;
   readonly dialog: "goTo" | "help" | "settings" | undefined;
   /** "(" was pressed, and the label of a thread has to follow. */
   readonly opening: boolean;
@@ -72,6 +74,7 @@ const initial: State = {
   login: { busy: false, error: "", again: false, username: "" },
   session: undefined,
   settings: {},
+  caps: false,
   place: { screen: "groups" },
   groups: undefined,
   problem: "",
@@ -311,10 +314,10 @@ export class App {
     if (typing || pressing) {
       return false;
     }
-    if (this.screen === "menu" && this.pressLabel(key, press.repeat)) {
+    if (this.screen === "menu" && this.singleKeys && this.pressLabel(key, press.repeat)) {
       return true;
     }
-    const command = commandOf(this.screen, key);
+    const command = commandOf(this.screen, key, this.singleKeys);
     if (!command) {
       return false;
     }
@@ -324,6 +327,17 @@ export class App {
       this.run(command);
     }
     return true;
+  }
+
+  /** Whether letters, digits and signs are keys. */
+  get singleKeys(): boolean {
+    return this.state.settings["single-keys"] !== false;
+  }
+
+  setCaps(caps: boolean): void {
+    if (caps !== this.state.caps) {
+      this.set({ caps });
+    }
   }
 
   /** Takes a label, also the one after "(". */
@@ -650,6 +664,9 @@ export class App {
   /** Lists what the menu does not have of the thread: what was read before. */
   async loadOlder(): Promise<void> {
     const { visit } = this.state;
+    if (this.state.older) {
+      return this.set({ older: undefined });
+    }
     const place = this.placeOfShown();
     const key = this.shown && refKey(this.shown);
     if (!visit || !place || place.group !== visit.menu.group) {
@@ -973,7 +990,7 @@ export class App {
     this.set({ dialog: undefined });
   }
 
-  changeSetting(name: "keep-passed-over", value: boolean): void {
+  changeSetting(name: "keep-passed-over" | "single-keys", value: boolean): void {
     this.save({ [name]: value });
   }
 

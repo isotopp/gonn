@@ -159,6 +159,8 @@ describe("articles on the way", () => {
     expect(at()).toBe(3);
     await press("o");
     expect(app.state.older?.map(({ number }) => number)).toEqual([1, 2]);
+    await press("o");
+    expect(app.state.older).toBeUndefined();
     app.peek({ group: "a", number: 1 });
     await settled();
     expect([at(), app.state.older]).toEqual([1, undefined]);

@@ -8,6 +8,7 @@ import { Slots } from "../logic/slots";
 import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
 import { classes } from "./classes";
+import { CommandButton, keysOf } from "./command";
 
 /**
  * One article. The focus is on the article itself, so that a screen reader
@@ -50,6 +51,7 @@ export function ArticleView({ app, state, shown }: { app: App; state: State; sho
 function ByLine({ app, state, article }: { app: App; state: State; article: Article }) {
   const date = headerOf(article.headers, "Date");
   const place = app.placeOfShown();
+  const source = keysOf(app, "source");
   const others = article.groups.filter(({ group }) => group !== place?.group).map(({ group }) => group);
   const answered = article.answers?.groups.find(({ group }) => group === place?.group)?.number;
   const author = answered !== undefined && state.visit ? find(state.visit, answered)?.article.from : undefined;
@@ -62,10 +64,10 @@ function ByLine({ app, state, article }: { app: App; state: State; article: Arti
       </p>
       <p class="article-actions">
         {article.answers && article.answers.groups.length > 0 && (
-          <button class="button article-answers" onClick={() => app.showAnswered()}><bdi>{texts.answers(author ?? "")}</bdi><kbd class="key">a</kbd></button>
+          <CommandButton app={app} id="answered" class="button article-answers"><bdi>{texts.answers(author ?? "")}</bdi></CommandButton>
         )}
-        <button class="button article-older" aria-expanded={state.older !== undefined} onClick={() => void app.loadOlder()}>{texts.older}<kbd class="key">o</kbd></button>
-        {place && <a class="button article-source" href={sourcePath(place.group, place.number)} target="_blank" rel="noopener noreferrer">{texts.source}<kbd class="key">s</kbd></a>}
+        <CommandButton app={app} id="older" class="button article-older" expanded={state.older !== undefined}>{texts.older}</CommandButton>
+        {place && <a class="button article-source" href={sourcePath(place.group, place.number)} target="_blank" rel="noopener noreferrer" aria-keyshortcuts={source.shortcuts}>{texts.source}{source.shown}</a>}
         <label class="article-charset quiet">
           {texts.charset}
           <select class="field" value={state.charset} onChange={(event) => app.setCharset(event.currentTarget.value)}>

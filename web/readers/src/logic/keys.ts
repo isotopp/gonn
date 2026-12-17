@@ -8,7 +8,6 @@ export interface KeyPress {
   readonly meta: boolean;
   readonly alt: boolean;
   readonly repeat: boolean;
-  readonly caps: boolean;
 }
 
 /**

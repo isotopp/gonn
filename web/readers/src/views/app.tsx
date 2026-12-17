@@ -1,9 +1,10 @@
+import { useEffect } from "preact/hooks";
 import type { App, State } from "../logic/app";
 import { texts } from "../logic/texts";
-import { keyText } from "../logic/commands";
 import { endOfThread, readingPlace } from "../logic/reading";
 import { chosenThreads, isLastPage, pageNumber } from "../logic/visit";
 import { ArticleView } from "./article";
+import { CommandButton } from "./command";
 import { AllGroupsView, GroupsView } from "./groups";
 import { DialogView } from "./dialogs";
 import { LoginView } from "./login";
@@ -12,8 +13,12 @@ import { useApp } from "./use";
 
 export function AppView({ app }: { app: App }) {
   const state = useApp(app);
+  const name = texts.documentTitle(state.phase === "in" ? title(state) : texts.appName);
+  useEffect(() => {
+    document.title = name;
+  }, [name]);
   if (state.phase === "login") {
-    return <LoginView app={app} login={state.login} />;
+    return <LoginView app={app} state={state} />;
   }
   if (state.phase === "starting") {
     return (
@@ -25,36 +30,34 @@ export function AppView({ app }: { app: App }) {
   }
   return (
     <>
-      <header id="header" class="app-header">
+      <header id="header" class="app-header" aria-label={texts.headerName}>
         <button class="button" onClick={() => app.go({ screen: "groups" })}>{texts.groups}</button>
         <h1 id="title" class="app-title">{title(state)}</h1>
+        <span id="caps" class="caps" role="status">{state.caps && app.singleKeys && texts.capsLock}</span>
         <span id="place" class="app-place quiet">{placeText(app)}</span>
-        <button class="button" aria-haspopup="dialog" onClick={() => app.run("settings")}>{texts.settings}</button>
-        <button class="button" aria-haspopup="dialog" onClick={() => app.run("help")}>{texts.keys}<kbd class="key">?</kbd></button>
+        <CommandButton app={app} id="settings" class="button" popup="dialog">{texts.settings}</CommandButton>
+        <CommandButton app={app} id="help" class="button" popup="dialog">{texts.keys}</CommandButton>
         <button class="button logout" onClick={() => void app.logout()}>{texts.logout}</button>
       </header>
-      <main id="main" class="app-main" onScroll={() => app.scrolled()}>
+      <main id="main" class="app-main" aria-labelledby="title" onScroll={() => app.scrolled()}>
         {state.motd && state.place.screen !== "group" && <MotdView text={state.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
         {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
         {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
       </main>
-      <footer id="footer" class="app-footer">
+      <footer id="footer" class="app-footer" aria-label={texts.footerName}>
         {state.visit && state.visit.starts.length > 1 && app.screen === "menu" && (
-          <button class="button" onClick={() => app.run("previousPage")}>{texts.previousPage}</button>
+          <CommandButton app={app} id="previousPage" class="button">{texts.previousPage}</CommandButton>
         )}
         <span class="grow" />
-        {app.screen === "article" && <button class="button" onClick={() => app.run("back")}>{app.backText}</button>}
+        {app.screen === "article" && <CommandButton app={app} id="back" class="button">{app.backText}</CommandButton>}
         {app.screen === "article" && state.peeks.length === 0 && state.visit?.reading && endOfThread(state.visit) > state.visit.reading.at + 1 && (
-          <button class="button" onClick={() => app.run("skipThread")}>{texts.skipThread}<kbd class="key">k</kbd></button>
+          <CommandButton app={app} id="skipThread" class="button">{texts.skipThread}</CommandButton>
         )}
         {app.screen === "menu" && state.visit && state.visit.chosen.size > 0 && !isLastPage(state.visit) && (
-          <button class="button" onClick={() => app.run("readNow")}>{texts.readNow}<kbd class="key">{keyText("Z")}</kbd></button>
+          <CommandButton app={app} id="readNow" class="button">{texts.readNow}</CommandButton>
         )}
-        <button id="go" class="button is-main go" onClick={() => app.goOn()}>
-          {app.goText}
-          {state.place.screen !== "all" && <kbd class="key">Space</kbd>}
-        </button>
+        <CommandButton app={app} id="go" elementId="go" class="button is-main go">{app.goText}</CommandButton>
       </footer>
       <DialogView app={app} state={state} />
       {/* Both stay in the page, so that a screen reader hears each change. */}

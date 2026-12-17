@@ -62,7 +62,7 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
 /** A key of a US keyboard; "X" is Shift and x. */
 export function key(name: string, more: Partial<KeyPress> = {}): KeyPress {
   const code = /^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : name === " " ? "Space" : name;
-  return { key: name, code, shift: /^[A-Z]$/.test(name), ctrl: false, meta: false, alt: false, repeat: false, caps: false, ...more };
+  return { key: name, code, shift: /^[A-Z]$/.test(name), ctrl: false, meta: false, alt: false, repeat: false, ...more };
 }
 
 /** Lets all answers that are ready arrive, without a timer. */
