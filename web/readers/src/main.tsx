@@ -29,6 +29,14 @@ const app = new App({
 
 window.addEventListener("popstate", () => app.addressChanged());
 
+window.addEventListener("online", () => app.tryAgain());
+document.addEventListener("visibilitychange", () => document.hidden && app.hidden());
+window.addEventListener("pagehide", () => app.closing());
+// The browser may bring the page back as it was, with requests that ended.
+window.addEventListener("pageshow", (event) => event.persisted && app.tryAgain());
+// Only the reader can decide to lose marks that gonn does not take now.
+window.addEventListener("beforeunload", (event) => app.marksWait && event.preventDefault());
+
 function focus(target: EventTarget | null): Focus {
   if (target instanceof Element) {
     if (target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) {

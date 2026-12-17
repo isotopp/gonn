@@ -108,7 +108,7 @@ describe("an article that is gone", () => {
     const { app, press, at, state } = await reading("a b", gone(2, 3));
     await press("n");
     expect([at(), state(2), state(3)]).toEqual([4, "read", "read"]);
-    expect(app.state.message?.text).toBe(texts.skippedGone(1));
+    expect(app.state.message?.text).toBe(texts.skippedGone(2));
     await press("p");
     expect(at()).toBe(1);
   });
@@ -125,12 +125,18 @@ describe("an article that did not load", () => {
   it("is not passed by Space, which tries again, and stays unread after n", async () => {
     const { app, api, press, at, state } = await reading("a", { article: async () => { throw offline(); } });
     expect(app.slot(app.shown!)?.status).toBe("failed");
+    const asked = () => api.article.mock.calls.filter(([, number]) => number === 1).length;
+    const before = asked();
     await press("SPACE");
-    expect([at(), api.article.mock.calls.length]).toEqual([1, 2]);
-    api.article.mockImplementation(async () => example as unknown as Article);
+    expect([at(), asked() > before]).toEqual([1, true]);
+    api.article.mockImplementation(async (_, number) => {
+      if (number === 2) {
+        throw offline();
+      }
+      return example as unknown as Article;
+    });
     await press("SPACE");
     expect([at(), app.slot(app.shown!)?.status]).toEqual([1, "ready"]);
-    api.article.mockImplementation(async () => { throw offline(); });
     await press("n n");
     expect([at(), state(1), state(2)]).toEqual([3, "read", "selected"]);
   });
@@ -178,9 +184,9 @@ describe("articles on the way", () => {
     const { app, api, press } = await reading("a");
     app.setCharset("koi8-r");
     await settled();
-    expect(api.article).toHaveBeenLastCalledWith("a", 1, "koi8-r");
+    expect(api.article).toHaveBeenCalledWith("a", 1, "koi8-r");
     await press("n");
-    expect(api.article).toHaveBeenLastCalledWith("a", 2, "koi8-r");
+    expect(api.article).toHaveBeenCalledWith("a", 2, "koi8-r");
     await press("N");
     expect(app.state.charset).toBe("");
   });

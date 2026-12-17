@@ -39,6 +39,14 @@ export function AppView({ app }: { app: App }) {
         <CommandButton app={app} id="help" class="button" popup="dialog">{texts.keys}</CommandButton>
         <button class="button logout" onClick={() => void app.logout()}>{texts.logout}</button>
       </header>
+      <div id="connection" class="connection" role="status">
+        {(state.offline || app.marksWait) && (
+          <p class="connection-text">
+            {state.offline ? texts.noConnection : texts.marksWait}
+            <button class="button is-framed" onClick={() => app.tryAgain()}>{texts.tryAgain}</button>
+          </p>
+        )}
+      </div>
       <main id="main" class="app-main" aria-labelledby="title" onScroll={() => app.scrolled()}>
         {state.motd && state.place.screen !== "group" && <MotdView text={state.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}

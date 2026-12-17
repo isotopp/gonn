@@ -115,6 +115,17 @@ body {
 .notice-title { margin: 0; font-size: var(--text-normal); }
 
 .grow { flex: 1; }
+.connection-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border) solid var(--color-line);
+  background: var(--color-selected);
+}
 .caps { margin: 0; color: var(--color-error); font-weight: var(--weight-strong); }
 .app-place { white-space: nowrap; }
 .app-footer { border-top: var(--border) solid var(--color-line); }

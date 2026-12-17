@@ -20,6 +20,7 @@ const capacity = 300;
 
 export class Shelf {
   private readonly slots = new Map<string, Slot>();
+  private readonly coming = new Map<string, Promise<Slot>>();
 
   constructor(
     private readonly api: Pick<Api, "article" | "articleById">,
@@ -32,12 +33,18 @@ export class Shelf {
   }
 
   /** Fetches an article, unless it is here or on its way. */
-  async load(ref: ArticleRef): Promise<Slot> {
+  load(ref: ArticleRef): Promise<Slot> {
     const key = refKey(ref);
     const present = this.slots.get(key);
-    if (present && present.status !== "failed") {
-      return present;
+    if (present && (present.status === "ready" || present.status === "gone")) {
+      return Promise.resolve(present);
     }
+    const coming = this.coming.get(key) ?? this.fetch(key, ref);
+    this.coming.set(key, coming);
+    return coming;
+  }
+
+  private async fetch(key: string, ref: ArticleRef): Promise<Slot> {
     const loading: Slot = { status: "loading" };
     this.slots.set(key, loading);
     let slot: Slot;
@@ -55,6 +62,7 @@ export class Shelf {
     if (this.slots.get(key) !== loading) {
       return slot; // The shelf was cleared meanwhile.
     }
+    this.coming.delete(key);
     this.slots.delete(key); // The newest last.
     this.slots.set(key, slot);
     for (const [oldest, { status }] of this.slots) {
@@ -69,7 +77,17 @@ export class Shelf {
     return slot;
   }
 
+  /** What failed can be loaded ahead again. */
+  forgetFailed(): void {
+    for (const [key, { status }] of this.slots) {
+      if (status === "failed") {
+        this.slots.delete(key);
+      }
+    }
+  }
+
   clear(): void {
     this.slots.clear();
+    this.coming.clear();
   }
 }

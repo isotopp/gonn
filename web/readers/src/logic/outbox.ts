@@ -9,8 +9,8 @@ const firstWait = 2_000;
 const longestWait = 30_000;
 
 export interface OutboxEvents {
-  /** `waiting` has the groups with marks that are still to be sent. */
-  answered(answer: MarksAnswer, waiting: ReadonlySet<string>): void;
+  /** Marks of `group` are in. `waiting` has the groups with marks that are still to be sent. */
+  answered(answer: MarksAnswer, waiting: ReadonlySet<string>, group: string): void;
   /** gonn does not take these marks, now or later. */
   refused(batch: Batch, error: ApiError): void;
   /** The session has ended; `resume` goes on after the login. */
@@ -69,7 +69,7 @@ export class Outbox {
 
   /** Ends when all was sent, or cannot be sent now. */
   async settled(): Promise<void> {
-    if (!this.empty && !this.stuck && !this.paused) {
+    if (!this.empty && !this.paused && (this.sending || !this.stuck)) {
       const done = new Promise<void>((resolve) => this.idle.push(resolve));
       this.flush();
       await done;
@@ -150,7 +150,7 @@ export class Outbox {
       mine.shift();
       this.wait = 0;
       if (answer) {
-        this.events.answered(answer, new Set(mine.map(({ group }) => group)));
+        this.events.answered(answer, new Set(mine.map(({ group }) => group)), batch.group);
       } else if (failure instanceof ApiError) {
         this.events.refused(batch, failure);
       } else {
