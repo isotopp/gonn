@@ -2,7 +2,7 @@
 
 Recorded 2026-12-16 with the [research](research.md), for later sessions to implement. Revision 2 of the same day follows the operator's decisions: a REST or RPC interface instead of NNRP, only this gonn's own server, one SQLite file per user. The [interface proposal](interface-proposal.md) has the details.
 
-**Status:** gonn's side is done but for [what is open](#what-is-open). The epic [reader interface](../2026-12-16-reader-interface/user-stories.md) built it, and counts where the two differ. It is on that epic's branch, `epic/reader-interface`, and gets into `main` after the new article store. The texts below are the demands as they were written; "Today" in them means before the epic.
+**Status:** gonn's side is done but for [what is open](#what-is-open). The epic [reader interface](../2026-12-16-reader-interface/user-stories.md) built it, and counts where the two differ. It is in `main` since 2026-12-17.
 
 The IDs are stable. Add new demands at the end, and mark dropped ones instead of deleting them.
 
@@ -12,10 +12,10 @@ The IDs are stable. Add new demands at the end, and mark dropped ones instead of
 | [G-02](#dropped) | NNTP over a WebSocket | **Dropped** | |
 | [G-03](#g-03--login-and-session) | Login and session | Done | [Sessions](../../docs/reference/reader-api.md#sessions), [T-06](../2026-12-16-reader-interface/reports/T-06.md) |
 | [G-04](#dropped) | Other news servers | **Dropped** | |
-| [G-05](#g-05--one-database-per-user) | One database per user | Done; the load check is open | `internal/userdb`, [T-05](../2026-12-16-reader-interface/reports/T-05.md), [T-08](../2026-12-16-reader-interface/reports/T-08.md) |
+| [G-05](#g-05--one-database-per-user) | One database per user | Done | `internal/userdb`, [T-05](../2026-12-16-reader-interface/reports/T-05.md), [T-08](../2026-12-16-reader-interface/reports/T-08.md) |
 | [G-06](#dropped) | `Xref` in the overview | **Dropped** | |
 | [G-07](#g-07--full-text-search) | Full-text search | **Not done: an epic of its own** | |
-| [G-08](#g-08--limits-for-the-web-interface) | Limits for the web interface | Done; how many users a site serves is open | [Limits](../../docs/reference/reader-api.md#limits), [T-17](../2026-12-16-reader-interface/reports/T-17.md) |
+| [G-08](#g-08--limits-for-the-web-interface) | Limits for the web interface | Done | [Limits](../../docs/reference/reader-api.md#limits), [T-17](../2026-12-16-reader-interface/reports/T-17.md) |
 | [G-09](#g-09--fast-overview-for-large-groups) | Fast overview for large groups | Measured and decided: no cache, no overview store. To be measured again on the new article store | [Numbers](../2026-12-16-reader-interface/menu-load.md), [T-13](../2026-12-16-reader-interface/reports/T-13.md) |
 | [G-10](#g-10--one-reader-core-for-nnrp-and-web) | One reader core for NNRP and web | Done | `internal/reader`, [T-03](../2026-12-16-reader-interface/reports/T-03.md) |
 | [G-11](#g-11--the-reading-interface) | The reading interface | Done, with rules and posting | [Reference](../../docs/reference/reader-api.md), `internal/readerapi` |
@@ -25,9 +25,9 @@ The IDs are stable. Add new demands at the end, and mark dropped ones instead of
 
 ## What is open
 
-- **G-05, G-08:** T-18 measures what web readers cost the feed, and how many users a site with the default settings serves. The handbook does not give a number until then.
+- **G-05, G-08:** T-18 measured 50 readers in a hurry beside a feed: none was refused, and they cost the feed about a tenth ([numbers](../2026-12-16-reader-interface/load.md#on-the-article-store)). How many more a site serves was not measured.
 - **G-07:** full-text search.
-- **G-09:** the menu's times on the new article store, and on the disks of the production site.
+- **G-09:** Measured on the new article store: one reader is within the targets ([numbers](../2026-12-16-reader-interface/menu-load.md#on-the-article-store)).
 - **G-11:** a test that the TypeScript types of the app fit the JSON. The examples are files that gonn's tests use (`internal/readerapi/testdata/`), for the app to use too.
 
 The demands depended on each other like this:
