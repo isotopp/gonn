@@ -3,6 +3,9 @@ package tests
 import (
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -336,6 +339,7 @@ func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := newAdmissionSite(t)
+			addQueueingPeer(t, s, "other")
 			setFaults(t, s.site, c.fault)
 			s.feed("failing", 1, 0, 0, "makes the queue fail\r\n")
 			stopped := "ERROR outbound queue failed, queuing stopped until a restart peer=down"
@@ -369,6 +373,9 @@ func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
 				t.Fatalf("outbound down not queued: %s; want %s", line, notQueued)
 			}
 			expectLogged(t, s, stopped, 1)
+			if status := s.control("peer", "status", "other"); !strings.Contains(status, "outbound queue: 6 waiting") {
+				t.Errorf("the other peer: %q; want all 6 articles in its queue", status)
+			}
 			expectLogged(t, s, "admission state changed", 0)
 			expectRetrievable(t, s, warmUp)
 
@@ -385,6 +392,20 @@ func TestFailedQueueStopsQueuingForThatPeerUntilRestart(t *testing.T) {
 	}
 }
 
+// addQueueingPeer adds a peer whose outbound is paused, so it queues every
+// article.
+func addQueueingPeer(t *testing.T, s *syncRoundSite, name string) {
+	t.Helper()
+	password := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(password, []byte("fixture-outbound\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.control("peer", "outbound", "set", name, "127.0.0.1:1", "remote-login", "--password-file", password)
+	s.control("peer", "pause", name, "outbound")
+	runSubscriptionCLI(t, s.binary, s.site, true, "limit", name, "*")
+	runSubscriptionCLI(t, s.binary, s.site, true, "request", name, "*")
+}
+
 func TestQueueOutOfSpaceIsLoggedOnceWhileItLasts(t *testing.T) {
 	t.Parallel()
 	s := newAdmissionSite(t)
@@ -398,6 +419,14 @@ func TestQueueOutOfSpaceIsLoggedOnceWhileItLasts(t *testing.T) {
 			t.Fatalf("want one warning per run of failed appends, got:\n%s", strings.Join(s.log.lines(), "\n"))
 		}
 		expectAdmission(t, s, "running")
+		if got, want := statsLine(t, s.control("stats"), "outbound down not queued"), strconv.Itoa(3*(run+1)); got != want {
+			t.Errorf("outbound down not queued: %s; want %s", got, want)
+		}
+		if out := s.control("peer", "purge", "down"); !strings.Contains(out, strconv.Itoa(waiting)+" waiting") {
+			t.Errorf("purge with a full disk: %q; want %d waiting", out, waiting)
+		}
+		waiting = 0
+		expectWaiting(t, s, waiting)
 
 		setFaults(t, s.site)
 		s.feed("resumed-"+strings.ToLower(errno), 1, 0, 0, "queued again\r\n")

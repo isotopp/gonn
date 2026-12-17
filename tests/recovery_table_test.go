@@ -294,6 +294,28 @@ func copyFixtureFile(t *testing.T, source, target string) {
 	}
 }
 
+// restoreQueue rolls the queue of "down" back to the copy.
+func (f *ringFixture) restoreQueue(from storeCopy) {
+	f.t.Helper()
+	path := peerQueuePath(f.site, "down")
+	if err := os.RemoveAll(path); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.CopyFS(path, os.DirFS(peerQueuePath(string(from), "down"))); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// queueFile returns the one file of the queue of "down" with the suffix.
+func (f *ringFixture) queueFile(suffix string) string {
+	f.t.Helper()
+	found, err := filepath.Glob(filepath.Join(peerQueuePath(f.site, "down"), "*"+suffix))
+	if err != nil || len(found) != 1 {
+		f.t.Fatalf("files of the queue with %s: %v, %v; want one", suffix, found, err)
+	}
+	return found[0]
+}
+
 // daemonLog collects what the daemon logs.
 type daemonLog struct {
 	mu   sync.Mutex
@@ -429,6 +451,72 @@ func TestRecoverySettlesQueueEntriesWhoseArticleIsMissing(t *testing.T) {
 	f.start()
 	f.file(6, 6)
 	f.expectDelivered(6)
+	log.expectNoRepeats(t)
+}
+
+// The queue, damaged in the ways a power loss can: it is older than the article
+// store, its last line is torn, its end is zeros, or its progress is lost. gonn
+// opens it each time, loses only the entries that are damaged, and offers
+// articles again only if their progress is lost. The package tests of peerqueue
+// have the variants.
+func TestRecoveryOpensADamagedQueue(t *testing.T) {
+	t.Parallel()
+	f := newRecoveryFixture(t)
+	f.file(0, 2)
+	f.stop()
+	before := f.copyStores()
+	f.start()
+	f.file(3, 5)
+	f.stop()
+	log := f.recordLog()
+
+	f.restoreQueue(before)
+	f.start()
+	f.expectRetrievable(3, 4, 5)
+	f.expectDelivered(0, 1, 2)
+
+	// While the peer is paused nobody takes the entries. If the progress counted
+	// them as taken, it would be dropped with the torn line.
+	setOutbound := func(action string) {
+		controlTestCommand(t, f.binary, f.site, true, "peer", action, "down", "outbound")
+	}
+	setOutbound("pause")
+	f.file(6, 7)
+	sendNNTPCommand(t, f.conn, f.reader, "IHAVE "+ringID(3), 435)
+	f.stop()
+	segment, err := os.ReadFile(f.queueFile(".segment"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.queueFile(".segment"), segment[:len(segment)-5], 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.start()
+	setOutbound("resume")
+	f.expectDelivered(6)
+
+	setOutbound("pause")
+	f.file(8, 9)
+	f.stop()
+	if segment, err = os.ReadFile(f.queueFile(".segment")); err != nil {
+		t.Fatal(err)
+	}
+	lastLine := bytes.LastIndexByte(segment[:len(segment)-1], '\n') + 1
+	clear(segment[lastLine:])
+	if err := os.WriteFile(f.queueFile(".segment"), segment, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.start()
+	setOutbound("resume")
+	f.expectDelivered(8)
+
+	f.stop()
+	if err := os.Remove(f.queueFile(".progress")); err != nil {
+		t.Fatal(err)
+	}
+	f.start()
+	f.file(10, 10)
+	f.expectDelivered(0, 1, 2, 6, 8, 10)
 	log.expectNoRepeats(t)
 }
 

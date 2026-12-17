@@ -155,6 +155,8 @@ type downstreamFixture struct {
 	address string
 	ca      string
 	events  chan downstreamObservation
+	// has, if set, is the history of the downstream: it refuses what it has.
+	has *sync.Map
 }
 
 func newDownstreamFixture(t *testing.T, startTLS bool, responses map[string]int) downstreamFixture {
@@ -265,6 +267,11 @@ func (f downstreamFixture) serveIHAVE(secured net.Conn, reader *bufio.Reader, re
 			return
 		}
 		response := responses[id]
+		if f.has != nil {
+			if _, found := f.has.Load(id); found {
+				response = 435
+			}
+		}
 		if response == 435 || response == 436 {
 			_, _ = fmt.Fprintf(secured, "%d Fixture offer response\r\n", response)
 			f.events <- downstreamObservation{kind: "offer", id: id}
@@ -278,6 +285,9 @@ func (f downstreamFixture) serveIHAVE(secured net.Conn, reader *bufio.Reader, re
 		}
 		if response == 0 {
 			response = 235
+		}
+		if f.has != nil {
+			f.has.Store(id, true)
 		}
 		_, _ = fmt.Fprintf(secured, "%d Fixture transfer response\r\n", response)
 		f.events <- downstreamObservation{kind: "article", id: id, raw: raw}
