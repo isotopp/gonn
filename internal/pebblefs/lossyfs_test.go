@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"path"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -34,6 +35,9 @@ type lossyNode struct {
 	dir    bool
 	data   []byte
 	synced []byte
+	// dirty are the parts of data that the next sync writes out, as pairs of
+	// a first byte and the byte after the last.
+	dirty [][2]int
 }
 
 // lossyChange is a step that a directory keeps or loses as a whole.
@@ -58,7 +62,7 @@ func (f *lossyFS) afterKill() *lossyFS {
 	nodes := map[*lossyNode]*lossyNode{}
 	node := func(n *lossyNode) *lossyNode {
 		if n != nil && nodes[n] == nil {
-			nodes[n] = &lossyNode{n.dir, append([]byte(nil), n.data...), append([]byte(nil), n.synced...)}
+			nodes[n] = &lossyNode{n.dir, append([]byte(nil), n.data...), append([]byte(nil), n.synced...), slices.Clone(n.dirty)}
 		}
 		return nodes[n]
 	}
@@ -273,13 +277,37 @@ func (f *lossyFile) ReadAt(p []byte, offset int64) (int, error) {
 }
 
 func (f *lossyFile) Write(p []byte) (int, error) {
+	n, err := f.WriteAt(p, int64(f.pos))
+	f.pos += n
+	return n, err
+}
+
+func (f *lossyFile) WriteAt(p []byte, offset int64) (int, error) {
 	f.fs.mu.Lock()
 	defer f.fs.mu.Unlock()
-	end := f.pos + len(p)
-	f.node.data = append(f.node.data, make([]byte, max(0, end-len(f.node.data)))...)
-	copy(f.node.data[f.pos:], p)
-	f.pos = end
+	begin, n := int(offset), f.node
+	end := begin + len(p)
+	n.data = append(n.data, make([]byte, max(0, end-len(n.data)))...)
+	copy(n.data[begin:], p)
+	if last := len(n.dirty) - 1; last >= 0 && n.dirty[last][1] == begin {
+		n.dirty[last][1] = end
+	} else {
+		n.dirty = append(n.dirty, [2]int{begin, end})
+	}
 	return len(p), nil
+}
+
+// failSync does what a kernel may do when it cannot write a file out. The
+// content can still be read, but the kernel counts it as written, so later syncs
+// succeed without it.
+func (f *lossyFS) failSync(base string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for name, n := range f.entries {
+		if path.Base(name) == base {
+			n.dirty = nil
+		}
+	}
 }
 
 // Sync makes the content of a file certain, or the changes of a directory.
@@ -287,7 +315,12 @@ func (f *lossyFile) Sync() error {
 	f.fs.mu.Lock()
 	defer f.fs.mu.Unlock()
 	if !f.node.dir {
-		f.node.synced = append(f.node.synced[:0], f.node.data...)
+		n := f.node
+		for _, part := range n.dirty {
+			n.synced = append(n.synced, make([]byte, max(0, part[1]-len(n.synced)))...)
+			copy(n.synced[part[0]:part[1]], n.data[part[0]:part[1]])
+		}
+		n.dirty = nil
 		return nil
 	}
 	var rest []lossyChange

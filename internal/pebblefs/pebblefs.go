@@ -8,11 +8,16 @@
 // tried again until there is space. Only a compaction gives up instead, so that
 // Pebble deletes what it has written, and starts again later. A file that
 // cannot be opened or created because too many are open is treated in the same
-// way, and the error then says so. After any other error, and after a failed sync, the Disk has failed: that write and every
-// later one is held for good, until gonn restarts. A failed sync is never
-// repeated, because the kernel may have dropped the data it could not write,
-// and a second sync would then succeed without it. But if a new table cannot be
-// synced for lack of space, Pebble deletes it and writes another one.
+// way, and the error then says so. After any other error the Disk has failed:
+// that write and every later one is held for good, until gonn restarts.
+//
+// A failed sync is never just repeated, because the kernel may have dropped the
+// data it could not write, and a second sync would then succeed without it. If
+// it failed for lack of space, which some filesystems say only then, the data is
+// written again first. If it is a new table, Pebble deletes it and writes another
+// one; for all other files the Disk keeps what was written since the last sync.
+// Only the entries of a directory cannot be written again. Without space to sync
+// one, and after any other failed sync, the Disk has failed.
 //
 // Reading goes on in both cases: DB.Get, iterators and their clones never
 // wait for a write. Two other calls do wait while a write of the manifest is

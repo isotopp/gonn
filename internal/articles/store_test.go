@@ -441,10 +441,17 @@ func TestFaults(t *testing.T) {
 	}
 	waitForState(t, store, articles.Running)
 
-	// A sync that fails is a failure, also for lack of space.
+	// A sync waits for space too. Any other error of it is a failure.
 	syncing.Store(&noSpace)
-	if err := store.Sync(t.Context()); !errors.Is(err, syscall.ENOSPC) || !permanent(err) {
-		t.Errorf("Sync: %v", err)
+	if err := store.Sync(t.Context()); !errors.Is(err, syscall.ENOSPC) || permanent(err) {
+		t.Errorf("Sync without space: %v", err)
+	}
+	syncing.Store(nil)
+	waitForState(t, store, articles.Running)
+	broken := error(syscall.EIO)
+	syncing.Store(&broken)
+	if err := store.Sync(t.Context()); !errors.Is(err, syscall.EIO) || !permanent(err) {
+		t.Errorf("Sync on a broken disk: %v", err)
 	}
 }
 

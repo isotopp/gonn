@@ -17,7 +17,8 @@
 // "queue:<peer>".
 //
 //	sync <store> hold          the store's file syncs wait until the line goes
-//	sync <store> fail [errno]  the store's file syncs fail, with EIO by default
+//	sync <store> fail [errno]  the store's file syncs fail, with EIO by default;
+//	                           the article store waits after ENOSPC
 //	write <store> <errno>      commits to metadata or queue:<peer>, or article
 //	                           writes to cycbuff:<name>, fail
 //	write articles <errno>     each write to a file of the article store fails;
