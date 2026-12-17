@@ -143,7 +143,12 @@ func (w *WrapSweeper) sweep(ctx context.Context, buffer *Buffer, metabuf string)
 	var total int64
 	for cursor.after < last {
 		refs, err := history.BufferReferencesAfter(ctx, buffer.ID(), cursor.after, last, wrapSweepBatch)
-		if err != nil || len(refs) == 0 {
+		if err != nil {
+			// The next pass goes on here.
+			w.cursors[buffer.ID()] = cursor
+			return total, err
+		}
+		if len(refs) == 0 {
 			break
 		}
 		overwritten := refs

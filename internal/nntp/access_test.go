@@ -1,6 +1,7 @@
 package nntp
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -9,21 +10,35 @@ import (
 // before), and no daemon test changes the policy while a post is filing.
 func TestHoldPostsWaitsForFilingPostAndKeepsNextOut(t *testing.T) {
 	access := NewAccess(Settings{})
-	access.posts.RLock() // A post is being filed.
+	leave, err := access.posts.Enter(t.Context()) // A post is being filed.
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := errors.New("full")
+	if _, err := access.HoldPosts(t.Context(), func() error { return full }); !errors.Is(err, full) {
+		t.Fatalf("HoldPosts = %v; want why the post cannot be filed", err)
+	}
 	held := make(chan func())
-	go func() { held <- access.HoldPosts() }()
+	go func() {
+		release, err := access.HoldPosts(t.Context(), func() error { return nil })
+		if err != nil {
+			t.Error(err)
+		}
+		held <- release
+	}()
 	select {
 	case <-held:
 		t.Fatal("HoldPosts returned while a post was filing")
 	case <-time.After(50 * time.Millisecond):
 	}
-	access.posts.RUnlock()
+	leave()
 	release := <-held
 
 	filed := make(chan struct{})
 	go func() {
-		access.posts.RLock()
-		access.posts.RUnlock()
+		if leave, err := access.posts.Enter(t.Context()); err == nil {
+			leave()
+		}
 		close(filed)
 	}()
 	select {

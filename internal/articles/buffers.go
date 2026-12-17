@@ -2,7 +2,6 @@ package articles
 
 import (
 	"context"
-	"encoding/binary"
 	"math"
 	"time"
 )
@@ -14,7 +13,7 @@ const referencePage = 1000
 // above after, up to last.
 func referencesTo(buffer [16]byte, after, last int64) keyRange {
 	after, last = max(after, 0), max(last, 0)
-	return keyRange{referenceKey(buffer, after+1), binary.BigEndian.AppendUint64(referenceKey(buffer, 0)[:17], uint64(last)+1)}
+	return keyRange{referenceKey(buffer, uint64(after)+1), referenceKey(buffer, uint64(last)+1)}
 }
 
 // references calls visit for up to limit references to a buffer, in filing
@@ -29,7 +28,7 @@ func (s *Store) references(ctx context.Context, buffer [16]byte, after, last int
 	return s.read(ctx, func(v view) error {
 		var ids []int64
 		err := v.walk(referencesTo(buffer, after, last), false, func(key, _ []byte) (bool, error) {
-			id, err := decodeNumber(key[17:])
+			id, err := referenceID(key)
 			ids = append(ids, id)
 			return len(ids) < limit, err
 		})
@@ -74,7 +73,7 @@ func (s *Store) CountBufferReferences(ctx context.Context, buffer [16]byte) (cou
 func (s *Store) LastBufferReference(ctx context.Context, buffer [16]byte) (last int64, err error) {
 	err = s.read(ctx, func(v view) error {
 		return v.walk(referencesTo(buffer, 0, math.MaxInt64), true, func(key, _ []byte) (bool, error) {
-			last, err = decodeNumber(key[17:])
+			last, err = referenceID(key)
 			return false, err
 		})
 	})
@@ -229,7 +228,7 @@ func (b *batch) clear(entries []BufferReference) (cleared int64, arrivals map[in
 			b.removeNumbers(row)
 		}
 		b.setRow(key, nil)
-		b.delete(referenceKey(row.token.BufferID, entry.HistoryID))
+		b.delete(referenceKey(row.token.BufferID, uint64(entry.HistoryID)))
 		if w := weekOf(row.arrived); w <= b.s.forgotten {
 			// The entry may be in week 0, or there as well while expiry is
 			// at work. In its own week the next expiry finds it.

@@ -156,6 +156,30 @@ func TestAFullArticleStoreSetsDiskFullUntilItHasSpace(t *testing.T) {
 	}
 }
 
+// Too many open files stop admission like a full disk, but the operator must not
+// look for space.
+func TestTooManyOpenFilesAreNamed(t *testing.T) {
+	store, tracker, log := newFollower(t)
+	store.set(fmt.Errorf("article store: %w", syscall.ENFILE))
+	expectState(t, tracker, admissionstate.DiskFull)
+	if reason := tracker.Snapshot().Reason; reason != "article store: too many open files in system" {
+		t.Errorf("reason %q", reason)
+	}
+	store.set(fmt.Errorf("article store: %w", syscall.ENOSPC))
+	if reason := tracker.Snapshot().Reason; reason != "out of space: article store: no space left on device" {
+		t.Errorf("reason %q once the disk is full", reason)
+	}
+	store.set(fmt.Errorf("article store: %w", syscall.EMFILE))
+	if reason := tracker.Snapshot().Reason; reason != "article store: too many open files" {
+		t.Errorf("reason %q", reason)
+	}
+	store.set(nil)
+	expectState(t, tracker, admissionstate.Running)
+	if lines := log.lines(); len(lines) != 2 || strings.Contains(lines[0], "space") || !strings.Contains(lines[1], "can open files again") {
+		t.Errorf("log:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
 func TestAFailedArticleStoreFailsUntilRestart(t *testing.T) {
 	store, tracker, log := newFollower(t)
 	store.set(syscall.ENOSPC)

@@ -52,6 +52,7 @@ var layers = []layer{
 		"internal/disksync",
 		"internal/doctable",
 		"internal/faults",
+		"internal/gate",
 		"internal/groups",
 		"internal/latency",
 		"internal/loginguard",

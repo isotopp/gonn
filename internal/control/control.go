@@ -60,7 +60,7 @@ func (e *UnreachableError) Unwrap() error { return e.Err }
 
 // LongAction reports whether a control action may outlast the
 // control deadline: storage allocation, retained-record scans, the check of
-// every page of metadata.sqlite, expiry, and a mail check, which
+// all of metadata.sqlite and the article store, expiry, and a mail check, which
 // mail.timeout limits.
 func LongAction(action string) bool {
 	switch action {

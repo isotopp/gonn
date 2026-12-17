@@ -69,9 +69,11 @@ import (
 //  3. the daemon's mutex;
 //  4. admission's groups lock, held by a reload from PrepareGroupsReload
 //     to its commit;
-//  5. storage's Manager lock, held by a reload from PrepareReload to its
-//     commit, then its turn locks, gates, and a cycbuff's sync lock and
-//     then its writer lock (spool.Buffer.Close takes both);
+//  5. a cycbuff's gate, shut by buffer drain and retire before they take
+//     storage's Manager lock, then that lock, held by a reload from
+//     PrepareReload to its commit, then the turn locks, and a cycbuff's sync
+//     lock and then its writer lock (spool.Buffer.Close takes both). A filing
+//     waits for a gate with none of these held;
 //  6. outbound's Service lock, then the peer flow's lock;
 //  7. locks under which none of the above is taken: admission's settings
 //     and reservation locks, nntp's Access lock, outbound's queue locks
@@ -80,11 +82,13 @@ import (
 //     post counter's lock (postlimit.Counter), and the admission state's
 //     lock (admissionstate.Tracker), which is taken last of all.
 //
-// One exception: a reload commits the groups before it publishes the
-// registry, and the session settings it publishes read the catalogue
-// (admission.Groups) while the reload still holds storage's lock. Only a
-// reload holds either lock while it waits for the other, and reloads run
-// one at a time under the daemon's mutex, so this cannot deadlock.
+// The article store may keep a filing waiting for as long as the disk is full.
+// So nobody waits for a filing with a lock that others need, and whoever must
+// wait for one (to shut a gate, or in HoldPosts) gives up once the store says
+// that it takes no articles. Everything else in the store returns an error then.
+//
+// A reload commits storage and the groups before it publishes the session
+// settings, which read the catalogue (admission.Groups).
 // No package takes the daemon's mutex; management runs its callbacks
 // under it through Options.Locked.
 //
@@ -93,8 +97,8 @@ import (
 //
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
-// storage.Manager.Active and outbound.Service.OpenQueues, which take the
-// Manager lock and the queue locks briefly, and then syncs each store
+// storage.Manager.Active, which takes no lock, and outbound.Service.OpenQueues,
+// which takes the queue locks briefly, and then syncs each store
 // under that store's own sync lock. After each round the free-space check
 // (free_space.go) reads OpenQueues again and may change the admission
 // state, under that state's lock.
@@ -215,25 +219,34 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	hooks := faults.Open(siteDir)
 	hashWithFaults(hooks)
+	// What stops the start when gonn is told to stop is no failure, unless
+	// damage was found before.
+	unlessStopped := func(err error) error {
+		if ctx.Err() == nil || errors.Is(err, metadata.ErrDamaged) || errors.Is(err, articles.ErrDamaged) {
+			return err
+		}
+		slog.Info("stopped before the article store was open", "error", err)
+		return nil
+	}
 	controls, err := openControlStore(ctx, siteDir, cfg, metadataWithFaults(hooks))
 	if err != nil {
-		return explainOldMetadata(err, siteDir, cfg)
+		return unlessStopped(explainOldMetadata(err, siteDir, cfg))
 	}
 	defer controls.Close()
 	// Both checks come before anything below changes a store.
 	articleOptions := articlesWithFaults(hooks, settings.ArticleOptions())
 	if settings.CheckMetadataAtStart {
 		if err := checkMetadataAtStart(ctx, controls); err != nil {
-			return err
+			return unlessStopped(err)
 		}
 		if err := checkArticlesAtStart(ctx, articleStorePath(siteDir, cfg), articleOptions); err != nil {
-			return err
+			return unlessStopped(err)
 		}
 	}
 	// Control messages an older group file lists pending move to the
 	// metadata store before the sync round and the services start.
 	if err := admission.MovePendingControls(ctx, siteDir, controls, catalogue, groupControls); err != nil {
-		return err
+		return unlessStopped(err)
 	}
 	// Every carried group has a creation time: one without, in a new metadata
 	// database or from a file edited while stopped, gets this start.
@@ -244,12 +257,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		slog.Warn("record group creation times", "error", err)
 	}
 	history, err := openArticleStore(ctx, siteDir, cfg, articleOptions)
-	if err != nil && ctx.Err() != nil {
-		slog.Info("stopped before the article store was open", "error", err)
-		return nil
-	}
 	if err != nil {
-		return err
+		return unlessStopped(err)
 	}
 	defer closeArticleStore(history)
 	// A filing that waits for space keeps its session open, and reader posts
@@ -366,16 +375,23 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 // group numbers of the articles, their owners, the storage references, and
 // the metabuf state. A site without one gets an empty one. The daemon owns the
 // store, and each subsystem uses the part of it that it names as its
-// ArticleStore. On a full disk it waits for space until ctx ends, and logs that
-// it does. Damage in the store's log or manifest stops the start also without
+// ArticleStore. On a full disk, or if too many files are open, it waits until ctx
+// ends, and logs that it does. Damage in the store's log or manifest stops the start also without
 // the check.
 func openArticleStore(ctx context.Context, siteDir string, cfg site.Config, options articles.Options) (*articles.Store, error) {
 	path := articleStorePath(siteDir, cfg)
-	options.Waiting = func(waiting bool) {
-		if waiting {
-			slog.Warn("start waits for space to open the article store", "path", path)
-		} else {
+	var files bool
+	options.Waiting = func(why error) {
+		switch {
+		case why == nil && files:
+			slog.Info("start goes on, the article store can open files again", "path", path)
+		case why == nil:
 			slog.Info("start goes on, the article store has space again", "path", path)
+		case admissionstate.LacksFiles(why):
+			files = true
+			slog.Warn("start waits to open the article store", "path", path, "error", why)
+		default:
+			slog.Warn("start waits for space to open the article store", "path", path)
 		}
 	}
 	return articles.Open(ctx, path, options)

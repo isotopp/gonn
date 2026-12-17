@@ -19,9 +19,10 @@
 //
 // # Locks
 //
-// The post lock of the Access is held for reading while a reader post is
-// checked and filed, and for writing by HoldPosts, which the daemon calls
-// before a change to what a post is authorized under. So a post sees the
+// The post lock of the Access is a gate (package gate). Reader posts are inside
+// while they are checked and filed, and HoldPosts shuts it, which the daemon
+// calls before a change to what a post is authorized under. HoldPosts gives up
+// if a post cannot be filed because the disk is full. So a post sees the
 // reader's policy, the catalogue and the settings of one moment, as it did
 // under the daemon's mutex before the package split. The Access lock guards
 // the published Settings, and nothing else is taken while it is held. The

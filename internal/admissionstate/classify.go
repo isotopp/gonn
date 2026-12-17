@@ -76,6 +76,12 @@ func permanent(err error) bool {
 	return errors.As(err, &failure) && failure.Permanent()
 }
 
+// LacksFiles reports whether err says that too many files are open, in gonn or
+// on the whole system, and not that a disk is full.
+func LacksFiles(err error) bool {
+	return errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE)
+}
+
 // Classify returns how err counts: as a failure if it says so itself, by its
 // errno where it has one, otherwise by its SQLite result code.
 func Classify(err error) Kind {
@@ -88,7 +94,7 @@ func Classify(err error) Kind {
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
 		switch errno {
-		case syscall.ENOSPC, syscall.EDQUOT:
+		case syscall.ENOSPC, syscall.EDQUOT, syscall.EMFILE, syscall.ENFILE:
 			return Temporary
 		case syscall.EIO, syscall.EROFS:
 			return Permanent

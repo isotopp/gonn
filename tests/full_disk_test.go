@@ -156,6 +156,136 @@ func TestDiskFullDefersArticlesUntilThereIsSpace(t *testing.T) {
 	}
 }
 
+// A command that has to wait for an article gives up while that article waits
+// for space, and says why. Nothing else waits for either. A held peer article
+// is inside its buffer's gate, a held post also inside the post lock.
+func TestCommandsGiveUpWhileAFilingIsHeld(t *testing.T) {
+	t.Parallel()
+	const noSpace = "article store: no space left on device"
+	for _, c := range []struct {
+		name, refused string
+		commands      [][]string
+	}{
+		{"article", "buffer default is unchanged", [][]string{{"storage", "buffer", "drain", "default"}, {"storage", "buffer", "retire", "default"}}},
+		{"post", "nothing was changed", [][]string{{"reload"}, {"group", "add", "local.other"}, {"reader", "disable", "reader-fixture"}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := newFullDiskSite(t)
+			s.control("storage", "buffer", "add", "other", "--size", "64MiB")
+			s.control("storage", "sync")
+			s.control("storage", "buffer", "retire", "other")
+			news, read := s.newsreader()
+			defer news.Close()
+			var held <-chan string
+			want := "235"
+			if c.name == "article" {
+				held = s.hold("<held@example.net>").reply
+			} else {
+				want = "240"
+				poster, replies := s.newsreader()
+				defer poster.Close()
+				held = holdFiling(t, s.site, func() string {
+					return postOne(poster, replies, readerPostText("<held-post@submit.example.net>", "", "waits for space"))
+				})
+			}
+
+			began := time.Now()
+			var commands sync.WaitGroup
+			for _, command := range c.commands {
+				commands.Go(func() {
+					out, err := exec.Command(s.binary, append([]string{"--site", s.site}, command...)...).CombinedOutput()
+					if err == nil || !strings.Contains(string(out), c.refused) || !strings.HasSuffix(string(out), noSpace+"\n") {
+						t.Errorf("%q: %v\n%s", command, err, out)
+					}
+				})
+			}
+			for range 10 {
+				browseLines(t, news, read, "ARTICLE "+warmUp, "220")
+				s.control("stats")
+			}
+			awaitReply(t, startPost(t, news, read, readerPostText("<meanwhile@submit.example.net>", "", "refused")), "441")
+			s.control("storage", "buffer", "list")
+			s.waitRounds(2)
+			commands.Wait()
+			s.control("storage", "buffer", "remove", "other")
+			if took := time.Since(began); took > daemonWait(4*time.Second) {
+				t.Errorf("all this took %v", took)
+			}
+			expectNoReply(t, held, time.Millisecond)
+
+			setFaults(t, s.site)
+			awaitReply(t, held, want)
+			waitAdmission(t, s, "running")
+			s.control("reload")
+			if out := s.control("storage", "buffer", "drain", "default"); !strings.HasPrefix(out, "expired ") {
+				t.Errorf("drain with space: %q", out)
+			}
+		})
+	}
+}
+
+// Articles that are queued for a peer are delivered while the disk is full, also
+// if not even the queue can be written. Then each is offered once all the same,
+// and leaves the queue when there is space.
+func TestDeliveryOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	for name, faults := range map[string][]string{
+		"a few MB free": {"space articles 5000000"},
+		"nothing free":  {"space articles 0", "write articles ENOSPC", "write metadata ENOSPC", "write queue:down ENOSPC"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newFullDiskSite(t)
+			conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+			defer conn.Close()
+			var ids []string
+			for n := range 20 {
+				ids = append(ids, fmt.Sprintf("<queued-%d@example.net>", n))
+				if line := feedOne(conn, reader, ids[n]); !strings.HasPrefix(line, "235 ") {
+					t.Fatal(line)
+				}
+			}
+			setFaults(t, s.site, faults...)
+			waitAdmission(t, s, "disk_full")
+			s.control("peer", "resume", "down", "outbound")
+			offered := map[string]int{}
+			for len(offered) < len(ids)+1 { // And the one from the setup.
+				event := s.downstream.receive(t)
+				if event.kind != "article" {
+					t.Fatalf("%+v", event)
+				}
+				offered[event.id]++
+			}
+			if len(faults) == 1 {
+				// No write is held, so this works, and makes room.
+				if out := s.control("storage", "buffer", "drain", "default"); out != "expired 21 article(s) in buffer default\n" {
+					t.Errorf("drain with a few MB free: %q", out)
+				}
+			} else {
+				waitLogged(t, s.log, "WARN outbound queue cannot be written", 1)
+				time.Sleep(2500 * time.Millisecond) // A failed delivery starts again after 2 s.
+				if line := s.admission(); !isState(line, "disk_full") {
+					t.Errorf("admission: %s", line)
+				}
+			}
+			setFaults(t, s.site)
+			waitDownstreamQueueEmpty(t, s.site)
+			select {
+			case event := <-s.downstream.events:
+				t.Errorf("offered again: %+v", event)
+			default:
+			}
+			for id, n := range offered {
+				if n != 1 {
+					t.Errorf("%s was offered %d times", id, n)
+				}
+			}
+			waitAdmission(t, s, "running")
+		})
+	}
+}
+
 // What waits for space gets the error when the disk fails.
 func TestAHeldArticleIsDeferredWhenTheDiskFails(t *testing.T) {
 	t.Parallel()

@@ -85,15 +85,18 @@ func (s *nntpSession) readerPost(args string) error {
 // its own write gate, and other requests can take the control mutex while
 // the article is written. The caller mails a submission without the lock.
 func (s *Service) commitReaderPost(ctx context.Context, identity readerIdentity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, *moderatorMail, error) {
-	s.access.posts.RLock()
-	defer s.access.posts.RUnlock()
+	refuse := func(result counters.TransferDisposition, err error) (admission.Article, admission.Committed, *moderatorMail, error) {
+		return admission.Article{}, admission.Committed{Result: result}, nil, err
+	}
+	leave, err := s.access.posts.Enter(ctx)
+	if err != nil {
+		return refuse(counters.TransferDeferred, err)
+	}
+	defer leave()
 	settings := s.access.current()
 	policy, allowed := settings.readerAccess(identity)
 	trace.ComplaintsTo = settings.ComplaintsTo
 
-	refuse := func(result counters.TransferDisposition, err error) (admission.Article, admission.Committed, *moderatorMail, error) {
-		return admission.Article{}, admission.Committed{Result: result}, nil, err
-	}
 	if !allowed {
 		return refuse(counters.TransferRejected, errors.New("reader credentials are no longer valid"))
 	}
