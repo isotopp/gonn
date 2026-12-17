@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -238,6 +239,37 @@ func TestMenuHoldsNothingWhileItReads(t *testing.T) {
 		time.Sleep(time.Minute)
 		if n := reads.Load(); n == 0 || n > 10 {
 			t.Errorf("%d articles were read for a client that left", n)
+		}
+	})
+}
+
+// Half of the processors stay free for the feeds, however many menus are
+// asked for at once.
+func TestMenusTogetherUseHalfOfTheProcessors(t *testing.T) {
+	testMenu(t, func(t *testing.T, m *menuReader) {
+		for i := range 40 {
+			m.talk(fmt.Sprintf("<%d@x>", i), i, fmt.Sprintf("Subject %d", i))
+		}
+		var now, most atomic.Int32
+		m.reading = func(string) {
+			count := now.Add(1)
+			for old := most.Load(); count > old && !most.CompareAndSwap(old, count); old = most.Load() {
+			}
+			time.Sleep(time.Second)
+			now.Add(-1)
+		}
+		const menus, readers = 8, 4 // Those of one menu at once.
+		var asked sync.WaitGroup
+		for range menus {
+			asked.Go(func() {
+				if got := m.menu("local.talk", ""); len(got.Threads) != 40 {
+					t.Errorf("%d threads; want 40", len(got.Threads))
+				}
+			})
+		}
+		asked.Wait()
+		if want := int32(min(max(1, runtime.GOMAXPROCS(0)/2), menus*readers)); most.Load() != want {
+			t.Errorf("%d articles were read at once; want %d", most.Load(), want)
 		}
 	})
 }

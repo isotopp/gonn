@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -23,8 +24,7 @@ import (
 const (
 	// maxMenu is the most articles a menu has.
 	maxMenu = 5000
-	// menuReaders is how many articles are read at once for a menu. More
-	// would let one menu take the processors and the disk from the feeds.
+	// menuReaders is how many articles are read at once for a menu.
 	menuReaders = 4
 	// maxOlderLookups is the most Message-IDs that are looked up for a menu
 	// to find the older articles of its threads.
@@ -113,7 +113,7 @@ func (s *service) getMenu(c *call, _ none) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := readMenuRows(ctx, group, entries)
+	rows, err := s.reading.menuRows(ctx, group, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func (s *service) getMenu(c *call, _ none) (any, error) {
 		}
 		return true
 	})
-	here, err := findOlder(ctx, group, numbers.High, rows)
+	here, err := s.reading.findOlder(ctx, group, numbers.High, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -293,10 +293,10 @@ type numberedRow struct {
 	number int64
 }
 
-// readMenuRows reads the rows of the entries, without those that have gone.
-func readMenuRows(ctx context.Context, group reader.Group, entries []articles.GroupArticle) ([]numberedRow, error) {
+// menuRows reads the rows of the entries, without those that have gone.
+func (w menuWork) menuRows(ctx context.Context, group reader.Group, entries []articles.GroupArticle) ([]numberedRow, error) {
 	rows := make([]numberedRow, len(entries))
-	err := inParallel(ctx, len(entries), func(ctx context.Context, i int) error {
+	err := w.inParallel(ctx, len(entries), func(ctx context.Context, i int) error {
 		row, err := readMenuRow(ctx, group, entries[i])
 		if errors.Is(err, reader.ErrNoArticle) {
 			return nil
@@ -313,7 +313,7 @@ func readMenuRows(ctx context.Context, group reader.Group, entries []articles.Gr
 // findOlder returns which of the articles that the rows refer to, but that
 // are not among them, are in the group. They are looked up and not read.
 // Near relatives come first, if there are too many.
-func findOlder(ctx context.Context, group reader.Group, through int64, rows []numberedRow) (map[string]bool, error) {
+func (w menuWork) findOlder(ctx context.Context, group reader.Group, through int64, rows []numberedRow) (map[string]bool, error) {
 	known := make(map[string]bool, 2*len(rows))
 	for _, row := range rows {
 		known[row.MessageID] = true
@@ -334,7 +334,7 @@ func findOlder(ctx context.Context, group reader.Group, through int64, rows []nu
 	}
 	ids = ids[:min(len(ids), maxOlderLookups)]
 	found := make([]bool, len(ids))
-	err := inParallel(ctx, len(ids), func(ctx context.Context, i int) error {
+	err := w.inParallel(ctx, len(ids), func(ctx context.Context, i int) error {
 		number, ok, err := group.Number(ctx, ids[i])
 		found[i] = ok && number <= through
 		return err
@@ -484,9 +484,19 @@ func pairs(numbers []int64) [][2]int64 {
 	return list
 }
 
-// inParallel calls do for 0 to n-1, menuReaders at a time. It stops at the
-// first error, which it returns, and at the end of ctx.
-func inParallel(ctx context.Context, n int, do func(ctx context.Context, i int) error) error {
+// menuWork has a place for each article that is read at this moment for any
+// menu. The places leave half of the processors to the feeds, however many
+// menus are asked for. Menus take turns for each article, so a small one does
+// not wait for large ones to end.
+type menuWork chan struct{}
+
+func newMenuWork() menuWork {
+	return make(menuWork, max(1, runtime.GOMAXPROCS(0)/2))
+}
+
+// inParallel calls do for 0 to n-1, menuReaders at a time, each with a place.
+// It stops at the first error, which it returns, and at the end of ctx.
+func (w menuWork) inParallel(ctx context.Context, n int, do func(ctx context.Context, i int) error) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	var next atomic.Int64
@@ -505,9 +515,17 @@ func inParallel(ctx context.Context, n int, do func(ctx context.Context, i int) 
 				if i >= n {
 					return
 				}
-				if err := do(ctx, i); err != nil {
-					stop(err)
+				select {
+				case w <- struct{}{}:
+				case <-ctx.Done():
+					return
 				}
+				func() {
+					defer func() { <-w }() // Also when do panics.
+					if err := do(ctx, i); err != nil {
+						stop(err)
+					}
+				}()
 			}
 		})
 	}
