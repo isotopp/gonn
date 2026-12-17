@@ -28,17 +28,18 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08,T09 todo
+  class T01,T02,T09 inflight
+  class T03,T04,T05,T06,T07,T08 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Prerequisites | Merge commit |
 |---|---|---|
-| 🟥 [T-01: Measure relaying without opening the queue](#t-01) | none | |
-| 🟥 [T-02: Segments: append, read, recover](#t-02) | none | |
+| 🔶 [T-01: Measure relaying without opening the queue](#t-01) | none | |
+| 🔶 [T-02: Segments: append, read, recover](#t-02) | none | |
 | 🟥 [T-03: Progress, retries and deletion](#t-03) | [T-02](#t-02) | |
-| 🟥 [T-09: The queue hands out its entries](#t-09) | none | |
+| 🔶 [T-09: The queue hands out its entries](#t-09) | none | |
 | 🟥 [T-04: Delivery and the daemon use the new queue](#t-04) | [T-03](#t-03), [T-09](#t-09) | |
 | 🟥 [T-05: Crashes and disk faults through the daemon](#t-05) | [T-04](#t-04) | |
 | 🟥 [T-06: Remove the SQLite queue](#t-06) | [T-04](#t-04) | |
@@ -50,7 +51,9 @@ flowchart TB
 1. `data-out-of-etc` is merged to `main` and `v0.2.0` is released, or the operator has told us to start.
 2. The coordinator reads what changed on `main` since `f563851` in `internal/outbound`, `internal/queue`, `cmd/gonn`, `tests/` and `docs/`, and corrects these tickets.
 3. If scope, acceptance criteria or prerequisites change, the operator approves the whole plan again. If only names and places change, the commit message says so.
-4. The integration branch `epic/append-queue` is made from `main`, and its starting commit is recorded here: _open_.
+4. The integration branch `epic/append-queue` is made from `main`, and its starting commit is recorded here: `9f2969a`.
+
+Checked on 2026-12-17 against `9f2969a`, the commit that closes `data-out-of-etc`. Only names and places had changed: the image test now looks for a peer's queue, which is added to T-04.
 
 ## Integration
 
@@ -193,6 +196,7 @@ Read(dir) ([]Entry, error)                  // what is waiting; changes nothing,
 - The tests of `internal/outbound` and the daemon's tests pass. Tests that expect strict newest-first order expect the order of US-02. The helpers use `peerqueue.Read` instead of opening the database. The report lists every test whose expectation changed, and why.
 - New, against the fake peer: new articles arrive during a backlog of several segments, over one and four connections, streaming and `IHAVE`; an article withdrawn after queuing is never sent; after a normal stop and start, no answered article is offered again.
 - The tests of `unwritten.go` become tests that delivery goes on with a full disk and offers nothing twice.
+- `tests/image_test.go` looks for the directory `queues/down`.
 - A daemon test for two of the criteria of US-06: `TestQueueWithoutAPeer` and `TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside` in the new form.
 
 **Evidence.** The tests, also once with `make test-race`. One run of `make relay-load` before and after, as a first look.
