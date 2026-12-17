@@ -43,4 +43,4 @@ All of T-14 is merged (`569053c`), with one more fault of the same kind as F1 th
 | P5 | US-09: no test sees the compaction bytes rise in a daemon | Accepted: `TestArticleStoreStatistics` covers the path with log and flush, and the count itself has a unit test |
 | P6 | US-05: the test after `kill -9` checks history, not bodies, once the ring has wrapped | T-14 |
 | P7 | US-01: the numbers were older than T-09 to T-12 | Measured again on `a38288d`, see T-13 |
-| P8 | `make test` at most 10 s longer: +7 s in the median, but two of seven pairs were over | Measured again after T-15: about +12 s. Accepted, decision 41 |
+| P8 | `make test` at most 10 s longer: +7 s in the median, but two of seven pairs were over | Measured again after T-15: about +13 s. Accepted, decision 41 |
