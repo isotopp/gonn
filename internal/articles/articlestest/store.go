@@ -1,10 +1,7 @@
-// Package articlestest compares two article stores. It runs the same random
-// series of operations against both and compares every answer, so one store
-// defines what the other must do.
-//
-// It exists for the move of the article metadata from SQLite to Pebble: the
-// SQLite store is the model for the new one. It can stay only as long as the
-// SQLite code does.
+// Package articlestest helps the tests that use an article store. Compare runs
+// a random series of operations against two stores and compares every answer.
+// Model is a store in memory that defines what the answers of the real one
+// must be.
 //
 // Only tests import it; the layer table in tests/layering_test.go puts it
 // above the daemon, so an import from there fails the layering test.
@@ -38,15 +35,14 @@ type (
 var errKnown = articles.ErrKnown
 
 // Store has the operations of an article store. Their meaning is that of the
-// methods of metadata.Store with the same names. Where a signature differs,
+// methods of articles.Store with the same names. Where a signature differs,
 // the comment says why.
 //
 // A history ID is a store's own: the stores may number their articles
 // differently, as long as the IDs rise in filing order. The comparison
 // matches IDs through the articles they stand for.
 type Store interface {
-	// Record takes no Expires header, because nothing reads the date stored from it.
-	// The store may call apply more than once.
+	// Record may call apply more than once.
 	Record(ctx context.Context, article Article, apply func(Filing) error) error
 
 	Known(ctx context.Context, messageID string) (bool, error)
@@ -81,12 +77,11 @@ type Store interface {
 	// one use in gonn, and only while the model has that article's history.
 	HistoryArrival(ctx context.Context, historyID int64) (time.Time, bool, error)
 
-	// PruneHistory runs to the end, where metadata.Store works in batches:
-	// it forgets every article without a body that is older than cutoff, as
-	// far as the store's rules allow. It returns no number, because a store
-	// that forgets whole weeks does not count entries.
+	// PruneHistory forgets every article without a body that is older than
+	// cutoff, as far as the store's rules allow. It returns no number, because
+	// a store that forgets whole weeks counts them, and the model entries.
 	PruneHistory(ctx context.Context, cutoff time.Time) error
-	// PruneOwnedPosts also runs to the end, and returns the total.
+	// PruneOwnedPosts returns how many owners it forgot.
 	PruneOwnedPosts(ctx context.Context, now time.Time) (int64, error)
 
 	Close() error
