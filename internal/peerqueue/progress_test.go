@@ -19,7 +19,7 @@ import (
 
 func wantWaiting(t testing.TB, q *peerqueue.Queue, n int) {
 	t.Helper()
-	if got := q.Waiting(0); got != n {
+	if got := q.Waiting(time.Time{}); got != n {
 		t.Fatalf("%d entries wait; want %d", got, n)
 	}
 }
@@ -134,6 +134,26 @@ func TestDeferredEntriesComeLast(t *testing.T) {
 	want(t, "the same after Release", take(t, q, 10), "a2 a3 a1 b3")
 	want(t, "alone", take(t, q, 10), "b2")
 	want(t, "the last", take(t, q, 10), "b1")
+}
+
+// Entries past the window do not count once all of their segment is, also after a
+// restart and while nobody expires them.
+func TestWaitingWithinTheWindow(t *testing.T) {
+	dir, q := twoSegments(t, peerqueue.Options{})
+	for range 2 {
+		for _, test := range []struct {
+			cutoff time.Duration
+			n      int
+		}{{-time.Second, 4}, {0, 4}, {time.Minute, 1}, {time.Hour, 0}} {
+			if n := q.Waiting(start.Add(test.cutoff)); n != test.n {
+				t.Errorf("%d wait with the cutoff %v after the start; want %d", n, test.cutoff, test.n)
+			}
+		}
+		if err := q.Close(); err != nil {
+			t.Fatal(err)
+		}
+		q = open(t, dir, peerqueue.Options{})
+	}
 }
 
 // What was settled or purged does not come back, whatever is called for it.
@@ -468,7 +488,7 @@ func TestReadWhileEntriesAreSettled(t *testing.T) {
 			left = len(entries)
 		}
 	}()
-	for q.Waiting(0) > 0 {
+	for q.Waiting(time.Time{}) > 0 {
 		q.Settle(take(t, q, 3))
 		syncQueue(t, q)
 	}
@@ -484,8 +504,8 @@ func BenchmarkOpenMillion(b *testing.B) {
 	}
 	_ = q.Close()
 	for b.Loop() {
-		if q := open(b, dir, peerqueue.Options{}); q.Waiting(0) != n {
-			b.Fatal(q.Waiting(0))
+		if q := open(b, dir, peerqueue.Options{}); q.Waiting(time.Time{}) != n {
+			b.Fatal(q.Waiting(time.Time{}))
 		}
 	}
 }

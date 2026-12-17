@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"gonn/internal/counters"
 	"gonn/internal/peerflow"
@@ -144,16 +145,17 @@ func (s *Service) OpenConnections(name string) int {
 	return s.stats.ForPeer(name).Connections()
 }
 
-// Waiting counts a peer's queued articles that are not in transfer. Those past
-// the queue window, and those whose article is gone, count until delivery
-// reaches them or they expire.
+// Waiting counts a peer's queued articles that are not in transfer. One past the
+// queue window counts until all of its segment is, and one whose article is gone
+// until delivery reaches it or it expires.
 func (s *Service) Waiting(name string) (int, error) {
 	queue, err := s.queues.open(name, false)
 	if err != nil || queue == nil {
 		return 0, err
 	}
 	_, inFlight, _ := s.flow.Status(name)
-	return queue.Waiting(len(inFlight)), nil
+	peer, _ := s.current().Registry.Lookup(name)
+	return max(0, queue.Waiting(queueCutoff(peer, time.Now()))-len(inFlight)), nil
 }
 
 // Purge removes a peer's waiting deliveries, keeping the ones in transfer,

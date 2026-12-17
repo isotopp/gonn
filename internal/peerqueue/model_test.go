@@ -3,6 +3,7 @@ package peerqueue_test
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -50,13 +51,15 @@ type model struct {
 	// unsaved has what was settled since the last sync: it may come back after a
 	// crash.
 	unsaved []*modelEntry
+	// queued has when the newest entry of each segment was queued, settled or not.
+	queued map[string]time.Time
 }
 
 const modelDeferred = 5
 
 func randomSeries(t *testing.T, seed uint64, steps int, killed bool) {
 	random := rand.New(rand.NewPCG(seed, 0))
-	m := &model{t: t, dir: filepath.Join(t.TempDir(), "peer"), now: start}
+	m := &model{t: t, dir: filepath.Join(t.TempDir(), "peer"), now: start, queued: map[string]time.Time{}}
 	m.open()
 	for step := range steps {
 		m.now = m.now.Add(time.Duration(random.IntN(60)) * time.Second)
@@ -173,13 +176,20 @@ func (m *model) inOrder() []*modelEntry {
 // check compares the counter, and the segments that there are.
 func (m *model) check() {
 	m.t.Helper()
-	if n := m.q.Waiting(0); n != len(m.entries) {
+	if n := m.q.Waiting(time.Time{}); n != len(m.entries) {
 		m.t.Errorf("%d entries wait; want %d", n, len(m.entries))
+	}
+	window := m.now.Add(-30 * time.Minute)
+	recent := filter(m.entries, func(e *modelEntry) bool { return m.queued[e.segment].After(window) })
+	if n := m.q.Waiting(window); n != len(recent) {
+		m.t.Errorf("%d entries wait in segments within the window; want %d", n, len(recent))
 	}
 	segments, err := filepath.Glob(filepath.Join(m.dir, "*.segment"))
 	if err != nil {
 		m.t.Fatal(err)
 	}
+	// After the clock went back, a new one can get the name of one that is gone.
+	maps.DeleteFunc(m.queued, func(segment string, _ time.Time) bool { return !slices.Contains(segments, segment) })
 	used := map[string]bool{}
 	for _, e := range m.entries {
 		used[e.segment] = true
@@ -242,6 +252,9 @@ func (m *model) append(name string, at time.Time) {
 		}
 		segment := newest(m.t, m.dir)
 		m.entries = append(m.entries, &modelEntry{entry: e, segment: segment})
+		if at.After(m.queued[segment]) {
+			m.queued[segment] = at
+		}
 	}
 	m.check()
 }

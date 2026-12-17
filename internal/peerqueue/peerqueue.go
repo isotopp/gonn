@@ -199,6 +199,7 @@ func (q *Queue) Append(entry Entry) error {
 	}
 	s.size += int64(len(line))
 	s.unread++
+	s.queued(entry.QueuedAt)
 	q.unsynced[s.path()] = true
 	return nil
 }
@@ -372,16 +373,18 @@ func (q *Queue) Release(entries []Entry) {
 	}
 }
 
-// Waiting returns how many entries are not settled, without those in transfer,
-// of which the caller gives the number.
-func (q *Queue) Waiting(inTransfer int) int {
+// Waiting returns how many entries are not settled, also those that somebody has.
+// It leaves out the segments in which every entry was queued at cutoff or before.
+func (q *Queue) Waiting(cutoff time.Time) int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	waiting := 0
 	for _, s := range q.segments {
-		waiting += s.waiting()
+		if s.newest.After(cutoff) {
+			waiting += s.waiting()
+		}
 	}
-	return max(0, waiting-inTransfer)
+	return waiting
 }
 
 // Purge settles every entry but those in transfer, of which the caller gives the

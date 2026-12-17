@@ -60,7 +60,7 @@ func TestEnqueueSkipsPeersNamedInPath(t *testing.T) {
 
 	var queued []string
 	for _, open := range s.OpenQueues() {
-		if open.Queue.Waiting(0) == 1 {
+		if open.Queue.Waiting(time.Time{}) == 1 {
 			queued = append(queued, open.Peer)
 		}
 	}

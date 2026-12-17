@@ -2,14 +2,19 @@ package outbound
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
 	"gonn/internal/peerflow"
 	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
+	"gonn/internal/spool"
+	"gonn/internal/storage"
 )
 
 // TestPublishGatesWorkerAttach checks that a delivery worker attaches only
@@ -154,7 +159,52 @@ func TestFindQueuesOpensThoseOfPeers(t *testing.T) {
 	s := New(Options{QueueRoot: root, Settings: settings("down", "new")})
 	t.Cleanup(func() { _ = s.Close() })
 	s.FindQueues()
-	if open := s.OpenQueues(); len(open) != 1 || open[0].Peer != "down" || open[0].Queue.Waiting(0) != 1 {
+	if open := s.OpenQueues(); len(open) != 1 || open[0].Peer != "down" || open[0].Queue.Waiting(time.Time{}) != 1 {
 		t.Errorf("open after the start: %+v; want the queue of down with its article", open)
+	}
+}
+
+// The number of waiting articles can be too high in two ways (US-05). One past the
+// queue window counts as long as its segment has one that is not, also for a
+// paused peer. One whose article is gone counts until it is reached or expired.
+func TestWaitingCountsTooManyInTwoCases(t *testing.T) {
+	history := articlestest.Open(t, t.TempDir(), articles.Options{})
+	registry, err := peers.NewRegistry([]peers.Peer{{Name: "down", OutboundPaused: true, Outbound: &peers.Outbound{
+		Address: "127.0.0.1:1", Username: "u", Password: "fixture", QueueWindow: 24 * time.Hour,
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{
+		QueueRoot: t.TempDir(), Flow: peerflow.New(registry), Settings: Settings{Registry: registry},
+		Storage: storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{}, history),
+	})
+	t.Cleanup(func() { _ = s.Close() })
+	queue, err := s.queues.open("down", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-24*time.Hour - 10*time.Minute)
+	for i, step := range []struct {
+		at   time.Time
+		want int
+	}{
+		{old, 0},
+		{old.Add(5 * time.Minute), 0},
+		{old.Add(20 * time.Minute), 3}, // In the window, and so its segment counts.
+		{time.Now(), 4},                // In a segment of its own. No buffer has any of the articles.
+	} {
+		if err := queue.Append(peerqueue.Entry{QueuedAt: step.at, MessageID: fmt.Sprintf("<%d@test>", i)}); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := s.Waiting("down"); n != step.want || err != nil {
+			t.Errorf("after article %d, %d wait, %v; want %d", i, n, err, step.want)
+		}
+	}
+	if n, err := s.ExpireQueues(time.Now()); n != 4 || err != nil {
+		t.Errorf("ExpireQueues = %d, %v; want 4", n, err)
+	}
+	if n, err := s.Waiting("down"); n != 0 || err != nil {
+		t.Errorf("%d wait after the expiry, %v; want none", n, err)
 	}
 }

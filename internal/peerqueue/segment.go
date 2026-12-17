@@ -40,6 +40,8 @@ type segment struct {
 	changed bool
 	// damaged is set once a line could not be read, and that was logged.
 	damaged bool
+	// newest is when the newest entry was queued.
+	newest time.Time
 }
 
 // held is an entry that somebody has taken, or that Take returns again.
@@ -60,6 +62,13 @@ func (s *segment) started() time.Time { return time.Unix(0, s.number) }
 func (s *segment) waiting() int { return s.unread + len(s.held) }
 
 func (s *segment) settled() bool { return s.next == s.size && len(s.held) == 0 }
+
+// queued takes note of an entry's time.
+func (s *segment) queued(at time.Time) {
+	if at.After(s.newest) {
+		s.newest = at
+	}
+}
 
 // findSegments returns the numbers of the segments in dir, the oldest first. A
 // missing directory has none.
@@ -93,6 +102,7 @@ func loadSegment(dir string, number int64) (s *segment, progress bool, err error
 	for {
 		s.unread = 0
 		end, err := s.scan(0, func(entry Entry) bool {
+			s.queued(entry.QueuedAt)
 			if offset := entry.Sequence - number; offset >= next {
 				s.unread++
 			} else if unsettled[offset] {
@@ -194,6 +204,9 @@ func (s *segment) expired(cutoff time.Time, gone func(spool.Token) bool) (bool, 
 		if h.taken {
 			return false, nil
 		}
+	}
+	if !s.newest.After(cutoff) {
+		return true, nil
 	}
 	expired := true
 	check := func(entry Entry) bool {
