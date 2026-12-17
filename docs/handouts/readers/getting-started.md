@@ -1,4 +1,4 @@
-# Reading news on <site name>
+# Reading news on \<site name>
 
 *Operator: fill in the values in angle brackets, delete the rows and paragraphs that do not apply, and send this to new readers. Send the password separately. See [chapter 10 of the handbook](../../handbook/10-readers.md).*
 
@@ -85,4 +85,4 @@ We can also set a new password for your account, for example when you have forgo
 
 ## Posting
 
-Before you post, please read [Posting on <site name>](posting.md). It explains the rules and what a post reveals about you.
+Before you post, please read [Posting on \<site name>](posting.md). It explains the rules and what a post reveals about you.

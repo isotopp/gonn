@@ -56,6 +56,7 @@ var layers = []layer{
 		"internal/faults",
 		"internal/gate",
 		"internal/groups",
+		"internal/handbooks",
 		"internal/latency",
 		"internal/loginguard",
 		"internal/metadata",
@@ -78,6 +79,7 @@ var layers = []layer{
 		"internal/weblogin",
 		"internal/webserver",
 		"internal/withdrawal",
+		"docs",
 		"web",
 	}},
 }

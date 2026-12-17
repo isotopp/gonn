@@ -1,0 +1,37 @@
+{{- /* The id Text has a capital letter, so no heading can have it. */ -}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} – {{.Book}}</title>
+<link rel="stylesheet" href="{{.Stylesheet}}">
+</head>
+<body>
+<a class="skip" href="#Text">Skip to the text</a>
+<header><a href="{{.Root}}">Handbooks</a> <a href="{{.Start}}">{{.Book}}</a></header>
+{{define "chapters"}}<ul>
+{{range .}}<li><a href="{{.URL}}"{{with .Current}} aria-current="{{.}}"{{end}}>{{.Title}}</a>{{with .Chapters}}
+{{template "chapters" .}}{{end}}</li>
+{{end}}</ul>{{end -}}
+<nav class="chapters" aria-label="Chapters">
+{{template "chapters" .Chapters}}
+</nav>
+{{with .Headings}}<nav class="contents" aria-label="On this page">
+<ul>
+{{range .}}<li class="level{{.Level}}"><a href="#{{.ID}}">{{.Text}}</a></li>
+{{end}}</ul>
+</nav>
+{{end -}}
+<main id="Text" tabindex="-1">
+{{if .Text}}{{.Text}}{{else}}<h1>{{.Title}}</h1>
+<ul>
+{{range .List}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+{{end}}</ul>
+{{end}}</main>
+{{if or .Previous .Next}}<nav class="neighbours" aria-label="Previous and next">
+{{with .Previous}}<a class="previous" href="{{.URL}}"><span>Previous:</span> {{.Title}}</a>
+{{end}}{{with .Next}}<a class="next" href="{{.URL}}"><span>Next:</span> {{.Title}}</a>
+{{end}}</nav>
+{{end}}</body>
+</html>
