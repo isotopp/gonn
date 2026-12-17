@@ -540,6 +540,13 @@ func (h *harness) counts() counters.Peer {
 	return h.service.PeerCounters(fakePeer)
 }
 
+// waitDeferred waits until n deferrals are counted. The queue does not show when
+// the peer has deferred an article: it is there before and after.
+func (h *harness) waitDeferred(n int64) {
+	h.t.Helper()
+	h.waitFor("deferrals counted", func() bool { return h.counts().Deferred >= n })
+}
+
 func (h *harness) wantCounts(accepted, refused, deferred int64) {
 	h.t.Helper()
 	got := h.counts()
@@ -551,6 +558,8 @@ func (h *harness) wantCounts(accepted, refused, deferred int64) {
 
 func (h *harness) wantRoundTrips(command counters.Command, want int64) {
 	h.t.Helper()
+	// A reply is counted before its round trip.
+	h.waitFor("round trips counted", func() bool { return h.counts().RoundTrips[command].Count >= want })
 	if got := h.counts().RoundTrips[command].Count; got != want {
 		h.t.Fatalf("round trips of command %d = %d, want %d", command, got, want)
 	}

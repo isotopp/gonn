@@ -66,11 +66,12 @@ func TestStreamingCorrelatesReorderedReplies(t *testing.T) {
 	})
 	h.start()
 	h.waitQueue(deferred)
+	h.waitDeferred(1)
 	h.wantCounts(1, 2, 1)
 	h.wantRoundTrips(counters.CommandCHECK, 4)
 	h.wantRoundTrips(counters.CommandTAKETHIS, 2)
 
-	h.retry()
+	h.drainWithRetries() // The article may get its retry time only now.
 	h.peer.wait(t, "streaming session")
 	h.waitQueue()
 	h.wantCounts(2, 2, 1)

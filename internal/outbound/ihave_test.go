@@ -66,10 +66,11 @@ func TestIHAVESettlesOnlyTerminalReplies(t *testing.T) {
 	})
 	h.start()
 	h.waitQueue(deferred, deferredLater)
+	h.waitDeferred(2)
 	h.wantCounts(1, 2, 2)
 	h.wantRoundTrips(counters.CommandIHAVE, 5)
 
-	h.retry()
+	h.drainWithRetries() // The article may get its retry time only now.
 	h.peer.wait(t, "IHAVE session")
 	h.waitQueue()
 	h.wantCounts(2, 3, 2)
