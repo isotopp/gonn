@@ -4,7 +4,7 @@
 import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type MenuArticle, type Session, type Settings, type Subscriptions } from "./api";
 import { blocksOf } from "./article";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
-import { applyEdit, findGroups, moveBy, type Edit } from "./groups";
+import { applyEdit, findGroups, moveBy, restoring, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
 import { changedMarks, type Batch } from "./marks";
 import { Outbox } from "./outbox";
@@ -12,6 +12,7 @@ import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
 import { texts } from "./texts";
+import { takeBack, undoable, type Action } from "./undo";
 import * as visits from "./visit";
 import type { Visit } from "./visit";
 
@@ -48,7 +49,7 @@ export interface State {
   readonly all: readonly KnownGroup[] | undefined;
   readonly filter: string;
   /** Shown for some seconds. `id` tells a repeated text from the first. */
-  readonly message: { readonly id: number; readonly text: string } | undefined;
+  readonly message: { readonly id: number; readonly text: string; readonly undo: boolean } | undefined;
   /** For a screen reader only. */
   readonly announcement: { readonly id: number; readonly text: string } | undefined;
 }
@@ -200,6 +201,7 @@ export class App {
     this.shelf.clear();
     this.outbox.clear();
     this.left.clear();
+    this.actions = [];
     clearTimeout(this.messageTimer);
   }
 
@@ -286,9 +288,9 @@ export class App {
   private messageId = 0;
   private messageTimer: ReturnType<typeof setTimeout> | undefined;
 
-  private say(text: string): void {
+  private say(text: string, undo = false): void {
     clearTimeout(this.messageTimer);
-    this.set({ message: { id: ++this.messageId, text } });
+    this.set({ message: { id: ++this.messageId, text, undo } });
     this.messageTimer = setTimeout(() => this.set({ message: undefined }), messageTime);
   }
 
@@ -352,6 +354,8 @@ export class App {
       case "help":
       case "settings":
         return this.set({ dialog: command });
+      case "undo":
+        return this.undo();
     }
     if (this.screen === "menu" || this.screen === "article") {
       return this.runInGroup(command);
@@ -405,14 +409,20 @@ export class App {
         return true;
       case "skipThread":
         if (queue) {
-          this.advanceTo(reading.endOfThread(visit!), true);
+          this.advanceTo(reading.endOfThread(visit!), "whole");
+          if (this.state.visit?.menu === visit!.menu && this.state.place.screen === "group") {
+            this.say(texts.threadSkipped(reading.newlyRead(visit!, this.state.visit)), true);
+          }
         }
         return true;
       case "addThread":
         if (queue) {
           const { visit: next, added } = reading.addThread(visit!);
+          if (added > 0) {
+            this.record(visit!, next);
+          }
           this.step(next);
-          this.say(texts.added(added));
+          this.say(texts.added(added), added > 0);
         }
         return true;
       case "quotes":
@@ -583,13 +593,13 @@ export class App {
   // ---------- an article ----------
 
   /** Loads the article on the screen, and goes on if it is gone. */
-  async showArticle(): Promise<void> {
+  async showArticle(skip = true): Promise<void> {
     const ref = this.shown!;
     this.set({ openQuotes: new Set(), older: undefined });
     const slot = await this.shelf.load(ref);
-    if (slot.status === "gone" && this.state.peeks.length === 0 && this.shown && refKey(this.shown) === refKey(ref)) {
-      this.advanceTo(this.state.visit!.reading!.at + 1);
-      this.say(texts.skippedGone(1));
+    if (skip && slot.status === "gone" && this.state.peeks.length === 0 && this.shown && refKey(this.shown) === refKey(ref)) {
+      this.advanceTo(this.state.visit!.reading!.at + 1, "gone");
+      this.say(texts.skippedGone(1), this.state.message?.undo);
     }
   }
 
@@ -748,7 +758,11 @@ export class App {
     if (visits.isLastPage(visit)) {
       this.endSelection(see ? visits.seePage(visit) : visit);
     } else {
-      this.turnPage(visits.nextPage(visit, see));
+      const next = visits.nextPage(visit, see);
+      if (see) {
+        this.record(visit, next);
+      }
+      this.turnPage(next);
     }
   }
 
@@ -761,7 +775,11 @@ export class App {
   }
 
   private read(visit: Visit, then: "finish" | "menu"): void {
-    this.set({ visit: reading.startReading(visit, then) });
+    const next = reading.startReading(visit, then);
+    if (then === "finish") {
+      this.record(this.state.visit!, next); // The last page was passed over.
+    }
+    this.set({ visit: next });
     this.arriveAt(0);
   }
 
@@ -777,8 +795,8 @@ export class App {
       to++;
     }
     if (to > at) {
-      this.advanceTo(to);
-      this.say(texts.skippedGone(to - at));
+      this.advanceTo(to, "gone");
+      this.say(texts.skippedGone(to - at), this.state.message?.undo);
     } else {
       const { thread, threads, article, articles } = reading.readingPlace(this.state.visit!);
       this.announce(texts.readingPlace(thread, threads, article, articles));
@@ -790,16 +808,22 @@ export class App {
    * Goes on in the queue and marks what lies between as read. An article
    * that did not load stays unread, unless the reader skips the `whole` rest.
    */
-  private advanceTo(to: number, whole = false): void {
+  private advanceTo(to: number, why: "read" | "whole" | "gone" = "read"): void {
     const before = this.state.visit!;
     const { queue, at } = before.reading!;
-    const unseen = whole ? [] : queue.slice(at, to).filter((number) => !["ready", "gone"].includes(this.shelf.get(this.refOf(number))?.status ?? ""));
+    const unseen = why === "whole" ? [] : queue.slice(at, to).filter((number) => !["ready", "gone"].includes(this.shelf.get(this.refOf(number))?.status ?? ""));
     const visit = reading.advance(before, to, new Set(unseen));
     if (!reading.isOver(visit)) {
+      // Skipping what is gone is no action of the reader.
+      if (why !== "gone") {
+        this.record(before, visit);
+      }
       this.step(visit);
       this.arriveAt(to);
     } else if (visit.reading!.then === "menu") {
-      this.step(reading.stopReading(visit));
+      const menu = reading.stopReading(visit);
+      this.record(before, menu);
+      this.step(menu);
     } else {
       this.finish(visit);
     }
@@ -828,13 +852,14 @@ export class App {
     const before = this.state.visit!;
     const after = reading.finishVisit(visit, this.state.settings["keep-passed-over"] !== true);
     const { group } = after.menu;
+    this.record(before, after);
     this.set({ visit: after });
     this.sendMarks(before, after, reading.finishBatch(before, after));
     const marked = reading.newlyRead(before, after);
     const next = this.leave(group);
     this.go(next ? { screen: "group", group: next } : { screen: "groups" });
     if (marked > 0) {
-      this.say(texts.markedRead(group, marked));
+      this.say(texts.markedRead(group, marked), true);
     }
   }
 
@@ -848,6 +873,48 @@ export class App {
     if (unread !== undefined) {
       this.setCounts(new Map([[group, batch.finish ? reading.unreadCount(after) : Math.max(0, unread - reading.newlyRead(before, after))]]));
     }
+  }
+
+  // ---------- undo ----------
+
+  private actions: Action[] = [];
+
+  private record(before?: Visit, after?: Visit, more: Pick<Action, "edit" | "group"> = {}): void {
+    this.actions.push({ ...(before && after ? { before, after } : {}), ...more });
+    if (this.actions.length > undoable) {
+      this.actions.shift();
+    }
+  }
+
+  undo(): void {
+    const action = this.actions.pop();
+    if (!action) {
+      return this.say(texts.nothingToUndo);
+    }
+    const { before, after, edit, group } = action;
+    let unread = 0;
+    if (edit) {
+      void this.edit(edit, group);
+    }
+    if (before && after) {
+      const name = before.menu.group;
+      const { visit, known } = takeBack(this.state.visit, before, after);
+      this.left.delete(name);
+      const place: Place = { screen: "group", group: name };
+      if (!samePlace(place, this.state.place)) {
+        this.ports.address.write(hashOf(place));
+      }
+      this.set({ place, visit, menuProblem: "", peeks: [], opening: false, cursor: undefined, charset: this.state.visit?.menu === before.menu ? this.state.charset : "" });
+      const now = { ...visit, marks: known };
+      this.sendMarks(now, visit, changedMarks(name, known, visit.marks));
+      unread = -reading.newlyRead(now, visit);
+      if (visit.reading) {
+        void this.showArticle(false);
+      }
+    } else if (group) {
+      this.set({ cursor: group.name });
+    }
+    this.say(group ? texts.subscribedAgain(group.name) : texts.undone(unread));
   }
 
   // ---------- from group to group ----------
@@ -979,12 +1046,15 @@ export class App {
     if (this.state.place.screen === "groups") {
       this.set({ cursor: names[at + 1] ?? names[at - 1] });
     }
-    const next = this.state.place.screen === "group" ? this.leave(name) : undefined;
+    const { visit, place } = this.state;
+    const open = place.screen === "group" ? visit : undefined;
+    this.record(open, open, { edit: restoring(names, name), group: this.state.groups!.groups[at]! });
+    const next = place.screen === "group" ? this.leave(name) : undefined;
     void this.edit({ kind: "remove", name });
     if (this.state.place.screen === "group") {
       this.go(next ? { screen: "group", group: next } : { screen: "groups" });
     }
-    this.say(texts.unsubscribed(name));
+    this.say(texts.unsubscribed(name), true);
   }
 
   moveGroup(name: string, by: -1 | 1): void {
@@ -1008,14 +1078,14 @@ export class App {
   private edits: Edit[] = [];
   private present: Subscriptions | undefined;
 
-  private async edit(edit: Edit, added?: Omit<Group, "unread">): Promise<void> {
+  private async edit(edit: Edit, added?: Omit<Group, "unread"> & { readonly unread?: number }): Promise<void> {
     const { groups } = this.state;
     if (!groups) {
       return;
     }
     const known = new Map(groups.groups.map((group) => [group.name, group]));
     if (added) {
-      known.set(added.name, { name: added.name, description: added.description, posting: added.posting, unread: 0 });
+      known.set(added.name, { name: added.name, description: added.description, posting: added.posting, unread: added.unread ?? 0 });
     }
     const before = this.groupNames;
     const names = applyEdit(before, edit);

@@ -48,7 +48,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#motd`, `.motd`, `.motd-text` | The message of the day |
 | `.start`, `.start-text` | The page while the app starts |
 | `#login`, `.login`, `.login-title`, `.login-intro`, `.login-form`, `.login-label`, `.login-button`, `.login-error` | The login |
-| `#message`, `.message`, `.message-box` | The message at the bottom |
+| `#message`, `.message`, `.message-box`, `.message-text`, `.message-undo` | The message at the bottom, and its button to undo |
 | `.page`, `.page-actions` | What scrolls between the bars |
 | `.done`, `.done-title`, `.done-text` | What shows when all is read |
 | `#groups`, `#all-groups`, `.groups` | The subscribed groups, all groups, and both lists |

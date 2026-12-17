@@ -6,7 +6,7 @@ export type ScreenName = "groups" | "all" | "menu" | "article";
 export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
-  | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings"
+  | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
@@ -16,6 +16,7 @@ export interface Command {
 }
 
 const anywhere: readonly Command[] = [
+  { id: "undo", keys: ["Undo"], label: "Take back the last action, up to ten times" },
   { id: "goTo", keys: ["G"], label: "Go to a group by its name" },
   { id: "help", keys: ["?"], label: "Show the keys of this screen" },
   { id: "settings", keys: [], label: "Settings" },
@@ -87,6 +88,6 @@ export function commandOf(screen: ScreenName, key: string): CommandId | undefine
 /** The key as it is shown: `X` is printed on the keyboard with Shift. */
 export function keyText(key: string): string {
   const text = key.replace("ArrowUp", "↑").replace("ArrowDown", "↓").replace("ArrowLeft", "←").replace("ArrowRight", "→")
-    .replace("Escape", "Esc").replace("PageUp", "Page ↑").replace("PageDown", "Page ↓");
+    .replace("Undo", "Ctrl/Cmd+Z").replace("Escape", "Esc").replace("PageUp", "Page ↑").replace("PageDown", "Page ↓");
   return /^[A-Z]$/.test(text) ? `Shift+${text}` : text;
 }

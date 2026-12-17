@@ -86,6 +86,11 @@ export const texts = {
   nextGroupIs: (group: string) => `Next group: ${group}`,
   finish: "Finish",
   markedRead: (group: string, n: number) => `${group}: ${count(n, "article")} marked read`,
+  threadSkipped: (n: number) => `${count(n, "article")} marked read`,
+  undo: "Undo",
+  undone: (n: number) => (n > 0 ? `Taken back: ${count(n, "article")} ${n === 1 ? "is" : "are"} unread again` : "Taken back"),
+  subscribedAgain: (group: string) => `Subscribed to ${group} again`,
+  nothingToUndo: "There is nothing to take back.",
   nothingSelected: "Nothing is selected.",
   noOtherGroup: "No other group has unread articles.",
   readingPlace: (thread: number, threads: number, article: number, articles: number) =>

@@ -59,7 +59,12 @@ export function AppView({ app }: { app: App }) {
       <DialogView app={app} state={state} />
       {/* Both stay in the page, so that a screen reader hears each change. */}
       <div id="message" class="message" role="status">
-        {state.message && <p key={state.message.id} class="message-box">{state.message.text}</p>}
+        {state.message && (
+          <p key={state.message.id} class="message-box">
+            <span class="message-text">{state.message.text}</span>
+            {state.message.undo && <button class="message-undo" onClick={() => app.undo()}>{texts.undo}</button>}
+          </p>
+        )}
       </div>
       <div id="announcer" class="spoken" aria-live="polite">
         {state.announcement && <p key={state.announcement.id}>{state.announcement.text}</p>}

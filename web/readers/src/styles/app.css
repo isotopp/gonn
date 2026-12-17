@@ -128,6 +128,20 @@ body {
   pointer-events: auto;
 }
 
+.message-undo {
+  margin-inline-start: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.message-undo:focus-visible { outline: var(--focus) solid currentColor; }
+
 .page { max-width: var(--width-list); margin: 0 auto; padding: var(--space-2) var(--space-4) var(--space-5); }
 .page-actions { margin: var(--space-4) 0; }
 

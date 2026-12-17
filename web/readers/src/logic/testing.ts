@@ -90,8 +90,14 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
   const states = new Map(Object.entries(sizes).map(([name, threads]) =>
     [name, new Map(Array.from({ length: threads.reduce((sum, size) => sum + size, 0) }, (_, at): [number, ArticleState] => [at + 1, "unread"]))]));
   const unread = (name: string) => [...states.get(name)!.values()].filter((state) => state !== "read").length;
+  let subscribed: readonly string[] = [...states.keys()];
+  let version = 1;
   const site: Partial<Api> = {
-    groups: async () => ({ version: "1", groups: [...states.keys()].map((name) => ({ name, description: "", posting: "open", unread: unread(name) })) }),
+    subscribe: async (list) => {
+      subscribed = list.groups;
+      return { version: `${++version}`, groups: subscribed };
+    },
+    groups: async () => ({ version: `${version}`, groups: subscribed.map((name) => ({ name, description: "", posting: "open", unread: unread(name) })) }),
     menu: async (group, all = false) => {
       const menu = menuOf(sizes[group]!, group, menus[group]);
       const threads = menu.threads.map((thread) => ({
