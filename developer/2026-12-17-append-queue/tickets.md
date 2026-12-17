@@ -28,8 +28,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02 done
-  class T03,T09 inflight
+  class T01,T02,T09 done
+  class T03 inflight
   class T04,T05,T06,T07,T08 todo
 ```
 
@@ -40,7 +40,7 @@ flowchart TB
 | 🟢 [T-01: Measure relaying without opening the queue](#t-01) | none | `6f21252` |
 | 🟢 [T-02: Segments: append, read, recover](#t-02) | none | `270f646` |
 | 🔶 [T-03: Progress, retries and deletion](#t-03) | [T-02](#t-02) | |
-| 🔶 [T-09: The queue hands out its entries](#t-09) | none | |
+| 🟢 [T-09: The queue hands out its entries](#t-09) | none | `b398c5a` |
 | 🟥 [T-04: Delivery and the daemon use the new queue](#t-04) | [T-03](#t-03), [T-09](#t-09) | |
 | 🟥 [T-05: Crashes and disk faults through the daemon](#t-05) | [T-04](#t-04) | |
 | 🟥 [T-06: Remove the SQLite queue](#t-06) | [T-04](#t-04) | |
