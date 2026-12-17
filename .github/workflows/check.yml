@@ -1,5 +1,6 @@
 # The checks of every change: the Makefile's, so that CI and the operator run
-# the same thing. Race, load and vulnerability runs stay manual (make help).
+# the same thing. Race, load and vulnerability runs stay manual (make help), and
+# so do the checks on macOS, for which GitHub has too few machines.
 name: check
 
 on:
@@ -20,12 +21,8 @@ concurrency:
 
 jobs:
   go:
-    name: make check (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: make check
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +31,7 @@ jobs:
           go-version-file: go.mod
           # The dependencies are in vendor/; the cache holds compiled packages.
           cache-dependency-path: go.sum
-      # The runners have 3 or 4 cores; the Makefile's default suits 18.
+      # The runners have 4 cores; the Makefile's default suits 18.
       - run: make check PARALLEL=4
 
   web:
