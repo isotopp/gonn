@@ -16,10 +16,24 @@ import (
 
 const maxSubscriptionRequest = 64 << 10
 
-var (
-	errSubscriptionMediaType = errors.New("Content-Type must be application/json")
-	errSubscriptionShape     = errors.New("expected a JSON object containing only a requested string")
-)
+// subscriptionUpdate is the body of a PUT.
+type subscriptionUpdate struct {
+	Requested string `json:"requested"`
+}
+
+// peersCalls are the calls of the peers' interface, by path. Peers rely on
+// them, and on their fields and refusals. TestTheCodeKeepsTheRecord compares
+// them with internal/apirecord/peers-v1.txt, where an addition has to be
+// entered. Any other change needs a new version (AGENTS.md).
+func (s *Service) peersCalls() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{subscriptionRoute: s.servePeerSubscription}
+}
+
+func (s *Service) registerPeersCalls(mux *http.ServeMux) {
+	for path, serve := range s.peersCalls() {
+		mux.HandleFunc(path, serve)
+	}
+}
 
 type subscriptionDocument struct {
 	json []byte
@@ -54,7 +68,7 @@ func newSubscriptionDocument(subscription peers.Subscription, catalogue groups.C
 func (s *Service) servePeerSubscription(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("peer")
 	if !peers.ValidName(name) {
-		http.NotFound(w, r)
+		refuse(w, unknownPath)
 		return
 	}
 	credential, ok := s.authenticateManagement(w, r, name)
@@ -63,34 +77,33 @@ func (s *Service) servePeerSubscription(w http.ResponseWriter, r *http.Request) 
 	}
 
 	matches := r.Header.Values("If-Match")
-	var requested string
-	var parseErr error
+	var update subscriptionUpdate
+	badUpdate := accepted
 	if r.Method == http.MethodPut && len(matches) != 0 {
 		// Reading the request body must not hold up other daemon operations.
-		requested, parseErr = readSubscriptionUpdate(w, r)
+		update, badUpdate = readSubscriptionUpdate(w, r)
 	}
-	document, status, err := s.subscriptionReply(credential, r.Method, matches, requested, parseErr)
-	switch status {
-	case http.StatusUnauthorized:
-		rejectManagementCredential(w)
-	case http.StatusOK:
+	document, refused, err := s.subscriptionReply(credential, r.Method, matches, update, badUpdate)
+	switch refused {
+	case accepted:
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("ETag", document.etag)
 		_, _ = w.Write(document.json)
-	case http.StatusInternalServerError:
+	case badPattern:
+		refusePattern(w, err)
+	case failed:
 		slog.Warn("manage peer subscription", "peer", name, "error", err)
-		http.Error(w, "Could not process peer subscription", status)
+		refuse(w, failed)
 	default:
-		if status == http.StatusMethodNotAllowed {
-			w.Header().Set("Allow", "GET, PUT")
-		}
-		http.Error(w, err.Error(), status)
+		refuse(w, refused)
 	}
 }
 
+// subscriptionReply returns the document to send, or why there is none. Only
+// the refusals badPattern and failed come with an error.
 func (s *Service) subscriptionReply(
-	credential peers.ManagementCredential, method string, matches []string, requested string, parseErr error,
-) (subscriptionDocument, int, error) {
+	credential peers.ManagementCredential, method string, matches []string, update subscriptionUpdate, badUpdate refusal,
+) (subscriptionDocument, refusal, error) {
 	var peer peers.Peer
 	var authorized bool
 	var catalogue groups.Catalogue
@@ -102,51 +115,51 @@ func (s *Service) subscriptionReply(
 	})
 	var empty subscriptionDocument
 	if !authorized {
-		return empty, http.StatusUnauthorized, nil
+		return empty, unauthenticated, nil
 	}
 	if method != http.MethodGet && method != http.MethodPut {
-		return empty, http.StatusMethodNotAllowed, errors.New("method not allowed")
+		return empty, wrongMethod, nil
 	}
 	if method == http.MethodPut && len(matches) == 0 {
-		return empty, http.StatusPreconditionRequired, errors.New("If-Match is required")
+		return empty, noTag, nil
 	}
 
 	current, err := newSubscriptionDocument(peer.Subscription, catalogue)
 	if err != nil {
-		return empty, http.StatusInternalServerError, err
+		return empty, failed, err
 	}
 	if method == http.MethodGet {
-		return current, http.StatusOK, nil
+		return current, accepted, nil
 	}
 	// One current, strong validator is required. A wildcard, weak tag,
 	// duplicate header, or list must not bypass the concurrent edit check.
 	if len(matches) != 1 || matches[0] != current.etag {
-		return empty, http.StatusPreconditionFailed, errors.New("reload the subscription before saving")
+		return empty, staleTag, nil
 	}
-	if parseErr != nil {
-		return empty, subscriptionInputStatus(parseErr), parseErr
+	if badUpdate != accepted {
+		return empty, badUpdate, nil
 	}
 
 	// Base the edit on the active administrator limit in the matched
 	// representation. Hand edits become active through the operator reload.
 	allowed, _ := peer.Subscription.Effective.Patterns()
-	effective, err := peers.CompileEffectiveSubscription(allowed, requested)
+	effective, err := peers.CompileEffectiveSubscription(allowed, update.Requested)
 	if err != nil {
-		return empty, http.StatusBadRequest, err
+		return empty, badPattern, err
 	}
 	next := peer.Subscription
-	next.Requested = requested
+	next.Requested = update.Requested
 	next.Effective = effective
 	document, err := newSubscriptionDocument(next, catalogue)
 	if err != nil {
-		return empty, http.StatusInternalServerError, err
+		return empty, failed, err
 	}
 
-	var status int
+	var refused refusal
 	s.locked(func(d Daemon) {
-		document, status, err = s.storeSubscriptionReply(d, credential, peer, next, catalogue, current, document)
+		document, refused, err = s.storeSubscriptionReply(d, credential, peer, next, catalogue, current, document)
 	})
-	return document, status, err
+	return document, refused, err
 }
 
 // storeSubscriptionReply runs under the daemon's mutex. It checks that the
@@ -155,14 +168,14 @@ func (s *Service) subscriptionReply(
 func (s *Service) storeSubscriptionReply(
 	d Daemon, credential peers.ManagementCredential, peer peers.Peer, next peers.Subscription,
 	catalogue groups.Catalogue, current, document subscriptionDocument,
-) (subscriptionDocument, int, error) {
+) (subscriptionDocument, refusal, error) {
 	var empty subscriptionDocument
 	livePeer, found := d.Registry.Lookup(credential.Peer)
 	if !found || !d.managementCredentialCurrent(credential) {
-		return empty, http.StatusUnauthorized, nil
+		return empty, unauthenticated, nil
 	}
 	if viewOfSubscription(livePeer.Subscription) != viewOfSubscription(peer.Subscription) {
-		return empty, http.StatusPreconditionFailed, errors.New("reload the subscription before saving")
+		return empty, staleTag, nil
 	}
 	// Usually the catalogue captured above is still current. If it changed,
 	// preserve the ETag contract and project the saved request onto the live
@@ -170,74 +183,62 @@ func (s *Service) storeSubscriptionReply(
 	if liveGroups := s.admission.Groups(); !liveGroups.Equal(catalogue) {
 		live, err := newSubscriptionDocument(livePeer.Subscription, liveGroups)
 		if err != nil {
-			return empty, http.StatusInternalServerError, err
+			return empty, failed, err
 		}
 		if live.etag != current.etag {
-			return empty, http.StatusPreconditionFailed, errors.New("reload the subscription before saving")
+			return empty, staleTag, nil
 		}
 		document, err = newSubscriptionDocument(next, liveGroups)
 		if err != nil {
-			return empty, http.StatusInternalServerError, err
+			return empty, failed, err
 		}
 	}
 	registry, err := storeSubscription(d.PeerRoot, d.Registry, livePeer, next, false)
 	if err != nil {
-		return empty, http.StatusInternalServerError, err
+		return empty, failed, err
 	}
 	d.PublishRegistry(registry)
-	return document, http.StatusOK, nil
+	return document, accepted, nil
 }
 
-func subscriptionInputStatus(err error) int {
-	var tooLarge *http.MaxBytesError
-	switch {
-	case errors.Is(err, errSubscriptionMediaType):
-		return http.StatusUnsupportedMediaType
-	case errors.As(err, &tooLarge):
-		return http.StatusRequestEntityTooLarge
-	default:
-		return http.StatusBadRequest
-	}
-}
-
-func readSubscriptionUpdate(w http.ResponseWriter, r *http.Request) (string, error) {
+func readSubscriptionUpdate(w http.ResponseWriter, r *http.Request) (subscriptionUpdate, refusal) {
 	if contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || contentType != "application/json" {
-		return "", errSubscriptionMediaType
+		return subscriptionUpdate{}, wrongMediaType
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSubscriptionRequest))
 	for _, expected := range []json.Token{json.Delim('{'), "requested"} {
 		token, err := decoder.Token()
 		if err != nil {
-			return "", subscriptionDecodeError(err)
+			return subscriptionUpdate{}, refusedBody(err)
 		}
 		if token != expected {
-			return "", errSubscriptionShape
+			return subscriptionUpdate{}, badBody
 		}
 	}
 	var requested *string
 	if err := decoder.Decode(&requested); err != nil {
-		return "", subscriptionDecodeError(err)
+		return subscriptionUpdate{}, refusedBody(err)
 	}
 	if requested == nil {
-		return "", errSubscriptionShape
+		return subscriptionUpdate{}, badBody
 	}
 	end, err := decoder.Token()
 	if err != nil {
-		return "", subscriptionDecodeError(err)
+		return subscriptionUpdate{}, refusedBody(err)
 	}
 	if end != json.Delim('}') {
-		return "", errSubscriptionShape
+		return subscriptionUpdate{}, badBody
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return "", subscriptionDecodeError(err)
+		return subscriptionUpdate{}, refusedBody(err)
 	}
-	return *requested, nil
+	return subscriptionUpdate{*requested}, accepted
 }
 
-func subscriptionDecodeError(err error) error {
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return err
+// refusedBody tells why a body could not be read.
+func refusedBody(err error) refusal {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return tooLarge
 	}
-	return errSubscriptionShape
+	return badBody
 }

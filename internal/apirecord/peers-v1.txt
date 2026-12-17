@@ -1,0 +1,45 @@
+# What v1 of the peers' interface promises to the authors of clients.
+#
+# TestTheCodeKeepsTheRecord in internal/management compares it with the code.
+# An addition is entered here, where the test says. Any other change needs a
+# new version of the interface and the operator's approval (ADR 0001, versions
+# of interfaces and apps; see AGENTS.md). The package apirecord explains the
+# form. The meaning of each entry is in docs/reference/management-api.md.
+
+GET /peers/api/v1/{peer}/subscription
+  answer: 200, object
+  answer.allowed: string
+  answer.requested: string
+  answer.effective: object
+  answer.effective.allowed: string
+  answer.effective.requested: string
+  answer.effectiveGroups: array
+  answer.effectiveGroups[]: string
+
+PUT /peers/api/v1/{peer}/subscription
+  request: object, required
+  request.requested: string, required
+  answer: 200, object
+  answer.allowed: string
+  answer.requested: string
+  answer.effective: object
+  answer.effective.allowed: string
+  answer.effective.requested: string
+  answer.effectiveGroups: array
+  answer.effectiveGroups[]: string
+
+errors
+  "expected a JSON object containing only a requested string": 400
+  "requested groups: …": 400
+  "Authentication required": 401
+  "Forbidden": 403
+  "404 page not found": 404
+  "method not allowed": 405
+  "reload the subscription before saving": 412
+  "http: request body too large": 413
+  "Content-Type must be application/json": 415
+  "If-Match is required": 428
+  "Too many failed logins": 429
+  "Could not process peer subscription": 500
+  "Authentication temporarily unavailable": 503
+  "Management service stopping": 503

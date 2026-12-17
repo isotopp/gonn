@@ -2,7 +2,6 @@ package readerapi
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +14,7 @@ import (
 // rule's pattern is compared with the group for each menu.
 const maxRuleGroups = 500
 
-var errTooManyRules = &apiError{status: http.StatusConflict, code: "too_many_rules",
+var errTooManyRules = &apiError{code: codeTooManyRules,
 	text: "You have " + strconv.Itoa(userdb.MaxRules) + " rules already. Delete one first."}
 
 // ruleInput is the body of POST /rules and PUT /rules/{id}.
@@ -36,6 +35,11 @@ type ruleInfo struct {
 	Value   string        `json:"value"`
 	Groups  string        `json:"groups"`
 	Expires *time.Time    `json:"expires"`
+}
+
+// ruleList is the answer to GET /rules.
+type ruleList struct {
+	Rules []ruleInfo `json:"rules"`
 }
 
 func describeRule(rule userdb.Rule) ruleInfo {
@@ -87,56 +91,54 @@ func (in ruleInput) rule() (userdb.Rule, error) {
 	return rule, nil
 }
 
-func (s *service) getRules(c *call, _ none) (any, error) {
+func (s *service) getRules(c *call, _ none) (ruleList, error) {
 	rules, err := c.DB.Rules(c.Context())
 	if err != nil {
-		return nil, err
+		return ruleList{}, err
 	}
 	list := make([]ruleInfo, len(rules))
 	for i, rule := range rules {
 		list[i] = describeRule(rule)
 	}
-	return struct {
-		Rules []ruleInfo `json:"rules"`
-	}{list}, nil
+	return ruleList{list}, nil
 }
 
-func (s *service) postRule(c *call, in ruleInput) (any, error) {
+func (s *service) postRule(c *call, in ruleInput) (ruleInfo, error) {
 	rule, err := in.rule()
 	if err != nil {
-		return nil, err
+		return ruleInfo{}, err
 	}
 	rule, err = c.DB.AddRule(c.Context(), rule)
 	if errors.Is(err, userdb.ErrTooManyRules) {
-		return nil, errTooManyRules
+		return ruleInfo{}, errTooManyRules
 	} else if err != nil {
-		return nil, err
+		return ruleInfo{}, err
 	}
 	return describeRule(rule), nil
 }
 
-func (s *service) putRule(c *call, in ruleInput) (any, error) {
+func (s *service) putRule(c *call, in ruleInput) (ruleInfo, error) {
 	id, err := c.ruleID()
 	if err != nil {
-		return nil, err
+		return ruleInfo{}, err
 	}
 	rule, err := in.rule()
 	if err != nil {
-		return nil, err
+		return ruleInfo{}, err
 	}
 	rule.ID = id
 	if err := c.DB.ChangeRule(c.Context(), rule); err != nil {
-		return nil, ruleError(err)
+		return ruleInfo{}, ruleError(err)
 	}
 	return describeRule(rule), nil
 }
 
-func (s *service) deleteRule(c *call, _ none) (any, error) {
+func (s *service) deleteRule(c *call, _ none) (nothing, error) {
 	id, err := c.ruleID()
 	if err != nil {
-		return nil, err
+		return nothing{}, err
 	}
-	return nil, ruleError(c.DB.RemoveRule(c.Context(), id))
+	return nothing{}, ruleError(c.DB.RemoveRule(c.Context(), id))
 }
 
 func (c *call) ruleID() (int64, error) {

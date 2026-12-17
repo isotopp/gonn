@@ -97,6 +97,7 @@ These hold for all work on gonn.
 - **Tests run without disk syncs**, through the tag `gonnnosync` (`internal/disksync`); release builds never have it. Real syncs stay covered by `internal/disksync`, `internal/spool` and `internal/walsync`, by `make test-race` and the load tests, and by `make check SYNC=1` (2026-12-15).
 - **No `src/` tree.** Unit tests stay next to their code; black-box tests that build and run the daemon live in `tests/` (2026-12-11).
 - **Settings:** a flag beats an environment variable, and a variable beats `site.yaml`. Commands that save a YAML file keep the operator's comments (2026-12-11).
+- **Versions of the JSON interfaces.** An additive change keeps `v1` of `/peers/api/` and `/readers/api/`. Any other change needs a new version, and a new version needs the operator's approval before it is built. The [ADR](2026-12-17-web-versions-and-handbooks/adr/0001-versions-of-interfaces-and-apps.md) has the table of what is additive. `internal/apirecord` has the record of what `v1` promises, which `make check` compares with the code (2026-12-17).
 - **Reviews become epics.** A review lists ranked findings with file and line. The operator picks from them, and the picks become `user-stories.md`, then `tickets.md`, then worktrees, under the specialization workflow.
 
 ## Accepted or dropped

@@ -42,6 +42,22 @@ default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; 
 
 A browser checks the pages and `/start.css` again on each visit (`Cache-Control: no-cache`). It keeps the files under `assets/` for a year, since a changed file gets a new name.
 
+## Versions of the interface
+
+The `v1` in `/peers/api/v1/` is the version of the peers' interface. It has nothing to do with that of the [reader API](reader-api.md#versions), which changes by itself. What works in `v1` goes on working. Only additions come to it:
+
+- a new call,
+- a new field in an answer,
+- a new field in a request that may be left out, which then means what it meant before,
+- a new error for a case that could not occur before,
+- a higher limit.
+
+**So a client must ignore fields that it does not know in answers.** gonn itself refuses fields that it does not know in requests.
+
+Any other change, such as another name, type or meaning of a field, or another status or text in the [table of status codes](#status-codes), gets a new version under its own path. The old version then works as before beside the new one, until a release removes it.
+
+`/metrics` has no version, since its format belongs to Prometheus.
+
 ## Authentication for subscription endpoints
 
 HTTP Basic, with either:

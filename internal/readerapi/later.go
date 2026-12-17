@@ -19,6 +19,13 @@ const (
 	maxLaterTried = 10_000
 )
 
+// laterList is the answer to GET /later.
+type laterList struct {
+	Articles []laterArticle `json:"articles"`
+	// More says that the list was cut off.
+	More bool `json:"more"`
+}
+
 // laterArticle is an article in the answer to GET /later. It shows the same
 // as a menu does.
 type laterArticle struct {
@@ -33,23 +40,19 @@ type laterArticle struct {
 
 // getLater lists the articles kept for later in all visible groups, the last
 // one marked first.
-func (s *service) getLater(c *call, _ none) (any, error) {
+func (s *service) getLater(c *call, _ none) (laterList, error) {
 	marked, err := c.DB.Later(c.Context())
 	if err != nil {
-		return nil, err
+		return laterList{}, err
 	}
 	// Reading the articles does not need the database.
 	c.DB.Return()
 
 	list, more, err := readLater(c.Context(), c.View, marked)
 	if err != nil {
-		return nil, err
+		return laterList{}, err
 	}
-	return struct {
-		Articles []laterArticle `json:"articles"`
-		// More says that the list was cut off.
-		More bool `json:"more"`
-	}{list, more}, nil
+	return laterList{list, more}, nil
 }
 
 // readLater reads the marked articles that are visible and not gone, within

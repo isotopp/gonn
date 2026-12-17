@@ -39,37 +39,50 @@ type listedGroup struct {
 	Subscribed bool `json:"subscribed"`
 }
 
+// groupsAnswer is the answer to GET /groups, which has two forms: without
+// all=1 and with it. One of them is set.
+type groupsAnswer struct {
+	subscribed *subscribedGroups
+	all        *allGroups
+}
+
+type subscribedGroups struct {
+	Version string            `json:"version"`
+	Groups  []subscribedGroup `json:"groups"`
+}
+
+type allGroups struct {
+	Groups []listedGroup `json:"groups"`
+}
+
 // getGroups lists the groups the user subscribes to, or with all=1 every
 // group the account may see.
-func (s *service) getGroups(c *call, _ none) (any, error) {
+func (s *service) getGroups(c *call, _ none) (groupsAnswer, error) {
 	query := c.URL.Query()
 	all := query.Has("all")
 	if all && query.Get("all") != "1" {
-		return nil, badRequest(`"all" can only be 1.`)
+		return groupsAnswer{}, badRequest(`"all" can only be 1.`)
 	}
 	stored, err := c.DB.Subscriptions(c.Context())
 	if err != nil {
-		return nil, err
+		return groupsAnswer{}, err
 	}
 	if all {
-		return listAll(c.View, stored.Groups), nil
+		return groupsAnswer{all: listAll(c.View, stored.Groups)}, nil
 	}
 	shown, groups := visibleSubscriptions(c.View, stored)
 	unread, err := unreadCounts(c.Context(), c.DB, groups)
 	if err != nil {
-		return nil, err
+		return groupsAnswer{}, err
 	}
 	list := make([]subscribedGroup, len(groups))
 	for i, group := range groups {
 		list[i] = subscribedGroup{describeGroup(group), unread[i]}
 	}
-	return struct {
-		Version string            `json:"version"`
-		Groups  []subscribedGroup `json:"groups"`
-	}{shown.Version, list}, nil
+	return groupsAnswer{subscribed: &subscribedGroups{shown.Version, list}}, nil
 }
 
-func listAll(view *reader.View, subscribed []string) any {
+func listAll(view *reader.View, subscribed []string) *allGroups {
 	has := make(map[string]bool, len(subscribed))
 	for _, name := range subscribed {
 		has[name] = true
@@ -78,9 +91,7 @@ func listAll(view *reader.View, subscribed []string) any {
 	for group := range view.Groups() {
 		list = append(list, listedGroup{describeGroup(group), has[group.Name]})
 	}
-	return struct {
-		Groups []listedGroup `json:"groups"`
-	}{list}
+	return &allGroups{list}
 }
 
 // unreadCounts returns how many articles of each group are unread, in the

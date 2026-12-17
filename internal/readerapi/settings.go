@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"regexp"
 	"strings"
 	"unicode"
@@ -31,7 +30,7 @@ const (
 var postAddress = regexp.MustCompile("^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(\\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*" +
 	`@[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
 
-var errSettingsTooLarge = &apiError{status: http.StatusRequestEntityTooLarge, code: "too_large",
+var errSettingsTooLarge = &apiError{code: codeTooLarge,
 	text: "The settings would be larger than 64 KiB."}
 
 // postIdentity is the name and address a user posts with.
@@ -57,25 +56,29 @@ func (p postIdentity) check() error {
 	return nil
 }
 
-func (s *service) getSettings(c *call, _ none) (any, error) {
+// userSettings are settings by name. gonn looks into none but
+// postIdentitySetting.
+type userSettings map[string]json.RawMessage
+
+func (s *service) getSettings(c *call, _ none) (userSettings, error) {
 	return c.DB.Settings(c.Context())
 }
 
 // putSettings changes the settings that are named and keeps the others, so
 // that an app does not delete what another version of it has stored.
-func (s *service) putSettings(c *call, in map[string]json.RawMessage) (any, error) {
+func (s *service) putSettings(c *call, in userSettings) (nothing, error) {
 	if value, ok := in[postIdentitySetting]; ok {
 		checked, err := checkPostIdentity(value)
 		if err != nil {
-			return nil, err
+			return nothing{}, err
 		}
 		in[postIdentitySetting] = checked
 	}
 	err := c.DB.ChangeSettings(c.Context(), in)
 	if errors.Is(err, userdb.ErrSettingsTooLarge) {
-		return nil, errSettingsTooLarge
+		return nothing{}, errSettingsTooLarge
 	}
-	return nil, err
+	return nothing{}, err
 }
 
 // checkPostIdentity returns the value to store for a post identity: null, or
