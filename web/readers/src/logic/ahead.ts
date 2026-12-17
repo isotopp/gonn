@@ -30,10 +30,12 @@ export function articlesAhead(visit: Visit): readonly number[] {
  */
 export function withVanished(visit: Visit, asked: Visit, newer: Menu): Visit {
   const there = new Set(newer.threads.flatMap(({ articles }) => articles.map(({ number }) => number)));
+  // A rule hides an article from the menu, but does not mark it.
+  const hidden = (number: number) => newer.hiddenArticles.some(([first, last]) => first <= number && number <= last);
   // With more unread articles than a menu holds, the oldest are only left out.
-  const from = newer.olderUnread > 0 ? Math.min(...there) : 1;
+  const from = newer.olderUnread > 0 ? Math.min(...there, ...newer.hiddenArticles.map(([first]) => first)) : 1;
   const gone = [...visit.marks].filter(([number, state]) =>
-    state === "unread" && asked.marks.get(number) === "unread" && !there.has(number) && number >= from && number <= newer.through);
+    state === "unread" && asked.marks.get(number) === "unread" && !there.has(number) && !hidden(number) && number >= from && number <= newer.through);
   if (gone.length === 0) {
     return visit;
   }
@@ -55,6 +57,7 @@ export interface Coming {
   readonly coming: Promise<Menu>;
   /** The menu, once it is here. */
   menu?: Menu;
+  failed?: true;
 }
 
 export interface Wishes {
@@ -108,18 +111,24 @@ export class Ahead {
   private async fetch(group: string): Promise<void> {
     const next: Coming = { group, at: Date.now(), coming: this.wishes.loadMenu(group) };
     this.next = next;
-    const menu = await next.coming; // One that failed stays, so that it is not asked for again and again.
+    let menu: Menu;
+    try {
+      menu = await next.coming;
+    } catch {
+      next.failed = true; // It stays, so that it is not asked for again and again.
+      return;
+    }
     next.menu = menu;
     if (this.next === next) {
       this.wishes.arrived(menu);
     }
   }
 
-  /** Hands out the menu of a group, if it is here or coming. */
+  /** Hands out the menu of a group, if it is here or coming. One that failed is asked for anew. */
   take(group: string): Coming | undefined {
     const next = this.has(group) ? this.next : undefined;
     this.next = undefined;
-    return next;
+    return next?.failed ? undefined : next;
   }
 
   /** The menu of the next group is out of date, if it is one of these or none is named. */

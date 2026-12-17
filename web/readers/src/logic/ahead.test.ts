@@ -3,7 +3,7 @@ import example from "../../../../internal/readerapi/testdata/article.json";
 import { articlesAhead, withVanished } from "./ahead";
 import type { Api, Article } from "./api";
 import { advance, startReading } from "./reading";
-import { fakeSite, key, menuOf, offline, settled, testApp } from "./testing";
+import { fakeSite, key, menuOf, offline, refusal, settled, testApp } from "./testing";
 import { texts } from "./texts";
 import { beginVisit, choose, rowsOf } from "./visit";
 
@@ -33,6 +33,7 @@ describe("what vanished from a newer menu", () => {
     const chosen = choose(asked, [2], true);
     expect(withVanished(chosen, asked, newer([1, 3]))).toBe(chosen);
     expect(withVanished(asked, asked, newer([2, 3], { olderUnread: 1 }))).toBe(asked);
+    expect(withVanished(asked, asked, newer([2], { hidden: 2, hiddenArticles: [[1, 1], [3, 3]] }))).toBe(asked);
   });
 });
 
@@ -77,6 +78,22 @@ describe("loading ahead", () => {
     }
     expect(app.state.visit?.menu.group).toBe("b");
     expect(api.article).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks again for a menu that failed ahead, instead of showing the old failure", async () => {
+    let fail = true;
+    const { app, tap } = await site((gonn) => ({
+      menu: async (group) => {
+        if (group === "b" && fail) {
+          throw refusal("internal", 500);
+        }
+        return gonn.menu!(group);
+      },
+    }));
+    fail = false;
+    tap(" ");
+    await settled();
+    expect([app.state.menuProblem, app.state.visit?.menu.group]).toEqual(["", "b"]);
   });
 
   it("takes over a menu that is still on its way", async () => {
