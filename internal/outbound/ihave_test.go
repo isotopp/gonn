@@ -20,8 +20,7 @@ func TestIHAVESettlesOnlyTerminalReplies(t *testing.T) {
 		deferred      = "<deferred@example.net>"
 		deferredLater = "<deferred-after-transfer@example.net>"
 	)
-	// Queued oldest first; offered newest first.
-	for _, id := range []string{deferredLater, deferred, rejected, refused, accepted} {
+	for _, id := range []string{accepted, refused, rejected, deferred, deferredLater} {
 		h.add(id)
 	}
 	transfer := func(w *wire, id, reply string) error {

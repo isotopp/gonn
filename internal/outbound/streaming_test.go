@@ -22,8 +22,7 @@ func TestStreamingCorrelatesReorderedReplies(t *testing.T) {
 		rejected = "<rejected@example.net>"
 		deferred = "<deferred@example.net>"
 	)
-	// Queued oldest first; offered newest first.
-	for _, id := range []string{deferred, rejected, refused, accepted} {
+	for _, id := range []string{accepted, refused, rejected, deferred} {
 		h.add(id)
 	}
 	h.peer.play(func(w *wire) error {
@@ -110,8 +109,8 @@ func TestStreamingUnexpectedReplyEndsSession(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t, harnessOptions{})
-			h.add(other)
 			h.add(awaiting)
+			h.add(other)
 			h.peer.play(func(w *wire) error {
 				if err := streamingCapabilities(w); err != nil {
 					return err
@@ -140,12 +139,14 @@ func TestStreamingUnexpectedReplyEndsSession(t *testing.T) {
 				if err := streamingCapabilities(w); err != nil {
 					return err
 				}
+				// Either may have broken the session, so each is offered alone.
 				for _, id := range c.queued {
 					if err := w.expect("CHECK " + id); err != nil {
 						return err
 					}
-				}
-				for _, id := range c.queued {
+					if err := w.quiet(20 * time.Millisecond); err != nil {
+						return err
+					}
 					if err := w.send("438 " + id); err != nil {
 						return err
 					}
@@ -169,7 +170,7 @@ func TestStreamingUnexpectedReplyEndsSession(t *testing.T) {
 // TestStreamingDroppedConnectionKeepsUnsettledArticles checks that a
 // connection lost mid-pipeline settles only the articles whose final reply
 // arrived: a refused CHECK is removed, while an article sent with TAKETHIS
-// and one still awaiting its CHECK reply are offered again.
+// and one still awaiting its CHECK reply are offered again, one after the other.
 func TestStreamingDroppedConnectionKeepsUnsettledArticles(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, harnessOptions{})
@@ -178,7 +179,7 @@ func TestStreamingDroppedConnectionKeepsUnsettledArticles(t *testing.T) {
 		refused  = "<refused@example.net>"
 		awaiting = "<awaiting@example.net>"
 	)
-	for _, id := range []string{awaiting, refused, sent} {
+	for _, id := range []string{sent, refused, awaiting} {
 		h.add(id)
 	}
 	h.peer.play(func(w *wire) error {
@@ -208,8 +209,11 @@ func TestStreamingDroppedConnectionKeepsUnsettledArticles(t *testing.T) {
 			if err := w.expect("CHECK " + id); err != nil {
 				return err
 			}
+			if err := w.send("438 " + id); err != nil {
+				return err
+			}
 		}
-		return w.send("438 "+awaiting, "438 "+sent)
+		return nil
 	})
 	h.start()
 	h.peer.wait(t, "dropped session")
@@ -229,8 +233,8 @@ func TestStreamingKeepsTheWindowOfChecks(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, harnessOptions{window: 2, connections: 1})
 	ids := []string{"<a@example.net>", "<b@example.net>", "<c@example.net>"}
-	for i := len(ids) - 1; i >= 0; i-- {
-		h.add(ids[i])
+	for _, id := range ids {
+		h.add(id)
 	}
 	h.peer.play(func(w *wire) error {
 		if err := streamingCapabilities(w); err != nil {

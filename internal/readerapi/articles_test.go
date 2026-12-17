@@ -48,8 +48,8 @@ const ownerWindow = time.Hour
 // noDelivery stands in for outbound delivery.
 type noDelivery struct{}
 
-func (noDelivery) Enqueue(context.Context, string, article.Parsed, time.Time) {}
-func (noDelivery) ExpireQueues(context.Context, time.Time) (int64, error)     { return 0, nil }
+func (noDelivery) Enqueue(string, article.Parsed, spool.Token, time.Time) {}
+func (noDelivery) ExpireQueues(time.Time) (int, error)                    { return 0, nil }
 
 // newsstand is the interface with groups, articles and a session.
 type newsstand struct {

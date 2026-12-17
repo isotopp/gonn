@@ -26,11 +26,11 @@ import (
 // Delivery is what admission needs from outbound delivery:
 // *outbound.Service implements it.
 type Delivery interface {
-	// Enqueue queues an accepted, retained article for the peers that
-	// want it.
-	Enqueue(ctx context.Context, source string, parsed article.Parsed, at time.Time)
+	// Enqueue queues an accepted article, whose body is at token, for the
+	// peers that want it.
+	Enqueue(source string, parsed article.Parsed, token spool.Token, at time.Time)
 	// ExpireQueues prunes every peer's queue, for the daily expiry run.
-	ExpireQueues(ctx context.Context, now time.Time) (int64, error)
+	ExpireQueues(now time.Time) (int, error)
 }
 
 // ArticleStore is what admission needs from the article store.
@@ -509,11 +509,11 @@ type Article struct {
 	withdrawal  *readerWithdrawal
 }
 
-// Committed is the outcome of Commit: the disposition, and whether the
-// article's body was retained.
+// Committed is the outcome of Commit: the disposition, and the article's body,
+// if it was retained.
 type Committed struct {
-	Result   counters.TransferDisposition
-	retained bool
+	Result counters.TransferDisposition
+	body   *articles.BodyMetadata
 }
 
 // Commit writes the spool body and metadata. The buffer gate is released
@@ -571,7 +571,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 		return applyWithdrawal(filing, active.Storage, parsed)
 	})
 	result, err := filingResult(recorded)
-	return Committed{Result: result, retained: entry.Body != nil}, err
+	return Committed{Result: result, body: entry.Body}, err
 }
 
 // Finish queues an accepted, retained article for delivery and remembers
@@ -580,11 +580,11 @@ func (a *Service) Finish(ctx context.Context, incoming Article, committed Commit
 	if committed.Result != counters.TransferAccepted {
 		return
 	}
-	if committed.retained {
+	if committed.body != nil {
 		// A withdrawal can commit at any time after this article, before or
 		// after it is queued. Delivery rechecks availability before each
 		// offer and each body, so a withdrawn article is dropped there.
-		a.delivery.Enqueue(ctx, incoming.Source, incoming.Parsed, incoming.Arrived)
+		a.delivery.Enqueue(incoming.Source, incoming.Parsed, committed.body.Token, incoming.Arrived)
 	}
 	a.rememberGroupControl(ctx, incoming.Parsed, incoming.Raw)
 }

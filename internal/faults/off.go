@@ -20,7 +20,7 @@ func (*Set) FileSync(string) func(*os.File) error { return nil }
 // StoreSync returns nil: the article store syncs undisturbed.
 func (*Set) StoreSync(string) func(string) error { return nil }
 
-// StoreWrite returns nil: the article store writes undisturbed.
+// StoreWrite returns nil: the store writes undisturbed.
 func (*Set) StoreWrite(string) func(string) error { return nil }
 
 // StoreSpace returns nil: the article store asks the filesystem itself.

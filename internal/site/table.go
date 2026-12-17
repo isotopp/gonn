@@ -237,7 +237,7 @@ var runtimeTable = []Setting{
 		field:       func(r *Runtime) any { return &r.MaxLoginSessionsPerAddress },
 		effective:   func(r Runtime) any { return r.LoginSessionsPerAddress() }},
 	{Key: "concurrency.write-batch", Env: "GONN_WRITE_BATCH", Kind: Count, Default: "256",
-		Description: "Most article filings, or queue appends for one peer, that share one commit.",
+		Description: "Most article filings that share one commit.",
 		place:       func(c *Config) any { return &c.Concurrency.WriteBatch },
 		field:       func(r *Runtime) any { return &r.WriteBatch }},
 	{Key: "transit.outbound-window", Env: "GONN_OUTBOUND_WINDOW", Kind: Count, Default: "256",

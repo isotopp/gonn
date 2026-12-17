@@ -10,8 +10,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"gonn/internal/queue"
 )
 
 // Pending newgroup and rmgroup control messages live in metadata.sqlite
@@ -118,26 +116,6 @@ func (s *controlSite) groupFile() (string, time.Time) {
 	return string(data), info.ModTime()
 }
 
-// queuedFor returns the Message-IDs queued for the downstream peer, once
-// the daemon has stopped.
-func (s *controlSite) queuedFor() []string {
-	s.t.Helper()
-	peerQueue, err := queue.Open(s.t.Context(), peerQueuePath(s.site, "down"))
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	defer peerQueue.Close()
-	entries, err := peerQueue.Newest(s.t.Context(), time.Now().Add(-time.Hour), 1000)
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	var ids []string
-	for _, entry := range entries {
-		ids = append(ids, entry.MessageID)
-	}
-	return ids
-}
-
 func numberedControls(prefix, command string, n int) (map[string]string, []string) {
 	controls := make(map[string]string, n)
 	var order []string
@@ -218,7 +196,7 @@ func TestFullPendingListFilesAndRelaysControls(t *testing.T) {
 			t.Fatalf("%s not filed: %v, %v", id, known, err)
 		}
 	}
-	queued := s.queuedFor()
+	queued := queuedIDs(t, peerQueuePath(s.site, "down"))
 	slices.Sort(queued)
 	sorted := slices.Clone(order)
 	slices.Sort(sorted)

@@ -73,7 +73,6 @@ git diff --stat <running revision>..<new revision> -- '*.go' README.md docs/
 The new version may:
 
 - **Refuse a store it cannot use.** The stores hold the version of their format. If gonn cannot use one, it does not start, changes nothing, and says why. See the notes below.
-- **Upgrade each peer's queue database** when gonn next opens it.
 - **Rewrite `nnrp/readers.yaml`** to add account identities to accounts that lack them.
 - **Drop retired settings.** For example, gonn ignores the old `withdrawal` section of `site.yaml` and leaves it out the next time it saves the file.
 - **Discard work an older version left that the new one no longer uses.** For example, the upgrade that changed cancel handling discarded queued withdrawals and held replacements.
@@ -91,7 +90,6 @@ gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite" is from an older
 The history, articles and article numbers in it cannot be used. gonn did not start, and nothing was changed.
 To start with an empty history, delete these files and start gonn again:
   /var/lib/gonn/storage/metadata.sqlite
-  /var/lib/gonn/peers/example/outbound.sqlite
 Leave the buffers (*.cycbuff). New articles overwrite the old ones, which can no longer be read.
 Article numbers begin at 1 again. Posts waiting for peers and control messages waiting for review are lost.
 ```

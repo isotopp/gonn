@@ -20,8 +20,8 @@ import (
 
 // makeOld gives the stopped site the metadata of revision 6f5e521 in place of
 // its own: the schema of testdata/metadata-14.sql with the fixture articles up
-// to last, and no article store. The buffers and the queues have had the same
-// format since. As after a kill, part of the database is still in its log.
+// to last, no article store, and a queue as that revision had it, which gonn no
+// longer looks for. The buffers have had the same format since. As after a kill, part of the database is still in its log.
 func (f *ringFixture) makeOld(last int) {
 	f.t.Helper()
 	db := f.openArticles()
@@ -43,8 +43,10 @@ func (f *ringFixture) makeOld(last int) {
 		f.t.Fatal(err)
 	}
 	storage := filepath.Join(f.site, "storage")
-	if err := os.RemoveAll(filepath.Join(storage, articles.Dirname)); err != nil {
-		f.t.Fatal(err)
+	for _, dir := range []string{articles.Dirname, "queues/down"} {
+		if err := os.RemoveAll(filepath.Join(storage, dir)); err != nil {
+			f.t.Fatal(err)
+		}
 	}
 	schema, err := os.ReadFile(filepath.Join("testdata", "metadata-14.sql"))
 	if err != nil {
@@ -110,12 +112,6 @@ func TestOldMetadataDatabaseStopsTheStart(t *testing.T) {
 	f.file(0, 2)
 	f.stop()
 	f.makeOld(2)
-	// The queue of a peer that is gone is listed too, other files are not.
-	for _, name := range []string{"gone.sqlite", "notes"} {
-		if err := os.WriteFile(filepath.Join(f.site, "storage", "queues", name), nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	before := siteFiles(t, f.site)
 
 	output := serveFails(t, f.binary, f.site)
@@ -144,7 +140,6 @@ func TestOldMetadataDatabaseStopsTheStart(t *testing.T) {
 	}
 	want := map[string]bool{
 		"storage/metadata.sqlite": true, "storage/metadata.sqlite-wal": true, "storage/metadata.sqlite-shm": true,
-		"storage/queues/down.sqlite": true, "storage/queues/gone.sqlite": true,
 	}
 	if !maps.Equal(deleted, want) {
 		t.Fatalf("the message lists %v; want %v", deleted, want)

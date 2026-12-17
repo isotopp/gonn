@@ -23,6 +23,14 @@ type market struct {
 	// breaks, if set, is asked before the reply to each command whether the
 	// session drops.
 	breaks func(command string) bool
+	// bad, if set, is an article at whose offer the session drops, or with badBody
+	// when its body has come. others is how many other articles there are, and
+	// stalls counts the sessions that the bad one ended before they took any,
+	// although some were missing when they began.
+	bad     string
+	badBody bool
+	others  int
+	stalls  int
 	// slow, if set, holds the second session until it is closed.
 	slow chan struct{}
 
@@ -32,6 +40,7 @@ type market struct {
 	released sync.Once
 	sessions int              // started
 	offers   map[string][]int // sessions each article was offered to
+	order    []string         // the offers, as they came
 	held     map[string]int   // offers without a final reply, by session
 	taken    map[string]int   // transfers answered 235 or 239
 	doubled  []string         // offered while another session held it
@@ -94,6 +103,7 @@ func (m *market) offered(id string, session int) {
 		}
 		m.held[id] = session
 		m.offers[id] = append(m.offers[id], session)
+		m.order = append(m.order, id)
 	})
 }
 
@@ -108,7 +118,11 @@ func (m *market) answered(id string) {
 // by breaks, holds nothing any more.
 func (m *market) play(w *wire) error {
 	var session int
-	m.update(func() { m.sessions++; session = m.sessions })
+	took := false
+	m.update(func() {
+		m.sessions++
+		session, took = m.sessions, len(m.taken) == m.others
+	})
 	drop := func() {
 		m.update(func() {
 			for id, holder := range m.held {
@@ -138,6 +152,14 @@ func (m *market) play(w *wire) error {
 			return nil // The client closed the session.
 		}
 		command, id, _ := strings.Cut(strings.TrimSuffix(line, "\r\n"), " ")
+		breaksOnBad := func() {
+			drop()
+			m.update(func() {
+				if !took {
+					m.stalls++
+				}
+			})
+		}
 		var reply string
 		switch command {
 		case "CHECK":
@@ -151,12 +173,21 @@ func (m *market) play(w *wire) error {
 				drop()
 				return nil
 			}
+			if id == m.bad {
+				breaksOnBad()
+				return nil
+			}
 			m.answered(id)
+			took = true
 			reply = "239 " + id
 		default:
 			return fmt.Errorf("unexpected command %q", line)
 		}
 		<-m.gate
+		if id == m.bad && !m.badBody {
+			breaksOnBad()
+			return nil
+		}
 		if m.slow != nil && session == 2 {
 			<-m.slow
 		}
@@ -175,7 +206,12 @@ func (m *market) play(w *wire) error {
 			drop()
 			return nil
 		}
+		if id == m.bad {
+			breaksOnBad()
+			return nil
+		}
 		m.answered(id)
+		took = true
 		if w.send("235 Thanks") != nil {
 			drop()
 			return nil
@@ -241,10 +277,10 @@ func TestSeveralConnectionsShareTheQueue(t *testing.T) {
 	})
 }
 
-// TestOldestArticlesAreFoundBehindTakenOnes has one connection take more
+// TestLastArticlesAreFoundBehindTakenOnes has one connection take more
 // articles than delivery reads at a time. They stay queued until it is done
-// with them, and must not hide the older ones from the other connection.
-func TestOldestArticlesAreFoundBehindTakenOnes(t *testing.T) {
+// with them, and must not hide the rest from the other connection.
+func TestLastArticlesAreFoundBehindTakenOnes(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, harnessOptions{window: 512, connections: 2})
 	ids := h.addMany(1024 + 10) // The first connection takes two windows.
@@ -253,8 +289,8 @@ func TestOldestArticlesAreFoundBehindTakenOnes(t *testing.T) {
 	h.start()
 	m.waitSessions(t, 2)
 	m.mu.Lock()
-	if got := m.offers[ids[9]]; len(got) != 1 || got[0] != 2 {
-		t.Errorf("the second connection was not offered the newest article left: %v", got)
+	if got := m.offers[ids[1024]]; len(got) != 1 || got[0] != 2 {
+		t.Errorf("the second connection was not offered the first article left: %v", got)
 	}
 	m.mu.Unlock()
 	m.release()
@@ -331,18 +367,17 @@ func TestOneConnectionBreaks(t *testing.T) {
 		m.serve(h, 10)
 		h.start()
 		m.waitSessions(t, 2)
+		h.freeze() // A retry would end a transfer that was left behind.
 		m.release()
-		// The other connection delivers everything it can before the clock
-		// moves: only what the broken one had offered waits.
 		rest := len(ids) - 1
 		if streams {
 			rest = len(ids) / 2 // The broken one had a window of offers out.
 		}
-		m.wait(t, "the rest", func() bool { return len(m.taken) >= rest && len(m.held) == 0 })
-		h.settle()
-		if _, inFlight, _ := h.flow.Status(fakePeer); len(inFlight) != 0 {
-			t.Errorf("%d articles still in transfer after their connection broke", len(inFlight))
-		}
+		m.wait(t, "the rest", func() bool { return len(m.taken) >= rest })
+		h.waitFor("end of every transfer", func() bool {
+			_, inFlight, _ := h.flow.Status(fakePeer)
+			return len(inFlight) == 0
+		})
 		h.drainWithRetries()
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -518,7 +553,7 @@ func TestFencesHoldForAllConnections(t *testing.T) {
 			h.publish(func(p *peers.Peer) { p.OutboundPaused = true })
 		}, 98},
 		{"purge", func(h *harness) {
-			if removed, err := h.service.Purge(h.t.Context(), fakePeer); err != nil || removed != 98 {
+			if removed, err := h.service.Purge(fakePeer); err != nil || removed != 98 {
 				h.t.Errorf("purged %d, %v; want 98", removed, err)
 			}
 		}, 0},
@@ -563,11 +598,8 @@ func TestChangedAgreementEndsAllConnections(t *testing.T) {
 	h.publish(func(p *peers.Peer) { p.Outbound.Connections = 1 })
 	m.release()
 	h.peer.waitEnded(t, 2)
-	if got := len(h.queuedIDs()); got == 0 {
-		t.Error("the old connections delivered the whole queue")
-	}
 	h.drainWithRetries()
-	m.wantOnce(t, ids, 3)
+	m.wantOnce(t, ids, 3) // The third took what the old ones left.
 }
 
 // TestRemoveEndsAllConnectionsAtOnce checks that removing the peer waits

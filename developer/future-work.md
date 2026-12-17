@@ -25,6 +25,7 @@ Small, kept on the list without a date:
 
 - **Mutation testing** with [Gremlins](https://github.com/go-gremlins/gremlins). Run it once on `internal/peerflow` (installed with `go install`, not vendored; `GOFLAGS=-mod=vendor`; package tests only, never `tests/`), record the score and the run time, then decide on a `make mutate PKG=...` target.
 - **A flaky daemon test.** `TestOverwritesInARetiredMemberRaiseRingHorizon/wrap_sweep` failed once in five runs on 2026-12-16: the daemon found `default.cycbuff` still locked just after the test had closed it. Probably another test running in parallel started a process at that moment, which inherits the lock until it runs its program; `ringFixture.sweep` opens the buffers inside the test process.
+- **Read the body only after the peer has asked for it.** On a relaying site, delivery is the next limit. With one peer on a Linux server, gonn accepted 48,684 articles/s and the peer had all of them at 35,781 articles/s ([T-07](2026-12-17-append-queue/reports/T-07.md)). Today gonn reads each article from its buffer before it offers it. A peer with another feed refuses many offers, so these reads are wasted. Measure first how much of the time they take.
 - **Mutual TLS for peers:** a client certificate per peer, as a stronger identity than a login where addresses say nothing (cloud hosting). One possible way: export a public peer identity, import it under a configured peer name, and support rotation and revocation, with private keys staying local.
 
 ## Backlog

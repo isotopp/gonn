@@ -8,8 +8,8 @@ import (
 
 	"gonn/internal/counters"
 	"gonn/internal/peerflow"
+	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
-	"gonn/internal/queue"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 )
@@ -24,14 +24,12 @@ type Settings struct {
 type Options struct {
 	// Site is the site directory; a peer's TLS CA file is relative to it.
 	Site string
-	// QueueRoot is the directory of the queue databases, <peer>.sqlite for
-	// each peer. It is made with the first queue, in a directory that exists.
-	QueueRoot    string
-	QueueOptions queue.Options
-	// PeerQueueOptions, if set, returns the options a peer's queue opens
-	// with, given QueueOptions. The daemon sets the fault hooks of a
-	// gonnfaults build through it.
-	PeerQueueOptions func(peer string, options queue.Options) queue.Options
+	// QueueRoot is the directory of the queues, with a directory for each
+	// peer. It is made with the first queue, in a directory that exists.
+	QueueRoot string
+	// QueueOptions, if set, returns the options a peer's queue opens with.
+	// The daemon sets the fault hooks of a gonnfaults build through it.
+	QueueOptions func(peer string) peerqueue.Options
 	// OnQueueFailure, if set, is told once of each peer whose queue failed
 	// permanently, after queuing for it stopped.
 	OnQueueFailure func(peer string, err error)
@@ -69,18 +67,19 @@ type Service struct {
 	settings Settings
 }
 
-// New returns a Service that delivers under the given settings. Queue
-// databases open on first use; Close closes them.
+// New returns a Service that delivers under the given settings. Queues open
+// with FindQueues or on first use; Close closes them.
 func New(o Options) *Service {
 	s := &Service{
 		site: o.Site, streamWindow: o.StreamWindow,
 		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings, onQueueFailure: o.OnQueueFailure,
 	}
-	s.queues = newQueues(o.QueueRoot, o.QueueOptions, o.PeerQueueOptions, s.registered)
+	s.queues = &queues{root: o.QueueRoot, options: o.QueueOptions, registered: s.registered, slots: map[string]*queueSlot{}}
 	return s
 }
 
-// Close closes every open queue database.
+// Close saves which entries are settled, and closes every open queue. The
+// delivery workers must have ended.
 func (s *Service) Close() error {
 	return s.queues.close()
 }
@@ -118,39 +117,25 @@ func (s *Service) attach(ctx context.Context, name string) *peerflow.OutboundLin
 	return s.flow.AttachOutbound(ctx, name)
 }
 
-// Queue returns the named peer's queue database, opening and creating it
-// on first use. It makes none for a peer that is not registered. A failed
-// open can be retried without affecting any other peer's queue.
-func (s *Service) Queue(ctx context.Context, peer string) (*queue.Store, error) {
-	return s.queues.forPeer(ctx, peer)
-}
-
-// ExistingQueue returns the named peer's queue database, or nil when the
-// peer has none yet.
-func (s *Service) ExistingQueue(ctx context.Context, peer string) (*queue.Store, error) {
-	return s.queues.existingForPeer(ctx, peer)
-}
-
-// OpenQueue is one peer's open queue database, and the path of its file.
+// OpenQueue is one peer's open queue.
 type OpenQueue struct {
 	Peer  string
-	Store *queue.Store
-	Path  string
+	Queue *peerqueue.Queue
 }
 
-// OpenQueues returns the queue databases opened so far, sorted by peer. A
-// queue stays open until Close or DiscardQueue; a peer that loses its
-// outbound agreement keeps it. The daemon's sync round reads them at the
-// start of each round.
+// OpenQueues returns the queues opened so far, sorted by peer. A queue stays
+// open until Close or DiscardQueue; a peer that loses its outbound agreement
+// keeps it. The daemon's sync round reads them at the start of each round.
 func (s *Service) OpenQueues() []OpenQueue {
-	return s.queues.open()
+	return s.queues.list()
 }
 
 // PeerCounters returns the named downstream's reply counts, over all
 // connections, its waiting deliveries and its open connections.
-func (s *Service) PeerCounters(ctx context.Context, name string) counters.Peer {
+func (s *Service) PeerCounters(name string) counters.Peer {
 	delivery := s.stats.ForPeer(name).Peer(name)
-	delivery.Waiting, delivery.WaitingErr = s.Waiting(ctx, name)
+	waiting, err := s.Waiting(name)
+	delivery.Waiting, delivery.WaitingErr = int64(waiting), err
 	return delivery
 }
 
@@ -160,43 +145,35 @@ func (s *Service) OpenConnections(name string) int {
 	return s.stats.ForPeer(name).Connections()
 }
 
-// Waiting counts a peer's queued articles that are not in transfer.
-func (s *Service) Waiting(ctx context.Context, name string) (int64, error) {
-	peer, inFlight, _ := s.flow.Status(name)
-	store, err := s.queues.existingForPeer(ctx, name)
-	if err != nil || store == nil {
+// Waiting counts a peer's queued articles that are not in transfer. One past the
+// queue window counts until all of its segment is, and one whose article is gone
+// until delivery reaches it or it expires.
+func (s *Service) Waiting(name string) (int, error) {
+	queue, err := s.queues.open(name, false)
+	if err != nil || queue == nil {
 		return 0, err
 	}
-	return store.CountWaiting(ctx, queueCutoff(peer), inFlight)
-}
-
-func queueCutoff(peer peers.Peer) time.Time {
-	if peer.Outbound == nil {
-		return time.Time{}
-	}
-	return time.Now().Add(-peer.Outbound.QueueRetention())
+	_, inFlight, _ := s.flow.Status(name)
+	peer, _ := s.current().Registry.Lookup(name)
+	return max(0, queue.Waiting(queueCutoff(peer, time.Now()))-len(inFlight)), nil
 }
 
 // Purge removes a peer's waiting deliveries, keeping the ones in transfer,
 // and returns how many it removed. The peer's worker stays away until the
 // purge ends.
-func (s *Service) Purge(ctx context.Context, name string) (int64, error) {
-	peer, inFlight, err := s.flow.BeginPurge(name)
+func (s *Service) Purge(name string) (int, error) {
+	_, inFlight, err := s.flow.BeginPurge(name)
 	if err != nil {
 		return 0, err
 	}
 	defer s.flow.EndPurge(name)
-
-	store, err := s.queues.existingForPeer(ctx, name)
-	if err != nil {
+	queue, err := s.queues.open(name, false)
+	if err != nil || queue == nil {
 		return 0, err
 	}
-	var count int64
-	if store != nil {
-		count, err = store.PurgeWaiting(ctx, queueCutoff(peer), inFlight)
-		if err != nil {
-			return count, fmt.Errorf("purged %d waiting deliveries before error: %w", count, err)
-		}
+	count, err := queue.Purge(inFlight)
+	if err != nil {
+		return count, fmt.Errorf("purged %d waiting deliveries before error: %w", count, err)
 	}
 	return count, nil
 }

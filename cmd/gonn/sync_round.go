@@ -13,7 +13,7 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
-	"gonn/internal/queue"
+	"gonn/internal/peerqueue"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
 	"gonn/internal/syncround"
@@ -77,7 +77,7 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 			func() []syncround.Store { return cycbuffStores(buffers.Active().Buffers) },
 			func() []syncround.Store { return []syncround.Store{articleRound{store: history}} },
 			func() []syncround.Store {
-				return []syncround.Store{databaseStore{name: admissionstate.MetadataStore, store: controls}}
+				return []syncround.Store{metadataRound{store: controls}}
 			},
 			func() []syncround.Store { return queueStores(queues.OpenQueues()) },
 		},
@@ -192,7 +192,7 @@ func cycbuffStores(buffers map[string]*storage.Buffer) []syncround.Store {
 func queueStores(open []outbound.OpenQueue) []syncround.Store {
 	stores := make([]syncround.Store, 0, len(open))
 	for _, q := range open {
-		stores = append(stores, databaseStore{name: admissionstate.QueueStore(q.Peer), store: q.Store})
+		stores = append(stores, queueRound{name: admissionstate.QueueStore(q.Peer), queue: q.Queue})
 	}
 	return stores
 }
@@ -223,26 +223,21 @@ func (r articleRound) Name() string                   { return admissionstate.Ar
 func (r articleRound) Changed() bool                  { return r.store.Changed() }
 func (r articleRound) Sync(ctx context.Context) error { return r.store.Sync(ctx) }
 
-// database is what the metadata store and a peer queue share for the round.
-type database interface {
-	Changed() bool
-	CheckpointPending() bool
-	Sync(context.Context) error
-}
+// metadataRound is the metadata database in the round. Its Sync also
+// checkpoints, so commits never do. A checkpoint that a reader held back counts
+// as a change, so the next round tries it again.
+type metadataRound struct{ store *metadata.Store }
 
-var (
-	_ database = (*metadata.Store)(nil)
-	_ database = (*queue.Store)(nil)
-)
+func (r metadataRound) Name() string                   { return admissionstate.MetadataStore }
+func (r metadataRound) Changed() bool                  { return r.store.Changed() || r.store.CheckpointPending() }
+func (r metadataRound) Sync(ctx context.Context) error { return r.store.Sync(ctx) }
 
-// databaseStore is the metadata database or a peer queue in the round. Its
-// Sync also checkpoints, so commits never do. A checkpoint that a reader
-// held back counts as a change, so the next round tries it again.
-type databaseStore struct {
+// queueRound is a peer queue in the round.
+type queueRound struct {
 	name  string
-	store database
+	queue *peerqueue.Queue
 }
 
-func (s databaseStore) Name() string                   { return s.name }
-func (s databaseStore) Changed() bool                  { return s.store.Changed() || s.store.CheckpointPending() }
-func (s databaseStore) Sync(ctx context.Context) error { return s.store.Sync(ctx) }
+func (r queueRound) Name() string                 { return r.name }
+func (r queueRound) Changed() bool                { return r.queue.Changed() }
+func (r queueRound) Sync(_ context.Context) error { return r.queue.Sync() }

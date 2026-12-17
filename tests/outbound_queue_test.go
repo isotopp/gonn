@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"gonn/internal/management"
-	"gonn/internal/queue"
 	"gonn/internal/sitefile"
 )
 
@@ -44,7 +43,10 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 
 	// Fail the alphabetically first queue without affecting any other queue
 	// or the inbound result once history and metadata were committed.
-	if err := os.MkdirAll(peerQueuePath(site, "bad"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Dir(peerQueuePath(site, "bad")), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(peerQueuePath(site, "bad"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	conn, reader := dialIHAVEPeer(t, binary, site)
@@ -76,23 +78,9 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 	stop()
 
 	for name, expected := range map[string][]string{
-		"down": {third, first}, "multi": {second, first},
+		"down": {first, third}, "multi": {first, second},
 	} {
-		path := peerQueuePath(site, name)
-		store, err := queue.Open(t.Context(), path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		entries, err := store.Newest(t.Context(), now.Add(-7*24*time.Hour), 10)
-		_ = store.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var ids []string
-		for _, entry := range entries {
-			ids = append(ids, entry.MessageID)
-		}
-		if !reflect.DeepEqual(ids, expected) {
+		if ids := queuedIDs(t, peerQueuePath(site, name)); !reflect.DeepEqual(ids, expected) {
 			t.Fatalf("%s queue contains %v, want %v", name, ids, expected)
 		}
 	}
@@ -132,30 +120,33 @@ func TestConfiguredOutboundQueueWindow(t *testing.T) {
 	const id = "<eligible@example.net>"
 	const expired = "<expired@example.net>"
 	path := peerQueuePath(site, "down")
-	// The daemon holds the queue open.
-	store := openDaemonQueue(t, path)
 	now := time.Now()
-	if err := retryBusy(t, "enqueue "+expired, func() error {
-		return store.Enqueue(t.Context(), expired, now.Add(-2*time.Hour), time.Time{})
-	}); err != nil {
-		t.Fatal(err)
+	send := func(id string) {
+		t.Helper()
+		conn, reader := dialIHAVEPeer(t, binary, site)
+		defer conn.Close()
+		offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", now, "", "kept\r\n"), 235)
 	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	conn, reader := dialIHAVEPeer(t, binary, site)
-	defer conn.Close()
-	offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", now, "", "kept\r\n"), 235)
+	// Both are in the spool, so only the window tells them apart.
+	send(expired)
 	stop()
-	store, err = queue.Open(t.Context(), path)
-	if err != nil {
+	entries := queueEntries(t, path)
+	if len(entries) != 1 {
+		t.Fatalf("queued: %+v; want one article", entries)
+	}
+	entries[0].QueuedAt = now.Add(-2 * time.Hour)
+	if err := os.RemoveAll(path); err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
-	entries, err := store.Newest(t.Context(), time.Time{}, 10)
-	if err != nil || len(entries) != 1 || entries[0].MessageID != id {
-		t.Fatalf("configured window did not remove expired work: %+v, %v", entries, err)
+	appendToQueue(t, path, entries...)
+
+	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(func() { stop() })
+	send(id)
+	controlTestCommand(t, binary, site, true, "storage", "expire")
+	stop()
+	if ids := queuedIDs(t, path); len(ids) != 1 || ids[0] != id {
+		t.Fatalf("the configured window did not remove expired work: %v", ids)
 	}
 }
 
@@ -211,13 +202,7 @@ func TestPathIdentityKeepsAnArticleFromItsPeer(t *testing.T) {
 	if _, err := os.Stat(peerQueuePath(site, "aliased")); !os.IsNotExist(err) {
 		t.Fatalf("an article naming the identity of peer aliased was queued for it: %v", err)
 	}
-	store, err := queue.Open(t.Context(), peerQueuePath(site, "other"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	entries, err := store.Newest(t.Context(), time.Time{}, 10)
-	if err != nil || len(entries) != 1 || entries[0].MessageID != id {
-		t.Fatalf("peer other's queue = %+v, %v; want the article", entries, err)
+	if ids := queuedIDs(t, peerQueuePath(site, "other")); len(ids) != 1 || ids[0] != id {
+		t.Fatalf("peer other's queue = %v; want the article", ids)
 	}
 }

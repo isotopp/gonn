@@ -9,9 +9,8 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
-	"gonn/internal/queue"
 	"gonn/internal/spool"
-	"gonn/internal/sqlbatch"
+	"gonn/internal/writebatch"
 )
 
 // Runtime holds the effective runtime settings (RuntimeFrom). A
@@ -74,7 +73,7 @@ type Runtime struct {
 func defaultRuntime() Runtime {
 	return Runtime{
 		MaxSessions:          DefaultMaxSessions,
-		WriteBatch:           sqlbatch.DefaultSize,
+		WriteBatch:           writebatch.DefaultSize,
 		OutboundWindow:       DefaultOutboundWindow,
 		MinFree:              DefaultMinFree,
 		CheckMetadataAtStart: true,
@@ -123,11 +122,6 @@ func (s Runtime) StreamWindow() int {
 // ArticleOptions are the options for opening the article store.
 func (s Runtime) ArticleOptions() articles.Options {
 	return articles.Options{BatchSize: s.WriteBatch, CacheSize: s.ArticleCache}
-}
-
-// QueueOptions are the options for opening the peer queues.
-func (s Runtime) QueueOptions() queue.Options {
-	return queue.Options{BatchSize: s.WriteBatch}
 }
 
 // SessionLimit is the number of NNTP sessions each service serves at once.

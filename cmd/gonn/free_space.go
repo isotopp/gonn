@@ -75,14 +75,17 @@ func (c *freeSpaceCheck) run() {
 }
 
 // read returns the free space of every distinct filesystem holding a
-// store. A store whose reading fails is left out and logged once.
+// store. A store whose reading fails is left out and logged once. For a queue
+// it reads the directory of all queues, as a queue without articles has none.
 func (c *freeSpaceCheck) read() []filesystemSpace {
-	stores := []struct{ name, path string }{
-		{admissionstate.ArticlesStore, filepath.Join(c.storage, articles.Dirname)},
-		{admissionstate.MetadataStore, filepath.Join(c.storage, metadata.Filename)},
+	type store struct{ name, path, dir string }
+	stores := []store{
+		{admissionstate.ArticlesStore, filepath.Join(c.storage, articles.Dirname), c.storage},
+		{admissionstate.MetadataStore, filepath.Join(c.storage, metadata.Filename), c.storage},
 	}
 	for _, q := range c.queues.OpenQueues() {
-		stores = append(stores, struct{ name, path string }{admissionstate.QueueStore(q.Peer), q.Path})
+		dir := filepath.Join(c.storage, outbound.QueueDir)
+		stores = append(stores, store{admissionstate.QueueStore(q.Peer), dir, dir})
 	}
 	var filesystems []filesystemSpace
 	for _, store := range stores {
@@ -104,7 +107,7 @@ func (c *freeSpaceCheck) read() []filesystemSpace {
 			}
 		}
 		if !found {
-			filesystems = append(filesystems, filesystemSpace{device: device, dir: filepath.Dir(store.path), free: free})
+			filesystems = append(filesystems, filesystemSpace{device: device, dir: store.dir, free: free})
 		}
 	}
 	return filesystems

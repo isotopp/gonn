@@ -1,7 +1,6 @@
 package admission
 
 import (
-	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -18,9 +17,9 @@ import (
 // queued, and there are no queues to expire.
 type noDelivery struct{}
 
-func (noDelivery) Enqueue(context.Context, string, article.Parsed, time.Time) {}
+func (noDelivery) Enqueue(string, article.Parsed, spool.Token, time.Time) {}
 
-func (noDelivery) ExpireQueues(context.Context, time.Time) (int64, error) { return 0, nil }
+func (noDelivery) ExpireQueues(time.Time) (int, error) { return 0, nil }
 
 // The history of an article whose body is gone is forgotten with all of the
 // week in which it arrived: once every article of the week is dated before the

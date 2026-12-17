@@ -185,8 +185,8 @@ func validStore(store string) bool {
 	return kind != admissionstate.StoreUnknown
 }
 
-// FileSync returns the file sync for the database store ("metadata" or
-// "queue:<peer>"): the platform's data sync, unless a fault holds or fails
+// FileSync returns the file sync for the store "metadata" or
+// "queue:<peer>": the platform's data sync, unless a fault holds or fails
 // the store's syncs.
 func (s *Set) FileSync(store string) func(*os.File) error {
 	return func(file *os.File) error {
@@ -209,8 +209,8 @@ func (s *Set) StoreSync(store string) func(string) error {
 	}
 }
 
-// StoreWrite returns what the article store calls with the name of a file
-// before it writes to it. While a write fault is set for the store, it returns
+// StoreWrite returns what the article store or a peer queue calls with the name
+// of a file before it writes to it. While a write fault is set for the store, it returns
 // the error that the write fails with.
 func (s *Set) StoreWrite(store string) func(string) error {
 	return func(file string) error {
@@ -307,8 +307,8 @@ func (s *Set) writeFault(store string) syscall.Errno {
 	return s.current().writes[store]
 }
 
-// Connector returns a wrapper for the connector of the database store
-// ("metadata" or "queue:<peer>"). While a write fault is set for the store,
+// Connector returns a wrapper for the connector of the database store,
+// "metadata". While a write fault is set for the store,
 // a commit that changed rows, and a statement outside a transaction that
 // changes rows, are rolled back and fail with the error real SQLite would
 // return (see writeError).

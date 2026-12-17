@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/queue"
 	"gonn/internal/spool"
 )
 
@@ -98,20 +97,8 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	stop()
 	stop = nil
 
-	peerQueue, err := queue.Open(t.Context(), peerQueuePath(site, "down"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer peerQueue.Close()
-	entries, err := peerQueue.Newest(t.Context(), time.Now().Add(-time.Hour), 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ids []string
-	for _, entry := range entries {
-		ids = append(ids, entry.MessageID)
-	}
-	if want := []string{remove, noop, ignore, create}; !reflect.DeepEqual(ids, want) {
+	ids := queuedIDs(t, peerQueuePath(site, "down"))
+	if want := []string{create, ignore, noop, remove}; !reflect.DeepEqual(ids, want) {
 		t.Fatalf("local review changed normal downstream selection: %v, want %v", ids, want)
 	}
 

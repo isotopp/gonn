@@ -13,6 +13,17 @@ Status: accepted (2026-12-13), amended (2026-12-17)
 | Consequences | "throughput does not wait for syncs" | Replies still do not wait for a round. But Pebble has one writer for its log, which also syncs, so new articles wait while the log is synced, about once a second |
 | Consequences | "A full disk loses nothing, because the failed commit rolls back, so it defers articles until space returns" | A full disk loses nothing, because a write to the article store that finds no space waits until there is some. Other articles are deferred meanwhile. Less than 10 MB free counts as full |
 
+**Amendment for the queues.** [ADR 0001 of the append-queue epic](../../../2026-12-17-append-queue/adr/0001-peer-queues-in-append-only-files.md) replaced each peer's SQLite queue by a directory of text files that only grow. The decisions here still stand. These sentences have changed, also in the table above:
+
+| Where | It says | Now |
+|---|---|---|
+| Context | "a delivery entry for each matching downstream is in that peer's `outbound.sqlite`" | It is a line in a segment in `queues/<peer>/` in the storage directory |
+| Decision 2 | "then every peer queue that changed" | The round syncs the changed segments of each queue, and the directories in which files were made or deleted. It also saves which entries are settled, and does not sync that |
+| Decision 3 | "It relies on a recovery for each kind of disagreement" | Three more kinds: a torn last line is cut off, a line that cannot be read is skipped, and after lost progress the segment is offered again |
+| Decision 5 | "The databases use SQLite's `fullfsync`", and above "This holds for `metadata.sqlite` and the queues" | This holds for `metadata.sqlite`. The queues have no checkpoints, and use `F_FULLFSYNC` on macOS, as the cycbuffs do |
+| Explainer | "a process crash loses nothing that gonn acknowledged" | Still so. But gonn offers a peer again what it answered since the last round, and the peer refuses it |
+| Consequences | "A full disk loses nothing" | An article that a queue has no space for stays accepted, but that peer does not get it from gonn. It counts as not queued |
+
 ## Context
 
 An accepted article lives in three places. Its body is in a cycbuff, its history, group numbers and overview are in `metadata.sqlite`, and a delivery entry for each matching downstream is in that peer's `outbound.sqlite`. gonn sends `235` or `239` after writing all three, but it syncs none of them on that path:

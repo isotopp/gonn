@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/queue"
+	"gonn/internal/peerqueue"
 	"gonn/internal/spool"
 )
 
@@ -85,24 +85,6 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Seed a previously queued ID that has since become history-only, in
-	// addition to the two entries the live daemon accepted and queued.
-	queuePath := peerQueuePath(site, "down")
-	outbox, err := queue.Open(t.Context(), queuePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := outbox.Enqueue(t.Context(), historyOnly, now, time.Time{}); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := outbox.Newest(t.Context(), time.Time{}, 10)
-	if err != nil || len(entries) != 3 {
-		t.Fatalf("offline pending work before crash: %v, %v", entries, err)
-	}
-	if err := outbox.Close(); err != nil {
-		t.Fatal(err)
-	}
-
 	sendNNTPCommand(t, in, reader, "IHAVE "+interrupted, 335)
 	if _, err := io.WriteString(in, ihaveArticle(interrupted, "local.carried", now, "", "partial article body\r\n")); err != nil {
 		t.Fatal(err)
@@ -118,6 +100,16 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 	// last payload after the kill to model a torn body deterministically,
 	// while leaving the history entry and queue record intact.
 	damageRecoveryTail(t, bufferPath, lostToken)
+
+	// Seed a previously queued ID that has since become history-only, in
+	// addition to the two entries the killed daemon accepted and queued. Its
+	// token still names a body.
+	queuePath := peerQueuePath(site, "down")
+	entries := queueEntries(t, queuePath)
+	if len(entries) != 2 || entries[0].MessageID != survivor {
+		t.Fatalf("pending work after the kill: %+v", entries)
+	}
+	appendToQueue(t, queuePath, peerqueue.Entry{QueuedAt: now, Token: entries[0].Token, MessageID: historyOnly})
 
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	defer stop()
