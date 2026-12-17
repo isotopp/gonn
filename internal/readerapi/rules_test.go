@@ -309,6 +309,28 @@ func TestRepliesToOwnPostsAreSelected(t *testing.T) {
 	})
 }
 
+// An author the user has hidden stays hidden when he answers the user. Only
+// a rule that selects brings him back.
+func TestHiddenAuthorsStayHiddenInReplies(t *testing.T) {
+	testArticles(t, func(t *testing.T, n *newsstand) {
+		raw := "From: Alice <alice@example.net>\nNewsgroups: " + openGroup + "\nSubject: Tea\nMessage-ID: <mine@x.example>\n\ntext\n"
+		if _, err := n.core.Post(t.Context(), n.identity(), readerPost(raw)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		n.file("<his@x.example>", openGroup, "Subject: Re: Tea\nReferences: <mine@x.example>\n\ntext\n")
+		m := &menuReader{api: n.api, cookie: n.cookie}
+		m.expectMenu("", "1 .2Sme", 0)
+		hide := m.rule("hide", "author", "juergen@example.net", "*")
+		m.expectMenu("", "1", 0, [2]int64{2, 2})
+		m.expectMenu("?show=hidden", fmt.Sprintf("1 .2H%d", hide), 0, [2]int64{2, 2})
+		m.rule("select", "thread", "<mine@x.example>", "*")
+		if got := m.menu(openGroup, ""); len(got.HiddenArticles) != 0 {
+			t.Errorf("a rule that selects the thread left %v hidden", got.HiddenArticles)
+		}
+	})
+}
+
 func readerPost(raw string) reader.Post {
 	return reader.Post{Raw: []byte(strings.ReplaceAll(raw, "\n", "\r\n"))}
 }

@@ -192,6 +192,11 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	sendIHAVEBody(t, conn, read, proto("local.one", "Message-ID: "+revoked+"\r\n", body), 441)
 	checkUnknown(revoked)
 	control("reader", "enable", "reader-fixture")
+	// The connection does not come back with the account.
+	browseResponse(t, conn, read, "GROUP local.one", "480")
+	conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	defer conn.Close()
+	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 	control("storage", "rule", "set", "discard-local-four", "--groups", "local.four", "--to", "trash", "--before", "default")
 	control("storage", "sync")
 	const trashed = "<reader-unretained@example.net>"

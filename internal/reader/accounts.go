@@ -34,6 +34,9 @@ type Account struct {
 	// post approved articles to.
 	Moderates string `yaml:"moderates,omitempty"`
 	Disabled  bool   `yaml:"disabled,omitempty"`
+	// LoginMark is random and changes each time the account is disabled,
+	// which ends the identities from before. Empty until the first time.
+	LoginMark string `yaml:"login-mark,omitempty"`
 	// PostsPerHour and ModeratedPostsPerHour are the account's own post
 	// limits, 0 for none. Nil selects the site's.
 	PostsPerHour          *int `yaml:"posts-per-hour,omitempty"`
@@ -156,7 +159,7 @@ func LoadAccounts(dir string, current Accounts) (Accounts, error) {
 				account.AccountID = prior.AccountID
 			}
 			if account.AccountID == "" {
-				account.AccountID = newAccountID()
+				account.AccountID = randomID()
 			}
 			migrated = true
 		}
@@ -264,7 +267,7 @@ func (accounts Accounts) Change(dir, action string, args []string) (Accounts, er
 			return nil, fmt.Errorf("reader %q already exists", username)
 		}
 		account.Username = username
-		account.AccountID = newAccountID()
+		account.AccountID = randomID()
 	} else if !exists {
 		return nil, fmt.Errorf("unknown reader %q", username)
 	}
@@ -307,6 +310,7 @@ func (accounts Accounts) Change(dir, action string, args []string) (Accounts, er
 		account.Disabled = false
 	case "user.disable":
 		account.Disabled = true
+		account.LoginMark = randomID()
 	}
 
 	next := maps.Clone(accounts)
@@ -335,7 +339,8 @@ func compilePatterns(value string) (string, groups.Policy, error) {
 	return expression, policy, nil
 }
 
-func newAccountID() string {
+// randomID returns 128 random bits in hexadecimal.
+func randomID() string {
 	var id [16]byte
 	rand.Read(id[:])
 	return hex.EncodeToString(id[:])

@@ -58,7 +58,7 @@ bob	disabled	local.*
 | Command | Effect |
 |---|---|
 | `gonn reader rotate <name>` | Set a new password. Open sessions end at their next command, and [web sessions](#web-sessions) for good. Post ownership and web reader data are kept. |
-| `gonn reader disable <name>` | Block logins. Open sessions get `480` at their next command and close. Web sessions get `401`. All data is kept. |
+| `gonn reader disable <name>` | Block logins. Open sessions end at their next command, and [web sessions](#web-sessions) for good, also if you enable the account again. All data is kept. |
 | `gonn reader enable <name>` | Allow logins again. |
 | `gonn reader remove <name>` | Delete the account, its post ownership and its web reader data. On a terminal it asks first; `--yes` skips that. |
 
@@ -170,11 +170,11 @@ A reader logs in once for each device, and stays logged in, also when gonn resta
 | To end | Do this |
 |---|---|
 | All sessions of a reader, for example after a phone was lost | `gonn reader rotate <name>`, and give the reader the new password |
-| All access of a reader | `gonn reader disable <name>` |
+| All sessions and all access of a reader | `gonn reader disable <name>` |
 | One session | The reader logs out on that device |
 | Access for everybody, for a while | `gonn config set web.readers false`. The sessions go on when you turn it on again. |
 
-**`disable` alone does not end every session.** gonn ends a session when its device asks for something while the account is disabled. A device that did not is still logged in when you enable the account again. If you disabled the account because somebody else may have the password or the device, use `rotate` before `enable`.
+**A device or password in wrong hands.** `disable` ends every session and stops new logins at once. When you enable the account again, all devices have to log in again. The old password still works then, so if somebody else may know it, use `rotate` before `enable`.
 
 ## Message of the day
 

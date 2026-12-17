@@ -143,7 +143,7 @@ A session ends
 
 - when the user logs out,
 - after 30 days without use. gonn writes the time of use at most once an hour, so it can be up to an hour less,
-- with the next request after the account was disabled or removed, or got a new password. It does not come back when the account is enabled again after that request,
+- when the account is disabled or removed, or gets a new password. It does not come back when the account is enabled again,
 - when the account has 50 sessions and starts one more. The one unused for the longest time ends.
 
 A session works only here, and not for NNTP. A request with two cookies of this name is refused, since one of them is not gonn's.
@@ -622,7 +622,7 @@ The reply is `204`, or `404` `not_found` if there is no rule with this ID.
 For each article, the first of these counts:
 
 1. **What the user marked himself.** An article marked selected or later is never hidden, and a rule does not change its mark.
-2. **What selects:** a rule, or that it answers a post of the user.
+2. **What selects:** a rule, or that it answers a post of the user. An answer by an author whom a rule hides needs a rule to be selected.
 3. **What hides.**
 
 So selecting beats hiding. A rule that hides is often broad, and one that selects is its exception: hide a noisy thread, but not what one author writes in it. And an article shown by mistake costs a glance, while one hidden by mistake is never noticed.
@@ -639,14 +639,14 @@ In a thread of which only some articles are hidden, the others keep their order,
 
 ### Replies to the user's own posts
 
-An article that answers a post of the user directly is selected without a rule. Which article it answers is what `answers` says in the [article](#get-groupsgrouparticlesnumber). The user's own answers to himself are not selected.
+An article that answers a post of the user directly is selected without a rule. Which article it answers is what `answers` says in the [article](#get-groupsgrouparticlesnumber). The user's own answers to himself are not selected. Nor are those of an author whom a rule hides: they stay hidden. Rules that hide a thread or a subject do not hide such an answer.
 
 gonn notes the Message-ID of each post of the account in the user's database when it is posted, here or over NNTP, also one that goes to a moderator. The limits:
 
 - The newest 2,000 posts are noted.
 - Posts from before the account's first login here are not known, nor those made at another server.
 - If the database cannot be written within five seconds, the post goes out without the note.
-- `References` is written by strangers. Who puts the Message-ID of the user's post last into it gets this one article selected, also one that a rule would hide.
+- `References` is written by strangers. Who puts the Message-ID of the user's post last into it gets this one article selected, also in a thread that a rule hides. A rule for the author stops it.
 
 ## Settings
 

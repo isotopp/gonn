@@ -153,7 +153,7 @@ As a reader, I have threads and authors selected or hidden for me.
 
 - A rule selects or hides, by thread, subject or author, in groups given by a pattern, until a date or for ever. I can list, add, change and delete rules.
 - The menu applies them. It names the rule for each thread it selected, and gives the number of hidden threads, and the threads themselves on request. It has the numbers of the hidden articles, so that finishing the group marks them read too.
-- Selecting beats hiding. Replies to my own articles are selected without a rule.
+- Selecting beats hiding. Replies to my own articles are selected without a rule, except those of an author I have hidden (changed on 2026-12-17, [D-38](decisions.md)).
 - A rule for a thread holds for articles that arrive later. An expired rule has no effect and is deleted after some time.
 - The number of rules has a limit, so that a menu stays fast.
 
