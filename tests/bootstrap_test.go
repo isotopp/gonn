@@ -8,9 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+
+	"gonn/internal/articles"
 )
 
 func TestBootstrapExecutable(t *testing.T) {
@@ -61,9 +65,20 @@ func TestBootstrapExecutable(t *testing.T) {
 		configureEphemeralTransit(t, externalSite)
 		checkServe(t, binary, externalSite)
 	})
+	other := filepath.Join(shortControlTestDir(t), "other")
+	t.Run("keeps an article in the given storage directory", func(t *testing.T) {
+		storage := filepath.Join(t.TempDir(), "data")
+		run("init", "--site", other, "--storage", storage)
+		configureEphemeralTransit(t, other)
+		checkKeepsArticle(t, binary, other)
+		if _, err := os.Stat(filepath.Join(storage, articles.Dirname)); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(filepath.Join(other, "storage")); !os.IsNotExist(err) {
+			t.Errorf("a storage directory in the site directory: %v", err)
+		}
+	})
 	t.Run("rejects mismatched credentials", func(t *testing.T) {
-		other := filepath.Join(t.TempDir(), "other")
-		run("init", "--site", other)
 		checkCommandFails(t, binary, "init", "--site", filepath.Join(t.TempDir(), "bad"), "--tls-cert", cert, "--tls-key", filepath.Join(other, "tls", "key.pem"))
 	})
 	t.Run("rejects missing and invalid configuration", func(t *testing.T) {
@@ -108,6 +123,40 @@ func checkServe(t *testing.T, binary, site string) {
 	}
 	if err = cmd.Wait(); err != nil {
 		t.Fatalf("serve shutdown: %v: %s", err, &output)
+	}
+}
+
+// checkKeepsArticle starts the site, gives it an article, and reads the
+// article after a restart.
+func checkKeepsArticle(t *testing.T, binary, site string) {
+	t.Helper()
+	stop := startControlTestDaemon(t, binary, site)
+	defer func() { stop() }()
+	control := func(args ...string) string {
+		t.Helper()
+		return controlTestCommand(t, binary, site, true, args...)
+	}
+	control("group", "add", "local.carried")
+	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
+	control("config", "set", "reader.enabled", "true")
+	password := filepath.Join(t.TempDir(), "password")
+	writeFile(t, password, "fixture-reader\n")
+	control("reader", "add", "reader-fixture", "--groups", "local.carried", "--password-file", password)
+	configureIHAVEPeer(t, binary, site)
+
+	const id = "<kept@example.net>"
+	in, reader := dialIHAVEPeer(t, binary, site)
+	defer in.Close()
+	offerArticle(t, in, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "kept body\r\n"), 235)
+	stop()
+	stop = func() {}
+	stop = startControlTestDaemon(t, binary, site)
+
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	defer conn.Close()
+	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
+	if lines := browseLines(t, conn, read, "ARTICLE "+id, "220"); !slices.Contains(lines, "kept body") {
+		t.Errorf("the article after a restart = %q", lines)
 	}
 }
 
