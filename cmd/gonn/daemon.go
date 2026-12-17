@@ -219,25 +219,34 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	hooks := faults.Open(siteDir)
 	hashWithFaults(hooks)
+	// What stops the start when gonn is told to stop is no failure, unless
+	// damage was found before.
+	unlessStopped := func(err error) error {
+		if ctx.Err() == nil || errors.Is(err, metadata.ErrDamaged) || errors.Is(err, articles.ErrDamaged) {
+			return err
+		}
+		slog.Info("stopped before the article store was open", "error", err)
+		return nil
+	}
 	controls, err := openControlStore(ctx, siteDir, cfg, metadataWithFaults(hooks))
 	if err != nil {
-		return explainOldMetadata(err, siteDir, cfg)
+		return unlessStopped(explainOldMetadata(err, siteDir, cfg))
 	}
 	defer controls.Close()
 	// Both checks come before anything below changes a store.
 	articleOptions := articlesWithFaults(hooks, settings.ArticleOptions())
 	if settings.CheckMetadataAtStart {
 		if err := checkMetadataAtStart(ctx, controls); err != nil {
-			return err
+			return unlessStopped(err)
 		}
 		if err := checkArticlesAtStart(ctx, articleStorePath(siteDir, cfg), articleOptions); err != nil {
-			return err
+			return unlessStopped(err)
 		}
 	}
 	// Control messages an older group file lists pending move to the
 	// metadata store before the sync round and the services start.
 	if err := admission.MovePendingControls(ctx, siteDir, controls, catalogue, groupControls); err != nil {
-		return err
+		return unlessStopped(err)
 	}
 	// Every carried group has a creation time: one without, in a new metadata
 	// database or from a file edited while stopped, gets this start.
@@ -248,12 +257,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		slog.Warn("record group creation times", "error", err)
 	}
 	history, err := openArticleStore(ctx, siteDir, cfg, articleOptions)
-	if err != nil && ctx.Err() != nil {
-		slog.Info("stopped before the article store was open", "error", err)
-		return nil
-	}
 	if err != nil {
-		return err
+		return unlessStopped(err)
 	}
 	defer closeArticleStore(history)
 	// A filing that waits for space keeps its session open, and reader posts
