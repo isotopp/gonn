@@ -19,7 +19,11 @@ Everything a gonn site needs is in one directory, given to every command with `-
 │   │   └── …                              its list of tables, options and lock
 │   ├── metadata.sqlite              0600  pending controls, applied checkgroups, creation times of groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
-│   └── metadata.sqlite-shm          0600  SQLite shared memory
+│   ├── metadata.sqlite-shm          0600  SQLite shared memory
+│   └── users/                       0700  web readers' databases, once needed
+│       ├── <account-id>.sqlite      0600  one for each reader
+│       ├── <account-id>.sqlite-wal  0600  SQLite write-ahead log, while open
+│       └── <account-id>.sqlite-shm  0600  SQLite shared memory, while open
 ├── peers/                           0700  paths.peers
 │   └── <peer>/                      0700  one per peer
 │       ├── identity.yaml            0600
@@ -30,11 +34,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 ├── nnrp/                            0700  paths.nnrp
 │   ├── readers.yaml                 0600  reader accounts (verifiers), once added
 │   ├── motd.txt                     0600  message of the day, once set
-│   ├── moderators                   0600  addresses of moderated groups, once set
-│   └── users/                       0700  web readers' databases, once needed
-│       ├── <account-id>.sqlite      0600  one for each reader
-│       ├── <account-id>.sqlite-wal  0600  SQLite write-ahead log, while open
-│       └── <account-id>.sqlite-shm  0600  SQLite shared memory, while open
+│   └── moderators                   0600  addresses of moderated groups, once set
 ├── run/                             0700  directory of paths.control-socket
 │   ├── control.sock                 0600  control socket
 │   └── control.sock.lock            0600
@@ -51,13 +51,13 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `nnrp/readers.yaml` | First `reader add` | `reader` commands; the daemon when an account has no `account-id` | Possible, but use the commands. Each entry under `users:` has `username`, `account-id`, `verifier` and the optional keys `groups`, `moderates`, `disabled`, `login-mark`, `posts-per-hour` and `moderated-posts-per-hour`. `account-id` ties an account to its posts and its [database](#the-readers-databases), so leave it as it is; gonn adds a missing one. `login-mark` changes with each `reader disable` and so ends the sessions from before; if you set `disabled` by hand, change it too. Verifiers must be Argon2id. `moderates` holds the patterns of the moderated groups an account may approve posts for, in the syntax of `groups`; absent means none. `posts-per-hour` and `moderated-posts-per-hour` are an account's own [post limits](site-yaml.md#post-limits), absent when the site's apply. |
 | `nnrp/motd.txt` | `motd set` | `motd set`; `motd clear` removes it | Yes, then `reload`. See [the message of the day](#the-message-of-the-day). |
 | `nnrp/moderators` | `moderators set` | `moderators set`; `moderators clear` removes it | Yes, then `reload`. See [the moderators list](#the-moderators-list). |
-| `nnrp/users/<account-id>.sqlite*` | The reader's first web login | The daemon; deleted [with the account](#the-readers-databases) | Never. Back up with `sqlite3 .backup` (chapter 13). |
 | `storage.yaml` | First `storage sync`, `retire`, or `remove` | Storage commands | Rules only, then `reload`. See [`storage.yaml` reference](storage-yaml.md). Until it exists, gonn uses one `default` buffer and a `*` rule. |
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
 | `storage/*.cycbuff` | `init` (`default`), `storage sync` | The daemon | Never. |
 | `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
+| `storage/users/<account-id>.sqlite*` | The reader's first web login | The daemon; deleted [with the account](#the-readers-databases) | Never. Back up with `sqlite3 .backup` (chapter 13). |
 | `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
 | `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers' identity and subscription files, without their queue. Move one back to `peers/<peer>/` and reload to restore the peer. Delete them by hand when sure. |
 | `run/control.sock` | `serve` | | No. |
@@ -118,7 +118,7 @@ Without the file there is no list, and `LIST MODERATORS` answers `503`; a file w
 
 ## The readers' databases
 
-`nnrp/users/` holds one SQLite database for each web reader, with their groups, read and marked articles, rules, the Message-IDs of their newest 2,000 posts, settings (at most 64 KiB), sessions, and a note of each post over the web for 30 days (its Message-ID and a hash of what was sent, not the text). Its name is the account's `account-id`, so a new account with an old name starts empty. Only the daemon uses the files. It opens one when its reader needs it, closes it after ten minutes without use, and keeps at most 64 open.
+`storage/users/` holds one SQLite database for each web reader, with their groups, read and marked articles, rules, the Message-IDs of their newest 2,000 posts, settings (at most 64 KiB), sessions, and a note of each post over the web for 30 days (its Message-ID and a hash of what was sent, not the text). Its name is the account's `account-id`, so a new account with an old name starts empty. Only the daemon uses the files. It opens one when its reader needs it, closes it after ten minutes without use, and keeps at most 64 open.
 
 gonn deletes a database with its account:
 
@@ -154,7 +154,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
 | `metadata.sqlite` | Grows with the groups and the pending control messages; small |
 | `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
-| `nnrp/users/*.sqlite` | Usually well below a megabyte for each web reader |
+| `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |
 | Everything else | Kilobytes |
 
 ## See also
