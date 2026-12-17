@@ -173,7 +173,7 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 Fetch the image. `latest` would also work, but with a number you decide when to upgrade:
 
 ```sh
-podman pull ghcr.io/isotopp/gonn:0.3.0
+podman pull ghcr.io/isotopp/gonn:0.4.0
 ```
 
 Create the site. Do this only while no container of the site runs:
@@ -181,7 +181,7 @@ Create the site. Do this only while no container of the site runs:
 ```sh
 podman run --rm --read-only --userns=keep-id:uid=119,gid=119 \
     -v /etc/gonn:/etc/gonn:Z -v /var/spool/news:/var/spool/news:Z \
-    ghcr.io/isotopp/gonn:0.3.0 init --storage /var/spool/news/gonn
+    ghcr.io/isotopp/gonn:0.4.0 init --storage /var/spool/news/gonn
 ```
 
 Do not leave out `--storage`: the data would end up in `/etc/gonn/site/storage`. Check it:
@@ -369,7 +369,7 @@ systemctl --user restart gonn
 gonn version
 ```
 
-Pull the image first: gonn is then down for a second or so, and not for the time of the download. To go back, put the old number into the file in the same way. The limits of [chapter 16](16-upgrading.md#going-back) hold. When you no longer need the old image, remove it with `podman image rm ghcr.io/isotopp/gonn:0.3.0`.
+Pull the image first: gonn is then down for a second or so, and not for the time of the download. To go back, put the old number into the file in the same way. The limits of [chapter 16](16-upgrading.md#going-back) hold. When you no longer need the old image, remove it with `podman image rm ghcr.io/isotopp/gonn:0.4.0`.
 
 ## Backup
 
