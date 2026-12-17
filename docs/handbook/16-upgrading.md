@@ -209,7 +209,7 @@ While the major version is 0:
 
 For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
 
-1. Run the checks, which need network access for the second:
+1. Run the checks. GitHub runs the first only on Linux, so do this on a Mac if you can. The second needs network access:
 
    ```sh
    make check
@@ -228,6 +228,17 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git tag -a v0.2.0 -m 'gonn v0.2.0'
    git push origin v0.2.0
    ```
+
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page. If anything fails, it publishes nothing. A tag of another form, or one that is not on `main`, is refused.
+
+4. Watch it finish, and try the image:
+
+   ```sh
+   gh run watch "$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')"
+   podman run --rm ghcr.io/isotopp/gonn:0.2.0 version
+   ```
+
+To try all this without publishing, start the workflow by hand on a branch: `gh workflow run release --ref <branch>`.
 
 Never move or reuse a tag that was pushed: two different binaries would claim the same version. If a release is bad, make the next patch version.
 
