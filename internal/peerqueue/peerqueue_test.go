@@ -1,0 +1,557 @@
+package peerqueue_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"gonn/internal/admissionstate"
+	"gonn/internal/peerqueue"
+	"gonn/internal/spool"
+)
+
+var start = time.Date(2026, 12, 17, 10, 0, 0, 123456789, time.UTC)
+
+// entry returns the entry for the article <name@test>, queued at a time after
+// start.
+func entry(name string, after time.Duration) peerqueue.Entry {
+	return peerqueue.Entry{
+		QueuedAt:  start.Add(after),
+		Token:     spool.Token{BufferID: [16]byte{0xab, 15: 1}, Position: 1 << 40, Length: int64(len(name))},
+		MessageID: "<" + name + "@test>",
+	}
+}
+
+// noSync keeps the tests from waiting for the disk.
+func noSync(*os.File) error { return nil }
+
+func open(t testing.TB, dir string, options peerqueue.Options) *peerqueue.Queue {
+	t.Helper()
+	if options.FileSync == nil {
+		options.FileSync = noSync
+	}
+	q, err := peerqueue.Open(dir, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = q.Close() })
+	return q
+}
+
+// add appends articles that arrive at the same time.
+func add(t testing.TB, q *peerqueue.Queue, after time.Duration, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if err := q.Append(entry(name, after)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func take(t testing.TB, q *peerqueue.Queue, limit int) []peerqueue.Entry {
+	t.Helper()
+	entries, err := q.Take(start, time.Time{}, limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+func read(t testing.TB, dir string) []peerqueue.Entry {
+	t.Helper()
+	entries, err := peerqueue.Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+// want compares the names of the entries with a list separated by spaces.
+func want(t testing.TB, what string, entries []peerqueue.Entry, names string) {
+	t.Helper()
+	var got []string
+	for _, e := range entries {
+		got = append(got, strings.TrimSuffix(strings.TrimPrefix(e.MessageID, "<"), "@test>"))
+	}
+	if strings.Join(got, " ") != names {
+		t.Fatalf("%s: got %q, want %q", what, strings.Join(got, " "), names)
+	}
+}
+
+// files returns the contents of the files in dir by name.
+func files(t testing.TB, dir string) map[string]string {
+	t.Helper()
+	contents := map[string]string{}
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents[e.Name()] = string(data)
+	}
+	return contents
+}
+
+// newest returns the path of the newest segment.
+func newest(t testing.TB, dir string) string {
+	t.Helper()
+	names := slices.Sorted(maps.Keys(files(t, dir)))
+	if len(names) == 0 {
+		t.Fatal("the queue has no segment")
+	}
+	return filepath.Join(dir, names[len(names)-1])
+}
+
+func TestEntriesComeBackInOrder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	add(t, q, 0, "a1", "a2", "a3")
+	add(t, q, time.Hour, "b1", "b2")
+	add(t, q, 2*time.Hour, "c1", "c2")
+	if n := len(files(t, dir)); n != 3 {
+		t.Fatalf("%d segments; want one for each hour", n)
+	}
+	want(t, "Read", read(t, dir), "c1 c2 b1 b2 a1 a2 a3")
+
+	for range 2 { // The second time, what was taken before the close comes back.
+		want(t, "one segment", take(t, q, 1), "c1")
+		want(t, "across segments", take(t, q, 4), "c2 b1 b2 a1")
+		if err := q.Close(); err != nil {
+			t.Fatal(err)
+		}
+		q = open(t, dir, peerqueue.Options{})
+	}
+
+	want(t, "backlog", take(t, q, 3), "c1 c2 b1")
+	add(t, q, 2*time.Hour+time.Minute, "c3")
+	want(t, "new in the same segment", take(t, q, 2), "c3 b2")
+	add(t, q, 3*time.Hour, "d1")
+	last := take(t, q, 10)
+	want(t, "new in a new segment", last, "d1 a1 a2 a3")
+	want(t, "empty", take(t, q, 10), "")
+
+	got, expected := last[0], entry("d1", 3*time.Hour)
+	if got.QueuedAt != expected.QueuedAt || got.Token != expected.Token || got.MessageID != expected.MessageID {
+		t.Fatalf("got %+v, want %+v", got, expected)
+	}
+}
+
+func TestSegmentSize(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{SegmentSize: 150}) // Two lines.
+	add(t, q, 0, "a1", "a2", "b1", "b2", "c1")
+	if n := len(files(t, dir)); n != 3 {
+		t.Fatalf("%d segments; want 3", n)
+	}
+	want(t, "Take", take(t, q, 10), "c1 b1 b2 a1 a2")
+}
+
+func TestReleasedEntriesAreNextInLine(t *testing.T) {
+	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{})
+	add(t, q, 0, "a1", "a2")
+	add(t, q, time.Hour, "b1", "b2", "b3", "b4")
+	taken := take(t, q, 5)
+	want(t, "taken", taken, "b1 b2 b3 b4 a1")
+	q.Release(taken[4:])
+	q.Release(taken[2:3])
+	q.Release(taken[:1])
+	want(t, "released", take(t, q, 2), "b1 b3")
+	want(t, "released, then the rest", take(t, q, 10), "a1 a2")
+}
+
+func TestTakeLeavesOutOldEntries(t *testing.T) {
+	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{})
+	add(t, q, 0, "a1", "a2")
+	add(t, q, time.Minute, "a3")
+	entries, err := q.Take(start, start, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, "with a cutoff", entries, "a3")
+}
+
+func TestOpenMakesNothing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	want(t, "Take", take(t, q, 1), "")
+	want(t, "Read", read(t, dir), "")
+	if q.Changed() {
+		t.Error("a queue without files reports a change")
+	}
+	if err := q.Sync(); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the directory is there before the first append: %v", err)
+	}
+
+	add(t, q, 0, "a1")
+	for path, mode := range map[string]fs.FileMode{dir: fs.ModeDir | 0700, newest(t, dir): 0600} {
+		if info, err := os.Stat(path); err != nil || info.Mode() != mode {
+			t.Errorf("%s: mode %v, error %v; want %v", path, info.Mode(), err, mode)
+		}
+	}
+}
+
+// A late append must not bring back a queue that was closed and deleted.
+func TestAppendAfterClose(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	if err := q.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Append(entry("a1", 0)); !errors.Is(err, fs.ErrClosed) {
+		t.Errorf("Append after Close = %v; want ErrClosed", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Append after Close made the directory: %v", err)
+	}
+}
+
+// A crash can leave the last segment cut off anywhere, or with zeros at its
+// end.
+func TestDamagedEnd(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	add(t, q, 0, "a1", "a2", "a3")
+	if err := q.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := newest(t, dir)
+	whole := files(t, dir)[filepath.Base(path)]
+	line := strings.Index(whole, "\n") + 1
+	names := []string{"", "a1", "a1 a2", "a1 a2 a3"}
+
+	check := func(what, data, lines string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		want(t, what+", Read", read(t, dir), lines)
+		if now, err := os.ReadFile(path); err != nil || string(now) != data {
+			t.Fatalf("%s: Read changed the file, or %v", what, err)
+		}
+		q := open(t, dir, peerqueue.Options{})
+		add(t, q, time.Minute, "new")
+		want(t, what+", Take", take(t, q, 10), strings.TrimSpace(lines+" new"))
+		if err := q.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for cut := line; cut <= len(whole); cut++ {
+		lines := names[strings.Count(whole[:cut], "\n")]
+		check(fmt.Sprintf("cut off at byte %d", cut), whole[:cut], lines)
+		// Zeros take the same way, so a few places will do.
+		if cut%line < 2 || cut%line == line-1 {
+			check(fmt.Sprintf("zeros from byte %d", cut), whole[:cut]+strings.Repeat("\x00", len(whole)-cut), lines)
+		}
+	}
+}
+
+func TestDamagedLinesAreSkipped(t *testing.T) {
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(before)
+
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	add(t, q, 0, "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8")
+	if err := q.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := newest(t, dir)
+	lines := strings.SplitAfter(files(t, dir)[filepath.Base(path)], "\n")
+	lines[1] = strings.Repeat("\x00", 100<<10) + lines[1] // a2
+	lines[2] = "\n"
+	lines[3] = strings.Replace(lines[3], "2026-", "2026+", 1)
+	lines[4] = strings.Replace(lines[4], " ab", " xb", 1)
+	lines[5] = strings.Replace(lines[5], "@test>", "", 1)
+	lines[6] = strings.Replace(lines[6], " ab", " ", 1)
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	q = open(t, dir, peerqueue.Options{})
+	want(t, "first", take(t, q, 1), "a1")
+	want(t, "after the damage", take(t, q, 1), "a8")
+	if n := strings.Count(log.String(), path); n != 1 {
+		t.Errorf("the file is logged %d times; want once:\n%s", n, log.String())
+	}
+}
+
+// What cannot be read does not hold up the rest.
+func TestUnreadableSegment(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	add(t, q, 0, "a1")
+	add(t, q, time.Hour, "b1")
+	if err := os.Remove(newest(t, dir)); err != nil {
+		t.Fatal(err)
+	}
+	add(t, q, 2*time.Hour, "c1")
+	want(t, "the others", take(t, q, 10), "c1 a1")
+	if entries, err := q.Take(start, time.Time{}, 10); len(entries) != 0 || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Take with only the missing segment left = %v, %v; want its error", entries, err)
+	}
+}
+
+func TestFailedAppend(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		errno syscall.Errno
+		kind  admissionstate.Kind
+		// write is what the failing write does to the file.
+		write    func(*os.File, []byte)
+		segments int
+	}{
+		{"no space", syscall.ENOSPC, admissionstate.Temporary, func(*os.File, []byte) {}, 1},
+		{"short write", syscall.ENOSPC, admissionstate.Temporary, func(f *os.File, p []byte) { _, _ = f.Write(p[:20]) }, 1},
+		{"I/O error", syscall.EIO, admissionstate.Permanent, func(f *os.File, p []byte) { _, _ = f.Write(p[:20]) }, 1},
+		{"failed cut", syscall.ENOSPC, admissionstate.Temporary, func(f *os.File, p []byte) {
+			_, _ = f.Write(p[:20])
+			_ = f.Close() // So the cut fails.
+		}, 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "peer")
+			fail := false
+			q := open(t, dir, peerqueue.Options{Write: func(f *os.File, p []byte) (int, error) {
+				if !fail {
+					return f.Write(p)
+				}
+				test.write(f, p)
+				return 0, &os.PathError{Op: "write", Path: f.Name(), Err: test.errno}
+			}})
+			add(t, q, 0, "a1", "a2")
+			fail = true
+			if err := q.Append(entry("lost", 0)); admissionstate.Classify(err) != test.kind {
+				t.Fatalf("Append = %v, which counts as %v; want %v", err, admissionstate.Classify(err), test.kind)
+			}
+			want(t, "Read after the failure", read(t, dir), "a1 a2")
+			want(t, "Take after the failure", take(t, q, 1), "a1")
+			fail = false
+			add(t, q, 0, "b1")
+			if n := len(files(t, dir)); n != test.segments {
+				t.Fatalf("%d segments; want %d", n, test.segments)
+			}
+			expected, again := "a2 b1", "a1 a2 b1"
+			if test.segments == 2 {
+				expected, again = "b1 a2", "b1 a1 a2"
+			}
+			want(t, "Take after the next append", take(t, q, 10), expected)
+			want(t, "Read after the next append", read(t, dir), again)
+			want(t, "after opening again", take(t, open(t, dir, peerqueue.Options{}), 10), again)
+		})
+	}
+}
+
+// Without space for a new segment, queuing resumes when there is some.
+func TestFailedNewSegment(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "queues")
+	q := open(t, filepath.Join(parent, "peer"), peerqueue.Options{})
+	if err := q.Append(entry("lost", 0)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Append without a place for the directory = %v", err)
+	}
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	add(t, q, 0, "a1")
+	want(t, "Take", take(t, q, 10), "a1")
+}
+
+func TestSync(t *testing.T) {
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "peer")
+	var synced []string
+	var failure error
+	options := peerqueue.Options{FileSync: func(f *os.File) error {
+		synced = append(synced, f.Name())
+		return failure
+	}}
+	q := open(t, dir, options)
+	check := func(what string, paths ...string) {
+		t.Helper()
+		if q.Changed() != (len(paths) > 0) {
+			t.Errorf("%s: Changed is %v", what, q.Changed())
+		}
+		synced = nil
+		if err := q.Sync(); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(synced)
+		slices.Sort(paths)
+		if !slices.Equal(synced, paths) {
+			t.Errorf("%s: synced %q, want %q", what, synced, paths)
+		}
+		if q.Changed() {
+			t.Errorf("%s: changed after the sync", what)
+		}
+	}
+	add(t, q, 0, "a1")
+	first := newest(t, dir)
+	check("a new queue", first, dir, parent)
+	check("nothing new")
+	add(t, q, 0, "a2")
+	check("an old file", first)
+	add(t, q, 0, "a3")
+	add(t, q, time.Hour, "b1")
+	second := newest(t, dir)
+	check("a closed segment and a new one", first, second, dir, parent)
+	_ = q.Close()
+	q = open(t, dir, options)
+	check("what an earlier process may not have synced", first, second, dir, parent)
+
+	add(t, q, time.Hour, "b2")
+	failure = &os.PathError{Op: "sync", Path: second, Err: syscall.EIO}
+	for range 2 {
+		if err := q.Sync(); !errors.Is(err, syscall.EIO) {
+			t.Fatalf("a failed sync = %v; want EIO", err)
+		}
+		if !q.Changed() {
+			t.Fatal("unchanged after a failed sync")
+		}
+		failure = nil // It stays failed.
+	}
+}
+
+func TestAppendsDoNotWaitForASync(t *testing.T) {
+	syncing, finish := make(chan struct{}), make(chan struct{})
+	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{FileSync: func(*os.File) error {
+		syncing <- struct{}{}
+		<-finish
+		return nil
+	}})
+	add(t, q, 0, "a1")
+	done := make(chan error)
+	go func() { done <- q.Sync() }()
+	<-syncing
+	add(t, q, 0, "a2")
+	add(t, q, time.Hour, "b1")
+	want(t, "Take during the sync", take(t, q, 10), "b1 a1 a2")
+	close(finish)
+	<-syncing // The two directories.
+	<-syncing
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !q.Changed() {
+		t.Error("the sync counts for appends that came after it began")
+	}
+}
+
+func TestReadBesideAnOpenQueue(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{Write: func(f *os.File, p []byte) (int, error) {
+		n, err := f.Write(p[:30])
+		if err != nil {
+			return n, err
+		}
+		before := files(t, dir)
+		for _, e := range read(t, dir) {
+			if e.MessageID == entry("b2", 0).MessageID {
+				t.Error("Read returned an entry before it was written")
+			}
+		}
+		if !maps.Equal(files(t, dir), before) {
+			t.Error("Read changed a file")
+		}
+		m, err := f.Write(p[30:])
+		return n + m, err
+	}})
+	add(t, q, 0, "a1")
+	add(t, q, time.Hour, "b1", "b2")
+	want(t, "Take", take(t, q, 1), "b1")
+	want(t, "Read", read(t, dir), "b1 b2 a1")
+	want(t, "Take after Read", take(t, q, 10), "b2 a1")
+}
+
+func TestConcurrentUse(t *testing.T) {
+	const writers, each = 8, 50
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{SegmentSize: 8000})
+	var running sync.WaitGroup
+	for w := range writers {
+		running.Go(func() {
+			for i := range each {
+				if err := q.Append(entry(fmt.Sprintf("%d.%d", w, i), 0)); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	var mu sync.Mutex
+	offered := map[string]int{}
+	offer := func(entries []peerqueue.Entry) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, e := range entries {
+			offered[e.MessageID]++
+		}
+	}
+	for range 4 {
+		running.Go(func() {
+			for range 25 {
+				entries, err := q.Take(start, time.Time{}, 10)
+				if err != nil {
+					t.Error(err)
+				}
+				half := len(entries) / 2
+				offer(entries[:half])
+				q.Release(entries[half:])
+				if err := q.Sync(); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	running.Wait()
+	offer(take(t, q, writers*each))
+	for id, n := range offered {
+		if n != 1 {
+			t.Errorf("%s was offered %d times", id, n)
+		}
+	}
+	if len(offered) != writers*each || len(read(t, dir)) != writers*each {
+		t.Errorf("offered %d and read %d entries; want %d", len(offered), len(read(t, dir)), writers*each)
+	}
+}
+
+func benchmarkAppend(b *testing.B, parallel bool) {
+	q := open(b, filepath.Join(b.TempDir(), "peer"), peerqueue.Options{})
+	e := entry("article", 0)
+	add := func() {
+		if err := q.Append(e); err != nil {
+			b.Error(err)
+		}
+	}
+	if !parallel {
+		for b.Loop() {
+			add()
+		}
+		return
+	}
+	b.SetParallelism(8)
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			add()
+		}
+	})
+}
+
+func BenchmarkAppend(b *testing.B)         { benchmarkAppend(b, false) }
+func BenchmarkAppendParallel(b *testing.B) { benchmarkAppend(b, true) }
