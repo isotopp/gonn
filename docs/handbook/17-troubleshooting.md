@@ -244,7 +244,7 @@ Offers are deferred (`436`, `431`) and posts get `441 Posting temporarily unavai
 gonn stats --site /var/lib/gonn | grep '^admission'
 ```
 
-Readers keep working in every state, and so does delivery, as long as the peers' queues can be written. Each change of state is logged once, as `admission state changed`.
+Readers and the delivery of queued articles keep working in every state. Each change of state is logged once, as `admission state changed`.
 
 **`admission: low_space; reason: low free space: <dir> has <n> free, below <min>`.** A filesystem holding the article store, `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` free. Nothing is lost; gonn paused before the disk filled.
 
@@ -258,9 +258,13 @@ Readers keep working in every state, and so does delivery, as long as the peers'
 1. Free at least 20 MB, better much more. Delete files that do not belong to gonn first, such as old logs and backups. Then do what `low_space` says above. **Never delete anything in `articles.pebble`**, however old a file looks.
 2. `gonn storage expire` works, but may free little: the buffers never shrink, and history goes by whole weeks. `gonn storage buffer cleanup` frees whole buffers.
 3. The state ends by itself about a second after the space is back, without a restart. If less than `GONN_MIN_FREE` is free, it becomes `low_space`.
-4. You may stop gonn in this state. But **a start needs a little free space**. Without any, gonn logs `start waits for space to open the article store` and goes on when there is some, or it fails with `open metadata database … unable to open database file (14)` or `disk I/O error (4618)`. Free some megabytes and start it again.
+4. `storage buffer drain`, `storage buffer retire`, `reload` and the commands that change groups, readers or moderators may give up while an article waits for space. They then change nothing, and say that an article or a post being filed cannot be finished. Free some space and repeat the command.
+5. Queued articles still go to the peers. If gonn cannot write the queues, it remembers in memory what it has delivered, up to about 10,000 articles for each peer; after that, delivery to the peer waits for space. After a restart it offers these articles once more, and the peer refuses them.
+6. You may stop gonn in this state. But **a start needs a little free space**. Without any, gonn logs `start waits for space to open the article store` and goes on when there is some, or it fails with `open metadata database … unable to open database file (14)` or `disk I/O error (4618)`. Free some megabytes and start it again.
 
 To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#disk-space)).
+
+**`admission: disk_full; reason: article store: too many open files`.** The disk has space, but gonn cannot open more files. It takes no new articles until it can, and needs no restart. Raise the limit of open files (`LimitNOFILE` in the systemd unit) or lower the number of sessions. `too many open files in system` means the limit of the whole machine.
 
 **`admission: failed; reason: article store failed; failed: articles (<error>)`**, or `metadata database failed; failed: metadata (<error>)`. gonn could not sync that store, a write to it failed with an I/O error or on a read-only filesystem, or gonn read damaged data from it. It may have lost data it believed written, so admission stops and expiry skips its writes (`gonn storage expire` reports it). The journal has `ERROR admission state changed state=failed` with the store and the error.
 
