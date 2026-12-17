@@ -18,7 +18,7 @@ A running site offers up to four services. Each can be switched on or off, and e
 |---|---|---|---|
 | Transit | Other news servers (peers) | NNTP over TLS: implicit TLS or mandatory STARTTLS | On, loopback only (ports 1564 and 1118) |
 | Reader | People with a newsreader | NNTP over TLS, `AUTHINFO USER/PASS` | Off (ports 1563 and 1119) |
-| Management | Peer administrators, readers through a web interface, Prometheus | HTTPS: a web app for peers, JSON interfaces for peers and for readers, `/metrics` | Off (port 8443) |
+| Management | Peer administrators, readers through a web interface, anybody who reads this handbook, Prometheus | HTTPS: a welcome page, a web app for peers, JSON interfaces for peers and for readers, the handbooks, `/metrics` | Off (port 8443) |
 | Metrics | Prometheus on a trusted network | Plain HTTP, no authentication | Off (port 9564) |
 
 Every NNTP and HTTPS service uses the same TLS certificate. gonn never accepts a password over an unencrypted connection.
@@ -29,6 +29,7 @@ There is a fifth way in: the **control socket**, a Unix socket inside the site d
 
 ```mermaid
 flowchart LR
+    accDescr: Diagram of the way of an article from an upstream peer or a reader to downstream peers and readers. The numbered list below describes each step.
     U[Upstream peer] -- "offer (IHAVE / CHECK)" --> A{Admission}
     R[Reader] -- POST --> A
     A -- refused or deferred --> X[Reply to sender]

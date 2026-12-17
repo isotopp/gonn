@@ -9,6 +9,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
+
+	"gonn/internal/management"
+	"gonn/web"
 )
 
 var (
@@ -28,7 +32,7 @@ func linksOf(page string) []string {
 }
 
 // Each switch turns its app on and off, page, assets and interface, on the
-// open listener. The start page links to what is on.
+// open listener. The welcome page links to what is on.
 func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 	h := newHarness(t)
 	h.reload(true, true)
@@ -38,8 +42,8 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 	h.daemon.set(func(d *fakeDaemon) { d.tokenFile = "token" })
 	assets := map[string][]string{}
 	for _, app := range []string{"/peers/", "/readers/"} {
-		for _, link := range linksOf(h.do(request{path: app}).body) {
-			if strings.HasPrefix(link, app+"assets/") {
+		for _, link := range linksOf(h.do(request{path: app + "v1/"}).body) {
+			if strings.HasPrefix(link, app+"v1/assets/") {
 				assets[app] = append(assets[app], link)
 			}
 		}
@@ -70,12 +74,21 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 					offered = append(offered, app.path)
 					page, redirect = http.StatusOK, http.StatusTemporaryRedirect
 				}
-				status(app.path, page)
+				status(app.path+"v1/", page)
 				for _, asset := range assets[app.path] {
 					status(asset, page)
 				}
-				if got := status(strings.TrimSuffix(app.path, "/"), redirect); app.on && got.header.Get("Location") != app.path {
-					t.Errorf("%s without its slash leads to %q", app.path, got.header.Get("Location"))
+				for _, path := range []string{app.path, strings.TrimSuffix(app.path, "/"), app.path + "v1"} {
+					got := status(path, redirect)
+					if !app.on {
+						continue
+					}
+					if target := got.header.Get("Location"); target != app.path+"v1/" {
+						t.Errorf("%s leads to %q", path, target)
+					}
+					if cache := got.header.Get("Cache-Control"); cache != "no-cache" {
+						t.Errorf("the redirect of %s has Cache-Control %q", path, cache)
+					}
 				}
 			}
 			api := http.StatusNotFound
@@ -91,20 +104,65 @@ func TestEachAppIsServedWhileItIsSwitchedOn(t *testing.T) {
 				}
 			}
 			slices.Sort(links)
+			offered = append(offered, "/", "/handbooks/cooking/") // always
+			slices.Sort(offered)
 			if !slices.Equal(links, offered) {
-				t.Errorf("the start page offers %v, want %v", links, offered)
+				t.Errorf("the welcome page offers %v, want %v", links, offered)
 			}
 
 			// The metrics do not depend on the apps.
 			status("/metrics", http.StatusUnauthorized)
-			// The paths before the apps had prefixes, and an app's files
-			// under the other prefix.
+			// The paths before the apps had prefixes, those before they had
+			// versions, and an app's files under the other prefix.
 			status("/api/v1/peers/upstream/subscription", http.StatusNotFound)
-			status(strings.TrimPrefix(assets["/peers/"][0], "/peers"), http.StatusNotFound)
-			status("/readers"+strings.TrimPrefix(assets["/peers/"][0], "/peers"), http.StatusNotFound)
-			status("/peers/assets/missing.js", http.StatusNotFound)
-			status("/peers/assets/..%2Findex.html", http.StatusNotFound)
+			file := strings.TrimPrefix(assets["/peers/"][0], "/peers/v1/")
+			status("/"+file, http.StatusNotFound)
+			status("/peers/"+file, http.StatusNotFound)
+			status("/readers/v1/"+file, http.StatusNotFound)
+			status("/peers/v2/", http.StatusNotFound)
+			status("/peers/v1/assets/missing.js", http.StatusNotFound)
+			status("/peers/v1/assets/..%2Findex.html", http.StatusNotFound)
 		})
+	}
+}
+
+// An old version of an app works beside the new one. The path without a
+// version leads to the current one, which need not be the newest.
+func TestAllVersionsOfAnAppAreServed(t *testing.T) {
+	version := func(name string) fstest.MapFS {
+		return fstest.MapFS{
+			"index.html":    {Data: []byte("page " + name)},
+			"assets/app.js": {Data: []byte("script " + name)},
+		}
+	}
+	app := web.App{Current: "v1", Versions: []web.Version{{Name: "v1", Files: version("one")}, {Name: "v2", Files: version("two")}}}
+	h := newHarness(t, func(o *management.Options) { o.PeersApp, o.ReadersApp = app, app })
+	served := map[string]string{
+		"v1/": "page one", "v1/assets/app.js": "script one",
+		"v2/": "page two", "v2/assets/app.js": "script two",
+	}
+	h.reload(true, true)
+	for _, prefix := range []string{"/peers/", "/readers/"} {
+		for path, want := range served {
+			if got := h.do(request{path: prefix + path}); got.status != http.StatusOK || got.body != want {
+				t.Errorf("GET %s%s = %d %q, want %q", prefix, path, got.status, got.body, want)
+			}
+		}
+		for path, want := range map[string]string{"": "v1/", "v1": "v1/", "v2": "v2/"} {
+			got := h.do(request{path: prefix + path})
+			if target := got.header.Get("Location"); got.status != http.StatusTemporaryRedirect || target != prefix+want {
+				t.Errorf("GET %s%s = %d to %q, want %s%s", prefix, path, got.status, target, prefix, want)
+			}
+		}
+	}
+
+	h.reload(false, false)
+	for _, prefix := range []string{"/peers/", "/readers/"} {
+		for _, path := range []string{"", "v1", "v1/", "v1/assets/app.js", "v2", "v2/", "v2/assets/app.js"} {
+			if got := h.do(request{path: prefix + path}); got.status != http.StatusNotFound {
+				t.Errorf("GET %s%s = %d while the app is off", prefix, path, got.status)
+			}
+		}
 	}
 }
 
@@ -130,9 +188,12 @@ func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 		return got
 	}
 	for _, c := range []struct{ page, text, files, cache string }{
-		{"/", "gonn", "/start.css", "no-cache"},
-		{"/peers/", "Peer subscriptions", "/peers/assets/", "public, max-age=31536000, immutable"},
-		{"/readers/", "Newsreader", "/readers/assets/", "public, max-age=31536000, immutable"},
+		{"/", "gonn", "/style.css", "no-cache"},
+		{"/handbooks/", "For people who cook.", "/style.css", "no-cache"},
+		{"/handbooks/cooking/", "Start", "/style.css", "no-cache"},
+		{"/handbooks/cooking/soups/01-leek", "Leek soup", "/handbooks/cooking/soups/pot.svg", "no-cache"},
+		{"/peers/v1/", "Peer subscriptions", "/peers/v1/assets/", "public, max-age=31536000, immutable"},
+		{"/readers/v1/", "Newsreader", "/readers/v1/assets/", "public, max-age=31536000, immutable"},
 	} {
 		page := get(c.page, "no-cache")
 		if contentType := page.header.Get("Content-Type"); contentType != "text/html; charset=utf-8" {
@@ -150,6 +211,7 @@ func TestPagesLoadOnlyTheirOwnFilesUnderAStrictPolicy(t *testing.T) {
 			case strings.HasPrefix(link, c.files):
 				get(link, c.cache)
 				loaded++
+			case strings.HasPrefix(link, "#"):
 			case !strings.HasPrefix(link, "/") || strings.HasPrefix(link, "//"):
 				t.Errorf("%s refers to %s, outside the listener", c.page, link)
 			}

@@ -1,4 +1,4 @@
-# Peering with <site name>
+# Peering with \<site name>
 
 *Operator: fill in the values in angle brackets, delete the directions you are not offering, and send this to the other site's administrator. Keep the checklist at the end for yourself. See [chapter 8 of the handbook](../../handbook/08-peers.md).*
 

@@ -142,10 +142,10 @@ vet: ## Run go vet, also on the gonnfaults and gonnnosync builds
 	$(GO) vet $(GOFLAGS) -tags gonnfaults,gonnnosync ./...
 
 fmt: ## Format the Go sources
-	gofmt -w cmd internal tests web
+	gofmt -w cmd docs internal tests web
 
 fmt-check: ## Fail if any Go source needs formatting
-	@out=$$(gofmt -l cmd internal tests web); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	@out=$$(gofmt -l cmd docs internal tests web); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 check: fmt-check vet test ## Everything to run before a merge
 

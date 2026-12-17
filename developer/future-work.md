@@ -16,6 +16,17 @@ In the container the site directory is `/etc/gonn/site`, and `/etc` should hold 
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](2026-12-16-web-newsreader/user-stories.md); the [plan](2026-12-16-web-newsreader/plan.md) has the order.
 
+### A handbook for readers
+
+For the people who read news here: how to use the newsreader, what news is, and what others see of them. `/handbooks/reader/` is kept free for it, and [`docs/README.md`](../docs/README.md#changing-these-pages) says how a handbook is added. The handouts in `docs/handouts/readers/` are a start, but have blanks for the operator. It makes most sense once the newsreader exists.
+
+### Accessible pages that work on phones
+
+All pages gonn serves (welcome page, handbooks, the peers' app, the newsreader) have ARIA labels where they apply and work on a phone (operator, 2026-12-17). The stories of the handbooks, the welcome page and the newsreader ask for phones and screen readers already. What no story covers is the peers' app. For all of them:
+
+- Use the HTML element that says what it is, and an ARIA label only where no visible text names a thing: several `nav` on one page, buttons with only an icon, tables that scroll.
+- Check each page at the width of a phone and with a screen reader.
+
 ## Later
 
 Small, kept on the list without a date:
@@ -78,6 +89,7 @@ These hold for all work on gonn.
 - **Tests run without disk syncs**, through the tag `gonnnosync` (`internal/disksync`); release builds never have it. Real syncs stay covered by `internal/disksync`, `internal/spool` and `internal/walsync`, by `make test-race` and the load tests, and by `make check SYNC=1` (2026-12-15).
 - **No `src/` tree.** Unit tests stay next to their code; black-box tests that build and run the daemon live in `tests/` (2026-12-11).
 - **Settings:** a flag beats an environment variable, and a variable beats `site.yaml`. Commands that save a YAML file keep the operator's comments (2026-12-11).
+- **Versions of the JSON interfaces.** An additive change keeps `v1` of `/peers/api/` and `/readers/api/`. Any other change needs a new version, and a new version needs the operator's approval before it is built. The [ADR](2026-12-17-web-versions-and-handbooks/adr/0001-versions-of-interfaces-and-apps.md) has the table of what is additive. `internal/apirecord` has the record of what `v1` promises, which `make check` compares with the code (2026-12-17).
 - **Reviews become epics.** A review lists ranked findings with file and line. The operator picks from them, and the picks become `user-stories.md`, then `tickets.md`, then worktrees, under the specialization workflow.
 
 ## Accepted or dropped

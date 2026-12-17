@@ -34,6 +34,20 @@ All paths are below `/readers/api/v1`. Every call but the login needs a [session
 
 The examples below are laid out to be read. gonn sends an answer on one line, and writes `<`, `>` and `&` in it as `\u003c`, `\u003e` and `\u0026`. Each example stands for itself: article 2 of one need not be article 2 of the next. [A visit with `curl`](#a-visit-with-curl) at the end shows the calls together.
 
+## Versions
+
+The `v1` in the path is the version of this interface. What works in `v1` goes on working. Only additions come to it:
+
+- a new call,
+- a new field in an answer,
+- a new field in a request that may be left out, which then means what it meant before,
+- a new error `code` for a case that could not occur before,
+- a higher limit.
+
+**So a client must ignore fields that it does not know in answers.** An error with an unknown `code` means what its status says. gonn itself refuses fields that it does not know in requests.
+
+Any other change, such as another name, type or meaning of a field, gets a new version under its own path. The old version then works as before beside the new one, until a release removes it.
+
 ## Requests
 
 - `POST` and `PUT` need `Content-Type: application/json`. A body has at most 1 MiB, unless the call says otherwise, and holds one JSON value. Unknown fields are refused.
@@ -71,7 +85,7 @@ A large attachment on a slow line may take minutes. It is cut off only when noth
 
 ## Errors
 
-An error has one form. `code` stays the same between versions. `text` is for people and may change.
+An error has one form. `code` stays the same within a [version](#versions). `text` is for people and may change.
 
 ```json
 {"error": {"code": "no_session", "text": "Log in first."}}

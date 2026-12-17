@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/articles"
 	"gonn/internal/counters"
+	"gonn/internal/handbooks"
 	"gonn/internal/loginguard"
 	"gonn/internal/metadata"
 	"gonn/internal/outbound"
@@ -27,6 +30,7 @@ import (
 	"gonn/internal/userdb"
 	"gonn/internal/weblogin"
 	"gonn/internal/webserver"
+	"gonn/web"
 )
 
 const (
@@ -76,6 +80,11 @@ type Options struct {
 	// newsreader's interface. Without Readers there is none.
 	Readers *reader.Service
 	Users   *userdb.Set
+	// PeersApp and ReadersApp are the web apps with their versions.
+	PeersApp, ReadersApp web.App
+	// Handbooks are the books at /handbooks/. Their pages are made when the
+	// listener opens for the first time.
+	Handbooks []handbooks.Handbook
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -121,6 +130,13 @@ type Service struct {
 	// requests of their interface.
 	users     *userdb.Set
 	webReader counters.WebReader
+	// peersApp and readersApp are the web apps with their versions.
+	peersApp, readersApp web.App
+	// handbooks are for the page at /.
+	handbooks []handbooks.Handbook
+	// handbookPages makes the pages of the handbooks at its first call, and
+	// returns the same ones after that.
+	handbookPages func() (map[string]handbooks.File, error)
 }
 
 // SetLoginWait sets how long a login waits for a hashing slot before it
@@ -149,6 +165,11 @@ func New(options Options) *Service {
 		logins:     weblogin.New(failures, stopping),
 		verify:     verify,
 		users:      options.Users,
+		peersApp:   options.PeersApp, readersApp: options.ReadersApp,
+		handbooks: options.Handbooks,
+		handbookPages: sync.OnceValues(func() (map[string]handbooks.File, error) {
+			return handbooks.Render(options.Handbooks, stylesheet)
+		}),
 	}
 	s.SetLoginWait(0)
 	if options.Readers != nil {
@@ -196,7 +217,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	}
 	mux, err := s.newWebMux(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("prepare the start page: %w", err)
+		return nil, fmt.Errorf("prepare the web pages: %w", err)
 	}
 	change.publish = func() {
 		s.logins.SetTrustedProxies(proxies)
@@ -212,6 +233,12 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 		return nil, fmt.Errorf("bind HTTPS management listener: %w", err)
 	}
 	server := webserver.New(s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// ServeMux would redirect to the path without the dots. Browsers
+		// resolve them before they ask, so no link needs that.
+		if leadsUpwards(r.URL.EscapedPath()) {
+			http.NotFound(w, r)
+			return
+		}
 		s.webMux.Load().ServeHTTP(w, r)
 	})))
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: s.certificate}
@@ -260,13 +287,29 @@ func (m *managementEndpoint) close() {
 	_ = m.server.Close()
 }
 
+// leadsUpwards reports whether a path as it was sent has "..", also encoded, as
+// a whole part. Dots between encoded slashes belong to a name, such as a
+// Message-ID.
+func leadsUpwards(escapedPath string) bool {
+	for part := range strings.SplitSeq(escapedPath, "/") {
+		if name, err := url.PathUnescape(part); err == nil && name == ".." {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		work := &s.managementWork
 		work.mu.Lock()
 		if work.closed {
 			work.mu.Unlock()
-			http.Error(w, "Management service stopping", http.StatusServiceUnavailable)
+			if strings.HasPrefix(r.URL.Path, readerapi.Prefix) {
+				readerapi.RefuseUnavailable(w, r)
+				return
+			}
+			refuse(w, stopping)
 			return
 		}
 		work.active.Add(1)
@@ -305,42 +348,42 @@ func (s *Service) Address() string {
 	return s.management.listener.Addr().String()
 }
 
-func rejectManagementCredential(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", managementBasicChallenge)
-	http.Error(w, "Authentication required", http.StatusUnauthorized)
-}
-
 // authenticateManagement verifies outside the daemon lock. The caller checks
 // that the exact verifier and scope still belong to the user while holding the
 // lock at the point it reads or changes the peer's subscription.
 func (s *Service) authenticateManagement(w http.ResponseWriter, r *http.Request, peer string) (peers.ManagementCredential, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.TLS == nil {
+		// The listener has nothing but HTTPS, so no client sees this.
 		http.Error(w, "HTTPS required", http.StatusBadRequest)
 		return peers.ManagementCredential{}, false
 	}
 	username, secret, ok := r.BasicAuth()
 	if !ok {
-		rejectManagementCredential(w)
+		refuse(w, unauthenticated)
 		return peers.ManagementCredential{}, false
 	}
 	var credential peers.ManagementCredential
-	refusal := s.logins.Check(w, r, managementService, username, func() bool {
+	login := s.logins.Check(w, r, managementService, username, func() bool {
 		s.locked(func(d Daemon) { credential, _ = d.Registry.ManagementCredential(username) })
 		return s.verify(credential, secret)
 	})
 	switch {
-	case refusal == nil:
-	case refusal.Status == http.StatusUnauthorized:
-		rejectManagementCredential(w)
+	case login == nil:
+	case login.Status == http.StatusUnauthorized:
+		refuse(w, unauthenticated)
 		return peers.ManagementCredential{}, false
 	default:
-		w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfterSeconds()))
-		http.Error(w, refusal.Text, refusal.Status)
+		w.Header().Set("Retry-After", strconv.Itoa(login.RetryAfterSeconds()))
+		if login.Status == http.StatusTooManyRequests {
+			refuse(w, lockedOut)
+		} else {
+			refuse(w, noLoginSlot)
+		}
 		return peers.ManagementCredential{}, false
 	}
 	if credential.Peer != peer {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		refuse(w, wrongPeer)
 		return peers.ManagementCredential{}, false
 	}
 	return credential, true

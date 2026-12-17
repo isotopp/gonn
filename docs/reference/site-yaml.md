@@ -175,14 +175,14 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `web.enabled` | boolean | `false` | live | Open the management listener, which serves the web apps and authenticated `/metrics` over HTTPS. See the [management API reference](management-api.md). |
+| `web.enabled` | boolean | `false` | live | Open the management listener, which serves the web apps, the handbooks and authenticated `/metrics` over HTTPS. See the [management API reference](management-api.md). |
 | `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
 | `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
 | `web.readers` | boolean | `false` | live | Offer the [web interface for readers](reader-api.md) at `/readers/`. There is no newsreader page yet, only a placeholder. |
 | `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
 | `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
 
-An app that is off answers `404` for its pages and its API. `/` links to the apps that are on. `/metrics` does not depend on `web.peers` and `web.readers`.
+An app that is off answers `404` for its pages and its API. `/` offers the apps that are on, and the handbooks, which have no setting of their own: they are there while `web.enabled` is on. `/metrics` does not depend on `web.peers` and `web.readers`.
 
 #### Behind a reverse proxy
 

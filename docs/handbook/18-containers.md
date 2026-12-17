@@ -321,7 +321,7 @@ $ journalctl --user -u gonn | grep 'login failed'
 ... WARN login failed service=transit user=nobody addr=198.51.100.7
 ```
 
-A connection from the server to itself is no test. gonn sees it with another address, such as the server's own or `169.254.1.2`.
+A connection from the server to itself is no test. gonn sees it with another address, such as the server's own or one that Podman uses inside.
 
 Finally restart the server at a quiet moment, and see that gonn comes back without a login: `ps -u gonn` shows `gonn serve`.
 

@@ -301,9 +301,9 @@ func TestMetricsOverHTTPSNeedTheBearerToken(t *testing.T) {
 
 func TestTheSubscriptionAppNeedsNoLogin(t *testing.T) {
 	h := newHarness(t)
-	got := h.do(request{path: "/peers/"})
+	got := h.do(request{path: "/peers/v1/"})
 	if got.status != http.StatusOK || !strings.Contains(got.body, "Peer subscriptions") {
-		t.Fatalf("GET /peers/ = %d: %.200s", got.status, got.body)
+		t.Fatalf("GET /peers/v1/ = %d: %.200s", got.status, got.body)
 	}
 	if policy := got.header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'self'") {
 		t.Errorf("the app has Content-Security-Policy %q", policy)

@@ -88,7 +88,7 @@ func dependOnSources(root string) error {
 			return err
 		}
 	}
-	for _, dir := range []string{"cmd", "internal", "web/dist", "web/start"} {
+	for _, dir := range []string{"cmd", "docs", "internal", "web/dist", "web/start"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, _ os.DirEntry, err error) error {
 			if err == nil {
 				_, err = os.Stat(path)

@@ -4,6 +4,7 @@
 !go.sum
 !vendor
 !cmd
+!docs
 !internal
 !web/embed.go
 !web/start

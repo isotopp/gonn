@@ -49,6 +49,7 @@ Any other newsreader works too: server `localhost`, port 1563 with TLS. Nothing 
 ## Documentation
 
 - The [**operators handbook**](docs/handbook/README.md) takes you from here to a site that exchanges news with peers, and through looking after it.
+- A running site shows the same pages in the browser at `/handbooks/operator/`, once `web.enabled` is on.
 - The [documentation index](docs/README.md) finds a page by task. It has the reference, the handouts for peers, readers and moderators, example files, and the list of what gonn does not have.
 
 ## Working on gonn
@@ -56,3 +57,5 @@ Any other newsreader works too: server `localhost`, port 1563 with TLS. Nothing 
 `make help` lists the targets. GitHub runs `make check` and `make web-test` on Linux for each pull request and each push to `main`; run them yourself before a merge, above all on macOS. Nothing runs `make vulncheck` for you: do it before a release and after changing dependencies or the Go version; it needs network access. Releases are git tags; [chapter 16](docs/handbook/16-upgrading.md#version-numbers) has the numbering and how to make one. Plans, reviews and decisions are in [developer/](developer/), open work in [future-work.md](developer/future-work.md).
 
 The executable embeds the web apps from `web/dist`, which is committed. `web/peers` is the peers' subscription app and `web/readers` the newsreader; each has its own build. After changing one, run `make web-test` and `make web`, commit `web/dist`, and build again. This needs Node.js; the pinned toolchain was verified with 26.13.1.
+
+The pages of `docs/` need no step of their own: gonn makes the web pages from the Markdown when it starts.
