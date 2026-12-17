@@ -79,6 +79,8 @@ paths:
 # metadata:
 #   # Check both stores for damage at start, every page of metadata.sqlite and every block of articles.pebble. It takes longer as they grow.
 #   check-at-start: true
+#   # Memory for the tables of the article store; defaults to 16 MiB per thread, at least 256 MiB and at most 1 GiB.
+#   article-cache:
 # controls:
 #   # Most newgroup, rmgroup and checkgroups control messages pending review.
 #   max-pending: 10000
@@ -255,6 +257,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `sync.spool-reserve` | size | `64MiB` | restart | Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer. |
 | `disk.min-free` | size or `0` | `1GiB` | restart | Free space below which admission pauses. `0` turns the check off. |
 | `metadata.check-at-start` | boolean | `true` | restart | Check both stores for damage at start: every page of `metadata.sqlite` (`PRAGMA quick_check`) and every block of `articles.pebble`. A damaged store stops the start. The check reads all the files, so it takes longer as they grow ([details](environment.md#checking-the-stores-at-start)). |
+| `metadata.article-cache` | size | 16 MiB × threads, 256 MiB to 1 GiB | restart | Memory for the tables of the article store ([details](environment.md#memory-of-the-article-store)). |
 | `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
 | `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |

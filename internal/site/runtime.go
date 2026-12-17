@@ -65,6 +65,9 @@ type Runtime struct {
 	// (metadata.Store.QuickCheck) and the article store (articles.Verify)
 	// before the daemon starts its services.
 	CheckMetadataAtStart bool
+	// ArticleCache is how many bytes of the article store's tables are kept
+	// in memory. Zero selects the store's default.
+	ArticleCache int64
 }
 
 // defaultRuntime returns the settings when no source sets any.
@@ -92,6 +95,9 @@ func (s Runtime) Apply() Runtime {
 		runtime.GOMAXPROCS(s.Threads)
 	}
 	s.Threads = runtime.GOMAXPROCS(0)
+	if s.ArticleCache == 0 {
+		s.ArticleCache = articles.DefaultCacheSize()
+	}
 	s.IngestWorkers = s.IngestLimit()
 	return s
 }
@@ -116,7 +122,7 @@ func (s Runtime) StreamWindow() int {
 
 // ArticleOptions are the options for opening the article store.
 func (s Runtime) ArticleOptions() articles.Options {
-	return articles.Options{BatchSize: s.WriteBatch}
+	return articles.Options{BatchSize: s.WriteBatch, CacheSize: s.ArticleCache}
 }
 
 // QueueOptions are the options for opening the peer queues.

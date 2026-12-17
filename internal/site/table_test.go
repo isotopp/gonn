@@ -17,7 +17,8 @@ import (
 )
 
 // decisionOneKeys is the key of each variable-only setting, from decision 1
-// of the operator-interface user stories.
+// of the operator-interface user stories, and of the runtime settings added
+// since.
 var decisionOneKeys = map[string]string{
 	"GONN_THREADS":                        "concurrency.threads",
 	"GONN_INGEST_WORKERS":                 "concurrency.ingest-workers",
@@ -29,6 +30,7 @@ var decisionOneKeys = map[string]string{
 	"GONN_SPOOL_RESERVE":                  "sync.spool-reserve",
 	"GONN_MIN_FREE":                       "disk.min-free",
 	"GONN_METADATA_CHECK_AT_START":        "metadata.check-at-start",
+	"GONN_ARTICLE_CACHE":                  "metadata.article-cache",
 	"GONN_STORAGE_METRICS_INTERVAL":       "metrics.storage-interval",
 	"GONN_MAX_PENDING_CONTROLS":           "controls.max-pending",
 	"GONN_CHECKGROUPS_MAX_BYTES":          "controls.checkgroups-max-bytes",
@@ -205,6 +207,7 @@ sync:
     spool-reserve: 1GiB
 metadata:
     check-at-start: false
+    article-cache: 96MiB
 disk:
     min-free: 0
 controls:
@@ -263,6 +266,7 @@ func TestSiteYAMLSetsEveryRuntimeSetting(t *testing.T) {
 		MaxPendingControls:     25,
 		CheckgroupsMaxBytes:    2 << 20, CheckgroupsMaxLines: 30000, MaxPendingCheckgroupsBytes: 1 << 30,
 		MaxLoginSessionsPerAddress: 16,
+		ArticleCache:               96 << 20,
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("settings from site.yaml = %+v, %v; want %+v", got, err, want)
@@ -320,7 +324,7 @@ func TestTheRuntimeSettingsLogLineKeepsItsNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.Threads, settings.IngestWorkers = 8, 64
+	settings.Threads, settings.IngestWorkers, settings.ArticleCache = 8, 64, 256<<20
 	var line strings.Builder
 	logger := slog.New(slog.NewTextHandler(&line, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 		if a.Key == slog.TimeKey {
@@ -331,7 +335,7 @@ func TestTheRuntimeSettingsLogLineKeepsItsNames(t *testing.T) {
 	logger.Info("runtime settings", settings.LogArgs()...)
 	// The line in docs/reference/environment.md, from before the settings
 	// table; the doc must still show it.
-	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
+	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=268435456 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
 	if line.String() != want {
 		t.Fatalf("log line\n%s\nwant\n%s", line.String(), want)
 	}

@@ -102,9 +102,11 @@ type DiskSettings struct {
 	MinFree Text `yaml:"min-free,omitempty"`
 }
 
-// MetadataSettings are the runtime settings of the metadata database.
+// MetadataSettings are the runtime settings of the metadata database and the
+// article store.
 type MetadataSettings struct {
 	CheckAtStart Text `yaml:"check-at-start,omitempty"`
+	ArticleCache Text `yaml:"article-cache,omitempty"`
 }
 
 // ControlSettings are the runtime settings that bound the control messages
