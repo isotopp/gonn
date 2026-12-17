@@ -45,7 +45,7 @@ T-01 to T-04 can start at once, side by side.
 | Ticket | Status | Merge commit |
 |---|---|---|
 | T-01 | open | |
-| T-02 | open | |
+| T-02 | merged, verified (see reports/T-02.md) | `536b78c` |
 | T-03 | open | |
 | T-04 | open | |
 | T-05 | open | |
