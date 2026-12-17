@@ -375,6 +375,7 @@ func TestNoteWithoutSpace(t *testing.T) {
 	_, again := open(t, everythingWritten(mem))
 	mustHave(t, again, 10)
 }
+
 // The log of a quiet site can have a single note of how far it was synced.
 // Damage is found wherever in a block of 32 KiB that note is, also when the end
 // of the block cuts it in two.
