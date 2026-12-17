@@ -52,6 +52,9 @@ func TestWebPostReachesReadersAndPeersAndIsCancelled(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Before gonn has noted the peer's answer, it would offer the article
+	// again after the restart.
+	waitDownstreamQueueEmpty(t, s.site)
 	s.restart()
 	phone.locate()
 	if again := send(); again != id {
@@ -70,7 +73,12 @@ func TestWebPostReachesReadersAndPeersAndIsCancelled(t *testing.T) {
 	}
 	browseResponse(t, conn, read, "STAT "+id, "430")
 	phone.call(http.StatusNotFound, "POST", "articles/cancel", `{"messageId":"<unknown@example.net>"}`)
-	cancel, err := article.Parse(peer.receive(t).raw)
+	// The restart also ended a connection, which the peer reports.
+	received = peer.receive(t)
+	for received.kind != "article" {
+		received = peer.receive(t)
+	}
+	cancel, err := article.Parse(received.raw)
 	if err != nil {
 		t.Fatal(err)
 	}
