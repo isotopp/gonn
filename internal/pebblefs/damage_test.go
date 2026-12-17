@@ -7,7 +7,10 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
@@ -326,4 +329,41 @@ func TestVerifyStops(t *testing.T) {
 	if err := pebblefs.Verify(ctx, base, dbPath, damageOptions()); !errors.Is(err, context.Canceled) {
 		t.Errorf("Verify: %v", err)
 	}
+}
+
+// Pebble writes the note that follows a sync together with the next record. If
+// there is no space by then, that round gives up, and Close does too.
+func TestNoteWithoutSpace(t *testing.T) {
+	t.Parallel()
+	mem := newSite(t)
+	base := &faultyFS{FS: mem}
+	var armed, synced atomic.Bool
+	base.before = func(c call) error {
+		switch {
+		case !armed.Load():
+		case c.is("sync .log"):
+			synced.Store(true)
+		case c.is("write .log") && synced.Load():
+			return syscall.ENOSPC
+		}
+		return nil
+	}
+	disk, db := open(t, base)
+	mustCommit(t, db, 1, 10)
+	armed.Store(true)
+	began := time.Now()
+	if err := disk.Sync(t.Context(), db); err != nil {
+		t.Errorf("the round: %v", err)
+	}
+	if err := disk.Sync(t.Context(), db); !errors.Is(err, pebblefs.ErrFull) {
+		t.Errorf("the next round: %v", err)
+	}
+	if err := disk.Close(context.Background(), db); !errors.Is(err, pebblefs.ErrFull) {
+		t.Errorf("Close: %v", err)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("that took %v", took)
+	}
+	_, again := open(t, everythingWritten(mem))
+	mustHave(t, again, 10)
 }

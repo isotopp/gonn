@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync/atomic"
 	"syscall"
@@ -15,6 +16,7 @@ import (
 	"gonn/internal/outbound"
 	"gonn/internal/spool"
 	"gonn/internal/storage"
+	"gonn/internal/walsync"
 )
 
 // A round that cannot sync the article store because the disk is full returns
@@ -97,5 +99,31 @@ func TestRoundOnAFullDiskIsNoFailure(t *testing.T) {
 	}
 	if snapshot := state.Snapshot(); snapshot.State != admissionstate.Failed || snapshot.Reason != "article store failed" {
 		t.Fatalf("admission after a failed sync: %+v; want failed", snapshot)
+	}
+}
+
+// codedError is an error of SQLite.
+type codedError int
+
+func (e codedError) Error() string { return fmt.Sprintf("sqlite error (%d)", int(e)) }
+func (e codedError) Code() int     { return int(e) }
+
+// A checkpoint that finds no space is tried again: the log that it copies is
+// already durable. Nothing else that fails in the round of a database is.
+func TestWhatWaitsForSpaceInARound(t *testing.T) {
+	t.Parallel()
+	const full, ioError = codedError(13), codedError(10)
+	for _, c := range []struct {
+		err  error
+		want bool
+	}{
+		{&walsync.CheckpointError{Err: full}, true},
+		{&walsync.CheckpointError{Err: ioError}, false},
+		{full, false},
+		{fmt.Errorf("database sync failed: %w", syscall.ENOSPC), false},
+	} {
+		if got := checkpointWaits(c.err); got != c.want {
+			t.Errorf("checkpointWaits(%v) = %v, want %v", c.err, got, c.want)
+		}
 	}
 }

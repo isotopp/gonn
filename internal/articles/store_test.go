@@ -759,3 +759,123 @@ func TestCloseGivesUp(t *testing.T) {
 		})
 	}
 }
+
+// Once gonn stops, nobody waits for space any more. What was acknowledged is
+// there after the next start, and the filings that were given up are there as a
+// whole or not at all.
+func TestStopWaiting(t *testing.T) {
+	t.Parallel()
+	for _, full := range []string{"before", "after"} {
+		t.Run(full, func(t *testing.T) {
+			t.Parallel()
+			mem := vfs.NewCrashableMem()
+			disk := &testDisk{FS: mem}
+			store := openOn(t, disk, articles.Options{})
+			mustRecord(t, store, testArticle(1, "a"))
+			if full == "after" {
+				store.StopWaiting()
+				// On a disk with space, filing goes on.
+				mustRecord(t, store, testArticle(2, "a"))
+			}
+			disk.fill()
+			waiting := make(chan error, 2)
+			for n := range cap(waiting) {
+				go func() { waiting <- store.Record(context.Background(), testArticle(3+n, "a"), nil) }()
+			}
+			if full == "before" {
+				waitForState(t, store, articles.Full)
+				store.StopWaiting()
+			}
+			for range cap(waiting) {
+				if err := within(t, "a waiting filing", func() error { return <-waiting }); !errors.Is(err, syscall.ENOSPC) {
+					t.Errorf("a filing that was given up: %v", err)
+				}
+			}
+			// The store does not know what became of them, so it takes no more,
+			// even if there is space again.
+			disk.heal()
+			waitForState(t, store, articles.Running)
+			if err := within(t, "Record", func() error {
+				return store.Record(context.Background(), testArticle(5, "a"), nil)
+			}); !errors.Is(err, syscall.ENOSPC) {
+				t.Errorf("Record after a filing was given up: %v", err)
+			}
+			if _, err := store.Token(t.Context(), messageID(1)); err != nil {
+				t.Errorf("Token: %v", err)
+			}
+			if err := within(t, "Sync", func() error { return store.Sync(context.Background()) }); err != nil {
+				t.Errorf("Sync: %v", err)
+			}
+			if err := within(t, "Close", func() error { return store.Close(context.Background()) }); !errors.Is(err, syscall.ENOSPC) {
+				t.Errorf("Close: %v", err)
+			}
+			store = openOn(t, mem.CrashClone(vfs.CrashCloneCfg{UnsyncedDataPercent: 100, RNG: rand.New(rand.NewPCG(1, 1))}), articles.Options{})
+			if _, err := store.Token(t.Context(), messageID(1)); err != nil {
+				t.Errorf("the acknowledged article: %v", err)
+			}
+			checkRules(t, store)
+		})
+	}
+}
+
+// A start on a full disk waits, and says so.
+func TestOpenOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	disk := newDisk()
+	var full atomic.Bool
+	full.Store(true)
+	var mu sync.Mutex
+	var waits []bool
+	options := articles.Options{Faults: articles.Faults{Write: func(string) error {
+		if full.Load() {
+			return syscall.ENOSPC
+		}
+		return nil
+	}}, Waiting: func(waiting bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		waits = append(waits, waiting)
+	}}
+	said := func(want string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return fmt.Sprint(waits) == want
+	}
+	waitUntil := func(want string) {
+		t.Helper()
+		for began := time.Now(); !said(want); time.Sleep(time.Millisecond) {
+			if time.Since(began) > 10*time.Second {
+				t.Fatalf("told %v, want %s", waits, want)
+			}
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	opened := make(chan error, 1)
+	go func() {
+		_, err := articles.OpenOn(ctx, disk, "stopped", options)
+		opened <- err
+	}()
+	waitUntil("[true]")
+	cancel()
+	if err := within(t, "Open", func() error { return <-opened }); !errors.Is(err, context.Canceled) {
+		t.Errorf("Open after the end of its context: %v", err)
+	}
+
+	waits = nil
+	go func() {
+		store, err := articles.OpenOn(t.Context(), disk, "store", options)
+		if err == nil {
+			err = store.Close(context.Background())
+		}
+		opened <- err
+	}()
+	waitUntil("[true]")
+	full.Store(false)
+	if err := within(t, "Open", func() error { return <-opened }); err != nil {
+		t.Errorf("Open once there is space: %v", err)
+	}
+	if !said("[true false]") {
+		t.Errorf("told %v, want once that it waits and once that it does not", waits)
+	}
+}

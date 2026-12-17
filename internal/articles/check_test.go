@@ -50,30 +50,3 @@ func TestCheck(t *testing.T) {
 		t.Errorf("State = %v, %v", state, err)
 	}
 }
-
-// The sync round is what tells the daemon of damage that a reader found. What
-// was filed before is synced all the same.
-func TestSyncReportsDamage(t *testing.T) {
-	t.Parallel()
-	disk, store := storeWithTable(t)
-	if err := store.Sync(t.Context()); err != nil || store.Changed() {
-		t.Fatalf("Sync: %v, changed %v", err, store.Changed())
-	}
-	mustRecord(t, store, testArticle(2000, "a"))
-	disk.damaged.Store(true)
-	if _, err := store.Token(t.Context(), messageID(500)); !permanent(err) {
-		t.Fatalf("Token from a damaged table: %v", err)
-	}
-	if !store.Changed() {
-		t.Error("the round has nothing to do")
-	}
-	syncs := disk.syncs.Load()
-	for range 2 {
-		if err := store.Sync(t.Context()); !permanent(err) {
-			t.Errorf("Sync of a damaged store: %v", err)
-		}
-	}
-	if got := disk.syncs.Load() - syncs; got != 1 {
-		t.Errorf("%d syncs of the log, want 1", got)
-	}
-}

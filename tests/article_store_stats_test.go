@@ -2,8 +2,6 @@ package tests
 
 import (
 	"context"
-	"errors"
-	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -52,26 +50,14 @@ func TestArticleStoreStatistics(t *testing.T) {
 	s.feed("after-the-start", 1, 0, 0, "gives the new log its first bytes\r\n")
 	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
 	defer conn.Close()
-	setFaults(t, s.site, "write articles ENOSPC")
 	const id = "<held-for-stats@example.net>"
-	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
-	writeArticle(t, conn, ihaveArticle(id, "local.carried", time.Now(), "", "waits for space\r\n"))
-	// The reply cannot come before there is space. Give it a moment in which
-	// it would, so that the write is held by the time the statistics are read.
-	if err := conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
-		t.Fatal(err)
-	}
-	if line, err := reader.Peek(1); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("the article was answered on a full disk: %q, %v", line, err)
-	}
+	reply := holdFiling(t, s.site, func() string { return feedOne(conn, reader, id) })
 	for _, name := range []string{"log written", "flush written", "size"} {
 		if number(name) == 0 {
 			t.Errorf("%s is 0 while a write is held", name)
 		}
 	}
-	if err := conn.SetReadDeadline(time.Now().Add(daemonGuard())); err != nil {
-		t.Fatal(err)
-	}
+	expectNoReply(t, reply, time.Millisecond)
 	setFaults(t, s.site)
-	expectNNTPResponse(t, reader, 235)
+	awaitReply(t, reply, "235")
 }

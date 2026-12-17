@@ -2,7 +2,6 @@ package tests
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +14,7 @@ import (
 
 func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 	t.Parallel()
+	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	binary := buildFaultsTestBinary(t)
 	site := shortControlTestDir(t)
 	initControlTestSite(t, binary, site)
@@ -40,26 +40,10 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 
 	// The article store holds a write that finds the disk full, and the filing
 	// with it.
-	setFaults(t, site, "write articles ENOSPC")
 	defer setFaults(t, site)
-	browseResponse(t, conn, reader, "POST", "340")
-	if _, err := fmt.Fprint(conn, "From: reader@example.net\r\nSubject: Concurrent reader\r\nNewsgroups: local.one\r\n\r\nFixture body.\r\n.\r\n"); err != nil {
-		t.Fatal(err)
-	}
-	reply := make(chan string, 1)
-	go func() {
-		line, err := reader.ReadString('\n')
-		if err != nil {
-			line = err.Error()
-		}
-		reply <- line
-	}()
-	// Nothing marks a post that does not complete: watch for a while.
-	select {
-	case line := <-reply:
-		t.Fatalf("post completed while storage was full: %s", line)
-	case <-time.After(daemonWait(300 * time.Millisecond)):
-	}
+	reply := holdFiling(t, site, func() string {
+		return postOne(conn, reader, "From: reader@example.net\r\nSubject: Concurrent reader\r\nNewsgroups: local.one\r\n\r\nFixture body.\r\n")
+	})
 
 	// The control socket answers while the post waits; it would hang if
 	// the wait blocked it.

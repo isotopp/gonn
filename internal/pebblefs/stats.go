@@ -34,9 +34,9 @@ func (c *writeCounts) of(category vfs.DiskWriteCategory) *atomic.Int64 {
 	switch category {
 	case "pebble-wal":
 		return &c.log
-	case "pebble-memtable-flush":
+	case flushCategory:
 		return &c.flushes
-	case "pebble-compaction":
+	case compactionCategory:
 		return &c.compactions
 	}
 	return nil

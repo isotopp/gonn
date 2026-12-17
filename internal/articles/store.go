@@ -80,6 +80,11 @@ type Store struct {
 	// abandoned is closed when Close gives up on a commit that waits for
 	// space.
 	abandoned chan struct{}
+	// stopping is closed by StopWaiting. gaveUp is set once the writer has
+	// then left a commit behind.
+	stopping chan struct{}
+	stopOnce sync.Once
+	gaveUp   atomic.Bool
 	// reading is held by readers while they use the database, so that Close
 	// does not take it away. Its writer is Close alone.
 	reading sync.RWMutex
@@ -105,6 +110,9 @@ type Options struct {
 	// BatchSize limits how many concurrent filings share one commit. Zero
 	// selects sqlbatch.DefaultSize.
 	BatchSize int
+	// Waiting, if set, is called with true when Open begins to wait for space
+	// on a full disk, and with false when it goes on.
+	Waiting func(waiting bool)
 	// Faults let tests see and disturb what the store does to the disk.
 	Faults Faults
 }
@@ -142,8 +150,10 @@ func Open(ctx context.Context, path string, options Options) (*Store, error) {
 
 func open(ctx context.Context, base vfs.FS, path string, options Options) (*Store, error) {
 	base = options.Faults.wrap(base)
-	s := &Store{base: base, path: path, disk: pebblefs.New(privateFS{base}), abandoned: make(chan struct{})}
+	s := &Store{base: base, path: path, disk: pebblefs.New(privateFS{base}), abandoned: make(chan struct{}), stopping: make(chan struct{})}
+	opened := s.tellWaiting(options.Waiting)
 	db, err := s.disk.Open(ctx, path, s.pebbleOptions(options))
+	opened(err == nil)
 	if err != nil {
 		return nil, fmt.Errorf("open article store %q: %w", path, err)
 	}
@@ -154,6 +164,39 @@ func open(ctx context.Context, base vfs.FS, path string, options Options) (*Stor
 	}
 	s.writer = sqlbatch.New(options.BatchSize, s.apply)
 	return s, nil
+}
+
+// tellWaiting calls tell when opening begins to wait for space. The function it
+// returns must be called after that. It tells the end of the waiting if the
+// store was opened.
+func (s *Store) tellWaiting(tell func(waiting bool)) (opened func(ok bool)) {
+	if tell == nil {
+		return func(bool) {}
+	}
+	stop, waited := make(chan struct{}), make(chan bool, 1)
+	go func() {
+		tick := time.NewTicker(giveUpEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				waited <- false
+				return
+			case <-tick.C:
+				if state, _ := s.disk.State(); state == Full && s.disk.Held() > 0 {
+					tell(true)
+					waited <- true
+					return
+				}
+			}
+		}
+	}()
+	return func(ok bool) {
+		close(stop)
+		if <-waited && ok {
+			tell(false)
+		}
+	}
 }
 
 func (s *Store) pebbleOptions(options Options) *pebble.Options {
@@ -266,10 +309,10 @@ func (s *Store) State() (State, error) {
 }
 
 // Changed reports whether anything was committed since the last successful
-// Sync. After a failure it reports true, because a sync has to report that. So
-// the next sync round learns of damage that a reader has found.
+// Sync. After a failure of the disk it reports true, because a sync has to
+// report that.
 func (s *Store) Changed() bool {
-	state, _ := s.State()
+	state, _ := s.disk.State()
 	return state == Failed || s.recent.commits.Load() != s.synced.Load()
 }
 
@@ -277,18 +320,8 @@ func (s *Store) Changed() bool {
 // Filing does not wait for it. It writes nothing if nothing was committed
 // since the last successful Sync. Once the disk has failed it returns the
 // failure, and on a disk so full that writes wait an error that wraps
-// ENOSPC. If the store is damaged, it makes the sync and returns the damage.
+// ENOSPC. It says nothing of damage, which State does.
 func (s *Store) Sync(ctx context.Context) error {
-	if err := s.sync(ctx); err != nil {
-		return err
-	}
-	if damage := s.damage.Load(); damage != nil {
-		return *damage
-	}
-	return nil
-}
-
-func (s *Store) sync(ctx context.Context) error {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
 	if s.closed.Load() {
@@ -343,6 +376,14 @@ func (s *Store) FilingStats() FilingStats {
 // being held.
 const giveUpEvery = 50 * time.Millisecond
 
+// StopWaiting is called when gonn begins to stop, before Close. From then on, a
+// change that finds no space does not wait for it: it returns an error that
+// wraps ENOSPC, as those that wait now do. Whether such a change is stored
+// shows only when the store is opened again, as after a kill. So after the
+// first of them the store takes no more changes. With enough space nothing is
+// different.
+func (s *Store) StopWaiting() { s.stopOnce.Do(func() { close(s.stopping) }) }
+
 // Close finishes the filings that are queued and closes the store. If it
 // cannot, because the disk has failed or is so full that writes wait, it
 // leaves the files as if the process had been killed and returns the reason.
@@ -371,6 +412,9 @@ func (s *Store) close(ctx context.Context) error {
 	for {
 		select {
 		case <-finished:
+			if s.gaveUp.Load() {
+				return s.abandon(pebblefs.ErrFull)
+			}
 			return s.disk.Close(ctx, s.db)
 		case <-s.disk.Failed():
 			_, err := s.disk.State()
