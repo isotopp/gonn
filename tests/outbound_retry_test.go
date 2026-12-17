@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -52,7 +53,6 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	const older = "<older-eligible@example.net>"
 	const stale = "<expires-offline@example.net>"
 	all := []string{recent, older, stale}
-	surviving := []string{recent, older}
 	in, reader := dialIHAVEPeer(t, binary, site)
 	defer in.Close()
 	for _, id := range all {
@@ -63,14 +63,14 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 	var available atomic.Bool
 	healthyDone, slowDone := make(chan error, 2), make(chan error, 2)
 	healthy := newDownstreamWireFixture(t, false, func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
-		recordRetryFixture(healthyDone, retryFixtureSession(conn, reader, !slowStreams, all, false, false))
+		recordRetryFixture(healthyDone, retryFixtureSession(conn, reader, !slowStreams, all, false))
 	})
 	slow := newDownstreamWireFixture(t, false, func(_ downstreamFixture, conn net.Conn, reader *bufio.Reader) {
 		if available.Load() {
-			recordRetryFixture(slowDone, retryFixtureSession(conn, reader, slowStreams, surviving, false, true))
+			recordRetryFixture(slowDone, resumedFixtureSession(conn, reader, slowStreams, recent, older))
 			return
 		}
-		recordRetryFixture(slowDone, retryFixtureSession(conn, reader, slowStreams, all, true, false))
+		recordRetryFixture(slowDone, retryFixtureSession(conn, reader, slowStreams, all, true))
 	})
 	agreement := func(remote downstreamFixture) *peers.Outbound {
 		return &peers.Outbound{
@@ -173,7 +173,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	return server
 }
 
-func retryFixtureSession(conn net.Conn, reader *bufio.Reader, streams bool, ids []string, deferAll, refuseLast bool) error {
+func retryFixtureSession(conn net.Conn, reader *bufio.Reader, streams bool, ids []string, deferAll bool) error {
 	if streams {
 		if err := advertiseStreaming(conn, reader); err != nil {
 			return err
@@ -195,31 +195,24 @@ func retryFixtureSession(conn net.Conn, reader *bufio.Reader, streams bool, ids 
 		if deferAll {
 			return nil
 		}
-		for i, id := range ids {
+		for _, id := range ids {
 			if err := expectStreamingFixtureCommand(reader, "TAKETHIS "+id); err != nil {
 				return err
 			}
 			if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
 				return err
 			}
-			code := 239
-			if refuseLast && i == len(ids)-1 {
-				code = 439
-			}
-			if _, err := fmt.Fprintf(conn, "%d %s fixture response\r\n", code, id); err != nil {
+			if _, err := fmt.Fprintf(conn, "239 %s fixture response\r\n", id); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
 
-	if err := expectStreamingFixtureCommand(reader, "CAPABILITIES"); err != nil {
+	if err := advertiseIHAVE(conn, reader); err != nil {
 		return err
 	}
-	if _, err := io.WriteString(conn, "101 Capabilities\r\nVERSION 2\r\nIHAVE\r\n.\r\n"); err != nil {
-		return err
-	}
-	for i, id := range ids {
+	for _, id := range ids {
 		if err := expectStreamingFixtureCommand(reader, "IHAVE "+id); err != nil {
 			return err
 		}
@@ -235,15 +228,69 @@ func retryFixtureSession(conn net.Conn, reader *bufio.Reader, streams bool, ids 
 		if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
 			return err
 		}
-		code := 235
-		if refuseLast && i == len(ids)-1 {
-			code = 437
-		}
-		if _, err := fmt.Fprintf(conn, "%d Fixture response\r\n", code); err != nil {
+		if _, err := io.WriteString(conn, "235 Fixture response\r\n"); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// resumedFixtureSession accepts one article and refuses the other, and takes no
+// third. They may come in any order, and together or not: gonn may have offered
+// one on the connection that the last session was closing, and then offers it
+// again after the other.
+func resumedFixtureSession(conn net.Conn, reader *bufio.Reader, streams bool, accepted, refused string) error {
+	advertise := advertiseIHAVE
+	if streams {
+		advertise = advertiseStreaming
+	}
+	if err := advertise(conn, reader); err != nil {
+		return err
+	}
+	answers := map[string]string{accepted: "235 Accepted", refused: "437 Refused"}
+	if streams {
+		answers = map[string]string{accepted: "239 " + accepted, refused: "439 " + refused}
+	}
+	for len(answers) > 0 {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		command, id, _ := strings.Cut(strings.TrimSpace(line), " ")
+		answer, expected := answers[id]
+		if !expected {
+			return fmt.Errorf("received %q, expected one of %v", line, answers)
+		}
+		switch {
+		case streams && command == "CHECK":
+			if _, err := fmt.Fprintf(conn, "238 %s\r\n", id); err != nil {
+				return err
+			}
+			continue
+		case !streams && command == "IHAVE":
+			if _, err := io.WriteString(conn, "335 Send article\r\n"); err != nil {
+				return err
+			}
+		case !streams || command != "TAKETHIS":
+			return fmt.Errorf("received %q", line)
+		}
+		if _, err := nntpwire.ReadArticle(reader, 128<<10); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(conn, "%s\r\n", answer); err != nil {
+			return err
+		}
+		delete(answers, id)
+	}
+	return nil
+}
+
+func advertiseIHAVE(conn net.Conn, reader *bufio.Reader) error {
+	if err := expectStreamingFixtureCommand(reader, "CAPABILITIES"); err != nil {
+		return err
+	}
+	_, err := io.WriteString(conn, "101 Capabilities\r\nVERSION 2\r\nIHAVE\r\n.\r\n")
+	return err
 }
 
 func recordRetryFixture(result chan<- error, err error) {
