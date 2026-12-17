@@ -294,19 +294,100 @@ func TestDamagedLinesAreSkipped(t *testing.T) {
 	}
 }
 
-// What cannot be read does not hold up the rest.
-func TestUnreadableSegment(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "peer")
-	q := open(t, dir, peerqueue.Options{})
-	add(t, q, 0, "a1")
-	add(t, q, time.Hour, "b1")
-	if err := os.Remove(newest(t, dir)); err != nil {
+// breakSegment puts a directory in the place of a segment, which can be opened and
+// not read. The caller gets a function that puts the file back.
+func breakSegment(t *testing.T, path string) (repair func()) {
+	t.Helper()
+	whole := filepath.Join(t.TempDir(), "whole")
+	if err := errors.Join(os.Rename(path, whole), os.Mkdir(path, 0700)); err != nil {
 		t.Fatal(err)
 	}
-	add(t, q, 2*time.Hour, "c1")
-	want(t, "the others", take(t, q, 10), "c1 a1")
-	if entries, err := q.Take(start, time.Time{}, 10); len(entries) != 0 || !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("Take with only the missing segment left = %v, %v; want its error", entries, err)
+	return func() {
+		if err := errors.Join(os.Remove(path), os.Rename(whole, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A segment that cannot be read does not hold up the rest, neither while gonn
+// runs nor at a start. It is kept until it is purged or too old, and if it can be
+// read again after a restart, its articles go out.
+func TestUnreadableSegment(t *testing.T) {
+	none := func(spool.Token) bool { return false }
+	for _, last := range []bool{false, true} {
+		for _, reopen := range []bool{false, true} {
+			t.Run(fmt.Sprintf("the last segment %v, at a start %v", last, reopen), func(t *testing.T) {
+				log := captureLog(t)
+				dir := filepath.Join(t.TempDir(), "peer")
+				q := open(t, dir, peerqueue.Options{})
+				add(t, q, 0, "a1")
+				add(t, q, time.Hour, "b1", "b2", "b3")
+				taken := take(t, q, 2)
+				q.Settle(taken[:1])
+				path, rest := newest(t, dir), "a1"
+				if !last {
+					add(t, q, 2*time.Hour, "c1")
+					rest = "c1 a1"
+				}
+				again := func() {
+					if reopen {
+						if err := q.Close(); err != nil {
+							t.Fatal(err)
+						}
+						q = open(t, dir, peerqueue.Options{})
+					}
+				}
+				repair := breakSegment(t, path)
+				again()
+				want(t, "the others", take(t, q, 10), rest)
+				want(t, "nothing is left", take(t, q, 10), "")
+				add(t, q, time.Hour+time.Minute, "d1")
+				want(t, "a new one", take(t, q, 10), "d1")
+				if _, err := q.Expire(start.Add(time.Hour), none); err != nil {
+					t.Fatal(err)
+				}
+				if n := strings.Count(log.String(), "level=ERROR"); n != 1 || !strings.Contains(log.String(), path) {
+					t.Errorf("%d errors are logged; want one that names the file:\n%s", n, log)
+				}
+
+				repair()
+				if err := q.Close(); err != nil {
+					t.Fatal(err)
+				}
+				q = open(t, dir, peerqueue.Options{})
+				left := []string{}
+				for _, e := range take(t, q, 10) {
+					if strings.HasPrefix(e.MessageID, "<b") {
+						left = append(left, e.MessageID)
+					}
+				}
+				if !slices.Equal(left, []string{"<b2@test>", "<b3@test>"}) {
+					t.Errorf("after a restart %q are there of the segment; want b2 and b3", left)
+				}
+
+				if err := q.Close(); err != nil {
+					t.Fatal(err)
+				}
+				breakSegment(t, path)
+				q = open(t, dir, peerqueue.Options{})
+				if n, err := q.Expire(start.Add(2*time.Hour-time.Second), none); err != nil {
+					t.Fatalf("Expire = %d, %v", n, err)
+				}
+				if _, err := os.Stat(path); err != nil {
+					t.Errorf("Expire deletes a segment that can have newer articles: %v", err)
+				}
+				if reopen {
+					if _, err := q.Expire(start.Add(2*time.Hour), none); err != nil {
+						t.Fatal(err)
+					}
+				} else if _, err := q.Purge(nil); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("the segment is still there: %v", err)
+				}
+			})
+		}
 	}
 }
 

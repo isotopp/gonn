@@ -119,10 +119,12 @@ func (q *Queue) load() error {
 	}
 	for _, number := range numbers {
 		s, progress, err := loadSegment(q.dir, number)
-		if err != nil {
+		if err := s.cannotRead(err); err != nil {
 			return err
 		}
-		if !progress { // It must not come into use when the segment has grown.
+		if s.broken { // As far as its name tells. See Append.
+			s.newest = time.Unix(0, number).Add(q.options.SegmentAge)
+		} else if !progress { // It must not come into use when the segment has grown.
 			if err := os.Remove(s.progressPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
@@ -135,15 +137,17 @@ func (q *Queue) load() error {
 		return err
 	}
 	q.namesChanged()
-	file, err := os.OpenFile(q.current().path(), os.O_WRONLY|os.O_APPEND, 0)
-	if err != nil {
-		return err
+	if !q.current().broken {
+		file, err := os.OpenFile(q.current().path(), os.O_WRONLY|os.O_APPEND, 0)
+		if err != nil {
+			return err
+		}
+		if err := file.Truncate(q.current().size); err != nil {
+			_ = file.Close()
+			return err
+		}
+		q.file = file
 	}
-	if err := file.Truncate(q.current().size); err != nil {
-		_ = file.Close()
-		return err
-	}
-	q.file = file
 	return q.removeSettled()
 }
 
@@ -182,7 +186,7 @@ func (q *Queue) Append(entry Entry) error {
 	if q.closed {
 		return fmt.Errorf("append to peer queue: %w", fs.ErrClosed)
 	}
-	if q.file == nil || q.current().size >= q.options.SegmentSize ||
+	if q.file == nil || q.current().broken || q.current().size >= q.options.SegmentSize ||
 		entry.QueuedAt.Sub(q.current().started()) >= q.options.SegmentAge {
 		if err := q.startSegment(entry.QueuedAt); err != nil {
 			return fmt.Errorf("start segment of peer queue: %w", err)
@@ -277,8 +281,8 @@ func (q *Queue) namesChanged() {
 // Once there are Options.MaxDeferred deferred entries, also if they are due or
 // somebody has them, Take returns no others, so that their number stays small.
 //
-// A segment that cannot be read does not hold up the others: Take returns the
-// error only if it has no entries.
+// A segment that cannot be read is logged, and stays out of use until a restart.
+// Take returns an error only if it has no entries.
 func (q *Queue) Take(now, cutoff time.Time, limit int) ([]Entry, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -311,7 +315,7 @@ func (q *Queue) Take(now, cutoff time.Time, limit int) ([]Entry, error) {
 			}
 			taken, err := s.take(cutoff, limit-len(entries))
 			entries = append(entries, taken...)
-			failed = errors.Join(failed, err)
+			failed = errors.Join(failed, s.cannotRead(err))
 		}
 	}
 	slices.SortFunc(due, func(a, b held) int {
@@ -397,7 +401,8 @@ func (q *Queue) Purge(inTransfer []int64) (int, error) {
 
 // Expire deletes the segments in which every entry was queued at cutoff or before,
 // or its article is gone, and returns how many entries that settles. It leaves a
-// segment alone while somebody has an entry of it.
+// segment alone while somebody has an entry of it. Of one that cannot be read,
+// only the age counts.
 func (q *Queue) Expire(cutoff time.Time, gone func(spool.Token) bool) (int, error) {
 	return q.settleSegments("expire", nil, func(s *segment) (bool, error) { return s.expired(cutoff, gone) })
 }

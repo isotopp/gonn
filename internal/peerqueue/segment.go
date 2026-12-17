@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/nntpwire"
 	"gonn/internal/spool"
 )
@@ -40,6 +41,9 @@ type segment struct {
 	changed bool
 	// damaged is set once a line could not be read, and that was logged.
 	damaged bool
+	// broken is set once the file could not be read, and that was logged. What is
+	// not in held stays in the file then, for the next process to try.
+	broken bool
 	// newest is when the newest entry was queued.
 	newest time.Time
 }
@@ -61,13 +65,24 @@ func (s *segment) started() time.Time { return time.Unix(0, s.number) }
 // waiting is the number of entries that are not settled.
 func (s *segment) waiting() int { return s.unread + len(s.held) }
 
-func (s *segment) settled() bool { return s.next == s.size && len(s.held) == 0 }
+func (s *segment) settled() bool { return s.next == s.size && len(s.held) == 0 && !s.broken }
 
 // queued takes note of an entry's time.
 func (s *segment) queued(at time.Time) {
 	if at.After(s.newest) {
 		s.newest = at
 	}
+}
+
+// cannotRead takes note that the file could not be read. A lack of file
+// descriptors is no damage: that error it returns, and the caller tries again.
+func (s *segment) cannotRead(err error) error {
+	if err == nil || admissionstate.LacksFiles(err) {
+		return err
+	}
+	s.broken, s.unread = true, 0
+	slog.Error("outbound queue cannot read a file, its articles wait there until a restart", "file", s.path(), "error", err)
+	return nil
 }
 
 // findSegments returns the numbers of the segments in dir, the oldest first. A
@@ -88,7 +103,8 @@ func findSegments(dir string) ([]int64, error) {
 }
 
 // loadSegment reads a segment and its progress. It reports whether the progress
-// is of use: without it, every entry is waiting.
+// is of use: without it, every entry is waiting. With an error the segment has no
+// entries.
 func loadSegment(dir string, number int64) (s *segment, progress bool, err error) {
 	s = &segment{dir: dir, number: number, held: map[int64]held{}}
 	// The progress comes first. If gonn runs, it can only be behind the segment
@@ -96,7 +112,7 @@ func loadSegment(dir string, number int64) (s *segment, progress bool, err error
 	next, unsettled, progress := s.readProgress()
 	info, err := os.Stat(s.path())
 	if err != nil {
-		return nil, false, err
+		return s, progress, err
 	}
 	s.size = info.Size()
 	for {
@@ -111,7 +127,9 @@ func loadSegment(dir string, number int64) (s *segment, progress bool, err error
 			return true
 		})
 		if err != nil {
-			return nil, false, err
+			s.unread = 0
+			clear(s.held)
+			return s, progress, err
 		}
 		s.size = end
 		if next <= s.size {
@@ -182,7 +200,7 @@ func (s *segment) take(cutoff time.Time, limit int) ([]Entry, error) {
 			entries = s.hand(h.entry, cutoff, entries)
 		}
 	}
-	if len(entries) == limit || s.next == s.size {
+	if len(entries) == limit || s.next == s.size || s.broken {
 		return entries, nil
 	}
 	next, err := s.scan(s.next, func(entry Entry) bool {
@@ -208,6 +226,9 @@ func (s *segment) expired(cutoff time.Time, gone func(spool.Token) bool) (bool, 
 	if !s.newest.After(cutoff) {
 		return true, nil
 	}
+	if s.broken {
+		return false, nil
+	}
 	expired := true
 	check := func(entry Entry) bool {
 		expired = !entry.QueuedAt.After(cutoff) || gone(entry.Token)
@@ -219,7 +240,7 @@ func (s *segment) expired(cutoff time.Time, gone func(spool.Token) bool) (bool, 
 		}
 	}
 	_, err := s.scan(s.next, check)
-	return expired && err == nil, err
+	return expired && err == nil, s.cannotRead(err)
 }
 
 // settleAll settles every entry but those whose sequence is in except, and
@@ -227,7 +248,7 @@ func (s *segment) expired(cutoff time.Time, gone func(spool.Token) bool) (bool, 
 func (s *segment) settleAll(except []int64) int {
 	before := s.waiting()
 	maps.DeleteFunc(s.held, func(sequence int64, _ held) bool { return !slices.Contains(except, sequence) })
-	s.next, s.unread, s.changed = s.size, 0, true
+	s.next, s.unread, s.changed, s.broken = s.size, 0, true, false
 	return before - s.waiting()
 }
 
