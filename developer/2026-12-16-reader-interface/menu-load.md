@@ -148,3 +148,30 @@ Before a table, two cheaper things should be tried on such a disk: read the arti
 | 5,000 replies to 5,000 read ones | 20 | cold | 557 ms | 709 ms | 60 | 2.7 MB | 17.89 to 19.10 |
 
 With a warm cache all are within the targets (100 ms for 1,000 and 500 ms for 5,000), also the slowest with 20 users at the same moment. From a daemon that has just started, one reader is within them and 20 at once miss them: up to 158 ms and 875 ms. So there is still no cache of rows.
+
+### With the limit for all menus
+
+Since [T-18's measurement on the new store](load.md#on-the-article-store), all menus together read at most half as many articles at once as there are processors, 9 here. Measured after that, at load averages of 9 to 11:
+
+| Unread articles | Users at once | File cache | Median | Slowest | Menus | Read from disk for each | Load average |
+|---|---|---|---|---|---|---|---|
+| the newest 5,000 | 1 | warm | 35 ms | 36 ms | 10 | 0.0 MB | 10.00 to 10.00 |
+| the newest 5,000 | 20 | warm | 485 ms | 491 ms | 60 | 0.0 MB | 10.00 to 10.00 |
+| the newest 1,000 | 1 | warm | 8 ms | 8 ms | 10 | 0.0 MB | 10.00 to 10.00 |
+| the newest 1,000 | 20 | warm | 127 ms | 130 ms | 60 | 0.0 MB | 10.00 to 10.00 |
+| 5,000, for each user others | 20 | warm | 541 ms | 547 ms | 60 | 0.0 MB | 10.00 to 10.00 |
+| 5,000, one in 20 | 1 | warm | 48 ms | 51 ms | 10 | 0.0 MB | 10.00 to 10.00 |
+| 5,000, one in 20 | 20 | warm | 566 ms | 579 ms | 60 | 0.0 MB | 10.00 to 10.00 |
+| 5,000 replies to 5,000 read ones | 1 | warm | 34 ms | 36 ms | 10 | 0.0 MB | 10.00 to 9.59 |
+| 5,000 replies to 5,000 read ones | 20 | warm | 522 ms | 530 ms | 60 | 0.0 MB | 9.59 to 9.59 |
+| the newest 5,000 | 1 | cold | 168 ms | 169 ms | 10 | 91.7 MB | 9.59 to 9.15 |
+| the newest 5,000 | 20 | cold | 865 ms | 874 ms | 60 | 4.7 MB | 9.15 to 9.29 |
+| the newest 1,000 | 1 | cold | 51 ms | 53 ms | 10 | 27.5 MB | 9.29 to 9.29 |
+| the newest 1,000 | 20 | cold | 265 ms | 267 ms | 60 | 1.4 MB | 9.29 to 9.29 |
+| 5,000, for each user others | 20 | cold | 1379 ms | 1412 ms | 60 | 67.9 MB | 9.35 to 9.40 |
+| 5,000, one in 20 | 1 | cold | 243 ms | 278 ms | 10 | 153.4 MB | 9.40 to 10.57 |
+| 5,000, one in 20 | 20 | cold | 1279 ms | 1291 ms | 60 | 7.8 MB | 10.57 to 9.88 |
+| 5,000 replies to 5,000 read ones | 1 | cold | 125 ms | 127 ms | 10 | 55.8 MB | 9.88 to 9.88 |
+| 5,000 replies to 5,000 read ones | 20 | cold | 764 ms | 844 ms | 60 | 2.7 MB | 9.88 to 9.81 |
+
+One reader notices nothing. 20 who open menus of 5,000 at the same moment wait longer: 485 to 566 ms in the median with a warm cache, where it was 359 to 426 ms, and up to 1.4 s from a daemon that has just started. The target of 500 ms is for one reader. This is the price for the feeds, and is accepted (D-52).

@@ -1,6 +1,6 @@
 # What web readers cost the feed
 
-Measured on 2026-12-16 for US-13 and US-14 (T-18), on the Apple M5 Max (18 cores, 128 GB, internal SSD) with macOS. Articles are still in SQLite. The measurement is to be repeated when they are in the new article store.
+Measured on 2026-12-16 for US-13 and US-14 (T-18), on the Apple M5 Max (18 cores, 128 GB, internal SSD) with macOS. Articles were still in SQLite, except in the section [On the article store](#on-the-article-store), whose numbers count now.
 
 ## Result
 
@@ -141,6 +141,40 @@ With 40 greedy users, the first version of the limits let almost nobody else in.
 | After, two runs in turns with the last two | 1,792, 1,541 | 0, 0 |
 
 Now a user who has a request running gets no other while all users together have 32 or more. So greedy users share the first half of the places, and in the second half each has at most one. It takes 64 accounts at once to keep others out. `TestABusySiteGivesEachUserOnePlace` holds it.
+
+## On the article store
+
+Repeated on 2026-12-17, with 1,500,000 articles a run. Articles are in Pebble now. Other work ran on the machine, so single rates vary by up to a half.
+
+| Load | Articles/s, median | All runs, in order | CPU time of gonn, median | Largest memory | Load average before each run |
+|---|---|---|---|---|---|
+| ingest, nobody reads | 55725 | 58033, 54259, 55725 | 145 s | 513 MB | 19.10, 25.07, 27.60 |
+| ingest, readers | 50599 | 45775, 52927, 50599 | 154 s | 944 MB | 16.06, 21.89, 30.25 |
+| relay, nobody reads | 15410 | 13580, 19572, 15410 | 292 s | 734 MB | 26.38, 14.93, 59.43 |
+| relay, readers | 13059 | 12163, 24664, 13059 | 321 s | 929 MB | 33.74, 24.71, 34.79 |
+| ingest, readers and 1 user with 100 at once | 11626 | 11626, 12675, 8832 | 403 s | 1403 MB | 20.84, 24.46, 31.57 |
+| ingest, readers and 40 users with 8 at once each | 2311 | 2317, 2199, 2311 | 342 s | 1009 MB | 19.54, 39.54, 35.22 |
+
+- **50 people cost about a tenth,** 9 % while taking and 15 % while relaying in the median. The spread of single runs is larger. None of their requests was refused; half took about 1 ms, and 99 % less than 70 ms.
+- **One greedy user still cost the feed 79 %,** more than the third that was set as the mark for a limit of its own. The menus took the processors.
+
+**Repaired:** all menus together now read at most half as many articles at once as there are processors. They take turns for each article, so a small menu does not wait for large ones to end. Six pairs of runs with 50 people and one greedy user, before and after:
+
+| Articles a second | |
+|---|---|
+| Before | 14,607, 9,542, 15,216, 11,608, 14,572, 15,556 |
+| After | 12,076, 35,090, 35,005, 35,013, 35,034, 35,954 |
+
+The first pair ran beside other work. In the last three, gonn used 520 to 539 s of CPU time instead of 1,221 to 1,272 s. All runs of the comparison after the repair:
+
+| Load | Articles/s, median | All runs, in order | CPU time of gonn, median | Largest memory | Load average before each run |
+|---|---|---|---|---|---|
+| ingest, nobody reads | 59296 | 75006, 43587 | 136 s | 617 MB | 9.81, 26.03 |
+| ingest, readers | 55696 | 75031, 36361 | 145 s | 899 MB | 9.71, 29.73 |
+| ingest, readers and 1 user with 100 at once | 35557 | 42742, 28372 | 338 s | 1301 MB | 11.16, 26.19 |
+| ingest, readers and 40 users with 8 at once each | 14357 | 19420, 9294 | 269 s | 1200 MB | 16.07, 19.22 |
+
+One greedy user now costs about 40 %, and forty cost about 76 %, where it was 96 %. That leaves more than a text feed needs. The price is paid by many who open large menus at the same moment ([numbers](menu-load.md#with-the-limit-for-all-menus)).
 
 ## How to repeat it
 

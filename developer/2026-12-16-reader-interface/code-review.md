@@ -31,3 +31,7 @@ Each fix in this table has a test that failed before it.
 **Read without a finding:** header injection, posting under another account or into hidden groups, cancels of others' articles, keys across accounts, CSRF, the order of stopping, removing an account during a post, notes of posts, session renewal, and what the interface expects of the new article store.
 
 **Not looked at closely:** the load tests, `web/`, the handbook and the demo. Not run by the reviewers: whole suites, a daemon, a browser, a real proxy, Linux, a really full disk.
+
+## Measured on the new store
+
+The load of T-18 was measured again after the reviews. One greedy user still took most of the processors from the feed. Repaired with a limit for all menus together; the test failed without it. See [`load.md`](load.md#on-the-article-store).
