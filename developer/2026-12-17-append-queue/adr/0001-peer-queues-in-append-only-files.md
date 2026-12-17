@@ -8,6 +8,8 @@ Follows [ADR 0001 of the article-store epic](../../2026-12-16-article-store/adr/
 
 Each peer's queue is a SQLite database with one row per article. The epic `data-out-of-etc` moves it from `peers/<peer>/outbound.sqlite` to `queues/<peer>.sqlite`, which changes its place but not its cost. Filing an article waits until every matching peer's queue has committed. INN does the same job with a text file: it appends a line with the storage token and the Message-ID, and a separate program works through the file.
 
+The reason for this decision is simplicity: a queue needs appending, reading in order and forgetting, and no database. The measurements show that this does not cost speed.
+
 Measured on 2026-12-17 on an M5 Max at `0c17a53`:
 
 | Queue alone, per article | SQLite | One `write()` per call |

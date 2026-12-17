@@ -4,9 +4,9 @@ Approved by the operator on 2026-12-17.
 
 ## Problem statement
 
-Since article metadata moved to Pebble, the peer queues limit a site that relays. On the Mac, gonn takes about 80,000 articles per second without a downstream peer, and about 27,000 with one, because filing waits for a SQLite commit in the queue of every matching peer. A full disk makes it worse: SQLite needs space even to remove a delivered article.
+Each peer's queue is an SQLite database, which is more machinery than a queue needs. It has a schema, a write batcher, a log with checkpoints, and a memory of delivered articles for the case that the disk is full, because SQLite needs space even to remove one. Filing also waits for a commit in the queue of every matching peer.
 
-Operators need to add peers without slowing down their incoming feed, and queues that stay simple when a disk fills or a machine crashes.
+Operators and developers need queues that are simple to understand, and that stay simple when a disk fills or a machine crashes. **Simplification is the goal.** Speed is welcome but not a target: the result only must not be much slower.
 
 The decision is to append each article to a file per peer, as INN does, and to let the existing delivery goroutines work through it: [ADR 0001](adr/0001-peer-queues-in-append-only-files.md). It has the measurements. Terms are in the [glossary](../../docs/reference/glossary.md).
 
@@ -21,16 +21,14 @@ The decision is to append each article to a file per peer, as INN does, and to l
 - **INN's tools and file format.** gonn's files are similar, but `innxmit` and `nntpsend` cannot use them.
 - **The JSON interfaces, the metrics and the output of `gonn stats`.** Their names and meanings do not change, except where US-05 says so.
 
-## US-01 · Peers do not slow down the incoming feed
+## US-01 · Relaying does not become much slower
 
-As a site operator, I can relay to my peers without giving up most of my filing speed.
+As a site operator, I do not pay for the simpler queue with my feed.
 
-- With one downstream peer, gonn accepts at least 1.4 times as many articles per second as at the epic's starting commit, on the Mac.
-- The time until the last article has reached the peer is no longer than at the starting commit.
-- Without a peer, filing is no slower than at the starting commit.
-- Filing with ten matching peers, all paused, is measured before and after. There is no target, because it has not been measured yet.
+- With one downstream peer, gonn accepts at least 80 % as many articles per second as at the epic's starting commit, on the Mac, and the last article reaches the peer after at most 1.25 times the time.
+- Without a peer, filing is no slower than at the starting commit, within the range of the runs.
 
-**Completion evidence.** Medians and ranges of at least three alternating runs against the starting commit, recorded in the epic directory with the machine and revision. The end of a relay run is when the downstream has every article, not when the queue looks empty.
+**Completion evidence.** Medians and ranges of three alternating runs against the starting commit, recorded in the epic directory with the machine and revision. The end of a relay run is when the downstream has every article, not when the queue looks empty.
 
 ## US-02 · Every queued article is offered, fresh news first
 
@@ -93,7 +91,7 @@ As a site operator, I find the queues where `data-out-of-etc` puts them.
 As a site operator, I find the new queues in the handbook.
 
 - The handbook, the reference and the handouts describe the files, their order of delivery, backup, recovery, full disks and the two differences of US-05. Nothing in `docs/` mentions an SQLite queue, its files, or how to handle an old one. Finished epics and ADRs keep their text.
-- The performance chapter has the new measurements.
+- The performance chapter has the new measurements, and no longer calls the queue the limit if it is not.
 - `developer/future-work.md` lists reading the body only after the peer has asked for it.
 - The durability ADR has an amendment for the queues.
 
@@ -106,10 +104,11 @@ By the operator, 2026-12-17:
 - **The implementation waits for `v0.2.0`.** The tickets are written before that and are provisional: they are checked against the merged code before work starts.
 - **There is no installed base,** so old SQLite queues need no upgrade path, no warning and no documentation.
 - **The gap between filing and queuing is acceptable.**
+- **The epic is worth it for the simplification alone.** Speed is not a goal, as long as gonn does not become much slower. The limits in US-01 are the planner's reading of that.
 
 ## Notes
 
-- **The speed target is below the prototype's result** (about 1.6 times) because the prototype did no syncs, no recovery and no expiry.
+- **The prototype was about 1.6 times as fast** as the SQLite queue, but it did no syncs, no recovery and no expiry.
 - **The 4 MiB, one hour and 10,000 are first choices,** not measurements. 4 MiB is about 30,000 articles. They are constants, not settings.
 - **`GONN_WRITE_BATCH` will apply only to filing.** It keeps its name and default.
 - **Tests that open a running daemon's queue** need a way to read it without changing it. The new package must offer one, because opening a queue normally cuts off a torn line.
