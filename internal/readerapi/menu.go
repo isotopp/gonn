@@ -85,37 +85,37 @@ type menuArticle struct {
 // reader's marks and the group's numbers say which articles to show; their
 // rows are read (readMenuRow); threads are made of them; the user's rules say
 // what of them to select and to hide.
-func (s *service) getMenu(c *call, _ none) (any, error) {
+func (s *service) getMenu(c *call, _ none) (menu, error) {
 	group, visible := c.View.Group(c.PathValue("group"))
 	if !visible {
-		return nil, errNotFound
+		return menu{}, errNotFound
 	}
 	options, err := parseMenuOptions(c.URL.RawQuery)
 	if err != nil {
-		return nil, err
+		return menu{}, err
 	}
 	ctx := c.Context()
 	marks, err := c.DB.Marks(ctx, group.Name)
 	if err != nil {
-		return nil, err
+		return menu{}, err
 	}
 	rules, err := readRulebook(ctx, c.DB, group.Name)
 	if err != nil {
-		return nil, err
+		return menu{}, err
 	}
 	// Reading the articles takes a while and does not need it.
 	c.DB.Return()
 	numbers, err := group.Watermarks(ctx)
 	if err != nil {
-		return nil, err
+		return menu{}, err
 	}
 	entries, older, err := chooseEntries(ctx, group, numbers, marks.Read, options)
 	if err != nil {
-		return nil, err
+		return menu{}, err
 	}
 	rows, err := s.reading.menuRows(ctx, group, entries)
 	if err != nil {
-		return nil, err
+		return menu{}, err
 	}
 	rows = slices.DeleteFunc(rows, func(row numberedRow) bool {
 		if !row.Date.Before(options.since) {
@@ -128,7 +128,7 @@ func (s *service) getMenu(c *call, _ none) (any, error) {
 	})
 	here, err := s.reading.findOlder(ctx, group, numbers.High, rows)
 	if err != nil {
-		return nil, err
+		return menu{}, err
 	}
 	list, hiddenThreads, hidden := menuThreads(rows, here, marks, rules, options.showHidden)
 	return menu{

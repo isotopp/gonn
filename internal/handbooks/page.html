@@ -1,0 +1,59 @@
+{{- /* Ids with a capital letter are ours: no heading of the text can have
+one. The navigation comes after the text, so that nobody has to pass the long
+list of chapters to read, on a phone or without the stylesheet. The links in
+the header lead to it, and a wide screen shows it beside the text. */ -}}
+{{define "top"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} – {{.Of}}</title>
+<link rel="stylesheet" href="{{.Stylesheet}}">
+</head>
+<body{{with .Class}} class="{{.}}"{{end}}>
+<a class="skip" href="#Text">Skip to the text</a>
+{{end -}}
+{{define "chapters"}}<ul>
+{{range .}}<li><a href="{{.URL}}"{{with .Current}} aria-current="{{.}}"{{end}}>{{.Title}}</a>{{with .Chapters}}
+{{template "chapters" .}}{{end}}</li>
+{{end}}</ul>{{end -}}
+{{define "list"}}{{template "top" .}}<header>
+<p><a href="/">gonn</a></p>
+</header>
+<main id="Text" tabindex="-1">
+<h1>Handbooks</h1>
+<ul class="choices">
+{{range .Books}}<li><a href="{{.URL}}">{{.Title}}</a>
+<p>{{.Readers}}</p></li>
+{{end}}</ul>
+</main>
+</body>
+</html>
+{{end -}}
+{{define "page"}}{{template "top" .}}<header>
+<p><a href="/">gonn</a> <a href="{{.Root}}">Handbooks</a> <a href="{{.Start}}">{{.Of}}</a></p>
+<p class="jump">{{if .Headings}}<a href="#Contents">On this page</a> {{end}}<a href="#Chapters">Chapters</a></p>
+</header>
+<main id="Text" tabindex="-1">
+{{if .Text}}{{.Text}}{{else}}<h1>{{.Title}}</h1>
+<ul>
+{{range .List}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+{{end}}</ul>
+{{end}}</main>
+{{if or .Previous .Next}}<nav class="neighbours" aria-label="Previous and next">
+{{with .Previous}}<a class="previous" href="{{.URL}}"><span>Previous:</span> {{.Title}}</a>
+{{end}}{{with .Next}}<a class="next" href="{{.URL}}"><span>Next:</span> {{.Title}}</a>
+{{end}}</nav>
+{{end}}{{with .Headings}}<nav class="contents" aria-labelledby="Contents">
+<h2 id="Contents">On this page</h2>
+<ul>
+{{range .}}<li class="level{{.Level}}"><a href="#{{.ID}}">{{.Text}}</a></li>
+{{end}}</ul>
+</nav>
+{{end}}<nav class="chapters" aria-labelledby="Chapters">
+<h2 id="Chapters">Chapters</h2>
+{{template "chapters" .Chapters}}
+</nav>
+</body>
+</html>
+{{end -}}

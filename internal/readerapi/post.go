@@ -7,7 +7,6 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -43,16 +42,16 @@ var postKey = regexp.MustCompile(`^[A-Za-z0-9_-]{22,64}$`)
 const retryPostAfter = 60
 
 var (
-	errNoPostIdentity = &apiError{status: http.StatusForbidden, code: "no_post_identity",
+	errNoPostIdentity = &apiError{code: codeNoPostIdentity,
 		text: "Set your name and address for posts first."}
-	errAnswerByMail = &apiError{status: http.StatusForbidden, code: "answer_by_mail",
+	errAnswerByMail = &apiError{code: codeAnswerByMail,
 		text: "The author asks for answers by mail. To answer in public, name the groups."}
-	errNothingToAnswer = &apiError{status: http.StatusNotFound, code: "not_found", text: "The article to answer is not here."}
-	errKeyUsed         = &apiError{status: http.StatusConflict, code: "key_used",
+	errNothingToAnswer = &apiError{code: codeNotFound, text: "The article to answer is not here."}
+	errKeyUsed         = &apiError{code: codeKeyUsed,
 		text: "Another post was already sent with this key. To send this one as well, use a new key."}
-	errUnconfirmed = &apiError{status: http.StatusConflict, code: "unconfirmed",
+	errUnconfirmed = &apiError{code: codeUnconfirmed,
 		text: "It is not known whether the moderator got the post. To send it once more, use a new key."}
-	errPostUnavailable = &apiError{status: http.StatusServiceUnavailable, code: "unavailable",
+	errPostUnavailable = &apiError{code: codeUnavailable,
 		text: "Posting is temporarily unavailable. Try again.", retryAfter: retryPostAfter, failure: true}
 )
 
@@ -108,40 +107,42 @@ func (s *service) maxPost() int64 { return 2*int64(s.readers.MaxArticleBytes()) 
 // one's answer, also where no article is filed, and tells another text with
 // the same key apart. The note can be lost in a power failure, but a filed
 // article is then still found by its Message-ID.
-func (s *service) postArticle(c *call, in postRequest) (any, error) {
+func (s *service) postArticle(c *call, in postRequest) (postResult, error) {
 	if err := in.check(); err != nil {
-		return nil, err
+		return postResult{}, err
 	}
 	settings, err := c.DB.Settings(c.Context())
 	if err != nil {
-		return nil, err
+		return postResult{}, err
 	}
 	// Filing waits for the disk and a mail for its server. None of it keeps
 	// the database from others.
 	c.DB.Return()
 	id, err := c.View.MessageID(localPart(c.Identity.AccountID(), "post", in.Key))
 	if err != nil {
-		return nil, refusePost(err)
+		return postResult{}, refusePost(err)
 	}
 	ctx, end := s.outlive(c)
 	defer end()
 	leave, err := s.posting.enter(ctx, id)
 	if err != nil {
-		return nil, errPostUnavailable
+		return postResult{}, errPostUnavailable
 	}
 	defer leave()
 
 	content, err := json.Marshal(in)
 	if err != nil {
-		return nil, err
+		return postResult{}, err
 	}
 	note := userdb.SentPost{MessageID: id, Content: sha256.Sum256(content)}
-	if earlier, err := s.earlierAnswer(ctx, c, note); err != nil || earlier != nil {
-		return earlier, err
+	if earlier, err := s.earlierAnswer(ctx, c, note); err != nil {
+		return postResult{}, err
+	} else if earlier != nil {
+		return *earlier, nil
 	}
 	article, err := c.draft(ctx, in, settings[postIdentitySetting])
 	if err != nil {
-		return nil, err
+		return postResult{}, err
 	}
 	article.messageID = id
 	note.State = userdb.PostFiling
@@ -154,7 +155,7 @@ func (s *service) postArticle(c *call, in postRequest) (any, error) {
 	// Without the note, a filed post is still found when it is sent again,
 	// but not a mailed one.
 	if err := s.keepSentPost(ctx, c, note); err != nil && note.State == userdb.PostMailing {
-		return nil, err
+		return postResult{}, err
 	}
 
 	posted, err := s.readers.Post(ctx, c.Identity, reader.Post{Raw: article.raw(), Client: c.Client, FileBy: time.Now().Add(fileTime)})
@@ -169,7 +170,7 @@ func (s *service) postArticle(c *call, in postRequest) (any, error) {
 	if failed, ok := errors.AsType[*submission.Error](err); ok && failed.MaybeSent {
 		note.State = userdb.PostUnconfirmed
 		_ = s.keepSentPost(ctx, c, note)
-		return nil, errUnconfirmed
+		return postResult{}, errUnconfirmed
 	}
 	maybeFiled := false
 	if refused, ok := errors.AsType[*reader.PostError](err); ok && refused.Temporary {
@@ -185,9 +186,9 @@ func (s *service) postArticle(c *call, in postRequest) (any, error) {
 		s.forgetSentPost(ctx, c, id)
 	}
 	if _, valid := s.readers.View(c.Identity); !valid {
-		return nil, errNoSession
+		return postResult{}, errNoSession
 	}
-	return nil, postError(c.nameGroups(err, article.newsgroups))
+	return postResult{}, postError(c.nameGroups(err, article.newsgroups))
 }
 
 // earlierAnswer gives the answer to a post that was sent before, or nil if the
@@ -299,7 +300,7 @@ func refuseGroup(name string) *apiError {
 	if len(name) > 100 {
 		name = strings.ToValidUTF8(name[:100], "") + "…"
 	}
-	return &apiError{status: http.StatusForbidden, code: "group_refused", text: "Posting is prohibited in " + name + "."}
+	return &apiError{code: codeGroupRefused, text: "Posting is prohibited in " + name + "."}
 }
 
 // groupList gives the names in the value of Newsgroups or Followup-To, each
@@ -340,16 +341,16 @@ func postError(err error) error {
 	}
 	reply := refusePost(refused)
 	if over, ok := errors.AsType[*postlimit.Exceeded](err); ok {
-		reply.status, reply.code = http.StatusTooManyRequests, "post_limit"
+		reply.code = codePostLimit
 		reply.retryAfter = max(1, int((time.Until(over.Next)+time.Second-1)/time.Second))
 		return reply
 	}
 	if errors.Is(err, nntpwire.ErrArticleTooLarge) {
-		reply.status, reply.code = http.StatusRequestEntityTooLarge, "too_large"
+		reply.code = codeTooLarge
 		return reply
 	}
 	if errors.Is(err, admission.ErrPostProhibited) {
-		reply.code = "group_refused"
+		reply.code = codeGroupRefused
 		return reply
 	}
 	if failed, ok := errors.AsType[*submission.Error](err); ok && !errors.Is(err, submission.ErrEightBit) {
@@ -360,7 +361,7 @@ func postError(err error) error {
 			ok = errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 		}
 		if ok {
-			reply.status, reply.code, reply.retryAfter, reply.failure = http.StatusServiceUnavailable, "mail_failed", retryPostAfter, true
+			reply.code, reply.retryAfter, reply.failure = codeMailFailed, retryPostAfter, true
 		}
 	}
 	return reply
@@ -369,7 +370,7 @@ func postError(err error) error {
 // refusePost makes a refusal with the text of err as a sentence.
 func refusePost(err error) *apiError {
 	text := err.Error()
-	return &apiError{status: http.StatusForbidden, code: "post_refused", text: strings.ToUpper(text[:1]) + text[1:] + "."}
+	return &apiError{code: codePostRefused, text: strings.ToUpper(text[:1]) + text[1:] + "."}
 }
 
 // localPart gives the left part of a Message-ID that is the same each time

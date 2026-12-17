@@ -52,9 +52,12 @@ gonn peer inbound set --site /var/lib/gonn upstream.example.org upstream-feed
 For a script, read the password from a file or from standard input:
 
 ```sh
+umask 077
 pwgen -s 32 1 > upstream.pw
 gonn peer inbound set --site /var/lib/gonn upstream.example.org upstream-feed --password-file upstream.pw
 ```
+
+`umask 077` keeps other users of the machine from reading the file.
 
 gonn stores only an Argon2id verifier of the password. Usernames must be unique across all peers.
 

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="698" viewBox="0 0 360 582" font-family="system-ui, sans-serif" fill="#1f2933" text-anchor="middle">
+  <!-- Drawn by hand after the Mermaid block in 01-concepts.md. This is the digest of its source: -->
+  <!-- sha256:89de8c0eb9568a28fc449e7a62628961df89629d72119c6990c1c50442e8c183 -->
+  <!-- No style elements or attributes: the content security policy forbids them. -->
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <!-- A picture does not know the colours of its page, so it has its own ground. -->
+  <rect x="0.5" y="0.5" width="359" height="581" rx="8" fill="#f8fafc" stroke="#cbd2d9"/>
+
+  <!-- Where articles come from -->
+  <rect x="12" y="14" width="160" height="40" rx="20" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+  <text x="92" y="39" font-size="15">Upstream peer</text>
+  <rect x="212" y="14" width="136" height="40" rx="20" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+  <text x="280" y="39" font-size="15">Reader</text>
+  <path d="M92 54V108" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M280 54V108" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="102" y="76" font-size="14" text-anchor="start">offer</text>
+  <text x="102" y="94" font-size="14" text-anchor="start">(IHAVE / CHECK)</text>
+  <text x="290" y="85" font-size="14" text-anchor="start">POST</text>
+
+  <!-- Admission, and its two results -->
+  <rect x="12" y="110" width="336" height="44" rx="6" fill="#1d4ed8"/>
+  <text x="180" y="137" font-size="16" font-weight="bold" fill="#ffffff">Admission</text>
+  <path d="M92 154V196" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M232 154V196" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="102" y="180" font-size="14" text-anchor="start">accepted</text>
+  <text x="242" y="173" font-size="14" text-anchor="start">refused or</text>
+  <text x="242" y="191" font-size="14" text-anchor="start">deferred</text>
+  <rect x="12" y="198" width="160" height="44" rx="6" fill="#1d4ed8"/>
+  <text x="92" y="225" font-size="16" font-weight="bold" fill="#ffffff">Filing</text>
+  <rect x="196" y="198" width="152" height="40" rx="20" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+  <text x="272" y="223" font-size="15">Reply to sender</text>
+
+  <!-- What filing writes -->
+  <path d="M64 242V284" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M180 262V284" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M142 242V262H296V284" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M12 294v106a52 8 0 0 0 104 0v-106" fill="#fef3c7" stroke="#92400e" stroke-width="1.5"/>
+  <ellipse cx="64" cy="294" rx="52" ry="8" fill="#fde68a" stroke="#92400e" stroke-width="1.5"/>
+  <text x="64" y="323" font-size="15" font-weight="bold">Buffer</text>
+  <text x="64" y="341" font-size="14">article</text>
+  <text x="64" y="359" font-size="14">body</text>
+  <path d="M128 294v106a52 8 0 0 0 104 0v-106" fill="#fef3c7" stroke="#92400e" stroke-width="1.5"/>
+  <ellipse cx="180" cy="294" rx="52" ry="8" fill="#fde68a" stroke="#92400e" stroke-width="1.5"/>
+  <text x="180" y="323" font-size="15" font-weight="bold">Article</text>
+  <text x="180" y="341" font-size="15" font-weight="bold">store</text>
+  <text x="180" y="359" font-size="14">history,</text>
+  <text x="180" y="377" font-size="14">article</text>
+  <text x="180" y="395" font-size="14">numbers</text>
+  <path d="M244 294v106a52 8 0 0 0 104 0v-106" fill="#fef3c7" stroke="#92400e" stroke-width="1.5"/>
+  <ellipse cx="296" cy="294" rx="52" ry="8" fill="#fde68a" stroke="#92400e" stroke-width="1.5"/>
+  <text x="296" y="323" font-size="15" font-weight="bold">Outbound</text>
+  <text x="296" y="341" font-size="15" font-weight="bold">queue</text>
+  <text x="296" y="359" font-size="14">one per</text>
+  <text x="296" y="377" font-size="14">downstream</text>
+
+  <!-- Where articles go -->
+  <path d="M64 408V446" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M180 408V446" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M296 408V446" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <rect x="12" y="448" width="220" height="44" rx="6" fill="#1d4ed8"/>
+  <text x="122" y="475" font-size="16" font-weight="bold" fill="#ffffff">Reader service</text>
+  <rect x="244" y="448" width="104" height="44" rx="6" fill="#1d4ed8"/>
+  <text x="296" y="475" font-size="16" font-weight="bold" fill="#ffffff">Delivery</text>
+  <path d="M122 492V526" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <path d="M296 492V526" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <rect x="62" y="528" width="120" height="40" rx="20" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+  <text x="122" y="553" font-size="15">Readers</text>
+  <rect x="196" y="528" width="152" height="40" rx="20" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+  <text x="272" y="553" font-size="15">Downstream peer</text>
+</svg>

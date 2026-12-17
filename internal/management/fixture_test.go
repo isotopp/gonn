@@ -16,13 +16,16 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"gonn/internal/admission"
 	"gonn/internal/groups"
+	"gonn/internal/handbooks"
 	"gonn/internal/management"
 	"gonn/internal/peers"
 	"gonn/internal/site"
+	"gonn/web"
 )
 
 // fixtureVerifier is a verifier of "fixture-secret". The fake verifier of
@@ -179,6 +182,17 @@ func catalogue(t *testing.T, names ...string) groups.Catalogue {
 	return c
 }
 
+// fixtureHandbook is a small handbook, since each harness makes its pages.
+var fixtureHandbook = handbooks.Handbook{
+	Name: "cooking", Title: "Cookery book", Readers: "For people who cook.", Source: "manuals/cooking",
+	Files: fstest.MapFS{
+		"README.md":        {Data: []byte("# Start")},
+		"soups/01-leek.md": {Data: []byte("# Leek soup\n\n![The pot](pot.svg)")},
+		"soups/pot.svg":    {Data: []byte("<svg/>")},
+		"tools/oven.conf":  {Data: []byte("heat <high>\n")},
+	},
+}
+
 // newHarness starts a Service. options may change the Options, for
 // example to drop the fake verifier or set a login failure counter.
 func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
@@ -222,6 +236,9 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 		Started:     time.Now(),
 		Admission:   h.admission,
 		VerifyLogin: h.verifier.verify,
+		PeersApp:    web.Peers,
+		ReadersApp:  web.Readers,
+		Handbooks:   []handbooks.Handbook{fixtureHandbook},
 	}
 	for _, option := range options {
 		option(&opts)

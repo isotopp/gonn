@@ -1,4 +1,4 @@
-# Ending a peering with <site name>
+# Ending a peering with \<site name>
 
 *Operator: fill in the values in angle brackets and send this to the other site's administrator when either side wants to end the peering. The commands for your side are in [chapter 8 of the handbook](../../handbook/08-peers.md#removing-a-peer).*
 
@@ -34,7 +34,7 @@ If the reason is temporary (maintenance, a move, a volume problem), we can pause
 
 ## Changing groups instead
 
-To stop receiving only some groups from us, you do not need to end the peering. Change your requested groups (see [Your news feed from <site name>](feed-subscription.md)), or ask us to.
+To stop receiving only some groups from us, you do not need to end the peering. Change your requested groups (see [Your news feed from \<site name>](feed-subscription.md)), or ask us to.
 
 ---
 

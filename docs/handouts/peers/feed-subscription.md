@@ -1,4 +1,4 @@
-# Your news feed from <site name>
+# Your news feed from \<site name>
 
 *Operator: fill in the values in angle brackets and send this to a downstream peer together with a management login (sent separately). See [chapter 9 of the handbook](../../handbook/09-subscriptions.md).*
 

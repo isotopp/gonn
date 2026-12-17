@@ -30,7 +30,7 @@ const (
 	loginService = "web-reader"
 )
 
-var errLoginFailed = &apiError{status: http.StatusUnauthorized, code: "login_failed", text: "Wrong user name or password."}
+var errLoginFailed = &apiError{code: codeLoginFailed, text: "Wrong user name or password."}
 
 // sessionKey is the SHA-256 of a session's secret, under which the database
 // keeps the session. Who reads the database cannot log in with it.
@@ -52,12 +52,7 @@ type sessionInfo struct {
 
 // logIn checks a password and starts a session with a new secret. A session
 // the request came with does not matter.
-func (s *service) logIn(w *exchange, r *http.Request) (any, error) {
-	var in credentials
-	if err := readJSON(w, r, maxLogin, &in); err != nil {
-		return nil, err
-	}
-	w.began = time.Now()
+func (s *service) logIn(w *exchange, r *http.Request, in credentials) (sessionInfo, error) {
 	var identity reader.Identity
 	if refusal := s.logins.Check(w, r, loginService, in.Username, func() (ok bool) {
 		identity, ok = s.readers.Login(in.Username, in.Password)
@@ -65,17 +60,17 @@ func (s *service) logIn(w *exchange, r *http.Request) (any, error) {
 	}); refusal != nil {
 		switch refusal.Status {
 		case http.StatusUnauthorized:
-			return nil, errLoginFailed
+			return sessionInfo{}, errLoginFailed
 		case http.StatusTooManyRequests:
-			return nil, &apiError{status: refusal.Status, code: "locked_out", text: "Too many failed logins from your address. Try again later.", retryAfter: refusal.RetryAfterSeconds()}
+			return sessionInfo{}, &apiError{code: codeLockedOut, text: "Too many failed logins from your address. Try again later.", retryAfter: refusal.RetryAfterSeconds()}
 		}
-		return nil, errUnavailable
+		return sessionInfo{}, errUnavailable
 	}
 
 	ctx := r.Context()
 	db, created, err := s.borrowForLogin(ctx, identity.AccountID())
 	if err != nil {
-		return nil, err
+		return sessionInfo{}, err
 	}
 	defer db.Return()
 	// The account may have been removed since the password was checked, and
@@ -85,16 +80,16 @@ func (s *service) logIn(w *exchange, r *http.Request) (any, error) {
 		if created {
 			_ = s.users.Remove(identity.AccountID())
 		}
-		return nil, errLoginFailed
+		return sessionInfo{}, errLoginFailed
 	}
 	secret := make([]byte, secretSize)
 	_, _ = rand.Read(secret) // crypto/rand.Read does not fail.
 	if err := db.AddSession(ctx, sha256.Sum256(secret), identity.PasswordMark()); err != nil {
-		return nil, err
+		return sessionInfo{}, err
 	}
 	info, err := describeSession(ctx, view, identity, db)
 	if err != nil {
-		return nil, err
+		return sessionInfo{}, err
 	}
 	setCookie(w, identity.AccountID()+"."+base64.RawURLEncoding.EncodeToString(secret), userdb.SessionLifetime)
 	return info, nil
@@ -111,14 +106,14 @@ func (s *service) borrowForLogin(ctx context.Context, accountID string) (db *use
 	return db, created, err
 }
 
-func (s *service) getSession(c *call, _ none) (any, error) {
+func (s *service) getSession(c *call, _ none) (sessionInfo, error) {
 	return describeSession(c.Context(), c.View, c.Identity, c.DB)
 }
 
-func describeSession(ctx context.Context, view *reader.View, identity reader.Identity, db *userdb.DB) (any, error) {
+func describeSession(ctx context.Context, view *reader.View, identity reader.Identity, db *userdb.DB) (sessionInfo, error) {
 	settings, err := db.Settings(ctx)
 	if err != nil {
-		return nil, err
+		return sessionInfo{}, err
 	}
 	info := sessionInfo{Username: identity.Username()}
 	var from postIdentity
@@ -133,14 +128,19 @@ func describeSession(ctx context.Context, view *reader.View, identity reader.Ide
 	return info, nil
 }
 
-func (s *service) logOut(c *call, _ none) (any, error) {
+func (s *service) logOut(c *call, _ none) (loggedOut, error) {
 	if err := c.DB.RemoveSession(c.Context(), c.session); err != nil {
-		return nil, err
+		return loggedOut{}, err
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		setCookie(w, "", -time.Second)
-		w.WriteHeader(http.StatusNoContent)
-	}), nil
+	return loggedOut{}, nil
+}
+
+// loggedOut is the answer to a logout: nothing, but without the cookie.
+type loggedOut struct{}
+
+func (loggedOut) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	setCookie(w, "", -time.Second)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // resume finds the session of a request, and returns its database, which the

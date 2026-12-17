@@ -1,0 +1,267 @@
+/* The stylesheet of the welcome page and of the handbooks (class "book").
+ * The colours are those of the peers' app, with a dark set beside them. Each
+ * pair of text and ground has at least the contrast of WCAG AA. */
+
+:root {
+  --ground: #f2f6f1;
+  --paper: #fff;
+  --ink: #182d26;
+  --muted: #4c6459;
+  --line: #d3ded5;
+  --link: #1f5542;
+  --accent: #397f64;
+  --here: #dfeae1;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Only for screens, so that a dark browser prints on white. */
+@media screen {
+  :root { color-scheme: light dark; }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --ground: #111a16;
+    --paper: #1a2620;
+    --ink: #dce8e1;
+    --muted: #a5baaf;
+    --line: #33463c;
+    --link: #8ed0b1;
+    --accent: #5fb591;
+    --here: #24382e;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  width: min(100% - 2rem, 46rem);
+  margin-inline: auto;
+  padding-bottom: 3rem;
+  overflow-wrap: break-word;
+}
+
+a { color: var(--link); text-underline-offset: .15em; }
+
+a:hover { text-decoration-thickness: .13em; }
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: .2rem;
+}
+
+/* The skip link shows when the keyboard reaches it, and moves nothing. */
+.skip { position: absolute; top: .5rem; padding: .6rem; background: var(--paper); }
+
+.skip:not(:focus) { clip-path: inset(50%); }
+
+/* Links that stand alone are high enough for a finger. */
+
+header { border-bottom: 1px solid var(--line); padding-block: .25rem; }
+
+header p {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  margin: 0;
+}
+
+header a, nav a {
+  display: block;
+  padding-block: .6rem;
+  text-decoration: none;
+}
+
+header a:hover, nav a:hover { text-decoration: underline; }
+
+header a[href="/"] { font-weight: 700; }
+
+header a[href="/"]::before {
+  content: "";
+  display: inline-block;
+  width: .7rem;
+  height: .7rem;
+  margin-right: .5rem;
+  border-radius: .22rem;
+  background: var(--accent);
+}
+
+/* Text */
+
+main { padding-block: 1rem 2rem; }
+
+/* The skip link puts the focus here. A ring around the text says nothing. */
+main:focus { outline: none; }
+
+h1, h2, h3, h4 {
+  line-height: 1.25;
+  letter-spacing: -.015em;
+  margin: 2em 0 .6em;
+  scroll-margin-top: 1rem;
+  text-wrap: balance;
+}
+
+h1 { font-size: clamp(1.75rem, 6vw, 2.4rem); letter-spacing: -.02em; margin-top: .6em; }
+h2 { font-size: 1.45rem; }
+h3 { font-size: 1.15rem; }
+h4 { font-size: 1rem; }
+
+p, ul, ol, pre, .table, blockquote { margin-block: 0 1rem; }
+
+ul, ol { padding-inline-start: 1.5rem; }
+
+li { margin-block: .3rem; }
+
+li > ul, li > ol { margin-bottom: 0; }
+
+li:has(> input), li:has(> p > input) { list-style: none; }
+
+input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0 .25rem 0 -1.5rem; vertical-align: -.1em; }
+
+blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: .25rem solid var(--accent);
+}
+
+code { font-family: var(--mono); font-size: .875em; }
+
+:not(pre) > code { background: var(--here); border-radius: .25rem; padding: .1em .3em; }
+
+pre, .table {
+  overflow-x: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+}
+
+pre { padding: .8rem 1rem; line-height: 1.5; }
+
+table { border-collapse: collapse; width: 100%; font-size: .9375rem; line-height: 1.5; }
+
+th, td { padding: .5rem .8rem; vertical-align: top; min-width: 7rem; }
+
+th:not([align]), td:not([align]) { text-align: left; }
+
+tr + tr > td, tbody td { border-top: 1px solid var(--line); }
+
+img { max-width: 100%; height: auto; }
+
+hr { border: 0; border-top: 1px solid var(--line); margin-block: 2rem; }
+
+/* A list of things to choose from, each with a sentence. */
+
+.choices { list-style: none; padding: 0; }
+
+.choices li {
+  margin-block: 1rem;
+  padding: .5rem 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+}
+
+.choices a { display: inline-block; padding-block: .5rem; font-size: 1.15rem; font-weight: 650; }
+
+.choices p { margin-bottom: .5rem; color: var(--muted); }
+
+/* Navigation of the handbooks: below the text, or beside it if there is room. */
+
+nav { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+
+nav h2 { font-size: 1rem; letter-spacing: 0; margin: 0 0 .25rem; }
+
+nav ul { list-style: none; margin: 0; padding: 0; }
+
+nav li { margin: 0; }
+
+nav li a { line-height: 1.4; }
+
+nav li li a, .level3 a { padding-inline-start: 1rem; }
+
+nav [aria-current] {
+  color: var(--ink);
+  font-weight: 650;
+  background: var(--here);
+  box-shadow: -.3rem 0 0 var(--here), -.5rem 0 0 var(--accent);
+}
+
+.neighbours { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 2rem; }
+
+.neighbours span { display: block; color: var(--muted); font-size: .875rem; }
+
+.next { margin-inline-start: auto; text-align: right; }
+
+@media screen and (min-width: 60rem) {
+  .book {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 46rem);
+    grid-template-rows: repeat(4, auto) 1fr;
+    column-gap: 2.5rem;
+    justify-content: center;
+    width: auto;
+    margin-inline: 1.5rem;
+  }
+
+  .book > * { grid-column: 2; }
+
+  .book > header { grid-column: 1 / -1; }
+
+  .book > .chapters { grid-area: 2 / 1 / -1; }
+
+  .jump [href="#Chapters"] { display: none; }
+
+  .chapters {
+    border: 0;
+    margin: 0;
+    padding: 1.6rem 0 0 .5rem;
+    font-size: .9375rem;
+  }
+
+  .chapters a { padding-block: .35rem; }
+}
+
+@media screen and (min-width: 80rem) {
+  .book { grid-template-columns: 15rem minmax(0, 46rem) 14rem; }
+
+  .book > .contents { grid-area: 2 / 3 / -1; }
+
+  .jump { display: none; }
+
+  .contents {
+    border: 0;
+    margin: 0;
+    padding: 1.6rem 0 0;
+    font-size: .875rem;
+  }
+
+  .contents a { padding-block: .3rem; }
+
+  /* The contents stay in view while the text scrolls. The padding leaves room
+   * for the focus ring, which a box that scrolls would cut off. */
+  .contents > ul {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    margin: 0 -.4rem;
+    padding: .4rem;
+  }
+}
+
+@media print {
+  :root { --ground: #fff; }
+  body { width: auto; }
+  .skip, header, nav { display: none; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .table { overflow: visible; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  pre, tr, img { break-inside: avoid; }
+}

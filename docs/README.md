@@ -1,6 +1,6 @@
 # gonn documentation
 
-gonn is a Usenet news server. These pages are for the people who run a gonn site, and for those who exchange news with it. The [top-level README](../README.md) has a quick start. Notes for people who work on gonn itself are in [`developer/`](../developer/).
+gonn is a Usenet news server. These pages are for the people who run a gonn site, and for those who exchange news with it. Every gonn site also serves them as web pages at `/handbooks/operator/`, without a login. The [top-level README](../README.md) has a quick start. Notes for people who work on gonn itself are in [`developer/`](../developer/).
 
 | Part | For | What it is |
 |---|---|---|
@@ -48,7 +48,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | [Site directory](reference/site-directory.md) | What lives where, with owners and modes; the formats of `nnrp/motd.txt` and `nnrp/moderators` |
 | [Metrics](reference/metrics.md) | The lines of `gonn stats`, the Prometheus series, the admission state |
 | [NNTP responses](reference/nntp-responses.md) | The replies gonn sends and why, and the differences from INN |
-| [Management API](reference/management-api.md) | The HTTPS endpoints for peers |
+| [Management API](reference/management-api.md) | All paths of the HTTPS listener, and the interface for peers |
 | [Reader API](reference/reader-api.md) | The HTTPS calls for readers, which a web newsreader will use |
 | [Glossary](reference/glossary.md) | The terms these pages use |
 
@@ -88,4 +88,17 @@ Not planned, because other means do the job:
 
 ## Changing these pages
 
+**Everything in `docs/` is public.** Every gonn site serves it to anybody, without a login. Put no passwords, keys, real names, or addresses of your own here, and fill in the handouts in a copy somewhere else. `make check` fails for private keys, password verifiers, and for mail addresses, host names and IP addresses that could be somebody's. It cannot find everything, so read your change with this in mind. In examples, use names such as `news.example.net` and addresses such as `192.0.2.7`.
+
 Change the handbook and the reference in the same commit as the feature. State a fact in one place and link to it. Tests compare `cli.md`, `site-yaml.md`, `environment.md` and the capabilities in `nntp-responses.md` with the code, as part of `make check`; the other pages are checked by hand.
+
+The pages are read on GitHub and on the web, and `make check` fails for what does not work there:
+
+- Links are relative to the file, and lead to a page, a heading or a file that exists.
+- Write `<placeholder>` in backquotes, or as `\<placeholder>`. HTML is not shown.
+- Each page begins with a heading of level 1, its title in the list of chapters. The list has the order of the file names.
+- A new file directly in `docs/`, or a new directory, also needs its name in `docs/embed.go`.
+
+A further handbook, such as one for readers, is a directory of Markdown files that a Go file embeds, and an entry in `Published` in `internal/handbooks`.
+
+Each Mermaid diagram needs a picture for the web, where it shows without JavaScript. GitHub shows the Mermaid block itself. When you add or change one, `make check` names the SVG file to draw, and the line that ties it to the block. Use no `style` in it, and give it a background of its own. The block's `accDescr:` line is the text for people who cannot see the picture.

@@ -1,0 +1,317 @@
+# What v1 of the readers' interface promises to the authors of clients.
+#
+# TestTheCodeKeepsTheRecord in internal/readerapi compares it with the code.
+# An addition is entered here, where the test says. Any other change needs a
+# new version of the interface and the operator's approval (ADR 0001, versions
+# of interfaces and apps; see AGENTS.md). The package apirecord explains the
+# form. The meaning of each entry is in docs/reference/reader-api.md.
+
+POST /readers/api/v1/session
+  request: object, required
+  request.username: string, required
+  request.password: string, required
+  answer: 200, object
+  answer.username: string
+  answer.postIdentity: object or null
+  answer.postIdentity.name: string
+  answer.postIdentity.address: string
+  answer.motd: string or null
+
+GET /readers/api/v1/session
+  answer: 200, object
+  answer.username: string
+  answer.postIdentity: object or null
+  answer.postIdentity.name: string
+  answer.postIdentity.address: string
+  answer.motd: string or null
+
+DELETE /readers/api/v1/session
+  answer: 204, no body
+
+GET /readers/api/v1/groups
+  answer: 200, object
+  answer.version: string
+  answer.groups: array
+  answer.groups[]: object
+  answer.groups[].name: string
+  answer.groups[].description: string
+  answer.groups[].posting: string
+  answer.groups[].unread: integer
+  answer with all=1: 200, object
+  answer with all=1.groups: array
+  answer with all=1.groups[]: object
+  answer with all=1.groups[].name: string
+  answer with all=1.groups[].description: string
+  answer with all=1.groups[].posting: string
+  answer with all=1.groups[].subscribed: true or false
+
+PUT /readers/api/v1/subscriptions
+  request: object, required
+  request.version: string, required
+  request.groups: array, required
+  request.groups[]: string
+  answer: 200, object
+  answer.version: string
+  answer.groups: array
+  answer.groups[]: string
+
+POST /readers/api/v1/marks
+  request: object, required
+  request.group: string, required
+  request.read: array, may be missing
+  request.read[]: integer or [first, last]
+  request.unread: array, may be missing
+  request.unread[]: integer or [first, last]
+  request.selected: array, may be missing
+  request.selected[]: integer or [first, last]
+  request.later: array, may be missing
+  request.later[]: integer or [first, last]
+  answer: 200, object
+  answer.groups: array
+  answer.groups[]: object
+  answer.groups[].name: string
+  answer.groups[].unread: integer
+
+GET /readers/api/v1/later
+  answer: 200, object
+  answer.articles: array
+  answer.articles[]: object
+  answer.articles[].group: string
+  answer.articles[].number: integer
+  answer.articles[].subject: string
+  answer.articles[].from: string
+  answer.articles[].date: time
+  answer.articles[].since: time
+  answer.more: true or false
+
+GET /readers/api/v1/settings
+  answer: 200, object with any names
+  answer{}: any JSON
+  answer.post-identity: object, may be missing
+  answer.post-identity.name: string
+  answer.post-identity.address: string
+
+PUT /readers/api/v1/settings
+  request: object with any names, required
+  request{}: any JSON
+  request.post-identity: object or null, may be missing
+  request.post-identity.name: string, may be missing
+  request.post-identity.address: string, required
+  answer: 204, no body
+
+POST /readers/api/v1/articles
+  request: object, required
+  request.key: string, required
+  request.answers: string, may be missing
+  request.groups: array, may be missing
+  request.groups[]: string
+  request.followupTo: array, may be missing
+  request.followupTo[]: string
+  request.subject: string, required
+  request.text: string, required
+  answer: 200, object
+  answer.messageId: string
+  answer.result: string
+
+POST /readers/api/v1/articles/cancel
+  request: object, required
+  request.messageId: string, required
+  answer: 204, no body
+
+GET /readers/api/v1/articles/{id}
+  answer: 200, object
+  answer.messageId: string
+  answer.groups: array
+  answer.groups[]: object
+  answer.groups[].group: string
+  answer.groups[].number: integer
+  answer.answers: object or null
+  answer.answers.messageId: string
+  answer.answers.groups: array
+  answer.answers.groups[]: object
+  answer.answers.groups[].group: string
+  answer.answers.groups[].number: integer
+  answer.canCancel: true or false
+  answer.headers: array
+  answer.headers[]: object
+  answer.headers[].name: string
+  answer.headers[].value: string
+  answer.headers[].bidi: true or false, may be missing
+  answer.parts: array
+  answer.parts[]: object
+  answer.parts[].kind: string
+  answer.parts[].level: integer, may be missing
+  answer.parts[].text: string, may be missing
+  answer.parts[].bidi: true or false, may be missing
+  answer.parts[].unknownCharset: string, may be missing
+  answer.parts[].signed: true or false, may be missing
+  answer.parts[].number: integer, may be missing
+  answer.parts[].name: string, may be missing
+  answer.parts[].type: string, may be missing
+  answer.parts[].size: integer, may be missing
+  answer.parts[].headers: array, may be missing
+  answer.parts[].headers[]: object
+  answer.parts[].headers[].name: string
+  answer.parts[].headers[].value: string
+  answer.parts[].headers[].bidi: true or false, may be missing
+  answer.parts[].parts: array, may be missing
+  answer.parts[].parts[]: object as parts[]
+  answer.cut: array, may be missing
+  answer.cut[]: string
+
+GET /readers/api/v1/groups/{group}/articles/{number}
+  answer: 200, object
+  answer.messageId: string
+  answer.groups: array
+  answer.groups[]: object
+  answer.groups[].group: string
+  answer.groups[].number: integer
+  answer.answers: object or null
+  answer.answers.messageId: string
+  answer.answers.groups: array
+  answer.answers.groups[]: object
+  answer.answers.groups[].group: string
+  answer.answers.groups[].number: integer
+  answer.canCancel: true or false
+  answer.headers: array
+  answer.headers[]: object
+  answer.headers[].name: string
+  answer.headers[].value: string
+  answer.headers[].bidi: true or false, may be missing
+  answer.parts: array
+  answer.parts[]: object
+  answer.parts[].kind: string
+  answer.parts[].level: integer, may be missing
+  answer.parts[].text: string, may be missing
+  answer.parts[].bidi: true or false, may be missing
+  answer.parts[].unknownCharset: string, may be missing
+  answer.parts[].signed: true or false, may be missing
+  answer.parts[].number: integer, may be missing
+  answer.parts[].name: string, may be missing
+  answer.parts[].type: string, may be missing
+  answer.parts[].size: integer, may be missing
+  answer.parts[].headers: array, may be missing
+  answer.parts[].headers[]: object
+  answer.parts[].headers[].name: string
+  answer.parts[].headers[].value: string
+  answer.parts[].headers[].bidi: true or false, may be missing
+  answer.parts[].parts: array, may be missing
+  answer.parts[].parts[]: object as parts[]
+  answer.cut: array, may be missing
+  answer.cut[]: string
+
+GET /readers/api/v1/groups/{group}/articles/{number}/parts/{part}
+  answer: 200, a file and no JSON
+
+GET /readers/api/v1/groups/{group}/articles/{number}/source
+  answer: 200, a file and no JSON
+
+GET /readers/api/v1/groups/{group}/menu
+  answer: 200, object
+  answer.group: string
+  answer.through: integer
+  answer.olderUnread: integer
+  answer.hidden: integer
+  answer.hiddenArticles: array
+  answer.hiddenArticles[]: array of 2
+  answer.hiddenArticles[][]: integer
+  answer.threads: array
+  answer.threads[]: object
+  answer.threads[].root: string
+  answer.threads[].subject: string
+  answer.threads[].startMissing: true or false, may be missing
+  answer.threads[].older: integer, may be missing
+  answer.threads[].why: object, may be missing
+  answer.threads[].why.rule: integer, may be missing
+  answer.threads[].why.answersOwn: true or false, may be missing
+  answer.threads[].articles: array
+  answer.threads[].articles[]: object
+  answer.threads[].articles[].number: integer
+  answer.threads[].articles[].from: string
+  answer.threads[].articles[].date: time
+  answer.threads[].articles[].lines: integer
+  answer.threads[].articles[].depth: integer
+  answer.threads[].articles[].state: string
+  answer.threads[].articles[].hidden: true or false, may be missing
+  answer.threads[].articles[].why: object, may be missing
+  answer.threads[].articles[].why.rule: integer, may be missing
+  answer.threads[].articles[].why.answersOwn: true or false, may be missing
+
+GET /readers/api/v1/rules
+  answer: 200, object
+  answer.rules: array
+  answer.rules[]: object
+  answer.rules[].id: integer
+  answer.rules[].effect: string
+  answer.rules[].field: string
+  answer.rules[].value: string
+  answer.rules[].groups: string
+  answer.rules[].expires: time or null
+
+POST /readers/api/v1/rules
+  request: object, required
+  request.effect: string, required
+  request.field: string, required
+  request.value: string, required
+  request.groups: string, required
+  request.expires: string or null, may be missing
+  answer: 200, object
+  answer.id: integer
+  answer.effect: string
+  answer.field: string
+  answer.value: string
+  answer.groups: string
+  answer.expires: time or null
+
+PUT /readers/api/v1/rules/{id}
+  request: object, required
+  request.effect: string, required
+  request.field: string, required
+  request.value: string, required
+  request.groups: string, required
+  request.expires: string or null, may be missing
+  answer: 200, object
+  answer.id: integer
+  answer.effect: string
+  answer.field: string
+  answer.value: string
+  answer.groups: string
+  answer.expires: time or null
+
+DELETE /readers/api/v1/rules/{id}
+  answer: 204, no body
+
+errors
+  answer.error: object
+  answer.error.code: string
+  answer.error.text: string
+  answer.present: object, may be missing
+  answer.present.version: string
+  answer.present.groups: array
+  answer.present.groups[]: string
+  internal: 500
+  bad_request: 400
+  unknown_charset: 400
+  not_an_image: 400
+  no_session: 401
+  login_failed: 401
+  other_site: 403
+  no_post_identity: 403
+  group_refused: 403
+  answer_by_mail: 403
+  moderated: 403
+  post_refused: 403
+  not_found: 404
+  wrong_method: 405
+  changed: 409
+  too_many_rules: 409
+  key_used: 409
+  unconfirmed: 409
+  too_large: 413
+  not_json: 415
+  post_limit: 429
+  locked_out: 429
+  too_many_requests: 429
+  mail_failed: 503
+  unavailable: 503
+  busy: 503

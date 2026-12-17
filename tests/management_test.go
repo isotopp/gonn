@@ -72,6 +72,16 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 		t.Fatalf("unexpected management view: %+v", body)
 	}
 
+	// The daemon serves the operators' handbook to anybody.
+	chapter, err := client.Get("https://" + address + "/handbooks/operator/handbook/01-concepts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer chapter.Body.Close()
+	if chapter.StatusCode != http.StatusOK {
+		t.Fatalf("chapter 1 of the handbook gave status %d", chapter.StatusCode)
+	}
+
 	secret := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(secret, []byte("fixture-management\n"), 0600); err != nil {
 		t.Fatal(err)

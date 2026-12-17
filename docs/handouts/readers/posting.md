@@ -1,4 +1,4 @@
-# Posting on <site name>
+# Posting on \<site name>
 
 *Operator: fill in the values in angle brackets and send this to readers with [Getting started](getting-started.md). See [chapter 10 of the handbook](../../handbook/10-readers.md#posting).*
 

@@ -192,7 +192,7 @@ This table is for peers who manage their subscription. [The next section](#the-w
 | Status | Cause |
 |---|---|
 | Connection refused | `web.enabled` is off, or the address is not reachable. `gonn stats` shows `management HTTPS`. |
-| `404` | The address is wrong: the subscription app is at `/peers/`. Or the app is off; see `web.peers` and `web.readers`. |
+| `404` | The address is wrong: the subscription app is at `/peers/`, and `/` links to all that is there. Or the app is off; see `web.peers` and `web.readers`. |
 | `400 HTTPS required` or "Client sent an HTTP request to an HTTPS server" | The client used `http://`. |
 | `401` | Wrong login, the login was removed, or a reader login was used. |
 | `429` | The client's address is locked out after repeated failed logins; `Retry-After` gives the lockout time in seconds. |

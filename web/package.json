@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && npm run build:peers && npm run build:readers",
-    "build:peers": "vite build peers --base /peers/ --outDir ../dist/peers --emptyOutDir",
-    "build:readers": "vite build readers --base /readers/ --outDir ../dist/readers --emptyOutDir",
+    "build:peers": "vite build peers --base /peers/v1/ --outDir ../dist/peers/v1 --emptyOutDir",
+    "build:readers": "vite build readers --base /readers/v1/ --outDir ../dist/readers/v1 --emptyOutDir",
     "test": "vitest run"
   },
   "devDependencies": {
