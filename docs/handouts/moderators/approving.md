@@ -1,4 +1,4 @@
-# Approving posts for <site name>
+# Approving posts for \<site name>
 
 *Operator: fill in the values in angle brackets and send this to the moderators of your moderated groups. Delete "Posting the approved article" for moderators without an account at your site. See [chapter 7](../../handbook/07-groups.md#moderated-groups) and [chapter 10](../../handbook/10-readers.md#accounts-that-moderate) of the handbook.*
 
