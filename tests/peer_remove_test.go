@@ -18,7 +18,7 @@ import (
 // gonn peer remove takes the peer out of the registry, ends its sessions,
 // discards its waiting work and moves its directory to peers/.removed/
 // (decision 3 of the operator interface, as revised on 2026-12-14). The queue
-// is in the storage directory, and no database is below peers/.
+// is in the storage directory, and no data is below peers/.
 func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 	t.Parallel()
 	binary := buildControlTestBinary(t)
@@ -41,13 +41,20 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 	}
 	expectPeerFlowStatus(t, binary, site, "outbound queue: 2 waiting")
 	queuePath := peerQueuePath(site, "down")
-	for path, want := range map[string]os.FileMode{filepath.Dir(queuePath): 0700 | os.ModeDir, queuePath: 0600} {
+	for path, want := range map[string]os.FileMode{filepath.Dir(queuePath): 0700 | os.ModeDir, queuePath: 0700 | os.ModeDir} {
 		if info, err := os.Lstat(path); err != nil || info.Mode() != want {
 			t.Errorf("%s: %v, %v; want mode %v", path, info, err, want)
 		}
 	}
-	if found := databasesBelow(t, filepath.Join(site, "peers")); len(found) != 0 {
-		t.Errorf("databases below peers/: %v", found)
+	segments := dataBelow(t, queuePath)
+	if len(segments) != 1 {
+		t.Fatalf("the queue has the files %v; want one segment", segments)
+	}
+	if info, err := os.Lstat(segments[0]); err != nil || info.Mode() != 0600 {
+		t.Errorf("%s: %v, %v; want mode 0600", segments[0], info, err)
+	}
+	if found := dataBelow(t, filepath.Join(site, "peers")); len(found) != 0 {
+		t.Errorf("data below peers/: %v", found)
 	}
 	controlTestCommand(t, binary, site, true, "config", "set", "metrics.address", "127.0.0.1:0")
 	controlTestCommand(t, binary, site, true, "config", "set", "metrics.enabled", "true")
@@ -94,8 +101,11 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(moved[0], "identity.yaml")); err != nil {
 		t.Fatalf("the backup lacks identity.yaml: %v", err)
 	}
-	if found := databasesBelow(t, site); !slices.Equal(found, []string{filepath.Join(site, "storage", "metadata.sqlite")}) {
-		t.Fatalf("databases after the removal: %v; want only metadata.sqlite", found)
+	if found := dataBelow(t, site); !slices.Equal(found, []string{filepath.Join(site, "storage", "metadata.sqlite")}) {
+		t.Fatalf("data after the removal: %v; want only metadata.sqlite", found)
+	}
+	if _, err := os.Lstat(queuePath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the queue's directory is still there: %v", err)
 	}
 	// The other peer is untouched.
 	if _, err := os.Stat(filepath.Join(site, "peers", "upstream", "identity.yaml")); err != nil {
@@ -119,12 +129,13 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 	const last = "<third-for-removal@example.net>"
 	offerArticle(t, up, upReader, last, ihaveArticle(last, "local.carried", time.Now(), "", "fixture\r\n"), 235)
 	expectPeerFlowStatus(t, binary, site, "outbound queue: 1 waiting")
-	if err := os.Rename(queuePath, filepath.Join(t.TempDir(), "down.sqlite")); err != nil {
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete files from any directory")
+	}
+	if err := os.Chmod(queuePath, 0500); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(queuePath, "in the way"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(func() { _ = os.Chmod(queuePath, 0700) })
 	out = controlTestCommand(t, binary, site, false, "peer", "remove", "down")
 	if !strings.Contains(out, `removed peer "down"`) || !strings.Contains(out, queuePath) {
 		t.Errorf("the error does not say that the peer is removed and %s is left: %q", queuePath, out)
@@ -143,6 +154,9 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 	if list := controlTestCommand(t, binary, site, true, "peer", "list"); strings.Contains(list, "down") {
 		t.Errorf("peer list shows a removed or refused peer: %q", list)
 	}
+	if err := os.Chmod(queuePath, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.RemoveAll(queuePath); err != nil {
 		t.Fatal(err)
 	}
@@ -153,12 +167,13 @@ func TestPeerRemoveDiscardsWaitingWorkAndMovesThePeerAside(t *testing.T) {
 	expectPeerFlowStatus(t, binary, site, "outbound queue: 1 waiting")
 }
 
-// databasesBelow returns the SQLite databases below dir, sorted.
-func databasesBelow(t *testing.T, dir string) []string {
+// dataBelow returns the SQLite databases and the segments of queues below dir,
+// sorted.
+func dataBelow(t *testing.T, dir string) []string {
 	t.Helper()
 	var found []string
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() && filepath.Ext(path) == ".sqlite" {
+		if err == nil && !entry.IsDir() && (filepath.Ext(path) == ".sqlite" || filepath.Ext(path) == ".segment") {
 			found = append(found, path)
 		}
 		return err
@@ -185,12 +200,15 @@ func TestQueueWithoutAPeer(t *testing.T) {
 	}
 	editSiteConfig(t, s.site, func(cfg *site.Config) { cfg.Paths.Storage = storage })
 	queues := filepath.Join(storage, "queues")
-	down, left := filepath.Join(queues, "down.sqlite"), filepath.Join(queues, "left.sqlite")
-	copyFixtureFile(t, down, left)
-	for _, name := range []string{"Not-A-Peer.sqlite", "notes"} {
-		if err := os.WriteFile(filepath.Join(queues, name), nil, 0600); err != nil {
-			t.Fatal(err)
-		}
+	down, left := filepath.Join(queues, "down"), filepath.Join(queues, "left")
+	if err := os.CopyFS(left, os.DirFS(down)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(queues, "Not-A-Peer"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(queues, "notes"), nil, 0600); err != nil {
+		t.Fatal(err)
 	}
 	peerDir, aside := filepath.Join(s.site, "peers", "down"), filepath.Join(t.TempDir(), "down")
 	if err := os.Rename(peerDir, aside); err != nil {
@@ -211,8 +229,8 @@ func TestQueueWithoutAPeer(t *testing.T) {
 	s.control("reload")
 	expectPeerFlowStatus(t, s.binary, s.site, "outbound queue: 2 waiting")
 	s.control("peer", "resume", "down", "outbound")
-	waitDelivered(t, s, waiting[1]) // The newest goes first.
 	waitDelivered(t, s, waiting[0])
+	waitDelivered(t, s, waiting[1])
 
 	// A new peer starts with an empty queue. A refused one costs nothing.
 	secret := filepath.Join(t.TempDir(), "password")
@@ -243,8 +261,8 @@ func TestQueueWithoutAPeer(t *testing.T) {
 	setDownstream(t, s.binary, s.site, "127.0.0.1:9")
 	expectPeerFlowStatus(t, s.binary, s.site, "outbound queue: 0 waiting")
 	waitLogged(t, s.log, deleted, 2)
-	if found := databasesBelow(t, s.site); len(found) != 0 {
-		t.Errorf("databases below the site directory: %v", found)
+	if found := dataBelow(t, s.site); len(found) != 0 {
+		t.Errorf("data below the site directory: %v", found)
 	}
 }
 

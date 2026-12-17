@@ -1,7 +1,6 @@
 package management
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -16,7 +15,7 @@ import (
 	"gonn/internal/submission"
 )
 
-func (s *Service) counters(ctx context.Context) counters.Snapshot {
+func (s *Service) counters() counters.Snapshot {
 	snapshot := s.admission.Counters()
 	snapshot.Started = s.started
 	snapshot.Filings = s.history.FilingStats()
@@ -32,7 +31,7 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 		if peer.Outbound == nil {
 			continue
 		}
-		snapshot.Peers = append(snapshot.Peers, s.outbound.PeerCounters(ctx, peer.Name))
+		snapshot.Peers = append(snapshot.Peers, s.outbound.PeerCounters(peer.Name))
 	}
 	if s.syncRounds != nil {
 		rounds := s.syncRounds.Stats()
@@ -43,8 +42,8 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 		counters.Database{Database: admissionstate.ArticlesStore, Syncs: filed.Syncs, Durations: filed.Durations},
 		counters.Database{Database: admissionstate.MetadataStore, Syncs: controls.Syncs, Durations: controls.Durations})
 	for _, open := range s.outbound.OpenQueues() {
-		syncs := open.Store.SyncStats()
-		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: syncs.Syncs, Durations: syncs.Durations})
+		durations := open.Queue.SyncDurations()
+		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: durations.Count, Durations: durations})
 	}
 	snapshot.WebReader = s.webReader.Snapshot()
 	if s.users != nil {
@@ -69,8 +68,8 @@ func significant(d time.Duration) time.Duration {
 
 // prometheusText renders the counters in the Prometheus text exposition
 // format, version 0.0.4.
-func (s *Service) prometheusText(ctx context.Context) string {
-	return prometheusText(s.counters(ctx))
+func (s *Service) prometheusText() string {
+	return prometheusText(s.counters())
 }
 
 func prometheusText(c counters.Snapshot) string {

@@ -246,7 +246,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}
 	controls, err := openControlStore(ctx, siteDir, cfg, metadataWithFaults(hooks))
 	if err != nil {
-		return unlessStopped(explainOldMetadata(err, siteDir, cfg))
+		return unlessStopped(explainOldMetadata(err))
 	}
 	defer controls.Close()
 	// Both checks come before anything below changes a store.
@@ -328,13 +328,13 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
-		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: settings.QueueOptions(),
+		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
-		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
+		Settings:       server.outboundSettings(),
 		OnQueueFailure: func(peer string, err error) { state.StoreFailed(admissionstate.QueueStore(peer), err) },
 	})
 	defer server.outbound.Close()
-	server.outbound.WarnQueuesWithoutPeer()
+	server.outbound.FindQueues()
 	// The final round runs once the services and workers that write have
 	// stopped, and before the stores close: the deferred calls run in
 	// reverse order. So every filing has ended before the article store

@@ -296,13 +296,13 @@ type recordedDelivery struct {
 	queued []string
 }
 
-func (d *recordedDelivery) Enqueue(_ context.Context, source string, parsed article.Parsed, _ time.Time) {
+func (d *recordedDelivery) Enqueue(source string, parsed article.Parsed, _ spool.Token, _ time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.queued = append(d.queued, source+" "+parsed.MessageID)
 }
 
-func (d *recordedDelivery) ExpireQueues(context.Context, time.Time) (int64, error) { return 0, nil }
+func (d *recordedDelivery) ExpireQueues(time.Time) (int, error) { return 0, nil }
 
 func (d *recordedDelivery) list() []string {
 	d.mu.Lock()

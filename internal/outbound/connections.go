@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"gonn/internal/peerflow"
+	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
-	"gonn/internal/queue"
 )
 
 // peerDelivery works off one peer's queue over up to the agreed number of
@@ -19,7 +19,7 @@ import (
 // at a time and reports to the owner through events.
 //
 // An entry is with at most one connection at a time, because the queue gives it
-// out once: see queue.Store.Take. Whatever way a batch ends, its connection
+// out once: see peerqueue.Queue.Take. Whatever way a batch ends, its connection
 // first settles, defers or releases every entry of it and only then reports, so
 // the owner's next read finds what is left. The owner releases what it took and
 // did not hand out.
@@ -33,11 +33,10 @@ type peerDelivery struct {
 
 	// The rest belongs to the owner.
 
-	// ready is what the owner took from the queue, store, and has not handed
-	// out, newest first. It takes more once all of them are handed out.
-	store     *queue.Store
-	unwritten *unwritten
-	ready     []queue.Entry
+	// ready is what the owner took from the queue and has not handed out, in
+	// the order to offer it. It takes more once all of them are handed out.
+	queue *peerqueue.Queue
+	ready []peerqueue.Entry
 	// share is how many of ready a streaming connection takes at a time.
 	share int
 	// waitingSince is when entries were first found waiting for a connection
@@ -88,10 +87,9 @@ func (c *outboundConnection) close() {
 
 // deliveryBatch is the work of one connection at a time.
 type deliveryBatch struct {
-	store     *queue.Store
-	unwritten *unwritten
-	entries   []queue.Entry
-	rested    bool
+	queue   *peerqueue.Queue
+	entries []peerqueue.Entry
+	rested  bool
 }
 
 // connectionEvent is a connection's report to the owner. Without connected or
@@ -127,7 +125,7 @@ func (d *peerDelivery) run() error {
 	defer running.Wait()
 	defer func() {
 		if len(d.ready) != 0 {
-			d.store.Release(d.ready)
+			d.queue.Release(d.ready)
 		}
 	}()
 	wake := d.service.wake.forPeer(d.peer.Name)
@@ -235,28 +233,18 @@ func (d *peerDelivery) mayConnect() bool {
 	return !slices.ContainsFunc(d.connections, func(c *outboundConnection) bool { return !c.connected })
 }
 
-// readQueue expires old entries and takes the next ones.
+// readQueue takes the next entries.
 func (d *peerDelivery) readQueue() error {
-	ctx := d.link.Context()
-	slot, err := d.service.queues.openPeer(ctx, d.peer.Name, false)
-	if err != nil || slot == nil {
+	queue, err := d.service.queues.open(d.peer.Name, false)
+	if err != nil || queue == nil {
 		return err
 	}
-	store := slot.store
 	at := d.now()
-	if err := slot.unwritten.write(ctx, d.peer.Name, store, at); err != nil {
-		return err
-	}
-	// Without space nothing is expired, but the read leaves it out.
-	cutoff := at.Add(-d.peer.Outbound.QueueRetention())
-	if _, err := store.Expire(ctx, cutoff, outboundDeliveryBatch); onlyFull(err) != nil {
-		return err
-	}
-	entries, err := store.Take(ctx, at, cutoff, outboundDeliveryBatch)
+	entries, err := queue.Take(at, at.Add(-d.peer.Outbound.QueueRetention()), outboundDeliveryBatch)
 	if err != nil {
 		return err
 	}
-	d.store, d.unwritten, d.ready = store, &slot.unwritten, entries
+	d.queue, d.ready = queue, entries
 	// The window runs empty at the end of each batch, so with a full read,
 	// which has more behind it, a connection takes two windows. A larger
 	// batch would keep a slow connection busy long after the others ran out
@@ -279,7 +267,7 @@ func (d *peerDelivery) give(c *outboundConnection) {
 		size = outboundIHAVEBatch
 	}
 	size = min(size, len(d.ready))
-	batch := deliveryBatch{store: d.store, unwritten: d.unwritten, entries: d.ready[:size:size], rested: c.rested}
+	batch := deliveryBatch{queue: d.queue, entries: d.ready[:size:size], rested: c.rested}
 	d.ready = d.ready[size:]
 	c.state, c.rested = connectionBusy, false
 	c.work <- batch // Does not block: an idle connection has no batch.
@@ -394,10 +382,10 @@ func (d *peerDelivery) connect(c *outboundConnection) error {
 // is without a session afterwards if there was no such entry, if the
 // downstream closed it while it was idle, or if an offer had to be cut off;
 // the owner then opens another for what is left.
-func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch) (err error) {
+func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch) error {
 	ctx := d.link.Context()
 	attempt := d.service.newAttempt(d.link, d.peer, batch, d.now)
-	defer func() { err = errors.Join(err, attempt.finish(ctx)) }()
+	defer attempt.finish()
 
 	// The check takes an IHAVE session a millisecond, too long for each of
 	// its small batches while one follows the other.
@@ -408,7 +396,7 @@ func (d *peerDelivery) deliverBatch(c *outboundConnection, batch deliveryBatch) 
 
 	entries := batch.entries
 	for i, entry := range entries {
-		raw, err := attempt.eligibleArticle(ctx, entry)
+		raw, err := attempt.eligibleArticle(entry)
 		if err != nil {
 			return err
 		}

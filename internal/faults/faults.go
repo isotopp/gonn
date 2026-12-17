@@ -19,8 +19,9 @@
 //	sync <store> hold          the store's file syncs wait until the line goes
 //	sync <store> fail [errno]  the store's file syncs fail, with EIO by default;
 //	                           the article store waits after ENOSPC
-//	write <store> <errno>      commits to metadata or queue:<peer>, or article
-//	                           writes to cycbuff:<name>, fail
+//	write <store> <errno>      commits to metadata, article writes to
+//	                           cycbuff:<name>, or writes to the files of
+//	                           queue:<peer>, fail
 //	write articles <errno>     each write to a file of the article store fails;
 //	                           the store repeats it as long as it is ENOSPC,
 //	                           and has failed after any other

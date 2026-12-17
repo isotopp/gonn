@@ -17,8 +17,8 @@ import (
 	"gonn/internal/nntpwire"
 	"gonn/internal/outbound"
 	"gonn/internal/peerflow"
+	"gonn/internal/peerqueue"
 	"gonn/internal/peers"
-	"gonn/internal/queue"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
@@ -82,15 +82,15 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 		{Name: "healthy", Outbound: agreement(healthy)}, {Name: "slow", Outbound: agreement(slow)},
 	})
 	for _, name := range []string{"healthy", "slow"} {
-		store, err := server.outbound.Queue(t.Context(), name)
-		if err != nil {
-			t.Fatal(err)
-		}
+		var entries []peerqueue.Entry
 		for i, age := range []time.Duration{5 * time.Minute, 20 * time.Minute, 59 * time.Minute} {
-			if err := store.Enqueue(t.Context(), all[i], base.Add(-age), time.Time{}); err != nil {
+			token, err := server.history.Token(t.Context(), all[i])
+			if err != nil {
 				t.Fatal(err)
 			}
+			entries = append(entries, peerqueue.Entry{QueuedAt: base.Add(-age), Token: token, MessageID: all[i]})
 		}
+		appendToQueue(t, peerQueuePath(site, name), entries...)
 	}
 
 	// The clock stands still until the slow peer is available, then runs on
@@ -162,7 +162,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	server := &retryTestDaemon{history: history, controls: controls, storage: storageManager}
 	flow := peerflow.New(registry)
 	server.outbound = outbound.New(outbound.Options{
-		Site: siteDir, QueueRoot: filepath.Join(siteDir, "storage", "queues"), QueueOptions: queue.Options{},
+		Site: siteDir, QueueRoot: filepath.Join(siteDir, "storage", "queues"),
 		StreamWindow: site.Runtime{}.StreamWindow(), Flow: flow, History: history, Storage: storageManager,
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: cfg.Transit.Enabled},
 	})
@@ -267,19 +267,19 @@ func expectRetryFixture(t *testing.T, result <-chan error, description string) {
 
 func waitRetryQueue(t *testing.T, server *retryTestDaemon, name string, now time.Time, count, eligible int) {
 	t.Helper()
-	store, err := server.outbound.ExistingQueue(t.Context(), name)
-	if err != nil || store == nil {
-		t.Fatalf("open queue for %s: %v", name, err)
-	}
 	waitUntil(t, fmt.Sprintf("queue %s to settle to %d pending and %d eligible entries", name, count, eligible), func() (bool, any) {
-		entries, err := store.Newest(t.Context(), time.Time{}, 10)
-		if err != nil {
-			t.Fatal(err)
+		for _, open := range server.outbound.OpenQueues() {
+			if open.Peer != name {
+				continue
+			}
+			ready, err := open.Queue.Take(now, time.Time{}, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open.Queue.Release(ready)
+			waiting := open.Queue.Waiting(0)
+			return waiting == count && len(ready) == eligible, fmt.Sprintf("%d pending, %d eligible", waiting, len(ready))
 		}
-		ready, err := store.NewestEligible(t.Context(), time.Time{}, now, 10)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(entries) == count && len(ready) == eligible, fmt.Sprintf("%d pending, %d eligible", len(entries), len(ready))
+		return false, "no open queue"
 	})
 }

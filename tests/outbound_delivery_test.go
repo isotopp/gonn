@@ -105,7 +105,7 @@ func TestOutboundIHAVESkipsWrappedBody(t *testing.T) {
 }
 
 // TestOutboundIHAVESettlesOnlyTerminalResponses checks end to end that a
-// terminal IHAVE reply removes the article from the peer's queue file and
+// terminal IHAVE reply removes the article from the peer's queue and
 // a deferral keeps it there for a retry. The internal/outbound package
 // tests cover each reply code.
 func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
@@ -125,8 +125,7 @@ func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
 
 	in, reader := dialIHAVEPeer(t, binary, site)
 	defer in.Close()
-	// Reception order is the reverse of newest-first delivery.
-	for _, id := range []string{accepted, deferred} {
+	for _, id := range []string{deferred, accepted} {
 		offerArticle(t, in, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "fixture\r\n"), 235)
 	}
 	setDownstream(t, binary, site, fixture.address)
@@ -139,12 +138,10 @@ func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
 	if event := fixture.receive(t); event.id != deferred || event.kind != "offer" {
 		t.Fatalf("retry was not the one deferred entry: %+v", event)
 	}
-	store := openDaemonQueue(t, peerQueuePath(site, "down"))
-	defer store.Close()
-	entries, err := store.Newest(t.Context(), time.Time{}, 5)
-	if err != nil || len(entries) != 1 || entries[0].MessageID != deferred {
-		t.Fatalf("queue after terminal and deferred responses = %+v, %v", entries, err)
-	}
+	waitUntil(t, "a sync round to save that only the deferred article is left", func() (bool, any) {
+		ids := queuedIDs(t, peerQueuePath(site, "down"))
+		return len(ids) == 1 && ids[0] == deferred, ids
+	})
 }
 
 type downstreamObservation struct {
@@ -327,13 +324,16 @@ func subscribeDownstream(t *testing.T, binary, site string) {
 
 func waitDownstreamQueueEmpty(t *testing.T, site string) {
 	t.Helper()
-	store := openDaemonQueue(t, peerQueuePath(site, "down"))
-	defer store.Close()
+	// An article can go into transfer between the two counts of a status, and
+	// then be in neither, so two in a row must be empty.
+	empty := 0
 	waitUntil(t, "an empty outbound queue", func() (bool, any) {
-		entries, err := store.Newest(t.Context(), time.Time{}, 5)
-		if err != nil {
-			t.Fatal(err)
+		status := controlTestCommand(t, buildControlTestBinary(t), site, true, "peer", "status", "down")
+		if strings.Contains(status, "outbound queue: 0 waiting\noutbound in flight: 0\n") {
+			empty++
+		} else {
+			empty = 0
 		}
-		return len(entries) == 0, entries
+		return empty == 2, status
 	})
 }

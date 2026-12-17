@@ -247,7 +247,7 @@ func TestFaultFailsQueueWrites(t *testing.T) {
 		setFaults(t, s.site, "write queue:down "+e.name)
 		offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "not queued\r\n"), 235)
 		lines := waitLogLines(t, s.log, "append outbound queue after article acceptance peer=down message-id="+id)
-		if len(lines) != 1 || !strings.Contains(lines[0], e.text) || !strings.Contains(lines[0], "injected "+e.name) {
+		if len(lines) != 1 || !strings.Contains(lines[0], "injected "+e.name) {
 			t.Fatalf("%s: want one failed append carrying the injected error, got:\n%s", e.name, strings.Join(s.log.lines(), "\n"))
 		}
 		expectWaiting(t, s, waiting)

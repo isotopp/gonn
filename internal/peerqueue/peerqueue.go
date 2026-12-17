@@ -23,6 +23,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/disksync"
+	"gonn/internal/latency"
 	"gonn/internal/spool"
 )
 
@@ -76,6 +77,7 @@ type Queue struct {
 	unsynced map[string]bool
 	// syncFailed is the first failure of a sync.
 	syncFailed error
+	syncs      latency.Histogram
 }
 
 // Open opens the queue in dir, and cuts off an incomplete line that a crash
@@ -416,23 +418,34 @@ func (q *Queue) Changed() bool {
 // Sync makes every entry appended before the call survive a power loss.
 // Appends do not wait for that. It also saves which entries are settled, so that
 // a process crash does not bring them back. After a failure it returns that failure again,
-// because the kernel may have dropped what it could not write.
+// because the kernel may have dropped what it could not write. A queue that is
+// closed, also one that is closed meanwhile, has nothing to sync, and does not fail.
 func (q *Queue) Sync() error {
 	q.syncing.Lock()
 	defer q.syncing.Unlock()
+	began := time.Now()
 	unsynced, err := q.beginSync()
 	for _, path := range slices.Sorted(maps.Keys(unsynced)) {
 		if err == nil {
 			err = q.syncPath(path)
 		}
 	}
+	if len(unsynced) > 0 {
+		q.syncs.Observe(time.Since(began))
+	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.closed {
+		return nil
+	}
 	if err != nil && q.syncFailed == nil {
 		q.syncFailed = fmt.Errorf("sync peer queue: %w", err)
 	}
 	return q.syncFailed
 }
+
+// SyncDurations returns how long each Sync took that had files to sync.
+func (q *Queue) SyncDurations() latency.Snapshot { return q.syncs.Snapshot() }
 
 // beginSync saves the progress, and returns the paths to sync.
 func (q *Queue) beginSync() (map[string]bool, error) {
@@ -450,6 +463,12 @@ func (q *Queue) syncPath(path string) error {
 	file, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // All of the segment has been settled.
+	}
+	if admissionstate.LacksFiles(err) { // Nothing is lost. The next Sync tries again.
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		q.unsynced[path] = true
+		return nil
 	}
 	if err != nil {
 		return err

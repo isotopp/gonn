@@ -2,9 +2,7 @@ package tests
 
 import (
 	"bytes"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 )
@@ -15,51 +13,31 @@ import (
 // (TestFailedQueueStopsQueuingForThatPeerUntilRestart, also its
 // gonn_store_failed series, and TestQueueOutOfSpaceIsLoggedOnceWhileItLasts),
 // and TestRetainedArrivalsQueueMatchingDownstreams a queue that cannot be
-// created, which the other peers' queues do not notice. Here the queue
-// database is corrupt when the daemon starts: the first article for the
-// peer finds it, and the queue fails as one whose write fails does.
+// created, which the other peers' queues do not notice. Damage in the file of a
+// queue is no failure: what cannot be read is lost, and queuing goes on.
 
-func TestCorruptQueueDatabaseLeavesArticlesAccepted(t *testing.T) {
+func TestDamagedQueueGoesOn(t *testing.T) {
 	t.Parallel()
 	setDaemonEnv(t, "GONN_SYNC_INTERVAL", "50ms")
 	setDaemonEnv(t, "GONN_SYNC_BYTES", "1GiB")
 	s := newSyncRoundSite(t)
-	s.feed("warm-up", 1, 0, 0, "opens the queue\r\n")
+	s.feed("warm-up", 3, 0, 0, "one of them will be damaged\r\n")
 	s.stop()
-	path := peerQueuePath(s.site, "down")
-	overwrite(t, path, 0, bytes.Repeat([]byte("garbage!"), 16))
-	corrupt, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	segments := dataBelow(t, peerQueuePath(s.site, "down"))
+	if len(segments) != 1 {
+		t.Fatalf("segments %v; want one", segments)
 	}
+	overwrite(t, segments[0], 0, []byte("garbage!"))
 
-	// The queue opens with the first article for the peer, not at the
-	// start, so the daemon starts.
 	s.start()
-	reason := fmt.Sprintf("open outbound queue %q: file is not a database (26)", path)
-	if waiting := statsLine(t, s.control("stats"), "outbound down waiting"); waiting != "unknown ("+reason+")" {
-		t.Fatalf("outbound down waiting: %s; want unknown with the reason", waiting)
+	s.feed("queued", 3, 0, 0, "accepted and queued\r\n")
+	expectWaiting(t, s, 5)
+	if line := s.admission(); line != "running" {
+		t.Errorf("admission: %s; want running without failed stores", line)
 	}
-	ids := s.feed("not-queued", 3, 0, 0, "accepted without a queue\r\n")
-	stopped := "ERROR outbound queue failed, queuing stopped until a restart peer=down"
-	lines := waitLogLines(t, s.log, stopped)
-	if len(lines) != 1 || !strings.Contains(lines[0], "file is not a database") {
-		t.Fatalf("want one error for the failed queue, with its reason, got:\n%s", strings.Join(s.log.lines(), "\n"))
-	}
-	for _, id := range ids {
-		expectRetrievable(t, s, id)
-	}
-	stats := s.control("stats")
-	if line := statsLine(t, stats, "admission"); !strings.HasPrefix(line, "running; failed: queue:down (") || !strings.Contains(line, "file is not a database") {
-		t.Fatalf("admission: %s; want running with queue:down failed", line)
-	}
-	if line := statsLine(t, stats, "outbound down not queued"); line != "3" {
-		t.Fatalf("outbound down not queued: %s; want 3", line)
-	}
-	expectLogged(t, s, "WARN open outbound queue after article acceptance", 0)
-	s.stop()
-	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, corrupt) {
-		t.Fatalf("the corrupt queue database changed: %v", err)
+	lines := waitLogLines(t, s.log, "WARN outbound queue has lines that cannot be read")
+	if len(lines) != 1 || !strings.Contains(lines[0], segments[0]) {
+		t.Errorf("want one warning that names the file, got:\n%s", strings.Join(lines, "\n"))
 	}
 }
 

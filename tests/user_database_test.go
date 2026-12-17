@@ -99,7 +99,7 @@ func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 		t.Fatalf("%s: %v, %v; want a directory of mode 0700", usersDir, info, err)
 	}
 	for _, dir := range []string{siteDir, nnrpDir} {
-		if found := databasesBelow(t, dir); len(found) != 0 {
+		if found := dataBelow(t, dir); len(found) != 0 {
 			t.Errorf("databases outside the storage directory: %v", found)
 		}
 	}
