@@ -14,11 +14,12 @@ No lost or wrong data was found in the store. The power-loss tests were repeated
 | F4 | low | The wrap sweep swallows a read error and moves on. Older than the epic | T-14 |
 | F5 | low | A stop during the check at the start ends with an error code | T-14 |
 
-All of T-14 is merged (`569053c`), with one more fault of the same kind as F1 that it found, in the lock for reader posts. Writing the demo then found another:
+All of T-14 is merged (`569053c`), with one more fault of the same kind as F1 that it found, in the lock for reader posts. The demo and repeated runs of the tests then found two more:
 
 | # | Severity | Finding | Resolution |
 |---|---|---|---|
 | F6 | medium | On APFS a full disk can show only at the sync of the article store's log. gonn then went to `failed` until a restart, against US-06. T-09 had named the limit without seeing it | T-15, `bacdab4` |
+| F7 | medium | On a quiet site, gonn could start on a damaged log and drop without a message the articles behind the damage, if the end of a block cut its only note of the last sync in two. A test that failed once showed it | T-15, `912e4bc` |
 
 ## Standards
 
@@ -42,4 +43,4 @@ All of T-14 is merged (`569053c`), with one more fault of the same kind as F1 th
 | P5 | US-09: no test sees the compaction bytes rise in a daemon | Accepted: `TestArticleStoreStatistics` covers the path with log and flush, and the count itself has a unit test |
 | P6 | US-05: the test after `kill -9` checks history, not bodies, once the ring has wrapped | T-14 |
 | P7 | US-01: the numbers were older than T-09 to T-12 | Measured again on `a38288d`, see T-13 |
-| P8 | `make test` at most 10 s longer: +7 s in the median, but two of seven pairs were over | To be measured on an idle Mac |
+| P8 | `make test` at most 10 s longer: +7 s in the median, but two of seven pairs were over | Measured again after T-15: about +12 s. Accepted, decision 41 |

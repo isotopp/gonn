@@ -59,7 +59,7 @@ T-08 was planned as a gate. The operator has approved it in advance (2026-12-16)
 | T-12 | merged (see reports/T-12.md) | `a38288d` |
 | T-13 | merged (see reports/T-13.md) | `53e4180` |
 | T-14, findings of the final review | merged (see code-review.md, reports/T-14.md) | `569053c` |
-| T-15, a sync without space, found by the demo | merged (reports/T-15.md) | `bacdab4`, `e140f5a` |
+| T-15, a sync without space, found by the demo | merged (reports/T-15.md) | `bacdab4`, `e140f5a`, `912e4bc` |
 
 ## Shared definition of done
 
