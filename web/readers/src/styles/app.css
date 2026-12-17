@@ -1,0 +1,115 @@
+/* Rules select by class, so that a theme can override them. Every value with
+   a unit is a custom property of theme.css. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--color-page);
+  color: var(--color-text);
+  font: var(--text-normal) / var(--line-normal) var(--font-text);
+}
+
+[hidden] { display: none !important; }
+
+.app { height: 100%; display: flex; flex-direction: column; }
+
+/* Text that only a screen reader gets. */
+.spoken {
+  position: absolute;
+  width: var(--border);
+  height: var(--border);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.quiet { color: var(--color-text-quiet); font-size: var(--text-small); }
+.error { color: var(--color-error); }
+
+.button {
+  min-height: var(--button-height);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border) solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-text-quiet);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+.button:hover { background: var(--color-hover); color: var(--color-text); }
+.button:disabled { opacity: 0.6; cursor: default; }
+.button.is-main { background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--weight-strong); }
+.button.is-framed { border-color: var(--color-field-line); color: var(--color-text); }
+
+.button:focus-visible, .field:focus-visible { outline: var(--focus) solid var(--color-accent); outline-offset: var(--focus); }
+
+.field {
+  min-height: var(--button-height);
+  padding: var(--space-1) var(--space-3);
+  border: var(--border) solid var(--color-field-line);
+  border-radius: var(--radius);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.key {
+  font: var(--text-tiny) var(--font-code);
+  border: var(--border) solid currentColor;
+  border-radius: var(--radius-small);
+  padding: 0 var(--space-1);
+  margin-inline-start: var(--space-2);
+}
+
+.app-header, .app-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-panel);
+}
+.app-header { border-bottom: var(--border) solid var(--color-line); }
+.app-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: var(--line-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-main { flex: 1; min-height: 0; overflow-y: auto; }
+.app-main:focus { outline: none; }
+
+.start { padding: var(--space-6) var(--space-4); text-align: center; }
+
+.login {
+  width: 100%;
+  max-width: var(--width-form);
+  margin: var(--space-6) auto;
+  padding: var(--space-5);
+}
+.login-title { margin: 0 0 var(--space-3); font-size: var(--text-heading); line-height: var(--line-tight); }
+.login-form { display: flex; flex-direction: column; gap: var(--space-1); }
+.login-label { margin-top: var(--space-3); font-weight: var(--weight-strong); }
+.login-button { margin-top: var(--space-5); }
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: var(--width-list);
+  margin: var(--space-4) auto;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border) solid var(--color-line);
+  border-radius: var(--radius-large);
+  background: var(--color-panel);
+}
+.notice-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notice-title { margin: 0; font-size: var(--text-normal); }

@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
-    <link rel="stylesheet" href="/src/style.css" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="stylesheet" href="/src/styles/theme.css" />
+    <link rel="stylesheet" href="/src/styles/app.css" />
     <title>Newsreader · gonn</title>
   </head>
   <body>
-    <main>
-      <h1>Newsreader</h1>
-      <p>The newsreader is not ready yet. Until then, read news with a newsreader program.</p>
-    </main>
+    <div id="app" class="app"></div>
+    <noscript><p class="notice">The newsreader needs JavaScript.</p></noscript>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
