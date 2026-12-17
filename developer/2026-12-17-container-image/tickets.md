@@ -32,7 +32,7 @@ flowchart TB
 | T-01 | merged, verified | `1432739` |
 | T-02 | merged, verified | `f993900` |
 | T-03 | merged, verified | `1d065b5` |
-| T-04 | open | |
+| T-04 | merged, verified | `06e45b4` |
 | T-05 | active | |
 | T-06 | open | |
 
