@@ -52,6 +52,7 @@ flowchart TB
 ## Integration
 
 - Branch `epic/web-newsreader`, started from `9f2969a` (`origin/main`, 2026-12-17).
+- Merged into `main` as `828f90c` and released as v0.4.0 on 2026-12-17. The release workflow passed, and `0.4.0`, `0.4` and `latest` name the same image.
 - All tickets change the same app, so one agent works on them in order, on this branch. Each ticket is at least one commit of its own with `make web-test` green. This file is updated with each.
 
 ## For every ticket
