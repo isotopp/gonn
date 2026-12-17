@@ -28,8 +28,9 @@ const (
 // be writable. For a minute or so the filesystem has no space for anybody else,
 // so nothing else should use it.
 //
-// A volume of 100 MB is enough. On a larger one the test first takes all but
-// GONN_FULL_VOLUME_REST MiB, 64 if not set, with a file that it removes at the
+// A volume of 200 MB is enough; on a smaller one the test's own articles fill
+// it for good. On a larger one the test first takes all but
+// GONN_FULL_VOLUME_REST MiB, 512 if not set, with a file that it removes at the
 // end. On Linux that is quick also on a large volume; elsewhere the file is
 // written. A test that is killed leaves the directory gonn-full-volume-* behind.
 //
@@ -39,11 +40,11 @@ func TestFullVolume(t *testing.T) {
 	if volume == "" {
 		t.Skip("set " + fullVolumeEnv + " to a directory on a volume that may be filled")
 	}
-	rest := uint64(64)
+	rest := uint64(512)
 	if value := os.Getenv(fullRestEnv); value != "" {
 		var err error
-		if rest, err = strconv.ParseUint(value, 10, 32); err != nil || rest < 40 {
-			t.Fatalf("%s=%q: want at least 40 MiB", fullRestEnv, value)
+		if rest, err = strconv.ParseUint(value, 10, 32); err != nil || rest < 200 {
+			t.Fatalf("%s=%q: want at least 200 MiB", fullRestEnv, value)
 		}
 	}
 	dir, err := os.MkdirTemp(volume, "gonn-full-volume-")
