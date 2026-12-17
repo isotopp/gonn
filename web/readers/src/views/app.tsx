@@ -1,7 +1,7 @@
 import type { App, State } from "../logic/app";
 import { texts } from "../logic/texts";
 import { keyText } from "../logic/commands";
-import { readingPlace } from "../logic/reading";
+import { endOfThread, readingPlace } from "../logic/reading";
 import { chosenThreads, isLastPage, pageNumber } from "../logic/visit";
 import { ArticleView } from "./article";
 import { AllGroupsView, GroupsView } from "./groups";
@@ -44,7 +44,10 @@ export function AppView({ app }: { app: App }) {
           <button class="button" onClick={() => app.run("previousPage")}>{texts.previousPage}</button>
         )}
         <span class="grow" />
-        {app.screen === "article" && <button class="button" onClick={() => app.run("back")}>{texts.backToMenu}</button>}
+        {app.screen === "article" && <button class="button" onClick={() => app.run("back")}>{app.backText}</button>}
+        {app.screen === "article" && state.peeks.length === 0 && state.visit?.reading && endOfThread(state.visit) > state.visit.reading.at + 1 && (
+          <button class="button" onClick={() => app.run("skipThread")}>{texts.skipThread}<kbd class="key">k</kbd></button>
+        )}
         {app.screen === "menu" && state.visit && state.visit.chosen.size > 0 && !isLastPage(state.visit) && (
           <button class="button" onClick={() => app.run("readNow")}>{texts.readNow}<kbd class="key">{keyText("Z")}</kbd></button>
         )}
@@ -85,7 +88,7 @@ function placeText(app: App): string {
     case "groups":
       return groups ? texts.groupsWithNews(groups.groups.filter((group) => group.unread > 0).length) : "";
     case "article": {
-      if (state.peek || !visit?.reading) {
+      if (state.peeks.length > 0 || !visit?.reading) {
         return texts.preview;
       }
       const { thread, threads, article, articles } = readingPlace(visit);
@@ -111,7 +114,7 @@ function placeText(app: App): string {
 
 function GroupView({ app, state, group }: { app: App; state: State; group: string }) {
   if (app.shown) {
-    return <ArticleView app={app} shown={app.shown} />;
+    return <ArticleView app={app} state={state} shown={app.shown} />;
   }
   if (state.visit) {
     return <MenuView app={app} visit={state.visit} />;

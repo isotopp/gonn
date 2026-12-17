@@ -266,9 +266,43 @@ body {
 .article-row-thread { overflow: hidden; text-overflow: ellipsis; }
 .is-selected .article-row-author { font-weight: var(--weight-strong); }
 
-.article { max-width: var(--width-article); margin: 0 auto; padding: var(--space-5) var(--space-4) var(--space-6); }
+.article { max-width: var(--width-article); margin: 0 auto; padding: var(--space-5) var(--space-4) var(--space-6); font-family: var(--font-article); }
 .article:focus { outline: none; }
-.article-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--line-article); }
+.article-header { margin-bottom: var(--space-5); }
+.article-title { margin: 0 0 var(--space-1); font-size: var(--text-heading); line-height: var(--line-tight); overflow-wrap: anywhere; text-wrap: balance; }
+.article-by { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; overflow-wrap: anywhere; }
+.article-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: var(--space-2) 0 0 calc(-1 * var(--space-3)); font-size: var(--text-small); }
+.article-source { display: inline-flex; align-items: center; }
+.article-charset { display: flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-3); }
+.article-note { margin: var(--space-4) 0; }
+
+/* Each line finds its own direction of writing and keeps it to itself. */
+.article-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--line-article); unicode-bidi: plaintext; text-align: start; }
+.article-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.article-link { color: var(--color-accent); }
+.article-link-host { color: var(--color-error); }
+.article-quote {
+  margin: 0;
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border-inline-start: var(--border-strong) solid var(--color-quote-1);
+  color: var(--color-text-quiet);
+}
+.article-quote.is-level-2 { margin-inline-start: var(--space-3); border-color: var(--color-quote-2); }
+.article-quote.is-level-3 { margin-inline-start: var(--space-5); border-color: var(--color-quote-3); }
+.article-fold { margin-inline-start: calc(-1 * var(--space-3)); font-size: var(--text-small); }
+.article-signature { padding-top: var(--space-2); border-top: var(--border) solid var(--color-line); color: var(--color-text-quiet); font-size: var(--text-small); }
+.article-inner { padding: var(--space-4); border: var(--border) solid var(--color-line); border-radius: var(--radius-large); display: flex; flex-direction: column; gap: var(--space-3); }
+.article-inner-title { margin: 0; font-size: var(--text-normal); overflow-wrap: anywhere; }
+
+.attachment { padding: var(--space-3); border: var(--border) solid var(--color-line); border-radius: var(--radius); background: var(--color-panel); }
+.attachment-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; }
+.attachment-name { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.attachment-type { flex: 1; }
+.attachment-image { display: block; max-width: 100%; margin-top: var(--space-3); }
+
+.older { margin-top: var(--space-3); padding: var(--space-3); border: var(--border) solid var(--color-line); border-radius: var(--radius); background: var(--color-panel); }
+.older-title { margin: 0; font-size: var(--text-normal); }
+.older-list { margin: 0; padding: 0; list-style: none; }
 
 @media (hover: none) {
   .thread-show { visibility: visible; }

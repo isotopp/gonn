@@ -46,6 +46,7 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
     read: () => address.hash,
     write: (next: string) => void (address.hash = next),
   };
+  const open = vi.fn<(url: string) => void>();
   // An article with so many more screens below.
   const page = {
     below: 0,
@@ -55,7 +56,7 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
     backward: () => (page.above > 0 ? (page.below++, page.above--, true) : false),
     line: vi.fn(),
   };
-  return { app: new App({ api, address, page }), api, address, page };
+  return { app: new App({ api, address, page, open }), api, address, page, open };
 }
 
 /** A key of a US keyboard; "X" is Shift and x. */
@@ -91,11 +92,11 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
   const unread = (name: string) => [...states.get(name)!.values()].filter((state) => state !== "read").length;
   const site: Partial<Api> = {
     groups: async () => ({ version: "1", groups: [...states.keys()].map((name) => ({ name, description: "", posting: "open", unread: unread(name) })) }),
-    menu: async (group) => {
+    menu: async (group, all = false) => {
       const menu = menuOf(sizes[group]!, group, menus[group]);
       const threads = menu.threads.map((thread) => ({
         ...thread,
-        articles: thread.articles.map((article) => ({ ...article, state: states.get(group)!.get(article.number)! })).filter(({ state }) => state !== "read"),
+        articles: thread.articles.map((article) => ({ ...article, state: states.get(group)!.get(article.number)! })).filter(({ state }) => all || state !== "read"),
       }));
       return { ...menu, threads: threads.filter(({ articles }) => articles.length > 0) };
     },

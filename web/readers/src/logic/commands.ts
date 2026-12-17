@@ -6,7 +6,8 @@ export type ScreenName = "groups" | "all" | "menu" | "article";
 export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
-  | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings";
+  | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings"
+  | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
   readonly id: CommandId;
@@ -61,6 +62,18 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
   ],
   article: [
     { id: "go", keys: ["Space"], label: "Go on: the next screen of text, then the next article, then the next group" },
+    { id: "previousScreen", keys: ["Shift+Space", "PageUp"], label: "Previous screen of text" },
+    { id: "nextScreen", keys: ["PageDown"], label: "Next screen of text" },
+    { id: "down", keys: ["ArrowDown", "Enter"], label: "Scroll down" },
+    { id: "up", keys: ["ArrowUp"], label: "Scroll up" },
+    { id: "next", keys: ["n"], label: "Next article" },
+    { id: "previous", keys: ["p"], label: "Previous article" },
+    { id: "skipThread", keys: ["k"], label: "Skip the rest of this thread" },
+    { id: "addThread", keys: ["*"], label: "Read the rest of this thread too" },
+    { id: "quotes", keys: ["q"], label: "Open or fold the quotations" },
+    { id: "answered", keys: ["a"], label: "Show the article that this one answers" },
+    { id: "older", keys: ["o"], label: "List the older articles of this thread" },
+    { id: "source", keys: ["s"], label: "Show the source in a new tab" },
     { id: "back", keys: ["=", "Escape"], label: "Back to the menu" },
     ...betweenGroups,
     ...anywhere,

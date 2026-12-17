@@ -1,7 +1,8 @@
 // What the app does, without Preact and DOM. Views show `state` and call the
 // methods. What a browser has to offer comes in through the ports.
 
-import { ApiError, type Api, type Group, type GroupList, type KnownGroup, type Session, type Settings, type Subscriptions } from "./api";
+import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type MenuArticle, type Session, type Settings, type Subscriptions } from "./api";
+import { blocksOf } from "./article";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
@@ -9,7 +10,7 @@ import { changedMarks, type Batch } from "./marks";
 import { Outbox } from "./outbox";
 import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
-import { Shelf, type ArticleRef, type Slot } from "./shelf";
+import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
 import { texts } from "./texts";
 import * as visits from "./visit";
 import type { Visit } from "./visit";
@@ -30,8 +31,14 @@ export interface State {
   readonly visit: Visit | undefined;
   /** Why the menu of the place is not here. */
   readonly menuProblem: string;
-  /** An article shown from the menu, without leaving that. */
-  readonly peek: ArticleRef | undefined;
+  /** Articles looked at on the way, over the menu or the article read. The last one shows. */
+  readonly peeks: readonly ArticleRef[];
+  /** The character set the reader chose for this group, or "". */
+  readonly charset: string;
+  /** The quotations that were opened, by their place in the article. */
+  readonly openQuotes: ReadonlySet<number>;
+  /** The articles of the thread that are not in the menu. */
+  readonly older: readonly MenuArticle[] | undefined;
   /** Whether the article goes on below the screen. */
   readonly more: boolean;
   readonly dialog: "goTo" | "help" | "settings" | undefined;
@@ -53,6 +60,8 @@ export interface Ports {
   readonly api: Api;
   /** The part of the address behind the path, with its #. */
   readonly address: { read(): string; write(hash: string): void };
+  /** Opens an address of gonn in a new tab. */
+  open(url: string): void;
   /** The part of the page that scrolls. */
   readonly page: { more(): boolean; forward(): void; backward(): boolean; line(by: 1 | -1): void };
 }
@@ -69,7 +78,10 @@ const initial: State = {
   cursor: undefined,
   visit: undefined,
   menuProblem: "",
-  peek: undefined,
+  peeks: [],
+  charset: "",
+  openQuotes: new Set(),
+  older: undefined,
   more: false,
   dialog: undefined,
   opening: false,
@@ -112,9 +124,17 @@ export class App {
 
   /** The article on the screen. */
   get shown(): ArticleRef | undefined {
-    const { peek, visit } = this.state;
+    const { peeks, visit } = this.state;
     const number = visit && reading.currentArticle(visit);
-    return peek ?? (number === undefined ? undefined : { group: visit!.menu.group, number });
+    return peeks.length > 0 ? this.withCharset(peeks[peeks.length - 1]!) : number === undefined ? undefined : this.refOf(number);
+  }
+
+  private refOf(number: number): ArticleRef {
+    return this.withCharset({ group: this.state.visit!.menu.group, number });
+  }
+
+  private withCharset(ref: ArticleRef): ArticleRef {
+    return this.state.charset ? { ...ref, charset: this.state.charset } : ref;
   }
 
   subscribe(listener: () => void): () => void {
@@ -297,7 +317,7 @@ export class App {
       return false;
     }
     // A held Space scrolls an article, and stops at its end.
-    const held = command === "up" || command === "down" || command === "go" && this.screen === "article" && this.ports.page.more();
+    const held = ["up", "down", "previousScreen", "nextScreen"].includes(command) || command === "go" && this.screen === "article" && this.ports.page.more();
     if (!press.repeat || held) {
       this.run(command);
     }
@@ -356,7 +376,69 @@ export class App {
     }
   }
 
+  private runInArticle(command: CommandId): boolean {
+    const { page } = this.ports;
+    const { visit, peeks } = this.state;
+    const queue = peeks.length === 0 ? visit?.reading : undefined;
+    switch (command) {
+      case "previousScreen":
+        page.backward();
+        return true;
+      case "nextScreen":
+        if (page.more()) {
+          page.forward();
+        }
+        return true;
+      case "up":
+      case "down":
+        page.line(command === "up" ? -1 : 1);
+        return true;
+      case "next":
+        if (queue) {
+          this.advanceTo(queue.at + 1);
+        }
+        return true;
+      case "previous":
+        if (queue) {
+          this.goBackward();
+        }
+        return true;
+      case "skipThread":
+        if (queue) {
+          this.advanceTo(reading.endOfThread(visit!), true);
+        }
+        return true;
+      case "addThread":
+        if (queue) {
+          const { visit: next, added } = reading.addThread(visit!);
+          this.step(next);
+          this.say(texts.added(added));
+        }
+        return true;
+      case "quotes":
+        this.toggleQuotes();
+        return true;
+      case "answered":
+        this.showAnswered();
+        return true;
+      case "older":
+        void this.loadOlder();
+        return true;
+      case "source": {
+        const place = this.placeOfShown();
+        if (place) {
+          this.ports.open(sourcePath(place.group, place.number));
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
   private runInGroup(command: CommandId): void {
+    if (this.screen === "article" && this.runInArticle(command)) {
+      return;
+    }
     const { visit } = this.state;
     if (command === "go") {
       return this.goOn();
@@ -406,7 +488,7 @@ export class App {
   // ---------- the menu of a group ----------
 
   private openGroup(group: string): void {
-    this.set({ visit: undefined, menuProblem: "", peek: undefined, opening: false });
+    this.set({ visit: undefined, menuProblem: "", peeks: [], charset: "", opening: false });
     void this.loadMenu(group);
   }
 
@@ -475,18 +557,109 @@ export class App {
     const { visit } = this.state;
     const row = visit && visits.rowsOf(visit)[at];
     if (row) {
-      const ref = { group: visit.menu.group, number: row.first.number };
-      this.set({ peek: ref, visit: { ...visit, cursor: at } });
-      void this.shelf.load(ref);
+      this.set({ visit: { ...visit, cursor: at } });
+      this.peek({ group: visit.menu.group, number: row.first.number });
     }
   }
 
+  /** Looks at an article on the way. Nothing is marked, and "back" leads back. */
+  peek(ref: ArticleRef): void {
+    this.set({ peeks: [...this.state.peeks, ref] });
+    void this.showArticle();
+  }
+
   backToMenu(): void {
-    const { peek, visit } = this.state;
-    if (peek) {
-      this.set({ peek: undefined });
+    const { peeks, visit } = this.state;
+    if (peeks.length > 0) {
+      this.set({ peeks: peeks.slice(0, -1) });
+      if (this.shown) {
+        void this.showArticle();
+      }
     } else if (visit) {
       this.set({ visit: reading.stopReading(visit) });
+    }
+  }
+
+  // ---------- an article ----------
+
+  /** Loads the article on the screen, and goes on if it is gone. */
+  async showArticle(): Promise<void> {
+    const ref = this.shown!;
+    this.set({ openQuotes: new Set(), older: undefined });
+    const slot = await this.shelf.load(ref);
+    if (slot.status === "gone" && this.state.peeks.length === 0 && this.shown && refKey(this.shown) === refKey(ref)) {
+      this.advanceTo(this.state.visit!.reading!.at + 1);
+      this.say(texts.skippedGone(1));
+    }
+  }
+
+  private get article(): Article | undefined {
+    const slot = this.shown && this.shelf.get(this.shown);
+    return slot?.status === "ready" ? slot.article : undefined;
+  }
+
+  /** The shown article's number, in this group if it is here. */
+  placeOfShown(): GroupNumber | undefined {
+    const { shown, article } = this;
+    if (shown && "number" in shown) {
+      return shown;
+    }
+    const { place } = this.state;
+    return article?.groups.find(({ group }) => place.screen === "group" && group === place.group) ?? article?.groups[0];
+  }
+
+  toggleQuote(at: number): void {
+    const openQuotes = new Set(this.state.openQuotes);
+    if (!openQuotes.delete(at)) {
+      openQuotes.add(at);
+    }
+    this.set({ openQuotes });
+  }
+
+  private toggleQuotes(): void {
+    const long = blocksOf(this.article?.parts ?? []).flatMap((block, at) => (block.kind === "quote" && block.long ? [at] : []));
+    this.set({ openQuotes: new Set(this.state.openQuotes.size > 0 ? [] : long) });
+  }
+
+  showAnswered(): void {
+    const { article } = this;
+    const answers = article?.answers;
+    if (answers && answers.groups.length > 0) {
+      const group = this.placeOfShown()?.group;
+      this.peek(answers.groups.find((place) => place.group === group) ?? { messageId: answers.messageId });
+    } else if (article) {
+      this.say(texts.noAnswered);
+    }
+  }
+
+  setCharset(charset: string): void {
+    this.set({ charset });
+    void this.showArticle();
+  }
+
+  /** Lists what the menu does not have of the thread: what was read before. */
+  async loadOlder(): Promise<void> {
+    const { visit } = this.state;
+    const place = this.placeOfShown();
+    const key = this.shown && refKey(this.shown);
+    if (!visit || !place || place.group !== visit.menu.group) {
+      return this.say(texts.noOlder);
+    }
+    try {
+      await this.outbox.settled();
+      const { threads } = await this.ports.api.menu(place.group, true);
+      const thread = threads.find(({ articles }) => articles.some(({ number }) => number === place.number));
+      const older = (thread?.articles ?? []).filter(({ number }) => number !== place.number && visit.marks.get(number) !== "unread" && visit.marks.get(number) !== "selected");
+      if (this.shown && refKey(this.shown) === key) {
+        this.set({ older });
+        if (older.length === 0) {
+          this.say(texts.noOlder);
+        }
+      }
+    } catch (error) {
+      if (!this.sessionEnded(error)) {
+        this.say(message(error));
+      }
     }
   }
 
@@ -506,7 +679,7 @@ export class App {
 
   /** What the main button says. */
   get goText(): string {
-    const { visit, peek, more } = this.state;
+    const { visit, peeks, more } = this.state;
     switch (this.screen) {
       case "all":
         return texts.myGroups;
@@ -516,13 +689,19 @@ export class App {
       }
       case "article": {
         const { at, queue, then } = visit?.reading ?? { at: 0, queue: [], then: "menu" };
-        return more ? texts.readOn : peek || (at + 1 >= queue.length && then === "menu") ? texts.backToMenu
+        return more ? texts.readOn : peeks.length > 0 ? this.backText : at + 1 >= queue.length && then === "menu" ? texts.backToMenu
           : at + 1 < queue.length ? texts.nextArticle : this.leavingText;
       }
       case "menu":
         return !visit ? this.leavingText : !visits.isLastPage(visit) ? texts.nextPage
           : visit.chosen.size > 0 ? texts.read(visits.chosenThreads(visit)) : this.leavingText;
     }
+  }
+
+  /** What "back" leads to. */
+  get backText(): string {
+    const { peeks, visit } = this.state;
+    return peeks.length > (visit?.reading ? 0 : 1) ? texts.backToArticle : texts.backToMenu;
   }
 
   private get leavingText(): string {
@@ -532,7 +711,7 @@ export class App {
   }
 
   goOn(): void {
-    const { visit, peek } = this.state;
+    const { visit, peeks } = this.state;
     switch (this.screen) {
       case "all":
         return this.go({ screen: "groups" });
@@ -544,7 +723,15 @@ export class App {
         if (this.ports.page.more()) {
           return this.ports.page.forward();
         }
-        return peek ? this.backToMenu() : this.advanceTo(visit!.reading!.at + 1);
+        // Space never passes an article that the reader could not see.
+        switch (this.shelf.get(this.shown!)?.status) {
+          case "failed":
+            return void this.showArticle();
+          case "loading":
+          case undefined:
+            return;
+        }
+        return peeks.length > 0 ? this.backToMenu() : this.advanceTo(visit!.reading!.at + 1);
     }
   }
 
@@ -575,24 +762,57 @@ export class App {
 
   private read(visit: Visit, then: "finish" | "menu"): void {
     this.set({ visit: reading.startReading(visit, then) });
-    this.showArticle();
+    this.arriveAt(0);
   }
 
-  private showArticle(): void {
-    if (this.shown) {
-      void this.shelf.load(this.shown);
+  private isGone(number: number): boolean {
+    return this.shelf.get(this.refOf(number))?.status === "gone";
+  }
+
+  /** Shows the article at this place of the queue, or the next one that is there. */
+  private arriveAt(at: number): void {
+    const { queue } = this.state.visit!.reading!;
+    let to = at;
+    while (to < queue.length && this.isGone(queue[to]!)) {
+      to++;
+    }
+    if (to > at) {
+      this.advanceTo(to);
+      this.say(texts.skippedGone(to - at));
+    } else {
+      const { thread, threads, article, articles } = reading.readingPlace(this.state.visit!);
+      this.announce(texts.readingPlace(thread, threads, article, articles));
+      void this.showArticle();
     }
   }
 
-  private advanceTo(to: number): void {
-    const visit = reading.advance(this.state.visit!, to);
+  /**
+   * Goes on in the queue and marks what lies between as read. An article
+   * that did not load stays unread, unless the reader skips the `whole` rest.
+   */
+  private advanceTo(to: number, whole = false): void {
+    const before = this.state.visit!;
+    const { queue, at } = before.reading!;
+    const unseen = whole ? [] : queue.slice(at, to).filter((number) => !["ready", "gone"].includes(this.shelf.get(this.refOf(number))?.status ?? ""));
+    const visit = reading.advance(before, to, new Set(unseen));
     if (!reading.isOver(visit)) {
       this.step(visit);
-      this.showArticle();
+      this.arriveAt(to);
     } else if (visit.reading!.then === "menu") {
       this.step(reading.stopReading(visit));
     } else {
       this.finish(visit);
+    }
+  }
+
+  private goBackward(): void {
+    let visit = this.state.visit!;
+    do {
+      visit = reading.goBack(visit);
+    } while (visit.reading!.at > 0 && this.isGone(reading.currentArticle(visit)!));
+    if (visit.reading!.at !== this.state.visit!.reading!.at && !this.isGone(reading.currentArticle(visit)!)) {
+      this.set({ visit });
+      this.arriveAt(visit.reading!.at);
     }
   }
 

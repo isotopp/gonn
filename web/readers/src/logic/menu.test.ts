@@ -66,7 +66,7 @@ describe("keys in the menu", () => {
     expect(app.screen).toBe("article");
     await settled();
     expect(api.article).toHaveBeenCalledWith("local.talk", 2, undefined);
-    expect(app.slot(app.state.peek!)?.status).toBe("ready");
+    expect(app.slot(app.shown!)?.status).toBe("ready");
     press("Escape");
     expect(app.screen).toBe("menu");
     expect(app.state.visit).toMatchObject({ cursor: 1 });

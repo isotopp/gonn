@@ -14,6 +14,9 @@
   --color-accent: #0b6e66;
   --color-on-accent: #ffffff;
   --color-selected: #e2f2ef;
+  --color-quote-1: #0b6e66;
+  --color-quote-2: #8a5a00;
+  --color-quote-3: #6b4fa0;
   --color-error: #a3271b;
   --color-message: #1d2126;
   --color-on-message: #fbfbfa;
@@ -75,6 +78,9 @@
     --color-accent: #4fc3b5;
     --color-on-accent: #10211f;
     --color-selected: #1d3835;
+    --color-quote-1: #4fc3b5;
+    --color-quote-2: #d9a441;
+    --color-quote-3: #b39ddb;
     --color-error: #f2968b;
     --color-message: #e6e8ea;
     --color-on-message: #17191c;

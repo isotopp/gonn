@@ -19,6 +19,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--color-line`, `--color-field-line` | Lines that separate, and the frames of fields and buttons |
 | `--color-hover`, `--color-selected` | The background under the mouse, and of selected rows |
 | `--color-accent`, `--color-on-accent` | The main button, marks and the focus, and text on them |
+| `--color-quote-1`, `--color-quote-2`, `--color-quote-3` | The marks of the levels of a quotation |
 | `--color-error` | Text of errors |
 | `--color-message`, `--color-on-message` | The message at the bottom, and its text |
 | `--color-backdrop` | What dims the page behind a dialog |
@@ -57,7 +58,13 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
 | `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.symbol` | The parts of a row |
 | `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |
-| `#article`, `.article`, `.article-text`, `.article-note` | An article |
+| `#article`, `.article`, `.article-header`, `#article-title`, `.article-title`, `.article-by`, `.article-author`, `.article-date`, `.article-groups` | An article and its heading |
+| `.article-actions`, `.article-answers`, `.article-older`, `.article-source`, `.article-charset` | What can be done with it |
+| `.article-body`, `.article-text`, `.article-note`, `.article-link`, `.article-link-host` | Its text, notes of the app, links, and the real host of a link that hides it |
+| `.article-quotes`, `.article-quote`, `.article-fold` | A quotation with its levels `.is-level-1` to `.is-level-3`, and the button that opens a long one |
+| `.article-signature`, `.article-inner`, `.article-inner-title` | The signature, and an article inside the article |
+| `.attachment`, `.attachment-line`, `.attachment-name`, `.attachment-type`, `.attachment-image` | An attachment |
+| `#older`, `.older`, `.older-title`, `.older-list` | The older articles of the thread |
 | `.dialog`, `.dialog-content`, `.dialog-header`, `.dialog-title`, `#help`, `#settings`, `#go-to` | The dialogs: keys, settings, and going to a group |
 | `.commands`, `.command`, `.command-text`, `.command-keys` | The keys of a screen. A `.command` that only explains has `.is-label`. |
 | `.setting`, `.setting-label`, `.setting-box`, `.setting-help` | A setting |

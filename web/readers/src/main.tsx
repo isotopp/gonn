@@ -9,6 +9,7 @@ const lineHeight = () => parseFloat(getComputedStyle(scroller()).lineHeight);
 const below = () => scroller().scrollHeight - scroller().clientHeight - scroller().scrollTop;
 
 const app = new App({
+  open: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
   page: {
     more: () => below() > 4,
     forward: () => scroller().scrollBy({ top: scroller().clientHeight - 2 * lineHeight(), behavior: "instant" }),
@@ -62,7 +63,7 @@ window.addEventListener("mousedown", (event) => {
 // The element with data-home has the focus of its screen.
 window.addEventListener("click", (event) => {
   const active = document.activeElement;
-  if (event.detail > 0 && active instanceof HTMLElement && focus(active) !== "field") {
+  if (event.detail > 0 && active instanceof HTMLElement && focus(active) !== "field" && !document.querySelector("dialog")) {
     const home = document.querySelector<HTMLElement>("[data-home]");
     if (home) {
       home.focus({ preventScroll: true });
