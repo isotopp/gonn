@@ -43,7 +43,7 @@ flowchart TB
 | 🟢 [T-04: Delivery and the daemon use the new queue](#t-04) | [T-03](#t-03), [T-09](#t-09) | `8e6ad18` |
 | 🟢 [T-05: Crashes and disk faults through the daemon](#t-05) | [T-04](#t-04) | `72667ef` |
 | 🟢 [T-06: Remove the SQLite queue](#t-06) | [T-04](#t-04) | `ae826a7` |
-| 🟢 [T-07: Measure the result](#t-07) | [T-01](#t-01), [T-05](#t-05), [T-06](#t-06) | HASH |
+| 🟢 [T-07: Measure the result](#t-07) | [T-01](#t-01), [T-05](#t-05), [T-06](#t-06) | `0f0f865` |
 | 🔶 [T-08: Documents](#t-08) | [T-07](#t-07) | |
 
 ## Before work starts
