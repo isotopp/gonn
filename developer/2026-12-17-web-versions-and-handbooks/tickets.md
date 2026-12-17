@@ -47,7 +47,7 @@ T-01 to T-04 can start at once, side by side.
 | T-01 | open | |
 | T-02 | merged, verified (see reports/T-02.md) | `536b78c` |
 | T-03 | merged, verified; four doubtful findings wait for the operator (see docs-review.md) | `446f830` |
-| T-04 | open | |
+| T-04 | merged, verified (see reports/T-04.md) | `5de4446` |
 | T-05 | open | |
 | T-06 | open | |
 | T-07 | open | |
