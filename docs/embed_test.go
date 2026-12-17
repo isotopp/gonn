@@ -98,3 +98,51 @@ func files(t *testing.T, tree fs.FS) []string {
 	}
 	return names
 }
+
+// TestGuideQuotesTheProgram: each block of Python in the guide for peers is a
+// piece of the example program, which a daemon test runs. A block may have
+// less indentation than the program. Code of its own goes into a block of sh.
+func TestGuideQuotesTheProgram(t *testing.T) {
+	t.Parallel()
+	program, err := os.ReadFile("peer/examples/gonn-feed.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quotations := 0
+	for _, name := range files(t, os.DirFS("peer/client")) {
+		page, err := os.ReadFile(path.Join("peer/client", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, block := range strings.Split(string(page), "\n```python\n")[1:] {
+			block, _, _ = strings.Cut(block, "```")
+			quotations++
+			if !quotes(string(program), block) {
+				t.Errorf("peer/client/%s: not in gonn-feed.py as it is here:\n%s", name, block)
+			}
+		}
+	}
+	if quotations == 0 {
+		t.Error("the guide does not quote the program at all")
+	}
+	if quotes("if x:\n    y = 1\n", "y = 2\n") || quotes("xy = 1\n", "y = 1\n") || !quotes("if x:\n    y = 1\n", "y = 1\n") {
+		t.Error("the comparison does not work")
+	}
+}
+
+// quotes reports whether whole lines of the program are the block, with the
+// same indentation before each line that is not empty.
+func quotes(program, block string) bool {
+	for _, indentation := range []string{"", "    ", "        ", "            "} {
+		lines := strings.Split(block, "\n")
+		for i, line := range lines {
+			if line != "" {
+				lines[i] = indentation + line
+			}
+		}
+		if strings.Contains("\n"+program, "\n"+strings.Join(lines, "\n")) {
+			return true
+		}
+	}
+	return false
+}
