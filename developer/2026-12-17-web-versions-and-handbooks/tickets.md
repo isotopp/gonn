@@ -33,6 +33,8 @@ flowchart TB
 | T-07 | US-06 | T-02, T-06 |
 | T-08 | US-07 | T-01, T-07 |
 
+**Finished on 2026-12-17.** The [final review](code-review.md) is done and its fixes are merged (`98219cb`), `make check` is green, and the [demo](demo.md) has been run.
+
 T-01 to T-04 can start at once, side by side.
 
 **Shared files.** T-02, T-06 and T-07 all change `internal/management/app.go` and its tests. T-02 and T-06 do not depend on each other, but must not run at the same time: T-02 goes first. T-03 may change any page of `docs/`, and T-01 and T-02 change reference pages; conflicts there are small and solved at the merge.
@@ -52,6 +54,8 @@ T-01 to T-04 can start at once, side by side.
 | T-06 | merged, verified; Safari, a screen reader and a real phone are left to the operator (see reports/T-06.md) | `3ec208c` |
 | T-07 | merged, verified in Chrome; other browsers are left to the operator (see reports/T-07.md) | `9ad66ca` |
 | T-08 | merged, verified (see reports/T-08.md) | `862243d` |
+
+**Finished on 2026-12-17.** The [final review](code-review.md) is done and its fixes are merged (`98219cb`), `make check` is green, and the [demo](demo.md) has been run.
 
 ## Definition of done for every ticket
 
