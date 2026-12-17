@@ -35,3 +35,11 @@ Each fix in this table has a test that failed before it.
 ## Measured on the new store
 
 The load of T-18 was measured again after the reviews. One greedy user still took most of the processors from the feed. Repaired with a limit for all menus together; the test failed without it. See [`load.md`](load.md#on-the-article-store).
+
+## Final checks
+
+At `70c5157`, with `main` at `7d9b035`: `make check` and `make test-race` pass, the INN comparison has 241 passed and none failed with the same 20 known differences, and the [demo](demo.md) gives the output it shows.
+
+One `make check` before that had failed. The name of the test was lost. Under overload `TestWebPostReachesReadersAndPeersAndIsCancelled` failed in 5 of 12 runs, because it restarted gonn before it had noted the peer's answer. The test now waits, and failed in none of 12. Older tests with fixed time limits still fail when three suites run at once.
+
+Not verified: Linux, a real browser or phone, a public certificate, a reverse proxy other than Apache, a quiet machine.

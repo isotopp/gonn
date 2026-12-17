@@ -2,6 +2,8 @@
 
 Run on 2026-12-16 on macOS 27.2.1 from the branch `reader-interface/T-19` at `a6baac8`, with the Apache 2.4.67 of macOS. A script gave the blocks of this page to one shell in their order, once to zsh and once to Bash. The output shown is from zsh; Bash gave the same, but for the random Message-IDs and the cookie. Times in the statistics differ too from run to run.
 
+Run again in Bash on 2026-12-17 at `70c5157`, with the article store in Pebble: the same output.
+
 It takes about two minutes. [The end](#what-this-demo-does-not-show) lists what it leaves to the operator.
 
 One gonn runs in a scratch directory. `curl` is the browser: there is no web page for readers yet, and this is the interface that the newsreader app will use. A small client posts over NNTP as a newsreader does, a small mail server plays the moderator's mailbox, and Apache is the reverse proxy. Everything stays on loopback. The stories are in [`user-stories.md`](user-stories.md), the calls in the [reader API reference](../../docs/reference/reader-api.md).
