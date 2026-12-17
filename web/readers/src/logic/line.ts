@@ -18,7 +18,7 @@ export interface LineEvents {
 }
 
 const attempts = 4;
-const writes: readonly string[] = ["marks", "subscribe", "saveSettings", "logout"];
+const writes: readonly string[] = ["marks", "subscribe", "saveSettings", "logout", "addRule", "changeRule", "deleteRule"];
 const never = new Promise<never>(() => undefined);
 
 type Call = (...args: never[]) => Promise<unknown>;

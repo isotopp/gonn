@@ -61,7 +61,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#kept`, `.kept`, `.kept-subject`, `.kept-from`, `.kept-age`, `.kept-note` | What is kept for later, over all groups. Its rows are like those of groups. |
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |
 | `#menu`, `.menu`, `.menu-space`, `.menu-ruler`, `.menu-empty` | The menu of a group, the place for it, what measures the rows, and an empty menu |
-| `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
+| `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-by-rule` if only rules selected it, `.is-hidden` if a rule hides it, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
 | `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.thread-more`, `.symbol` | The parts of a row |
 | `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |
 | `.popup-button`, `#popup`, `.popup`, `.popup-items`, `.popup-item` | The button at the end of a row, and the menu that it opens |
@@ -74,5 +74,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#older`, `.older`, `.older-title`, `.older-list` | The older articles of the thread |
 | `.dialog`, `.dialog-content`, `.dialog-header`, `.dialog-title`, `.dialog-text`, `.dialog-actions`, `#help`, `#settings`, `#go-to`, `#logout` | The dialogs: keys, settings, going to a group, and the question before a logout |
 | `.commands`, `.command`, `.command-text`, `.command-keys` | The keys of a screen. A `.command` that only explains has `.is-label`. |
+| `#rule`, `.rule-form`, `.rule-legend`, `.choice`, `.choice-label`, `.choice-text`, `.rule-about`, `.rule-groups`, `.rule-days`, `.rule-error` | The dialogue for a rule. A `.choice` offers one of a few. |
+| `#rules`, `.rule`, `.rule-text`, `.rule-ended` | The list of rules, with rows like those of groups. One that does nothing any more has `.is-ended`. |
 | `.setting`, `.setting-label`, `.setting-box`, `.setting-help` | A setting |
 | `#go-to-field`, `#go-to-list`, `.options`, `.option`, `.option-name`, `.option-count`, `.options-note` | The groups to go to. The one that Enter takes has `.is-current`. |

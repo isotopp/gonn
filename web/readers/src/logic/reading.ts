@@ -2,7 +2,7 @@
 // end of the visit. Like visit.ts, each function returns a new visit.
 
 import type { Menu, MenuArticle, MenuThread } from "./api";
-import { choose, chosenArticles, rowsOf, type Visit } from "./visit";
+import { choose, chosenArticles, isHidden, isLeftOut, rowsOf, ruledBy, type Visit } from "./visit";
 
 export interface Reading {
   readonly queue: readonly number[];
@@ -96,6 +96,46 @@ export function readingPlace(visit: Visit) {
   return { thread: threads.indexOf(find(visit, queue[at]!)?.thread) + 1, threads: threads.length, article: at + 1, articles: queue.length };
 }
 
+/**
+ * The visit after a change of the rules. `newer` is the menu with what is
+ * hidden. What the reader marked stays, and the rows of the pages up to this
+ * one stay where they are.
+ */
+export function followRules(visit: Visit, newer: Menu): Visit {
+  const now = ruledBy(newer);
+  const there = new Set(newer.threads.flatMap(({ articles }) => articles.map(({ number }) => number)));
+  const last = rowsOf(visit).at(-1)?.thread ?? -1;
+  const stay = new Set(visit.rules.stay);
+  for (let thread = 0; thread <= last; thread++) {
+    if (!isLeftOut(visit, thread)) {
+      stay.add(thread);
+    }
+  }
+  const chosen = new Set(visit.chosen);
+  for (const [number, state] of visit.marks) {
+    const was = visit.rules.selected.has(number);
+    if (state === "unread" && there.has(number) && was !== now.selected.has(number)) {
+      if (was) {
+        chosen.delete(number);
+      } else {
+        chosen.add(number);
+      }
+    }
+  }
+  const hidden = new Set([...now.hidden].filter((number) => visit.marks.has(number)));
+  const next: Visit = { ...visit, chosen, rules: { ...now, hidden, stay } };
+  if (!visit.reading) {
+    return next;
+  }
+  const { queue, at } = visit.reading;
+  const rest = queue.slice(at + 1).filter((number) => !isHidden(next, number));
+  const added = chosenArticles(next).filter((number) => !visit.chosen.has(number) && !queue.includes(number));
+  const thread = find(visit, queue[at]!)?.thread;
+  const here = added.filter((number) => find(visit, number)?.thread === thread);
+  const others = added.filter((number) => !here.includes(number));
+  return { ...next, reading: { ...visit.reading, queue: [...queue.slice(0, at + 1), ...here, ...rest, ...others] } };
+}
+
 // ---------- the end of a visit ----------
 
 /**
@@ -111,8 +151,8 @@ export function passOver(visit: Visit, onScreen: boolean): Visit {
 /** Finishes the group: what rules hide becomes read, and what was passed over if `passedOver` says so. */
 export function finishVisit(visit: Visit, passedOver: boolean): Visit {
   const marks = new Map((passedOver ? passOver(visit, false) : visit).marks);
-  for (const [first, last] of visit.menu.hiddenArticles) {
-    for (let number = first; number <= last; number++) {
+  for (const number of visit.rules.hidden) {
+    if (isHidden(visit, number)) {
       marks.set(number, "read");
     }
   }

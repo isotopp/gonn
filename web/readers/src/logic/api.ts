@@ -50,6 +50,7 @@ export interface MenuArticle {
   readonly depth: number;
   readonly state: ArticleState;
   readonly why?: Why;
+  readonly hidden?: boolean;
 }
 
 export interface MenuThread {
@@ -68,6 +69,26 @@ export interface Menu {
   readonly hidden: number;
   readonly hiddenArticles: readonly Range[];
   readonly threads: readonly MenuThread[];
+}
+
+export interface RuleRequest {
+  readonly effect: "select" | "hide";
+  readonly field: "thread" | "subject" | "author";
+  readonly value: string;
+  /** A pattern, such as `comp.lang.*`. */
+  readonly groups: string;
+  readonly expires: string | null;
+}
+
+export interface Rule extends RuleRequest {
+  readonly id: number;
+}
+
+export interface MenuOptions {
+  /** Read articles too. */
+  readonly all?: boolean;
+  /** What rules hide is there too. */
+  readonly hidden?: boolean;
 }
 
 export interface LaterArticle {
@@ -165,13 +186,18 @@ export interface Api {
   groups(): Promise<GroupList>;
   allGroups(): Promise<readonly KnownGroup[]>;
   subscribe(list: Subscriptions): Promise<Subscriptions>;
-  menu(group: string, all?: boolean): Promise<Menu>;
+  menu(group: string, options?: MenuOptions): Promise<Menu>;
   article(group: string, number: number, charset?: string): Promise<Article>;
   articleById(messageId: string, charset?: string): Promise<Article>;
   /** `closing` sends it in a way that outlives the page. */
   marks(marks: MarksRequest, closing?: boolean): Promise<MarksAnswer>;
   /** What is kept for later in all groups. */
   later(): Promise<LaterList>;
+  rules(): Promise<readonly Rule[]>;
+  /** A rule that differs only in its end from one that is there changes that one. */
+  addRule(rule: RuleRequest): Promise<Rule>;
+  changeRule(id: number, rule: RuleRequest): Promise<Rule>;
+  deleteRule(id: number): Promise<void>;
   settings(): Promise<Settings>;
   saveSettings(changes: Settings): Promise<void>;
 }
@@ -228,14 +254,20 @@ export function createApi(options: ApiOptions = {}): Api {
     groups: async () => (await call("GET", "/groups")) as GroupList,
     allGroups: async () => ((await call("GET", "/groups?all=1")) as { groups: KnownGroup[] }).groups,
     subscribe: async (list) => (await call("PUT", "/subscriptions", list)) as Subscriptions,
-    menu: async (group, all = false) =>
-      (await call("GET", `/groups/${encodeURIComponent(group)}/menu${all ? "?all=1" : ""}`)) as Menu,
+    menu: async (group, { all = false, hidden = false } = {}) => {
+      const query = [all && "all=1", hidden && "show=hidden"].filter(Boolean).join("&");
+      return (await call("GET", `/groups/${encodeURIComponent(group)}/menu${query && `?${query}`}`)) as Menu;
+    },
     article: async (group, number, charset) =>
       (await call("GET", articlePath(group, number).slice(base.length) + query(charset))) as Article,
     articleById: async (id, charset) =>
       (await call("GET", `/articles/${encodeURIComponent(id)}${query(charset)}`)) as Article,
     marks: async (marks, closing) => (await call("POST", "/marks", marks, closing)) as MarksAnswer,
     later: async () => (await call("GET", "/later")) as LaterList,
+    rules: async () => ((await call("GET", "/rules")) as { rules: Rule[] }).rules,
+    addRule: async (rule) => (await call("POST", "/rules", rule)) as Rule,
+    changeRule: async (id, rule) => (await call("PUT", `/rules/${id}`, rule)) as Rule,
+    deleteRule: async (id) => void (await call("DELETE", `/rules/${id}`)),
     settings: async () => (await call("GET", "/settings")) as Settings,
     saveSettings: async (changes) => void (await call("PUT", "/settings", changes)),
   };

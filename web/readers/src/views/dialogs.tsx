@@ -6,6 +6,7 @@ import { findGroups } from "../logic/groups";
 import { texts } from "../logic/texts";
 import { classes } from "./classes";
 import { PopupView } from "./popup";
+import { RuleView } from "./rules";
 
 export function DialogView({ app, state }: { app: App; state: State }) {
   switch (state.dialog) {
@@ -19,6 +20,8 @@ export function DialogView({ app, state }: { app: App; state: State }) {
       return <LogoutView app={app} />;
     case "popup":
       return <PopupView key={JSON.stringify(state.popup)} app={app} />;
+    case "rule":
+      return state.draft ? <RuleView app={app} draft={state.draft} /> : null;
     case undefined:
       return null;
   }

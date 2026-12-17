@@ -50,12 +50,15 @@ export function itemsOf(app: App, popup: Popup): readonly PopupItem[] {
   if (!row) {
     return [];
   }
+  const rule = app.state.rules?.find(({ id }) => id === row.why?.rule);
   const items = [
     { label: row.chosen === "all" ? texts.release : texts.select, run: () => app.toggleRow(at) },
     row.open !== undefined && { label: row.open ? texts.hideArticles : texts.showArticles(row.source.articles.length), run: () => app.openRow(at, !row.open) },
     { label: row.open === undefined ? texts.readHere : texts.readFirstHere, run: () => app.peekRow(at) },
     { label: row.read ? texts.markUnread : texts.markRead, run: () => app.markRow(at, row.read ? "unread" : "read") },
     { label: row.allLater ? texts.keepNoLonger : texts.keep, run: () => app.keepRow(at) },
+    { label: texts.hideOrSelect, run: () => app.makeRuleOf(at) },
+    ...(rule ? [{ label: texts.ruleAbout(app.ruleText(rule.id)), run: () => app.editRule(rule) }] : []),
   ];
   return items.filter((item) => item !== false);
 }

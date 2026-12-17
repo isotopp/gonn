@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
-import type { MenuArticle, Why } from "../logic/api";
+import type { MenuArticle } from "../logic/api";
 import type { App } from "../logic/app";
 import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
-import { pageNumber, rowsOf, type Row, type Visit } from "../logic/visit";
+import { hiddenThreads, pageNumber, rowsOf, type Row, type Visit } from "../logic/visit";
 import { classes } from "./classes";
 import { openPopup, PopupButton } from "./popup";
 
@@ -42,7 +42,7 @@ export function MenuView({ app, visit }: { app: App; visit: Visit }) {
     <div ref={menu} class="menu-space">
       <div ref={ruler} class="menu-ruler" aria-hidden="true" />
       {rows.length === 0 ? (
-        <p class="menu-empty" tabIndex={-1} data-home>{texts.emptyMenu}</p>
+        <p class="menu-empty" tabIndex={-1} data-home>{texts.emptyMenu}{hiddenThreads(visit) > 0 && ` ${texts.hidden(hiddenThreads(visit))}.`}</p>
       ) : (
         <div id="menu" class="menu" role="treegrid" aria-multiselectable="true" aria-label={`${texts.menuOf(visit.menu.group)}, ${texts.page(page, pages)}`}>
           {rows.map((row, at) => <RowView key={`${row.thread}/${row.article}`} app={app} row={row} at={at} current={at === visit.cursor} now={now} />)}
@@ -59,13 +59,13 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
     <div
       role="row"
       class={classes(
-        child ? "article-row" : "thread", row.chosen === "all" && "is-selected", row.chosen === "some" && "is-partly-selected",
+        child ? "article-row" : "thread", row.chosen === "all" && "is-selected", row.chosen === "some" && "is-partly-selected", row.byRule && "is-by-rule", row.hidden && "is-hidden",
         row.read && "is-read", row.later && "is-later", current && "is-current",
       )}
       aria-level={child ? 2 : 1}
       aria-selected={row.chosen === "all"}
       aria-expanded={single ? undefined : row.open}
-      aria-label={rowName(row, labelled(app), now)}
+      aria-label={rowName(app, row, now)}
       tabIndex={current ? 0 : -1}
       data-home={current || undefined}
       onContextMenu={(event) => openPopup(app, { kind: "row", at }, event)}
@@ -73,7 +73,7 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
     >
       <span role="gridcell" class="thread-state">
         {labelled(app) && <span class="thread-label">{row.label}</span>}
-        <span class="thread-mark" aria-hidden="true">{row.chosen === "all" ? "✓" : row.chosen === "some" ? "–" : ""}</span>
+        <span class="thread-mark" aria-hidden="true" title={signsOf(app, row).find(([sign]) => sign === "★")?.[1]}>{row.byRule ? (row.chosen === "all" ? "★" : "☆") : row.chosen === "all" ? "✓" : row.chosen === "some" ? "–" : ""}</span>
         {row.chosen === "some" && <span class="spoken">{texts.someSelected(row.chosenCount, row.numbers.length)}</span>}
         {row.read && <span class="spoken">{texts.wasRead}</span>}
       </span>
@@ -92,7 +92,8 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
             <span aria-hidden="true">{row.open ? "▾" : "▸"}</span>
           </button>
         )}
-        <SignView why={child ? row.first.why : row.source.why} later={row.later} />
+        {/* The mark has the star already. */}
+        <SignView signs={signsOf(app, row).filter(([sign]) => sign !== "★")} />
         {child ? <ChildTitle row={row} at={at} /> : <bdi class="thread-subject">{row.source.subject}</bdi>}
         {single && (
           <button
@@ -128,14 +129,14 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
 const labelled = (app: App) => app.singleKeys && !app.state.narrow;
 
 /** What a screen reader says for a row: its texts without the names of the buttons. */
-function rowName(row: Row, labels: boolean, now: number): string {
-  const { subject, articles, why } = row.source;
+function rowName(app: App, row: Row, now: number): string {
+  const { subject, articles } = row.source;
   const child = row.article !== undefined;
   return [
-    labels && row.label,
+    labelled(app) && row.label,
     row.chosen === "some" && texts.someSelected(row.chosenCount, row.numbers.length),
     row.read && texts.wasRead,
-    ...signsOf(child ? row.first.why : why, row.later).map(([, text]) => text),
+    ...signsOf(app, row).map(([, text]) => text),
     !child && subject,
     row.first.from,
     child ? texts.lines(row.first.lines) : articles.length > 1 && texts.articles(articles.length),
@@ -156,7 +157,8 @@ function ChildTitle({ row, at }: { row: Row; at: number }) {
 
 const depthClass = ({ depth }: MenuArticle) => `is-depth-${Math.min(depth, 6)}`;
 
-function signsOf(why: Why | undefined, later: boolean): [sign: string, text: string][] {
+/** A rule is named, so that the reader can tell why, and change it. */
+function signsOf(app: App, { why, later, hidden, byRule }: Row): [sign: string, text: string][] {
   const signs: [string, string][] = [];
   if (later) {
     signs.push(["◷", texts.keptForLater]);
@@ -164,16 +166,16 @@ function signsOf(why: Why | undefined, later: boolean): [sign: string, text: str
   if (why?.answersOwn) {
     signs.push(["↩", texts.answersYou]);
   }
-  if (why?.rule) {
-    signs.push(["★", texts.byRule]);
+  if (why?.rule && (hidden || byRule)) {
+    signs.push(hidden ? ["⊘", `${texts.hiddenByRule}: ${app.ruleText(why.rule)}`] : ["★", `${texts.byRule}: ${app.ruleText(why.rule)}`]);
   }
   return signs;
 }
 
-function SignView({ why, later }: { why: Why | undefined; later: boolean }) {
+function SignView({ signs }: { signs: readonly [sign: string, text: string][] }) {
   return (
     <>
-      {signsOf(why, later).map(([sign, text]) => (
+      {signs.map(([sign, text]) => (
         <span key={text} class="thread-sign" title={text}>
           <span aria-hidden="true">{sign}</span>
           <span class="spoken">{text}</span>

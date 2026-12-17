@@ -64,7 +64,7 @@ describe("the calls", () => {
     expect((await api.allGroups())[2]?.subscribed).toBe(false);
     expect(await api.subscribe(subscriptions)).toEqual(subscriptions);
     expect((await api.menu("local.talk")).threads[0]?.articles[1]?.why).toEqual({ rule: 1 });
-    await api.menu("local.c++", true);
+    await api.menu("local.c++", { all: true });
     expect((await api.article("local.talk", 2)).parts).toHaveLength(4);
     await api.article("local.talk", 2, "koi8-r");
     await api.articleById("<a/b@example.net>");

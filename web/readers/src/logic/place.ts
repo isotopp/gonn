@@ -4,12 +4,13 @@ export type Place =
   | { readonly screen: "groups" }
   | { readonly screen: "all" }
   | { readonly screen: "later" }
+  | { readonly screen: "rules" }
   | { readonly screen: "group"; readonly group: string };
 
 export function placeOf(hash: string): Place {
   const path = hash.replace(/^#/, "");
-  if (path === "/all" || path === "/later") {
-    return { screen: path.slice(1) as "all" | "later" };
+  if (path === "/all" || path === "/later" || path === "/rules") {
+    return { screen: path.slice(1) as "all" | "later" | "rules" };
   }
   if (path.startsWith("/group/")) {
     try {
@@ -30,6 +31,7 @@ export function hashOf(place: Place): string {
       return "#/";
     case "all":
     case "later":
+    case "rules":
       return `#/${place.screen}`;
     case "group":
       return `#/group/${encodeURIComponent(place.group)}`;

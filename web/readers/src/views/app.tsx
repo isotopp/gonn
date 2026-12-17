@@ -2,7 +2,7 @@ import { useEffect } from "preact/hooks";
 import type { App, State } from "../logic/app";
 import { texts } from "../logic/texts";
 import { endOfThread, readingPlace } from "../logic/reading";
-import { chosenThreads, isLastPage, pageNumber } from "../logic/visit";
+import { chosenThreads, hiddenThreads, isLastPage, pageNumber } from "../logic/visit";
 import { ArticleView } from "./article";
 import { CommandButton } from "./command";
 import { AllGroupsView, GroupsView } from "./groups";
@@ -10,6 +10,7 @@ import { DialogView } from "./dialogs";
 import { LaterView } from "./later";
 import { LoginView } from "./login";
 import { MenuView } from "./menu";
+import { RulesView } from "./rules";
 import { useApp } from "./use";
 
 export function AppView({ app }: { app: App }) {
@@ -53,12 +54,16 @@ export function AppView({ app }: { app: App }) {
         {app.motd && <MotdView text={app.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
         {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
+        {state.place.screen === "rules" && <RulesView app={app} state={state} />}
         {state.place.screen === "later" && (app.shown ? <ArticleView app={app} state={state} shown={app.shown} /> : <LaterView app={app} state={state} />)}
         {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
       </main>
       <footer id="footer" class="app-footer" aria-label={texts.footerName}>
         {state.visit && state.visit.starts.length > 1 && app.screen === "menu" && (
           <CommandButton app={app} id="previousPage" class="button" label={texts.previousPage}>{state.narrow ? texts.previousPageShort : texts.previousPage}</CommandButton>
+        )}
+        {state.visit && app.screen === "menu" && !state.narrow && (state.visit.showHidden || hiddenThreads(state.visit) > 0) && (
+          <CommandButton app={app} id="hiddenThreads" class="button">{state.visit.showHidden ? texts.leaveOutHidden : texts.showHidden(hiddenThreads(state.visit))}</CommandButton>
         )}
         <span class="grow" />
         {app.screen === "article" && <CommandButton app={app} id="back" class="button" label={app.backText}>{state.narrow ? (app.backText === texts.backToMenu ? texts.backToMenuShort : texts.previousPageShort) : app.backText}</CommandButton>}
@@ -96,6 +101,8 @@ function title({ place }: State): string {
       return texts.findGroups;
     case "later":
       return texts.laterTitle;
+    case "rules":
+      return texts.rulesTitle;
     case "group":
       return place.group;
   }
@@ -109,6 +116,8 @@ function placeText(app: App): string {
       return "";
     case "groups":
       return groups ? texts.groupsWithNews(groups.groups.filter((group) => group.unread > 0).length) : "";
+    case "rules":
+      return state.rules ? texts.rulesCount(state.rules.length) : "";
     case "later":
       return later ? texts.articles(later.articles.length) : "";
     case "article": {
@@ -127,7 +136,8 @@ function placeText(app: App): string {
       }
       const { page, pages } = pageNumber(visit);
       const threads = chosenThreads(visit);
-      const { hidden, olderUnread } = visit.menu;
+      const { olderUnread } = visit.menu;
+      const hidden = hiddenThreads(visit);
       return [
         awaiting && { open: texts.openLabel, later: texts.keepLabel }[awaiting],
         hidden > 0 && texts.hidden(hidden),

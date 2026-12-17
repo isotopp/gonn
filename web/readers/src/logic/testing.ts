@@ -6,11 +6,13 @@ import article from "../../../../internal/readerapi/testdata/article.json";
 import all from "../../../../internal/readerapi/testdata/groups-all.json";
 import groups from "../../../../internal/readerapi/testdata/groups.json";
 import menu from "../../../../internal/readerapi/testdata/menu.json";
+import rules from "../../../../internal/readerapi/testdata/rules.json";
 import session from "../../../../internal/readerapi/testdata/session.json";
 import settings from "../../../../internal/readerapi/testdata/settings.json";
-import { ApiError, type Api, type Article, type ArticleState, type GroupList, type KnownGroup, type MarksRequest, type Menu } from "./api";
+import { ApiError, type Api, type Article, type ArticleState, type GroupList, type KnownGroup, type MarksRequest, type Menu, type MenuArticle, type Range, type Rule } from "./api";
 import { App } from "./app";
 import type { KeyPress } from "./keys";
+import { rangesOf } from "./marks";
 
 export function refusal(code: string, status: number, retryAfter = 0): ApiError {
   return new ApiError(status, code, `Text of ${code}.`, retryAfter);
@@ -31,6 +33,10 @@ export function fakeApi(replace: Partial<Api> = {}) {
     articleById: async () => article as unknown as Article,
     marks: async (marks: MarksRequest) => ({ groups: [{ name: marks.group, unread: 0 }] }),
     later: async () => ({ articles: [], more: false }),
+    rules: async () => rules.rules as Rule[],
+    addRule: async (rule) => ({ ...rule, id: 9 }),
+    changeRule: async (id, rule) => ({ ...rule, id }),
+    deleteRule: async () => undefined,
     settings: async () => settings,
     saveSettings: async () => undefined,
     ...replace,
@@ -95,6 +101,8 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
   const unread = (name: string) => [...states.get(name)!.values()].filter((state) => state !== "read").length;
   let subscribed: readonly string[] = [...states.keys()];
   let version = 1;
+  let rules: Rule[] = [];
+  let lastRule = 0;
   let kept: readonly string[] = [];
   const site: Partial<Api> = {
     subscribe: async (list) => {
@@ -102,13 +110,53 @@ export function fakeSite(sizes: Readonly<Record<string, readonly number[]>>, men
       return { version: `${++version}`, groups: subscribed };
     },
     groups: async () => ({ version: `${version}`, groups: subscribed.map((name) => ({ name, description: "", posting: "open", unread: unread(name) })) }),
-    menu: async (group, all = false) => {
+    rules: async () => rules,
+    addRule: async (rule) => {
+      const same = rules.find(({ effect, field, value, groups }) => effect === rule.effect && field === rule.field && value === rule.value && groups === rule.groups);
+      const added = { ...rule, id: same?.id ?? ++lastRule };
+      rules = same ? rules.map((other) => (other === same ? added : other)) : [...rules, added];
+      return added;
+    },
+    changeRule: async (id, rule) => {
+      const changed = { ...rule, id };
+      if (!rules.some((other) => other.id === id)) {
+        throw refusal("not_found", 404);
+      }
+      rules = rules.map((other) => (other.id === id ? changed : other));
+      return changed;
+    },
+    deleteRule: async (id) => {
+      if (!rules.some((rule) => rule.id === id)) {
+        throw refusal("not_found", 404);
+      }
+      rules = rules.filter((rule) => rule.id !== id);
+    },
+    menu: async (group, { all = false, hidden: withHidden = false } = {}) => {
       const menu = menuOf(sizes[group]!, group, menus[group]);
       const threads = menu.threads.map((thread) => ({
         ...thread,
         articles: thread.articles.map((article) => ({ ...article, state: states.get(group)!.get(article.number)! })).filter(({ state }) => all || state !== "read"),
       }));
-      return { ...menu, threads: threads.filter(({ articles }) => articles.length > 0) };
+      // Selecting beats hiding, and marks of the user beat both. An author is "name@example.net" in lower case.
+      const ruled = threads.map((thread) => {
+        const articles = thread.articles.map((article) => {
+          const rule = (effect: Rule["effect"]) => rules.find((rule) => rule.effect === effect && ["*", group].includes(rule.groups) &&
+            rule.value.toLowerCase() === { thread: thread.root, subject: thread.subject, author: `${article.from}@example.net` }[rule.field].toLowerCase());
+          const [selects, hides] = [rule("select"), rule("hide")];
+          return article.state !== "unread" ? article : selects ? { ...article, state: "selected" as const, why: { rule: selects.id } }
+            : hides ? { ...article, hidden: true, why: { rule: hides.id } } : article;
+        });
+        return { ...thread, articles };
+      }).filter(({ articles }) => articles.length > 0);
+      const isHidden = (article: MenuArticle) => article.hidden === true;
+      const hiddenArticles = rules.length === 0 ? menu.hiddenArticles : rangesOf(ruled.flatMap(({ articles }) => articles.filter(isHidden).map(({ number }) => number)))
+        .map((range): Range => (typeof range === "number" ? [range, range] : range));
+      return {
+        ...menu,
+        hiddenArticles,
+        hidden: rules.length === 0 ? menu.hidden : ruled.filter(({ articles }) => articles.every(isHidden)).length,
+        threads: withHidden ? ruled : ruled.map((thread) => ({ ...thread, articles: thread.articles.filter((article) => !isHidden(article)) })).filter(({ articles }) => articles.length > 0),
+      };
     },
     marks: async ({ group, ...lists }) => {
       for (const state of ["read", "unread", "selected", "later"] as const) {

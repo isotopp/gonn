@@ -2,8 +2,8 @@
 // methods. What a browser has to offer comes in through the ports.
 
 import { Ahead, articlesAhead, withVanished } from "./ahead";
-import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type MenuArticle, type Session, type Settings } from "./api";
-import { blocksOf } from "./article";
+import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type MenuArticle, type Rule, type Session, type Settings } from "./api";
+import { blocksOf, headerOf } from "./article";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, restoring, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
@@ -16,6 +16,8 @@ import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
 import { itemsOf, titleOf, type Popup, type PopupItem } from "./popup";
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
+import * as rules from "./rules";
+import type { Draft } from "./rules";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
 import { takeBack, undoable, type Action, type Change } from "./undo";
@@ -52,9 +54,14 @@ export interface State {
   readonly offline: boolean;
   /** Whether Caps Lock is on, as far as the last key or click told. */
   readonly caps: boolean;
-  readonly dialog: "goTo" | "help" | "settings" | "logout" | "popup" | undefined;
+  readonly dialog: "goTo" | "help" | "settings" | "logout" | "popup" | "rule" | undefined;
   /** What the open menu of a row is for, with the dialog `popup`. */
   readonly popup: Popup | undefined;
+  /** The rule that the dialog `rule` is about. */
+  readonly draft: Draft | undefined;
+  /** The rules of the reader, once they were needed. */
+  readonly rules: readonly Rule[] | undefined;
+  readonly rulesProblem: string;
   /** Whether the window is as narrow as a phone. Labels and long names of buttons need room. */
   readonly narrow: boolean;
   /** What a key began that the label of a thread has to follow. */
@@ -103,6 +110,10 @@ export interface Mine {
   readonly cleared: Set<string>;
   /** The finished groups whose count is still to be compared with gonn's. */
   readonly finished: Map<string, Visit>;
+  /** The subjects of threads by the Message-ID that a rule names. */
+  readonly subjects: Map<string, string>;
+  /** Counts changes of rules, so that an older menu is not taken for the newest. */
+  ruleTurn: number;
   /** The open group, if its menu is to be loaded again once its marks are in. */
   stale: string | undefined;
   /** Settings that gonn does not have yet. */
@@ -131,6 +142,9 @@ const initial: State = {
   more: false,
   dialog: undefined,
   popup: undefined,
+  draft: undefined,
+  rules: undefined,
+  rulesProblem: "",
   narrow: false,
   awaiting: undefined,
   later: undefined,
@@ -208,7 +222,7 @@ export class App {
         refused: (error) => this.say(texts.subscriptionFailed(error.code === "not_found" ? texts.groupGone : message(error))),
         sessionEnded: (error) => void this.sessionEnded(error),
       }),
-      left: new Map(), actions: [], cleared: new Set(), finished: new Map(), stale: undefined, unsaved: {}, saving: undefined,
+      left: new Map(), actions: [], cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, stale: undefined, unsaved: {}, saving: undefined,
     };
   }
 
@@ -447,6 +461,9 @@ export class App {
           void later.loadLater(this);
         }
         break;
+      case "rules":
+        void rules.loadRules(this);
+        break;
       case "group":
         if (login !== "back" || !this.state.visit) {
           this.openGroup(this.state.place.group);
@@ -564,6 +581,8 @@ export class App {
         return void this.logout();
       case "laterList":
         return this.go({ screen: "later" });
+      case "rules":
+        return this.go({ screen: "rules" });
     }
     if (this.screen === "later") {
       return this.runInLater(command);
@@ -650,6 +669,9 @@ export class App {
       case "later":
         this.keepShown();
         return true;
+      case "rule":
+        this.ruleOfShown();
+        return true;
       case "skipThread":
         if (queue) {
           this.advanceTo(reading.endOfThread(visit!), "whole");
@@ -725,6 +747,10 @@ export class App {
         return this.openRow(visit.cursor, false);
       case "rowMenu":
         return this.openPopup({ kind: "row", at: visit.cursor });
+      case "rule":
+        return this.makeRuleOf(visit.cursor);
+      case "hiddenThreads":
+        return void this.toggleHidden();
       case "openLabel":
         return this.set({ awaiting: "open" });
       case "later":
@@ -757,6 +783,96 @@ export class App {
   private begin(menu: Menu): void {
     this.measured = false;
     this.set({ visit: visits.beginVisit(menu, this.fit) });
+    this.nameRules();
+  }
+
+  /** Rules that were made on another device have no name here yet. */
+  private nameRules(): void {
+    const known = new Set(this.state.rules?.map(({ id }) => id));
+    if ([...this.state.visit!.rules.why.values()].some(({ rule }) => rule !== undefined && !known.has(rule))) {
+      void rules.loadRules(this);
+    }
+  }
+
+  /** Shows what rules hide, or leaves it out. The menu begins anew, with what is chosen. */
+  private async toggleHidden(): Promise<void> {
+    const asked = this.state.visit!;
+    const show = !asked.showHidden;
+    if (show && asked.rules.hidden.size === 0) {
+      return this.say(texts.noHidden);
+    }
+    try {
+      const { api, outbox } = this.mine;
+      await outbox.settled();
+      const menu = await api.menu(asked.menu.group, { hidden: show });
+      const { visit } = this.state;
+      if (visit?.menu !== asked.menu || visit.reading) {
+        return;
+      }
+      const next = visits.beginVisit(menu, this.fit, show);
+      const chosen = new Set([...next.chosen].filter((number) => !visit.marks.has(number) || visit.chosen.has(number)));
+      this.set({ visit: { ...next, chosen, seen: visit.seen } });
+      this.nameRules();
+      this.announce(show ? texts.hidden(visits.hiddenThreads(next)) : texts.leaveOutHidden);
+    } catch (error) {
+      this.failed(error);
+    }
+  }
+
+  // ---------- rules ----------
+
+  /** Asks for a rule about the thread of a row. */
+  makeRuleOf(at: number): void {
+    const { visit } = this.state;
+    const row = visit && visits.rowsOf(visit)[at];
+    if (row) {
+      const { group } = visit.menu;
+      rules.openRule(this, { group, root: row.source.root, subject: row.source.subject, from: row.first.from, article: { group, number: row.first.number } });
+    }
+  }
+
+  private ruleOfShown(): void {
+    const shown = this.shown!;
+    const { visit } = this.state;
+    const found = visit && "number" in shown && shown.group === visit.menu.group ? reading.find(visit, shown.number) : undefined;
+    const { article } = this;
+    const group = this.placeOfShown()?.group;
+    if (found) {
+      rules.openRule(this, { group: visit!.menu.group, root: found.thread.root, subject: found.thread.subject, from: found.article.from, article: shown });
+    } else if (article && group !== undefined) {
+      rules.openRule(this, { group, root: rules.rootOf(article), subject: headerOf(article.headers, "Subject"), from: headerOf(article.headers, "From"), article: shown });
+    }
+  }
+
+  editRule(rule: Rule): void {
+    this.set({ dialog: "rule", draft: rules.draftOfRule(rule, this.nameOf(rule) ?? "") });
+  }
+
+  changeDraft(changes: Partial<Pick<Draft, "effect" | "field" | "where" | "groups" | "days">>): void {
+    const { draft } = this.state;
+    if (draft && !draft.busy) {
+      this.set({ draft: { ...draft, ...changes } });
+    }
+  }
+
+  makeRule(): Promise<void> {
+    return rules.makeRule(this);
+  }
+
+  async deleteRule(rule = this.state.draft?.rule): Promise<void> {
+    if (rule) {
+      await rules.deleteRule(this, rule);
+    }
+  }
+
+  private nameOf({ field, value }: Rule): string | undefined {
+    return field !== "thread" ? value : this.state.visit?.menu.threads.find(({ root }) => root === value)?.subject ?? (this.mine.subjects.get(value) || undefined);
+  }
+
+  /** A rule in words. */
+  ruleText(id: number): string {
+    const rule = this.state.rules?.find((other) => other.id === id);
+    return rule ? rules.textOf(rule, this.nameOf(rule)) : texts.ruleGone;
   }
 
   async loadMenu(group: string, coming?: Promise<Menu>): Promise<void> {
@@ -989,7 +1105,7 @@ export class App {
     try {
       const { api, outbox } = this.mine;
       await outbox.settled();
-      const { threads } = await api.menu(place.group, true);
+      const { threads } = await api.menu(place.group, { all: true });
       const thread = threads.find(({ articles }) => articles.some(({ number }) => number === place.number));
       const older = (thread?.articles ?? []).filter(({ number }) => number !== place.number && !["unread", "selected"].includes(known?.get(number) ?? ""));
       if (this.shown && refKey(this.shown) === key) {
@@ -1024,6 +1140,7 @@ export class App {
     const { visit, peeks, more } = this.state;
     switch (this.screen) {
       case "all":
+      case "rules":
         return texts.myGroups;
       case "later": {
         const kept = this.state.later?.articles.length ?? 0;
@@ -1077,6 +1194,7 @@ export class App {
     const { visit, peeks } = this.state;
     switch (this.screen) {
       case "all":
+      case "rules":
         return this.go({ screen: "groups" });
       case "later": {
         const { articles } = this.state.later ?? { articles: [] };
@@ -1206,7 +1324,7 @@ export class App {
   }
 
   /** Takes a step within the group, and sends the marks that it changes. */
-  private step(visit: Visit, urgent = true): void {
+  step(visit: Visit, urgent = true): void {
     const before = this.state.visit!;
     this.set({ visit });
     this.sendMarks(before, visit, changedMarks(visit.menu.group, before.marks, visit.marks), urgent);
@@ -1506,6 +1624,13 @@ export class App {
     if (!action) {
       return this.say(texts.nothingToUndo);
     }
+    if (action.rule) {
+      void rules.undoRule(this, action.rule).then((done) => {
+        if (!done) {
+          this.mine.actions.push(action);
+        }
+      });
+    }
     const { before, after, edit, group, changes, place: there, later: list } = action;
     let unread = 0;
     if (edit) {
@@ -1600,7 +1725,7 @@ export class App {
   }
 
   closeDialog(): void {
-    this.set({ dialog: undefined, popup: undefined });
+    this.set({ dialog: undefined, popup: undefined, draft: undefined });
   }
 
   openPopup(popup: Popup): void {
@@ -1679,7 +1804,7 @@ export class App {
 
   private moveCursor(by: -1 | 1): void {
     const all = this.state.place.screen === "all";
-    const names = this.state.place.screen === "later" ? (this.state.later?.articles ?? []).map(later.keyOf)
+    const names = this.state.place.screen === "rules" ? (this.state.rules ?? []).map(({ id }) => `${id}`) : this.state.place.screen === "later" ? (this.state.later?.articles ?? []).map(later.keyOf)
       : (all ? this.found.slice(0, shownGroups) : this.state.groups?.groups ?? []).map((group) => group.name);
     const at = this.state.cursor === undefined ? -1 : names.indexOf(this.state.cursor);
     const name = names[Math.max(0, Math.min(names.length - 1, at + by))];

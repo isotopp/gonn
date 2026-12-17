@@ -4,6 +4,7 @@ import type { ArticleState, Group } from "./api";
 import type { Edit } from "./groups";
 import type { Later } from "./later";
 import type { Place } from "./place";
+import type { RuleChange } from "./rules";
 import type { Visit } from "./visit";
 
 /** Marks that an action changed outside of the open group. */
@@ -18,6 +19,7 @@ export interface Action {
   readonly before?: Visit | undefined;
   readonly after?: Visit | undefined;
   readonly changes?: readonly Change[];
+  readonly rule?: RuleChange;
   /** Where undo leads, if not to the group of the visit. */
   readonly place?: Place;
   /** The list of what is kept for later, before the action. */
@@ -35,7 +37,8 @@ export const undoable = 10;
  */
 export function takeBack(current: Visit | undefined, before: Visit, after: Visit): { visit: Visit; known: ReadonlyMap<number, ArticleState> } {
   if (current?.menu !== before.menu) {
-    return { visit: before, known: after.marks };
+    const known = current?.menu.group === before.menu.group ? new Map([...after.marks, ...current.marks]) : after.marks;
+    return { visit: before, known };
   }
   const marks = new Map(current.marks);
   const chosen = new Set(current.chosen);
@@ -50,5 +53,5 @@ export function takeBack(current: Visit | undefined, before: Visit, after: Visit
       }
     }
   }
-  return { visit: { ...before, marks, chosen, fit: current.fit }, known: current.marks };
+  return { visit: { ...before, marks, chosen, fit: current.fit, rules: current.rules }, known: current.marks };
 }

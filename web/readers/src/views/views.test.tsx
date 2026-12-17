@@ -151,6 +151,26 @@ describe("the list of what is kept for later", () => {
   });
 });
 
+describe("rules", () => {
+  it("are made from a dialogue with the thread in it, and name themselves in the row", async () => {
+    const { app, one, press, wait } = await show(fakeSite({ a: [1, 2] }).site, "#/group/a");
+    await press("K");
+    expect(one("dialog#rule").textContent).toContain("This thread: T1");
+    expect(document.activeElement).toBe(one('input[name="effect"]'));
+    expect(one('#rule [type="submit"]').textContent).toBe("Hide, 30 days");
+    await act(async () => { root!.querySelectorAll<HTMLInputElement>('input[name="effect"]')[1]!.click(); await settled(); });
+    await act(async () => { one('#rule [type="submit"]').click(); await settled(); });
+    expect(root!.querySelector("dialog")).toBeNull();
+    expect(one(".thread.is-by-rule").getAttribute("aria-label")).toContain("selected by a rule: Selects the thread “T1” in a until");
+    expect(one(".thread.is-by-rule").getAttribute("aria-selected")).toBe("true");
+    act(() => app.go({ screen: "rules" }));
+    await wait();
+    expect(one("#rules").textContent).toContain("Selects the thread “T1” in a until");
+    await act(async () => { one("#rules .group-open").click(); await settled(); });
+    expect(one("dialog#rule .field.filter")).not.toBeNull();
+  });
+});
+
 describe("a narrow window", () => {
   it("has no labels, and everything else under More and in the menu of a row", async () => {
     const { app, one, wait } = await show(fakeSite({ a: [2, 1], b: [1] }).site, "#/group/a");

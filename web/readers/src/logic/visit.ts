@@ -1,7 +1,7 @@
 // The visit of one group: its menu in pages, what is chosen, and what was
 // seen. Each function returns a new visit and leaves the old one as it was.
 
-import type { ArticleState, Menu, MenuArticle, MenuThread } from "./api";
+import type { ArticleState, Menu, MenuArticle, MenuThread, Why } from "./api";
 import type { Reading } from "./reading";
 
 export const labels = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -10,6 +10,19 @@ export const labels = "abcdefghijklmnopqrstuvwxyz0123456789";
 export interface Position {
   readonly thread: number;
   readonly article?: number;
+}
+
+/** What the rules do with the menu. */
+export interface Ruled {
+  /** The articles that rules hide, unless the reader marked them. */
+  readonly hidden: ReadonlySet<number>;
+  /** The articles that rules select. One that the reader released is among them, but not chosen. */
+  readonly selected: ReadonlySet<number>;
+  readonly why: ReadonlyMap<number, Why>;
+  /** Threads that stay on their page though a rule hides them now, so that no row moves. */
+  readonly stay: ReadonlySet<number>;
+  /** How many threads are hidden as a whole. */
+  readonly threads: number;
 }
 
 export interface Visit {
@@ -21,6 +34,9 @@ export interface Visit {
   readonly kept: ReadonlySet<number>;
   /** The articles to read, by hand or by a rule. */
   readonly chosen: ReadonlySet<number>;
+  readonly rules: Ruled;
+  /** Whether hidden threads are shown at their places. */
+  readonly showHidden: boolean;
   /** The articles of pages that were left with Space. */
   readonly seen: ReadonlySet<number>;
   /** The threads that show their articles. */
@@ -45,6 +61,11 @@ export interface Row extends Position {
   readonly numbers: readonly number[];
   readonly chosen: "none" | "some" | "all";
   readonly chosenCount: number;
+  /** Whether only rules chose what is chosen. */
+  readonly byRule: boolean;
+  /** Why a rule or an answer chose or hid it. */
+  readonly why?: Why | undefined;
+  readonly hidden: boolean;
   readonly read: boolean;
   readonly later: boolean;
   /** Whether all of it is kept for later. */
@@ -53,7 +74,20 @@ export interface Row extends Position {
   readonly open?: boolean;
 }
 
-export function beginVisit(menu: Menu, fit: number): Visit {
+const numbersOf = (ranges: Menu["hiddenArticles"]) =>
+  ranges.flatMap(([first, last]) => Array.from({ length: last - first + 1 }, (_, at) => first + at));
+
+export function ruledBy(menu: Menu): Omit<Ruled, "stay"> {
+  const articles = menu.threads.flatMap((thread) => thread.articles);
+  return {
+    hidden: new Set(numbersOf(menu.hiddenArticles)),
+    selected: new Set(articles.filter(({ state, why }) => state === "selected" && why).map(({ number }) => number)),
+    why: new Map(articles.flatMap(({ number, why }) => (why ? [[number, why] as const] : []))),
+    threads: menu.hidden,
+  };
+}
+
+export function beginVisit(menu: Menu, fit: number, showHidden = false): Visit {
   const marks = new Map<number, ArticleState>();
   const chosen = new Set<number>();
   for (const { articles } of menu.threads) {
@@ -65,14 +99,11 @@ export function beginVisit(menu: Menu, fit: number): Visit {
       }
     }
   }
-  for (const [first, last] of menu.hiddenArticles) {
-    for (let number = first; number <= last; number++) {
-      marks.set(number, "unread");
-    }
-  }
+  const rules = { ...ruledBy(menu), stay: new Set<number>() };
+  rules.hidden.forEach((number) => marks.set(number, "unread"));
   const size = clampSize(fit);
   const kept = new Set([...marks].filter(([, state]) => state === "later").map(([number]) => number));
-  return { menu, marks, kept, chosen, seen: new Set(), open: new Set(), starts: [{ thread: 0 }], size, fit: size, cursor: 0 };
+  return { menu, marks, kept, rules, showHidden, chosen, seen: new Set(), open: new Set(), starts: [{ thread: 0 }], size, fit: size, cursor: 0 };
 }
 
 const clampSize = (fit: number) => Math.max(4, Math.min(labels.length, fit));
@@ -87,8 +118,21 @@ export function fitRows(visit: Visit, fit: number, unseen = false): Visit {
 
 const opens = (visit: Visit, thread: number) => visit.open.has(thread) && visit.menu.threads[thread]!.articles.length > 1;
 
+/** Whether a rule hides the article. What the reader marked is never hidden. */
+export function isHidden({ rules, marks, chosen }: Visit, number: number): boolean {
+  return rules.hidden.has(number) && marks.get(number) === "unread" && !chosen.has(number);
+}
+
+export const hiddenThreads = (visit: Visit) => visit.rules.threads;
+
+/** Whether the thread has no row. */
+export function isLeftOut(visit: Visit, thread: number): boolean {
+  return !visit.showHidden && visit.rules.hidden.size > 0 && !visit.rules.stay.has(thread) &&
+    visit.menu.threads[thread]!.articles.every(({ number }) => isHidden(visit, number));
+}
+
 function positions(visit: Visit): Position[] {
-  return visit.menu.threads.flatMap(({ articles }, thread) => [
+  return visit.menu.threads.flatMap(({ articles }, thread) => isLeftOut(visit, thread) ? [] : [
     { thread },
     ...(opens(visit, thread) ? articles.map((_, article) => ({ thread, article })) : []),
   ]);
@@ -107,9 +151,12 @@ export function rowsOf(visit: Visit): readonly Row[] {
   return all.slice(start, start + visit.size).map((position, at) => {
     const source = visit.menu.threads[position.thread]!;
     const articles = position.article === undefined ? source.articles : [source.articles[position.article]!];
-    const unread = articles.filter(({ number }) => visit.marks.get(number) !== "read");
+    const present = articles.filter(({ number }) => !isHidden(visit, number));
+    const hidden = present.length === 0;
+    const unread = (hidden ? articles : present).filter(({ number }) => visit.marks.get(number) !== "read");
     const numbers = (unread.length > 0 ? unread : articles).map(({ number }) => number);
-    const chosenCount = numbers.filter((number) => visit.chosen.has(number)).length;
+    const chosen = numbers.filter((number) => visit.chosen.has(number));
+    const chosenCount = chosen.length;
     return {
       ...position,
       label: labels[at]!,
@@ -118,6 +165,9 @@ export function rowsOf(visit: Visit): readonly Row[] {
       numbers,
       chosenCount,
       chosen: chosenCount === 0 ? "none" : chosenCount === numbers.length ? "all" : "some",
+      byRule: chosenCount > 0 && chosen.every((number) => visit.marks.get(number) !== "selected"),
+      why: visit.rules.why.get((hidden ? articles : present).find(({ number }) => visit.rules.why.has(number))?.number ?? 0),
+      hidden,
       read: unread.length === 0,
       later: articles.some(({ number }) => visit.marks.get(number) === "later"),
       allLater: numbers.every((number) => visit.marks.get(number) === "later"),

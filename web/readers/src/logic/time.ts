@@ -30,6 +30,10 @@ export function ageInWords(date: string, now: number): string {
   return words && /^\d/.test(text) ? `${count(parseInt(text, 10), words)} ago` : text;
 }
 
+export function dayOf(date: string): string {
+  return new Date(date).toLocaleDateString("en-GB", { dateStyle: "long" });
+}
+
 export function fullDate(date: string): string {
   const time = new Date(date);
   return Number.isNaN(time.getTime()) ? "" : time.toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" });

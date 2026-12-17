@@ -3,13 +3,13 @@
 
 import { isSingle } from "./keys";
 
-export type ScreenName = "groups" | "all" | "later" | "menu" | "article";
+export type ScreenName = "groups" | "all" | "later" | "rules" | "menu" | "article";
 
 export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
-  | "rowMenu" | "logout" | "later" | "laterList"
+  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
@@ -22,6 +22,7 @@ const anywhere: readonly Command[] = [
   { id: "undo", keys: ["Undo"], label: "Take back the last action, up to ten times" },
   { id: "goTo", keys: ["G"], label: "Go to a group by its name" },
   { id: "help", keys: ["?"], label: "Show the keys of this screen" },
+  { id: "rules", keys: [], label: "Show my rules, which select and hide threads" },
   { id: "settings", keys: [], label: "Settings" },
   { id: "logout", keys: [], label: "Log out" },
 ];
@@ -64,6 +65,13 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups" },
     ...anywhere,
   ],
+  rules: [
+    { id: "up", keys: ["ArrowUp"], label: "Previous rule" },
+    { id: "down", keys: ["ArrowDown"], label: "Next rule" },
+    { id: "myGroups", keys: ["=", "Escape"], label: "Show my groups" },
+    laterList,
+    ...anywhere,
+  ],
   menu: [
     { id: "go", keys: ["Space"], label: "Go on: the next page, then the selected articles, then the next group" },
     { id: "goUnseen", keys: ["Enter"], label: "Go on, but pass nothing over: what is not selected stays unread" },
@@ -74,6 +82,8 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "close", keys: ["ArrowLeft", ")"], label: "Close the thread" },
     { id: "openLabel", keys: ["("], label: "Open the thread whose label follows" },
     { id: "later", keys: ["L"], label: "Keep for later: the label of a thread follows, or L for the row of the cursor" },
+    { id: "rule", keys: ["K"], label: "Hide or select the thread of the cursor by a rule, or its subject or author" },
+    { id: "hiddenThreads", keys: ["H"], label: "Show the threads that rules hide, or leave them out again" },
     { id: "rowMenu", keys: [","], label: "Open the menu of the row: read, unread and more" },
     { id: "previousPage", keys: ["Shift+Space", "PageUp", "<"], label: "Previous page" },
     { id: "nextPageUnseen", keys: ["PageDown"], label: "Next page, passing nothing over" },
@@ -95,6 +105,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "skipThread", keys: ["k"], label: "Skip the rest of this thread" },
     { id: "addThread", keys: ["*"], label: "Read the rest of this thread too" },
     { id: "later", keys: ["l"], label: "Keep the article for later, and go on" },
+    { id: "rule", keys: ["K"], label: "Hide or select the thread by a rule, or its subject or author" },
     { id: "quotes", keys: ["q"], label: "Open or fold the quotations" },
     { id: "answered", keys: ["a"], label: "Show the article that this one answers" },
     { id: "older", keys: ["o"], label: "List the older articles of this thread" },
