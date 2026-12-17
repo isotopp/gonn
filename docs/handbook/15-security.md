@@ -11,6 +11,7 @@ This chapter describes who can reach what on a gonn site, with which credential,
 | Reader listener | Readers | Reader username and password | Read allowed groups; post to allowed groups, and so send mail to the moderators of moderated ones; cancel own posts |
 | Management HTTPS `/peers/` | Peers' staff | Inbound login or dedicated management login | Read the peer's subscription; change its request |
 | Management HTTPS `/readers/`, if `web.readers` is on | Readers | Reader username and password, then a session cookie | As on the reader listener, and keep their own groups, marks, rules and settings |
+| Management HTTPS `/` and `/handbooks/` | Anyone who can reach it | None | Read the welcome page and this documentation |
 | Management HTTPS `/metrics` | Prometheus | Bearer token from `metrics.token-file` | Read counters |
 | Metrics HTTP | Anyone who can reach it | None | Read counters |
 | Outbound connections | gonn, to peers | Outbound password per peer, stored in plain text | Offer articles to the peer |
@@ -52,7 +53,8 @@ Passwords for peers' inbound logins, management logins, and readers are stored a
 
 - **Transit**: open to your peers' addresses only, if you can. Firewall rules by peer address add a layer the login alone does not.
 - **Reader**: open to your readers. If they are on known networks, restrict it to those.
-- **Management HTTPS**: open to peers who manage their subscriptions, to readers if `web.readers` is on, and to Prometheus if it uses the token endpoint. Nothing else is served there except `/metrics`, the two web apps with their interfaces, and a page with links to the apps. The pages are served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and they load nothing from other sites: their scripts and stylesheets come from the listener itself, and their API calls go to the same listener.
+- **Management HTTPS**: open to peers who manage their subscriptions, to readers if `web.readers` is on, and to Prometheus if it uses the token endpoint. Nothing else is served there except `/metrics`, the two web apps with their interfaces, the welcome page, and the handbooks. The pages are served with a strict content security policy (`default-src 'self'`, no framing, no form posts), and they load nothing from other sites: their scripts and stylesheets come from the listener itself, and their API calls go to the same listener.
+- **The handbooks** at `/handbooks/` are there for everybody who reaches the management listener, and cannot be switched off. They are part of the program: the same text as in gonn's public source, without a name, setting or version of your site. They do show that the site runs gonn, as the welcome page does. If you do not want that, refuse the path in a [reverse proxy](05-configuration.md#behind-a-reverse-proxy); the [example for Apache](../examples/proxy/apache.conf) has the lines, commented out.
 - **Metrics HTTP**: loopback or a private network only. It has no authentication. It reveals every peer's name, queue depth, reply counts and round trips, sync times, article counts, the admission state and the buffer names ([metrics reference](../reference/metrics.md#what-the-plain-listener-reveals)). When it is bound to anything but loopback, gonn warns at start, on `reload` and on `config set`:
 
   ```text

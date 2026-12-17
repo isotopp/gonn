@@ -41,7 +41,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
 | `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
-| `GONN_WEB_ENABLED` | `web.enabled` | live | Serve the web apps and authenticated `/metrics` over HTTPS. |
+| `GONN_WEB_ENABLED` | `web.enabled` | live | Serve the web apps, the handbooks and authenticated `/metrics` over HTTPS. |
 | `GONN_WEB_ADDRESS` | `web.address` | live | Management HTTPS listener. |
 | `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' subscription app and API at `/peers/`. |
 | `GONN_WEB_READERS` | `web.readers` | live | Offer the newsreader at `/readers/`. |
