@@ -24,8 +24,8 @@ type Settings struct {
 type Options struct {
 	// Site is the site directory; a peer's TLS CA file is relative to it.
 	Site string
-	// QueueRoot is the directory holding one directory per peer, where
-	// the peer's queue database lives.
+	// QueueRoot is the directory of the queue databases, <peer>.sqlite for
+	// each peer. It is made with the first queue, in a directory that exists.
 	QueueRoot    string
 	QueueOptions queue.Options
 	// PeerQueueOptions, if set, returns the options a peer's queue opens
@@ -72,10 +72,12 @@ type Service struct {
 // New returns a Service that delivers under the given settings. Queue
 // databases open on first use; Close closes them.
 func New(o Options) *Service {
-	return &Service{
-		site: o.Site, streamWindow: o.StreamWindow, queues: newQueues(o.QueueRoot, o.QueueOptions, o.PeerQueueOptions),
+	s := &Service{
+		site: o.Site, streamWindow: o.StreamWindow,
 		flow: o.Flow, history: o.History, storage: o.Storage, settings: o.Settings, onQueueFailure: o.OnQueueFailure,
 	}
+	s.queues = newQueues(o.QueueRoot, o.QueueOptions, o.PeerQueueOptions, s.registered)
+	return s
 }
 
 // Close closes every open queue database.
@@ -98,6 +100,12 @@ func (s *Service) current() Settings {
 	return s.settings
 }
 
+// registered reports whether the published registry has the named peer.
+func (s *Service) registered(name string) bool {
+	_, found := s.current().Registry.Lookup(name)
+	return found
+}
+
 // attach registers the named peer's delivery worker while transit is
 // enabled. It reads the settings and attaches under the Service's lock, as
 // one step, so a worker cannot attach after transit was disabled.
@@ -111,8 +119,8 @@ func (s *Service) attach(ctx context.Context, name string) *peerflow.OutboundLin
 }
 
 // Queue returns the named peer's queue database, opening and creating it
-// on first use. A failed open can be retried without affecting any other
-// peer's queue.
+// on first use. It makes none for a peer that is not registered. A failed
+// open can be retried without affecting any other peer's queue.
 func (s *Service) Queue(ctx context.Context, peer string) (*queue.Store, error) {
 	return s.queues.forPeer(ctx, peer)
 }

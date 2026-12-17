@@ -53,9 +53,11 @@ func peerCommand(site *string) *cobra.Command {
 			Use:   "remove <peer>",
 			Short: "Remove a peer, discarding its queue and keeping its directory",
 			Long: "Remove a peer: drop it from the registry, end its sessions and transfers\n" +
-				"at once, discard the articles waiting for it, and move peers/<peer>/ to\n" +
-				"peers/.removed/<peer>-<UTC time>/. To restore its agreements and\n" +
-				"subscription, move the directory back and run gonn reload.",
+				"at once, delete its queue with the articles waiting for it, and move\n" +
+				"peers/<peer>/ to peers/.removed/<peer>-<UTC time>/. If the queue cannot be\n" +
+				"deleted, the peer is removed all the same, and the error names the file. To\n" +
+				"restore its agreements and subscription, move the directory back and run\n" +
+				"gonn reload.",
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, control.Request{Action: "peer.remove", Args: args})

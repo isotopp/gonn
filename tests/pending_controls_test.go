@@ -122,7 +122,7 @@ func (s *controlSite) groupFile() (string, time.Time) {
 // the daemon has stopped.
 func (s *controlSite) queuedFor() []string {
 	s.t.Helper()
-	peerQueue, err := queue.Open(s.t.Context(), filepath.Join(s.site, "peers", "down", "outbound.sqlite"))
+	peerQueue, err := queue.Open(s.t.Context(), peerQueuePath(s.site, "down"))
 	if err != nil {
 		s.t.Fatal(err)
 	}

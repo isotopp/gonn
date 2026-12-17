@@ -49,12 +49,11 @@ func TestPublishGatesWorkerAttach(t *testing.T) {
 // each with its database file, whose filesystem the free-space check reads.
 func TestOpenQueuesListsOpenedQueuesByPeer(t *testing.T) {
 	root := t.TempDir()
-	for _, peer := range []string{"alpha", "zulu"} {
-		if err := os.Mkdir(filepath.Join(root, peer), 0700); err != nil {
-			t.Fatal(err)
-		}
+	registry, err := peers.NewRegistry([]peers.Peer{{Name: "alpha"}, {Name: "zulu"}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	s := New(Options{QueueRoot: root, Flow: peerflow.New(peers.Registry{})})
+	s := New(Options{QueueRoot: root, Flow: peerflow.New(registry), Settings: Settings{Registry: registry}})
 	t.Cleanup(func() { _ = s.Close() })
 	if open := s.OpenQueues(); len(open) != 0 {
 		t.Fatalf("OpenQueues before any open = %v", open)
@@ -78,8 +77,34 @@ func TestOpenQueuesListsOpenedQueuesByPeer(t *testing.T) {
 		if q.Store != opened[q.Peer] {
 			t.Fatalf("OpenQueues gives another store for %s", q.Peer)
 		}
-		if want := filepath.Join(root, q.Peer, QueueFile); q.Path != want {
+		if want := filepath.Join(root, q.Peer+".sqlite"); q.Path != want {
 			t.Fatalf("OpenQueues gives %s the path %q; want %q", q.Peer, q.Path, want)
 		}
+	}
+}
+
+// TestRemovedPeerGetsNoNewQueue checks that an append that still reads the old
+// registry, after peer remove deleted the queue, does not make it again.
+func TestRemovedPeerGetsNoNewQueue(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "queues")
+	registry, err := peers.NewRegistry([]peers.Peer{{Name: "down"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{QueueRoot: root, Flow: peerflow.New(registry), Settings: Settings{Registry: registry}})
+	t.Cleanup(func() { _ = s.Close() })
+	if _, err := s.Queue(t.Context(), "down"); err != nil {
+		t.Fatal(err)
+	}
+	s.Publish(Settings{})
+	if err := s.DiscardQueue("down"); err != nil {
+		t.Fatal(err)
+	}
+	s.ForgetQueue("down")
+	if _, err := s.Queue(t.Context(), "down"); err == nil {
+		t.Error("a queue opened for a peer that is not registered")
+	}
+	if files, err := os.ReadDir(root); err != nil || len(files) != 0 {
+		t.Errorf("the removed peer has files in the queue directory: %v, %v", files, err)
 	}
 }

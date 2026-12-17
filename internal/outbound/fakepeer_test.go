@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -292,15 +291,11 @@ func newHarness(t testing.TB, o harnessOptions) *harness {
 	}
 	h.service = outbound.New(outbound.Options{
 		QueueOptions: onDisk,
-		Site:         dir, QueueRoot: filepath.Join(dir, "peers"), StreamWindow: window,
+		Site:         dir, QueueRoot: filepath.Join(dir, "queues"), StreamWindow: window,
 		Flow: h.flow, History: history,
 		Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"test": buffer}, history),
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: true},
 	})
-	// The daemon makes a peer's directory when it adds the peer.
-	if err := os.MkdirAll(filepath.Join(dir, "peers", fakePeer), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	h.queue, err = h.service.Queue(ctx, fakePeer)
 	if err != nil {
 		t.Fatal(err)

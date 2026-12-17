@@ -29,16 +29,13 @@ func TestCorruptQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
 	}
 	var entries []peers.Peer
 	for _, name := range []string{"broken", "fine"} {
-		if err := os.Mkdir(filepath.Join(root, name), 0o700); err != nil {
-			t.Fatal(err)
-		}
 		entries = append(entries, peers.Peer{
 			Name:         name,
 			Outbound:     &peers.Outbound{Address: "127.0.0.1:1", Username: "u", Password: "fixture"},
 			Subscription: peers.Subscription{Allowed: "*", Requested: "*", Effective: subscription},
 		})
 	}
-	if err := os.WriteFile(filepath.Join(root, "broken", QueueFile), bytes.Repeat([]byte("garbage!"), 16), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "broken.sqlite"), bytes.Repeat([]byte("garbage!"), 16), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	registry, err := peers.NewRegistry(entries)
@@ -88,7 +85,7 @@ func TestCorruptQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
 // the queue; each article still counts as not queued.
 func TestQueueThatCannotBeOpenedIsRetried(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "down", QueueFile), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "down.sqlite"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	subscription, err := peers.CompileEffectiveSubscription("*", "*")

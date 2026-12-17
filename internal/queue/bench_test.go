@@ -12,7 +12,7 @@ import (
 )
 
 func benchmarkEnqueue(b *testing.B, parallel bool) {
-	store, err := queue.Open(context.Background(), filepath.Join(b.TempDir(), "outbound.sqlite"))
+	store, err := queue.Open(context.Background(), filepath.Join(b.TempDir(), "queue.sqlite"))
 	if err != nil {
 		b.Fatal(err)
 	}

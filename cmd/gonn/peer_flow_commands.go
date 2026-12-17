@@ -64,9 +64,9 @@ func (s *daemon) outboundWork(ctx context.Context, name string) (waiting int64, 
 // or the directory cannot be moved, it publishes the previous registry
 // again; the peer is then registered, but its sessions have ended and its
 // queue may be partly discarded, as the error says. A queue that cannot be
-// discarded does not stop the removal: what is left of it moves into the
-// backup. It holds the daemon's mutex throughout, so no other change of
-// the registry comes in between.
+// deleted does not stop the removal: the error names the file that is left.
+// It holds the daemon's mutex throughout, so no other change of the registry
+// comes in between.
 func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a peer name")
@@ -100,8 +100,8 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 	case <-ctx.Done():
 		return restore(ctx.Err())
 	}
-	// The queue stays discarded until the directory has moved, so an
-	// append that read the old registry cannot open it again in between.
+	// The queue stays discarded until the directory has moved. If that fails,
+	// the peer is registered again and can open a new one.
 	defer s.outbound.ForgetQueue(name)
 	discardErr := s.outbound.DiscardQueue(name)
 	moved, err := management.MovePeerAside(s.peerRoot(), name, time.Now())
@@ -112,7 +112,7 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 		return restore(fmt.Errorf("the peer stays registered, but its sessions have ended: %w", err))
 	}
 	if discardErr != nil {
-		return "", fmt.Errorf("removed peer %q to %s, with what is left of its outbound queue: %w", name, moved, discardErr)
+		return "", fmt.Errorf("removed peer %q to %s, but deleting its outbound queue failed: %w", name, moved, discardErr)
 	}
 	if err != nil {
 		// Moved, but the move may not survive a crash.
@@ -120,4 +120,17 @@ func (s *daemon) removePeer(ctx context.Context, args []string) (string, error) 
 	}
 	return fmt.Sprintf("removed peer %s: discarded %d waiting articles and %d in transfer; its directory is now %s\n",
 		name, waiting, inTransfer, moved), nil
+}
+
+// discardLeftQueue requires the daemon's mutex. It deletes a queue left under
+// the name of a peer about to be made. If the peer's directory was deleted by
+// hand and the site reloaded, its worker may still end a transfer, so this ends
+// it first.
+func (s *daemon) discardLeftQueue(name string) error {
+	select {
+	case <-s.flow.Remove(name):
+	case <-time.After(peerRemovalWait):
+		return fmt.Errorf("the delivery worker of an earlier peer %q did not stop within %s", name, peerRemovalWait)
+	}
+	return s.outbound.DiscardLeftQueue(name)
 }

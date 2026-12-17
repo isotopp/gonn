@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"gonn/internal/article"
-	"gonn/internal/outbound"
 	"gonn/internal/reader"
 )
 
@@ -214,7 +213,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 		default:
 		}
 	}
-	if _, err := os.Stat(filepath.Join(site, "peers", "excluded", outbound.QueueFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(peerQueuePath(site, "excluded")); !os.IsNotExist(err) {
 		t.Fatalf("an ineligible peer has an outbound queue: %v", err)
 	}
 

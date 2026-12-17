@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -83,10 +82,6 @@ func testOutboundRetryIsolationAndRetention(t *testing.T, slowStreams bool) {
 		{Name: "healthy", Outbound: agreement(healthy)}, {Name: "slow", Outbound: agreement(slow)},
 	})
 	for _, name := range []string{"healthy", "slow"} {
-		dir := filepath.Join(site, "peers", name)
-		if err := os.Mkdir(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
 		store, err := server.outbound.Queue(t.Context(), name)
 		if err != nil {
 			t.Fatal(err)
@@ -167,7 +162,7 @@ func retryTestServer(t *testing.T, siteDir string, entries []peers.Peer) *retryT
 	server := &retryTestDaemon{history: history, controls: controls, storage: storageManager}
 	flow := peerflow.New(registry)
 	server.outbound = outbound.New(outbound.Options{
-		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: queue.Options{},
+		Site: siteDir, QueueRoot: filepath.Join(siteDir, "storage", "queues"), QueueOptions: queue.Options{},
 		StreamWindow: site.Runtime{}.StreamWindow(), Flow: flow, History: history, Storage: storageManager,
 		Settings: outbound.Settings{Registry: registry, TransitEnabled: cfg.Transit.Enabled},
 	})

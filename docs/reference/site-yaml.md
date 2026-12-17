@@ -318,8 +318,8 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `paths.storage` | path | `storage`, or the path from `gonn init --storage` | restart | Directory for the buffers, the article store (`articles.pebble`), `metadata.sqlite` and the web readers' databases (`users/`). |
-| `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
+| `paths.storage` | path | `storage`, or the path from `gonn init --storage` | restart | Directory for all data: the buffers, the article store (`articles.pebble`), `metadata.sqlite`, the peers' queues (`queues/`) and the web readers' databases (`users/`). |
+| `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer, for its settings. |
 | `paths.nnrp` | path | `nnrp` | restart | Directory of the reader service: accounts, message of the day, moderators list. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
