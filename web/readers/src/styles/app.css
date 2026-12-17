@@ -113,3 +113,63 @@ body {
 }
 .notice-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice-title { margin: 0; font-size: var(--text-normal); }
+
+.grow { flex: 1; }
+.app-place { white-space: nowrap; }
+.app-footer { border-top: var(--border) solid var(--color-line); }
+
+.message { position: fixed; inset-inline: 0; bottom: var(--space-message); display: flex; justify-content: center; pointer-events: none; }
+.message-box {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-message);
+  color: var(--color-on-message);
+  pointer-events: auto;
+}
+
+.page { max-width: var(--width-list); margin: 0 auto; padding: var(--space-2) var(--space-4) var(--space-5); }
+.page-actions { margin: var(--space-4) 0; }
+
+.done { padding: var(--space-5) 0; }
+.done-title { margin: 0; font-size: var(--text-heading); line-height: var(--line-tight); }
+.done-text { margin: var(--space-1) 0 0; }
+
+.groups { margin: 0; padding: 0; list-style: none; }
+.group { display: flex; align-items: center; border-bottom: var(--border) solid var(--color-line); }
+.group:hover { background: var(--color-hover); }
+.group.is-target { box-shadow: inset 0 0 0 var(--focus) var(--color-accent); }
+.group-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.group-open:focus-visible { outline: var(--focus) solid var(--color-accent); }
+.group-text { flex: 1; min-width: 0; }
+.group-name { display: block; color: var(--color-text-quiet); overflow-wrap: anywhere; }
+.group.has-news .group-name, .group.is-subscribed .group-name { color: var(--color-text); font-weight: var(--weight-strong); }
+.group-description { display: block; }
+.group-count { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); color: var(--color-text-quiet); }
+.group.has-news .group-count { color: var(--color-accent); }
+.group-mark { font-size: var(--text-small); color: var(--color-text-quiet); white-space: nowrap; }
+.group.is-subscribed .group-mark { color: var(--color-accent); font-weight: var(--weight-strong); }
+.group-actions { display: flex; opacity: 0; }
+.group:hover .group-actions, .group:focus-within .group-actions { opacity: 1; }
+
+.first-visit { margin: var(--space-4) 0; }
+.filter-label { display: block; margin: var(--space-3) 0 var(--space-1); font-weight: var(--weight-strong); }
+.filter { width: 100%; }
+.found { margin: var(--space-2) 0; }
+
+@media (hover: none) {
+  .group-actions { opacity: 1; }
+}

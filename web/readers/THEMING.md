@@ -27,6 +27,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--line-normal`, `--line-tight`, `--line-article` | Heights of lines |
 | `--weight-strong` | The weight of strong text |
 | `--space-1` to `--space-6` | Distances, from small to large |
+| `--space-message` | The distance of a message from the bottom |
 | `--radius-small`, `--radius`, `--radius-large` | Round corners |
 | `--border`, `--border-strong`, `--focus` | The width of lines, of the mark of a quotation, and of the focus |
 | `--row-height` | The height of a row in the menu. It decides how many fit on a page. |
@@ -39,10 +40,16 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | Name | What it is |
 |---|---|
 | `.app`, `.app-header`, `.app-title`, `.app-main`, `#header`, `#title`, `#main` | The frame |
-| `.button`, `.field` | Buttons and text fields |
+| `.app-footer`, `.app-place`, `#footer`, `#place`, `#go`, `.go` | The bar at the bottom with the button to go on, and the note beside the title |
+| `.button`, `.field`, `.key` | Buttons, text fields, and the name of a key |
 | `.button.is-main`, `.button.is-framed` | The button to go on with, and one with a frame |
 | `.quiet`, `.error`, `.notice`, `.notice-text`, `.notice-title` | Text that matters less, errors, and a box with a note |
 | `#motd`, `.motd`, `.motd-text` | The message of the day |
 | `.start`, `.start-text` | The page while the app starts |
 | `#login`, `.login`, `.login-title`, `.login-intro`, `.login-form`, `.login-label`, `.login-button`, `.login-error` | The login |
-| `#groups`, `.groups`, `.group` | The list of groups |
+| `#message`, `.message`, `.message-box` | The message at the bottom |
+| `.page`, `.page-actions` | What scrolls between the bars |
+| `.done`, `.done-title`, `.done-text` | What shows when all is read |
+| `#groups`, `#all-groups`, `.groups` | The subscribed groups, all groups, and both lists |
+| `.group`, `.group-open`, `.group-text`, `.group-name`, `.group-description`, `.group-count`, `.group-mark`, `.group-actions` | A group and its parts. `.group` has `.has-news`, `.is-subscribed`, or `.is-target` while another one is dragged over it. |
+| `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |

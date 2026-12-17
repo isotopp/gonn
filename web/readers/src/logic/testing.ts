@@ -10,6 +10,7 @@ import session from "../../../../internal/readerapi/testdata/session.json";
 import settings from "../../../../internal/readerapi/testdata/settings.json";
 import { ApiError, type Api, type Article, type GroupList, type KnownGroup, type MarksRequest, type Menu } from "./api";
 import { App } from "./app";
+import type { KeyPress } from "./keys";
 
 export function refusal(code: string, status: number, retryAfter = 0): ApiError {
   return new ApiError(status, code, `Text of ${code}.`, retryAfter);
@@ -47,3 +48,12 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
   };
   return { app: new App({ api, address }), api, address };
 }
+
+/** A key of a US keyboard; "X" is Shift and x. */
+export function key(name: string, more: Partial<KeyPress> = {}): KeyPress {
+  const code = /^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : name === " " ? "Space" : name;
+  return { key: name, code, shift: /^[A-Z]$/.test(name), ctrl: false, meta: false, alt: false, repeat: false, caps: false, ...more };
+}
+
+/** Lets all answers that are ready arrive. */
+export const settled = () => new Promise<void>((done) => setTimeout(done, 0));

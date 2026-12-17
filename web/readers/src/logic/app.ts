@@ -1,7 +1,10 @@
 // What the app does, without Preact and DOM. Views show `state` and call the
 // methods. What a browser has to offer comes in through the ports.
 
-import { ApiError, type Api, type GroupList, type Session, type Settings } from "./api";
+import { ApiError, type Api, type Group, type GroupList, type KnownGroup, type Session, type Settings, type Subscriptions } from "./api";
+import { commandOf, type CommandId } from "./commands";
+import { applyEdit, findGroups, moveBy, type Edit } from "./groups";
+import { keyName, type KeyPress } from "./keys";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
 import { texts } from "./texts";
 
@@ -15,7 +18,19 @@ export interface State {
   /** Why the start failed, with a way to try again. */
   readonly problem: string;
   readonly motd: string | undefined;
+  /** The group that the keys work on, in both lists of groups. */
+  readonly cursor: string | undefined;
+  /** All groups of the account, once they were asked for. */
+  readonly all: readonly KnownGroup[] | undefined;
+  readonly filter: string;
+  /** Shown for some seconds. `id` tells a repeated text from the first. */
+  readonly message: { readonly id: number; readonly text: string } | undefined;
+  /** For a screen reader only. */
+  readonly announcement: { readonly id: number; readonly text: string } | undefined;
 }
+
+/** Where the focus is when a key is pressed. */
+export type Focus = "field" | "control" | "page";
 
 export interface Ports {
   readonly api: Api;
@@ -32,7 +47,16 @@ const initial: State = {
   groups: undefined,
   problem: "",
   motd: undefined,
+  cursor: undefined,
+  all: undefined,
+  filter: "",
+  message: undefined,
+  announcement: undefined,
 };
+
+/** More rows than this in the list of all groups help nobody. */
+export const shownGroups = 200;
+const messageTime = 8_000;
 
 export class App {
   state: State = initial;
@@ -98,6 +122,8 @@ export class App {
 
   private forget(): void {
     this.state = { ...initial };
+    this.edits = [];
+    clearTimeout(this.messageTimer);
   }
 
   private async enter(session: Session): Promise<void> {
@@ -105,6 +131,9 @@ export class App {
     if (!back) {
       const [settings, groups] = await Promise.all([this.ports.api.settings(), this.ports.api.groups()]);
       this.set({ settings, groups, place: placeOf(this.ports.address.read()) });
+      if (groups.groups.length === 0 && this.state.place.screen === "groups") {
+        this.go({ screen: "all" });
+      }
     }
     const motd = session.motd?.trim() || undefined;
     this.set({
@@ -114,6 +143,10 @@ export class App {
       session,
       motd: motd && digest(motd) !== this.state.settings["motd-seen"] ? motd : undefined,
     });
+    this.arrived(!back);
+    if (this.edits.length > 0) {
+      void this.sendEdits();
+    }
   }
 
   /** Shows the login if that is what the error asks for. */
@@ -132,8 +165,10 @@ export class App {
     if (samePlace(place, this.state.place)) {
       return;
     }
+    this.closeMotd();
     this.set({ place });
     this.ports.address.write(hashOf(place));
+    this.arrived();
   }
 
   /** The address was changed, by the browser's back button or by hand. */
@@ -141,6 +176,257 @@ export class App {
     const place = placeOf(this.ports.address.read());
     if (!samePlace(place, this.state.place)) {
       this.set({ place });
+      this.arrived();
+    }
+  }
+
+  /** Loads what a place needs. After a `fresh` start the groups are there. */
+  private arrived(fresh = false): void {
+    if (this.state.phase !== "in") {
+      return;
+    }
+    this.set({ cursor: undefined });
+    switch (this.state.place.screen) {
+      case "groups":
+        if (!fresh) {
+          void this.refreshGroups();
+        }
+        break;
+      case "all":
+        void this.loadAll();
+        break;
+    }
+  }
+
+  // ---------- messages ----------
+
+  private messageId = 0;
+  private messageTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private say(text: string): void {
+    clearTimeout(this.messageTimer);
+    this.set({ message: { id: ++this.messageId, text } });
+    this.messageTimer = setTimeout(() => this.set({ message: undefined }), messageTime);
+  }
+
+  private announce(text: string): void {
+    this.set({ announcement: { id: ++this.messageId, text } });
+  }
+
+  // ---------- keys ----------
+
+  /** Takes a key, and returns whether the browser shall leave it alone. */
+  press(press: KeyPress, focus: Focus): boolean {
+    const key = keyName(press);
+    if (key === undefined || this.state.phase !== "in" || this.state.place.screen === "group") {
+      return false;
+    }
+    const typing = focus === "field" && !["ArrowDown", "Escape"].includes(key);
+    const pressing = focus === "control" && (key === "Space" || key === "Enter");
+    const command = typing || pressing ? undefined : commandOf(this.state.place.screen, key);
+    if (!command) {
+      return false;
+    }
+    if (!press.repeat || command === "up" || command === "down") {
+      this.run(command);
+    }
+    return true;
+  }
+
+  run(command: CommandId): void {
+    const { cursor } = this.state;
+    switch (command) {
+      case "go":
+        return this.goOn();
+      case "up":
+        return this.moveCursor(-1);
+      case "down":
+        return this.moveCursor(1);
+      case "moveUp":
+      case "moveDown":
+        return cursor === undefined ? undefined : this.moveGroup(cursor, command === "moveUp" ? -1 : 1);
+      case "unsubscribe":
+        return cursor === undefined ? undefined : this.unsubscribe(cursor);
+      case "findGroups":
+        return this.go({ screen: "all" });
+      case "myGroups":
+        return this.go({ screen: "groups" });
+    }
+  }
+
+  // ---------- going on ----------
+
+  /** What the main button says. */
+  get step(): string {
+    if (this.state.place.screen === "all") {
+      return texts.myGroups;
+    }
+    const next = this.nextGroup();
+    return next ? texts.startWith(next) : texts.lookForNews;
+  }
+
+  goOn(): void {
+    if (this.state.place.screen === "all") {
+      return this.go({ screen: "groups" });
+    }
+    const next = this.nextGroup();
+    if (next) {
+      this.go({ screen: "group", group: next });
+    } else {
+      void this.refreshGroups();
+    }
+  }
+
+  private nextGroup(): string | undefined {
+    return this.state.groups?.groups.find((group) => group.unread > 0)?.name;
+  }
+
+  // ---------- groups ----------
+
+  private async refreshGroups(): Promise<void> {
+    if (this.edits.length > 0) {
+      return; // It ends with a refresh of its own.
+    }
+    try {
+      const groups = await this.ports.api.groups();
+      if (this.edits.length === 0) {
+        this.set({ groups });
+      }
+    } catch (error) {
+      if (!this.sessionEnded(error)) {
+        this.say(message(error));
+      }
+    }
+  }
+
+  private async loadAll(): Promise<void> {
+    try {
+      const all = await this.ports.api.allGroups();
+      this.set({ all });
+    } catch (error) {
+      if (!this.sessionEnded(error)) {
+        this.say(message(error));
+      }
+    }
+  }
+
+  setFilter(filter: string): void {
+    this.set({ filter, cursor: undefined });
+  }
+
+  /** The groups of the filter, all of them. A view shows the first `shownGroups`. */
+  get found(): readonly KnownGroup[] {
+    const mine = new Set(this.state.groups?.groups.map((group) => group.name));
+    return findGroups(this.state.all ?? [], this.state.filter).map((group) => ({ ...group, subscribed: mine.has(group.name) }));
+  }
+
+  setCursor(name: string): void {
+    if (name !== this.state.cursor) {
+      this.set({ cursor: name });
+    }
+  }
+
+  private moveCursor(by: -1 | 1): void {
+    const all = this.state.place.screen === "all";
+    const names = (all ? this.found.slice(0, shownGroups) : this.state.groups?.groups ?? []).map((group) => group.name);
+    const at = this.state.cursor === undefined ? -1 : names.indexOf(this.state.cursor);
+    const name = names[Math.max(0, Math.min(names.length - 1, at + by))];
+    if (name !== undefined) {
+      this.setCursor(name);
+    }
+  }
+
+  subscribeTo(group: Pick<KnownGroup, "name" | "description" | "posting">): void {
+    void this.edit({ kind: "add", name: group.name }, group);
+  }
+
+  unsubscribe(name: string): void {
+    const names = this.groupNames;
+    const at = names.indexOf(name);
+    if (at < 0) {
+      return;
+    }
+    if (this.state.place.screen === "groups") {
+      this.set({ cursor: names[at + 1] ?? names[at - 1] });
+    }
+    void this.edit({ kind: "remove", name });
+    this.say(texts.unsubscribed(name));
+  }
+
+  moveGroup(name: string, by: -1 | 1): void {
+    const edit = moveBy(this.groupNames, name, by);
+    if (edit) {
+      void this.edit(edit);
+      this.announce(texts.movedTo(name, this.groupNames.indexOf(name) + 1, this.groupNames.length));
+    }
+  }
+
+  moveGroupBefore(name: string, before: string | null): void {
+    void this.edit({ kind: "move", name, before });
+  }
+
+  private get groupNames(): readonly string[] {
+    return (this.state.groups?.groups ?? []).map((group) => group.name);
+  }
+
+  // The list on the page changes at once. The edits go to gonn one after the
+  // other, each on the list that the last answer had.
+  private edits: Edit[] = [];
+  private present: Subscriptions | undefined;
+
+  private async edit(edit: Edit, added?: Omit<Group, "unread">): Promise<void> {
+    const { groups } = this.state;
+    if (!groups) {
+      return;
+    }
+    const known = new Map(groups.groups.map((group) => [group.name, group]));
+    if (added) {
+      known.set(added.name, { name: added.name, description: added.description, posting: added.posting, unread: 0 });
+    }
+    const before = this.groupNames;
+    const names = applyEdit(before, edit);
+    if (names === before) {
+      return;
+    }
+    this.set({ groups: { ...groups, groups: names.flatMap((name) => known.get(name) ?? []) } });
+    this.edits.push(edit);
+    if (this.edits.length === 1) {
+      // Before the first edit, the version and the names belong together.
+      this.present = { version: groups.version, groups: before };
+      await this.sendEdits();
+    }
+  }
+
+  private async sendEdits(): Promise<void> {
+    const mine = this.edits;
+    while (mine[0] && this.present) {
+      try {
+        this.present = await this.send(this.present, mine[0]);
+      } catch (error) {
+        if (this.sessionEnded(error)) {
+          return; // The login goes on with them.
+        }
+        mine.length = 0;
+        this.say(texts.subscriptionFailed(error instanceof ApiError && error.code === "not_found" ? texts.groupGone : message(error)));
+        break;
+      }
+      mine.shift();
+    }
+    if (mine === this.edits) {
+      await this.refreshGroups();
+    }
+  }
+
+  private async send(present: Subscriptions, edit: Edit): Promise<Subscriptions> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.ports.api.subscribe({ version: present.version, groups: applyEdit(present.groups, edit) });
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== "changed" || !error.present || attempt >= 5) {
+          throw error;
+        }
+        present = error.present;
+      }
     }
   }
 
@@ -153,6 +439,8 @@ export class App {
       this.save({ "motd-seen": digest(motd) });
     }
   }
+
+  // ---------- settings ----------
 
   private save(changes: Settings): void {
     this.set({ settings: { ...this.state.settings, ...changes } });
