@@ -2,7 +2,7 @@
 
 **Approved by the operator on 2026-12-17, provisionally.** Derived from the approved [user stories](user-stories.md) and [ADR 0001](adr/0001-peer-queues-in-append-only-files.md). They were written against `epic/data-out-of-etc` at `f563851`, where the queues are already in `queues/<peer>.sqlite`.
 
-**Done on 2026-12-17.** The work began after the release of `v0.2.0`. See the [code review](code-review.md) and the [demo](demo.md).
+**Done on 2026-12-17.** The work began after the release of `v0.2.0`, and is out with [`v0.3.0`](reports/release.md). See the [code review](code-review.md) and the [demo](demo.md).
 
 ```mermaid
 flowchart TB
