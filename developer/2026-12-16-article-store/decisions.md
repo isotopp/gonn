@@ -45,5 +45,8 @@ The operator is away while the epic is finished. These are the instructions, and
 | 29 | T-12 | `GONN_METADATA_READERS` is ignored without a message. In `site.yaml` and as a flag the setting gets the usual error | gonn ignores every variable it does not know. The ticket expected an error | `internal/site/table.go` |
 | 30 | T-12 | There is a setting for the article store's cache, `metadata.article-cache` | It fitted in easily. The default is unchanged | The same |
 | 31 | T-12 | `make test` takes about 7 s more than before the epic (median of 7 pairs), but two of the pairs were over the limit of 10 s | The Mac was busy with other sessions | Measure again on an idle Mac |
+| 32 | T-13 | The handbook tells operators to plan 100 MB of article store for each million articles, and 1 GB more | Measured: 42 MB for history alone, 87 MB with bodies in one group | `docs/handbook/02-planning.md`, `06-storage.md` |
+| 33 | T-13 | The example alert for compaction fires at 1 GB of debt that is still growing | A guess. No site has run long enough to know | `docs/examples/prometheus/alerts.yml` |
+| 34 | Final review | `gonn storage check` on a running daemon reads the tables of the article store, not its log and manifest. With `metadata.check-at-start: false`, opening a damaged store may write files before it refuses | The log and the manifest change all the time, and are checked at every start. Without the check only Pebble can find a damaged table, while it works. Both differ from the wording of US-08 and are in the handbook | `internal/articles/check.go` |
 
 The worktrees and branches of T-01, T-02 and T-06 had been deleted after their merges, before the instruction to keep them. They were restored from the same commits.
