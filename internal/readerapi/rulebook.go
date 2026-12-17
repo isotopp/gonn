@@ -175,15 +175,17 @@ type reason struct {
 // judge returns the state of an article and whether it is hidden, with the
 // reason if that comes from a rule. state is what the user's marks say.
 // Selecting beats hiding, so that a broad rule that hides can have
-// exceptions; and what the user did to the article himself beats both.
+// exceptions; and what the user did to the article himself beats both. Only
+// an author the user has hidden is not selected for answering him.
 func (b *rulebook) judge(row *menuRow, ofThread effects, state string) (newState string, hidden bool, why *reason) {
 	if state == "selected" || state == "later" {
 		return state, false, nil
 	}
-	found := ofThread.or(b.subjects[row.SubjectKey]).or(b.authors[row.AuthorKey])
+	ofAuthor := b.authors[row.AuthorKey]
+	found := ofThread.or(b.subjects[row.SubjectKey]).or(ofAuthor)
 	answersOwn := len(row.References) > 0 && b.own[row.References[len(row.References)-1]] && !b.own[row.MessageID]
 	switch {
-	case found.selects != 0 || answersOwn:
+	case found.selects != 0 || answersOwn && ofAuthor.hides == 0:
 		if state == "read" {
 			return state, false, nil
 		}
