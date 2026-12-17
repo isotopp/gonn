@@ -1,6 +1,17 @@
 # ADR 0001: Write the stores out together, not each article at once
 
-Status: accepted (2026-12-13)
+Status: accepted (2026-12-13), amended (2026-12-17)
+
+**Amendment.** [ADR 0001 of the article-store epic](../../../2026-12-16-article-store/adr/0001-article-metadata-in-pebble.md) moved history, article numbers, ownership and storage references from `metadata.sqlite` to a store of their own, `articles.pebble`. The decisions here stand: one sync round for all stores, recovery instead of prevention, and a sync before each `240`. The text below is as it was decided. These sentences have changed:
+
+| Where | It says | Now |
+|---|---|---|
+| Context | "its history, group numbers and overview are in `metadata.sqlite`" | History and group numbers are in `articles.pebble`. `metadata.sqlite` keeps the pending control messages, the applied checkgroups and the creation times of groups |
+| Decision 2 | "every cycbuff written since the last round, then `metadata.sqlite`, then every peer queue that changed" | Every cycbuff written since the last round, then `articles.pebble`, then `metadata.sqlite`, then every peer queue that changed |
+| Decision 3 | "Article numbers that a rolled-back metadata database hands out again are accepted" | The same, for a rolled-back article store |
+| Decision 5 | "So the round also runs the checkpoints, and commits never checkpoint" | This holds for `metadata.sqlite` and the queues. The article store has no checkpoints. It syncs its log with `F_FULLFSYNC` on macOS, as the cycbuffs do |
+| Consequences | "throughput does not wait for syncs" | Replies still do not wait for a round. But Pebble has one writer for its log, which also syncs, so new articles wait while the log is synced, about once a second |
+| Consequences | "A full disk loses nothing, because the failed commit rolls back, so it defers articles until space returns" | A full disk loses nothing, because a write to the article store that finds no space waits until there is some. Other articles are deferred meanwhile. Less than 10 MB free counts as full |
 
 ## Context
 

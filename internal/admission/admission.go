@@ -553,8 +553,8 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 
 	recorded := a.history.Record(ctx, entry, func(filing articles.Filing) error {
 		if request := incoming.withdrawal; request != nil {
-			// A target ID can be reused once its ownership expires. Recheck
-			// the key under the write lock before publishing the withdrawal.
+			// A target ID can be reused once its ownership expires. Check
+			// the key again in the commit that makes the withdrawal.
 			key, owned, err := filing.OwnedPostKey(request.target, incoming.ownership.AccountID, a.now())
 			if err != nil {
 				return err

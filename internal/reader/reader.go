@@ -26,9 +26,10 @@
 //
 // # Locks
 //
-// The post lock is held for reading while a post is checked and filed, and
-// for writing by HoldPosts, which the daemon calls before a change to what a
-// post is authorized under. So a post sees the reader's policy, the
+// The post lock is a gate (package gate). Posts are inside while they are
+// checked and filed, and HoldPosts shuts it, which the daemon calls before a
+// change to what a post is authorized under. HoldPosts gives up if a post
+// cannot be filed because the disk is full. So a post sees the reader's policy, the
 // catalogue and the settings of one moment. The settings lock guards the
 // published Settings and the function of NotePosts, and nothing else is taken
 // while it is held. The counter of the post limits (postlimit.Counter) has a
@@ -55,6 +56,7 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/articles"
+	"gonn/internal/gate"
 	"gonn/internal/postlimit"
 	"gonn/internal/storage"
 	"gonn/internal/submission"
@@ -79,10 +81,9 @@ type Service struct {
 	storage   *storage.Manager
 	syncNow   func(context.Context) error
 
-	// posts is held for reading while a post is checked and filed, and for
-	// writing by HoldPosts. It is not held while a post is mailed to a
-	// moderator.
-	posts    sync.RWMutex
+	// A post is inside posts while it is checked and filed, but not while it
+	// is mailed to a moderator. HoldPosts shuts it.
+	posts    gate.Gate
 	mu       sync.Mutex
 	settings Settings
 	notePost func(ctx context.Context, accountID, messageID string)

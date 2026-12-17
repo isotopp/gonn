@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,6 +76,9 @@ func fileForCrash(store *articles.Store, n int) (bool, error) {
 
 var errRefused = errors.New("refused")
 
+// forgottenBefore is the date before which expireForCrash forgets articles.
+func forgottenBefore(n int) time.Time { return crashArticle(n).ArrivedAt.Add(-2 * week) }
+
 // expireForCrash is one round of expiry, with all it does to a store: the
 // oldest articles are overwritten, some are withdrawn and cleared, and a week
 // is forgotten. n is an article that was just filed. before is told what may
@@ -91,7 +93,7 @@ func expireForCrash(store *articles.Store, n int, before func(cleared []articles
 	if err != nil {
 		return err
 	}
-	cutoff := crashArticle(n).ArrivedAt.Add(-2 * week)
+	cutoff := forgottenBefore(n)
 	before(entries, cutoff)
 	if _, err := store.ClearOverwrittenReferences(ctx, "ring", entries); err != nil {
 		return err
@@ -100,10 +102,17 @@ func expireForCrash(store *articles.Store, n int, before func(cleared []articles
 	return err
 }
 
+// gone is what expiry may have removed before a crash: the bodies of the cleared
+// articles, and the history of those among them that are dated before cutoff.
+type gone struct {
+	cleared map[string]bool
+	cutoff  time.Time
+}
+
 // checkAfterCrash checks the store's rules, and that it has the promised
-// articles. Then it files and expires, which must leave nothing behind and
-// not use a number again.
-func checkAfterCrash(store *articles.Store, promised []int) error {
+// articles, except for what may be gone. Then it files and expires, which must
+// leave nothing behind and not use a number again.
+func checkAfterCrash(store *articles.Store, promised []int, gone gone) error {
 	ctx, buffer := context.Background(), [16]byte{1}
 	bodies, _, err := store.CheckRules(ctx)
 	if err != nil {
@@ -125,8 +134,24 @@ func checkAfterCrash(store *articles.Store, promised []int) error {
 	if oldest, err := store.BufferReferencesAfter(ctx, buffer, 0, horizon, 1); err != nil || len(oldest) > 0 {
 		return fmt.Errorf("the ring horizon is %d, but there is %+v, %v", horizon, oldest, err)
 	}
+	retained, err := store.BufferReferencesAfter(ctx, buffer, 0, math.MaxInt64, math.MaxInt)
+	if err != nil {
+		return err
+	}
+	haveBody := make(map[string]bool, len(retained))
+	for _, entry := range retained {
+		haveBody[entry.MessageID] = true
+	}
 	for _, n := range promised {
-		if known, err := store.Known(ctx, messageID(n)); err != nil || !known {
+		id := messageID(n)
+		cleared := gone.cleared[id]
+		if !cleared && !haveBody[id] {
+			return fmt.Errorf("article %d of %d promised ones has no body", n, len(promised))
+		}
+		if cleared && crashArticle(n).PostedAt.Before(gone.cutoff) {
+			continue
+		}
+		if known, err := store.Known(ctx, id); err != nil || !known {
 			return fmt.Errorf("article %d of %d promised ones: known %v, %v", n, len(promised), known, err)
 		}
 	}
@@ -189,12 +214,9 @@ func losePower(t *testing.T, seed uint64) (losses int64) {
 	type loss struct {
 		disk     *vfs.MemFS
 		promised []int
-		gone     map[string]bool
-		cutoff   time.Time
+		gone     gone
 	}
-	// What expiry may have removed: these bodies, and the history of those
-	// dated before cutoff.
-	gone, cutoff := map[string]bool{}, time.Time{}
+	expired := gone{cleared: map[string]bool{}}
 	var found []loss
 	disk := &testDisk{FS: mem}
 	disk.before = func() {
@@ -205,7 +227,7 @@ func losePower(t *testing.T, seed uint64) (losses int64) {
 		}
 		config := vfs.CrashCloneCfg{UnsyncedDataPercent: []int{0, 100, random.IntN(101)}[random.IntN(3)], RNG: random}
 		promised := stored[:synced:synced] // First: the sync may end meanwhile.
-		found = append(found, loss{mem.CrashClone(config), promised, maps.Clone(gone), cutoff})
+		found = append(found, loss{mem.CrashClone(config), promised, gone{maps.Clone(expired.cleared), expired.cutoff}})
 	}
 	options := articles.Options{MemTableSize: 64 << 10, CacheSize: 1 << 20}
 	store, err := articles.OpenOn(context.Background(), disk, "articles.pebble", options)
@@ -250,9 +272,9 @@ func losePower(t *testing.T, seed uint64) (losses int64) {
 				mu.Lock()
 				defer mu.Unlock()
 				for _, entry := range cleared {
-					gone[entry.MessageID] = true
+					expired.cleared[entry.MessageID] = true
 				}
-				cutoff = before
+				expired.cutoff = before
 			})
 			if err != nil {
 				t.Error(err)
@@ -267,10 +289,7 @@ func losePower(t *testing.T, seed uint64) (losses int64) {
 	for i, loss := range found {
 		store, err := articles.OpenOn(context.Background(), loss.disk, "articles.pebble", options)
 		if err == nil {
-			promised := slices.DeleteFunc(slices.Clone(loss.promised), func(n int) bool {
-				return loss.gone[messageID(n)] && crashArticle(n).PostedAt.Before(loss.cutoff)
-			})
-			err = errors.Join(checkAfterCrash(store, promised), store.Close(context.Background()))
+			err = errors.Join(checkAfterCrash(store, loss.promised, loss.gone), store.Close(context.Background()))
 		}
 		if err != nil {
 			t.Errorf("seed %d, power loss %d: %v", seed, i, err)
@@ -279,15 +298,16 @@ func losePower(t *testing.T, seed uint64) (losses int64) {
 	return int64(len(found))
 }
 
-// TestKill kills a process that files at full speed and forgets old weeks, and
-// looks for every article that it acknowledged. All have their bodies, so
-// none may be forgotten. GONN_KILLS sets how often.
+// TestKill kills a process that files at full speed, with a ring that overwrites
+// the oldest articles and expiry that forgets old weeks. Then it looks for every
+// article that was acknowledged: with its body, unless the process has said that
+// it is about to clear that. GONN_KILLS sets how often.
 func TestKill(t *testing.T) {
 	if path := os.Getenv("GONN_KILL_PATH"); path != "" {
 		fileUntilKilled(path)
 	}
 	t.Parallel()
-	acknowledged := 0
+	acknowledged, overwritten := 0, 0
 	kills := times(t, "GONN_KILLS", 3)
 	for i := range kills {
 		path := filepath.Join(t.TempDir(), articles.Dirname)
@@ -302,12 +322,26 @@ func TestKill(t *testing.T) {
 			t.Fatal(err)
 		}
 		var promised []int
+		gone := gone{cleared: map[string]bool{}}
 		for reader := bufio.NewReader(out); ; {
 			line, err := reader.ReadString('\n')
 			if err != nil {
 				break // The process is dead, and this line may be incomplete.
 			}
-			n, err := strconv.Atoi(strings.TrimSpace(line))
+			line = strings.TrimSpace(line)
+			if id, ok := strings.CutPrefix(line, "clear "); ok {
+				gone.cleared[id] = true
+				continue
+			}
+			if newest, ok := strings.CutPrefix(line, "forget "); ok {
+				if n, err := strconv.Atoi(newest); err != nil {
+					t.Fatal(err)
+				} else {
+					gone.cutoff = forgottenBefore(n)
+				}
+				continue
+			}
+			n, err := strconv.Atoi(line)
 			if err != nil {
 				t.Fatalf("the process says %q", line)
 			}
@@ -320,12 +354,15 @@ func TestKill(t *testing.T) {
 			t.Fatal("the process filed nothing")
 		}
 		store := openStore(t, path, articles.Options{})
-		if err := checkAfterCrash(store, promised); err != nil {
+		if err := checkAfterCrash(store, promised, gone); err != nil {
 			t.Error(err)
 		}
-		acknowledged += len(promised)
+		acknowledged, overwritten = acknowledged+len(promised), overwritten+len(gone.cleared)
 	}
-	t.Logf("%d kills, %d articles acknowledged", kills, acknowledged)
+	t.Logf("%d kills, %d articles acknowledged, %d of them overwritten", kills, acknowledged, overwritten)
+	if overwritten == 0 || overwritten >= acknowledged {
+		t.Error("the ring did not wrap, or left nothing")
+	}
 }
 
 // fileUntilKilled is the process that TestKill kills. It ends by itself if
@@ -358,7 +395,20 @@ func fileUntilKilled(path string) {
 	}
 	go func() {
 		for {
-			if _, err := store.PruneHistory(context.Background(), crashArticle(int(next.Load())).ArrivedAt.Add(-2*week)); err != nil {
+			// Slower than filing, so that most articles keep their bodies.
+			time.Sleep(5 * time.Millisecond)
+			n := int(next.Load())
+			err := expireForCrash(store, n, func(cleared []articles.BufferReference, _ time.Time) {
+				var said strings.Builder
+				for _, entry := range cleared {
+					said.WriteString("clear " + entry.MessageID + "\n")
+				}
+				said.WriteString("forget " + strconv.Itoa(n) + "\n")
+				if _, err := os.Stdout.WriteString(said.String()); err != nil {
+					fail(err)
+				}
+			})
+			if err != nil {
 				fail(err)
 			}
 		}

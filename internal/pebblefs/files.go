@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/cockroachdb/pebble/v2/vfs"
 
@@ -24,16 +25,26 @@ type diskFS struct {
 }
 
 // Reading, and what only looks at names, goes straight through.
-
-func (f *diskFS) Open(name string, opts ...vfs.OpenOption) (vfs.File, error) {
-	return f.base.Open(name, opts...)
-}
 func (f *diskFS) List(dir string) ([]string, error)      { return f.base.List(dir) }
 func (f *diskFS) Stat(name string) (vfs.FileInfo, error) { return f.base.Stat(name) }
 func (f *diskFS) PathBase(path string) string            { return f.base.PathBase(path) }
 func (f *diskFS) PathJoin(elem ...string) string         { return f.base.PathJoin(elem...) }
 func (f *diskFS) PathDir(path string) string             { return f.base.PathDir(path) }
 func (f *diskFS) Unwrap() vfs.FS                         { return f.base }
+
+// Open does not wait for a free descriptor, because most files are opened for a
+// reader, who should get an answer. But it cannot know whether a compaction
+// asks. After other errors Pebble leaves the tables of that compaction alone,
+// and does not come back to them while commits wait for it. After this one it
+// starts another compaction at once, so the pause is here.
+func (f *diskFS) Open(name string, opts ...vfs.OpenOption) (vfs.File, error) {
+	file, err := f.base.Open(name, opts...)
+	if err != nil && lack("open", err) != nil {
+		time.Sleep(retryEvery)
+		return nil, &givenUp{err}
+	}
+	return file, err
+}
 
 // GetDiskUsage hides the error from Pebble, which would report it like that
 // of a compaction. With ErrUnsupported it goes on with the last value.
@@ -69,7 +80,7 @@ func inUse(err error) error {
 }
 
 // OpenDir opens a directory to sync it. Pebble does this only when it opens
-// a database, and returns the error.
+// a database, and returns the error, also when too many files are open.
 func (f *diskFS) OpenDir(name string) (vfs.File, error) {
 	base, err := f.base.OpenDir(name)
 	if err != nil {
@@ -80,7 +91,8 @@ func (f *diskFS) OpenDir(name string) (vfs.File, error) {
 
 // No error of the following four is an answer that Pebble could use. Even if
 // the file or the directory is missing, it ends the process. The exception is
-// a table that a compaction creates when the disk is full: see compactions.
+// a table that a compaction creates when the disk is full or too many files
+// are open: see compactions.
 
 func (f *diskFS) Create(name string, category vfs.DiskWriteCategory) (vfs.File, error) {
 	f.settleMarker(name)
@@ -186,10 +198,9 @@ func (f *diskFS) settleMarker(name string) {
 	_ = opened.Close()
 }
 
-// remove is the one change that is never held, though the sync before the
-// removal of a marker is. Pebble deletes other files on a goroutine of its
-// own and goes on if that fails: the file is deleted at the next start. If that goroutine were held, deletions would queue up until
-// Pebble waits for the queue with the lock that readers need. And on a full
+// remove is never held, though the sync before the removal of a marker is. Pebble deletes other files on a goroutine of its
+// own and goes on if that fails: the file is deleted at the next start. If that
+// goroutine were held, deletions would queue up until Pebble waits for the queue with the lock that readers need. And on a full
 // disk, deletions are what makes room.
 func (f *diskFS) remove(name string, remove func(string) error) error {
 	if f.disk.halted() {
@@ -387,7 +398,7 @@ func (f *file) Close() error {
 	}
 	err := f.base.Close()
 	if f.compaction && vfs.IsNoSpaceError(err) {
-		return f.disk.compactions.failed(err)
+		return f.disk.compactions.failed(ErrFull, err)
 	}
 	if err != nil && !errors.Is(err, fs.ErrClosed) {
 		f.disk.fail("close", f.name, err)

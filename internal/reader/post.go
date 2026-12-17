@@ -178,15 +178,18 @@ func (s *Service) checkAndFile(ctx context.Context, identity Identity, post Post
 // its own write gate, and other requests can take the control mutex while
 // the article is written. The caller mails a submission without the lock.
 func (s *Service) commitPost(ctx context.Context, identity Identity, raw []byte, trace article.PostingTrace) (admission.Article, admission.Committed, *moderatorMail, error) {
-	s.posts.RLock()
-	defer s.posts.RUnlock()
+	refuse := func(result counters.TransferDisposition, err error) (admission.Article, admission.Committed, *moderatorMail, error) {
+		return admission.Article{}, admission.Committed{Result: result}, nil, err
+	}
+	leave, err := s.posts.Enter(ctx)
+	if err != nil {
+		return refuse(counters.TransferDeferred, err)
+	}
+	defer leave()
 	settings := s.current()
 	account, allowed := settings.account(identity)
 	trace.ComplaintsTo = settings.ComplaintsTo
 
-	refuse := func(result counters.TransferDisposition, err error) (admission.Article, admission.Committed, *moderatorMail, error) {
-		return admission.Article{}, admission.Committed{Result: result}, nil, err
-	}
 	if !allowed {
 		return refuse(counters.TransferRejected, errors.New("reader credentials are no longer valid"))
 	}

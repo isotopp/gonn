@@ -99,14 +99,23 @@ func groupKey(group string, number uint64) []byte {
 	return binary.BigEndian.AppendUint64(key, number)
 }
 
-func referenceKey(buffer [16]byte, id int64) []byte {
+func articleID(key []byte) (int64, error) { return decodeNumber(key[1:]) }
+
+// referenceKey takes the ID unsigned, because the end of a range can be above
+// the highest one.
+func referenceKey(buffer [16]byte, id uint64) []byte {
 	key := append(make([]byte, 0, 1+16+8), referencePrefix)
-	return binary.BigEndian.AppendUint64(append(key, buffer[:]...), uint64(id))
+	return binary.BigEndian.AppendUint64(append(key, buffer[:]...), id)
 }
+
+func referenceID(key []byte) (int64, error) { return decodeNumber(key[1+16:]) }
 
 func stringKey(prefix byte, name string) []byte {
 	return append(append(make([]byte, 0, 1+len(name)), prefix), name...)
 }
+
+// keyName is the name in a stringKey.
+func keyName(key []byte) string { return string(key[1:]) }
 
 func weekKey(w week) []byte {
 	return binary.BigEndian.AppendUint16([]byte{weekPrefix}, uint16(w))

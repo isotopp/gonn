@@ -26,7 +26,9 @@
 // # Admission state
 //
 // The Service consults the site's admission state (admissionstate.Tracker)
-// with one atomic load per offer: while it stops admission, every offer
+// for every offer. The Tracker asks the article store for its state each time,
+// which takes a few atomic loads, and no lock while the store takes articles.
+// While the state stops admission, every offer
 // and post is deferred, but not a post for a moderator, for which nothing
 // is filed. The state follows the article store by itself: disk_full while the
 // store is out of space, and failed once it has failed, whether a filing,
@@ -96,9 +98,6 @@
 // under the groups lock. The group and
 // control message commands run without the daemon's mutex. Nothing in this package takes the daemon's mutex.
 //
-// One exception, during a reload only: after the groups commit, the
-// daemon reads the catalogue (Groups) to publish the reader settings
-// while it still holds storage's lock. No section that holds the groups
-// lock calls into storage, and reloads run one at a time under the
-// daemon's mutex, so this cannot deadlock.
+// A reload commits storage before the groups. State reads them the other way
+// round, so a filing that sees the new groups also sees the new storage rules.
 package admission

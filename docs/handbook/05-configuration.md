@@ -117,7 +117,7 @@ Almost everything applies at once or on `reload`. Two kinds of setting need a re
 - **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `metadata`, `controls` and `login` (except `login.deadline`, which `reload` applies), and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
-  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=8 write-batch=256 outbound-window=256 sync-interval=1s ...
+  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s ...
   ```
 
   An invalid value stops the daemon at start with an error naming the setting as it was given: the flag, the variable, or the key in `site.yaml`.
@@ -210,12 +210,12 @@ These apply to everything the site accepts: articles from peers and posts from r
 | Key | Default | Meaning |
 |---|---|---|
 | `articles.max-bytes` | `131072` (128 KiB) | Largest article accepted. gonn rejects a larger one when it arrives. Raise it if you carry binaries. |
-| `articles.history-window` | `2160h` (90 days) | How long a Message-ID is remembered. Also the oldest posting date accepted. |
+| `articles.history-window` | `2160h` (90 days) | How long a Message-ID is remembered at least; up to eight days longer. Also the oldest posting date accepted. |
 | `articles.crosspost-limit` | `5` | Most distinct groups a reader post may name. Does not apply to peer feeds. |
 | `articles.owner-withdrawal-window` | `720h` (30 days) | How long readers can cancel or supersede their own posts. |
 | `articles.expire-at` | `03:14` | When daily expiry runs, server-local time. |
 
-The history window does two jobs. History keeps the Message-ID of every article gonn accepted or [rejected](../reference/nntp-responses.md#rejected-articles) for this long, so that the same article is refused if it is offered again. And an article whose `Injection-Date`, or `Date` without it, is older than the window is rejected, so an old article cannot slip back in after history has forgotten it. A longer window means a larger metadata database; a shorter one refuses more late or re-injected articles. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.
+The history window does two jobs. History keeps the Message-ID of every article gonn accepted or [rejected](../reference/nntp-responses.md#rejected-articles) for at least this long after it arrived, so that the same article is refused if it is offered again. gonn forgets history by the week, so it keeps an ID for up to eight days longer. And an article whose `Injection-Date`, or `Date` without it, is older than the window is rejected, so an old article cannot slip back in after history has forgotten it. A longer window means a larger article store, but filing does not get slower. A shorter one refuses more late or re-injected articles. A change takes effect at the next expiry. 90 days is a common choice. Do not set it shorter than the time articles take to propagate to you, which is usually days at most.
 
 Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with backups. Chapter 12 covers what expiry does.
 
@@ -227,7 +227,7 @@ Expiry runs daily at `expire-at`. Pick a quiet time that does not collide with b
 
 | Key | Default | Holds |
 |---|---|---|
-| `paths.storage` | `storage` | Buffers and `metadata.sqlite` |
+| `paths.storage` | `storage` | Buffers, `articles.pebble` and `metadata.sqlite` |
 | `paths.peers` | `peers` | One directory per peer, with credentials, subscriptions, and outbound queues |
 | `paths.nnrp` | `nnrp` | Reader accounts, the message of the day, the moderators list, and the web readers' databases |
 | `paths.control-socket` | `run/control.sock` | The control socket |

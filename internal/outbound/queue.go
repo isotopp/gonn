@@ -43,6 +43,8 @@ type queueSlot struct {
 	// queue is closed and its files deleted, and it does not open again
 	// until ForgetQueue drops the slot.
 	discarded bool
+	// unwritten has its own lock.
+	unwritten unwritten
 }
 
 func newQueues(root string, options queue.Options, perPeer func(string, queue.Options) queue.Options) *queues {

@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 
@@ -46,9 +47,12 @@ func (s *Service) Publish(settings Settings) {
 // from filing until release is called. A post on its way to a moderator does
 // not hold it up. The daemon holds it while it changes what a post is
 // authorized under, so a post is filed under one policy.
-func (s *Service) HoldPosts() (release func()) {
-	s.posts.Lock()
-	return s.posts.Unlock
+//
+// On a full disk a post may not be filed until there is space. So while it
+// waits, HoldPosts asks stuck now and then, and gives up with its error.
+// Otherwise all later posts would wait too, instead of getting a reply.
+func (s *Service) HoldPosts(ctx context.Context, stuck func() error) (release func(), err error) {
+	return s.posts.Shut(ctx, stuck)
 }
 
 func (s *Service) current() Settings {

@@ -79,6 +79,31 @@ groups:
         annotations:
           summary: "buffer {{ $labels.buffer }} on {{ $labels.instance }} takes over 0.5 s per sync"
 
+      # The debt goes up and down in normal use, and is absent from a scrape
+      # while the store is busy, so this looks at a longer time.
+      - alert: GonnCompactionBehind
+        expr: |
+          max_over_time(gonn_article_store_compaction_debt_bytes[15m]) > 1e9
+          and delta(gonn_article_store_compaction_debt_bytes[3h]) > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the article store of gonn on {{ $labels.instance }} has {{ $value | humanize1024 }}B still to compact, and it grows"
+          description: "The disk is too slow for the feed, or nearly full. Filing may have to wait."
+
+      # From the node exporter. Set mountpoint to the filesystem of your site.
+      - alert: GonnDiskFilling
+        expr: |
+          1 - node_filesystem_avail_bytes{mountpoint="/var/lib/gonn"}
+            / node_filesystem_size_bytes{mountpoint="/var/lib/gonn"} > 0.8
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} is {{ $value | humanizePercentage }} full"
+          description: "The article store needs spare room to rewrite its files. See docs/handbook/06-storage.md, Disk space."
+
       - alert: GonnOutboundBacklog
         expr: gonn_outbound_waiting > 10000
         for: 30m

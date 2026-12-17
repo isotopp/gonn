@@ -30,7 +30,7 @@ func (r *Reload) Commit() {
 		return
 	}
 	r.done = true
-	r.manager.active = r.next
+	r.manager.activate(r.next)
 	r.manager.mu.Unlock()
 }
 
@@ -46,27 +46,28 @@ func (r *Reload) Discard() {
 
 // reload requires mu.
 func (m *Manager) reload() (Snapshot, error) {
+	active := m.Active()
 	cfg, err := m.readActive()
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if m.syncing && !equalConfigurations(cfg, m.active.Config) {
+	if m.syncing && !equalConfigurations(cfg, active.Config) {
 		return Snapshot{}, errors.New("active storage rules changed while a sync is in progress")
 	}
 	layout, err := compile(cfg)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if len(layout.buffers) != len(m.active.Buffers) {
+	if len(layout.buffers) != len(active.Buffers) {
 		return Snapshot{}, errors.New("buffer changes require storage commands")
 	}
-	for name, buffer := range m.active.Buffers {
+	for name, buffer := range active.Buffers {
 		if layout.buffers[name] != (bufferDefinition{size: buffer.Size(), retired: buffer.retired}) {
 			return Snapshot{}, errors.New("buffer changes require storage commands")
 		}
 	}
-	if !equalMetabufs(cfg.Metabufs, m.active.Config.Metabufs) {
+	if !equalMetabufs(cfg.Metabufs, active.Config.Metabufs) {
 		return Snapshot{}, errors.New("metabuf changes require storage sync")
 	}
-	return Snapshot{Config: cfg, Rules: layout.rules, Buffers: m.active.Buffers, generation: m.active.generation}, nil
+	return Snapshot{Config: cfg, Rules: layout.rules, Buffers: active.Buffers, generation: active.generation}, nil
 }

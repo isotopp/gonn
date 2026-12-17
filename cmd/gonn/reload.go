@@ -275,9 +275,11 @@ func (s *daemon) reload() (string, error) {
 	s.readers = readers
 	s.motd = motd
 	s.moderators = moderatorsList
+	// Storage first: a filing reads the groups and then the storage
+	// (admission.State), so with the new groups it also gets the new rules.
+	storageReload.Commit()
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
-	storageReload.Commit()
 	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	if len(change.kept) == 0 {

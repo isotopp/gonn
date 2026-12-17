@@ -219,8 +219,9 @@ func (m *Manager) ListRules() (string, error) {
 			fmt.Fprintf(&out, "%s\t%s\t%s\n", rule.Name, rule.Groups, rule.Destination)
 		}
 	}
-	write("active", m.active.Config.Rules)
-	if !equalConfigurations(m.active.Config, proposed) {
+	active := m.Active().Config
+	write("active", active.Rules)
+	if !equalConfigurations(active, proposed) {
 		write("proposed (awaiting sync)", proposed.Rules)
 	}
 	return out.String(), nil
@@ -236,7 +237,7 @@ func (m *Manager) Sync(ctx context.Context) error {
 		m.mu.Unlock()
 		return err
 	}
-	current := m.active
+	current := m.Active()
 	m.syncing = true
 	m.mu.Unlock()
 	defer func() {
@@ -276,11 +277,11 @@ func (m *Manager) publish(ctx context.Context, prepared *preparedStorage) error 
 	if !equalConfigurations(draft, prepared.next.Config) {
 		return errors.New("storage proposal changed during sync")
 	}
-	activation, err := m.rotation.placeAdded(ctx, m.active, &prepared.next)
+	activation, err := m.rotation.placeAdded(ctx, m.Active(), &prepared.next)
 	if err != nil {
 		return err
 	}
-	if err := m.forgetRemovedMetabufs(ctx, m.active, prepared.next); err != nil {
+	if err := m.forgetRemovedMetabufs(ctx, m.Active(), prepared.next); err != nil {
 		activation.cancel()
 		return err
 	}
@@ -288,7 +289,7 @@ func (m *Manager) publish(ctx context.Context, prepared *preparedStorage) error 
 		activation.cancel()
 		return err
 	}
-	m.active = prepared.next
+	m.activate(prepared.next)
 	activation.activate(ctx, prepared.next)
 	if err := os.Remove(sitefile.Path(m.site, draftFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Warn("remove published storage draft", "error", err)

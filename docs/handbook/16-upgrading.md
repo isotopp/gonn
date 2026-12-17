@@ -25,14 +25,14 @@ $ go version -m /usr/local/bin/gonn | grep vcs
 
 `vcs.modified=true` means the build had uncommitted changes. Keep a note of the revision you deploy.
 
-**Read what changed.** gonn has no changelog. Read the commit log between the running revision and the new one, and look for changes to configuration, storage, and the metadata database:
+**Read what changed.** gonn has no changelog. Read the commit log between the running revision and the new one, and look for changes to configuration, storage, the article store and the databases:
 
 ```sh
 git log --oneline <running revision>..<new revision>
 git diff --stat <running revision>..<new revision> -- '*.go' README.md docs/
 ```
 
-**Back up** the configuration and `metadata.sqlite` (chapter 13). Database upgrades cannot be undone, so this copy is your way back.
+**Back up** the configuration, and the article store with `metadata.sqlite` ([chapter 13](13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). An upgrade of a store cannot be undone, so this copy is your way back.
 
 ## Upgrade
 
@@ -72,7 +72,7 @@ git diff --stat <running revision>..<new revision> -- '*.go' README.md docs/
 
 The new version may:
 
-- **Upgrade the metadata database schema.** The version is stored in the database. Each upgrade runs in one transaction; if it fails, nothing changes and gonn does not start.
+- **Refuse a store it cannot use.** The stores hold the version of their format. If gonn cannot use one, it does not start, changes nothing, and says why. See the notes below.
 - **Upgrade each peer's queue database** when gonn next opens it.
 - **Rewrite `nnrp/readers.yaml`** to add account identities to accounts that lack them.
 - **Drop retired settings.** For example, gonn ignores the old `withdrawal` section of `site.yaml` and leaves it out the next time it saves the file.
@@ -81,6 +81,34 @@ The new version may:
 Read the commit log for anything else.
 
 ## Notes for particular upgrades
+
+### The article store (2026-12-17)
+
+**All stored articles are lost to readers in this upgrade, and article numbers begin at 1 again.** History, article numbers and post ownership moved from `metadata.sqlite` to the new article store, `storage/articles.pebble` ([chapter 6](06-storage.md#the-article-store)), and gonn cannot convert the old data. The new binary refuses to start on an old `metadata.sqlite`, changes nothing, and lists what to delete:
+
+```text
+gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite" is from an older gonn: it has schema version 14, and this gonn needs 15
+The history, articles and article numbers in it cannot be used. gonn did not start, and nothing was changed.
+To start with an empty history, delete these files and start gonn again:
+  /var/lib/gonn/storage/metadata.sqlite
+  /var/lib/gonn/peers/example/outbound.sqlite
+Leave the buffers (*.cycbuff). New articles overwrite the old ones, which can no longer be read.
+Article numbers begin at 1 again. Posts waiting for peers and control messages waiting for review are lost.
+```
+
+1. Wait until the peers' queues are empty (`waiting` in `gonn stats`), and review the pending control messages (chapter 7). Both are lost otherwise.
+2. Stop gonn, install the new binary, and delete the files in the list. If you may want to go back, move them away instead.
+3. Start gonn. It creates an empty article store and an empty `metadata.sqlite`.
+
+Groups, accounts, peers, subscriptions and settings stay. The buffers stay too; new articles overwrite the old ones in them in time. Peers may offer articles again that you had before, and gonn takes those within the history window as new. Readers cannot cancel posts they made before the upgrade, and newsreaders should reset their read markers for the site.
+
+Also check:
+
+- **Disk space.** The filesystem should stay below 80 % full, buffers included ([chapter 6](06-storage.md#disk-space)).
+- **Memory.** gonn now keeps a cache of 256 MiB to 1 GiB ([chapter 6](06-storage.md#the-article-store)).
+- **`concurrency.metadata-readers` is gone.** With this key in `site.yaml`, gonn does not start: remove it. It ignores the variable `GONN_METADATA_READERS`.
+- **Backups.** A copy of `metadata.sqlite` no longer covers the articles. Change your backup jobs ([chapter 13](13-backup-and-recovery.md#taking-backups)).
+- **Alerts.** `examples/prometheus/alerts.yml` has two new rules, `GonnCompactionBehind` and `GonnDiskFilling`.
 
 ### Commands under their nouns
 
@@ -141,22 +169,22 @@ The key must belong to `gonn`: with mode `0600`, nobody else may read it, and th
 
 ## Going back
 
-An older binary refuses a database that a newer one has upgraded:
+An older binary refuses a database that a newer one has made or upgraded:
 
 ```text
-gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 9
+gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupported metadata schema version 15
 ```
 
 To go back after a schema upgrade:
 
 1. Stop gonn.
-2. Restore `storage/metadata.sqlite` (and peers' `outbound.sqlite`, if you backed them up) from the copy taken before the upgrade. Remove the `metadata.sqlite-wal` and `metadata.sqlite-shm` files next to it first.
+2. Move `storage/articles.pebble`, `storage/metadata.sqlite`, and the `metadata.sqlite-wal` and `metadata.sqlite-shm` files next to it out of the site. Restore `articles.pebble` and `metadata.sqlite` (and peers' `outbound.sqlite`, if you backed them up) from the copy taken before the upgrade. A copy from before 2026-12-17 has no `articles.pebble`, and the old binary needs none.
 3. Put the old binary back: `mv /usr/local/bin/gonn.old /usr/local/bin/gonn`.
 4. Start gonn.
 
-Articles accepted while the new version ran are still in the buffers, but the restored database does not know them. Readers cannot see them, and peers may offer them again; they are accepted as new. Reader posts made since the backup lose their ownership.
+Articles accepted while the new version ran are still in the buffers, but the restored stores do not know them. Readers cannot see them, and peers may offer them again; they are accepted as new. Reader posts made since the backup lose their ownership.
 
-If the upgrade did not change the schema, the old binary starts on the same database, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use the database.
+If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
 
 A buffer can refuse the old binary too. After a crash, gonn records which of a buffer's articles it still has to check, until the ring overwrites them. While it does, releases from before 2026-12-13 refuse that buffer with `invalid cursors`. Run the new release until the ring has written past those articles, or go back without that buffer.
 

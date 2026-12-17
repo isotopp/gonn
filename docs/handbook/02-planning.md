@@ -59,14 +59,15 @@ Both NNTP services require TLS. Offer implicit TLS (563) to everyone, and STARTT
 Disk is the main cost. Plan for:
 
 - **Buffers.** Retention × daily volume, plus 20 % (chapter 6). Text-only feeds are modest; feeds with binaries are orders of magnitude larger. Ask your upstream what it sends per day. If you do not know your volume, start a site with a modest buffer, measure `gonn_accepted_bytes_total` for a week, then size properly.
-- **Metadata.** `metadata.sqlite` grows with the number of articles in history (90 days by default), including those gonn rejected, and needs fast random I/O.
+- **Metadata.** The article store, `articles.pebble`, grows with the number of articles in history (90 days by default), including those gonn rejected. Plan 100 MB for each million articles, and 1 GB more for its logs and the tables it is rewriting ([measurements](14-performance.md#size-of-the-article-store)).
 - **Headroom** for one more buffer while you replace another (chapter 6).
+- **Spare room.** Keep the filesystem **below 80 % full, buffers included**. The article store rewrites its files in the background, and writes the new ones before it deletes the old. So choose the filesystem at least a quarter larger than everything on it.
 
-Use SSD or NVMe. gonn writes the metadata database constantly and syncs it, the buffers and the peer queues about once a second; spinning disks work for small feeds but limit the filing rate. All buffers live in one directory, `paths.storage`. Individual buffers cannot be placed on different filesystems: use one large volume, or a RAID or LVM volume across disks.
+Use SSD or NVMe. gonn syncs the buffers, the article store and the peer queues about once a second, and files no article while the article store syncs its log. Spinning disks should do for small feeds, but nobody has measured them. All buffers live in one directory, `paths.storage`. Individual buffers cannot be placed on different filesystems: use one large volume, or a RAID or LVM volume across disks.
 
 ### CPU and memory
 
-gonn is light. On a recent 18-core laptop it filed over 22,000 small articles per second from one connection, and relayed about 10,000 per second to another gonn over loopback. A few cores and a few GB of RAM carry a full text feed. Memory grows with the number of sessions and the outbound window: each outbound connection, of which a peer has up to 4 by default, can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
+gonn is light. On a recent 18-core laptop it filed over 50,000 small articles per second from one connection, and relayed over 24,000 per second to another gonn over loopback ([chapter 14](14-performance.md#reference-figures)). A few cores and a few GB of RAM carry a full text feed. The article store takes 256 MiB to 1 GiB of memory for its cache, depending on the number of cores, and up to 128 MiB more ([chapter 6](06-storage.md#the-article-store)). Memory also grows with the number of sessions and the outbound window: each outbound connection, of which a peer has up to 4 by default, can hold up to `GONN_OUTBOUND_WINDOW` (256) articles in memory. Chapter 14 covers tuning.
 
 ### Operating system
 

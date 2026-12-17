@@ -34,7 +34,7 @@ flowchart LR
     A -- refused or deferred --> X[Reply to sender]
     A -- accepted --> F[Filing]
     F --> C[(Buffer:<br/>article body)]
-    F --> M[(Metadata database:<br/>history, overview,<br/>article numbers)]
+    F --> M[(Article store:<br/>history,<br/>article numbers)]
     F --> Q[(Outbound queue,<br/>one per downstream)]
     Q --> D[Delivery] --> P[Downstream peer]
     M --> N[Reader service] --> RR[Readers]
@@ -43,7 +43,7 @@ flowchart LR
 
 1. **Offer.** An upstream peer offers an article by its Message-ID. gonn answers whether it wants it. It refuses an article it already knows, and defers one that another peer is sending at that moment. It cannot judge more than that: an offer has only the Message-ID.
 2. **Admission.** gonn reads the article and checks its headers. It rejects an article for no carried group, one that is too old or too large, and one whose `Path` already names the site. It adds its own name to the `Path` of an article it accepts. A reader's post goes through the same checks, plus the reader's posting rules, and gets `.POSTED` in its `Path`.
-3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf** and records the Message-ID in **history**, the overview data, and an article number in each carried group the article names.
+3. **Filing.** gonn chooses a storage destination with the first matching **storage rule**. It writes the body to the current **buffer** of that **metabuf**. In the **article store** it records the Message-ID in **history**, where the body is, and an article number in each carried group the article names.
 4. **Queueing.** For every downstream peer whose **effective subscription** matches at least one of the article's groups, gonn adds the Message-ID to that peer's **outbound queue**. This decision is made once, at arrival.
 5. **Delivery.** gonn connects to each downstream peer that has work waiting, over several connections if there is much of it, and sends queued articles, roughly newest first. It sends the article as stored and never sends an article back to a site already in its `Path`.
 6. **Reading.** Readers see the groups their account allows, browse overview, and fetch article bodies from the buffers.
@@ -78,7 +78,7 @@ A site starts with one metabuf, `default`, holding one 1 GiB buffer, `default.cy
 
 ### Known is not the same as available
 
-**History** remembers every Message-ID the site does not want to see again: of each article it accepted, and of each it decided against, for example because no group is carried. So gonn can refuse a second offer before the transfer. It keeps an entry for the **history window** (90 days by default) even after the body has been overwritten. An article can therefore be known to the site but no longer readable. Overview rows can also briefly outlive their bodies.
+**History** remembers every Message-ID the site does not want to see again: of each article it accepted, and of each it decided against, for example because no group is carried. So gonn can refuse a second offer before the transfer. It keeps an entry for at least the **history window** (90 days by default), and up to eight days longer, because it forgets history by the week. It does so even after the body has been overwritten. An article can therefore be known to the site but no longer readable. It can also stay listed in its groups for a moment after its body has gone.
 
 An article older than the history window is rejected when it arrives, so one whose Message-ID gonn has forgotten cannot come back.
 
@@ -104,7 +104,8 @@ After `gonn init` and a first start, a site directory looks like this:
 │   └── key.pem               private key
 ├── storage/
 │   ├── default.cycbuff       1 GiB article buffer
-│   └── metadata.sqlite       history, overview, article numbers, post ownership
+│   ├── articles.pebble/      article store: history, article numbers, post ownership
+│   └── metadata.sqlite       control messages waiting for review, creation times of groups
 ├── peers/                    one directory per peer
 ├── nnrp/                     reader accounts and their web data, message of the day, moderators list
 ├── run/

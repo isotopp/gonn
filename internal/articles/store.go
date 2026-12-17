@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -77,14 +79,13 @@ type Store struct {
 
 	closeOnce sync.Once
 	closeErr  error
-	// abandoned is closed when Close gives up on a commit that waits for
-	// space.
+	// abandoned is closed when Close gives up on a commit that waits.
 	abandoned chan struct{}
 	// stopping is closed by StopWaiting. gaveUp is set once the writer has
 	// then left a commit behind.
 	stopping chan struct{}
 	stopOnce sync.Once
-	gaveUp   atomic.Bool
+	gaveUp   atomic.Pointer[error]
 	// reading is held by readers while they use the database, so that Close
 	// does not take it away. Its writer is Close alone.
 	reading sync.RWMutex
@@ -110,9 +111,10 @@ type Options struct {
 	// BatchSize limits how many concurrent filings share one commit. Zero
 	// selects sqlbatch.DefaultSize.
 	BatchSize int
-	// Waiting, if set, is called with true when Open begins to wait for space
-	// on a full disk, and with false when it goes on.
-	Waiting func(waiting bool)
+	// Waiting, if set, is called when Open begins to wait, with what it waits
+	// for: the error wraps ENOSPC on a full disk, and EMFILE or ENFILE if too
+	// many files are open. It is called with nil when Open goes on.
+	Waiting func(why error)
 	// Faults let tests see and disturb what the store does to the disk.
 	Faults Faults
 }
@@ -142,7 +144,8 @@ func (d *durations) observe(took time.Duration) {
 }
 
 // Open opens the article store in the directory path, and creates an empty
-// one if there is none. On a full disk it waits for space until ctx ends. It
+// one if there is none. On a full disk, or without a file descriptor to create
+// a file, it waits until ctx ends. It
 // refuses a store that is in use (ErrInUse), and one with a damaged log or
 // manifest (ErrDamaged), whose files it leaves as they are.
 func Open(ctx context.Context, path string, options Options) (*Store, error) {
@@ -150,8 +153,8 @@ func Open(ctx context.Context, path string, options Options) (*Store, error) {
 }
 
 func open(ctx context.Context, base vfs.FS, path string, options Options) (*Store, error) {
-	base = options.Faults.wrap(base)
-	s := &Store{base: base, path: path, disk: pebblefs.New(privateFS{base}), abandoned: make(chan struct{}), stopping: make(chan struct{})}
+	base = options.Faults.wrap(privateFS{base})
+	s := &Store{base: base, path: path, disk: pebblefs.New(base), abandoned: make(chan struct{}), stopping: make(chan struct{})}
 	opened := s.tellWaiting(options.Waiting)
 	db, err := s.disk.Open(ctx, path, s.pebbleOptions(options))
 	opened(err == nil)
@@ -167,10 +170,10 @@ func open(ctx context.Context, base vfs.FS, path string, options Options) (*Stor
 	return s, nil
 }
 
-// tellWaiting calls tell when opening begins to wait for space. The function it
+// tellWaiting calls tell when opening begins to wait. The function it
 // returns must be called after that. It tells the end of the waiting if the
 // store was opened.
-func (s *Store) tellWaiting(tell func(waiting bool)) (opened func(ok bool)) {
+func (s *Store) tellWaiting(tell func(why error)) (opened func(ok bool)) {
 	if tell == nil {
 		return func(bool) {}
 	}
@@ -184,8 +187,8 @@ func (s *Store) tellWaiting(tell func(waiting bool)) (opened func(ok bool)) {
 				waited <- false
 				return
 			case <-tick.C:
-				if state, _ := s.disk.State(); state == Full && s.disk.Held() > 0 {
-					tell(true)
+				if state, err := s.disk.State(); state == Full && s.disk.Held() > 0 {
+					tell(err)
 					waited <- true
 					return
 				}
@@ -195,7 +198,7 @@ func (s *Store) tellWaiting(tell func(waiting bool)) (opened func(ok bool)) {
 	return func(ok bool) {
 		close(stop)
 		if <-waited && ok {
-			tell(false)
+			tell(nil)
 		}
 	}
 }
@@ -258,7 +261,7 @@ func (s *Store) load(ctx context.Context) error {
 		}
 		err = v.walk(prefixRange([]byte{markPrefix}), false, func(key, value []byte) (bool, error) {
 			last, err := decodeNumber(value)
-			s.marks[string(key[1:])] = &mark{group: string(key[1:]), last: last, stored: last}
+			s.marks[keyName(key)] = &mark{group: keyName(key), last: last, stored: last}
 			return true, err
 		})
 		if err != nil {
@@ -292,9 +295,48 @@ func (logger) Fatalf(format string, args ...any) {
 	panic("article store: " + fmt.Sprintf(format, args...))
 }
 
-// privateFS makes the directory of the store accessible to its owner only,
-// because the store holds the keys that withdraw readers' posts.
+// privateFS makes the directory of the store and each file that is created or
+// used again accessible to the owner only, because the store holds the keys that
+// withdraw readers' posts.
 type privateFS struct{ vfs.FS }
+
+func (f privateFS) Create(name string, category vfs.DiskWriteCategory) (vfs.File, error) {
+	file, err := f.FS.Create(name, category)
+	return f.file(name, file, err)
+}
+
+func (f privateFS) OpenReadWrite(name string, category vfs.DiskWriteCategory, opts ...vfs.OpenOption) (vfs.File, error) {
+	file, err := f.FS.OpenReadWrite(name, category, opts...)
+	return f.file(name, file, err)
+}
+
+func (f privateFS) Lock(name string) (io.Closer, error) {
+	lock, err := f.FS.Lock(name)
+	if err == nil {
+		if err = f.hide(name); err != nil {
+			return nil, errors.Join(err, lock.Close())
+		}
+	}
+	return lock, err
+}
+
+func (f privateFS) file(name string, file vfs.File, err error) (vfs.File, error) {
+	if err == nil {
+		if err = f.hide(name); err != nil {
+			return nil, errors.Join(err, file.Close())
+		}
+	}
+	return file, err
+}
+
+// hide changes the mode by name, because opening a lock file again and closing
+// it would give up the lock. Only files on a real disk have a mode.
+func (f privateFS) hide(name string) error {
+	if f.FS != vfs.Default {
+		return nil
+	}
+	return os.Chmod(name, 0o600)
+}
 
 func (f privateFS) MkdirAll(dir string, _ fs.FileMode) error { return f.FS.MkdirAll(dir, 0o700) }
 func (f privateFS) Unwrap() vfs.FS                           { return f.FS }
@@ -320,8 +362,7 @@ func (s *Store) Changed() bool {
 // Sync makes every change durable that was acknowledged before the call.
 // Filing does not wait for it. It writes nothing if nothing was committed
 // since the last successful Sync. Once the disk has failed it returns the
-// failure, and on a disk so full that writes wait an error that wraps
-// ENOSPC. It says nothing of damage, which State does.
+// failure, and if writes wait an error that wraps ENOSPC, or EMFILE or ENFILE. It says nothing of damage, which State does.
 func (s *Store) Sync(ctx context.Context) error {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
@@ -353,16 +394,12 @@ func (s *Store) Sync(ctx context.Context) error {
 // disk.
 type SyncStats struct {
 	Syncs     int64
-	Time      time.Duration
 	Durations latency.Snapshot
 }
 
 // SyncStats reports the syncs since Open.
 func (s *Store) SyncStats() SyncStats {
-	return SyncStats{
-		Syncs: s.syncs.count.Load(), Time: time.Duration(s.syncs.nanos.Load()),
-		Durations: s.syncs.histogram.Snapshot(),
-	}
+	return SyncStats{Syncs: s.syncs.count.Load(), Durations: s.syncs.histogram.Snapshot()}
 }
 
 // FilingStats reports the writer's work on filings since Open.
@@ -379,7 +416,7 @@ const giveUpEvery = 50 * time.Millisecond
 
 // StopWaiting is called when gonn begins to stop, before Close. From then on, a
 // change that finds no space does not wait for it: it returns an error that
-// wraps ENOSPC, as those that wait now do. Whether such a change is stored
+// wraps ENOSPC, or EMFILE or ENFILE, as those that wait now do. Whether such a change is stored
 // shows only when the store is opened again, as after a kill. So after the
 // first of them the store takes no more changes. With enough space nothing is
 // different.
@@ -413,8 +450,8 @@ func (s *Store) close(ctx context.Context) error {
 	for {
 		select {
 		case <-finished:
-			if s.gaveUp.Load() {
-				return s.abandon(pebblefs.ErrFull)
+			if why := s.gaveUp.Load(); why != nil {
+				return s.abandon(*why)
 			}
 			return s.disk.Close(ctx, s.db)
 		case <-s.disk.Failed():
@@ -423,8 +460,8 @@ func (s *Store) close(ctx context.Context) error {
 		case <-ctx.Done():
 			return s.abandon(ctx.Err())
 		case <-tick.C:
-			if s.disk.Held() > 0 {
-				return s.abandon(pebblefs.ErrFull)
+			if err := s.disk.Stuck(); err != nil {
+				return s.abandon(err)
 			}
 		}
 	}

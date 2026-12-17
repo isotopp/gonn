@@ -55,8 +55,14 @@ func (d *Disk) configure(opts *pebble.Options) *pebble.Options {
 	}
 	end := listener.CompactionEnd
 	listener.CompactionEnd = func(info pebble.CompactionInfo) {
-		if info.Err == nil {
+		var files *givenUp
+		switch {
+		case info.Err == nil:
 			d.compactions.succeeded()
+		case errors.As(info.Err, &files) && lack("open", files.err) != ErrFull:
+			// It could not create a table, which is noted already, or not open
+			// one that it was to read.
+			_ = d.compactions.failed(lack("open", files.err), files.err)
 		}
 		end(info)
 	}
@@ -82,8 +88,9 @@ func (d *Disk) configure(opts *pebble.Options) *pebble.Options {
 
 // backgroundError makes the disk fail when a flush or a compaction has, or
 // the reading of a table's statistics. Errors of writing are not among these:
-// they never reach Pebble, except that a table was given up for lack of space,
-// and that counts as a cancelled compaction. Pebble may hold its lock here.
+// they never reach Pebble, except that a table was given up because there is no
+// space or no file descriptor, and that counts as a cancelled compaction.
+// Pebble may hold its lock here.
 //
 // Two errors say nothing about the disk. Pebble cancels a compaction when a
 // change of the tables overtakes it. And when gonn has too many files open,

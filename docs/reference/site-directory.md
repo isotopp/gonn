@@ -56,7 +56,7 @@ Everything a gonn site needs is in one directory, given to every command with `-
 | `storage-proposed.yaml` | First staged storage change | Storage commands | No. |
 | `tls/cert.pem`, `tls/key.pem` | `init`, unless `--tls-cert` and `--tls-key` point elsewhere | You or your ACME hook | Replace, then `reload`. |
 | `storage/*.cycbuff` | `init` (`default`), `storage sync` | The daemon | Never. |
-| `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped. Without it, every stored article is lost to readers. |
+| `storage/articles.pebble/` | First `serve` | The daemon | Never, and delete no file in it. Copy the whole directory, and only while gonn is stopped or from a snapshot ([chapter 13](../handbook/13-backup-and-recovery.md#the-article-store-after-a-brief-stop)). Without it, every stored article is lost to readers. |
 | `storage/metadata.sqlite*` | First `serve` | The daemon | Never. Back up with `sqlite3 .backup` (chapter 13). One from an older gonn [stops the start](#a-metadata-database-from-an-older-gonn). |
 | `peers/<peer>/*` | `peer inbound set`, `peer outbound set` | Peer commands, the management API | See the [peer files reference](peer-files.md). |
 | `peers/.removed/<peer>-<UTC time>/` | `peer remove` | | Removed peers' identity and subscription files, without their queue. Move one back to `peers/<peer>/` and reload to restore the peer. Delete them by hand when sure. |
@@ -151,7 +151,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Item | Size |
 |---|---|
 | Each buffer | Its configured capacity, allocated up front |
-| `articles.pebble` | Grows with the articles in history, rejected ones included, and their groups; watch it. Its logs and the tables it is rewriting take some hundred MB more at times |
+| `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
 | `metadata.sqlite` | Grows with the groups and the pending control messages; small |
 | `outbound.sqlite` | Grows with the queue; shrinks back only as SQLite reuses pages |
 | `nnrp/users/*.sqlite` | Usually well below a megabyte for each web reader |

@@ -125,7 +125,7 @@ type MetabufStats struct {
 	CurrentMemberError string        `json:"current_member_error,omitempty"`
 	// Horizon is the history ID of the newest overwritten article, 0
 	// while nothing has been overwritten; HorizonArrived is its arrival,
-	// null while its history row is gone or there is none.
+	// null if there is none or it is not known.
 	Horizon             *int64     `json:"horizon"`
 	HorizonError        string     `json:"horizon_error,omitempty"`
 	HorizonArrived      *time.Time `json:"horizon_arrived"`
@@ -382,8 +382,8 @@ func (m *Manager) currentMember(ctx context.Context, active Snapshot, metabuf st
 }
 
 // horizon adds the metabuf's ring horizon as a history ID, 0 while
-// nothing has been overwritten, and the arrival time of that article
-// while its history row exists.
+// nothing has been overwritten, and the arrival time of that article, which the
+// metabuf's state keeps, if it is known.
 func (m *Manager) horizon(ctx context.Context, stats *MetabufStats) {
 	horizon, err := m.history.MetabufHorizon(ctx, stats.Name)
 	if err != nil {
@@ -444,11 +444,11 @@ func (m *Manager) oldestRetainedArticle(ctx context.Context, buffer *Buffer) (ar
 	return articles.BufferArticle{}, false, fmt.Errorf("more than %d overwritten references", oldestArticlePage*oldestArticlePages)
 }
 
-// firstRetained holds the buffer's gate shared, like expiry, only to keep
-// the buffer from being closed while it is read. Filings continue meanwhile.
+// firstRetained holds the buffer's reading lock, like expiry, to keep the
+// buffer from being closed while it is read. Filings continue meanwhile.
 func firstRetained(buffer *Buffer, page []articles.BufferArticle) (articles.BufferArticle, bool, error) {
-	buffer.writers.RLock()
-	defer buffer.writers.RUnlock()
+	buffer.reading.RLock()
+	defer buffer.reading.RUnlock()
 	for _, article := range page {
 		available, err := buffer.Available(article.Token)
 		if err != nil || available {

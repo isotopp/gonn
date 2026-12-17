@@ -102,11 +102,11 @@ func (r RetainedArticles) Text() string {
 }
 
 // ListBuffers lists the metabufs and their member buffers with their
-// capacity, write state and count of retained articles.
+// capacity, write state and count of retained articles. It reads every record
+// and can take long, so it holds no lock. If a buffer is removed meanwhile, it
+// may return an error.
 func (m *Manager) ListBuffers(ctx context.Context) (BufferList, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	active := m.active
+	active := m.Active()
 	cfg := active.Config
 	list := BufferList{Metabufs: []ListedMetabuf{}, Buffers: []ListedBuffer{}}
 	for _, metabuf := range cfg.Metabufs {
@@ -148,8 +148,6 @@ func (m *Manager) listedBuffer(ctx context.Context, settings BufferSettings, buf
 // ListRetained lists the articles the buffer name retains with their
 // posting cutoff, which is the posting time plus historyWindow.
 func (m *Manager) ListRetained(ctx context.Context, name string, historyWindow time.Duration) (RetainedArticles, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	buffer, err := m.findBuffer([]string{name})
 	if err != nil {
 		return RetainedArticles{}, err

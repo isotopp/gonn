@@ -33,7 +33,7 @@ func (d *testDisk) GetDiskUsage(string) (vfs.DiskUsage, error) {
 	return vfs.DiskUsage{AvailBytes: free, TotalBytes: 1 << 40, UsedBytes: 1<<40 - free}, nil
 }
 
-// failOn makes the operation "write" or "sync" fail with err from now on.
+// failOn makes the operation "write", "sync" or "create" fail with err from now on.
 func (d *testDisk) failOn(op string, err error) {
 	fault := func(current string) error {
 		if current == op {
@@ -62,6 +62,11 @@ func (d *testDisk) Create(name string, category vfs.DiskWriteCategory) (vfs.File
 	if d.before != nil {
 		d.before()
 	}
+	if fault := d.fault.Load(); fault != nil && strings.HasSuffix(name, ".log") {
+		if err := (*fault)("create"); err != nil {
+			return nil, err
+		}
+	}
 	file, err := d.FS.Create(name, category)
 	if err != nil || !strings.HasSuffix(name, ".log") {
 		return file, err
@@ -70,6 +75,11 @@ func (d *testDisk) Create(name string, category vfs.DiskWriteCategory) (vfs.File
 }
 
 func (d *testDisk) OpenReadWrite(name string, category vfs.DiskWriteCategory, opts ...vfs.OpenOption) (vfs.File, error) {
+	if fault := d.fault.Load(); fault != nil && strings.HasSuffix(name, ".log") {
+		if err := (*fault)("create"); err != nil {
+			return nil, err
+		}
+	}
 	file, err := d.FS.OpenReadWrite(name, category, opts...)
 	if err != nil || !strings.HasSuffix(name, ".log") {
 		return file, err

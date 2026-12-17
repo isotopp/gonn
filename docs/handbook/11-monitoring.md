@@ -56,7 +56,7 @@ outbound downstream.example.com takethis round trip p99: 91ms
 ...
 ```
 
-The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the [web interface for readers](#the-web-interface-for-readers), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
+The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the [web interface for readers](#the-web-interface-for-readers), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), the article store ([below](#the-article-store)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
 
 Read it from the top:
 
@@ -123,6 +123,27 @@ web reader databases open: 1
 
 The text has sums over all calls. The JSON form and Prometheus have each call by itself, without naming a user or a group.
 
+### The article store
+
+```console
+$ gonn stats --site /var/lib/gonn | grep -E 'article store|database articles'
+database articles syncs: 17
+database articles sync p50: 4.55ms
+database articles sync p99: 9.88ms
+article store size bytes: 246836346
+article store log written bytes: 295768575
+article store flush written bytes: 112694539
+article store compaction written bytes: 135545412
+article store compaction debt bytes: 0
+```
+
+- **`size bytes`** is what `articles.pebble` has on disk. It grows until the history window is full, and rises for a while during each compaction.
+- **`written bytes`** count what gonn wrote since it started: first each change to the log, then the same entries to tables (`flush`), then tables merged into larger ones (`compaction`). The three together, divided by `filing batch items`, are the bytes written for each article. Look at it over a day or more, because flushes and compactions come in bursts.
+- **`compaction debt bytes`** estimates what compaction still has to rewrite. It rises with each flush and falls with each compaction. **If it grows for hours, the disk is too slow for the feed.** The article store then gets larger and slower, and may make filing wait. `unknown` means that the store did not answer within half a second, because the disk is slow, full or failing.
+- **`database articles sync`** is the time to sync the store's log. New articles wait that long, about once a second.
+
+The [metrics reference](../reference/metrics.md#article-store) has the details.
+
 ## Prometheus
 
 The same counters are available in Prometheus format, from two places. Use either or both.
@@ -171,6 +192,11 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Batching | `rate(gonn_filing_items_total[5m]) / rate(gonn_filing_batches_total[5m])` | Rises with load; 1 when idle |
 | Flush cost | `rate(gonn_spool_sync_seconds_total[5m]) / rate(gonn_spool_syncs_total[5m])` | Milliseconds on SSD |
 | Slow flushes | `histogram_quantile(0.99, rate(gonn_spool_sync_duration_seconds_bucket[5m]))` | Tens of milliseconds at most on SSD |
+| Article store syncs | `histogram_quantile(0.99, sum by (le) (rate(gonn_database_sync_duration_seconds_bucket{database="articles"}[5m])))` | Tens of milliseconds at most on SSD; filing waits for them |
+| Size of the article store | `gonn_article_store_size_bytes` | Levels off once the history window is full |
+| Bytes written for each article | `sum without (source) (increase(gonn_article_store_written_bytes_total[1d])) / increase(gonn_filing_items_total[1d])` | About 1,000 with ten million articles in history, less with a smaller one; it does not grow from week to week |
+| Compaction debt | `gonn_article_store_compaction_debt_bytes` | Goes up and down, and does not grow for hours |
+| How full the disk is | `1 - node_filesystem_avail_bytes{mountpoint="/var/lib/gonn"} / node_filesystem_size_bytes` (node exporter) | Below 0.8 |
 | Reply time to upstreams | `histogram_quantile(0.99, sum by (command, le) (rate(gonn_transit_reply_duration_seconds_bucket[5m])))` | Milliseconds; steady under load |
 | Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
 | Delivery per peer | `rate(gonn_outbound_replies_total{result="accepted"}[5m])` | Follows the incoming feed and the peer's subscription |
@@ -196,10 +222,12 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnRestarted` | More than two restarts in an hour | Crash loop; check the journal |
 | `GonnFeedStopped` | No accepted article for an hour | Upstream down, its login or TLS failing, inbound paused, catalogue empty |
 | `GonnMostlyRejected` | Rejections over half of acceptances for two hours | Upstream sends uncarried groups (chapter 9) |
-| `GonnAdmissionStopped` | The admission state is not `running` for 5 minutes | Disk full or failing, metadata database damaged (chapter 17) |
+| `GonnAdmissionStopped` | The admission state is not `running` for 5 minutes | Disk full or failing, article store or metadata database damaged (chapter 17) |
 | `GonnDeferring` | More than one deferral per second for 15 minutes | Storage error, such as a failed buffer (chapter 17) |
 | `GonnWriterSaturated` | Writer busy over 80 % for 30 minutes | Disk too slow for the feed (chapter 14) |
 | `GonnSlowSync` | Over 0.5 s per flush | Slow or failing disk |
+| `GonnCompactionBehind` | The article store's compaction debt is over 1 GB, and higher than three hours ago, for an hour | Disk too slow for the feed, or too full (chapter 14) |
+| `GonnDiskFilling` | The filesystem is more than 80 % full for 30 minutes. Needs the node exporter; set `mountpoint` to your own | Long queues, a feed that has grown, too large a buffer (chapter 6) |
 | `GonnOutboundBacklog` | More than 10,000 waiting for a peer for 30 minutes | Peer down or slow |
 | `GonnOutboundStuck` | Articles waiting and nothing delivered for 30 minutes | Peer refuses login, TLS name or CA wrong, peer paused |
 | `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Queue out of space, failed, or corrupt (chapter 17) |
@@ -243,12 +271,13 @@ gonn writes logs to standard error, one line each, with a timestamp and level. U
 journalctl -u gonn --since today
 ```
 
-At startup gonn logs its runtime settings, where each setting comes from ([chapter 5](05-configuration.md#changing-settings-on-a-running-site)), the [check of the metadata database](13-backup-and-recovery.md#a-damaged-metadata-database), and `gonn ready`:
+At startup gonn logs its runtime settings, where each setting comes from ([chapter 5](05-configuration.md#changing-settings-on-a-running-site)), the check of the [metadata database](13-backup-and-recovery.md#a-damaged-metadata-database) and the [article store](13-backup-and-recovery.md#a-damaged-article-store), and `gonn ready`:
 
 ```text
-2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 metadata-readers=18 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=301989888 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 2026/12/14 15:12:09 INFO settings sources path-identity=site.yaml mail-complaints-to=default ...
-2026/12/14 15:12:11 INFO metadata database checked took=1.804s
+2026/12/14 15:12:11 INFO metadata database checked took=0s
+2026/12/14 15:12:11 INFO article store checked took=65ms
 gonn ready
 ```
 
@@ -260,8 +289,11 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `scheduled expiry finished` | The daily expiry run ended well, with what it removed (chapter 12). If this line is missing for a day, the run did not happen. |
 | `scheduled expiry incomplete` | Daily expiry stopped early; run `gonn storage expire` (chapter 12). |
 | `article transfer deferred`, `streaming article transfer deferred` | An incoming article could not be filed; the sender will retry. |
-| `rejected article not entered in history` | The Message-ID of a rejected article could not be written to the metadata database, so the article will be transferred again. The `admission:` line of `gonn stats` shows whether the database has failed. |
+| `rejected article not entered in history` | The Message-ID of a rejected article could not be written to the article store, so the article will be transferred again. The `admission:` line of `gonn stats` shows whether the store has failed. |
 | `local post deferred` | A reader post could not be filed. |
+| `admission state changed` | gonn stopped taking articles, or takes them again, with the state and the reason ([chapter 17](17-troubleshooting.md#admission-paused-or-stopped)). |
+| `start waits for space to open the article store` | The disk is full, and gonn cannot start before there is space (chapter 17). |
+| `sync failed`, `sync waits for space` | A store could not be synced, for good or until there is space, with the store and the error (chapter 17). |
 | `post not sent to the moderator` | A reader's post to a moderated group could not be mailed, with the account, the group, the Message-ID, the step and the error. The reader got a `441` ([chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail)). |
 | `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
 | `outbound connection failed`, `outbound connection restored` | gonn could not connect to a peer, verify its TLS certificate or log in, with the peer, the address and the error; and when a connection worked again. The same failure is logged once an hour (chapter 8). |
@@ -296,7 +328,7 @@ gonn ships no Grafana dashboard. A useful layout, one row each:
 
 1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second; p50 and p99 reply time per transit command.
 2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` and `gonn_outbound_connections` per peer; p50 round trip per peer.
-3. **Storage**: writer busy ratio; p50 and p99 sync time per buffer; p99 filing batch time; filing items per batch.
+3. **Storage**: writer busy ratio; p50 and p99 sync time per buffer and of the article store; p99 filing batch time; filing items per batch; size and compaction debt of the article store.
 4. **Web interface**, if you offer it: requests by result, p99 menu time, active sessions.
 5. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, certificate days left, probe results.
 
