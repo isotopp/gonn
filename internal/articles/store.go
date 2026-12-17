@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -151,8 +153,8 @@ func Open(ctx context.Context, path string, options Options) (*Store, error) {
 }
 
 func open(ctx context.Context, base vfs.FS, path string, options Options) (*Store, error) {
-	base = options.Faults.wrap(base)
-	s := &Store{base: base, path: path, disk: pebblefs.New(privateFS{base}), abandoned: make(chan struct{}), stopping: make(chan struct{})}
+	base = options.Faults.wrap(privateFS{base})
+	s := &Store{base: base, path: path, disk: pebblefs.New(base), abandoned: make(chan struct{}), stopping: make(chan struct{})}
 	opened := s.tellWaiting(options.Waiting)
 	db, err := s.disk.Open(ctx, path, s.pebbleOptions(options))
 	opened(err == nil)
@@ -293,9 +295,48 @@ func (logger) Fatalf(format string, args ...any) {
 	panic("article store: " + fmt.Sprintf(format, args...))
 }
 
-// privateFS makes the directory of the store accessible to its owner only,
-// because the store holds the keys that withdraw readers' posts.
+// privateFS makes the directory of the store and each file that is created or
+// used again accessible to the owner only, because the store holds the keys that
+// withdraw readers' posts.
 type privateFS struct{ vfs.FS }
+
+func (f privateFS) Create(name string, category vfs.DiskWriteCategory) (vfs.File, error) {
+	file, err := f.FS.Create(name, category)
+	return f.file(name, file, err)
+}
+
+func (f privateFS) OpenReadWrite(name string, category vfs.DiskWriteCategory, opts ...vfs.OpenOption) (vfs.File, error) {
+	file, err := f.FS.OpenReadWrite(name, category, opts...)
+	return f.file(name, file, err)
+}
+
+func (f privateFS) Lock(name string) (io.Closer, error) {
+	lock, err := f.FS.Lock(name)
+	if err == nil {
+		if err = f.hide(name); err != nil {
+			return nil, errors.Join(err, lock.Close())
+		}
+	}
+	return lock, err
+}
+
+func (f privateFS) file(name string, file vfs.File, err error) (vfs.File, error) {
+	if err == nil {
+		if err = f.hide(name); err != nil {
+			return nil, errors.Join(err, file.Close())
+		}
+	}
+	return file, err
+}
+
+// hide changes the mode by name, because opening a lock file again and closing
+// it would give up the lock. Only files on a real disk have a mode.
+func (f privateFS) hide(name string) error {
+	if f.FS != vfs.Default {
+		return nil
+	}
+	return os.Chmod(name, 0o600)
+}
 
 func (f privateFS) MkdirAll(dir string, _ fs.FileMode) error { return f.FS.MkdirAll(dir, 0o700) }
 func (f privateFS) Unwrap() vfs.FS                           { return f.FS }

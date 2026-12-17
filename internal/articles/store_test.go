@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -628,6 +629,35 @@ func TestDamagedTable(t *testing.T) {
 	}
 	if err := store.Record(t.Context(), testArticle(2000, "a"), nil); !permanent(err) {
 		t.Error("a damaged store accepts articles")
+	}
+}
+
+// The store holds the keys that withdraw readers' posts. A usual umask lets
+// others read new files. It belongs to the process, so this is not parallel.
+func TestOnlyTheOwnerReadsTheStore(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0o022))
+	path := filepath.Join(t.TempDir(), articles.Dirname)
+	for round := range 2 { // The second time with files to reuse.
+		store := openStore(t, path, articles.Options{MemTableSize: 64 << 10})
+		for n := range 300 {
+			mustRecord(t, store, testArticle(300*round+n, "a"))
+		}
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			info, err := entry.Info()
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil || info.Mode().Perm() != 0o600 {
+				t.Errorf("%s: %v, %v", entry.Name(), info.Mode(), err)
+			}
+		}
+		if err := store.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
