@@ -352,7 +352,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
-	server.users = userdb.Open(filepath.Join(nnrpDir, usersDir))
+	server.users = userdb.Open(filepath.Join(storageDir, usersDir))
 	defer server.users.Close()
 	server.removeUnknownUserDatabases()
 	server.readerCore = reader.New(reader.Options{
@@ -513,8 +513,7 @@ func (s *daemon) peerRoot() string {
 }
 
 // nnrpDir requires the daemon's mutex. It is the directory of the reader
-// accounts, the message of the day, the moderators list, and of users/, the
-// databases of the web readers.
+// accounts, the message of the day and the moderators list.
 func (s *daemon) nnrpDir() string {
 	return sitefile.Path(s.site, s.cfg.Paths.NNRP)
 }

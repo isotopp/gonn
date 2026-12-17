@@ -3,13 +3,16 @@ package tests
 import (
 	"errors"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 
 	"gonn/internal/reader"
+	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/userdb"
 )
@@ -17,22 +20,37 @@ import (
 // The users' databases follow the accounts (T-05 of the reader-interface
 // epic, US-05): reader remove, an account missing after a reload, and one
 // missing at the start delete theirs, a new account of the same name starts
-// empty, and a missing readers.yaml deletes nothing.
+// empty, and a missing readers.yaml deletes nothing. The accounts and the
+// storage directory are in two directories outside the site, and the databases
+// are only in the second (T-02 of the data-out-of-etc epic, US-02).
 func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 	t.Parallel()
 	binary := buildControlTestBinary(t)
 	siteDir := shortControlTestDir(t)
 	initControlTestSite(t, binary, siteDir)
-	nnrpDir := filepath.Join(siteDir, "nnrp")
-	usersDir := filepath.Join(nnrpDir, "users")
+	elsewhere := shortControlTestDir(t)
+	nnrpDir := filepath.Join(elsewhere, "accounts")
+	storageDir := filepath.Join(elsewhere, "data")
+	if err := os.Rename(filepath.Join(siteDir, "storage"), storageDir); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := site.Read(siteDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Paths.NNRP, cfg.Paths.Storage = nnrpDir, storageDir
+	if err := sitefile.ReplaceYAML(filepath.Join(siteDir, site.File), cfg); err != nil {
+		t.Fatal(err)
+	}
+	usersDir := filepath.Join(storageDir, "users")
 	readersFile := filepath.Join(nnrpDir, reader.AccountsFile)
 	secret := filepath.Join(t.TempDir(), "secret")
 	writeFile(t, secret, "fixture\n")
 	stop := startControlTestDaemon(t, binary, siteDir)
 	defer func() { stop() }()
 
-	// create makes the database of an account, which must have none. No
-	// service of the daemon makes one before the web login (T-06).
+	// create makes the database of an account, which must have none, as a web
+	// login does.
 	create := func(id string) {
 		t.Helper()
 		set := userdb.Open(usersDir)
@@ -48,15 +66,20 @@ func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// add makes an account with a database and returns the account's ID.
-	add := func(name string) string {
+	// addAccount makes an account and returns its ID.
+	addAccount := func(name string) string {
 		t.Helper()
 		controlTestCommand(t, binary, siteDir, true, "reader", "add", name, "--groups", "local.*", "--password-file", secret)
 		accounts, err := reader.ReadAccounts(nnrpDir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		id := accounts[name].AccountID
+		return accounts[name].AccountID
+	}
+	// add makes an account with a database and returns the account's ID.
+	add := func(name string) string {
+		t.Helper()
+		id := addAccount(name)
 		create(id)
 		return id
 	}
@@ -71,7 +94,29 @@ func TestUserDatabasesFollowTheAccounts(t *testing.T) {
 		}
 	}
 
-	first := add("alice")
+	// The first web login makes the directory and the database.
+	first := addAccount("alice")
+	if _, err := os.Stat(usersDir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("%s before the first web login: %v; want none", usersDir, err)
+	}
+	s := &syncRoundSite{t: t, binary: binary, site: siteDir}
+	s.offerWebReaders()
+	s.webDevice().call(http.StatusOK, "POST", "session", `{"username":"alice","password":"fixture"}`)
+	expect("after the web login", first, true)
+	if info, err := os.Stat(usersDir); err != nil || info.Mode() != fs.ModeDir|0o700 {
+		t.Fatalf("%s: %v, %v; want a directory of mode 0700", usersDir, info, err)
+	}
+	for _, dir := range []string{siteDir, nnrpDir} {
+		if err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
+			if strings.Contains(filepath.Base(path), ".sqlite") {
+				t.Errorf("%s is outside the storage directory", path)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	bob := add("bob")
 	controlTestCommand(t, binary, siteDir, true, "reader", "remove", "alice")
 	expect("after reader remove", first, false)

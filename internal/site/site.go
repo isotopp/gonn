@@ -214,10 +214,12 @@ type TLSSettings struct {
 // DataPaths name the site's data directories and control socket, relative
 // to the site. Changing them requires a restart.
 type DataPaths struct {
+	// Storage is the directory of the buffers, the article store, the
+	// metadata database and the databases of the web readers.
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
 	// NNRP is the directory of the reader service: accounts, message of
-	// the day, moderators list, and the databases of the web readers.
+	// the day and moderators list.
 	NNRP    string `yaml:"nnrp"`
 	Control string `yaml:"control-socket"`
 }
