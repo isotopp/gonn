@@ -64,6 +64,7 @@ var layers = []layer{
 		"internal/nntpwire",
 		"internal/password",
 		"internal/pebblefs",
+		"internal/peerqueue",
 		"internal/peers",
 		"internal/postlimit",
 		"internal/sitefile",
