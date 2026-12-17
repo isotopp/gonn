@@ -1,12 +1,15 @@
 // Package peerqueue keeps the articles that wait for one peer in a directory
-// of segments: text files that only grow, with one line per article.
+// of segments: text files that only grow, with one line per article. A segment
+// is deleted once every entry in it is settled: the peer has answered, or the
+// entry is too old or purged.
 //
 // A process crash loses nothing that was appended, because an append is a
-// write to the file. Sync makes appends survive a power loss.
+// write to the file. Sync makes appends survive a power loss. It also saves
+// which entries are settled, so what was settled after the last Sync may be
+// offered again after a crash.
 package peerqueue
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,21 +21,25 @@ import (
 	"sync"
 	"time"
 
+	"gonn/internal/admissionstate"
 	"gonn/internal/disksync"
 	"gonn/internal/spool"
 )
 
-// The current segment is closed, and a new one started, at this size or age.
 const (
+	// The current segment is closed, and a new one started, at this size or age.
 	segmentSize = 4 << 20
 	segmentAge  = time.Hour
+	// maxDeferred entries may wait for their time before Take pauses.
+	maxDeferred = 10_000
 )
 
 // Options are for tests. Zero fields select the defaults.
 type Options struct {
 	SegmentSize int64
 	SegmentAge  time.Duration
-	// Write replaces os.File.Write for an append.
+	MaxDeferred int
+	// Write replaces os.File.Write.
 	Write func(*os.File, []byte) (int, error)
 	// FileSync replaces the sync of a file or a directory.
 	FileSync func(*os.File) error
@@ -44,9 +51,11 @@ type Entry struct {
 	Token     spool.Token
 	MessageID string
 
-	// Where its line is. Append does not need it.
+	// Sequence names the entry in its queue. It is never 0, and does not change
+	// when the queue is opened again. Append does not need it.
+	Sequence int64
+
 	segment *segment
-	offset  int64
 }
 
 // Queue is the queue of one peer. Its methods may be called at the same time.
@@ -59,8 +68,8 @@ type Queue struct {
 	mu      sync.Mutex
 	// segments are in the order they were started.
 	segments []*segment
-	// file is the last segment, open for appends. It is nil if the next
-	// append starts a new one.
+	// file is the last segment, open for appends. It is nil if that is closed,
+	// and the next append starts a new one.
 	file   *os.File
 	closed bool
 	// unsynced has the paths of the files and directories to sync.
@@ -79,61 +88,77 @@ func Open(dir string, options Options) (*Queue, error) {
 	if options.SegmentAge == 0 {
 		options.SegmentAge = segmentAge
 	}
+	if options.MaxDeferred == 0 {
+		options.MaxDeferred = maxDeferred
+	}
 	if options.Write == nil {
 		options.Write = (*os.File).Write
 	}
 	if options.FileSync == nil {
 		options.FileSync = disksync.File
 	}
-	segments, err := findSegments(dir)
-	if err != nil {
-		return nil, fmt.Errorf("open peer queue: %w", err)
-	}
-	q := &Queue{dir: dir, options: options, segments: segments, unsynced: map[string]bool{}}
-	if len(segments) == 0 {
-		return q, nil
-	}
-	// An earlier process may have ended before it synced them.
-	q.filesAdded()
-	for _, s := range segments {
-		q.unsynced[s.path] = true
-	}
-	if err := q.reopen(segments[len(segments)-1]); err != nil {
+	q := &Queue{dir: dir, options: options, unsynced: map[string]bool{}}
+	if err := q.load(); err != nil {
 		return nil, fmt.Errorf("open peer queue: %w", err)
 	}
 	return q, nil
 }
 
-// reopen opens the last segment for appends, without an incomplete last line.
-func (q *Queue) reopen(s *segment) error {
-	data, err := os.ReadFile(s.path)
+func (q *Queue) load() error {
+	numbers, err := findSegments(q.dir)
 	if err != nil {
 		return err
 	}
-	file, err := os.OpenFile(s.path, os.O_WRONLY|os.O_APPEND, 0)
+	for _, number := range numbers {
+		s, progress, err := loadSegment(q.dir, number)
+		if err != nil {
+			return err
+		}
+		if !progress { // It must not come into use when the segment has grown.
+			if err := os.Remove(s.progressPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+		q.segments = append(q.segments, s)
+		// An earlier process may have ended before it synced the segment.
+		q.unsynced[s.path()] = true
+	}
+	if err := removeOldProgress(q.dir, q.segments); err != nil || len(q.segments) == 0 {
+		return err
+	}
+	q.namesChanged()
+	file, err := os.OpenFile(q.current().path(), os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return err
 	}
-	s.size = int64(bytes.LastIndexByte(data, '\n') + 1)
-	if err := file.Truncate(s.size); err != nil {
+	if err := file.Truncate(q.current().size); err != nil {
 		_ = file.Close()
 		return err
 	}
 	q.file = file
-	return nil
+	return q.removeSettled()
 }
 
 // Read returns the entries of the queue in dir in the order in which Take
-// would. It changes nothing, and works while gonn uses the queue.
+// would, also those that somebody has taken or that wait for a retry. It
+// changes nothing, and works while gonn uses the queue: then it may still
+// return what was settled since the last Sync.
 func Read(dir string) ([]Entry, error) {
-	segments, err := findSegments(dir)
+	numbers, err := findSegments(dir)
 	if err != nil {
 		return nil, fmt.Errorf("read peer queue: %w", err)
 	}
 	var entries []Entry
-	for _, s := range slices.Backward(segments) {
-		more, err := s.take(math.MaxInt)
-		if err != nil {
+	for _, number := range slices.Backward(numbers) {
+		s, _, err := loadSegment(dir, number)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // All of it has been settled meanwhile.
+		}
+		var more []Entry
+		if err == nil {
+			more, err = s.take(time.Time{}, time.Time{}, math.MaxInt)
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("read peer queue: %w", err)
 		}
 		entries = append(entries, more...)
@@ -161,13 +186,13 @@ func (q *Queue) Append(entry Entry) error {
 		// Cut off what was written. If that fails, nothing may follow it in
 		// this segment; a last line without its end is never read.
 		if q.file.Truncate(s.size) != nil {
-			_ = q.file.Close()
-			q.file = nil
+			q.closeCurrent()
 		}
 		return fmt.Errorf("append to peer queue: %w", err)
 	}
 	s.size += int64(len(line))
-	q.unsynced[s.path] = true
+	s.unread++
+	q.unsynced[s.path()] = true
 	return nil
 }
 
@@ -179,54 +204,97 @@ func (q *Queue) startSegment(at time.Time) error {
 	}
 	number := at.UnixNano()
 	if len(q.segments) > 0 { // The clock may have gone back.
-		number = max(number, q.current().number+1)
+		number = max(number, q.current().number+q.current().size+1)
 	}
-	s := &segment{number: number, path: segmentPath(q.dir, number)}
-	file, err := os.OpenFile(s.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL, 0600)
+	s := &segment{dir: q.dir, number: number, held: map[int64]held{}}
+	file, err := os.OpenFile(s.path(), os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
-	if q.file != nil {
-		_ = q.file.Close()
-	}
+	q.closeCurrent()
 	q.file = file
 	q.segments = append(q.segments, s)
-	q.filesAdded()
+	q.namesChanged()
+	_ = q.removeSettled() // It is tried again.
 	return nil
 }
 
-// filesAdded has the next Sync sync the names of the files, and of dir itself.
-func (q *Queue) filesAdded() {
+func (q *Queue) closeCurrent() {
+	if q.file != nil {
+		_ = q.file.Close()
+		q.file = nil
+	}
+}
+
+// removeSettled deletes the segments in which every entry is settled, but not the
+// one that is open for appends. One that it cannot delete stays for the next
+// call.
+func (q *Queue) removeSettled() error {
+	if q.closed { // The files may belong to another Queue by now.
+		return nil
+	}
+	var failed error
+	last := len(q.segments) - 1
+	var kept []*segment
+	for i, s := range q.segments {
+		if !s.settled() || i == last && q.file != nil {
+			kept = append(kept, s)
+		} else if err := s.remove(); err != nil {
+			failed = errors.Join(failed, err)
+			kept = append(kept, s)
+		} else {
+			q.namesChanged()
+		}
+	}
+	q.segments = kept
+	return failed
+}
+
+// namesChanged has the next Sync sync the names of the files, and of dir itself.
+func (q *Queue) namesChanged() {
 	q.unsynced[q.dir] = true
 	q.unsynced[filepath.Dir(q.dir)] = true
 }
 
 // Take returns up to limit entries to offer to the peer: those of the newest
-// segment first, and within a segment in the order they were appended. It
-// leaves out those queued at cutoff or before. Nobody else gets an entry that
-// was taken, unless Release gives it back.
+// segment first, and within a segment in the order they were appended. Nobody
+// else gets them until Release or Defer gives them back. Those queued at cutoff or
+// before are settled instead.
 //
-// A segment that cannot be read does not hold up the others: Take returns the
-// error only if it has no entries. The time now has no use until entries can
-// be deferred.
-func (q *Queue) Take(_, cutoff time.Time, limit int) ([]Entry, error) {
+// It returns fewer than limit only if no more can be offered at the time now.
+// While Options.MaxDeferred entries wait for their time, that is none. A segment
+// that cannot be read does not hold up the others: Take returns the error only if
+// it has no entries.
+func (q *Queue) Take(now, cutoff time.Time, limit int) ([]Entry, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.closed {
+		return nil, fmt.Errorf("read peer queue: %w", fs.ErrClosed)
+	}
+	if q.file != nil && q.current().settled() && now.Sub(q.current().started()) >= q.options.SegmentAge {
+		q.closeCurrent() // An idle queue leaves no files.
+	}
+	defer q.removeSettled()
+	deferred := 0
+	for _, s := range q.segments {
+		for _, h := range s.held {
+			if !h.taken && h.due.After(now) {
+				deferred++
+			}
+		}
+	}
+	if deferred >= q.options.MaxDeferred {
+		return nil, nil
+	}
 	var entries []Entry
 	var failed error
 	for _, s := range slices.Backward(q.segments) {
-		for len(entries) < limit && s.waiting() {
-			taken, err := s.take(limit - len(entries))
-			for _, entry := range taken {
-				if entry.QueuedAt.After(cutoff) {
-					entries = append(entries, entry)
-				}
-			}
-			if err != nil {
-				failed = errors.Join(failed, err)
-				break
-			}
+		if len(entries) >= limit {
+			break
 		}
+		taken, err := s.take(now, cutoff, limit-len(entries))
+		entries = append(entries, taken...)
+		failed = errors.Join(failed, err)
 	}
 	if len(entries) == 0 && failed != nil {
 		return nil, fmt.Errorf("read peer queue: %w", failed)
@@ -234,50 +302,155 @@ func (q *Queue) Take(_, cutoff time.Time, limit int) ([]Entry, error) {
 	return entries, nil
 }
 
-// Release gives back entries that were taken but not offered. They are the
-// next in line of their segment.
-func (q *Queue) Release(entries []Entry) {
+// Settle, Defer and Release end what Take began. Only who has an entry may call
+// one of them for it, and only once: afterwards somebody else may have it. For an
+// entry that is settled or purged they do nothing.
+
+// Settle forgets entries for good, whatever the reason.
+func (q *Queue) Settle(entries []Entry) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, entry := range entries {
-		entry.segment.released = append(entry.segment.released, entry)
+		if _, found := entry.segment.held[entry.Sequence]; found {
+			delete(entry.segment.held, entry.Sequence)
+			entry.segment.changed = true
+		}
 	}
+	_ = q.removeSettled() // It is tried again.
 }
 
-// Changed reports whether Sync has something to do or to report.
-func (q *Queue) Changed() bool {
+// Defer gives back entries that Take shall not return before the time until.
+func (q *Queue) Defer(entries []Entry, until time.Time) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return len(q.unsynced) > 0 || q.syncFailed != nil
+	for _, entry := range entries {
+		if _, found := entry.segment.held[entry.Sequence]; found {
+			entry.segment.held[entry.Sequence] = held{entry: entry, due: until}
+		}
+	}
 }
 
-// Sync makes every entry appended before the call survive a power loss.
-// Appends do not wait for it. After a failure it returns that failure again,
-// because the kernel may have dropped what it could not write.
-func (q *Queue) Sync() error {
-	q.syncing.Lock()
-	defer q.syncing.Unlock()
+// Release gives back entries that were not offered. They are the next in line of
+// their segment.
+func (q *Queue) Release(entries []Entry) { q.Defer(entries, time.Time{}) }
+
+// Waiting returns how many entries are not settled, without those in transfer,
+// of which the caller gives the number.
+func (q *Queue) Waiting(inTransfer int) int {
 	q.mu.Lock()
-	unsynced, failed := q.unsynced, q.syncFailed
-	q.unsynced = map[string]bool{}
-	q.mu.Unlock()
-	if failed != nil {
-		return failed
+	defer q.mu.Unlock()
+	waiting := 0
+	for _, s := range q.segments {
+		waiting += s.waiting()
 	}
-	for _, path := range slices.Sorted(maps.Keys(unsynced)) {
-		if err := q.syncPath(path); err != nil {
-			err = fmt.Errorf("sync peer queue: %w", err)
-			q.mu.Lock()
-			q.syncFailed = err
-			q.mu.Unlock()
+	return max(0, waiting-inTransfer)
+}
+
+// Purge settles every entry but those in transfer, of which the caller gives the
+// sequences, and returns how many it settled. They do not come back after a
+// crash, unless the disk is so full that Purge, which deletes files first, cannot
+// save the progress of a segment with an entry in transfer.
+func (q *Queue) Purge(inTransfer []int64) (int, error) {
+	return q.settleSegments("purge", inTransfer, func(*segment) (bool, error) { return true, nil })
+}
+
+// Expire deletes the segments in which every entry was queued at cutoff or before,
+// or its article is gone, and returns how many entries that settles. It leaves a
+// segment alone while somebody has an entry of it.
+func (q *Queue) Expire(cutoff time.Time, gone func(spool.Token) bool) (int, error) {
+	return q.settleSegments("expire", nil, func(s *segment) (bool, error) { return s.expired(cutoff, gone) })
+}
+
+// settleSegments settles all but the given entries of the segments that choose
+// selects, deletes the files that it can, and saves the rest.
+func (q *Queue) settleSegments(what string, except []int64, choose func(*segment) (bool, error)) (int, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed {
+		return 0, fmt.Errorf("%s peer queue: %w", what, fs.ErrClosed)
+	}
+	settled := 0
+	var failed error
+	for _, s := range q.segments {
+		chosen, err := choose(s)
+		failed = errors.Join(failed, err)
+		if chosen {
+			settled += s.settleAll(except)
+		}
+	}
+	if q.file != nil && q.current().settled() {
+		q.closeCurrent()
+	}
+	if failed = errors.Join(failed, q.removeSettled(), q.saveProgress()); failed != nil {
+		return settled, fmt.Errorf("%s peer queue: %w", what, failed)
+	}
+	return settled, nil
+}
+
+// saveProgress writes the progress files that have changed. A lack of space is no
+// failure: the next call tries again, and until then a crash only causes repeated
+// offers.
+func (q *Queue) saveProgress() error {
+	for _, s := range q.segments {
+		if !s.changed {
+			continue
+		}
+		err := s.writeProgress(q.options.Write)
+		if err == nil {
+			s.changed = false
+		} else if admissionstate.Classify(err) != admissionstate.Temporary {
 			return err
 		}
 	}
 	return nil
 }
 
+// Changed reports whether Sync has something to do or to report.
+func (q *Queue) Changed() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.unsynced) > 0 || q.syncFailed != nil ||
+		slices.ContainsFunc(q.segments, func(s *segment) bool { return s.changed })
+}
+
+// Sync makes every entry appended before the call survive a power loss.
+// Appends do not wait for that. It also saves which entries are settled, so that
+// a process crash does not bring them back. After a failure it returns that failure again,
+// because the kernel may have dropped what it could not write.
+func (q *Queue) Sync() error {
+	q.syncing.Lock()
+	defer q.syncing.Unlock()
+	unsynced, err := q.beginSync()
+	for _, path := range slices.Sorted(maps.Keys(unsynced)) {
+		if err == nil {
+			err = q.syncPath(path)
+		}
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if err != nil && q.syncFailed == nil {
+		q.syncFailed = fmt.Errorf("sync peer queue: %w", err)
+	}
+	return q.syncFailed
+}
+
+// beginSync saves the progress, and returns the paths to sync.
+func (q *Queue) beginSync() (map[string]bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.syncFailed != nil || q.closed {
+		return nil, nil
+	}
+	unsynced := q.unsynced
+	q.unsynced = map[string]bool{}
+	return unsynced, q.saveProgress()
+}
+
 func (q *Queue) syncPath(path string) error {
 	file, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // All of the segment has been settled.
+	}
 	if err != nil {
 		return err
 	}
@@ -285,15 +458,18 @@ func (q *Queue) syncPath(path string) error {
 	return q.options.FileSync(file)
 }
 
-// Close ends appends. It does not sync.
+// Close saves which entries are settled, and closes the queue. It does not sync.
+// What others do with their entries afterwards has no effect.
 func (q *Queue) Close() error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.closed = true
-	if q.file == nil {
+	if q.closed {
 		return nil
 	}
-	err := q.file.Close()
-	q.file = nil
-	return err
+	q.closed = true
+	q.closeCurrent()
+	if err := q.saveProgress(); err != nil {
+		return fmt.Errorf("close peer queue: %w", err)
+	}
+	return nil
 }

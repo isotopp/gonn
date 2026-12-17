@@ -110,11 +110,11 @@ func files(t testing.TB, dir string) map[string]string {
 // newest returns the path of the newest segment.
 func newest(t testing.TB, dir string) string {
 	t.Helper()
-	names := slices.Sorted(maps.Keys(files(t, dir)))
-	if len(names) == 0 {
-		t.Fatal("the queue has no segment")
+	paths, err := filepath.Glob(filepath.Join(dir, "*.segment"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("the queue has no segment: %v", err)
 	}
-	return filepath.Join(dir, names[len(names)-1])
+	return paths[len(paths)-1]
 }
 
 func TestEntriesComeBackInOrder(t *testing.T) {
@@ -158,7 +158,12 @@ func TestSegmentSize(t *testing.T) {
 	if n := len(files(t, dir)); n != 3 {
 		t.Fatalf("%d segments; want 3", n)
 	}
-	want(t, "Take", take(t, q, 10), "c1 b1 b2 a1 a2")
+	entries := take(t, q, 10)
+	want(t, "Take", entries, "c1 b1 b2 a1 a2")
+	// Sequences grow from segment to segment, also when the clock stands still.
+	if entries[4].Sequence >= entries[1].Sequence || entries[2].Sequence >= entries[0].Sequence {
+		t.Errorf("sequences are not in the order of arrival: %+v", entries)
+	}
 }
 
 func TestReleasedEntriesAreNextInLine(t *testing.T) {
@@ -512,6 +517,7 @@ func TestConcurrentUse(t *testing.T) {
 				}
 				half := len(entries) / 2
 				offer(entries[:half])
+				q.Settle(entries[:half])
 				q.Release(entries[half:])
 				if err := q.Sync(); err != nil {
 					t.Error(err)
@@ -526,8 +532,8 @@ func TestConcurrentUse(t *testing.T) {
 			t.Errorf("%s was offered %d times", id, n)
 		}
 	}
-	if len(offered) != writers*each || len(read(t, dir)) != writers*each {
-		t.Errorf("offered %d and read %d entries; want %d", len(offered), len(read(t, dir)), writers*each)
+	if len(offered) != writers*each {
+		t.Errorf("offered %d entries; want %d", len(offered), writers*each)
 	}
 }
 
