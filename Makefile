@@ -10,9 +10,12 @@ GOFLAGS   ?= -mod=vendor
 BINARY    ?= gonn
 PKG       := ./cmd/gonn
 TESTS     := ./tests
-# gonn version prints VERSION; a build without it says devel.
-VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null)
-LDFLAGS   := -X main.version=$(VERSION)
+# gonn version prints VERSION; a build without it says devel. Releases are the
+# tags vMAJOR.MINOR.PATCH, so other tags do not count. A build outside the
+# repository gets COMMIT too; Go records the commit itself otherwise.
+VERSION   ?= $(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null)
+COMMIT    ?=
+LDFLAGS   := -X main.version=$(VERSION) $(if $(COMMIT),-X main.commit=$(COMMIT))
 export CGO_ENABLED = 0
 
 # Load test settings; override on the command line, e.g. make load ARTICLES=50000.
