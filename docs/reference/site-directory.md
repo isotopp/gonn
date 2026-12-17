@@ -156,7 +156,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
 | `metadata.sqlite` | Grows with the groups and the pending control messages; small |
-| `storage/queues/<peer>/` | About 14 MB for each 100,000 waiting articles with Message-IDs of 60 characters. Space comes back by the segment, at most 4 MiB, when all of it is done |
+| `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |
 | Everything else | Kilobytes |
 

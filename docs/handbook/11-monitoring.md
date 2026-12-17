@@ -305,6 +305,7 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. On a full disk this is logged once, and `outbound queue appends resumed` follows when there is space. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)). |
 | `outbound queue failed, queuing stopped until a restart` | An I/O error in a peer's queue, with the peer and the error (chapter 17). |
 | `outbound queue has lines that cannot be read, they are skipped` | Damage in a file of a queue, with the file and the place of the first such line. The articles in those lines are not sent; the rest are. Logged once for each file. |
+| `outbound queue cannot read a file, its articles wait there until a restart` | A file of a queue cannot be read, with its name and the error. The rest of the queue goes on ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)). |
 | `open outbound queue` | A peer's queue could not be opened, with the peer and the error. gonn tries again when it next needs the queue. |
 | `outbound queue without a peer, it is kept` | There is a queue, but no peer of that name ([reference](../reference/peer-files.md#the-queue)). |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |

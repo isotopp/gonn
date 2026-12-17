@@ -319,9 +319,11 @@ journalctl -u gonn | grep -i 'outbound queue'
 |---|---|---|
 | `WARN append outbound queue after article acceptance … no space left on device`, once | The disk is full | Free some space, as for `disk_full` above. Queuing resumes by itself, with `INFO outbound queue appends resumed` |
 | `ERROR outbound queue failed, queuing stopped until a restart`, and `failed: queue:<peer> (<error>)` in the `admission:` line | A write or a sync failed with an I/O error, or the filesystem is read-only | Check the disk and the kernel log, then restart gonn. Only a restart ends it |
-| `WARN append outbound queue after article acceptance` for every article, and `waiting: unknown (<error>)` | The queue's files cannot be opened, for example because they belong to another user | The error names the file. Correct its owner and mode ([reference](../reference/site-directory.md)). gonn tries again with each article and needs no restart |
+| `WARN append outbound queue after article acceptance` for every article, and `waiting: unknown (<error>)` | The queue's directory cannot be read, or its newest file not written, for example because they belong to another user | The error names the file. Correct its owner and mode ([reference](../reference/site-directory.md)). gonn tries again with each article and needs no restart |
 
 **`WARN outbound queue has lines that cannot be read, they are skipped`.** A part of the named file is damaged. gonn skips it and delivers the rest, and you need to do nothing for the queue. But a disk that damages one file may damage others: check it.
+
+**`ERROR outbound queue cannot read a file, its articles wait there until a restart`.** gonn cannot read the named file at all, for example after an I/O error or because it belongs to another user. The rest of the queue goes on, and new articles go into another file. Those in the named file do not count as waiting. Check the disk and the kernel log, or correct the owner and mode, then restart gonn: it tries to read the file again. If you can do without these articles, leave the file: expiry deletes it when it is past the queue window, and `gonn peer purge`, which also drops the other waiting articles, at once.
 
 To see what waits for a peer, read the files with `less`; the [reference](../reference/peer-files.md#the-queue) explains the lines. Do not change them while gonn runs.
 

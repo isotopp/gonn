@@ -88,17 +88,20 @@ $ head -n 2 /var/lib/gonn/storage/queues/downstream.example.com/1797529010265056
 
 | File | What it is |
 |---|---|
-| `<start>.segment` | One line for each article: when it was queued (UTC), the identity of its buffer, its position and length there, and its Message-ID. `<start>` is the time of the first line, in nanoseconds since 1970, so the names sort by age. The file only grows. gonn starts a new one when the last has reached 4 MiB, about 30,000 articles, or is an hour old. |
+| `<start>.segment` | One line for each article: when it was queued (UTC), the identity of its buffer, its position and length there, and its Message-ID. `<start>` is the time of the first line, in nanoseconds since 1970, so the names sort by age. The file only grows. gonn starts a new one when the last has reached 4 MiB, about 30,000 articles, or when the times of its first article and the next are an hour apart. |
 | `<start>.progress` | Which lines of the segment are done. It is there once the peer has answered something. |
 
-You can read a segment with `less` and count its lines with `wc -l`, also while gonn runs. The lines include articles that are done; `gonn peer status` shows how many wait.
+100,000 articles with Message-IDs of 60 characters take about 14 MB. You can read a segment with `less` and count its lines with `wc -l`, also while gonn runs. The lines include articles that are done; `gonn peer status` shows how many wait.
 
 - An article is added when it is accepted and matches the effective subscription.
-- Delivery takes the newest segment first, and within a segment the articles in order of arrival. So new articles go out before an older backlog.
+- Delivery takes the newest segment first, and within a segment the articles in order of arrival. So new articles go out before an older backlog. Articles that wait for another try come last, the one that has waited longest first.
 - An entry is done when the peer accepts or refuses the article, when it is older than the queue window, when its article is gone, or when `peer purge` runs. An article the peer defers stays, and is offered again after two seconds or later.
+- What was offered without an answer when a connection broke is offered again in the same way, but one article at a time, as one of them may have broken it. So an article that breaks each connection, or whose body cannot be read, does not hold up the others.
+- At most about 10,000 articles of a peer wait for another try. Until some of them are done, gonn offers the peer no others.
 - gonn deletes a segment when all of it is done. Expiry deletes one in which every entry is past the queue window or its article is gone.
-- The number of waiting articles can include some that will not be sent: those past the queue window, for up to an hour, and those whose article is gone, until delivery or expiry reaches them.
+- The number of waiting articles can include some that will not be sent: those past the queue window, for up to an hour, until all of their segment is, and those whose article is gone, until delivery or expiry reaches them.
 - The progress is saved in each sync round, but not synced to the disk. If it is lost or damaged, gonn offers the segment again, and the peer refuses what it has. Lines that cannot be read are skipped, with one warning for each file.
+- A segment that cannot be read at all does not hold up the others. gonn logs one error with its name, keeps the file, and tries to read it again after a restart. Its articles do not count as waiting. Expiry deletes it when it is past the queue window, and `peer purge` at once.
 - Removing the outbound agreement leaves the queue in place.
 - `peer remove` deletes the queue. If it cannot, the peer is removed all the same, and the error names the file that is left.
 
