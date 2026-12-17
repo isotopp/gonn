@@ -15,6 +15,10 @@ The pages also describe the limits of logins, what the logs show, what is stored
 | D-3 | `handbook/08-peers.md`, line 55; `handbook/13-backup-and-recovery.md`, lines 64 and 126 | Commands that write a peer's password, or a backup with passwords and the TLS key, with the usual file mode. On most systems other local users can then read the file. Nothing is revealed here, but an attacker gains from a site set up this way. | Put `umask 077` before these commands, as chapters 10 and 11 do. |
 | D-4 | `handbook/11-monitoring.md`, lines 277 to 280; `handbook/15-security.md`, lines 114 to 123; `reference/environment.md`, line 204; `reference/site-yaml.md`, line 169 | Sample log lines from real runs show the number of threads of a machine and the time zone `+01:00`. | Leave them. They point to nobody. |
 
+### Decided by the operator on 2026-12-17
+
+D-1 and D-3 are done as recommended. Of D-2, the pointer to `reports/T-08.md` is gone and the rest stays; the question about `developer/` was not put yet. D-4 stays as it is, as recommended.
+
 ## File by file
 
 Paths are below `docs/`.

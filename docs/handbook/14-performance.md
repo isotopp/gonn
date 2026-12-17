@@ -38,7 +38,7 @@ The same Mac, 2026-12-17, the CPUs 85 to 93 % idle before the runs:
 | Relay, loopback | 10,784 (10,750–10,904) | 24,568 (24,287–25,047) | 2.3x |
 | 15,000 articles of 64 KiB | 6,775 (6,614–6,826) | 8,207 (8,124–8,305) | 1.2x |
 
-A Linux server (Ryzen 7 5700G, 16 threads, EL 9, Go 1.27.5), 2026-12-17, on an XFS volume on a SATA SSD (Samsung 860 EVO) that nothing else used, the CPUs 92 to 99 % idle before the runs:
+A Linux server (Ryzen 7 5700G, 16 threads, EL 9, Go 1.27.5), 2026-12-17, on an XFS volume on a SATA SSD, the CPUs 92 to 99 % idle before the runs:
 
 | Load | SQLite | Article store | Change |
 |---|---|---|---|
@@ -47,7 +47,7 @@ A Linux server (Ryzen 7 5700G, 16 threads, EL 9, Go 1.27.5), 2026-12-17, on an X
 | Relay, loopback | 5,868 (5,595–6,115) | 14,142 (13,930–14,385) | 2.4x |
 | 15,000 articles of 64 KiB | 4,265 (4,237–4,506) | 4,686 (4,622–4,839) | 1.1x |
 
-The same server, 2026-12-17, on its NVMe SSD (Crucial P3 Plus, XFS), which other services use too, the CPUs 92 to 97 % idle before the runs:
+The same server, 2026-12-17, on an XFS volume on its NVMe SSD, the CPUs 92 to 97 % idle before the runs:
 
 | Load | SQLite | Article store | Change |
 |---|---|---|---|
@@ -98,7 +98,7 @@ Measured on the same Mac, 2026-12-17, from `gonn stats` of the origin daemon aft
 | Peer queue sync | 4–5 ms | 10–20 ms |
 | Buffer sync | 4 ms | 9.8 ms |
 
-Replies to peers do not wait for a round, but **new articles wait while the article store syncs its log**: about 4 ms in each second here. On the Linux server of `reports/T-08.md` it was about 7 ms on NVMe and 22 ms on a SATA SSD.
+Replies to peers do not wait for a round, but **new articles wait while the article store syncs its log**: about 4 ms in each second here. On the Linux server above it was about 7 ms on NVMe and 22 ms on a SATA SSD.
 
 A reader post waits for one round of its own. While four connections fed the same Mac at full speed, 40 posts one after another took 14 ms each at the median, and 20 ms at most. Each post starts a round, so many posts mean many rounds.
 
