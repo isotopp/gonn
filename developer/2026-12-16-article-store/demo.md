@@ -14,6 +14,8 @@ Run on 2026-12-17 on an Apple M5 Max under macOS 27.2, with the system `python3`
 | 4. A full disk | Shown: `disk_full`, readers served; filing goes on without a restart; a stop on the full disk takes 0.1 s |
 | 5. Filing with a large history | Shown: 89,437 articles/s without history, 80,866 with 2 million entries |
 
+All steps were run again at `3f6b922`, with the same results.
+
 The first run of step 4 ended in `failed`, which needs a restart. That was a fault, and T-15 fixed it. Step 4 needs T-15.
 
 Not part of the demo: a real power loss, which nobody has tried with this store (handbook, chapter 13, "What has been tested"), and Linux, whose measurements are in `reports/T-08.md` and `reports/T-13.md`.

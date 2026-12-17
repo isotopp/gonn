@@ -159,7 +159,8 @@ func recordAfter(data []byte, at int) bool {
 //
 // Claims are found by their bytes, also behind damage. No article can smuggle
 // one in: they begin with a line break, which no header value contains.
-// The few claims that the end of a block cuts in two are not found.
+// One that the end of a block cuts in two is not found, so each is written twice
+// in a row: a block cannot end in both. The log of a quiet site may have no other.
 type claim struct {
 	log    uint32 // the low bits of its number, as in the chunks
 	synced int64
@@ -176,6 +177,9 @@ func (c claim) encode() []byte {
 	b = binary.BigEndian.AppendUint64(b, uint64(c.synced))
 	return binary.BigEndian.AppendUint32(b, crc32.Checksum(b, castagnoli))
 }
+
+// record is what the Disk writes into the log.
+func (c claim) record() []byte { return append(c.encode(), c.encode()...) }
 
 // findClaims calls found with each claim in data.
 func findClaims(data []byte, found func(claim)) {
