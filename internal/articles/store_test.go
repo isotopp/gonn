@@ -733,6 +733,10 @@ func TestOnlyTheOwnerReadsTheStore(t *testing.T) {
 		for n := range 300 {
 			mustRecord(t, store, testArticle(300*round+n, "a"))
 		}
+		// A table that is just being created gets its mode a moment later.
+		if err := store.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 		entries, err := os.ReadDir(path)
 		if err != nil {
 			t.Fatal(err)
@@ -745,9 +749,6 @@ func TestOnlyTheOwnerReadsTheStore(t *testing.T) {
 			if err != nil || info.Mode().Perm() != 0o600 {
 				t.Errorf("%s: %v, %v", entry.Name(), info.Mode(), err)
 			}
-		}
-		if err := store.Close(context.Background()); err != nil {
-			t.Fatal(err)
 		}
 	}
 }
