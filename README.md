@@ -53,6 +53,6 @@ Any other newsreader works too: server `localhost`, port 1563 with TLS. Nothing 
 
 ## Working on gonn
 
-`make help` lists the targets. GitHub runs `make check` and `make web-test` for each pull request and each push to `main`; run them yourself before a merge. Nothing runs `make vulncheck` for you: do it before a release and after changing dependencies or the Go version; it needs network access. Releases are git tags; [chapter 16](docs/handbook/16-upgrading.md#version-numbers) has the numbering and how to make one. Plans, reviews and decisions are in [developer/](developer/), open work in [future-work.md](developer/future-work.md).
+`make help` lists the targets. GitHub runs `make check` and `make web-test` on Linux for each pull request and each push to `main`; run them yourself before a merge, above all on macOS. Nothing runs `make vulncheck` for you: do it before a release and after changing dependencies or the Go version; it needs network access. Releases are git tags; [chapter 16](docs/handbook/16-upgrading.md#version-numbers) has the numbering and how to make one. Plans, reviews and decisions are in [developer/](developer/), open work in [future-work.md](developer/future-work.md).
 
 The executable embeds the web apps from `web/dist`, which is committed. `web/peers` is the peers' subscription app and `web/readers` the newsreader; each has its own build. After changing one, run `make web-test` and `make web`, commit `web/dist`, and build again. This needs Node.js; the pinned toolchain was verified with 26.13.1.
