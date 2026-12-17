@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"gonn/internal/management"
-	"gonn/internal/outbound"
 	"gonn/internal/queue"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
@@ -144,7 +143,7 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 			accepted = append(accepted, id)
 		})
 	}
-	outbox, err := queue.Open(t.Context(), filepath.Join(dir, outbound.QueueFile))
+	outbox, err := queue.Open(t.Context(), peerQueuePath(siteDir, "down"))
 	if err != nil {
 		t.Fatal(err)
 	}

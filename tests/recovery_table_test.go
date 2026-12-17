@@ -207,7 +207,7 @@ func (f *ringFixture) copyStores() storeCopy {
 		f.t.Fatal("copy the stores of a running site")
 	}
 	dir := storeCopy(f.t.TempDir())
-	for _, pattern := range []string{"storage/metadata.sqlite*", "storage/articles.pebble/*", "storage/*.cycbuff", "peers/*/outbound.sqlite*"} {
+	for _, pattern := range []string{"storage/metadata.sqlite*", "storage/articles.pebble/*", "storage/*.cycbuff", "storage/queues/*"} {
 		paths, err := filepath.Glob(filepath.Join(f.site, pattern))
 		if err != nil {
 			f.t.Fatal(err)

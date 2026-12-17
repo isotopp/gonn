@@ -110,6 +110,12 @@ func TestOldMetadataDatabaseStopsTheStart(t *testing.T) {
 	f.file(0, 2)
 	f.stop()
 	f.makeOld(2)
+	// The queue of a peer that is gone is listed too, other files are not.
+	for _, name := range []string{"gone.sqlite", "notes"} {
+		if err := os.WriteFile(filepath.Join(f.site, "storage", "queues", name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	before := siteFiles(t, f.site)
 
 	output := serveFails(t, f.binary, f.site)
@@ -138,7 +144,7 @@ func TestOldMetadataDatabaseStopsTheStart(t *testing.T) {
 	}
 	want := map[string]bool{
 		"storage/metadata.sqlite": true, "storage/metadata.sqlite-wal": true, "storage/metadata.sqlite-shm": true,
-		"peers/down/outbound.sqlite": true,
+		"storage/queues/down.sqlite": true, "storage/queues/gone.sqlite": true,
 	}
 	if !maps.Equal(deleted, want) {
 		t.Fatalf("the message lists %v; want %v", deleted, want)

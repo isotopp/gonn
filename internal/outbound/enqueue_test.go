@@ -1,8 +1,6 @@
 package outbound
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -31,9 +29,6 @@ func TestEnqueueSkipsPeersNamedInPath(t *testing.T) {
 		"source":    nil,
 		"tail":      nil,
 	} {
-		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
-			t.Fatal(err)
-		}
 		entries = append(entries, peers.Peer{
 			Name:           name,
 			Outbound:       &peers.Outbound{Address: "127.0.0.1:1", Username: "u", Password: "fixture"},

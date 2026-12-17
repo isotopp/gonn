@@ -139,7 +139,7 @@ func TestOutboundIHAVESettlesOnlyTerminalResponses(t *testing.T) {
 	if event := fixture.receive(t); event.id != deferred || event.kind != "offer" {
 		t.Fatalf("retry was not the one deferred entry: %+v", event)
 	}
-	store := openDaemonQueue(t, filepath.Join(site, "peers", "down", "outbound.sqlite"))
+	store := openDaemonQueue(t, peerQueuePath(site, "down"))
 	defer store.Close()
 	entries, err := store.Newest(t.Context(), time.Time{}, 5)
 	if err != nil || len(entries) != 1 || entries[0].MessageID != deferred {
@@ -327,7 +327,7 @@ func subscribeDownstream(t *testing.T, binary, site string) {
 
 func waitDownstreamQueueEmpty(t *testing.T, site string) {
 	t.Helper()
-	store := openDaemonQueue(t, filepath.Join(site, "peers", "down", "outbound.sqlite"))
+	store := openDaemonQueue(t, peerQueuePath(site, "down"))
 	defer store.Close()
 	waitUntil(t, "an empty outbound queue", func() (bool, any) {
 		entries, err := store.Newest(t.Context(), time.Time{}, 5)
