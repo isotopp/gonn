@@ -214,3 +214,17 @@ it("marks wait in order without a connection", async () => {
   await settled();
   expect(count("a", "unread")).toBe(100);
 });
+
+it("with stuck marks it tells that it is not done", async () => {
+  const { app, choose, api, count } = await site("#/group/a", fakeSite({ a: many }, {}, 200));
+  api.marks.mockRejectedValue(offline());
+  await choose("read");
+  expect(app.state.message?.text).toContain("stopped halfway");
+  expect([app.state.asking?.busy, count("a", "read")]).toEqual([false, 0]);
+});
+
+it("Enter answers the question too", async () => {
+  const { app, press } = await site();
+  await press("Enter");
+  expect(app.state.visit?.menu.threads.length).toBe(501);
+});

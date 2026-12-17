@@ -2,7 +2,7 @@
 // What a decision leaves out becomes read. Nothing is sent before the reader
 // confirms, and each confirmation is one action for undo.
 
-import type { ArticleState, Group } from "./api";
+import { ApiError, type ArticleState, type Group } from "./api";
 import type { App } from "./app";
 import { texts } from "./texts";
 import type { Change } from "./undo";
@@ -52,6 +52,10 @@ async function leaveOut(app: App, group: string, choice: ChoiceId): Promise<Done
     let older: number;
     try {
       await outbox.settled();
+      if (outbox.holds(group)) {
+        // gonn would name again what is marked here already.
+        throw app.state.offline ? new ApiError(0, "offline", "") : new ApiError(503, "busy", texts.marksWait);
+      }
       const menu = await api.menu(group, { hidden: true });
       const articles = menu.threads.flatMap((thread) => thread.articles).filter((article) => article.state !== "read" && !kept.has(article.number) && !before.has(article.number));
       older = menu.olderUnread;

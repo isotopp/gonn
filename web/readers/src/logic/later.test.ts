@@ -201,3 +201,25 @@ it("an article looked at in another group is kept there, and undo does not call 
   expect(sent()).toEqual([{ group: "b", later: [1] }, { group: "b", unread: [1] }]);
   expect(app.screen).toBe("article");
 });
+
+it("n marks nothing that is not on the screen", async () => {
+  const gonn = fakeSite({ a: [1, 1], b: [1] });
+  gonn.site.marks!({ group: "a", later: [1, 2] });
+  const { app, press, states } = await site("#/later", { article: async () => { throw offline(); } }, gonn);
+  await press("SPACE", "n");
+  expect([states("a"), app.state.later?.at]).toEqual(["ll", 1]);
+  const slow = await site("#/later", { article: () => new Promise(() => undefined) }, gonn);
+  await slow.press("SPACE", "n");
+  expect(slow.states("a")).toBe("ll");
+});
+
+it("a narrow window shows no labels, so keeping takes the row of the cursor", async () => {
+  const { app, press, states } = await site();
+  app.setNarrow(true);
+  await press("ArrowDown");
+  app.run("later");
+  await settled();
+  expect([states("a"), app.state.awaiting]).toEqual(["ulllu", undefined]);
+  app.run("openLabel");
+  expect(app.state.awaiting).toBeUndefined();
+});

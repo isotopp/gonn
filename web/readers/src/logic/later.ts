@@ -45,15 +45,17 @@ export function openLater(app: App, at: number): void {
   }
 }
 
-/** Goes on from the article on the screen. Unless it is kept, it is read now, and leaves the list. */
+/** Goes on from the article on the screen. Unless it is kept or not here, it is read now, and leaves the list. */
 export function advanceLater(app: App, keep = false): void {
   const later = app.state.later!;
   const at = later.at!;
-  if (!keep) {
+  // One that did not load was not read.
+  const stays = keep || !["ready", "gone"].includes(app.slot(app.shown!)?.status ?? "");
+  if (!stays) {
     change(app, at, "read");
   }
   const { articles } = app.state.later!;
-  const next = keep ? at + 1 : at;
+  const next = stays ? at + 1 : at;
   if (next < articles.length) {
     openLater(app, next);
   } else {

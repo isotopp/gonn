@@ -72,3 +72,13 @@ it("another user has an introduction of his own", async () => {
   await settled();
   expect(app.intro).toBe(0);
 });
+
+it("shown again, it begins with the first step whatever is selected", async () => {
+  const { app, press } = await site({ "seen-intro": true });
+  await press("a");
+  app.run("intro");
+  app.setCaps(true);
+  expect(app.intro).toBe(0);
+  await press("b");
+  expect(app.intro).toBe(1);
+});
