@@ -2,12 +2,12 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { Api, Menu } from "./api";
-import { fakeSite, key, settled, testApp } from "./testing";
+import { fakeSite, key, refusal, settled, testApp } from "./testing";
+import { texts } from "./texts";
 import { rowsOf } from "./visit";
 
 /** Groups a, b and c with these threads, pages of four rows, and keys. */
-async function site(sizes: Record<string, number[]>, { api = {}, menus = {}, rows = 4 }: { api?: Partial<Api>; menus?: Record<string, Partial<Menu>>; rows?: number } = {}) {
-  const gonn = fakeSite(sizes, menus);
+async function site(sizes: Record<string, number[]>, { api = {}, menus = {}, rows = 4, gonn = fakeSite(sizes, menus) }: { api?: Partial<Api>; menus?: Record<string, Partial<Menu>>; rows?: number; gonn?: ReturnType<typeof fakeSite> } = {}) {
   const test = testApp({ ...gonn.site, ...api });
   await test.app.start();
   test.app.measure(rows);
@@ -23,7 +23,7 @@ async function site(sizes: Record<string, number[]>, { api = {}, menus = {}, row
     const { place, visit } = test.app.state;
     return place.screen === "group" ? `${place.group} ${test.app.screen}${test.app.shown && "number" in test.app.shown ? ` ${test.app.shown.number}` : ""}${test.app.screen === "menu" ? ` ${visit?.starts.length}` : ""}` : place.screen;
   };
-  return { ...test, press, sent, where };
+  return { ...test, press, sent, where, states: gonn.states };
 }
 
 describe("Space", () => {
@@ -44,7 +44,7 @@ describe("Space", () => {
     expect(sent()).toEqual([
       { group: "a", read: [2], selected: [3, 6] }, // A selection waits for a moment.
       { group: "a", read: [3] },
-      { group: "a", read: [[1, 7]] },
+      { group: "a", read: [1, [4, 7]] },
       { group: "b", read: [1] },
     ]);
     expect(app.state.message?.text).toBe("b: 1 article marked read");
@@ -62,6 +62,36 @@ describe("Space", () => {
     expect(where()).toBe("a article 1");
     await press("SPACE");
     expect(where()).toBe("a article 2");
+  });
+
+  it("waits for a menu that is loading, and loads one again that failed", async () => {
+    let answer: (() => void) | undefined;
+    let fail: (() => void) | undefined;
+    const gonn = fakeSite({ a: [1], b: [1] });
+    const { app, api, press, where } = await site({ a: [1], b: [1] }, { gonn, api: {
+      menu: async (group) => {
+        if (group === "a") {
+          await new Promise<void>((resolve, reject) => {
+            answer = resolve;
+            fail = () => reject(refusal("internal", 500));
+          });
+        }
+        return gonn.site.menu!(group);
+      },
+    } });
+    await press("SPACE SPACE SPACE");
+    expect([where(), app.goText]).toEqual(["a menu undefined", texts.starting]);
+    fail!();
+    await settled();
+    expect(app.goText).toBe(texts.tryAgain);
+    const asked = api.menu.mock.calls.length;
+    await press("SPACE SPACE");
+    expect(api.menu).toHaveBeenCalledTimes(asked + 1);
+    answer!();
+    await settled();
+    expect([where(), app.goText]).toEqual(["a menu undefined", "Next group: b"].map((text) => text.replace("undefined", "1")));
+    await press("N");
+    expect(where()).toBe("b menu 1");
   });
 
   it("needs nine keys for 120 threads of which five are chosen, on pages of 30", async () => {
@@ -90,12 +120,53 @@ describe("what is not passed over", () => {
     expect(app.goText).toBe("Start with a");
   });
 
-  it("stays unread with N and P, which go around the groups", async () => {
-    const { press, sent, where } = await site({ a: [1, 1, 1, 1, 1], b: [1], c: [1] });
-    await press("SPACE SPACE N");
+  it("stays unread on the page that N and P leave, which go around the groups", async () => {
+    const { press, sent, where, app } = await site({ a: [1, 1, 1, 1, 1], b: [1], c: [1] });
+    await press("SPACE N");
     expect(where()).toBe("b menu 1");
     await press("P P N");
     expect(where()).toBe("a menu 1");
+    expect(sent()).toEqual([]);
+    expect(app.state.message).toBeUndefined();
+  });
+
+  it("is marked with a way back when the group is left, but for the page on the screen", async () => {
+    const leave: Record<string, (test: Awaited<ReturnType<typeof site>>) => unknown> = {
+      N: ({ press }) => press("N"),
+      P: ({ press }) => press("P"),
+      "G or Groups": ({ app }) => app.go({ screen: "groups" }),
+      back: ({ app, address }) => {
+        address.hash = "#/";
+        app.addressChanged();
+      },
+    };
+    for (const [name, go] of Object.entries(leave)) {
+      const test = await site({ a: [1, 1, 1, 1, 1], b: [1], c: [1] });
+      await test.press("SPACE b SPACE");
+      await go(test);
+      await settled();
+      expect([name, test.sent()]).toEqual([name, [{ group: "a", read: [1, [3, 4]], selected: [2] }]]);
+      expect(test.app.state.message).toMatchObject({ text: "a: 3 articles marked read", undo: true });
+      expect(test.app.state.groups?.groups[0]?.unread).toBe(2);
+      test.app.undo();
+      await settled();
+      expect(test.sent().at(-1)).toEqual({ group: "a", unread: [1, [3, 4]] });
+      expect(test.where()).toBe("a menu 2");
+    }
+  });
+
+  it("is also marked when the group is left while reading", async () => {
+    const { press, sent } = await site({ a: [1, 1, 1], b: [1] });
+    await press("SPACE a SPACE N");
+    expect(sent()).toEqual([{ group: "a", read: [[2, 3]], selected: [1] }]);
+  });
+
+  it("stays unread on a page that the reader went back to, and with the setting", async () => {
+    const { app, press, sent } = await site({ a: [1, 1, 1, 1, 1], b: [1], c: [1] });
+    await press("SPACE SPACE < N");
+    expect(sent()).toEqual([]);
+    app.changeSetting("keep-passed-over", true);
+    await press("P SPACE N");
     expect(sent()).toEqual([]);
   });
 
@@ -157,6 +228,60 @@ describe("other ways through a group", () => {
     });
     await press("SPACE SPACE");
     expect(app.state.groups?.groups.map(({ unread }) => unread)).toEqual([0, 1]);
+  });
+
+  it("a finish sends only what the menu had, and what another device made unread comes back", async () => {
+    const gonn = fakeSite({ a: [1, 1, 1], b: [1] });
+    gonn.states.get("a")!.set(1, "read");
+    const { app, press, sent, where, states } = await site({}, { gonn });
+    await press("SPACE");
+    states.get("a")!.set(1, "unread");
+    await press("SPACE");
+    expect(sent()).toEqual([{ group: "a", read: [[2, 3]] }]);
+    expect(where()).toBe("b menu 1");
+    expect(app.state.groups?.groups[0]?.unread).toBe(1);
+    await press("SPACE");
+    expect(where()).toBe("a menu 1"); // It is news.
+  });
+
+  /** gonn counts article 3 of group a, but has it in no menu. */
+  const cancelled = (gonn: Partial<Api>): Partial<Api> => ({
+    menu: async (group, all) => {
+      const menu = await gonn.menu!(group, all);
+      const threads = menu.threads.filter(({ articles }) => group !== "a" || articles[0]!.number !== 3);
+      return { ...menu, threads };
+    },
+  });
+
+  it("a finish clears cancelled numbers once nothing else is left, and undo brings back only its own", async () => {
+    const gonn = fakeSite({ a: [1, 1, 1], b: [1] });
+    const { app, press, sent, states } = await site({ a: [1, 1, 1], b: [1] }, { gonn, api: cancelled(gonn.site) });
+    await press("SPACE SPACE");
+    expect(sent()).toEqual([{ group: "a", read: [[1, 2]] }, { group: "a", read: [[1, 3]] }]);
+    expect(app.state.groups?.groups[0]?.unread).toBe(0);
+    app.undo();
+    await settled();
+    expect([...states.get("a")!.values()]).toEqual(["unread", "unread", "read"]);
+  });
+
+  it("a group with kept articles is not offered again for cancelled ones", async () => {
+    const gonn = fakeSite({ a: [1, 1, 1], b: [1] });
+    const { app, press, sent, where } = await site({ a: [1, 1, 1], b: [1] }, { gonn, api: cancelled(gonn.site) });
+    await press("SPACE Enter");
+    expect([where(), app.goText]).toEqual(["b menu 1", "Finish"]);
+    await press("SPACE");
+    expect([where(), app.goText]).toEqual(["groups", "Look for news"]);
+    expect(sent()).toEqual([{ group: "b", read: [1] }]);
+  });
+
+  it("an undo in time keeps the group from being cleared", async () => {
+    const gonn = fakeSite({ a: [1, 1, 1], b: [1] });
+    const { app, press, sent } = await site({ a: [1, 1, 1], b: [1] }, { gonn, api: cancelled(gonn.site) });
+    await press("SPACE");
+    app.press(key(" "), "page");
+    app.undo();
+    await settled();
+    expect(sent()).toEqual([{ group: "a", read: [[1, 2]] }, { group: "a", unread: [[1, 2]] }]);
   });
 
   it("an empty group finishes numbers whose articles are gone", async () => {

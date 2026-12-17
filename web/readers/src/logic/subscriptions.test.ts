@@ -130,10 +130,13 @@ describe("the list of all groups", () => {
     await app.start();
     app.go({ screen: "all" });
     await settled();
-    expect(app.press(key("u"), "field")).toBe(false);
-    expect(app.press(key("U"), "field")).toBe(false);
-    expect(app.press(key(" "), "field")).toBe(false);
-    expect(app.press(key("ArrowDown"), "field")).toBe(true);
+    expect(app.press(key("u"), "filter")).toBe(false);
+    expect(app.press(key("U"), "filter")).toBe(false);
+    expect(app.press(key(" "), "filter")).toBe(false);
+    // Any other field keeps its keys, such as the list of character sets.
+    expect(app.press(key("ArrowDown"), "field")).toBe(false);
+    expect(app.press(key("Escape"), "field")).toBe(false);
+    expect(app.press(key("ArrowDown"), "filter")).toBe(true);
     expect(app.state.cursor).toBe("local.announce");
     app.press(key("Escape"), "page");
     expect(app.state.place.screen).toBe("groups");

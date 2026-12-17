@@ -23,7 +23,6 @@ interface Sent {
 
 function server(...answers: (Response | "broken")[]) {
   const sent: Sent[] = [];
-  const slept: number[] = [];
   const api = createApi({
     fetch: async (url, init) => {
       sent.push({
@@ -38,9 +37,8 @@ function server(...answers: (Response | "broken")[]) {
       }
       return answer;
     },
-    sleep: async (ms) => void slept.push(ms),
   });
-  return { api, sent, slept };
+  return { api, sent };
 }
 
 const json = (body: unknown, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
@@ -119,27 +117,5 @@ describe("errors", () => {
   it("from something other than gonn are no crash", async () => {
     expect((await failure(server(new Response("<h1>Bad gateway</h1>", { status: 502 })).api.groups())).code).toBe("unknown");
     expect((await failure(server(new Response("<h1>Hotel</h1>")).api.groups())).code).toBe("no_json");
-  });
-});
-
-describe("a busy server", () => {
-  it.each([["too_many_requests", 429], ["busy", 503], ["unavailable", 503]])(
-    "that says %s gets the request again after Retry-After, a little later each time", async (code, status) => {
-      const { api, sent, slept } = server(refusal(code, status, 1), refusal(code, status, 2), json(marks));
-      await api.marks({ group: "local.talk", read: [1] });
-      expect(sent.map((request) => request.body)).toEqual(Array(3).fill({ group: "local.talk", read: [1] }));
-      expect(slept).toEqual([1250, 2500]);
-    });
-
-  it("is left alone after four attempts", async () => {
-    const { api, sent } = server(...Array.from({ length: 9 }, () => refusal("busy", 503, 1)));
-    expect((await failure(api.groups())).code).toBe("busy");
-    expect(sent).toHaveLength(4);
-  });
-
-  it("is not a lockout, which is told at once", async () => {
-    const { api, sent } = server(refusal("locked_out", 429, 900));
-    expect((await failure(api.login("a", "b"))).retryAfter).toBe(900);
-    expect(sent).toHaveLength(1);
   });
 });

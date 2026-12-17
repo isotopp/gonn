@@ -6,8 +6,8 @@ import type { ArticleState, MarksRequest, Range } from "./api";
 export interface Batch {
   readonly group: string;
   readonly marks: ReadonlyMap<number, ArticleState>;
-  /** Everything here becomes read, also numbers whose article is gone. */
-  readonly finish?: { readonly from: number; readonly to: number; readonly except: ReadonlySet<number> };
+  /** Everything up to this number becomes read, but for `marks`. Only for a group without a single unread article. */
+  readonly clear?: number;
 }
 
 /** The marks that differ after a step, or undefined if none does. */
@@ -20,49 +20,25 @@ export function changedMarks(
   return marks.size > 0 ? { group, marks } : undefined;
 }
 
-/**
- * Joins two batches into one that has the effect of both, one after the
- * other. Two that each finish a group are not joined.
- */
-export function joinBatches(first: Batch, then: Batch): Batch | undefined {
-  if (first.group !== then.group || (first.finish && then.finish)) {
-    return undefined;
-  }
-  const { finish } = then;
-  const kept = [...first.marks].filter(([number]) => !finish || number < finish.from || number > finish.to || finish.except.has(number));
-  const both = finish ?? first.finish;
-  return { group: first.group, marks: new Map([...kept, ...then.marks]), ...(both ? { finish: both } : {}) };
+/** Joins two batches of one group into one that has the effect of both, one after the other. */
+export function joinBatches(first: Batch, then: Batch): Batch {
+  const kept = [...first.marks].filter(([number]) => number > (then.clear ?? 0));
+  const clear = Math.max(first.clear ?? 0, then.clear ?? 0);
+  return { group: first.group, marks: new Map([...kept, ...then.marks]), ...(clear > 0 ? { clear } : {}) };
 }
 
-export function requestOf({ group, marks, finish }: Batch): MarksRequest {
-  const numbers = (state: ArticleState) =>
-    [...marks].filter(([, other]) => other === state).map(([number]) => number);
-  const lists = { unread: numbers("unread"), selected: numbers("selected"), later: numbers("later") };
-  let read: (number | Range)[];
-  if (finish) {
-    const { from, to } = finish;
-    const except = [...finish.except].filter((number) => marks.get(number) !== "read");
-    const gaps = [...new Set([...except, ...lists.unread, ...lists.selected, ...lists.later])]
-      .filter((number) => number >= from && number <= to).sort((a, b) => a - b);
-    read = [];
-    let next = from;
-    for (const gap of [...gaps, to + 1]) {
-      if (next < gap) {
-        read.push(next === gap - 1 ? next : [next, gap - 1]);
-      }
-      next = gap + 1;
-    }
-    read.push(...rangesOf(numbers("read").filter((number) => number < from || number > to)));
-  } else {
-    read = rangesOf(numbers("read"));
-  }
-  return {
-    group,
-    ...(read.length > 0 ? { read } : {}),
-    ...(lists.unread.length > 0 ? { unread: rangesOf(lists.unread) } : {}),
-    ...(lists.selected.length > 0 ? { selected: rangesOf(lists.selected) } : {}),
-    ...(lists.later.length > 0 ? { later: rangesOf(lists.later) } : {}),
-  };
+export function requestOf({ group, marks, clear = 0 }: Batch): MarksRequest {
+  const numbers = (state: ArticleState) => [...marks].filter(([, other]) => other === state).map(([number]) => number);
+  const kept = [...marks].filter(([number, state]) => number <= clear && state !== "read").map(([number]) => number).sort((a, b) => a - b);
+  const cleared = [...kept, clear + 1].flatMap((end, at): (number | Range)[] => {
+    const start = (kept[at - 1] ?? 0) + 1;
+    return start < end - 1 ? [[start, end - 1]] : start < end ? [start] : [];
+  });
+  const lists = [
+    ["read", [...cleared, ...rangesOf(numbers("read").filter((number) => number > clear))]],
+    ...(["unread", "selected", "later"] as const).map((state) => [state, rangesOf(numbers(state))] as const),
+  ] as const;
+  return { group, ...Object.fromEntries(lists.filter(([, ranges]) => ranges.length > 0)) };
 }
 
 /** Numbers that follow each other become one range. */

@@ -56,7 +56,9 @@ export function testApp(replace: Partial<Api> = {}, hash = "") {
     backward: () => (page.above > 0 ? (page.below++, page.above--, true) : false),
     line: vi.fn(),
   };
-  return { app: new App({ api, address, page, open }), api, address, page, open };
+  const message = { held: false };
+  const app = new App({ api, address, page, open, onMessage: () => message.held, sleep: async () => undefined });
+  return { app, api, address, page, open, message };
 }
 
 /** A key of a US keyboard; "X" is Shift and x. */

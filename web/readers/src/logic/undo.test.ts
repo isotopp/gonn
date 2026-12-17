@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import example from "../../../../internal/readerapi/testdata/article.json";
 import type { Api, Article } from "./api";
-import { fakeSite, key, refusal, settled, testApp } from "./testing";
+import { fakeSite, key, offline, refusal, settled, testApp } from "./testing";
 import { rowsOf } from "./visit";
 
 /** Groups a with six threads of one article, and b with a thread of three and one of one. */
@@ -108,6 +108,33 @@ describe("undo", () => {
     expect(states("a")).toBe("uuuusu");
     await press("SPACE");
     expect(app.state.place).toEqual({ screen: "group", group: "b" });
+  });
+
+  it("is not mistaken for articles read elsewhere while its marks wait", async () => {
+    vi.useFakeTimers();
+    const gonn = fakeSite({ a: [1, 1], b: [1] });
+    const { app, api } = testApp(gonn.site, "#/group/a");
+    await app.start();
+    await settled();
+    app.press(key(" "), "page"); // Now gonn has the articles of a as read.
+    await settled();
+    api.marks.mockRejectedValue(offline());
+    app.undo();
+    await settled();
+    expect(app.state.offline).toBe(true);
+    api.marks.mockRejectedValue(refusal("unavailable", 503)); // The connection is back, but marks still have to wait.
+    const menus = () => api.menu.mock.calls.filter(([group]) => group === "a").length;
+    const before = menus();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await settled();
+    expect([app.state.offline, app.marksWait, menus()]).toEqual([false, true, before]);
+    api.marks.mockImplementation(gonn.site.marks!);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settled();
+    expect([app.marksWait, menus()]).toEqual([false, before + 1]);
+    expect(rowsOf(app.state.visit!).map(({ read }) => read)).toEqual([false, false]);
+    expect([...gonn.states.get("a")!.values()]).toEqual(["unread", "unread"]);
+    vi.useRealTimers();
   });
 
   it("leaves a text field its own undo", async () => {

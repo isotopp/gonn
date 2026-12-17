@@ -7,6 +7,8 @@ import { joinBatches, requestOf, type Batch } from "./marks";
 const pause = 600;
 const firstWait = 2_000;
 const longestWait = 30_000;
+/** gonn takes eight requests at once from a user. Three may still be on their way. */
+const atClose = 5;
 
 export interface OutboxEvents {
   /** Marks of `group` are in. `waiting` has the groups with marks that are still to be sent. */
@@ -19,7 +21,7 @@ export interface OutboxEvents {
 }
 
 export class Outbox {
-  private batches: Batch[] = [];
+  private readonly batches: Batch[] = [];
   private sending = false;
   private paused = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,11 +42,20 @@ export class Outbox {
     return this.batches.length === 0;
   }
 
+  /** Whether marks wait for a better time or for a login. */
+  get waiting(): boolean {
+    return !this.empty && (this.stuck || this.paused);
+  }
+
+  /** Whether gonn does not know all marks of this group yet. */
+  holds(group: string): boolean {
+    return this.batches.some((batch) => batch.group === group);
+  }
+
   push(batch: Batch, urgent = true): void {
     const last = this.batches.length - 1;
-    const joined = last >= (this.sending ? 1 : 0) ? joinBatches(this.batches[last]!, batch) : undefined;
-    if (joined) {
-      this.batches[last] = joined;
+    if (last >= (this.sending ? 1 : 0) && this.batches[last]!.group === batch.group) {
+      this.batches[last] = joinBatches(this.batches[last]!, batch);
     } else {
       this.batches.push(batch);
     }
@@ -78,30 +89,26 @@ export class Outbox {
 
   /**
    * The page closes: sends all at once, in a way that outlives it. What was
-   * on its way goes again, since its request may end with the page.
+   * on its way goes again, since its request may end with the page. Each
+   * group gets one request, so that nothing overtakes a later mark. With more
+   * groups than gonn takes requests, the others follow if the page lives on.
    */
   close(): void {
-    const all: Batch[] = [];
+    const waiting = new Map<string, Batch>();
     for (const batch of this.batches) {
-      const at = all.findIndex((other) => other.group === batch.group);
-      const joined = at < 0 ? undefined : joinBatches(all[at]!, batch);
-      if (joined) {
-        all[at] = joined;
-      } else {
-        all.push(batch);
+      const before = waiting.get(batch.group);
+      waiting.set(batch.group, before ? joinBatches(before, batch) : batch);
+    }
+    const rest = [...waiting.values()];
+    const next = (): void => {
+      const batch = rest.shift();
+      if (batch) {
+        this.send(requestOf(batch), true).then(next, next);
       }
+    };
+    for (let i = 0; i < atClose; i++) {
+      next();
     }
-    for (const batch of all) {
-      this.send(requestOf(batch), true).catch(() => undefined);
-    }
-  }
-
-  clear(): void {
-    clearTimeout(this.timer);
-    this.batches = [];
-    this.wait = 0;
-    this.paused = false;
-    this.release();
   }
 
   private schedule(after: number): void {
@@ -128,11 +135,6 @@ export class Outbox {
         answer = await this.send(requestOf(batch));
       } catch (error) {
         failure = error;
-      }
-      if (mine !== this.batches) {
-        this.sending = false;
-        this.flush(); // Cleared meanwhile, and perhaps filled again.
-        return;
       }
       if (failure instanceof ApiError && (failure.passing || failure.code === "no_session")) {
         this.sending = false;

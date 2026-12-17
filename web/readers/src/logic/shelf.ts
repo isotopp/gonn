@@ -45,8 +45,7 @@ export class Shelf {
   }
 
   private async fetch(key: string, ref: ArticleRef): Promise<Slot> {
-    const loading: Slot = { status: "loading" };
-    this.slots.set(key, loading);
+    this.slots.set(key, { status: "loading" });
     let slot: Slot;
     try {
       const article = "messageId" in ref
@@ -58,9 +57,6 @@ export class Shelf {
         throw error;
       }
       slot = error.code === "not_found" ? { status: "gone" } : { status: "failed", error };
-    }
-    if (this.slots.get(key) !== loading) {
-      return slot; // The shelf was cleared meanwhile.
     }
     this.coming.delete(key);
     this.slots.delete(key); // The newest last.
@@ -84,10 +80,5 @@ export class Shelf {
         this.slots.delete(key);
       }
     }
-  }
-
-  clear(): void {
-    this.slots.clear();
-    this.coming.clear();
   }
 }

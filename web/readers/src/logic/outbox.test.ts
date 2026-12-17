@@ -119,4 +119,40 @@ describe("the outbox", () => {
     box.close();
     expect(call.mock.calls.slice(1)).toEqual([[{ group: "a", read: [[1, 2]] }, true], [{ group: "b", selected: [1] }, true]]);
   });
+
+  it("gives each group one request when the page closes, with the last word on each article", async () => {
+    const { box, call } = outbox(() => new Promise(() => undefined));
+    box.push(batch("x", 1));
+    for (const next of [batch("a", 1), batch("b", 1), { ...batch("a", 1, "selected"), clear: 9 }, batch("b", 2), batch("a", 2, "selected")]) {
+      box.push(next);
+    }
+    call.mockClear();
+    box.close();
+    expect(call.mock.calls.map(([marks]) => marks)).toEqual([
+      { group: "x", read: [1] }, { group: "a", read: [[3, 9]], selected: [[1, 2]] }, { group: "b", read: [[1, 2]] },
+    ]);
+  });
+
+  it("leaves room for other requests when the page closes, and goes on if it can", async () => {
+    const answers: (() => void)[] = [];
+    const { box, call } = outbox(() => new Promise((resolve) => answers.push(() => resolve({ groups: [] }))));
+    const groups = [..."abcdefghij"];
+    groups.forEach((group) => box.push(batch(group, 1)));
+    call.mockClear();
+    answers.length = 0;
+    box.close();
+    expect(call.mock.calls.map(([{ group }]) => group)).toEqual(groups.slice(0, 5));
+    for (let i = 0; i < groups.length; i++) {
+      answers.shift()?.();
+      await settled();
+    }
+    expect(call.mock.calls.map(([{ group }]) => group)).toEqual(groups);
+  });
+
+  it("knows which groups have marks that are not in", async () => {
+    const { box } = outbox(async () => { throw offline(); });
+    box.push(batch("a", 1));
+    await settled();
+    expect([box.holds("a"), box.holds("b"), box.waiting]).toEqual([true, false, true]);
+  });
 });

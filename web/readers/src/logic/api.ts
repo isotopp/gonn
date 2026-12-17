@@ -78,6 +78,7 @@ export interface GroupNumber {
 export interface Header {
   readonly name: string;
   readonly value: string;
+  readonly bidi?: boolean;
 }
 
 export interface Part {
@@ -160,11 +161,9 @@ export interface Api {
 
 export interface ApiOptions {
   readonly fetch?: typeof fetch;
-  readonly sleep?: (milliseconds: number) => Promise<void>;
 }
 
 const base = "/readers/api/v1";
-const attempts = 4;
 const timeout = 30_000;
 
 export function articlePath(group: string, number: number): string {
@@ -181,9 +180,8 @@ export function partPath(group: string, number: number, part: number, inline = f
 
 export function createApi(options: ApiOptions = {}): Api {
   const request = options.fetch ?? ((input, init) => fetch(input, init));
-  const sleep = options.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
 
-  async function once(method: string, path: string, body?: unknown, closing = false): Promise<unknown> {
+  async function call(method: string, path: string, body?: unknown, closing = false): Promise<unknown> {
     let response: Response;
     let text: string;
     try {
@@ -203,23 +201,6 @@ export function createApi(options: ApiOptions = {}): Api {
       return text === "" ? undefined : parsed(text, response.status);
     }
     throw errorOf(response, text);
-  }
-
-  // Too many requests at once, and a busy server: gonn has done nothing of
-  // the request, so it can be sent again whatever it is.
-  async function call(method: string, path: string, body?: unknown, closing = false): Promise<unknown> {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await once(method, path, body, closing);
-      } catch (error) {
-        const again = error instanceof ApiError && !closing && attempt < attempts &&
-          ["too_many_requests", "busy", "unavailable"].includes(error.code);
-        if (!again) {
-          throw error;
-        }
-        await sleep(Math.max(error.retryAfter, 1) * 1000 + attempt * 250);
-      }
-    }
   }
 
   const query = (charset?: string) => (charset ? `?charset=${encodeURIComponent(charset)}` : "");

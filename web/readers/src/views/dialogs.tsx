@@ -14,6 +14,8 @@ export function DialogView({ app, state }: { app: App; state: State }) {
       return <SettingsView app={app} state={state} />;
     case "goTo":
       return <GoToView app={app} state={state} />;
+    case "logout":
+      return <LogoutView app={app} />;
     case undefined:
       return null;
   }
@@ -65,6 +67,18 @@ function HelpView({ app }: { app: App }) {
           </li>
         ))}
       </ul>
+    </Dialog>
+  );
+}
+
+function LogoutView({ app }: { app: App }) {
+  return (
+    <Dialog id="logout" title={texts.logout} onClose={() => app.closeDialog()}>
+      <p class="dialog-text">{texts.logoutUnsent}</p>
+      <p class="dialog-actions">
+        <button class="button is-main" onClick={() => app.closeDialog()}>{texts.stay}</button>
+        <button class="button is-framed" onClick={() => void app.logout(true)}>{texts.logoutNow}</button>
+      </p>
     </Dialog>
   );
 }

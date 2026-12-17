@@ -1,9 +1,8 @@
 // The second phase of a visit: one chosen article after the other, and the
 // end of the visit. Like visit.ts, each function returns a new visit.
 
-import type { ArticleState, MenuArticle, MenuThread } from "./api";
-import { changedMarks, type Batch } from "./marks";
-import { choose, chosenArticles, type Visit } from "./visit";
+import type { Menu, MenuArticle, MenuThread } from "./api";
+import { choose, chosenArticles, rowsOf, type Visit } from "./visit";
 
 export interface Reading {
   readonly queue: readonly number[];
@@ -100,35 +99,30 @@ export function readingPlace(visit: Visit) {
 // ---------- the end of a visit ----------
 
 /**
- * Finishes the group: what was passed over becomes read, if `passedOver`
- * says so, and what rules hide. Chosen articles and those kept for later stay.
+ * What was passed over becomes read. Chosen articles and those kept for later
+ * stay, and so does the page on the screen, unless the reader went past it.
  */
+export function passOver(visit: Visit, onScreen: boolean): Visit {
+  const shown = new Set(onScreen ? rowsOf(visit).flatMap(({ numbers }) => numbers) : []);
+  const passed = [...visit.seen].filter((number) => !shown.has(number) && !["read", "later"].includes(visit.marks.get(number)!) && !visit.chosen.has(number));
+  return passed.length === 0 ? visit : { ...visit, marks: new Map([...visit.marks, ...passed.map((number) => [number, "read"] as const)]) };
+}
+
+/** Finishes the group: what rules hide becomes read, and what was passed over if `passedOver` says so. */
 export function finishVisit(visit: Visit, passedOver: boolean): Visit {
-  const marks = new Map(visit.marks);
-  const read = (number: number) => marks.set(number, "read");
-  if (passedOver) {
-    for (const number of visit.seen) {
-      if (!visit.chosen.has(number) && marks.get(number) !== "later") {
-        read(number);
-      }
-    }
-  }
+  const marks = new Map((passedOver ? passOver(visit, false) : visit).marks);
   for (const [first, last] of visit.menu.hiddenArticles) {
     for (let number = first; number <= last; number++) {
-      read(number);
+      marks.set(number, "read");
     }
   }
   return stopReading({ ...visit, marks });
 }
 
-/** What finishing sends. Numbers whose article is gone go with it, or they would count as unread for ever. */
-export function finishBatch(before: Visit, after: Visit): Batch {
-  const { group, through, olderUnread } = after.menu;
-  const numbers = [...after.marks.keys()];
-  const from = olderUnread > 0 ? numbers.reduce((least, number) => Math.min(least, number), through + 1) : 1;
-  const except = new Set(numbers.filter((number) => after.marks.get(number) !== "read"));
-  const marks = changedMarks(group, before.marks, after.marks)?.marks ?? new Map<number, ArticleState>();
-  return { group, marks, finish: { from, to: through, except } };
+/** Whether a menu that was loaded after the finish has an article that the visit did not leave there. */
+export function hasMore(after: Visit, { threads, hiddenArticles, olderUnread }: Menu): boolean {
+  return hiddenArticles.length > 0 || olderUnread > after.menu.olderUnread ||
+    threads.some(({ articles }) => articles.some(({ number }) => (after.marks.get(number) ?? "read") === "read"));
 }
 
 export function unreadCount({ marks, menu }: Visit): number {

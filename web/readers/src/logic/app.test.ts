@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { offline, refusal, testApp } from "./testing";
 import { texts } from "./texts";
 
@@ -44,9 +44,10 @@ describe("a login that fails", () => {
   ])("with %s says why, keeps the name and can be tried again", async (error, text) => {
     const { app, api } = testApp({ session: async () => { throw refusal("no_session", 401); } });
     await app.start();
-    api.login.mockRejectedValueOnce(error);
+    api.login.mockRejectedValue(error);
     await app.login("alice", "wrong");
     expect(app.state).toMatchObject({ phase: "login", login: { busy: false, error: text, username: "alice" } });
+    api.login.mockResolvedValue({ username: "alice", motd: null });
     await app.login("alice", "right");
     expect(app.state.phase).toBe("in");
   });
@@ -113,6 +114,34 @@ it("the address follows the place, and the place the address", async () => {
   address.hash = "#/all";
   app.addressChanged();
   expect(app.state.place).toEqual({ screen: "all" });
+});
+
+it("the message of the day is not taken as seen in a group, where it does not show", async () => {
+  const { app, api } = testApp({}, "#/group/local.talk");
+  await app.start();
+  expect(app.motd).toBeUndefined();
+  app.go({ screen: "group", group: "local.announce" });
+  app.closeMotd();
+  expect(api.saveSettings).not.toHaveBeenCalled();
+  app.go({ screen: "groups" });
+  expect(app.motd).toBe("Welcome.");
+  app.go({ screen: "all" });
+  expect(app.motd).toBeUndefined();
+  expect(api.saveSettings).toHaveBeenCalledTimes(1);
+});
+
+it("a message goes after a while, but not while it has the focus or the pointer", async () => {
+  vi.useFakeTimers();
+  const { app, message } = testApp();
+  await app.start();
+  message.held = true;
+  app.undo();
+  vi.advanceTimersByTime(60_000);
+  expect(app.state.message?.text).toBe(texts.nothingToUndo);
+  message.held = false;
+  vi.advanceTimersByTime(2_000);
+  expect(app.state.message).toBeUndefined();
+  vi.useRealTimers();
 });
 
 it("the message of the day appears until it was closed, and again when it changes", async () => {

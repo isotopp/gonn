@@ -2,16 +2,18 @@
 // methods. What a browser has to offer comes in through the ports.
 
 import { Ahead, articlesAhead, withVanished } from "./ahead";
-import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type MenuArticle, type Session, type Settings, type Subscriptions } from "./api";
+import { ApiError, sourcePath, type Api, type Article, type Group, type GroupList, type GroupNumber, type KnownGroup, type Menu, type MenuArticle, type Session, type Settings } from "./api";
 import { blocksOf } from "./article";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, restoring, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
+import { Line } from "./line";
 import { changedMarks, type Batch } from "./marks";
 import { Outbox } from "./outbox";
 import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
+import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
 import { takeBack, undoable, type Action } from "./undo";
 import * as visits from "./visit";
@@ -47,7 +49,7 @@ export interface State {
   readonly offline: boolean;
   /** Whether Caps Lock is on, as far as the last key or click told. */
   readonly caps: boolean;
-  readonly dialog: "goTo" | "help" | "settings" | undefined;
+  readonly dialog: "goTo" | "help" | "settings" | "logout" | undefined;
   /** "(" was pressed, and the label of a thread has to follow. */
   readonly opening: boolean;
   /** All groups of the account, once they were asked for. */
@@ -59,8 +61,8 @@ export interface State {
   readonly announcement: { readonly id: number; readonly text: string } | undefined;
 }
 
-/** Where the focus is when a key is pressed. */
-export type Focus = "field" | "control" | "page";
+/** Where the focus is when a key is pressed. `filter` is the field above the list of all groups. */
+export type Focus = "filter" | "field" | "control" | "page";
 
 export interface Ports {
   readonly api: Api;
@@ -70,6 +72,31 @@ export interface Ports {
   open(url: string): void;
   /** The part of the page that scrolls. */
   readonly page: { more(): boolean; forward(): void; backward(): boolean; line(by: 1 | -1): void };
+  /** Whether the message has the focus or the pointer. */
+  onMessage(): boolean;
+  readonly sleep: (milliseconds: number) => Promise<void>;
+}
+
+/** All that belongs to one login. The next one gets everything new. */
+interface Mine {
+  readonly line: Line;
+  readonly api: Api;
+  readonly shelf: Shelf;
+  readonly outbox: Outbox;
+  readonly ahead: Ahead;
+  readonly subscriptions: SubscriptionQueue;
+  /** Groups that were left with unread articles, and how many. Only more than these are news. */
+  readonly left: Map<string, number>;
+  readonly actions: Action[];
+  /** The empty menus whose numbers were cleared. */
+  readonly cleared: Set<string>;
+  /** The finished groups whose count is still to be compared with gonn's. */
+  readonly finished: Map<string, Visit>;
+  /** The open group, if its menu is to be loaded again once its marks are in. */
+  stale: string | undefined;
+  /** Settings that gonn does not have yet. */
+  unsaved: Settings;
+  saving: Promise<void> | undefined;
 }
 
 const initial: State = {
@@ -102,6 +129,9 @@ const initial: State = {
 /** More rows than this in the list of all groups help nobody. */
 export const shownGroups = 200;
 const messageTime = 8_000;
+/** How long a message stays after the pointer or the focus has left it, at most. */
+const messageRest = 2_000;
+const settingsWait = 30_000;
 const firstProbe = 2_000;
 const longestProbe = 30_000;
 
@@ -109,37 +139,59 @@ export class App {
   state: State = initial;
   private readonly listeners = new Set<() => void>();
 
-  private readonly api: Api;
-  private readonly shelf: Shelf;
-  private readonly outbox: Outbox;
-  private readonly ahead: Ahead;
+  private mine: Mine;
 
   constructor(private readonly ports: Ports) {
-    this.api = watched(ports.api, () => this.connected(), () => this.disconnected());
-    this.shelf = new Shelf(this.api, (error) => {
+    this.mine = this.newLogin();
+  }
+
+  private newLogin(): Mine {
+    const line = new Line(this.ports.api, {
+      reached: () => this.connected(),
+      missed: () => this.disconnected(),
+      otherUser: ({ username }) => void this.otherUser(username),
+    }, this.ports.sleep);
+    const { api } = line;
+    const shelf = new Shelf(api, (error) => {
       if (!this.sessionEnded(error)) {
         this.set({});
       }
     });
-    this.outbox = new Outbox((marks, closing) => this.api.marks(marks, closing), {
-      answered: (answer, waiting, group) => {
-        this.setCounts(new Map(answer.groups.filter(({ name }) => !waiting.has(name)).map(({ name, unread }) => [name, unread])));
-        this.crosspostsChanged(answer.groups.map(({ name }) => name).filter((name) => name !== group));
-      },
-      refused: ({ group }, error) => this.say(texts.marksRefused(group, message(error))),
-      sessionEnded: (error) => void this.sessionEnded(error),
-      changed: () => this.set({}),
-    });
-    this.ahead = new Ahead(this.shelf, {
-      possible: () => this.state.phase === "in" && !this.state.offline,
-      articles: () => (this.state.visit ? articlesAhead(this.state.visit).map((number) => this.refOf(number)) : []),
-      group: () => {
-        const { place, visit } = this.state;
-        return place.screen === "groups" ? this.newsAfter(undefined) : place.screen === "group" && visit ? this.newsAfter(place.group) : undefined;
-      },
-      loadMenu: (group) => this.menuAfterMarks(group),
-      arrived: (menu) => this.menuArrived(menu),
-    });
+    return {
+      line, api, shelf,
+      outbox: new Outbox((marks, closing) => api.marks(marks, closing), {
+        answered: (answer, waiting, group) => {
+          const counts = new Map(answer.groups.filter(({ name }) => !waiting.has(name)).map(({ name, unread }) => [name, unread]));
+          this.setCounts(counts);
+          this.crosspostsChanged(answer.groups.map(({ name }) => name).filter((name) => name !== group));
+          this.compare(group, counts.get(group));
+        },
+        refused: ({ group }, error) => this.say(texts.marksRefused(group, message(error))),
+        sessionEnded: (error) => void this.sessionEnded(error),
+        changed: () => {
+          this.set({});
+          if (this.mine.stale !== undefined) {
+            void this.freshen();
+          }
+        },
+      }),
+      ahead: new Ahead(shelf, {
+        possible: () => this.state.phase === "in" && !this.state.offline,
+        articles: () => (this.state.visit ? articlesAhead(this.state.visit).map((number) => this.refOf(number)) : []),
+        group: () => {
+          const { place, visit } = this.state;
+          return place.screen === "groups" ? this.newsAfter(undefined) : place.screen === "group" && visit ? this.newsAfter(place.group) : undefined;
+        },
+        loadMenu: (group) => this.menuAfterMarks(group),
+        arrived: (menu) => this.menuArrived(menu),
+      }),
+      subscriptions: new SubscriptionQueue((list) => api.subscribe(list), {
+        done: () => void this.refreshGroups(),
+        refused: (error) => this.say(texts.subscriptionFailed(error.code === "not_found" ? texts.groupGone : message(error))),
+        sessionEnded: (error) => void this.sessionEnded(error),
+      }),
+      left: new Map(), actions: [], cleared: new Set(), finished: new Map(), stale: undefined, unsaved: {}, saving: undefined,
+    };
   }
 
   get screen(): ScreenName {
@@ -176,7 +228,7 @@ export class App {
       this.looking = true;
       queueMicrotask(() => {
         this.looking = false;
-        this.ahead.look();
+        this.mine.ahead.look();
       });
     }
   }
@@ -186,7 +238,7 @@ export class App {
   async start(): Promise<void> {
     this.set({ phase: "starting", problem: "", place: placeOf(this.ports.address.read()) });
     try {
-      await this.enter(await this.api.session());
+      await this.enter(await this.mine.api.session());
     } catch (error) {
       if (!this.sessionEnded(error)) {
         this.set({ problem: message(error) });
@@ -200,47 +252,81 @@ export class App {
     }
     this.set({ login: { ...this.state.login, busy: true, error: "", username } });
     try {
-      const session = await this.api.login(username, password);
-      if (this.state.session && this.state.session.username !== session.username) {
-        // Nothing of one user may be seen or marked by the next one.
-        this.forget();
-      }
+      const { api, line } = this.mine;
+      const session = await api.login(username, password);
+      // Nothing of one user may be seen or marked by the next one.
+      const lost = line.username !== undefined && line.username !== session.username && this.renew();
       await this.enter(session);
+      if (lost) {
+        this.say(texts.lost);
+      }
     } catch (error) {
-      this.set({ phase: "login", login: { ...this.state.login, busy: false, error: loginError(error) } });
+      this.set({ phase: "login", login: { ...this.state.login, busy: false, error: loginError(error), username } });
     }
   }
 
-  async logout(): Promise<void> {
-    await this.outbox.settled();
+  /** Logs out. If something would be lost with it, the reader is asked first, unless he is `sure`. */
+  async logout(sure = false): Promise<void> {
+    const { api, outbox, subscriptions } = this.mine;
+    this.closeDialog();
+    if (!sure) {
+      await Promise.all([outbox.settled(), subscriptions.settled(), this.mine.saving]);
+      if (this.unsent) {
+        return this.set({ dialog: "logout" });
+      }
+    }
     try {
-      await this.api.logout();
+      await api.logout();
     } catch (error) {
       if (!(error instanceof ApiError && error.code === "no_session")) {
         this.say(texts.logoutFailed);
         return;
       }
     }
-    this.forget();
+    this.renew();
     this.set({ phase: "login" });
-    this.ports.address.write(hashOf(this.state.place));
   }
 
-  private forget(): void {
-    this.state = { ...initial };
-    this.edits = [];
-    this.shelf.clear();
-    this.outbox.clear();
-    this.left.clear();
-    this.actions = [];
-    this.ahead.drop();
+  /** Whether something that the reader did waits for a better time or a login. */
+  get unsent(): boolean {
+    const { outbox, subscriptions, unsaved, saving } = this.mine;
+    return outbox.waiting || !subscriptions.empty || (!saving && Object.keys(unsaved).some((name) => name !== "motd-seen"));
+  }
+
+  /**
+   * Ends the login on this page. Its answers that are still on their way
+   * are dropped, and so is what it did not send. Returns whether that was
+   * anything.
+   */
+  private renew(): boolean {
+    const lost = this.unsent || !this.mine.outbox.empty;
+    this.mine.line.end();
+    this.mine = this.newLogin();
+    this.mine.line.away = this.away;
     clearTimeout(this.messageTimer);
+    clearTimeout(this.probe);
+    this.probe = undefined;
+    this.probeWait = 0;
+    this.state = { ...initial, caps: this.state.caps };
+    this.ports.address.write(hashOf(initial.place));
+    return lost;
+  }
+
+  /** Somebody logged in as another user in another tab, and the tabs of a browser share the session. */
+  private async otherUser(username: string): Promise<void> {
+    const lost = this.renew();
+    await this.start();
+    if (this.state.phase === "in") {
+      this.say(`${texts.otherUser(username)}${lost ? ` ${texts.lost}` : ""}`);
+    }
   }
 
   private async enter(session: Session): Promise<void> {
+    const { api, line, shelf, outbox, subscriptions } = this.mine;
+    line.trust(session.username);
     const back = this.state.groups !== undefined;
     if (!back) {
-      const [settings, groups] = await Promise.all([this.api.settings(), this.api.groups()]);
+      const [settings, groups] = await Promise.all([api.settings(), api.groups()]);
       this.set({ settings, groups, place: placeOf(this.ports.address.read()) });
       if (groups.groups.length === 0 && this.state.place.screen === "groups") {
         this.go({ screen: "all" });
@@ -254,11 +340,12 @@ export class App {
       session,
       motd: motd && digest(motd) !== this.state.settings["motd-seen"] ? motd : undefined,
     });
-    this.outbox.resume();
+    shelf.forgetFailed();
+    outbox.resume();
+    subscriptions.resume();
+    void this.sendSettings();
     this.arrived(back ? "back" : "fresh");
-    if (this.edits.length > 0) {
-      void this.sendEdits();
-    }
+    this.showMissing();
   }
 
   /** Shows the login if that is what the error asks for. */
@@ -273,11 +360,22 @@ export class App {
 
   // ---------- places ----------
 
+  /** Goes where the reader wants. What he passed over in the open group is marked then. */
   go(place: Place): void {
+    if (!samePlace(place, this.state.place)) {
+      const told = this.leaveMenu();
+      this.move(place);
+      told?.();
+    }
+  }
+
+  private move(place: Place): void {
     if (samePlace(place, this.state.place)) {
       return;
     }
-    this.closeMotd();
+    if (this.motd !== undefined) {
+      this.closeMotd();
+    }
     this.set({ place });
     this.ports.address.write(hashOf(place));
     this.arrived();
@@ -287,8 +385,10 @@ export class App {
   addressChanged(): void {
     const place = placeOf(this.ports.address.read());
     if (!samePlace(place, this.state.place)) {
+      const told = this.leaveMenu();
       this.set({ place });
       this.arrived();
+      told?.();
     }
   }
 
@@ -323,7 +423,15 @@ export class App {
   private say(text: string, undo = false): void {
     clearTimeout(this.messageTimer);
     this.set({ message: { id: ++this.messageId, text, undo } });
-    this.messageTimer = setTimeout(() => this.set({ message: undefined }), messageTime);
+    this.messageTimer = setTimeout(() => this.endMessage(), messageTime);
+  }
+
+  private endMessage(): void {
+    if (this.ports.onMessage()) {
+      this.messageTimer = setTimeout(() => this.endMessage(), messageRest);
+    } else {
+      this.set({ message: undefined });
+    }
   }
 
   private announce(text: string): void {
@@ -338,7 +446,7 @@ export class App {
     if (key === undefined || this.state.phase !== "in" || this.state.dialog) {
       return false;
     }
-    const typing = focus === "field" && !["ArrowDown", "Escape"].includes(key);
+    const typing = focus === "field" || (focus === "filter" && !["ArrowDown", "Escape"].includes(key));
     const pressing = focus === "control" && (key === "Space" || key === "Enter");
     if (typing || pressing) {
       return false;
@@ -381,6 +489,9 @@ export class App {
     }
     if (key === "Shift") {
       return false;
+    }
+    if (repeat) {
+      return true; // "(" is still held.
     }
     this.set({ opening: false });
     if (visit && key === "(") {
@@ -542,7 +653,7 @@ export class App {
 
   private openGroup(group: string): void {
     this.set({ visit: undefined, menuProblem: "", peeks: [], charset: "", opening: false });
-    const next = this.ahead.take(group);
+    const next = this.mine.ahead.take(group);
     if (next?.menu) {
       this.begin(next.menu);
     } else {
@@ -559,6 +670,7 @@ export class App {
     this.set({ menuProblem: "" });
     try {
       const menu = await (coming ?? this.menuAfterMarks(group));
+      this.menuArrived(menu);
       const { place, visit } = this.state;
       if (place.screen === "group" && place.group === group && visit?.menu.group !== group) {
         this.begin(menu);
@@ -571,8 +683,9 @@ export class App {
   }
 
   private async menuAfterMarks(group: string): Promise<Menu> {
-    await this.outbox.settled();
-    return this.api.menu(group);
+    const { api, outbox } = this.mine;
+    await outbox.settled();
+    return api.menu(group);
   }
 
   private fit = 20;
@@ -652,7 +765,7 @@ export class App {
   async showArticle(skip = true): Promise<void> {
     const ref = this.shown!;
     this.set({ openQuotes: new Set(), older: undefined });
-    const slot = await this.shelf.load(ref);
+    const slot = await this.mine.shelf.load(ref);
     if (skip && slot.status === "gone" && this.state.peeks.length === 0 && this.shown && refKey(this.shown) === refKey(ref)) {
       this.advanceTo(this.state.visit!.reading!.at + 1, "gone");
       this.say(texts.skippedGone(1), this.state.message?.undo);
@@ -660,7 +773,7 @@ export class App {
   }
 
   private get article(): Article | undefined {
-    const slot = this.shown && this.shelf.get(this.shown);
+    const slot = this.shown && this.mine.shelf.get(this.shown);
     return slot?.status === "ready" ? slot.article : undefined;
   }
 
@@ -715,8 +828,9 @@ export class App {
       return this.say(texts.noOlder);
     }
     try {
-      await this.outbox.settled();
-      const { threads } = await this.api.menu(place.group, true);
+      const { api, outbox } = this.mine;
+      await outbox.settled();
+      const { threads } = await api.menu(place.group, true);
       const thread = threads.find(({ articles }) => articles.some(({ number }) => number === place.number));
       const older = (thread?.articles ?? []).filter(({ number }) => number !== place.number && visit.marks.get(number) !== "unread" && visit.marks.get(number) !== "selected");
       if (this.shown && refKey(this.shown) === key) {
@@ -741,7 +855,7 @@ export class App {
   }
 
   slot(ref: ArticleRef): Slot | undefined {
-    return this.shelf.get(ref);
+    return this.mine.shelf.get(ref);
   }
 
   // ---------- going on ----------
@@ -762,7 +876,7 @@ export class App {
           : at + 1 < queue.length ? texts.nextArticle : this.leavingText;
       }
       case "menu":
-        return !visit ? this.leavingText : !visits.isLastPage(visit) ? texts.nextPage
+        return !visit ? (this.state.menuProblem ? texts.tryAgain : texts.starting) : !visits.isLastPage(visit) ? texts.nextPage
           : visit.chosen.size > 0 ? texts.read(visits.chosenThreads(visit)) : this.leavingText;
     }
   }
@@ -787,13 +901,19 @@ export class App {
       case "groups":
         return this.startRound();
       case "menu":
-        return visit ? this.leavePage(visit, true) : this.leaveTo(1);
+        // Space never passes a menu that the reader could not see.
+        if (visit) {
+          this.leavePage(visit, true);
+        } else if (this.state.menuProblem && this.state.place.screen === "group") {
+          void this.loadMenu(this.state.place.group);
+        }
+        return;
       case "article":
         if (this.ports.page.more()) {
           return this.ports.page.forward();
         }
         // Space never passes an article that the reader could not see.
-        switch (this.shelf.get(this.shown!)?.status) {
+        switch (this.mine.shelf.get(this.shown!)?.status) {
           case "failed":
             return void this.showArticle();
           case "loading":
@@ -809,7 +929,7 @@ export class App {
     if (next) {
       return this.go({ screen: "group", group: next });
     }
-    this.left.clear();
+    this.mine.left.clear();
     void this.refreshGroups();
   }
 
@@ -843,7 +963,7 @@ export class App {
   }
 
   private isGone(number: number): boolean {
-    return this.shelf.get(this.refOf(number))?.status === "gone";
+    return this.mine.shelf.get(this.refOf(number))?.status === "gone";
   }
 
   /** Shows the article at this place of the queue, or the next one that is there. */
@@ -870,7 +990,7 @@ export class App {
   private advanceTo(to: number, why: "read" | "whole" | "gone" = "read"): void {
     const before = this.state.visit!;
     const { queue, at } = before.reading!;
-    const unseen = why === "whole" ? [] : queue.slice(at, to).filter((number) => !["ready", "gone"].includes(this.shelf.get(this.refOf(number))?.status ?? ""));
+    const unseen = why === "whole" ? [] : queue.slice(at, to).filter((number) => !["ready", "gone"].includes(this.mine.shelf.get(this.refOf(number))?.status ?? ""));
     const visit = reading.advance(before, to, new Set(unseen));
     if (!reading.isOver(visit)) {
       // Skipping what is gone is no action of the reader.
@@ -913,59 +1033,135 @@ export class App {
     const { group } = after.menu;
     this.record(before, after);
     this.set({ visit: after });
-    this.sendMarks(before, after, reading.finishBatch(before, after));
+    const batch = changedMarks(group, before.marks, after.marks);
+    this.sendMarks(before, after, batch);
+    this.mine.finished.set(group, after);
+    if (!batch && !this.mine.outbox.holds(group)) {
+      this.compare(group, this.unreadIn(group));
+    }
     const marked = reading.newlyRead(before, after);
     const next = this.leave(group);
-    this.go(next ? { screen: "group", group: next } : { screen: "groups" });
+    this.move(next ? { screen: "group", group: next } : { screen: "groups" });
     if (marked > 0) {
       this.say(texts.markedRead(group, marked), true);
     }
+  }
+
+  /**
+   * The reader leaves the group without finishing it. The pages that he
+   * passed with Space are marked, but not the one on the screen. Returns what
+   * tells him so, for when the next place is there.
+   */
+  private leaveMenu(): (() => void) | undefined {
+    const { phase, place, visit, settings } = this.state;
+    if (phase !== "in" || place.screen !== "group" || !visit || settings["keep-passed-over"] === true) {
+      return undefined;
+    }
+    const after = reading.passOver(visit, !visit.reading);
+    if (after === visit) {
+      return undefined;
+    }
+    this.record(visit, after);
+    this.step(after);
+    return () => this.say(texts.markedRead(place.group, reading.newlyRead(visit, after)), true);
   }
 
   private sendMarks(before: Visit, after: Visit, batch: Batch | undefined, urgent = true): void {
     if (!batch) {
       return;
     }
-    this.outbox.push(batch, urgent);
-    const { group } = after.menu;
-    this.ahead.drop([group]);
+    const { group } = batch;
+    this.mine.finished.delete(group);
+    this.mine.outbox.push(batch, urgent);
+    this.mine.ahead.drop([group]);
     const unread = this.unreadIn(group);
     if (unread !== undefined) {
-      this.setCounts(new Map([[group, batch.finish ? reading.unreadCount(after) : Math.max(0, unread - reading.newlyRead(before, after))]]));
+      this.setCounts(new Map([[group, Math.max(0, unread - reading.newlyRead(before, after))]]));
+    }
+  }
+
+  // ---------- counts that are too high ----------
+
+  // gonn counts an article as unread that was cancelled. Only what the menu
+  // had is marked when a group is finished, so these numbers stay. They are
+  // cleared once a menu shows that nothing else is unread.
+
+  /** Compares gonn's count with what the reader left in a finished group. */
+  private compare(group: string, unread: number | undefined): void {
+    const after = this.mine.finished.get(group);
+    if (after && unread !== undefined) {
+      if (unread > reading.unreadCount(after)) {
+        void this.lookAgain(after, unread);
+      } else {
+        this.mine.finished.delete(group);
+      }
+    }
+  }
+
+  private async lookAgain(after: Visit, unread: number): Promise<void> {
+    const { group } = after.menu;
+    const { finished, left } = this.mine;
+    left.set(group, unread); // No news until the menu tells.
+    try {
+      const menu = await this.menuAfterMarks(group);
+      if (finished.get(group) !== after) {
+        return; // Something was marked meanwhile, perhaps by "Undo".
+      }
+      finished.delete(group);
+      if (isEmpty(menu)) {
+        this.clear(menu);
+      } else if (reading.hasMore(after, menu)) {
+        left.set(group, reading.unreadCount(after));
+        this.set({});
+      }
+    } catch (error) {
+      this.sessionEnded(error);
+    }
+  }
+
+  private clear({ group, through }: Menu): void {
+    const { outbox, ahead } = this.mine;
+    if (!outbox.holds(group)) {
+      outbox.push({ group, marks: new Map(), clear: through });
+      ahead.drop([group]);
+      this.setCounts(new Map([[group, 0]]));
     }
   }
 
   // ---------- loading ahead ----------
 
   private looking = false;
-  private readonly cleared = new Set<string>();
 
-  /**
-   * gonn counts an article as unread that was cancelled. A group with nothing
-   * but these would be a menu without rows, so it is finished unseen.
-   */
+  /** A group with nothing but cancelled articles would be a menu without rows, so it is finished unseen. */
   private menuArrived(menu: Menu): void {
-    const { group, through, threads, hidden, olderUnread } = menu;
-    const key = `${group}/${through}`;
-    if (threads.length === 0 && hidden === 0 && olderUnread === 0 && !this.cleared.has(key)) {
-      this.cleared.add(key);
-      const visit = visits.beginVisit(menu, this.fit);
-      this.sendMarks(visit, visit, reading.finishBatch(visit, visit));
+    const key = `${menu.group}/${menu.through}`;
+    if (isEmpty(menu) && !this.mine.cleared.has(key)) {
+      this.mine.cleared.add(key);
+      this.clear(menu);
     }
   }
 
   /** Marks in one group have changed articles that are in these groups too. */
   private crosspostsChanged(groups: readonly string[]): void {
-    this.ahead.drop(groups);
+    this.mine.ahead.drop(groups);
     const { visit } = this.state;
     if (visit && groups.includes(visit.menu.group)) {
-      void this.freshen(visit);
+      void this.freshen();
     }
   }
 
-  /** Takes over what became read elsewhere, without moving a row. */
-  private async freshen(asked: Visit): Promise<void> {
-    const { group } = asked.menu;
+  /**
+   * Takes over what became read elsewhere, without moving a row. While marks
+   * of the group wait, gonn's menu is older than the one here, so that the
+   * rows of an undo would look as if they were read elsewhere.
+   */
+  private async freshen(): Promise<void> {
+    const asked = this.state.visit;
+    const group = asked?.menu.group;
+    this.mine.stale = group !== undefined && this.mine.outbox.holds(group) ? group : undefined;
+    if (!asked || group === undefined || this.mine.stale !== undefined) {
+      return;
+    }
     try {
       const menu = await this.menuAfterMarks(group);
       const { visit } = this.state;
@@ -984,7 +1180,7 @@ export class App {
 
   /** Whether marks wait because gonn does not take them now. */
   get marksWait(): boolean {
-    return this.outbox.stuck && !this.outbox.empty;
+    return this.mine.outbox.stuck && !this.mine.outbox.empty;
   }
 
   private disconnected(): void {
@@ -1004,8 +1200,8 @@ export class App {
     if (this.state.phase === "starting") {
       void this.start();
     } else if (this.state.phase === "in") {
-      this.outbox.flush();
-      this.api.session().catch((error: unknown) => this.sessionEnded(error));
+      this.mine.outbox.flush();
+      this.mine.api.session().catch((error: unknown) => this.sessionEnded(error));
     }
   }
 
@@ -1021,15 +1217,14 @@ export class App {
       return;
     }
     // Others may have read meanwhile, and answers to marks may be lost.
-    this.ahead.drop();
-    this.shelf.forgetFailed();
-    this.outbox.flush();
+    this.mine.ahead.drop();
+    this.mine.shelf.forgetFailed();
+    this.mine.outbox.flush();
+    void this.sendSettings();
     const { visit, place } = this.state;
-    if (this.shown && !this.shelf.get(this.shown)) {
-      void this.showArticle();
-    }
+    this.showMissing();
     if (visit) {
-      void this.freshen(visit);
+      void this.freshen();
     } else if (place.screen === "group" && this.state.menuProblem) {
       void this.loadMenu(place.group);
     }
@@ -1040,41 +1235,66 @@ export class App {
     this.announce(texts.connectionBack);
   }
 
-  /** The page is hidden, and perhaps never shown again: nothing waits for a better time. */
+  /** Loads the article on the screen if it failed before. */
+  private showMissing(): void {
+    if (this.shown && !this.mine.shelf.get(this.shown)) {
+      void this.showArticle();
+    }
+  }
+
+  private away = false;
+
+  /**
+   * The page is hidden, and perhaps never shown again: nothing waits for a
+   * better time. Until it is shown again, another user may log in in another tab.
+   */
   hidden(): void {
-    this.outbox.flush();
+    this.mine.outbox.flush();
+    this.away = true;
+    this.mine.line.away = true;
+  }
+
+  /** The reader is back on the page. */
+  shownAgain(): void {
+    if (this.away) {
+      this.away = false;
+      this.mine.line.away = false;
+      this.mine.line.doubt();
+      if (this.state.phase === "in") {
+        this.tryAgain();
+      }
+    }
   }
 
   /** The page closes. */
   closing(): void {
-    this.outbox.close();
+    this.mine.outbox.close();
   }
 
   // ---------- undo ----------
 
-  private actions: Action[] = [];
-
   private record(before?: Visit, after?: Visit, more: Pick<Action, "edit" | "group"> = {}): void {
-    this.actions.push({ ...(before && after ? { before, after } : {}), ...more });
-    if (this.actions.length > undoable) {
-      this.actions.shift();
+    this.mine.actions.push({ ...(before && after ? { before, after } : {}), ...more });
+    if (this.mine.actions.length > undoable) {
+      this.mine.actions.shift();
     }
   }
 
   undo(): void {
-    const action = this.actions.pop();
+    const action = this.mine.actions.pop();
     if (!action) {
       return this.say(texts.nothingToUndo);
     }
     const { before, after, edit, group } = action;
     let unread = 0;
     if (edit) {
-      void this.edit(edit, group);
+      this.edit(edit, group);
     }
     if (before && after) {
       const name = before.menu.group;
       const { visit, known } = takeBack(this.state.visit, before, after);
-      this.left.delete(name);
+      this.mine.left.delete(name);
+      this.mine.finished.delete(name);
       const place: Place = { screen: "group", group: name };
       if (!samePlace(place, this.state.place)) {
         this.ports.address.write(hashOf(place));
@@ -1094,9 +1314,6 @@ export class App {
 
   // ---------- from group to group ----------
 
-  /** Groups that were left with unread articles, and how many. Only more than these are news. */
-  private readonly left = new Map<string, number>();
-
   private unreadIn(group: string): number | undefined {
     return this.state.groups?.groups.find(({ name }) => name === group)?.unread;
   }
@@ -1109,7 +1326,7 @@ export class App {
   }
 
   hasNews({ name, unread }: Group): boolean {
-    return unread > (this.left.get(name) ?? 0);
+    return unread > (this.mine.left.get(name) ?? 0);
   }
 
   /** The groups after this one, and then those before it. */
@@ -1125,11 +1342,11 @@ export class App {
 
   /** Notes what stays unread in a group, and returns the next one with news. */
   private leave(group: string): string | undefined {
-    this.left.set(group, this.unreadIn(group) ?? 0);
+    this.mine.left.set(group, this.unreadIn(group) ?? 0);
     return this.newsAfter(group);
   }
 
-  /** Goes to the next or previous group with unread articles. Nothing more is marked. */
+  /** Goes to the next or previous group with unread articles. */
   private leaveTo(by: 1 | -1): void {
     const { place } = this.state;
     const group = place.screen === "group" ? place.group : undefined;
@@ -1138,10 +1355,12 @@ export class App {
     if (next === undefined) {
       return this.say(texts.noOtherGroup);
     }
+    const told = this.leaveMenu();
     if (group !== undefined) {
       this.leave(group);
     }
-    this.go({ screen: "group", group: next });
+    this.move({ screen: "group", group: next });
+    told?.();
   }
 
   closeDialog(): void {
@@ -1155,13 +1374,14 @@ export class App {
   // ---------- groups ----------
 
   private async refreshGroups(): Promise<void> {
-    if (this.edits.length > 0) {
-      return; // It ends with a refresh of its own.
+    const { api, outbox, subscriptions } = this.mine;
+    if (!subscriptions.empty) {
+      return; // The last of them ends with a refresh.
     }
     try {
-      await this.outbox.settled(); // Or the counts would be older than the marks.
-      const groups = await this.api.groups();
-      if (this.edits.length === 0) {
+      await outbox.settled(); // Or the counts would be older than the marks.
+      const groups = await api.groups();
+      if (subscriptions.empty) {
         this.set({ groups });
       }
     } catch (error) {
@@ -1174,7 +1394,7 @@ export class App {
 
   private async loadAll(): Promise<void> {
     try {
-      const all = await this.api.allGroups();
+      const all = await this.mine.api.allGroups();
       this.set({ all });
     } catch (error) {
       if (!this.sessionEnded(error)) {
@@ -1210,7 +1430,7 @@ export class App {
   }
 
   subscribeTo(group: Pick<KnownGroup, "name" | "description" | "posting">): void {
-    void this.edit({ kind: "add", name: group.name }, group);
+    this.edit({ kind: "add", name: group.name }, group);
   }
 
   unsubscribe(name: string): void {
@@ -1226,9 +1446,9 @@ export class App {
     const open = place.screen === "group" ? visit : undefined;
     this.record(open, open, { edit: restoring(names, name), group: this.state.groups!.groups[at]! });
     const next = place.screen === "group" ? this.leave(name) : undefined;
-    void this.edit({ kind: "remove", name });
+    this.edit({ kind: "remove", name });
     if (this.state.place.screen === "group") {
-      this.go(next ? { screen: "group", group: next } : { screen: "groups" });
+      this.move(next ? { screen: "group", group: next } : { screen: "groups" });
     }
     this.say(texts.unsubscribed(name), true);
   }
@@ -1236,25 +1456,21 @@ export class App {
   moveGroup(name: string, by: -1 | 1): void {
     const edit = moveBy(this.groupNames, name, by);
     if (edit) {
-      void this.edit(edit);
+      this.edit(edit);
       this.announce(texts.movedTo(name, this.groupNames.indexOf(name) + 1, this.groupNames.length));
     }
   }
 
   moveGroupBefore(name: string, before: string | null): void {
-    void this.edit({ kind: "move", name, before });
+    this.edit({ kind: "move", name, before });
   }
 
   private get groupNames(): readonly string[] {
     return (this.state.groups?.groups ?? []).map((group) => group.name);
   }
 
-  // The list on the page changes at once. The edits go to gonn one after the
-  // other, each on the list that the last answer had.
-  private edits: Edit[] = [];
-  private present: Subscriptions | undefined;
-
-  private async edit(edit: Edit, added?: Omit<Group, "unread"> & { readonly unread?: number }): Promise<void> {
+  /** The list on the page changes at once. */
+  private edit(edit: Edit, added?: Omit<Group, "unread"> & { readonly unread?: number }): void {
     const { groups } = this.state;
     if (!groups) {
       return;
@@ -1265,55 +1481,21 @@ export class App {
     }
     const before = this.groupNames;
     const names = applyEdit(before, edit);
-    if (names === before) {
-      return;
-    }
-    this.set({ groups: { ...groups, groups: names.flatMap((name) => known.get(name) ?? []) } });
-    this.edits.push(edit);
-    if (this.edits.length === 1) {
-      // Before the first edit, the version and the names belong together.
-      this.present = { version: groups.version, groups: before };
-      await this.sendEdits();
-    }
-  }
-
-  private async sendEdits(): Promise<void> {
-    const mine = this.edits;
-    while (mine[0] && this.present) {
-      try {
-        this.present = await this.send(this.present, mine[0]);
-      } catch (error) {
-        if (this.sessionEnded(error)) {
-          return; // The login goes on with them.
-        }
-        mine.length = 0;
-        this.say(texts.subscriptionFailed(error instanceof ApiError && error.code === "not_found" ? texts.groupGone : message(error)));
-        break;
-      }
-      mine.shift();
-    }
-    if (mine === this.edits) {
-      await this.refreshGroups();
-    }
-  }
-
-  private async send(present: Subscriptions, edit: Edit): Promise<Subscriptions> {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await this.api.subscribe({ version: present.version, groups: applyEdit(present.groups, edit) });
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.code !== "changed" || !error.present || attempt >= 5) {
-          throw error;
-        }
-        present = error.present;
-      }
+    if (names !== before) {
+      this.set({ groups: { ...groups, groups: names.flatMap((name) => known.get(name) ?? []) } });
+      this.mine.subscriptions.push(edit, { version: groups.version, groups: before });
     }
   }
 
   // ---------- message of the day ----------
 
+  /** The message of the day, if it is on the screen. */
+  get motd(): string | undefined {
+    return this.state.place.screen === "group" ? undefined : this.state.motd;
+  }
+
   closeMotd(): void {
-    const { motd } = this.state;
+    const { motd } = this;
     if (motd) {
       this.set({ motd: undefined });
       this.save({ "motd-seen": digest(motd) });
@@ -1324,25 +1506,43 @@ export class App {
 
   private save(changes: Settings): void {
     this.set({ settings: { ...this.state.settings, ...changes } });
-    this.api.saveSettings(changes).catch((error: unknown) => this.sessionEnded(error));
+    this.mine.unsaved = { ...this.mine.unsaved, ...changes };
+    void this.sendSettings();
+  }
+
+  /** Sends the settings that gonn does not have. Without an answer they stay for later. */
+  private async sendSettings(): Promise<void> {
+    const { mine } = this;
+    while (!mine.saving && Object.keys(mine.unsaved).length > 0) {
+      const changes = mine.unsaved;
+      let failure: unknown;
+      mine.saving = mine.api.saveSettings(changes).catch((error: unknown) => void (failure = error));
+      await mine.saving;
+      mine.saving = undefined;
+      const later = failure instanceof ApiError && (failure.passing || failure.code === "no_session");
+      if (!later) {
+        mine.unsaved = Object.fromEntries(Object.entries(mine.unsaved).filter(([name, value]) => changes[name] !== value));
+      }
+      if (failure === undefined) {
+        continue;
+      }
+      if (!this.sessionEnded(failure)) {
+        // The message of the day is no setting that the reader made.
+        if (Object.keys(changes).some((name) => name !== "motd-seen")) {
+          this.say(later ? texts.settingWaits : texts.settingRefused(message(failure)));
+        }
+        if (later && !this.state.offline) {
+          setTimeout(() => void this.sendSettings(), settingsWait);
+        }
+      }
+      return;
+    }
   }
 }
 
-/** The same calls, which also tell whether gonn could be reached. */
-function watched(api: Api, reached: () => void, missed: () => void): Api {
-  const watch = (call: (...args: never[]) => Promise<unknown>) => async (...args: never[]) => {
-    try {
-      const answer = await call(...args);
-      reached();
-      return answer;
-    } catch (error) {
-      if (error instanceof ApiError) {
-        (error.offline ? missed : reached)();
-      }
-      throw error;
-    }
-  };
-  return Object.fromEntries(Object.entries(api).map(([name, call]) => [name, watch(call as (...args: never[]) => Promise<unknown>)])) as unknown as Api;
+/** Whether nothing in the group is unread, whatever the count says. */
+function isEmpty({ threads, hidden, hiddenArticles, olderUnread }: Menu): boolean {
+  return threads.length === 0 && hidden === 0 && hiddenArticles.length === 0 && olderUnread === 0;
 }
 
 function message(error: unknown): string {

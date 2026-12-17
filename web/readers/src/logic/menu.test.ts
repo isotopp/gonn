@@ -42,6 +42,10 @@ describe("keys in the menu", () => {
     expect(page()).toBe("a b- c+ d");
     press("(");
     expect(app.state.opening).toBe(true);
+    // A held key is not the label that follows.
+    app.press(key("(", { repeat: true }), "page");
+    app.press(key("(", { repeat: true }), "page");
+    expect([app.state.opening, page()]).toEqual([true, "a b- c+ d"]);
     press("Escape");
     expect(app.state.opening).toBe(false);
   });

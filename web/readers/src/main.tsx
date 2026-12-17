@@ -20,6 +20,8 @@ const app = new App({
     },
     line: (by) => scroller().scrollBy({ top: 2 * by * lineHeight(), behavior: "instant" }),
   },
+  onMessage: () => document.querySelector(".message-box:hover, .message-box:focus-within") !== null,
+  sleep: (milliseconds) => new Promise((done) => setTimeout(done, milliseconds)),
   api: createApi(),
   address: {
     read: () => location.hash,
@@ -30,15 +32,29 @@ const app = new App({
 window.addEventListener("popstate", () => app.addressChanged());
 
 window.addEventListener("online", () => app.tryAgain());
-document.addEventListener("visibilitychange", () => document.hidden && app.hidden());
+// Two windows can both be visible, so the focus counts as well.
+const look = () => (document.hidden || !document.hasFocus() ? app.hidden() : app.shownAgain());
+document.addEventListener("visibilitychange", look);
+window.addEventListener("blur", look);
+window.addEventListener("focus", look);
+look();
 window.addEventListener("pagehide", () => app.closing());
 // The browser may bring the page back as it was, with requests that ended.
-window.addEventListener("pageshow", (event) => event.persisted && app.tryAgain());
-// Only the reader can decide to lose marks that gonn does not take now.
-window.addEventListener("beforeunload", (event) => app.marksWait && event.preventDefault());
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    app.hidden();
+    look();
+    app.tryAgain();
+  }
+});
+// Only the reader can decide to lose what gonn does not take now.
+window.addEventListener("beforeunload", (event) => app.unsent && event.preventDefault());
 
 function focus(target: EventTarget | null): Focus {
   if (target instanceof Element) {
+    if (target.id === "filter") {
+      return "filter";
+    }
     if (target.closest("input:not([type=checkbox]), textarea, select, [contenteditable]")) {
       return "field";
     }
@@ -77,7 +93,7 @@ window.addEventListener("mousedown", (event) => {
 // The element with data-home has the focus of its screen.
 window.addEventListener("click", (event) => {
   const active = document.activeElement;
-  if (event.detail > 0 && active instanceof HTMLElement && focus(active) !== "field" && !document.querySelector("dialog")) {
+  if (event.detail > 0 && active instanceof HTMLElement && !["field", "filter"].includes(focus(active)) && !document.querySelector("dialog")) {
     const home = document.querySelector<HTMLElement>("[data-home]");
     if (home) {
       home.focus({ preventScroll: true });

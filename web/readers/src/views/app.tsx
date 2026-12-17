@@ -48,7 +48,7 @@ export function AppView({ app }: { app: App }) {
         )}
       </div>
       <main id="main" class="app-main" aria-labelledby="title" onScroll={() => app.scrolled()}>
-        {state.motd && state.place.screen !== "group" && <MotdView text={state.motd} onClose={() => app.closeMotd()} />}
+        {app.motd && <MotdView text={app.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
         {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
         {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}

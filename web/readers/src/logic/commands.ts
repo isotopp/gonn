@@ -25,8 +25,8 @@ const anywhere: readonly Command[] = [
 ];
 
 const betweenGroups: readonly Command[] = [
-  { id: "nextGroup", keys: ["N"], label: "Next group, marking nothing more" },
-  { id: "previousGroup", keys: ["P"], label: "Previous group, marking nothing more" },
+  { id: "nextGroup", keys: ["N"], label: "Next group. What you passed over is marked read" },
+  { id: "previousGroup", keys: ["P"], label: "Previous group. What you passed over is marked read" },
 ];
 
 export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
