@@ -8,34 +8,45 @@ An incoming article passes through three stages, each with its own limit:
 
 1. **Sessions and ingest workers.** Each transit session reads commands; streaming sessions read up to 64 ahead. Articles are parsed and checked by a shared pool of `GONN_INGEST_WORKERS`.
 2. **The filing writer.** One writer records every article in the article store. It groups concurrent filings into one batch of up to `GONN_WRITE_BATCH`. It waits while a sync round syncs the store's log.
-3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then the article store, then `metadata.sqlite` and the peer queues ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
+3. **Sync rounds.** Bodies are written to the buffer at once. One sync round, every `GONN_SYNC_INTERVAL` or early after `GONN_SYNC_BYTES`, syncs the buffers, then the article store, then `metadata.sqlite` and the peers' queues ([Durability](06-storage.md#durability)). Replies to peers never wait for it; a reader post does.
 
-Outgoing, each downstream has up to the agreed number of connections (4 by default, [chapter 8](08-peers.md)), opened while articles are waiting. A streaming connection has up to `GONN_OUTBOUND_WINDOW` offers outstanding.
+Outgoing, each downstream has up to the agreed number of connections (4 by default, [chapter 8](08-peers.md)), opened while articles are waiting. Filing writes one line to the queue of each peer that gets the article, and does not wait for delivery. A streaming connection has up to `GONN_OUTBOUND_WINDOW` offers outstanding.
 
 ## Reference figures
 
 All rates are articles per second, with articles of 2 KiB over TLS on loopback, unless a line says otherwise. Compare figures only inside one table: each comes from one machine and one day.
 
-**A Mac**: 18-core Apple laptop (M5 Max, macOS) with its internal SSD, 2026-12-17, the CPUs about 83 % idle before the runs. Medians of three runs of 100,000 articles with numbered Message-IDs in one group; the relay has 4 connections to the peer, the default:
+**A Mac**: 18-core Apple laptop (M5 Max, macOS) with its internal SSD, 2026-12-17, the CPUs about 83 % idle before the runs. Medians of three runs of 100,000 articles with numbered Message-IDs in one group:
 
 | Workload | Rate |
 |---|---|
 | Ingest, one streaming connection | about 54,000 |
 | Ingest, four connections | about 85,600 |
-| Relay to another gonn, loopback | about 27,700 |
-| Relay to another gonn, 40 ms round trip | about 11,000 |
+
+### Relaying
+
+A Linux server (Ryzen 7 5700G, 16 threads, Linux 5.14), 2026-12-17, on an XFS volume on its NVMe SSD. 100,000 articles with random Message-IDs in 500 groups, over 4 connections, and 4 connections to the peer, another gonn on the same machine. Medians and ranges of five runs:
+
+| Load | Rate |
+|---|---|
+| Accepted, without a peer | 76,806 (75,237–80,111) |
+| Accepted, while relaying to one peer | 48,684 (45,923–49,989) |
+| Relayed, until the peer has every article | 35,781 (34,721–36,816) |
+
+The server was also doing other work: its CPUs were 77 to 99 % idle before the runs, and once 40 %. Both daemons and the sender shared it.
+
+**On a relaying site, delivery is the next limit, not the queue.** gonn accepts articles faster than it sends them to this one peer, and the queue holds the difference. Here the peer had everything 0.7 s after the feed ended. The details are in `developer/2026-12-17-append-queue/reports/T-07.md`.
 
 ### A large history
 
 Ten million articles in history hardly slow gonn down. These loads have random Message-IDs, 500 groups and 4 connections, and alternate between the last gonn with its history in SQLite (`6f5e521`) and one with the article store (`a38288d`). Medians and ranges of three runs.
 
-The same Mac, 2026-12-17, the CPUs 85 to 93 % idle before the runs:
+The Mac from above, 2026-12-17, the CPUs 85 to 93 % idle before the runs:
 
 | Load | SQLite | Article store | Change |
 |---|---|---|---|
 | Empty site | 19,068 (18,943–19,099) | 80,317 (78,042–80,945) | 4.2x |
 | 10 million entries in history | 10,892 (10,798–10,898) | 79,235 (78,395–79,359) | 7.3x |
-| Relay, loopback | 10,784 (10,750–10,904) | 24,568 (24,287–25,047) | 2.3x |
 | 15,000 articles of 64 KiB | 6,775 (6,614–6,826) | 8,207 (8,124–8,305) | 1.2x |
 
 A Linux server (Ryzen 7 5700G, 16 threads, EL 9, Go 1.27.5), 2026-12-17, on an XFS volume on a SATA SSD, the CPUs 92 to 99 % idle before the runs:
@@ -44,7 +55,6 @@ A Linux server (Ryzen 7 5700G, 16 threads, EL 9, Go 1.27.5), 2026-12-17, on an X
 |---|---|---|---|
 | Empty site | 9,728 (9,686–9,933) | 62,754 (62,149–65,746) | 6.5x |
 | 10 million entries in history | 6,233 (6,071–6,244) | 59,139 (56,151–59,523) | 9.5x |
-| Relay, loopback | 5,868 (5,595–6,115) | 14,142 (13,930–14,385) | 2.4x |
 | 15,000 articles of 64 KiB | 4,265 (4,237–4,506) | 4,686 (4,622–4,839) | 1.1x |
 
 The same server, 2026-12-17, on an XFS volume on its NVMe SSD, the CPUs 92 to 97 % idle before the runs:
@@ -53,12 +63,11 @@ The same server, 2026-12-17, on an XFS volume on its NVMe SSD, the CPUs 92 to 97
 |---|---|---|---|
 | Empty site | 11,274 (11,124–11,291) | 79,032 (77,936–79,162) | 7.0x |
 | 10 million entries in history | 7,225 (7,203–7,226) | 74,335 (74,181–75,567) | 10.3x |
-| Relay, loopback | 7,105 (7,102–7,145) | 17,055 (17,041–17,101) | 2.4x |
 | 15,000 articles of 64 KiB | 8,217 (8,213–8,310) | 10,748 (10,736–10,936) | 1.3x |
 
 A run of 100,000 articles takes the article store less than two seconds. A single run of a million articles on the NVMe SSD, with 10 million entries in history and the CPUs 90 to 96 % idle before it, gave 77,765 articles/s with the article store, against 7,852 with SQLite.
 
-Articles of 64 KiB are limited by how fast the disk takes the bodies. The relay gains less, because the queue of each peer is still an SQLite database.
+Articles of 64 KiB are limited by how fast the disk takes the bodies.
 
 ### Size of the article store
 
@@ -76,29 +85,27 @@ gonn writes about 900 bytes to the article store for each article, with ten mill
 
 ### Several connections to a peer
 
-Measured on the same laptop on 2026-12-16, **before the article store**, three runs each, in articles per second; compare the columns, not the rates with those above. The details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
+Measured on the Mac from above on 2026-12-16, three runs each, in articles per second. The peer is the limit here, not gonn. The details are in `developer/done/2026-12-16-closeout/reports/T-02.md`:
 
 | Peer | 1 connection | 4 connections |
 |---|---|---|
 | Takes 1 ms for each command, one at a time on each connection; streaming | 437 | 1,454 |
 | The same, `IHAVE` | 778 | 2,462 |
-| Another gonn, 40 ms round trip | 3,262 | 6,088 |
-| Another gonn, loopback | 10,585 | 11,328 |
 
-The peer that works through each connection on one thread gains most. Over a long round trip the gain is smaller, and on loopback it is about 7 %. The number is a setting of the peer's agreement, not of the environment; [chapter 8](08-peers.md#5-choose-the-number-of-connections) says how to agree on it.
+A peer that works through each connection on one thread gains most. Over a long round trip, each streaming connection is limited to `GONN_OUTBOUND_WINDOW` articles in a round trip, so further connections help there too. The number is a setting of the peer's agreement, not of the environment; [chapter 8](08-peers.md#5-choose-the-number-of-connections) says how to agree on it.
 
 ### What the sync round costs
 
-Measured on the same Mac, 2026-12-17, from `gonn stats` of the origin daemon after each of the three relay runs of the [comparison](#a-large-history). Each run takes about four seconds, so these are few rounds:
+Measured on the same Mac, 2026-12-17, from `gonn stats` of the sending daemon after each of three relay runs. Each run takes about four seconds, so these are few rounds:
 
 | | p50 | p99 |
 |---|---|---|
-| Sync round | 15–18 ms | 20–49 ms |
 | Article store sync | 3.1–4.5 ms | 5–20 ms |
-| Peer queue sync | 4–5 ms | 10–20 ms |
 | Buffer sync | 4 ms | 9.8 ms |
 
 Replies to peers do not wait for a round, but **new articles wait while the article store syncs its log**: about 4 ms in each second here. On the Linux server above it was about 7 ms on NVMe and 22 ms on a SATA SSD.
+
+The sync of a peer's queue took 6.25–8.75 ms at the median and 19.5–19.8 ms at the 99th percentile in the [relay runs on Linux](#relaying). It covers several files. Neither filing nor delivery waits for it.
 
 A reader post waits for one round of its own. While four connections fed the same Mac at full speed, 40 posts one after another took 14 ms each at the median, and 20 ms at most. Each post starts a round, so many posts mean many rounds.
 
@@ -230,7 +237,7 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 **`GONN_INGEST_WORKERS`** (8 × threads). Articles parsed and filed at once across all transit sessions. More workers let more filings join each writer transaction. Rarely needs changing.
 
-**`GONN_WRITE_BATCH`** (256). Largest number of filings in one batch, or of appends to one peer's queue in one database transaction. Larger batches cost fewer of them under load; a single filing still commits at once.
+**`GONN_WRITE_BATCH`** (256). Largest number of filings in one batch. Larger batches mean fewer commits under load; a single filing still commits at once.
 
 **`GONN_ARTICLE_CACHE`** (16 MiB × threads, at least 256 MiB, at most 1 GiB). Memory for what was read from the article store. Offers hardly need it; readers who browse many groups do. Beside it the store uses up to 128 MiB for new entries ([reference](../reference/environment.md#memory-of-the-article-store)).
 
@@ -244,7 +251,7 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 ## Linux and macOS
 
-On Linux, gonn syncs with `fdatasync`. On macOS it uses `F_FULLFSYNC` for the buffers and the article store, and SQLite's `fullfsync` for the databases, which force data through the drive's cache and are much slower. Do not judge Linux performance from a Mac.
+On Linux, gonn syncs with `fdatasync`. On macOS it uses `F_FULLFSYNC` for the buffers, the article store and the peers' queues, and SQLite's `fullfsync` for the databases, which force data through the drive's cache and are much slower. Do not judge Linux performance from a Mac.
 
 On Linux, new buffers are allocated with `fallocate`, so creating a large buffer is quick on ext4 and XFS.
 

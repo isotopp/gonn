@@ -68,7 +68,7 @@ paths:
 #   ingest-workers:
 #   # Concurrent NNTP sessions per service.
 #   max-sessions: 128
-#   # Most article filings, or queue appends for one peer, that share one commit.
+#   # Most article filings that share one commit.
 #   write-batch: 256
 # sync:
 #   # Time between sync rounds.
@@ -274,7 +274,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `concurrency.threads` | integer | CPU count | restart | OS threads running Go code (`GOMAXPROCS`). |
 | `concurrency.ingest-workers` | integer | 8 × threads | restart | Articles being filed at once, across all transit sessions. |
 | `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. A further connection gets `400 Too many connections` and is closed. |
-| `concurrency.write-batch` | integer | `256` | restart | Most article filings, or queue appends for one peer, that share one commit. |
+| `concurrency.write-batch` | integer | `256` | restart | Most article filings that share one commit. |
 | `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. |
 | `sync.interval` | duration | `1s` | restart | Time between sync rounds. |
 | `sync.bytes` | size | `64MiB` | restart | Bytes written to one buffer since its last sync that start a round early. |
