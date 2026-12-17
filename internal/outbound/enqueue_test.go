@@ -8,6 +8,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
+	"gonn/internal/spool"
 )
 
 // TestEnqueueSkipsPeersNamedInPath checks the loop check: an article is not
@@ -55,7 +56,7 @@ func TestEnqueueSkipsPeersNamedInPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Enqueue(t.Context(), "source", parsed, time.Now())
+	s.Enqueue(t.Context(), "source", parsed, spool.Token{}, time.Now())
 
 	var queued []string
 	for _, open := range s.OpenQueues() {

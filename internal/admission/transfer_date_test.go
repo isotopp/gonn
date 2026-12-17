@@ -116,8 +116,8 @@ func (s *transferSite) date(name string, ahead time.Duration) string {
 
 type discardDelivery struct{}
 
-func (discardDelivery) Enqueue(_ context.Context, _ string, _ article.Parsed, _ time.Time) {}
-func (discardDelivery) ExpireQueues(context.Context, time.Time) (int64, error)             { return 0, nil }
+func (discardDelivery) Enqueue(context.Context, string, article.Parsed, spool.Token, time.Time) {}
+func (discardDelivery) ExpireQueues(context.Context, time.Time) (int64, error)                  { return 0, nil }
 
 // RFC 5537 section 3.6 step 2: a relaying agent rejects an article whose
 // Injection-Date, or Date without it, is more than 24 hours after its

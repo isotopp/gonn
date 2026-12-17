@@ -18,7 +18,7 @@ import (
 // queued, and there are no queues to expire.
 type noDelivery struct{}
 
-func (noDelivery) Enqueue(context.Context, string, article.Parsed, time.Time) {}
+func (noDelivery) Enqueue(context.Context, string, article.Parsed, spool.Token, time.Time) {}
 
 func (noDelivery) ExpireQueues(context.Context, time.Time) (int64, error) { return 0, nil }
 

@@ -296,7 +296,7 @@ type recordedDelivery struct {
 	queued []string
 }
 
-func (d *recordedDelivery) Enqueue(_ context.Context, source string, parsed article.Parsed, _ time.Time) {
+func (d *recordedDelivery) Enqueue(_ context.Context, source string, parsed article.Parsed, _ spool.Token, _ time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.queued = append(d.queued, source+" "+parsed.MessageID)

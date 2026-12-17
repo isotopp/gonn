@@ -15,6 +15,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/peerflow"
 	"gonn/internal/peers"
+	"gonn/internal/spool"
 )
 
 // A corrupt queue database fails the queue at the first article for the
@@ -60,7 +61,7 @@ func TestCorruptQueueFailsOnceAndCountsEveryArticle(t *testing.T) {
 	for i := range 3 {
 		s.Enqueue(t.Context(), "up", article.Parsed{
 			MessageID: fmt.Sprintf("<%d@not-queued.test>", i), Newsgroups: []string{"local.test"},
-		}, time.Now())
+		}, spool.Token{}, time.Now())
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -109,7 +110,7 @@ func TestQueueThatCannotBeOpenedIsRetried(t *testing.T) {
 	for i := range 2 {
 		s.Enqueue(t.Context(), "up", article.Parsed{
 			MessageID: fmt.Sprintf("<%d@retried.test>", i), Newsgroups: []string{"local.test"},
-		}, time.Now())
+		}, spool.Token{}, time.Now())
 	}
 	if failed.Error() != "no failure" {
 		t.Fatalf("the queue failed: %v", failed)

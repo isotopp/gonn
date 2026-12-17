@@ -18,6 +18,7 @@ import (
 	"gonn/internal/article"
 	"gonn/internal/peers"
 	"gonn/internal/queue"
+	"gonn/internal/spool"
 )
 
 // QueueDir is the directory of the queue databases in the storage directory.
@@ -198,7 +199,7 @@ func (q *queues) close() error {
 // space is logged once while such failures last. An open or an append that
 // fails permanently, a corrupt queue database say, stops queuing for the
 // peer until a restart. Any other failure is logged for each article.
-func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Parsed, at time.Time) {
+func (s *Service) Enqueue(ctx context.Context, source string, parsed article.Parsed, _ spool.Token, at time.Time) {
 	registry := s.current().Registry
 
 	// Hand the article to every matching queue before waiting, so the
