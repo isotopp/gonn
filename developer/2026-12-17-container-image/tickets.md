@@ -22,7 +22,7 @@ flowchart TB
 ## Integration
 
 - Integration branch: `epic/container-image`, from `claude/gonn-docker-deployment-plan-0f41a1`.
-- Starting commit: the one that adds this plan.
+- Starting commit: `0605e33`, which adds this plan.
 - After T-01, T-02 and T-03 can run in parallel. Once both have merged, T-04 and T-05 can too.
 - Shared files without a dependency: T-02 and T-03 both may touch `README.md`, T-04 and T-05 both chapter 16. The second to merge resolves the conflict.
 - The code review and the merge to `main` come after T-05 and before T-06, because a release is a tag on `main`.
