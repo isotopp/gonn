@@ -23,6 +23,7 @@ import (
 	"gonn/internal/management"
 	"gonn/internal/peers"
 	"gonn/internal/site"
+	"gonn/web"
 )
 
 // fixtureVerifier is a verifier of "fixture-secret". The fake verifier of
@@ -222,6 +223,8 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 		Started:     time.Now(),
 		Admission:   h.admission,
 		VerifyLogin: h.verifier.verify,
+		PeersApp:    web.Peers,
+		ReadersApp:  web.Readers,
 	}
 	for _, option := range options {
 		option(&opts)

@@ -40,11 +40,11 @@ func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 		serveFile(w, r, web.Start, "start.css", cacheRevalidate)
 	})
 	if cfg.Peers {
-		registerApp(mux, "/peers/", web.Peers)
+		registerApp(mux, "/peers/", s.peersApp)
 		mux.HandleFunc(subscriptionRoute, s.servePeerSubscription)
 	}
 	if cfg.Readers {
-		registerApp(mux, "/readers/", web.Readers)
+		registerApp(mux, "/readers/", s.readersApp)
 		if s.readerAPI != nil {
 			mux.Handle(readerapi.Prefix, s.readerAPI)
 		}
@@ -52,15 +52,25 @@ func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 	return mux, nil
 }
 
-// registerApp serves a built app under prefix, which begins and ends with
-// a slash: its page at prefix, and its assets below prefix and assets/. The
-// prefix without its last slash leads to the page. The redirect is a
-// temporary one, so that a browser does not remember it when the app is
-// switched off.
-func registerApp(mux *http.ServeMux, prefix string, app fs.FS) {
-	mux.Handle("GET "+strings.TrimSuffix(prefix, "/"), http.RedirectHandler(prefix, http.StatusTemporaryRedirect))
+// registerApp serves all versions of an app under prefix, which begins and
+// ends with a slash, each below its name. The prefix leads to the current
+// version.
+func registerApp(mux *http.ServeMux, prefix string, app web.App) {
+	current := redirectTo(prefix + app.Current + "/")
+	mux.Handle("GET "+strings.TrimSuffix(prefix, "/"), current)
+	mux.Handle("GET "+prefix+"{$}", current)
+	for _, version := range app.Versions {
+		registerVersion(mux, prefix+version.Name+"/", version.Files)
+	}
+}
+
+// registerVersion serves one build of an app: its page at prefix, and its
+// assets below prefix and assets/. The prefix without its last slash leads
+// to the page.
+func registerVersion(mux *http.ServeMux, prefix string, files fs.FS) {
+	mux.Handle("GET "+strings.TrimSuffix(prefix, "/"), redirectTo(prefix))
 	mux.HandleFunc("GET "+prefix+"{$}", func(w http.ResponseWriter, r *http.Request) {
-		serveFile(w, r, app, "index.html", cacheRevalidate)
+		serveFile(w, r, files, "index.html", cacheRevalidate)
 	})
 	mux.HandleFunc("GET "+prefix+"assets/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -68,8 +78,17 @@ func registerApp(mux *http.ServeMux, prefix string, app fs.FS) {
 			http.NotFound(w, r)
 			return
 		}
-		serveFile(w, r, app, "assets/"+name, cacheForever)
+		serveFile(w, r, files, "assets/"+name, cacheForever)
 	})
+}
+
+// redirectTo leads to target for now: a browser must ask again at each
+// visit, since the current version can change and an app can be switched off.
+func redirectTo(target string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", cacheRevalidate)
+		http.Redirect(w, r, target, http.StatusTemporaryRedirect)
+	}
 }
 
 func serveFile(w http.ResponseWriter, r *http.Request, files fs.FS, name, cacheControl string) {
