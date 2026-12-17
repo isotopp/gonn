@@ -1,8 +1,11 @@
 package publicdocs
 
 import (
+	"io/fs"
 	"os"
 	"testing"
+
+	"gonn/internal/handbooks"
 )
 
 // allowed has the names in docs/ that belong to somebody, each with the reason
@@ -24,11 +27,21 @@ var allowed = map[string]string{
 
 func TestDocsHaveNothingThatMustNotBePublic(t *testing.T) {
 	t.Parallel()
-	findings, err := Scan(os.DirFS("../../docs"), allowed)
-	if err != nil {
-		t.Fatal(err)
+	// A handbook need not be in docs/. All of docs/ is read too, with its Go
+	// files, since everything there counts as public.
+	trees := map[string]fs.FS{"docs": os.DirFS("../../docs")}
+	for _, book := range handbooks.Published {
+		if book.Source != "docs" {
+			trees[book.Source] = book.Files
+		}
 	}
-	for _, f := range findings {
-		t.Errorf("docs/%s", f)
+	for directory, tree := range trees {
+		findings, err := Scan(tree, allowed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range findings {
+			t.Errorf("%s/%s", directory, f)
+		}
 	}
 }

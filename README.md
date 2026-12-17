@@ -56,4 +56,6 @@ Any other newsreader works too: server `localhost`, port 1563 with TLS. Nothing 
 
 `make help` lists the targets. Run `make check` before a merge. There is no CI, so also run `make vulncheck` before a release and after changing dependencies or the Go version; it needs network access. Plans, reviews and decisions are in [developer/](developer/), open work in [future-work.md](developer/future-work.md).
 
-The executable embeds the web apps from `web/dist`, which is committed. `web/peers` is the peers' subscription app and `web/readers` the newsreader; each has its own build. After changing one, run `make web-test` and `make web`, commit `web/dist`, and build again. The pages of `docs/` need no step of their own: gonn makes the web pages from the Markdown when it starts. This needs Node.js; the pinned toolchain was verified with 26.13.1.
+The executable embeds the web apps from `web/dist`, which is committed. `web/peers` is the peers' subscription app and `web/readers` the newsreader; each has its own build. After changing one, run `make web-test` and `make web`, commit `web/dist`, and build again. This needs Node.js; the pinned toolchain was verified with 26.13.1.
+
+The pages of `docs/` need no step of their own: gonn makes the web pages from the Markdown when it starts.

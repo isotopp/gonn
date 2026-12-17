@@ -63,6 +63,7 @@ func (l *library) parse(p *page, source string, content []byte) {
 	m.tree = converter.Parser().Parse(text.NewReader(content))
 	p.markdown = m
 	section, id := "", ""
+	drawn := "" // the last heading with a diagram
 	_ = ast.Walk(m.tree, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -83,6 +84,10 @@ func (l *library) parse(p *page, source string, content []byte) {
 		case *ast.FencedCodeBlock, *ast.CodeBlock:
 			node.SetAttributeString(labelAttribute, "Code: "+section)
 			if m.isDiagram(node) {
+				if id == drawn {
+					l.problem(m, node, "a second diagram below the same heading: give it a heading of its own, which names its picture")
+				}
+				drawn = id
 				node.SetAttributeString(pictureAttribute, strings.TrimSuffix(source, ".md")+"-"+id+".svg")
 			}
 		case *extast.Table:
