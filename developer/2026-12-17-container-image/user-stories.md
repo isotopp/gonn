@@ -1,6 +1,6 @@
 # Container image, versions and CI
 
-Approved by the operator on 2026-12-17.
+Approved by the operator on 2026-12-17, and changed the same day: nothing for macOS is checked or built on GitHub ([why](#notes)).
 
 ## Problem statement
 
@@ -13,7 +13,8 @@ Sources: [future work](../future-work.md), the discussion with the operator on 2
 - Setting up the production host: the user, the file systems, the units, the firewall. That is the deployment task.
 - Race, load and vulnerability runs in CI. They stay manual `make` targets.
 - Moving the peer queues and the web readers' databases out of the site directory, and an option of `gonn init` for the storage path. Both are in [future work](../future-work.md#data-out-of-etc).
-- A changelog, a signed or notarized macOS binary, Docker Compose and Kubernetes examples.
+- Checks on macOS in CI, and a macOS binary as a release. The operator runs `make check` and `make build` on the Mac.
+- A changelog, Docker Compose and Kubernetes examples.
 
 ## US-01 · Version numbers
 
@@ -30,12 +31,12 @@ As the operator, I can tell which release a binary is, and which of two is newer
 
 As the operator, I see on GitHub whether a change passes the checks, without running them myself.
 
-- A push to `main` and every pull request run `make check` on Linux and on macOS, and `make web-test` once. The jobs call the `Makefile`, so CI and the operator run the same thing.
+- A push to `main` and every pull request run `make check` and `make web-test` on Linux. The jobs call the `Makefile`, so CI and the operator run the same thing.
 - The number of parallel tests is set to suit the runner, with the existing `PARALLEL`.
 - The Go version comes from `go.mod`.
 - A newer push to a pull request cancels the older run.
 - The workflow can only read the repository. Actions from outside GitHub, if any, are pinned to a commit.
-- **If the tests do not fit, they leave CI.** The operator then runs `make check` before a tag, and CI only builds what US-04 publishes. They fit if a job takes at most 10 minutes and five runs in a row pass on each system.
+- **If the tests do not fit, they leave CI.** The operator then runs `make check` before a tag, and CI only builds what US-04 publishes. They fit if a job takes at most 10 minutes and five runs in a row pass.
 
 **Completion evidence.** Links to the five runs, with their times; a pull request with a failing test that CI reports.
 
@@ -56,16 +57,16 @@ As the operator, I can build an image with one command and run a site from it in
 
 ## US-04 · A tag publishes a release
 
-As the operator, I push a version tag and get an image and a macOS binary, and nothing is published otherwise.
+As the operator, I push a version tag and get an image, and nothing is published otherwise.
 
 - A tag `vMAJOR.MINOR.PATCH` starts the release; any other tag and any push to a branch publish nothing.
 - The checks of US-02 and a smoke test of the image run first. If one fails, nothing is published. If the tests have left CI, the smoke test remains.
 - The image goes to `ghcr.io/isotopp/gonn` for `linux/amd64` and `linux/arm64`, under one name. It gets the tags `0.1.0`, `0.1` and `latest`.
-- The GitHub release of the tag has a plain `gonn` binary for macOS on Apple silicon, with a checksum. There is no macOS image: containers run Linux, and Podman on a Mac runs the `arm64` one.
+- The GitHub release of the tag names the image. There is no macOS image: containers run Linux, and Podman on a Mac runs the `arm64` one.
 - No secret has to be set up: the workflow's own token may write packages and releases, and only the publishing job gets that right.
 - After the operator has made the package public once, anybody can pull the image without an account.
 
-**Completion evidence.** The release `v0.1.0`: both images pulled without a login and `gonn version` run in them, and the macOS binary downloaded and run.
+**Completion evidence.** The release `v0.1.0`: both images pulled without a login and `gonn version` run in them.
 
 ## US-05 · The handbook shows a site in Podman
 
@@ -89,6 +90,7 @@ As an operator with a Linux server, I can go from an empty XFS file system to a 
 
 ## Notes
 
+- **macOS was dropped on 2026-12-17,** by the operator's decision. GitHub had too few macOS machines: of five jobs started together, four were cancelled after 15 to 20 minutes without ever getting one, and others waited more than 20 minutes. A release must not depend on that.
 - The operator approved the limit of US-02 with the stories: 10 minutes for a job, and five passing runs in a row. A check that fails now and then is worse than none.
 - **Test time, measured 2026-12-17** on the Apple M5 Max, limited to 4 threads (`GOMAXPROCS=4`): the main test run takes 3:56 one test at a time and 1:14 with 4 in parallel; all tests passed both times. GitHub's runners have 4 slower cores on Linux and 3 on macOS, so parallel tests should stay on, at about 4 instead of 18. The time on a runner is not measured.
 - **Cost.** GitHub's standard runners are free and without a limit of minutes for public repositories, macOS included; the Free plan runs 20 jobs at a time, 5 of them on macOS. Public packages are free.

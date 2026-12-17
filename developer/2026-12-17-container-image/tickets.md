@@ -1,6 +1,6 @@
 # Container image, versions and CI: tickets
 
-Approved by the operator on 2026-12-17. Derived from the approved [user stories](user-stories.md).
+Approved by the operator on 2026-12-17. Changed the same day, by the operator's decision: no checks and no binary for macOS on GitHub. Derived from the approved [user stories](user-stories.md).
 
 ```mermaid
 flowchart TB
@@ -31,9 +31,9 @@ flowchart TB
 |---|---|---|
 | T-01 | merged, verified | `1432739` |
 | T-02 | active | |
-| T-03 | active | |
+| T-03 | merged, verified | `1d065b5` |
 | T-04 | open | |
-| T-05 | open | |
+| T-05 | active | |
 | T-06 | open | |
 
 ## What leaves this machine
@@ -75,12 +75,12 @@ Approval of this plan covers the first two. The others are asked for when they c
 
 **Outcome.** GitHub runs the checks for each pull request and each push to `main`.
 
-- One workflow with three jobs: `make check` on Linux, `make check` on macOS, `make web-test` on Linux. The release workflow can call it, so the checks are written down once.
+- One workflow with two jobs on Linux: `make check` and `make web-test`. The release workflow can call it, so the checks are written down once.
 - Go comes from `go.mod`, Node.js in the version `README.md` names. `PARALLEL` starts at 4 and is set from the measurement.
 - A newer push to a pull request cancels the older run; runs on `main` are not cancelled.
 - The workflow has read permission only. A job stops after 15 minutes.
 - A test that fails only on a runner is looked into. A fault in the test or in gonn is fixed; waiting longer or trying again is no fix.
-- **Decision:** five runs in a row on each system, each job at most 10 minutes. If that is not reached, the two `make check` jobs go, and the report and chapter 16 say that the operator runs `make check` before a tag. `make web-test` stays if it passes.
+- **Decision:** five runs in a row, each job at most 10 minutes. If that is not reached, the `make check` job goes, and the report and chapter 16 say that the operator runs `make check` before a tag. `make web-test` stays if it passes.
 - `README.md` no longer says that there is no CI.
 
 **Evidence.** Links to the five runs with their times, and to a run on a test branch where a broken test makes the job fail.
@@ -113,7 +113,7 @@ Approval of this plan covers the first two. The others are asked for when they c
 - Started by hand, the workflow does everything except publish.
 - If T-02 took the tests out of CI, the workflow does not call them.
 
-**Evidence.** A dry run with its time and the built files; `gonn version` from both images and from the macOS binary. The check of the tag's form, run against good and bad names.
+**Evidence.** A dry run with its time and the built files; `gonn version` from both images. The check of the tag's form, run against good and bad names.
 
 ## T-05 · Handbook chapter and Quadlet example
 
@@ -141,7 +141,7 @@ Approval of this plan covers the first two. The others are asked for when they c
 - The line for pulling the image in chapter 18 works as printed.
 - `future-work.md` loses the epic.
 
-**Evidence.** Both images pulled without a login, and `gonn version` in each prints `v0.1.0`. The macOS binary downloaded, its checksum compared, and run. The tags `0.1.0`, `0.1` and `latest` name the same image.
+**Evidence.** Both images pulled without a login, and `gonn version` in each prints `v0.1.0`. The tags `0.1.0`, `0.1` and `latest` name the same image.
 
 ## Notes
 
