@@ -1,0 +1,48 @@
+# The checks of every change: the Makefile's, so that CI and the operator run
+# the same thing. Race, load and vulnerability runs stay manual (make help), and
+# so do the checks on macOS, for which GitHub has too few machines.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run. Every other run has a
+# group of its own and goes on to its end.
+concurrency:
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: make check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          # The dependencies are in vendor/; the cache holds compiled packages.
+          cache-dependency-path: go.sum
+      # The runners have 4 cores; the Makefile's default suits 18.
+      - run: make check PARALLEL=4
+
+  web:
+    name: make web-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web-test
