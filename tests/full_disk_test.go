@@ -156,6 +156,27 @@ func TestDiskFullDefersArticlesUntilThereIsSpace(t *testing.T) {
 	}
 }
 
+// Some filesystems find out only at the sync that there is no space. That is no
+// failure of the article store either, and needs no restart.
+func TestSyncWithoutSpaceWaitsForIt(t *testing.T) {
+	t.Parallel()
+	s := newFullDiskSite(t)
+	setFaults(t, s.site, "sync articles fail ENOSPC")
+	s.change(t, "articles", "unsynced")
+	waitAdmission(t, s, "disk_full")
+	expectRetrievable(t, s, warmUp)
+	setFaults(t, s.site)
+	waitAdmission(t, s, "running")
+	conn, reader := dialIHAVEPeer(t, s.binary, s.site)
+	defer conn.Close()
+	const id = "<space-again@example.net>"
+	offerArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "filed\r\n"), 235)
+	news, read := s.newsreader()
+	defer news.Close()
+	awaitReply(t, startPost(t, news, read, readerPostText("<synced-again@submit.example.net>", "", "confirmed after a sync")), "240")
+	expectLogged(t, s, "ERROR", 0)
+}
+
 // A command that has to wait for an article gives up while that article waits
 // for space, and says why. Nothing else waits for either. A held peer article
 // is inside its buffer's gate, a held post also inside the post lock.

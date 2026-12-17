@@ -163,8 +163,6 @@ func TestAFailedStoreStopsAdmissionUntilRestart(t *testing.T) {
 		fail func(t *testing.T, s *syncRoundSite)
 	}{
 		{"articles", "sync articles fail", "input/output error", changeUnsynced("articles")},
-		// A sync is not repeated, so it fails for good for any reason.
-		{"articles", "sync articles fail ENOSPC", "no space left on device", changeUnsynced("articles")},
 		{"articles", "write articles EIO", "injected EIO", offerDeferred},
 		{"articles", "write articles EROFS", "injected EROFS", offerDeferred},
 		// Filing does not write the metadata database. A new group does.

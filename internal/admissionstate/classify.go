@@ -27,7 +27,8 @@
 //
 // A failed sync is permanent whatever its error, because the kernel may
 // already have dropped the pages it could not write. Callers report it
-// with StoreFailed without classifying it.
+// with StoreFailed without classifying it. The article store has its own rule:
+// it writes the data again if a sync found no space (package pebblefs).
 package admissionstate
 
 import (

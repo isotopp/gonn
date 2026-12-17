@@ -86,7 +86,9 @@ func (f *diskFS) OpenDir(name string) (vfs.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return f.file(name, base), nil
+	opened := f.file(name, base)
+	opened.dir = true
+	return opened, nil
 }
 
 // No error of the following four is an answer that Pebble could use. Even if
@@ -194,6 +196,7 @@ func (f *diskFS) settleMarker(name string) {
 		return err
 	})
 	opened := f.file(dir, base)
+	opened.dir = true
 	_ = opened.Sync()
 	_ = opened.Close()
 }
@@ -234,12 +237,19 @@ type file struct {
 	disk *Disk
 	name string
 	log  bool
+	dir  bool
 	// compaction is set for a table that a compaction writes. Pebble can do
 	// without it, so it gets an error when the disk is full.
 	compaction bool
 	// flush is set for a table that a flush writes.
 	flush bool
-	size  int64 // written so far, for a log
+	size  int64 // written so far
+	// unsynced is the end of the file, written since the last sync. It is kept
+	// for every file that must be written again if a sync finds no space: the
+	// logs, the manifest and other small ones, but not the tables. A round syncs
+	// the log about once a second, and Pebble changes to a new one when a memtable
+	// is full, so this is no more than that.
+	unsynced []byte
 	// count, if not nil, adds up the bytes written. See Disk.Written.
 	count *atomic.Int64
 
@@ -269,6 +279,8 @@ func (f *file) Write(p []byte) (int, error) {
 	return f.write(p, f.base.Write)
 }
 
+// WriteAt is for tables. Pebble writes all other files from start to end, and
+// unsynced depends on it.
 func (f *file) WriteAt(p []byte, offset int64) (int, error) {
 	return f.write(p, func(rest []byte) (int, error) {
 		return f.base.WriteAt(rest, offset+int64(len(p)-len(rest)))
@@ -296,6 +308,9 @@ func (f *file) write(p []byte, write func([]byte) (int, error)) (int, error) {
 		f.disk.try("write", f.name, attempt)
 	}
 	f.size += int64(len(p))
+	if !f.isTable() {
+		f.unsynced = append(f.unsynced, p...)
+	}
 	f.disk.wrote(len(p))
 	if f.count != nil {
 		f.count.Add(int64(len(p)))
@@ -366,6 +381,35 @@ func (f *file) syncUnlessSkipped(sync func() error) error {
 	return nil
 }
 
+func (f *file) isTable() bool {
+	return f.compaction || f.flush || strings.HasSuffix(f.name, ".sst")
+}
+
+// syncAgain goes on after a sync that found no space, which some filesystems
+// say only then. The kernel may have dropped what it could not write, and would
+// let a second sync succeed without it. So everything since the last sync that
+// succeeded is written again before each attempt.
+func (f *file) syncAgain(sync func() error, err error) {
+	first := true
+	f.disk.try("sync", f.name, func() error {
+		if first {
+			first = false
+			return err
+		}
+		if len(f.unsynced) == 0 {
+			return sync()
+		}
+		n, err := f.base.WriteAt(f.unsynced, f.size-int64(len(f.unsynced)))
+		if err == nil && n < len(f.unsynced) {
+			err = io.ErrShortWrite
+		}
+		if err != nil {
+			return err
+		}
+		return sync()
+	})
+}
+
 // sync returns only if the sync succeeds, except for a table of a flush or a
 // compaction on a full disk. It follows the rules of package
 // disksync: the calls that Pebble makes below are the same, and a build that
@@ -374,6 +418,7 @@ func (f *file) syncUnlessSkipped(sync func() error) error {
 func (f *file) sync(sync func() error) error {
 	f.disk.enter()
 	if !disksync.Enabled && f.base.Fd() != vfs.InvalidFd {
+		f.unsynced = f.unsynced[:0]
 		return nil
 	}
 	if f.compaction {
@@ -383,9 +428,13 @@ func (f *file) sync(sync func() error) error {
 		if f.flush && vfs.IsNoSpaceError(err) {
 			return f.disk.retryFlush(err)
 		}
-		f.disk.fail("sync", f.name, err)
-		f.disk.holdForGood()
+		if f.dir || f.isTable() || !vfs.IsNoSpaceError(err) {
+			f.disk.fail("sync", f.name, err)
+			f.disk.holdForGood()
+		}
+		f.syncAgain(sync, err)
 	}
+	f.unsynced = f.unsynced[:0]
 	return nil
 }
 

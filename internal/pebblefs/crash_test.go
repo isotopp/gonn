@@ -159,7 +159,7 @@ func (l *losses) history(seed uint64) {
 			l.kill(moment, disk.afterKill(), acknowledged, promised, random)
 		}
 		// Pebble alone ends the process on a full disk.
-		if alone || seed%4 != 1 || !slices.Contains([]string{"mkdir", "lock", "create", "open", "rename", "write"}, c.op) {
+		if alone || seed%4 != 1 || !slices.Contains([]string{"mkdir", "lock", "create", "open", "rename", "write", "sync"}, c.op) || c.is("sync db") {
 			return nil
 		}
 		now := time.Now().UnixMilli()
@@ -167,6 +167,9 @@ func (l *losses) history(seed uint64) {
 			fullUntil.Store(now + 10)
 		}
 		if now < fullUntil.Load() {
+			if c.op == "sync" {
+				disk.failSync(c.name)
+			}
 			return syscall.ENOSPC
 		}
 		return nil

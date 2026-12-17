@@ -188,6 +188,68 @@ func TestRoundOnAFullDisk(t *testing.T) {
 	}
 }
 
+// Some filesystems say only at the sync that there is no space, and may then
+// forget what was written. So it is written again, and nothing is lost though
+// the next sync succeeds.
+func TestSyncWithoutSpace(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"sync .log", "sync MANIFEST"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			lossy := newLossyFS()
+			var full atomic.Bool
+			var refused atomic.Int64
+			base := &faultyFS{FS: lossy, before: func(c call) error {
+				if !full.Load() || !c.is(kind) {
+					return nil
+				}
+				refused.Add(1)
+				lossy.failSync(c.name)
+				return syscall.ENOSPC
+			}}
+			disk, db := open(t, base)
+			mustCommit(t, db, 1, 50)
+			if err := disk.Sync(t.Context(), db); err != nil {
+				t.Fatal(err)
+			}
+			full.Store(true)
+			var stored atomic.Uint64
+			stored.Store(50)
+			stop, stopped := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer close(stopped)
+				for n := uint64(51); ; n++ {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					if commit(db, n, pebble.Sync) != nil {
+						return
+					}
+					stored.Store(n)
+				}
+			}()
+			waitFor(t, "a round without space", func() bool {
+				return errors.Is(disk.Sync(t.Context(), db), pebblefs.ErrFull)
+			})
+			waitFor(t, "a second attempt", func() bool { return refused.Load() > 1 })
+			if state, err := disk.State(); state != pebblefs.Full || !errors.Is(err, pebblefs.ErrFull) {
+				t.Errorf("State() = %v, %v", state, err)
+			}
+			full.Store(false)
+			waitFor(t, "the normal state", inState(disk, pebblefs.Running))
+			close(stop)
+			<-stopped
+			if err := disk.Sync(t.Context(), db); err != nil {
+				t.Fatal(err)
+			}
+			_, cut := open(t, lossy.afterPowerLoss(0, true, rand.New(rand.NewPCG(1, 1))))
+			mustHave(t, cut, stored.Load())
+		})
+	}
+}
+
 // A caller may leave a round behind in Pebble, and then close the database.
 // Pebble panics if the round gets there later. So Close waits for it, and the
 // database is open until then.
