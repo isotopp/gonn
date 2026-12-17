@@ -74,7 +74,7 @@ func commentLines(text string) []string {
 func initSiteYAML(t *testing.T) (dir, text string) {
 	t.Helper()
 	dir = filepath.Join(t.TempDir(), "site")
-	if err := Init(dir, "", ""); err != nil {
+	if err := Init(dir, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, File))
