@@ -12,7 +12,7 @@ Sources: [future work](../future-work.md), the discussion with the operator on 2
 
 - Setting up the production host: the user, the file systems, the units, the firewall. That is the deployment task.
 - Race, load and vulnerability runs in CI. They stay manual `make` targets.
-- Moving the peer queues and the web readers' databases out of the site directory, and an option of `gonn init` for the storage path. Both are in [future work](../future-work.md#data-out-of-etc).
+- Moving the peer queues and the web readers' databases out of the site directory, and an option of `gonn init` for the storage path. Both came with [the next epic](../2026-12-17-data-out-of-etc/user-stories.md).
 - Checks on macOS in CI, and a macOS binary as a release. The operator runs `make check` and `make build` on the Mac.
 - A changelog, Docker Compose and Kubernetes examples.
 

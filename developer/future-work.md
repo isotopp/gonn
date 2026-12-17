@@ -4,10 +4,6 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 ## Next
 
-### Data out of `/etc`
-
-In the container the site directory is `/etc/gonn/site`, and `/etc` should hold no data (2026-12-17). `paths.storage` can already point to `/var/spool/news/gonn`, but two kinds of data still sit among the configuration: the peer queues (`peers/*/outbound.sqlite`) and the web readers' databases (`nnrp/users/`). Move both to the data directory. Then `gonn init` should also take the data path, so that nobody has to move `storage` by hand.
-
 ### Web newsreader
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](2026-12-16-web-newsreader/user-stories.md); the [plan](2026-12-16-web-newsreader/plan.md) has the order.

@@ -14,7 +14,7 @@ This costs the operator three things:
 
 The production site is not set up yet and no other site exists, so the layout can change now without a migration.
 
-Sources: [future work](../future-work.md#data-out-of-etc), the discussion with the operator on 2026-12-17.
+Sources: the entry in `developer/future-work.md` at `3c06ebb`, the discussion with the operator on 2026-12-17.
 
 ## The layout
 
