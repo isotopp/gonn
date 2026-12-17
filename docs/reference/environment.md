@@ -132,13 +132,37 @@ WARN admission state changed state=low_space reason="low free space: /srv/news/s
 
 The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with the article store, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
 
-## Metadata check at start
+## Checking the stores at start
 
 | Variable | Key and flag | Change | Default | Meaning |
 |---|---|---|---|---|
-| `GONN_METADATA_CHECK_AT_START` | `metadata.check-at-start` | restart | `true` | Check every page of `metadata.sqlite` before the services start. `true` or `false`. |
+| `GONN_METADATA_CHECK_AT_START` | `metadata.check-at-start` | restart | `true` | Check `metadata.sqlite` and the article store for damage before the services start. `true` or `false`. |
 
-SQLite reads a page only when a statement needs it, so a database whose header and schema are intact opens even when its tables are damaged. The check (`PRAGMA quick_check`) reads the whole file and stops the start with `metadata database "<path>": database disk image is malformed: <problems>`, leaving the file as it is for the operator to restore. It takes about as long as reading the file from disk. Turn it off on a large database whose start time matters, and run `gonn storage check` instead. Damage that a filing finds later fails the store either way ([admission state](metrics.md#admission-state)).
+A store with a damaged place can still open, and then nobody notices until something reads that place. The check reads both stores as a whole, and logs how long each took:
+
+```
+INFO metadata database checked took=2ms
+INFO article store checked took=158ms
+```
+
+| Store | What is checked | Without the check |
+|---|---|---|
+| `metadata.sqlite` | Every page (`PRAGMA quick_check`) | Damage is found when a statement reads it |
+| `articles.pebble`, tables (`*.sst`) | The checksum of every block | Damage is found when something reads it, such as an offer, a reader or a compaction |
+| `articles.pebble`, log (`*.log`) and manifest (`MANIFEST-*`, the list of tables) | That everything is whole that was synced | Checked at every start |
+
+A damaged store stops the start. gonn leaves its files as they are, for you to restore:
+
+```
+gonn: metadata database "<path>": database disk image is malformed: <problems>
+gonn: check article store "<path>/articles.pebble": damaged: 000018.sst: <problem>
+```
+
+Without the check, the second message begins with `open article store`. If another process has the article store open, the message ends with `in use by another process: <error>`.
+
+The check of 10 million articles in history took less than a second on a Mac with an SSD, with the files in memory. From a disk it takes about as long as reading 400 MB. Turn it off if the time of a start matters more, and run `gonn storage check` instead. Damage that is met later fails the store either way ([admission state](metrics.md#admission-state)). gonn can also meet damage while it opens the article store, when it compacts tables. It then does not start, and may have written new files.
+
+**A kill or a power loss is no damage.** It can tear the end of the log, behind the last sync. gonn starts then, with all that was synced. For the same reason it cannot tell damage there from a torn end: what was filed after the last sync round before a crash can be lost without a message. It also does not notice a log that was cut short or deleted, or damage in the last entry of the manifest.
 
 ## Login failures
 
