@@ -26,7 +26,7 @@ export function CommandButton({ app, id, class: name, children, elementId, expan
 }
 
 export function keysOf(app: App, id: CommandId) {
-  const keys = commandsOf(app.screen, app.singleKeys).find((command) => command.id === id)?.keys ?? [];
+  const keys = commandsOf(app.screen, app.singleKeys, app.state.narrow).find((command) => command.id === id)?.keys ?? [];
   return {
     shortcuts: shortcutsOf(keys) || undefined,
     shown: keys[0] !== undefined && <kbd class="key" aria-hidden="true">{keyText(keys[0])}</kbd>,

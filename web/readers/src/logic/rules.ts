@@ -26,8 +26,8 @@ export interface Subject {
 export interface Draft extends Subject {
   /** The rule that is changed, or undefined for a new one. */
   readonly rule?: Rule;
-  /** The rules at the time when the dialogue was opened. */
-  readonly known: readonly Rule[];
+  /** The rules before this one, once gonn has told them. Without them undo could delete an older rule that says the same. */
+  readonly known?: readonly Rule[];
   readonly effect: Rule["effect"];
   readonly field: Rule["field"];
   readonly where: "group" | "all" | "other";
@@ -40,13 +40,13 @@ export interface Draft extends Subject {
 }
 
 /** K and Enter: the thread, in this group, for a month. So the list of rules does not grow for ever. */
-export function draftOf(subject: Subject, known: readonly Rule[] = []): Draft {
-  return { ...subject, known, effect: "hide", field: "thread", where: "group", groups: "", days: 30, busy: false, error: "" };
+export function draftOf(subject: Subject): Draft {
+  return { ...subject, effect: "hide", field: "thread", where: "group", groups: "", days: 30, busy: false, error: "" };
 }
 
 export function draftOfRule(rule: Rule, name: string): Draft {
   return {
-    ...draftOf({ group: "", root: rule.value, subject: name, from: rule.value }, [rule]),
+    ...draftOf({ group: "", root: rule.value, subject: name, from: rule.value }),
     rule, effect: rule.effect, field: rule.field, where: rule.groups === "*" ? "all" : "other", groups: rule.groups, days: "keep",
   };
 }
@@ -116,15 +116,14 @@ async function loadNames(app: App): Promise<void> {
 
 export function openRule(app: App, subject: Subject): void {
   app.mine.subjects.set(subject.root, subject.subject);
-  app.set({ dialog: "rule", draft: draftOf(subject, app.state.rules ?? []) });
+  app.set({ dialog: "rule", draft: draftOf(subject) });
   if (subject.article) {
     void app.mine.shelf.load(subject.article); // For the address.
   }
-  // To tell a new rule from one that was there, so that undo deletes only a new one.
   app.mine.api.rules().then((rules) => {
     app.set({ rules });
     const { draft } = app.state;
-    if (draft?.root === subject.root && !draft.busy && draft.error === "") {
+    if (draft?.root === subject.root && !draft.rule && !draft.known && !draft.busy) {
       app.set({ draft: { ...draft, known: rules } });
     }
   }).catch((error: unknown) => app.failed(error, () => undefined));
@@ -152,7 +151,15 @@ export async function makeRule(app: App): Promise<void> {
   const { api, shelf } = app.mine;
   app.set({ draft: { ...draft, busy: true, error: "" } });
   let now: Rule;
+  let known = draft.known;
   try {
+    if (!draft.rule && !known) {
+      known = await api.rules();
+      const { draft: open } = app.state;
+      if (open?.busy) {
+        app.set({ draft: { ...open, known } });
+      }
+    }
     if (draft.field === "author" && draft.article) {
       await shelf.load(draft.article);
       if (!authorOf(app, draft)) {
@@ -167,7 +174,7 @@ export async function makeRule(app: App): Promise<void> {
   if (app.state.draft?.busy) {
     app.closeDialog();
   }
-  const was = draft.rule ?? draft.known.find(({ id }) => id === now.id);
+  const was = draft.rule ?? known?.find(({ id }) => id === now.id);
   await changed(app, { now, ...(was ? { was } : {}) }, draft);
 }
 
@@ -198,7 +205,11 @@ async function changed(app: App, rule: RuleChange, draft?: Draft): Promise<void>
   const open = place.screen === "group" && visit ? visit : undefined;
   const after = open && draft && !draft.rule && draft.effect === "hide" ? release(open, draft) : open;
   const action: Action = { rule, before: open, after, ...(open ? {} : { place }) };
-  app.record(action);
+  // gonn makes no rule that has ended already.
+  const ended = !rule.now && !!rule.was?.expires && Date.parse(rule.was.expires) <= Date.now();
+  if (!ended) {
+    app.record(action);
+  }
   if (open && after && after !== open) {
     app.step(after);
   }
@@ -259,7 +270,7 @@ async function follow(app: App, { now, was }: RuleChange): Promise<{ before: Vis
   }
 }
 
-/** Takes back a change of the rules. Returns whether gonn did it. */
+/** Takes back a change of the rules. Returns whether another try makes sense. */
 export async function undoRule(app: App, { now, was }: RuleChange): Promise<boolean> {
   const { api } = app.mine;
   let back: Rule | undefined;
@@ -272,12 +283,12 @@ export async function undoRule(app: App, { now, was }: RuleChange): Promise<bool
   } catch (error) {
     if (!(error instanceof ApiError && error.code === "not_found" && !was)) {
       app.failed(error, (why) => app.say(texts.ruleNotTakenBack(why)));
-      return false;
+      return error instanceof ApiError && (error.passing || error.code === "no_session");
     }
   }
   if (now && (!back || back.id !== now.id)) {
     app.set({ rules: (app.state.rules ?? []).filter(({ id }) => id !== now.id) });
   }
   await follow(app, back ? { now: back } : { was: now! });
-  return true;
+  return false;
 }

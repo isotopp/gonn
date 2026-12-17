@@ -123,3 +123,9 @@ it("a screen reader hears the keys in its own spelling", () => {
   expect(shortcutsOf(["Space", "N", "?", "Undo", "Shift+Space"])).toBe("Space Shift+N ? Control+Z Meta+Z Shift+Space");
   expect(texts.capsLock).toBeTruthy();
 });
+
+it("a narrow window has no commands that wait for a label", () => {
+  const menu = commandsOf("menu", true, true);
+  expect(menu.map(({ id }) => id)).not.toContain("openLabel");
+  expect(menu.find(({ id }) => id === "later")?.label).not.toContain("label");
+});

@@ -3,29 +3,52 @@
 
 import type { App } from "./app";
 import { moveBy } from "./groups";
-import { openLater, releaseLater } from "./later";
+import { keyOf, openLater, releaseLater } from "./later";
 import { texts } from "./texts";
 import { rowsOf, type Row } from "./visit";
 
-export type Popup = { readonly kind: "row"; readonly at: number } | { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly at: number };
+/** What a menu is opened for: a row of the page or of the list, or a group. */
+export type PopupAt = { readonly kind: "row"; readonly at: number } | { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly at: number };
+
+/** What it is about. The rows can change while it is open, so it does not go by their place. */
+export type Popup = { readonly kind: "group"; readonly name: string } | { readonly kind: "later"; readonly key: string }
+  | { readonly kind: "row"; readonly root: string; /** For a row of a single article in an open thread. */ readonly article?: number };
 
 export interface PopupItem {
   readonly label: string;
   readonly run: () => void;
 }
 
-function rowOf(app: App, at: number): Row | undefined {
-  return app.state.visit && rowsOf(app.state.visit)[at];
+export function placed(app: App, popup: PopupAt): Popup | undefined {
+  if (popup.kind === "group") {
+    return popup;
+  }
+  if (popup.kind === "later") {
+    const article = app.state.later?.articles[popup.at];
+    return article && { kind: "later", key: keyOf(article) };
+  }
+  const row = app.state.visit && rowsOf(app.state.visit)[popup.at];
+  return row && { kind: "row", root: row.source.root, ...(row.article === undefined ? {} : { article: row.first.number }) };
 }
+
+/** Where it is now, or -1. */
+function atOf(app: App, popup: Exclude<Popup, { kind: "group" }>): number {
+  if (popup.kind === "later") {
+    return app.state.later?.articles.findIndex((article) => keyOf(article) === popup.key) ?? -1;
+  }
+  return rowsIn(app).findIndex((row) => row.source.root === popup.root && (popup.article === undefined ? row.article === undefined : row.article !== undefined && row.first.number === popup.article));
+}
+
+const rowsIn = (app: App): readonly Row[] => (app.state.visit ? rowsOf(app.state.visit) : []);
 
 export function titleOf(app: App, popup: Popup): string {
   if (popup.kind === "group") {
     return popup.name;
   }
   if (popup.kind === "later") {
-    return app.state.later?.articles[popup.at]?.subject ?? "";
+    return app.state.later?.articles[atOf(app, popup)]?.subject ?? "";
   }
-  const row = rowOf(app, popup.at);
+  const row = rowsIn(app)[atOf(app, popup)];
   return !row ? "" : row.article === undefined ? row.source.subject : `${row.first.from}, ${row.source.subject}`;
 }
 
@@ -38,7 +61,10 @@ export function itemsOf(app: App, popup: Popup): readonly PopupItem[] {
       { label: texts.unsubscribe, run: () => app.unsubscribe(name) },
     ];
   }
-  const { at } = popup;
+  const at = atOf(app, popup);
+  if (at < 0) {
+    return [];
+  }
   if (popup.kind === "later") {
     return [
       { label: texts.readHere, run: () => openLater(app, at) },
@@ -46,10 +72,7 @@ export function itemsOf(app: App, popup: Popup): readonly PopupItem[] {
       { label: texts.markRead, run: () => releaseLater(app, at, "read") },
     ];
   }
-  const row = rowOf(app, at);
-  if (!row) {
-    return [];
-  }
+  const row = rowsIn(app)[at]!;
   const rule = app.state.rules?.find(({ id }) => id === row.why?.rule);
   const items = [
     { label: row.chosen === "all" ? texts.release : texts.select, run: () => app.toggleRow(at) },

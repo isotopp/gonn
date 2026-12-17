@@ -65,7 +65,7 @@ function HelpView({ app }: { app: App }) {
             <span class="command-keys"><kbd class="key">a–z</kbd><kbd class="key">0–9</kbd></span>
           </li>
         )}
-        {commandsOf(app.screen, app.singleKeys).filter(({ id }) => id !== "help").map(({ id, keys, label }) => (
+        {commandsOf(app.screen, app.singleKeys, app.state.narrow).filter(({ id }) => id !== "help").map(({ id, keys, label }) => (
           <li key={id}>
             <button class="command" aria-keyshortcuts={shortcutsOf(keys) || undefined} onClick={() => {
               close();

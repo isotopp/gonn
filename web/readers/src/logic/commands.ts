@@ -143,20 +143,22 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
 /**
  * The commands of a screen with the keys that work. Without `single` keys
  * (letters, digits and signs, WCAG 2.1.4) there are no labels, so Enter
- * selects the row of the cursor.
+ * selects the row of the cursor. A narrow window does not show them either.
  */
-export function commandsOf(screen: ScreenName, single: boolean): readonly Command[] {
-  if (single) {
+export function commandsOf(screen: ScreenName, single: boolean, narrow = false): readonly Command[] {
+  if (single && !narrow) {
     return commands[screen];
   }
-  return commands[screen].filter(({ id }) => id !== "openLabel").map((command) => {
+  const unlabelled = commands[screen].filter(({ id }) => id !== "openLabel")
+    .map((command) => (screen === "menu" && command.id === "later" ? { ...command, label: "Keep the thread of the cursor for later" } : command));
+  return single ? unlabelled : unlabelled.map((command) => {
     const keys = { toggle: ["Enter"], goUnseen: [] }[command.id as string] ?? command.keys.filter((key) => !isSingle(key));
     return { ...command, keys };
   });
 }
 
-export function commandOf(screen: ScreenName, key: string, single: boolean): CommandId | undefined {
-  return commandsOf(screen, single).find((command) => command.keys.includes(key))?.id;
+export function commandOf(screen: ScreenName, key: string, single: boolean, narrow = false): CommandId | undefined {
+  return commandsOf(screen, single, narrow).find((command) => command.keys.includes(key))?.id;
 }
 
 /** The keys as `aria-keyshortcuts` spells them. */

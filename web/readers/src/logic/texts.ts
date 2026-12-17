@@ -312,6 +312,7 @@ export const texts = {
   settingSingleKeys: "Use letters, digits and signs as keys",
   settingSingleKeysHelp: "Turn this off if you speak to your computer, or if you often hit keys by accident. Space, Enter and the arrows still work, and the list under Keys has a button for everything else.",
   noConnection: "No connection to the server. What is loaded can still be read, and is marked when the connection is back.",
+  hiddenOffline: "This needs a connection, since gonn does not have your last marks yet. They are kept here and sent again.",
   marksWait: "The server is busy. What you marked is kept here and sent again.",
   connectionBack: "The connection is back.",
   capsLock: "Caps Lock is on",

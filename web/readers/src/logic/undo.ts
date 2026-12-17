@@ -35,26 +35,34 @@ export interface Action {
 export const undoable = 10;
 
 /**
- * The visit without the action, and the marks that gonn has until then. If
- * the group is still open, what was chosen after the action stays.
+ * The visit without the action, and the marks that gonn has until then.
+ * `last` is how the group was left, or is now: what it has besides the action
+ * stays, also if its menu is a newer one. That one lacks what was read.
  */
-export function takeBack(current: Visit | undefined, before: Visit, after: Visit): { visit: Visit; known: ReadonlyMap<number, ArticleState> } {
-  if (current?.menu !== before.menu) {
-    const known = current?.menu.group === before.menu.group ? new Map([...after.marks, ...current.marks]) : after.marks;
-    return { visit: before, known };
-  }
-  const marks = new Map(current.marks);
-  const chosen = new Set(current.chosen);
+export function takeBack(last: Visit, before: Visit, after: Visit): { visit: Visit; known: ReadonlyMap<number, ArticleState> } {
+  const same = last.menu === before.menu;
+  const known = new Map(same ? last.marks : []);
+  const marks = new Map(known);
+  const chosen = new Set<number>();
+  const kept = new Set<number>();
   for (const [number, state] of before.marks) {
-    const was = before.chosen.has(number);
-    if (after.marks.get(number) !== state || after.chosen.has(number) !== was) {
-      marks.set(number, state);
-      if (was) {
-        chosen.add(number);
-      } else {
-        chosen.delete(number);
-      }
+    known.set(number, last.marks.get(number) ?? "read");
+    const undone = after.marks.get(number) !== state || after.chosen.has(number) !== before.chosen.has(number) || after.kept.has(number) !== before.kept.has(number);
+    const from = undone ? before : last;
+    marks.set(number, undone ? state : known.get(number)!);
+    if (from.chosen.has(number)) {
+      chosen.add(number);
+    }
+    if (from.kept.has(number)) {
+      kept.add(number);
     }
   }
-  return { visit: { ...before, marks, chosen, fit: current.fit, rules: current.rules }, known: current.marks };
+  return { visit: { ...before, marks, chosen, kept, fit: last.fit, rules: same ? last.rules : { ...last.rules, stay: before.rules.stay } }, known };
+}
+
+/** The visit after marks that were made outside of it. */
+export function withMarks(visit: Visit, changed: Change["after"]): Visit {
+  const there = [...changed].filter(([number]) => visit.marks.has(number));
+  const set = (old: ReadonlySet<number>, state: ArticleState) => new Set([...[...old].filter((number) => !changed.has(number)), ...there.filter(([, other]) => other === state).map(([number]) => number)]);
+  return { ...visit, marks: new Map([...visit.marks, ...there]), chosen: set(visit.chosen, "selected"), kept: set(visit.kept, "later") };
 }

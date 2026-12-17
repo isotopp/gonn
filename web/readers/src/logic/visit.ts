@@ -118,6 +118,19 @@ export function beginVisit(menu: Menu, fit: number, showHidden = false): Visit {
   return { menu, marks, kept, rules, showHidden, chosen, seen: new Set(), open: new Set(), starts: [{ thread: 0 }], size, fit: size, cursor: 0 };
 }
 
+/** The new menu of a group with all that the reader did in the old one, also what gonn did not know when it made the new one. */
+export function carryOver(next: Visit, present: Visit): Visit {
+  const join = (theirs: ReadonlySet<number>, mine: ReadonlySet<number>) =>
+    new Set([...[...theirs].filter((number) => !present.marks.has(number)), ...[...mine].filter((number) => next.marks.has(number))]);
+  return {
+    ...next,
+    marks: new Map([...next.marks].map(([number, state]) => [number, present.marks.get(number) ?? state])),
+    chosen: join(next.chosen, present.chosen),
+    kept: join(next.kept, present.kept),
+    seen: present.seen,
+  };
+}
+
 const clampSize = (fit: number) => Math.max(4, Math.min(labels.length, fit));
 
 /** Tells how many rows fit now. Only a page that nobody has seen changes. */

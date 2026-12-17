@@ -307,3 +307,123 @@ describe("the list of rules", () => {
     expect(test.app.ruleText(4)).toBe("Selects the thread “Tea” in a");
   });
 });
+
+describe("H while something happens", () => {
+  /** Hides T1, and holds the answer to H back. */
+  async function held(again = false) {
+    const test = await site("#/group/a", [1, 3, 1, 1]);
+    await test.press("K");
+    await test.make();
+    if (again) {
+      test.app.go({ screen: "group", group: "b" });
+      test.app.go({ screen: "group", group: "a" });
+      await settled();
+      test.app.measure(fit);
+    }
+    const menu = test.api.menu.getMockImplementation()!;
+    let answer = () => undefined as void;
+    test.api.menu.mockImplementationOnce((group, options) => {
+      const now = menu(group, options); // As it was when gonn was asked.
+      return new Promise((resolve) => (answer = () => resolve(now)));
+    });
+    return { ...test, answer: async () => { answer(); await settled(); } };
+  }
+
+  it("keeps what was chosen, kept and read before the answer", async () => {
+    const { app, press, rows, answer, states } = await held();
+    await press("H", "b", "L", "c");
+    app.markRow(3, "read");
+    await settled();
+    await answer();
+    expect([app.state.visit!.showHidden, rows()]).toEqual([true, "T1- T2+ T3 T4"]);
+    expect([app.state.visit!.marks.get(5), app.state.visit!.marks.get(6)]).toEqual(["later", "read"]);
+    await press("X", "SPACE");
+    expect(states("a")).toBe("ursslr"); // The first of T2 is on the screen.
+  });
+
+  it("does not switch while marks of the group wait", async () => {
+    const { app, api, press, rows, make } = await site("#/group/a", [1, 1, 1]);
+    await press("K");
+    await make();
+    api.marks.mockRejectedValue(offline());
+    await press("b", "H");
+    await press("H");
+    expect([app.state.visit!.showHidden, rows()]).toEqual([false, "T1- T2+ T3"]);
+    expect(app.state.message?.text).toContain("sent again");
+  });
+
+  it("is refused in a search", async () => {
+    const { app, press, make } = await site();
+    await press("K");
+    await make();
+    await press("/");
+    app.find("t2");
+    app.seeFound();
+    await press("H");
+    expect([app.state.visit!.found?.query, app.state.visit!.showHidden, app.state.message?.text]).toEqual(["t2", false, expect.stringContaining("End the search")]);
+  });
+
+  it("does not end a search that began before the answer", async () => {
+    const { app, press, answer } = await held();
+    await press("H", "/");
+    app.find("t2");
+    await answer();
+    expect(app.state.visit!.found?.query).toBe("t2");
+  });
+
+  it("leaves the menu of a row with its thread", async () => {
+    const { app, press, answer } = await held(true); // T1 is left out now.
+    await press("H");
+    app.openPopup({ kind: "row", at: 0 });
+    expect(app.popupTitle).toBe("T2");
+    await answer();
+    expect(rowsOf(app.state.visit!)[0]!.source.subject).toBe("T1");
+    expect(app.popupTitle).toBe("T2");
+    app.popupItems.find(({ label }) => label === "Mark as read")!.run();
+    await settled();
+    expect([2, 3, 4].map((number) => app.state.visit!.marks.get(number))).toEqual(["read", "read", "read"]);
+  });
+});
+
+describe("an undo that gonn refuses", () => {
+  const past = "2020-01-01T00:00:00Z";
+
+  it("for good is told and dropped, and the one before it works", async () => {
+    const { app, api, press, make, states } = await site();
+    await press("L", "b");
+    await press("K");
+    await make();
+    const [rule] = await api.rules();
+    await app.deleteRule(rule);
+    await settled();
+    api.addRule.mockRejectedValue(refusal("too_many_rules", 409));
+    await press("UNDO");
+    expect(app.state.message?.text).toBe("The rule was not taken back. Text of too_many_rules.");
+    await press("UNDO", "UNDO");
+    expect(states("a")).toBe("uuuuu");
+  });
+
+  it("is not offered for a rule that had ended", async () => {
+    const { app, press } = await site("#/rules", [1], { rules: async () => [{ id: 4, effect: "hide", field: "subject", value: "T1", groups: "*", expires: past }], deleteRule: async () => undefined });
+    await app.deleteRule(app.state.rules![0]);
+    await settled();
+    expect(app.state.message).toMatchObject({ undo: false });
+    await press("UNDO");
+    expect(app.state.message?.text).toBe("There is nothing to take back.");
+  });
+});
+
+it("a rule made before the list has arrived does not count an older one as new", async () => {
+  const { app, api, press, rules, gonn } = await site();
+  const old = await gonn.site.addRule!({ effect: "hide", field: "thread", value: "<t1@example.net>", groups: "a", expires: null });
+  let arrive = () => undefined as void;
+  api.rules.mockImplementationOnce(() => new Promise((resolve) => (arrive = () => resolve([old]))));
+  await press("K");
+  const made = app.makeRule();
+  await settled();
+  arrive();
+  await made;
+  await settled();
+  await press("UNDO");
+  expect(await rules()).toEqual([old]);
+});

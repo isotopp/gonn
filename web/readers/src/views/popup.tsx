@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { App } from "../logic/app";
-import type { Popup } from "../logic/popup";
+import type { PopupAt } from "../logic/popup";
 import { texts } from "../logic/texts";
 import { Dialog } from "./dialogs";
 
 /** Where the pointer asked for the menu. Without it, the menu is at the row of the cursor. */
 let asked: { readonly x: number; readonly y: number } | undefined;
 
-export function openPopup(app: App, popup: Popup, event: MouseEvent): void {
+export function openPopup(app: App, popup: PopupAt, event: MouseEvent): void {
   event.preventDefault();
   event.stopPropagation();
   asked = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined;
@@ -15,7 +15,7 @@ export function openPopup(app: App, popup: Popup, event: MouseEvent): void {
 }
 
 /** The button at the end of a row. Its menu opens with a right click on the row too. */
-export function PopupButton({ app, popup, name }: { app: App; popup: Popup; name: string }) {
+export function PopupButton({ app, popup, name }: { app: App; popup: PopupAt; name: string }) {
   return (
     <button class="popup-button" tabIndex={-1} aria-haspopup="dialog" aria-label={texts.actionsFor(name)} title={texts.actionsFor(name)} onClick={(event) => openPopup(app, popup, event)}>
       <span aria-hidden="true">⋯</span>

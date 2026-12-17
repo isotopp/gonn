@@ -143,3 +143,46 @@ describe("undo", () => {
     expect(app.press(key("z", { meta: true }), "page")).toBe(true);
   });
 });
+
+describe("what the reader did after the action stays", () => {
+  const chosen = (app: Awaited<ReturnType<typeof site>>["app"]) => [...app.state.visit!.chosen];
+
+  it("when he left the group", async () => {
+    const { app, press, states } = await site();
+    await press("SPACE");
+    app.markRow(0, "read");
+    await press("c");
+    app.go({ screen: "group", group: "b" });
+    await settled();
+    await press("UNDO");
+    expect([app.state.place, chosen(app), states("a")]).toEqual([{ screen: "group", group: "a" }, [3], "uusuuu"]);
+    await press("SPACE SPACE");
+    expect(app.shown).toEqual({ group: "a", number: 3 });
+  });
+
+  it("when he opened the group again and chose there", async () => {
+    const { app, press, states } = await site();
+    await press("SPACE");
+    app.markRow(0, "read");
+    app.go({ screen: "group", group: "b" });
+    app.go({ screen: "group", group: "a" });
+    await settled();
+    await press("b L c"); // T3, and T4 for later.
+    expect(states("a")).toBe("rusluu");
+    await press("UNDO");
+    expect([chosen(app), states("a")]).toEqual([[3], "rusuuu"]);
+    await press("UNDO");
+    expect([chosen(app), states("a")]).toEqual([[3], "uusuuu"]);
+  });
+});
+
+it("undo of keeping an article that the menu does not have leaves it unread", async () => {
+  const { app, press, sent } = await site();
+  await press("SPACE");
+  app.peek({ group: "a", number: 40 });
+  await settled();
+  await press("l");
+  expect(sent()).toEqual({ group: "a", later: [40] });
+  await press("UNDO");
+  expect(sent()).toEqual({ group: "a", unread: [40] });
+});

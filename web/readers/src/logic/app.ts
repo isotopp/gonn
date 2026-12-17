@@ -19,13 +19,13 @@ import { changedMarks, type Batch } from "./marks";
 import { Outbox } from "./outbox";
 import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
-import { itemsOf, titleOf, type Popup, type PopupItem } from "./popup";
+import { itemsOf, titleOf, placed, type Popup, type PopupAt, type PopupItem } from "./popup";
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
 import * as rules from "./rules";
 import type { Draft } from "./rules";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
-import { takeBack, undoable, type Action, type Change } from "./undo";
+import { takeBack, undoable, withMarks, type Action, type Change } from "./undo";
 import * as visits from "./visit";
 import type { Visit } from "./visit";
 import * as write from "./write";
@@ -124,6 +124,8 @@ export interface Mine {
   /** Groups that were left with unread articles, and how many. Only more than these are news. */
   readonly left: Map<string, number>;
   readonly actions: Action[];
+  /** How each group was last, for undo. Kept while an action is about the group. */
+  readonly last: Map<string, Visit>;
   /** The groups where the reader said what to show of very many articles. */
   readonly answered: Set<string>;
   /** The empty menus whose numbers were cleared. */
@@ -257,7 +259,7 @@ export class App {
         refused: (error) => this.say(texts.subscriptionFailed(error.code === "not_found" ? texts.groupGone : message(error))),
         sessionEnded: (error) => void this.sessionEnded(error),
       }),
-      left: new Map(), actions: [], answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, draftLost: false, stale: undefined, unsaved: {}, saving: undefined,
+      left: new Map(), actions: [], last: new Map(), answered: new Set(), cleared: new Set(), finished: new Map(), subjects: new Map(), ruleTurn: 0, draftLost: false, stale: undefined, unsaved: {}, saving: undefined,
     };
   }
 
@@ -295,6 +297,9 @@ export class App {
 
   set(changes: Partial<State>): void {
     this.state = { ...this.state, ...changes };
+    if (changes.visit) {
+      this.mine.last.set(changes.visit.menu.group, changes.visit);
+    }
     const step = intro.next(this);
     if (step === "done") {
       return this.skipIntro();
@@ -570,7 +575,7 @@ export class App {
     if (this.screen === "menu" && this.singleKeys && this.pressLabel(key, press.repeat)) {
       return true;
     }
-    const command = commandOf(this.screen, key, this.singleKeys);
+    const command = commandOf(this.screen, key, this.singleKeys, this.state.narrow);
     if (!command) {
       return false;
     }
@@ -806,6 +811,9 @@ export class App {
         return this.backToMenu();
     }
     if (!visit) {
+      if (command === "goUnseen" && this.state.asking) {
+        return void catchup.answer(this);
+      }
       return command === "up" || command === "down" ? catchup.move(this, command === "up" ? -1 : 1) : undefined;
     }
     switch (command) {
@@ -835,9 +843,9 @@ export class App {
       case "hiddenThreads":
         return void this.toggleHidden();
       case "openLabel":
-        return this.set({ awaiting: "open" });
+        return this.state.narrow ? undefined : this.set({ awaiting: "open" });
       case "later":
-        return this.singleKeys ? this.set({ awaiting: "later" }) : this.keepRow(visit.cursor);
+        return this.singleKeys && !this.state.narrow ? this.set({ awaiting: "later" }) : this.keepRow(visit.cursor);
       case "previousPage":
         return this.turnPage(visits.previousPage(visit));
       case "nextPageUnseen":
@@ -926,6 +934,10 @@ export class App {
   /** Shows what rules hide, or leaves it out. The menu begins anew, with what is chosen. */
   private async toggleHidden(): Promise<void> {
     const asked = this.state.visit!;
+    const { group } = asked.menu;
+    if (asked.found) {
+      return this.say(texts.endFindFirst);
+    }
     const show = !asked.showHidden;
     if (show && asked.rules.hidden.size === 0) {
       return this.say(texts.noHidden);
@@ -933,14 +945,19 @@ export class App {
     try {
       const { api, outbox } = this.mine;
       await outbox.settled();
-      const menu = await api.menu(asked.menu.group, { hidden: show });
+      if (outbox.holds(group)) {
+        return this.say(this.state.offline ? texts.hiddenOffline : texts.marksWait); // gonn's menu would lack them.
+      }
+      const menu = await api.menu(group, { hidden: show });
       const { visit } = this.state;
-      if (visit?.menu !== asked.menu || visit.reading) {
+      if (visit?.menu !== asked.menu || visit.reading || visit.found) {
         return;
       }
-      const next = visits.beginVisit(menu, this.fit, show);
-      const chosen = new Set([...next.chosen].filter((number) => !visit.marks.has(number) || visit.chosen.has(number)));
-      this.set({ visit: { ...next, chosen, seen: visit.seen } });
+      const next = visits.carryOver(visits.beginVisit(menu, this.fit, show), visit);
+      this.set({ visit: next });
+      if (this.state.popup && !this.popupTitle) {
+        this.closeDialog(); // Its row is on another page now.
+      }
       this.nameRules();
       this.announce(show ? texts.hidden(visits.hiddenThreads(next)) : texts.leaveOutHidden);
     } catch (error) {
@@ -1259,8 +1276,8 @@ export class App {
       return;
     }
     if (visit && place.screen === "group" && place.group === at.group) {
-      // What the menu does not have was read before.
-      const before = visit.marks.has(at.number) ? visit : { ...visit, marks: new Map([...visit.marks, [at.number, "read" as const]]) };
+      // Nobody knows whether one that the menu does not have was read. Undo must not claim that.
+      const before = visit.marks.has(at.number) ? visit : { ...visit, marks: new Map([...visit.marks, [at.number, "unread" as const]]) };
       const on = before.marks.get(at.number) !== "later";
       const after = visits.markNumbers(before, [at.number], on ? "later" : "unread");
       this.set({ visit: before });
@@ -1680,6 +1697,10 @@ export class App {
         this.mine.finished.delete(group);
         this.mine.outbox.push(batch);
         this.mine.ahead.drop([group]);
+        const last = this.mine.last.get(group);
+        if (last) {
+          this.mine.last.set(group, withMarks(last, after));
+        }
         const less = unread(before) - unread(after);
         const left = this.mine.left.get(group);
         if (left !== undefined) {
@@ -1900,6 +1921,9 @@ export class App {
     if (this.mine.actions.length > undoable) {
       this.mine.actions.shift();
     }
+    const { last, actions } = this.mine;
+    const needed = new Set([this.state.visit?.menu.group, ...actions.map(({ before }) => before?.menu.group)]);
+    [...last.keys()].filter((group) => !needed.has(group)).forEach((group) => last.delete(group));
   }
 
   undo(): void {
@@ -1915,8 +1939,8 @@ export class App {
       }
     }
     if (action.rule) {
-      void rules.undoRule(this, action.rule).then((done) => {
-        if (!done) {
+      void rules.undoRule(this, action.rule).then((again) => {
+        if (again) {
           this.mine.actions.push(action);
         }
       });
@@ -1948,7 +1972,7 @@ export class App {
     }
     if (before && after) {
       const name = before.menu.group;
-      const { visit, known } = takeBack(this.state.visit, before, after);
+      const { visit, known } = takeBack(this.mine.last.get(name) ?? after, before, after);
       this.mine.left.delete(name);
       this.mine.finished.delete(name);
       const place: Place = { screen: "group", group: name };
@@ -2023,13 +2047,14 @@ export class App {
     this.set({ dialog: undefined, popup: undefined, draft: undefined });
   }
 
-  openPopup(popup: Popup): void {
+  openPopup(popup: PopupAt): void {
     if (popup.kind === "row" && this.state.visit) {
       this.set({ visit: { ...this.state.visit, cursor: popup.at } });
     }
-    this.set({ dialog: "popup", popup });
+    this.set({ dialog: "popup", popup: placed(this, popup) });
   }
 
+  /** Empty if what the menu is about is not on the screen any more. */
   get popupTitle(): string {
     return this.state.popup ? titleOf(this, this.state.popup) : "";
   }
