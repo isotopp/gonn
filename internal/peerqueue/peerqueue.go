@@ -187,7 +187,7 @@ func (q *Queue) Append(entry Entry) error {
 		return fmt.Errorf("append to peer queue: %w", fs.ErrClosed)
 	}
 	if q.file == nil || q.current().broken || q.current().size >= q.options.SegmentSize ||
-		entry.QueuedAt.Sub(q.current().started()) >= q.options.SegmentAge {
+		entry.QueuedAt.Sub(q.current().first).Abs() >= q.options.SegmentAge { // The clock may have gone back.
 		if err := q.startSegment(entry.QueuedAt); err != nil {
 			return fmt.Errorf("start segment of peer queue: %w", err)
 		}
@@ -218,7 +218,7 @@ func (q *Queue) startSegment(at time.Time) error {
 	if len(q.segments) > 0 { // The clock may have gone back.
 		number = max(number, q.current().number+q.current().size+1)
 	}
-	s := &segment{dir: q.dir, number: number, held: map[int64]held{}}
+	s := &segment{dir: q.dir, number: number, first: at, held: map[int64]held{}}
 	file, err := os.OpenFile(s.path(), os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
@@ -289,7 +289,7 @@ func (q *Queue) Take(now, cutoff time.Time, limit int) ([]Entry, error) {
 	if q.closed {
 		return nil, fmt.Errorf("read peer queue: %w", fs.ErrClosed)
 	}
-	if q.file != nil && q.current().settled() && now.Sub(q.current().started()) >= q.options.SegmentAge {
+	if q.file != nil && q.current().settled() && now.Sub(q.current().first).Abs() >= q.options.SegmentAge {
 		q.closeCurrent() // An idle queue leaves no files.
 	}
 	defer q.removeSettled()

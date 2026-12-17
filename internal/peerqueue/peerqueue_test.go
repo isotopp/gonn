@@ -391,6 +391,30 @@ func TestUnreadableSegment(t *testing.T) {
 	}
 }
 
+// After the clock went back, new articles do not go behind the backlog.
+func TestNewSegmentAfterTheClockWentBack(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	q := open(t, dir, peerqueue.Options{})
+	add(t, q, 10*time.Hour, "a1", "a2")
+	add(t, q, 9*time.Hour+time.Second, "a3") // Less than an hour.
+	for range 2 {
+		add(t, q, 0, "b1")
+		add(t, q, time.Minute, "b2")
+		want(t, "the new ones", take(t, q, 2), "b1 b2")
+		if n := len(files(t, dir)); n != 2 {
+			t.Fatalf("%d segments; want 2", n)
+		}
+		if _, err := q.Purge(nil); err != nil {
+			t.Fatal(err)
+		}
+		add(t, q, 10*time.Hour, "a1")
+		if err := q.Close(); err != nil {
+			t.Fatal(err)
+		}
+		q = open(t, dir, peerqueue.Options{})
+	}
+}
+
 func TestFailedAppend(t *testing.T) {
 	for _, test := range []struct {
 		name  string

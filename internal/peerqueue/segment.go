@@ -44,8 +44,8 @@ type segment struct {
 	// broken is set once the file could not be read, and that was logged. What is
 	// not in held stays in the file then, for the next process to try.
 	broken bool
-	// newest is when the newest entry was queued.
-	newest time.Time
+	// first is when the first entry was queued, and newest when the newest was.
+	first, newest time.Time
 }
 
 // held is an entry that somebody has taken, or that Take returns again.
@@ -60,8 +60,6 @@ func (s *segment) path() string {
 	return filepath.Join(s.dir, fmt.Sprintf("%019d%s", s.number, segmentSuffix))
 }
 
-func (s *segment) started() time.Time { return time.Unix(0, s.number) }
-
 // waiting is the number of entries that are not settled.
 func (s *segment) waiting() int { return s.unread + len(s.held) }
 
@@ -69,6 +67,9 @@ func (s *segment) settled() bool { return s.next == s.size && len(s.held) == 0 &
 
 // queued takes note of an entry's time.
 func (s *segment) queued(at time.Time) {
+	if s.first.IsZero() {
+		s.first = at
+	}
 	if at.After(s.newest) {
 		s.newest = at
 	}
