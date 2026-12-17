@@ -31,6 +31,7 @@ const imageStopLimit = "60"
 // on a directory of the Mac, since the file sharing refuses to change the
 // mode of the control socket.
 func TestImage(t *testing.T) {
+	t.Parallel()
 	image := os.Getenv("GONN_TEST_IMAGE")
 	if image == "" {
 		t.Skip("set GONN_TEST_IMAGE to run the test of the container image")
