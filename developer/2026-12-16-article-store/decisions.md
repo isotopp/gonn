@@ -41,5 +41,9 @@ The operator is away while the epic is finished. These are the instructions, and
 | 25 | T-09 | A new table whose sync finds no space is written again. Every other failed sync stays final | On macOS the lack of space can show only there. The table's content is still in memory and in the log, and the failed file is deleted | `Disk.retryFlush` |
 | 26 | T-09 | If gonn stops while a filing waits for space, the sender gets a deferral or no reply. The article may be stored all the same, and is then not queued for peers | The same as after `kill -9`. Waiting would hang the stop | `Store.StopWaiting` |
 | 27 | T-09 | With not one free block gonn does not start, because SQLite cannot open `metadata.sqlite` | Seen on macOS. A little free space is enough. `metrics.md` says what to do | Open `metadata.sqlite` with the same patience as the article store |
+| 28 | T-12 | gonn refuses a `metadata.sqlite` from before this epic, changes nothing, and lists the files to delete: that file and every peer's queue. The buffers stay | Their old articles cannot be converted. The queues name articles that only the old file could find. gonn does not start without its buffers | `cmd/gonn/old_metadata.go` |
+| 29 | T-12 | `GONN_METADATA_READERS` is ignored without a message. In `site.yaml` and as a flag the setting gets the usual error | gonn ignores every variable it does not know. The ticket expected an error | `internal/site/table.go` |
+| 30 | T-12 | There is a setting for the article store's cache, `metadata.article-cache` | It fitted in easily. The default is unchanged | The same |
+| 31 | T-12 | `make test` takes about 7 s more than before the epic (median of 7 pairs), but two of the pairs were over the limit of 10 s | The Mac was busy with other sessions | Measure again on an idle Mac |
 
 The worktrees and branches of T-01, T-02 and T-06 had been deleted after their merges, before the instruction to keep them. They were restored from the same commits.
