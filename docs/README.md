@@ -67,7 +67,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 
 The handbook says what to do instead. What is planned is in [`developer/future-work.md`](../developer/future-work.md).
 
-- A web page for readers. gonn has the [interface](handbook/10-readers.md#the-web-interface-for-readers) for a newsreader in the browser, but the newsreader is still to be written.
+- Posting, rules and a layout for phones in the [web newsreader](handbook/10-readers.md#the-web-interface-for-readers). It is for reading at a desk so far; these follow.
 - Commands to list or end single web sessions ([chapter 10](handbook/10-readers.md#web-sessions)).
 - PGP checks of `newgroup`, `rmgroup` and `checkgroups` control messages ([chapter 7](handbook/07-groups.md#the-review-list)).
 - A check that an `Approved` header is genuine ([chapter 15](handbook/15-security.md#moderated-groups)).

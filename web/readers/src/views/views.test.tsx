@@ -110,3 +110,15 @@ describe("a screen reader", () => {
     await look();
   });
 });
+
+it("no row moves when the first group is chosen", async () => {
+  const gonn = fakeSite({ a: [1] }).site;
+  const none = { version: "1", groups: [] };
+  const { wait } = await show({ ...gonn, groups: async () => none, allGroups: async () => [{ name: "a", description: "", posting: "open", subscribed: false }] as never }, "#/all");
+  await wait();
+  const above = () => root!.querySelector("#all-groups")!.parentElement!.children.length;
+  const before = above();
+  act(() => root!.querySelector<HTMLElement>("#all-groups button")!.click());
+  expect(root!.querySelector("#all-groups button")!.getAttribute("aria-pressed")).toBe("true");
+  expect(above()).toBe(before);
+});

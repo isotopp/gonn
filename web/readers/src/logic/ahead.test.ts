@@ -158,6 +158,27 @@ describe("the connection", () => {
     expect(app.state.announcement?.text).toBe(texts.connectionBack);
   });
 
+  it("does not hide the message with Undo when it is gone", async () => {
+    let down = false;
+    const { app, tap } = await site((gonn) => ({
+      groups: async () => {
+        if (down) {
+          throw offline();
+        }
+        return gonn.groups!();
+      },
+    }));
+    for (const group of ["b", "c"]) {
+      tap(" ");
+      await settled();
+      expect(app.state.place).toEqual({ screen: "group", group });
+    }
+    down = true;
+    tap(" ");
+    await settled();
+    expect(app.state).toMatchObject({ place: { screen: "groups" }, offline: true, message: { text: texts.markedRead("c", 1), undo: true } });
+  });
+
   it("is asked for again at once when the browser says that it is back", async () => {
     let down = true;
     const { app } = await site((gonn) => ({

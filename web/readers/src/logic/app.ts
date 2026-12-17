@@ -1165,7 +1165,8 @@ export class App {
         this.set({ groups });
       }
     } catch (error) {
-      if (!this.sessionEnded(error)) {
+      // Without a connection the line at the top says so, and this message would hide the one with "Undo".
+      if (!this.sessionEnded(error) && !this.state.offline) {
         this.say(message(error));
       }
     }

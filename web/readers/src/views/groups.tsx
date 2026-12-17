@@ -103,12 +103,14 @@ function GroupRow({ app, group, current }: { app: App; group: Group; current: bo
 export function AllGroupsView({ app, state }: { app: App; state: State }) {
   const found = app.found;
   const shown = found.slice(0, shownGroups);
+  // Stays until the page is left, or the rows would jump at the first click.
+  const [first] = useState(state.groups?.groups.length === 0);
   const list = useCursor(state.cursor, "");
   const filter = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => filter.current?.focus(), []);
   return (
     <div class="page">
-      {state.groups?.groups.length === 0 && <p class="first-visit">{texts.firstVisit}</p>}
+      {first && <p class="first-visit">{texts.firstVisit}</p>}
       <label class="filter-label" for="filter">{texts.filterGroups}</label>
       <input ref={filter} id="filter" class="field filter" type="search" autocomplete="off" autocapitalize="none" spellcheck={false}
         value={state.filter} onInput={(event) => app.setFilter(event.currentTarget.value)} aria-describedby="found" />

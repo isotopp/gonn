@@ -6,6 +6,10 @@
 
 You have an account on `<site name>`'s news server. Usenet is a worldwide system of discussion groups called newsgroups. You read and post with a program called a newsreader.
 
+*Operator: keep the next sentence only if you offer the web interface.*
+
+You can also [read in your browser](#the-newsreader-in-your-browser), without a program.
+
 ## Your account
 
 | | |
@@ -15,6 +19,7 @@ You have an account on `<site name>`'s news server. Usenet is a worldwide system
 | Port, STARTTLS | `<119>`; choose "STARTTLS" |
 | Username | `<username>` |
 | Password | sent to you separately |
+| Newsreader in the browser | `<https://news.example.net:8443/readers/>` |
 | Groups you can read | `<for example: comp.*, sci.*, local.*>` |
 | Help | `<contact>` |
 
@@ -56,6 +61,33 @@ Look for settings named "NNTP server", "SSL" or "TLS", and "authentication" or "
 ### If your login is refused
 
 Check the username and password. After several wrong passwords, the server answers more slowly, and after many it refuses every login from your address for a while, even with the right password. Wait a quarter of an hour, or ask `<contact>`. Everyone who shares your internet address, for example on the same office or mobile network, is refused too, so fix a newsreader that keeps trying a wrong password.
+
+## The newsreader in your browser
+
+*Operator: keep this section only if you offer the web interface.*
+
+Open `<https://news.example.net:8443/readers/>` and log in with the username and password above. You can read there, but not post yet; for that, use a newsreader program. It is made for a computer with a keyboard; a layout for phones is still to come.
+
+At the first visit, choose the groups you want to read. From then on, one key is nearly enough, **Space**:
+
+1. The menu of a group shows its unread threads, each with a letter. Press the letter of a thread, or click it, to select it. Space shows the next page.
+2. After the last page, Space opens the articles you selected, one screen after the other.
+3. After the last article, Space goes to the next group.
+
+**What you pass over counts as read.** Everything you saw in the menu and did not select is gone the next time. If that was a mistake, click **Undo** in the message, or press `Ctrl`+`Z` (`Cmd`+`Z` on a Mac). It takes back up to ten steps. To leave a group without marking anything more, press `Shift`+`N`. Under **Settings** you can keep what you pass over unread.
+
+| Key | What it does |
+|---|---|
+| `?` | Shows all keys. Each is also a button there. |
+| `→` | Opens a thread, or shows an article without selecting it |
+| `n`, `p` | Next and previous article |
+| `k` | Skips the rest of the thread |
+| `=` | Back to the menu |
+| `Shift`+`G` | Goes to a group by its name |
+
+If you use a screen reader or speak to your computer, single letters as keys may get in your way. You can turn them off under **Settings**.
+
+If the connection breaks, go on reading what is loaded. The app remembers what you read and tells the server later, as long as you leave the page open.
 
 ## Finding groups
 
