@@ -456,6 +456,36 @@ func TestCloseDuringASync(t *testing.T) {
 	}
 }
 
+// Without a free file descriptor nothing can be synced. That loses nothing, so it
+// is no failure: the next sync tries again.
+func TestSyncWithTooManyOpenFiles(t *testing.T) {
+	var synced int
+	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{FileSync: func(*os.File) error {
+		synced++
+		return nil
+	}})
+	add(t, q, 0, "a1")
+	var limit syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); err != nil {
+		t.Fatal(err)
+	}
+	none := limit
+	none.Cur = 3
+	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &none); err != nil {
+		t.Fatal(err)
+	}
+	err := q.Sync()
+	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &limit); err != nil {
+		t.Fatal(err)
+	}
+	if err != nil || synced != 0 || !q.Changed() {
+		t.Fatalf("sync without a file descriptor: %v, %d files synced, changed %v; want it to wait", err, synced, q.Changed())
+	}
+	if err := q.Sync(); err != nil || synced != 3 || q.Changed() {
+		t.Errorf("the next sync: %v, %d files synced, changed %v; want the segment and two directories", err, synced, q.Changed())
+	}
+}
+
 func TestAppendsDoNotWaitForASync(t *testing.T) {
 	syncing, finish := make(chan struct{}), make(chan struct{})
 	q := open(t, filepath.Join(t.TempDir(), "peer"), peerqueue.Options{FileSync: func(*os.File) error {

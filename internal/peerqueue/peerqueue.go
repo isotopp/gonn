@@ -464,6 +464,12 @@ func (q *Queue) syncPath(path string) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // All of the segment has been settled.
 	}
+	if admissionstate.LacksFiles(err) { // Nothing is lost. The next Sync tries again.
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		q.unsynced[path] = true
+		return nil
+	}
 	if err != nil {
 		return err
 	}
