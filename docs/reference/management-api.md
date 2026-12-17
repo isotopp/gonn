@@ -1,6 +1,6 @@
 # Management HTTPS API reference
 
-The management listener serves the peers' subscription app and its API, the newsreader, the handbooks, and optionally authenticated Prometheus metrics. Chapter 9 of the handbook explains how to use the subscription part; this page lists every endpoint and response.
+The management listener serves the peers' subscription app and its API, the newsreader, the handbooks, and optionally authenticated Prometheus metrics. [Chapter 9](../handbook/09-subscriptions.md#letting-the-peer-manage-its-own-request) of the handbook says how to offer the subscription part, and the [client guide](../peer/client/README.md) how to write a program for it. This page lists every endpoint and response.
 
 ## Listener
 
@@ -25,6 +25,7 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 | `GET /style.css` | none | The stylesheet of that page and of the handbooks |
 | `GET /handbooks/` | none | The list of the handbooks (HTML) |
 | `GET /handbooks/operator/…` | none | This documentation: pages (HTML), and its pictures and example files |
+| `GET /handbooks/peer/…` | none | The [handbook for peers](../peer/README.md), in the same way |
 | `GET /peers/` | none | Redirects to the current version of the subscription web app, `/peers/v1/` |
 | `GET /peers/v1/` | none | The subscription web app, version 1 (HTML) |
 | `GET /peers/v1/assets/{name}` | none | Its scripts and styles |
@@ -142,20 +143,9 @@ On success, the request is saved to `requested.yaml` and `effective.yaml`, appli
 | `503` | `Authentication temporarily unavailable` | Four password checks were running for the whole time the login waited (`web.login-wait`, 20 seconds by default), or the daemon began to stop while the login waited |
 | `503` | `Management service stopping` | Daemon shutting down |
 
-## Examples
-
-```sh
-url=https://news.example.net:8443/peers/api/v1/downstream.example.com/subscription
-curl -s -u downstream-admin -D headers.txt "$url"
-etag=$(awk -F': ' 'tolower($1) == "etag" { print $2 }' headers.txt | tr -d '\r')
-curl -s -u downstream-admin -X PUT -H "If-Match: $etag" \
-    -H 'Content-Type: application/json' -d '{"requested":"comp.lang.*"}' "$url"
-```
-
-For a self-signed site certificate, add `--cacert cert.pem`.
-
 ## See also
 
+- [Client guide](../peer/client/README.md): how to use these calls, with examples in `curl` and Python
 - [Subscriptions and unsubscriptions](../handbook/09-subscriptions.md)
 - [Feed subscription handout](../handouts/peers/feed-subscription.md)
 - [Metrics reference](metrics.md)

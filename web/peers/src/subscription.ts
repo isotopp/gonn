@@ -23,6 +23,10 @@ export class SubscriptionError extends Error {
   }
 }
 
+// A login can wait 30 s because of failed ones before it, and then 20 s for a
+// free slot, with the server's default settings. This is longer than both.
+const patience = 60_000;
+
 export async function openSubscription(
   peer: string,
   username: string,
@@ -46,7 +50,7 @@ export async function openSubscription(
       credentials: "omit",
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(patience),
     });
   }
 
@@ -129,9 +133,48 @@ async function responseError(response: Response): Promise<SubscriptionError> {
     }
     case 413:
       return new SubscriptionError(status, "The requested patterns are too long.");
+    case 429:
+      return new SubscriptionError(
+        status,
+        `Too many failed logins from your address. It is locked out for ${longestWait(response)}. Check the login before you try again.`,
+      );
     case 503:
       return new SubscriptionError(status, "The server is busy. Try again in a moment.");
     default:
       return new SubscriptionError(status, "The server could not process the subscription.");
+  }
+}
+
+// longestWait says in words what Retry-After gives in seconds.
+function longestWait(response: Response): string {
+  const after = response.headers.get("Retry-After") ?? "";
+  if (!/^[0-9]{1,9}$/.test(after)) {
+    return "a while";
+  }
+  const seconds = Number(after);
+  if (seconds > 60) {
+    return `at most ${Math.ceil(seconds / 60)} minutes`;
+  }
+  return `at most ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+}
+
+// errorMessage is the text to show for anything that an editor throws.
+export function errorMessage(error: unknown): string {
+  if (error instanceof SubscriptionError) {
+    return error.message;
+  }
+  if (error instanceof DOMException && error.name === "TimeoutError") {
+    return "The server did not answer in time. Try again in a minute.";
+  }
+  return "Could not reach the subscription service. Check the connection and try again.";
+}
+
+// withNotice returns what work does, and calls notice if that takes long.
+export async function withNotice<T>(work: Promise<T>, notice: () => void): Promise<T> {
+  const timer = setTimeout(notice, 3_000);
+  try {
+    return await work;
+  } finally {
+    clearTimeout(timer);
   }
 }

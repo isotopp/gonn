@@ -1,10 +1,11 @@
 # gonn documentation
 
-gonn is a Usenet news server. These pages are for the people who run a gonn site, and for those who exchange news with it. Every gonn site also serves them as web pages at `/handbooks/operator/`, without a login. The [top-level README](../README.md) has a quick start. Notes for people who work on gonn itself are in [`developer/`](../developer/).
+gonn is a Usenet news server. These pages are for the people who run a gonn site. Administrators of other sites who get news from one have a [handbook for peers](peer/README.md) of their own. Every gonn site also serves both as web pages, without a login: these at `/handbooks/operator/`, and that at `/handbooks/peer/`. The [top-level README](../README.md) has a quick start. Notes for people who work on gonn itself are in [`developer/`](../developer/).
 
 | Part | For | What it is |
 |---|---|---|
 | [Handbook](handbook/README.md) | The operator of a site | How to set up, connect and look after a site: why, and in what order |
+| [Handbook for peers](peer/README.md) | The administrators of the sites you feed | How to choose the groups they get, in the app or with a program |
 | [Handouts](#handouts) | Peers, readers and moderators | Short documents the operator fills in and sends |
 | [Reference](#reference) | Anyone who looks up a detail | Every command, setting, file, metric and reply |
 | [Examples](#examples) | The operator | Files to copy: systemd, Podman, TLS renewal, a reverse proxy, Prometheus |
@@ -29,7 +30,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 
 ## Handouts
 
-Each starts with a note to the operator. Fill in the values in angle brackets before you send it, and send passwords separately.
+Each starts with a note to the operator. Fill in the values in angle brackets before you send it, and send passwords separately. How peers choose their groups is in the [handbook for peers](peer/README.md), to which their handout leads.
 
 | Send to | Handout |
 |---|---|
@@ -99,6 +100,6 @@ The pages are read on GitHub and on the web, and `make check` fails for what doe
 - Each page begins with a heading of level 1, its title in the list of chapters. The list has the order of the file names.
 - A new file directly in `docs/`, or a new directory, also needs its name in `docs/embed.go`.
 
-A further handbook, such as one for readers, is a directory of Markdown files that a Go file embeds, and an entry in `Published` in `internal/handbooks`.
+Each handbook has readers of its own, and each page is in one handbook only. `docs/peer/` is the handbook for peers, and the rest of `docs/` is that of the operators. Links may lead from one to the other. A further handbook needs three things: a directory here, a `go:embed` line for it in `docs/embed.go`, and an entry in `Published` in `internal/handbooks`. `make check` fails for a file that is in no handbook, or in two.
 
 Each Mermaid diagram needs a picture for the web, where it shows without JavaScript. GitHub shows the Mermaid block itself. When you add or change one, `make check` names the SVG file to draw, and the line that ties it to the block. Use no `style` in it, and give it a background of its own. The block's `accDescr:` line is the text for people who cannot see the picture.

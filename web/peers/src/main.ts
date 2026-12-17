@@ -1,4 +1,4 @@
-import { openSubscription, SubscriptionError, type SubscriptionEditor } from "./subscription";
+import { errorMessage, openSubscription, SubscriptionError, withNotice, type SubscriptionEditor } from "./subscription";
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -40,9 +40,8 @@ loginForm.addEventListener("submit", async (event) => {
   }
 
   signIn.disabled = true;
-  status(signInStatus, "Signing in…");
   const peer = peerInput.value.trim();
-  const pending = openSubscription(peer, username.value, password.value);
+  const pending = working(signInStatus, "Signing in…", openSubscription(peer, username.value, password.value));
   password.value = "";
 
   try {
@@ -56,7 +55,7 @@ loginForm.addEventListener("submit", async (event) => {
     setBusy(false);
     requested.focus();
   } catch (error) {
-    status(signInStatus, message(error), true);
+    status(signInStatus, errorMessage(error), true);
   } finally {
     signIn.disabled = false;
   }
@@ -69,9 +68,8 @@ editorForm.addEventListener("submit", async (event) => {
   }
 
   setBusy(true);
-  status(editorStatus, "Saving…");
   try {
-    const result = await editor.save(requested.value);
+    const result = await working(editorStatus, "Saving…", editor.save(requested.value));
     if (result === "conflict") {
       conflict.hidden = false;
       status(editorStatus, "");
@@ -93,9 +91,8 @@ reload.addEventListener("click", async () => {
     return;
   }
   setBusy(true);
-  status(editorStatus, "Reloading…");
   try {
-    await editor.reload();
+    await working(editorStatus, "Reloading…", editor.reload());
     showSubscription();
     status(editorStatus, "Current subscription loaded.");
     requested.focus();
@@ -165,14 +162,15 @@ function editorError(error: unknown): void {
     showLogin("Your login is no longer active. Sign in again.");
     return;
   }
-  status(editorStatus, message(error), true);
+  status(editorStatus, errorMessage(error), true);
 }
 
-function message(error: unknown): string {
-  if (error instanceof SubscriptionError) {
-    return error.message;
-  }
-  return "Could not reach the subscription service. Check the connection and try again.";
+// working shows what the app is doing, and more if the server lets it wait.
+function working<T>(target: HTMLElement, text: string, work: Promise<T>): Promise<T> {
+  status(target, text);
+  return withNotice(work, () => {
+    status(target, `${text} The server is busy, or slows down logins after failed ones. This can take a minute.`);
+  });
 }
 
 function status(target: HTMLElement, text: string, error = false): void {

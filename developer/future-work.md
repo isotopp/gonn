@@ -10,7 +10,7 @@ A newsreader in the browser with the flow of nn, served by gonn. The [research](
 
 ### A handbook for readers
 
-For the people who read news here: how to use the newsreader, what news is, and what others see of them. `/handbooks/reader/` is kept free for it, and [`docs/README.md`](../docs/README.md#changing-these-pages) says how a handbook is added. The handouts in `docs/handouts/readers/` are a start, but have blanks for the operator. It makes most sense once the newsreader exists.
+For the people who read news here: how to use the newsreader, what news is, and what others see of them. `/handbooks/reader/` is kept free for it, and [`docs/README.md`](../docs/README.md#changing-these-pages) says how a handbook is added. The handouts in `docs/handouts/readers/` are a start, but have blanks for the operator. It waits for the newsreader (operator, 2026-12-17); the [stories](2026-12-17-reader-handbook/user-stories.md) are drafted.
 
 ### Accessible pages that work on phones
 
