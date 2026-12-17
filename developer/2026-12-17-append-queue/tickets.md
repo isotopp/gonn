@@ -28,8 +28,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T09 done
-  class T08 inflight
+  class T01,T02,T03,T04,T05,T06,T07,T08,T09 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -44,7 +43,7 @@ flowchart TB
 | 🟢 [T-05: Crashes and disk faults through the daemon](#t-05) | [T-04](#t-04) | `72667ef` |
 | 🟢 [T-06: Remove the SQLite queue](#t-06) | [T-04](#t-04) | `ae826a7` |
 | 🟢 [T-07: Measure the result](#t-07) | [T-01](#t-01), [T-05](#t-05), [T-06](#t-06) | `0f0f865` |
-| 🔶 [T-08: Documents](#t-08) | [T-07](#t-07) | |
+| 🟢 [T-08: Documents](#t-08) | [T-07](#t-07) | `a833cc6` |
 
 ## Before work starts
 
