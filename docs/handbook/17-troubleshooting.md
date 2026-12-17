@@ -221,7 +221,7 @@ An error has a `code` beside its status; the [reader API reference](../reference
 | `429` `too_many_requests` | More than 8 requests of one reader at once, over all devices. The app or program should wait and ask again. |
 | `503` `busy` | Too many requests of all readers at once: 64, or 32 for a reader who has one running already. Now and then it does no harm. If it stays, look at the time for a menu and at the disk. |
 | `500` `internal` for one reader | Usually a damaged database. The log has `user database failed` with the file: [repair it](13-backup-and-recovery.md#a-damaged-user-database). |
-| `500` `internal` for all readers | The disk is full or failing, or the daemon user may not write to `nnrp/users/`. The log has the error. |
+| `500` `internal` for all readers | The disk is full or failing, or the daemon user may not write to `storage/users/`. The log has the error. |
 | `403` `post_refused`, `group_refused`, `429` `post_limit`, `503` `mail_failed` | As over NNTP; the text has the reason ([Posts are rejected](#posts-are-rejected), [Posts to moderated groups fail](#posts-to-moderated-groups-fail)). |
 | `403` `no_post_identity` | The reader has not set a name and address for posts yet. |
 | New articles look read, or old ones unread | The article store (`storage/articles.pebble`) or the reader's database was replaced by a copy or began empty. gonn knows read articles by their numbers. |

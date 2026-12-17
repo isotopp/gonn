@@ -92,7 +92,8 @@ groups:
           summary: "the article store of gonn on {{ $labels.instance }} has {{ $value | humanize1024 }}B still to compact, and it grows"
           description: "The disk is too slow for the feed, or nearly full. Filing may have to wait."
 
-      # From the node exporter. Set mountpoint to the filesystem of your site.
+      # From the node exporter. Set mountpoint to the filesystem of your storage
+      # directory.
       - alert: GonnDiskFilling
         expr: |
           1 - node_filesystem_avail_bytes{mountpoint="/var/lib/gonn"}

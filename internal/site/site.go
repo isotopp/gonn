@@ -214,10 +214,13 @@ type TLSSettings struct {
 // DataPaths name the site's data directories and control socket, relative
 // to the site. Changing them requires a restart.
 type DataPaths struct {
+	// Storage is the directory of all data: the buffers, the article store,
+	// the metadata database, the queues of the peers and the databases of the
+	// web readers.
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
 	// NNRP is the directory of the reader service: accounts, message of
-	// the day, moderators list, and the databases of the web readers.
+	// the day and moderators list.
 	NNRP    string `yaml:"nnrp"`
 	Control string `yaml:"control-socket"`
 }
@@ -242,9 +245,11 @@ func defaultConfig() Config {
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
 // cycbuff, the peers and nnrp directories, and site.yaml last, which shows
-// the settings it leaves out as commented-out defaults. It fails if the site
-// already exists, and removes what it created when it fails.
-func Init(site, cert, key string) (err error) {
+// the settings it leaves out as commented-out defaults. The storage
+// directory is storage, which counts from the current directory and may
+// exist if it is empty, or "storage" in the site if that is "". Init fails
+// if the site already exists, and removes what it created when it fails.
+func Init(site, storage, cert, key string) (err error) {
 	if (cert == "") != (key == "") {
 		return errors.New("--tls-cert and --tls-key must be provided together")
 	}
@@ -260,7 +265,31 @@ func Init(site, cert, key string) (err error) {
 			return err
 		}
 	}
-	if err := os.MkdirAll(site, 0700); err != nil {
+	makeStorage := true
+	if storage != "" {
+		// The storage directory of an existing site is not empty either, but
+		// that is not what is wrong.
+		if err := checkNoSite(sitefile.Path(site, File)); err != nil {
+			return err
+		}
+		if cfg.Paths.Storage, err = filepath.Abs(storage); err != nil {
+			return err
+		}
+		if makeStorage, err = checkStorage(site, cfg.Paths.Storage); err != nil {
+			return err
+		}
+	}
+	siteDirs, err := makeDirs(filepath.Clean(site))
+	defer func() {
+		if err != nil {
+			// Remove takes only an empty directory, so what another init put
+			// there stays.
+			for i := len(siteDirs) - 1; i >= 0; i-- {
+				_ = os.Remove(siteDirs[i])
+			}
+		}
+	}()
+	if err != nil {
 		return err
 	}
 
@@ -271,11 +300,8 @@ func Init(site, cert, key string) (err error) {
 	defer os.Remove(lock)
 
 	filename := sitefile.Path(site, File)
-	if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("site already initialized at %s", filename)
+	if err := checkNoSite(filename); err != nil {
+		return err
 	}
 
 	var created []string
@@ -302,11 +328,26 @@ func Init(site, cert, key string) (err error) {
 			return err
 		}
 	}
-	if err := makeDir(cfg.Paths.Storage); err != nil {
+	storageDir := sitefile.Path(site, cfg.Paths.Storage)
+	if makeStorage {
+		if err := makeDir(cfg.Paths.Storage); err != nil {
+			return err
+		}
+	}
+	buffer := filepath.Join(storageDir, defaultCycbuffName)
+	if err := spool.Create(buffer, defaultCycbuffBytes); err != nil {
 		return err
 	}
-	if err := spool.Create(filepath.Join(sitefile.Path(site, cfg.Paths.Storage), defaultCycbuffName), defaultCycbuffBytes); err != nil {
+	created = append(created, buffer)
+	// Sync the entries of the buffer and of a storage directory elsewhere,
+	// so a site.yaml that survives a power loss names a buffer that did too.
+	if err := sitefile.SyncDirectory(storageDir); err != nil {
 		return err
+	}
+	if storage != "" && makeStorage {
+		if err := sitefile.SyncDirectory(filepath.Dir(storageDir)); err != nil {
+			return err
+		}
 	}
 	if err := makeDir(cfg.Paths.Peers); err != nil {
 		return err
@@ -321,8 +362,83 @@ func Init(site, cert, key string) (err error) {
 		return err
 	}
 	// ReplaceFile also syncs the site directory, so site.yaml is there after
-	// a power loss.
+	// a power loss. If only that sync fails, the file is there and must go.
+	created = append(created, filename)
 	return sitefile.ReplaceFile(filename, data)
+}
+
+// checkNoSite checks that filename, the site.yaml of a new site, is missing.
+func checkNoSite(filename string) error {
+	if _, err := os.Lstat(filename); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("site already initialized at %s", filename)
+	}
+	return nil
+}
+
+// makeDirs makes dir and the missing directories above it, and returns those
+// it made, the uppermost first, also when it fails.
+func makeDirs(dir string) (made []string, err error) {
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return nil, nil
+	}
+	if parent := filepath.Dir(dir); parent != dir {
+		if made, err = makeDirs(parent); err != nil {
+			return made, err
+		}
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return made, err
+	}
+	return append(made, dir), nil
+}
+
+// checkStorage checks that dir can be the storage directory of a new site,
+// and reports whether it is missing and must be made. It may be there if it
+// is empty, for example as a mount point. The directory above it must be
+// there, since without it the filesystem is probably not mounted.
+func checkStorage(site, dir string) (missing bool, err error) {
+	info, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(dir); err == nil {
+			return false, fmt.Errorf("storage directory %s is a link to nothing", dir)
+		}
+		parent := filepath.Dir(dir)
+		above, err := os.Stat(parent)
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, fmt.Errorf("cannot make storage directory %s: %s does not exist; its filesystem may not be mounted", dir, parent)
+		}
+		if err != nil {
+			return false, fmt.Errorf("storage directory: %w", err)
+		}
+		// Neither directory may exist yet, so compare where they would be.
+		if site, err = filepath.Abs(site); err != nil {
+			return false, err
+		}
+		if siteAbove, err := os.Stat(filepath.Dir(site)); err == nil && os.SameFile(above, siteAbove) && filepath.Base(dir) == filepath.Base(site) {
+			return false, fmt.Errorf("storage directory %s is the site directory", dir)
+		}
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("storage directory: %w", err)
+	}
+	if !info.IsDir() {
+		return false, fmt.Errorf("storage directory %s is not a directory", dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, fmt.Errorf("storage directory: %w", err)
+	}
+	if len(entries) > 0 {
+		return false, fmt.Errorf("storage directory %s is not empty: it holds %q", dir, entries[0].Name())
+	}
+	if siteInfo, err := os.Stat(site); err == nil && os.SameFile(info, siteInfo) {
+		return false, fmt.Errorf("storage directory %s is the site directory", dir)
+	}
+	return false, nil
 }
 
 // Read loads and validates site.yaml from the site directory. Unknown keys

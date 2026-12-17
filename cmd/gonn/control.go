@@ -344,10 +344,20 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 
 // savePeer requires the daemon's mutex. It saves a peer one of the
 // management peer changes returned, unless that failed, and publishes the
-// registry with it.
+// registry with it. A new peer starts with an empty queue: one left under its
+// name is deleted first, and if that fails, the peer is not made.
 func (s *daemon) savePeer(peer peers.Peer, err error) (string, error) {
 	if err != nil {
 		return "", err
+	}
+	if _, found := s.peers.Lookup(peer.Name); !found {
+		// SavePeer checks this too, but a refused peer must not cost the queue.
+		if _, err := s.peers.WithPeer(peer); err != nil {
+			return "", err
+		}
+		if err := s.discardLeftQueue(peer.Name); err != nil {
+			return "", err
+		}
 	}
 	next, err := management.SavePeer(s.peerRoot(), s.peers, peer)
 	if err != nil {

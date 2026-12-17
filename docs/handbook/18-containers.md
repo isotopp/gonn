@@ -16,16 +16,13 @@ You need a Linux server with systemd and Podman 5 or later. Older versions of Po
 | On the host | In the container | Holds |
 |---|---|---|
 | `/etc/gonn`, on the system disk | `/etc/gonn` | The site directory, `/etc/gonn/site`, and your certificate |
-| `/var/spool/news`, an XFS file system of its own | `/var/spool/news` | The storage directory, `/var/spool/news/gonn`: buffers, article store and `metadata.sqlite` |
+| `/var/spool/news`, an XFS file system of its own | `/var/spool/news` | The storage directory, `/var/spool/news/gonn`, with all data: buffers, article store, databases, and the queues of your peers |
 
 Both directories have the same path inside and outside, so the paths in `site.yaml` and in messages hold in both places. gonn writes nowhere else. The rest of the container is read-only, and goes away when the container stops.
 
-**`/etc/gonn` must be writable, and needs room.** gonn saves its settings there. For now it also keeps data there: the queues of your peers (`peers/*/outbound.sqlite`) and the databases of the web readers (`nnrp/users/`). Two things follow for the system disk:
+**`/etc/gonn` holds no data, but must be writable.** gonn saves settings, accounts and peers there, and its control socket is there too. All of it is small.
 
-- It needs 1 GiB for a moment, because `gonn init` makes the first buffer there.
-- Once gonn has queued an article for a peer, the free space of this file system counts too. With less than [`GONN_MIN_FREE`](../reference/environment.md#free-space) free, 1 GiB by default, gonn takes no articles.
-
-Choose the size of `/var/spool/news` by [chapter 2](02-planning.md#disk).
+Choose the size of `/var/spool/news` by [chapter 2](02-planning.md#disk). With less than [`GONN_MIN_FREE`](../reference/environment.md#free-space) free there, 1 GiB by default, gonn takes no articles. The free space of the system disk does not matter to it.
 
 In the container gonn runs as the user and group 119. The option `--userns=keep-id:uid=119,gid=119` makes that the same as the user `gonn` on the host, whatever number that user has there. So all files on the host belong to `gonn`.
 
@@ -184,18 +181,17 @@ Create the site. Do this only while no container of the site runs:
 ```sh
 podman run --rm --read-only --userns=keep-id:uid=119,gid=119 \
     -v /etc/gonn:/etc/gonn:Z -v /var/spool/news:/var/spool/news:Z \
-    ghcr.io/isotopp/gonn:0.1.0 init
+    ghcr.io/isotopp/gonn:0.1.0 init --storage /var/spool/news/gonn
 ```
 
-`init` puts the storage directory into the site directory. Move it to the large file system, and tell gonn:
+Do not leave out `--storage`: the data would end up in `/etc/gonn/site/storage`. Check it:
 
 ```sh
-mv /etc/gonn/site/storage /var/spool/news/gonn
-sed -i 's|^  storage: storage$|  storage: /var/spool/news/gonn|' /etc/gonn/site/site.yaml
+ls /var/spool/news/gonn
 grep '^  storage:' /etc/gonn/site/site.yaml
 ```
 
-The last command must print `  storage: /var/spool/news/gonn`.
+This must print `default.cycbuff`, and `  storage: /var/spool/news/gonn`.
 
 ## The unit
 
@@ -377,15 +373,23 @@ Pull the image first: gonn is then down for a second or so, and not for the time
 
 ## Backup
 
-A backup must cover **both** directories. `/etc/gonn` has the settings, accounts and peers, and `/var/spool/news/gonn` has the articles. [Chapter 13](13-backup-and-recovery.md) says what each file is worth. Run its commands on the host as `gonn` or root, also `sqlite3`, which the image does not have. For a copy of everything from one moment, stop gonn:
+A backup must cover **both** directories. `/etc/gonn` has the settings, accounts and peers, and `/var/spool/news/gonn` has all data. [Chapter 13](13-backup-and-recovery.md) says what each file is worth. Run its commands on the host as `gonn` or root, also `sqlite3`, which the image does not have. For a copy of everything from one moment, stop gonn:
 
 ```sh
+umask 077
 systemctl --user stop gonn
 tar --create --file /backup/gonn-$(date +%F).tar -C / etc/gonn var/spool/news/gonn
 systemctl --user start gonn
 ```
 
-A snapshot covers one file system, so it does not cover both. Copy `/etc/gonn` first, with chapter 13's commands for a running gonn, and then take the snapshot of `/var/spool/news`. The articles in the snapshot are then newer than the queues and the readers' databases, which does no harm. Keep a copy of the Quadlet file too.
+Without a stop, copy the settings first, and then take a snapshot of `/var/spool/news`, which has all data from one moment. XFS has no snapshots of its own, so this needs LVM or a virtual disk that has them:
+
+```sh
+umask 077
+tar --create --gzip --file /backup/gonn-etc-$(date +%F).tar.gz --exclude=control.sock -C / etc/gonn
+```
+
+[Chapter 13](13-backup-and-recovery.md#settings-and-data-from-different-times) says what happens if the two copies do not fit together. Keep a copy of the Quadlet file too.
 
 ## Other programs on the same server
 
@@ -428,7 +432,9 @@ You can edit the files in `/etc/gonn/site` on the host as `gonn`. Run `gonn relo
 | `Listen failed for HOST TCP port */119: Permission denied` | The unit publishes a port below 1024. Use a [redirect, or lower the limit](#the-firewall-and-the-standard-ports). |
 | Port 563 is refused, and 1563 answers | The redirect is missing, also for IPv6 alone, or you try it from the server itself. |
 | `permission denied` for `/etc/gonn/site` or a file in it | `keep-id` without `uid=119,gid=119`, files that do not belong to `gonn`, or with [SELinux](#selinux) a missing `:Z`. |
-| `open /var/spool/news/gonn/metadata.sqlite: no such file or directory` | The file system is not mounted, or the storage directory was not moved. |
+| `open /var/spool/news/gonn/metadata.sqlite: no such file or directory` | The file system is not mounted. |
+| `cannot make storage directory …: … does not exist; its filesystem may not be mounted` | A wrong path after `--storage`. |
+| `mkdir /var/spool/news/gonn: read-only file system` | `gonn init` without the volume for `/var/spool/news`. |
 | `lsetxattr(label=...) /var/spool/news: operation not permitted` | With SELinux: the file system is not mounted, so the directory belongs to root. |
 | Clients connect, but the connection closes at once | The listener is still on `127.0.0.1` in the container, or the service is off. `gonn stats` shows both. |
 | `gonn config set` changes nothing | A variable in the unit [sets the value](#what-belongs-in-the-unit-and-what-in-siteyaml). |
@@ -439,7 +445,7 @@ You can edit the files in `/etc/gonn/site` on the host as `gonn`. Run `gonn relo
 - [ ] User `gonn` with lingering and its lines in `/etc/subuid` and `/etc/subgid`
 - [ ] `/var/spool/news` mounted from `/etc/fstab`; both directories belong to `gonn`
 - [ ] With SELinux, the labels in the policy
-- [ ] Storage moved, `paths.storage` set
+- [ ] Site made with `--storage`, so `/etc/gonn` holds no data
 - [ ] Ports published, open in the firewall, and 119 and 563 redirected
 - [ ] `podman ps` says `healthy`
 - [ ] The log has the right address for a client on another machine

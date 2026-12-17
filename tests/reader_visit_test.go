@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,9 @@ func TestWebReaderVisit(t *testing.T) {
 
 	phone := s.webDevice()
 	phone.login("fixture-reader", http.StatusOK)
+	if files, err := filepath.Glob(filepath.Join(s.site, "storage", "users", "*.sqlite")); err != nil || len(files) != 1 {
+		t.Fatalf("databases in storage/users after the first login: %v, %v; want one", files, err)
+	}
 	var present struct{ Version string }
 	if err := json.Unmarshal([]byte(phone.call(http.StatusOK, "GET", "groups", "")), &present); err != nil {
 		t.Fatal(err)

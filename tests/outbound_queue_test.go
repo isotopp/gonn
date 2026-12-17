@@ -44,7 +44,7 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 
 	// Fail the alphabetically first queue without affecting any other queue
 	// or the inbound result once history and metadata were committed.
-	if err := os.Mkdir(filepath.Join(site, "peers", "bad", "outbound.sqlite"), 0700); err != nil {
+	if err := os.MkdirAll(peerQueuePath(site, "bad"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	conn, reader := dialIHAVEPeer(t, binary, site)
@@ -78,7 +78,7 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 	for name, expected := range map[string][]string{
 		"down": {third, first}, "multi": {second, first},
 	} {
-		path := filepath.Join(site, "peers", name, "outbound.sqlite")
+		path := peerQueuePath(site, name)
 		store, err := queue.Open(t.Context(), path)
 		if err != nil {
 			t.Fatal(err)
@@ -97,7 +97,7 @@ func TestRetainedArrivalsQueueMatchingDownstreams(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"upstream", "path-peer"} {
-		if _, err := os.Stat(filepath.Join(site, "peers", name, "outbound.sqlite")); !os.IsNotExist(err) {
+		if _, err := os.Stat(peerQueuePath(site, name)); !os.IsNotExist(err) {
 			t.Fatalf("unexpected queue for excluded peer %s: %v", name, err)
 		}
 	}
@@ -131,7 +131,7 @@ func TestConfiguredOutboundQueueWindow(t *testing.T) {
 
 	const id = "<eligible@example.net>"
 	const expired = "<expired@example.net>"
-	path := filepath.Join(peerDir, "outbound.sqlite")
+	path := peerQueuePath(site, "down")
 	// The daemon holds the queue open.
 	store := openDaemonQueue(t, path)
 	now := time.Now()
@@ -208,10 +208,10 @@ func TestPathIdentityKeepsAnArticleFromItsPeer(t *testing.T) {
 	offerArticle(t, conn, reader, id, raw, 235)
 	stop()
 
-	if _, err := os.Stat(filepath.Join(site, "peers", "aliased", "outbound.sqlite")); !os.IsNotExist(err) {
+	if _, err := os.Stat(peerQueuePath(site, "aliased")); !os.IsNotExist(err) {
 		t.Fatalf("an article naming the identity of peer aliased was queued for it: %v", err)
 	}
-	store, err := queue.Open(t.Context(), filepath.Join(site, "peers", "other", "outbound.sqlite"))
+	store, err := queue.Open(t.Context(), peerQueuePath(site, "other"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gonn/internal/metadata"
@@ -26,12 +28,9 @@ func explainOldMetadata(err error, siteDir string, cfg site.Config) error {
 		return err
 	}
 	databases := []string{old.Path}
-	peers := sitefile.Path(siteDir, cfg.Paths.Peers)
-	// Without the list of peers the message still names the database.
-	entries, _ := os.ReadDir(peers)
-	for _, peer := range entries {
-		databases = append(databases, filepath.Join(peers, peer.Name(), outbound.QueueFile))
-	}
+	// Without the list of queues the message still names the database.
+	queues, _ := outbound.QueueFiles(filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), outbound.QueueDir))
+	databases = append(databases, slices.Sorted(maps.Values(queues))...)
 	var files strings.Builder
 	for _, database := range databases {
 		for _, suffix := range []string{"", "-wal", "-shm"} { // As SQLite names them.

@@ -328,12 +328,13 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
-		Site: siteDir, QueueRoot: sitefile.Path(siteDir, cfg.Paths.Peers), QueueOptions: settings.QueueOptions(),
+		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: settings.QueueOptions(),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
 		Settings: server.outboundSettings(), PeerQueueOptions: queueWithFaults(hooks),
 		OnQueueFailure: func(peer string, err error) { state.StoreFailed(admissionstate.QueueStore(peer), err) },
 	})
 	defer server.outbound.Close()
+	server.outbound.WarnQueuesWithoutPeer()
 	// The final round runs once the services and workers that write have
 	// stopped, and before the stores close: the deferred calls run in
 	// reverse order. So every filing has ended before the article store
@@ -352,7 +353,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	})
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
-	server.users = userdb.Open(filepath.Join(nnrpDir, usersDir))
+	server.users = userdb.Open(filepath.Join(storageDir, usersDir))
 	defer server.users.Close()
 	server.removeUnknownUserDatabases()
 	server.readerCore = reader.New(reader.Options{
@@ -513,8 +514,7 @@ func (s *daemon) peerRoot() string {
 }
 
 // nnrpDir requires the daemon's mutex. It is the directory of the reader
-// accounts, the message of the day, the moderators list, and of users/, the
-// databases of the web readers.
+// accounts, the message of the day and the moderators list.
 func (s *daemon) nnrpDir() string {
 	return sitefile.Path(s.site, s.cfg.Paths.NNRP)
 }

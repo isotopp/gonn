@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -27,7 +26,7 @@ func TestCorruptQueueDatabaseLeavesArticlesAccepted(t *testing.T) {
 	s := newSyncRoundSite(t)
 	s.feed("warm-up", 1, 0, 0, "opens the queue\r\n")
 	s.stop()
-	path := filepath.Join(s.site, "peers", "down", "outbound.sqlite")
+	path := peerQueuePath(s.site, "down")
 	overwrite(t, path, 0, bytes.Repeat([]byte("garbage!"), 16))
 	corrupt, err := os.ReadFile(path)
 	if err != nil {

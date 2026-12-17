@@ -8,7 +8,7 @@ gonn is a Usenet news server in the tradition of INN. One executable does everyt
 
 A gonn installation is a **site**. A site has its own name in the Netnews `Path` header, its own list of carried newsgroups, its own article store, and its own peers and readers.
 
-All of a site's state lives in one directory, the **site directory**. You name it with `--site` on every command, or once with the `GONN_SITE` environment variable; without either, it is the current directory. One daemon process serves one site directory, and it runs as an ordinary unprivileged user, the **daemon user**.
+By default all of a site's state lives in one directory, the **site directory**. You name it with `--site` on every command, or once with the `GONN_SITE` environment variable; without either, it is the current directory. It has the settings, and in it the **storage directory** has all data. You can put the storage directory elsewhere, for example on a larger filesystem ([chapter 3](03-installing.md#initialize-the-site)). One daemon process serves one site directory, and it runs as an ordinary unprivileged user, the **daemon user**.
 
 ## The services
 
@@ -103,19 +103,19 @@ After `gonn init` and a first start, a site directory looks like this:
 ├── tls/
 │   ├── cert.pem              certificate chain (self-signed by default)
 │   └── key.pem               private key
-├── storage/
+├── storage/                  the storage directory: all data
 │   ├── default.cycbuff       1 GiB article buffer
 │   ├── articles.pebble/      article store: history, article numbers, post ownership
 │   └── metadata.sqlite       control messages waiting for review, creation times of groups
 ├── peers/                    one directory per peer
-├── nnrp/                     reader accounts and their web data, message of the day, moderators list
+├── nnrp/                     reader accounts, message of the day, moderators list
 ├── run/
 │   └── control.sock          control socket
 ├── .control-address          where commands find the control socket
 └── .serve.lock               held while the daemon runs
 ```
 
-Further files appear as you configure the site: `groups.yaml` (the carried-group catalogue), `nnrp/readers.yaml`, `storage.yaml` (buffers and storage rules) with its staged draft `storage-proposed.yaml`, and per-peer files. Everything in the directory is private to the daemon user.
+Further files appear as you configure the site: `groups.yaml` (the carried-group catalogue), `nnrp/readers.yaml`, `storage.yaml` (buffers and storage rules) with its staged draft `storage-proposed.yaml`, and per-peer files. In `storage/`, `queues/` gets the peers' queues and `users/` the web readers' databases. Everything in the directory is private to the daemon user.
 
 ## See also
 

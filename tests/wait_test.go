@@ -3,6 +3,7 @@ package tests
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -125,10 +126,20 @@ func retryBusy(t testing.TB, what string, f func() error) error {
 	return err
 }
 
+// peerQueuePath is the file of a peer's outbound queue in a site whose storage
+// directory is in its default place.
+func peerQueuePath(site, peer string) string {
+	return filepath.Join(site, "storage", "queues", peer+".sqlite")
+}
+
 // openDaemonQueue opens the outbound queue at path, which a running daemon
-// may hold open. The caller closes it.
+// may hold open. It makes one that the daemon has not made yet, and its
+// directory. The caller closes it.
 func openDaemonQueue(t testing.TB, path string) *queue.Store {
 	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
 	var store *queue.Store
 	err := retryBusy(t, "open "+path, func() error {
 		var err error

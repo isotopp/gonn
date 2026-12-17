@@ -55,7 +55,7 @@ install -d -o gonn -g gonn -m 0700 /var/lib/gonn
 
 The site directory must be private to the daemon user. gonn creates every file in it readable only by that user, and it refuses to start if the control socket's directory is accessible to anyone else.
 
-Put the site directory on the filesystem where you want article storage. All buffers live in its `storage` directory (`paths.storage`), so that is where the space must be (chapter 6).
+All data is in one directory, the storage directory (`paths.storage`): buffers, article store, databases and the queues of your peers. By default it is `storage` in the site directory. Then put the site directory on the filesystem that has the space (chapter 6). Or keep only the settings in the site directory, and give `init` another place for the data, as shown below.
 
 ## Initialize the site
 
@@ -74,13 +74,21 @@ runuser -u gonn -- gonn init --site /var/lib/gonn \
 
 The daemon user must be able to read both files. Chapter 4 shows how to keep them up to date.
 
+To put the data on another filesystem, name the storage directory. This example has the settings in `/etc/gonn/site`, and a large filesystem mounted at `/var/spool/news`. Both `/etc/gonn` and `/var/spool/news` must exist and belong to `gonn`:
+
+```sh
+runuser -u gonn -- gonn init --site /etc/gonn/site --storage /var/spool/news/gonn
+```
+
+`init` creates the directory, or uses one that is empty. It refuses if the directory above is missing, because the filesystem is then probably not mounted. The site directory must stay writable for gonn, which saves its settings there.
+
 `init` creates:
 
 | Path | Contents |
 |---|---|
 | `site.yaml` | Site settings, all at their defaults; the settings it leaves out appear as commented-out lines with their defaults |
 | `tls/cert.pem`, `tls/key.pem` | Self-signed certificate and key, valid for one year (only without `--tls-cert`) |
-| `storage/default.cycbuff` | A 1 GiB article buffer, allocated in full |
+| `storage/default.cycbuff`, or `default.cycbuff` in the directory from `--storage` | A 1 GiB article buffer, allocated in full |
 | `peers/` | Empty; one directory per peer will appear here |
 
 `init` refuses to run on a directory that already has a `site.yaml`, so it cannot overwrite a working site.
@@ -113,7 +121,7 @@ systemctl status gonn
 
 What the unit does:
 
-- **Runs as `gonn`**, with the site directory as the only writable path.
+- **Runs as `gonn`**, with the site directory as the only writable path. For a site made with `--storage`, change both `--site` options in the unit, and name both directories: `ReadWritePaths=/etc/gonn/site /var/spool/news/gonn`.
 - **Grants `CAP_NET_BIND_SERVICE`**, so gonn can listen on the standard NNTP ports 119 and 563 without root. Remove it if you only use ports above 1023.
 - **Maps `systemctl reload gonn` to `gonn reload`**, which re-reads the configuration files and certificate without dropping connections.
 - **Waits up to 60 seconds on stop.** A clean shutdown runs a final sync round and records the exact write position in each buffer. A crash or a kill of the process loses no acknowledged article, but gonn then skips a reserved stretch of each buffer, and the oldest articles in it become unavailable (chapter 6).

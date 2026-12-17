@@ -98,7 +98,7 @@ func TestReviewGroupControlMessages(t *testing.T) {
 	stop()
 	stop = nil
 
-	peerQueue, err := queue.Open(t.Context(), filepath.Join(site, "peers", "down", "outbound.sqlite"))
+	peerQueue, err := queue.Open(t.Context(), peerQueuePath(site, "down"))
 	if err != nil {
 		t.Fatal(err)
 	}

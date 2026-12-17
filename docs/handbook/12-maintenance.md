@@ -191,7 +191,7 @@ Cron mails the output to the `gonn` user if mail is set up. The `grep` drops the
 ## Outside gonn
 
 - **Logs.** Under systemd, the journal rotates them. Keep at least a week.
-- **Disk.** Alert when the site directory's filesystem is more than 80 % full (node exporter's `node_filesystem_avail_bytes`). `GonnDiskFilling` in the [example rules](11-monitoring.md#alerts) does that.
+- **Disk.** Alert when the storage directory's filesystem is more than 80 % full (node exporter's `node_filesystem_avail_bytes`). `GonnDiskFilling` in the [example rules](11-monitoring.md#alerts) does that.
 - **Operating system updates.** Restarting gonn is safe; a clean stop loses nothing (chapter 13). Schedule reboots outside the expiry time.
 - **Clock.** Run NTP. Expiry, posting-age checks, and TLS all depend on the clock.
 

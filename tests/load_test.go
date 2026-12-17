@@ -165,7 +165,7 @@ func relayLoad(t *testing.T, articles int, beside webLoad) loadResult {
 		readers.start()
 	})
 	fed := time.Since(began)
-	store, err := queue.Open(t.Context(), filepath.Join(siteDir, "peers", "down", "outbound.sqlite"))
+	store, err := queue.Open(t.Context(), peerQueuePath(siteDir, "down"))
 	if err != nil {
 		t.Fatal(err)
 	}

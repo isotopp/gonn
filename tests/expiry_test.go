@@ -85,7 +85,7 @@ func TestOperatorExpireSweepsBodiesHistoryAndQueues(t *testing.T) {
 
 	q := make(map[string]*queue.Store)
 	for _, name := range []string{"short", "long"} {
-		store := openDaemonQueue(t, filepath.Join(site, "peers", name, "outbound.sqlite"))
+		store := openDaemonQueue(t, peerQueuePath(site, name))
 		defer store.Close()
 		q[name] = store
 		for id, at := range map[string]time.Time{wrappedRecent: now, kept: now.Add(-2 * time.Hour)} {

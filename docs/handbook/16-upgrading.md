@@ -178,7 +178,7 @@ gonn: open metadata database "/var/lib/gonn/storage/metadata.sqlite": unsupporte
 To go back after a schema upgrade:
 
 1. Stop gonn.
-2. Move `storage/articles.pebble`, `storage/metadata.sqlite`, and the `metadata.sqlite-wal` and `metadata.sqlite-shm` files next to it out of the site. Restore `articles.pebble` and `metadata.sqlite` (and peers' `outbound.sqlite`, if you backed them up) from the copy taken before the upgrade. A copy from before 2026-12-17 has no `articles.pebble`, and the old binary needs none.
+2. Move `storage/articles.pebble`, `storage/metadata.sqlite`, and the `metadata.sqlite-wal` and `metadata.sqlite-shm` files next to it out of the site. Restore `articles.pebble` and `metadata.sqlite` (and the peers' queues in `storage/queues/`, if you backed them up) from the copy taken before the upgrade. A copy from before 2026-12-17 has no `articles.pebble`, and the old binary needs none.
 3. Put the old binary back: `mv /usr/local/bin/gonn.old /usr/local/bin/gonn`.
 4. Start gonn.
 

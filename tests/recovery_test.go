@@ -87,7 +87,7 @@ func TestAbruptRestartResumesIngestAndDelivery(t *testing.T) {
 
 	// Seed a previously queued ID that has since become history-only, in
 	// addition to the two entries the live daemon accepted and queued.
-	queuePath := filepath.Join(site, "peers", "down", "outbound.sqlite")
+	queuePath := peerQueuePath(site, "down")
 	outbox, err := queue.Open(t.Context(), queuePath)
 	if err != nil {
 		t.Fatal(err)

@@ -250,7 +250,7 @@ On Linux, new buffers are allocated with `fallocate`, so creating a large buffer
 
 ## Storage layout
 
-- Put the site directory on the fastest disk you have. The article store needs short sync times, the buffers need bandwidth.
+- Put the storage directory on the fastest disk you have. The article store needs short sync times, the buffers need bandwidth.
 - Separate buffers by retention (chapter 6), not for speed: one sync round syncs them one after another, and all share one disk.
 
 ## See also
