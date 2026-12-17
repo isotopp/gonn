@@ -1,0 +1,79 @@
+# Quadlet unit for one gonn site in rootless Podman.
+#
+# Install as the user gonn in ~/.config/containers/systemd/gonn.container, then:
+#   systemctl --user daemon-reload
+#   systemctl --user start gonn
+#
+# The site must already exist, and the user needs lingering to start it at
+# boot (see docs/handbook/18-containers.md).
+
+[Unit]
+Description=gonn news server
+
+[Container]
+Image=ghcr.io/isotopp/gonn:0.1.0
+ContainerName=gonn
+
+# gonn has the user and group 119 in the image. This maps them to the user who
+# runs Podman, so that all files on the host belong to that user.
+UserNS=keep-id:uid=119,gid=119
+
+# gonn writes to these two directories and nowhere else. :Z labels them for this
+# container at each start, where SELinux is on; elsewhere it does nothing.
+Volume=/etc/gonn:/etc/gonn:Z
+Volume=/var/spool/news:/var/spool/news:Z
+ReadOnly=true
+ReadOnlyTmpfs=false
+
+# The time zone of the daily expiry and of the log.
+Environment=TZ=Europe/Berlin
+
+# gonn sees the addresses of its clients with pasta, and needs them to limit
+# logins. A network made with `podman network create` hides them.
+Network=pasta
+
+# Ports: gonn's address in the container, and PublishPort with the port of the
+# host and the port in the container. An address before the first port opens it
+# on that address only. The firewall leads the ports 119 and 563 to one of the
+# services; the chapter has the rules.
+
+# Transit: implicit TLS and STARTTLS.
+Environment=GONN_TRANSIT_IMPLICIT_TLS=[::]:1564
+PublishPort=1564:1564
+Environment=GONN_TRANSIT_STARTTLS=[::]:1118
+PublishPort=1118:1118
+
+# Readers: implicit TLS and STARTTLS. Also: gonn config set reader.enabled true
+#Environment=GONN_READER_IMPLICIT_TLS=[::]:1563
+#PublishPort=1563:1563
+#Environment=GONN_READER_STARTTLS=[::]:1119
+#PublishPort=1119:1119
+
+# Web apps. Also: gonn config set web.enabled true
+#Environment=GONN_WEB_ADDRESS=[::]:8443
+#PublishPort=8443:8443
+
+# Metrics, without a password, so only for this host. Also: gonn config set
+# metrics.enabled true
+#Environment=GONN_METRICS_ADDRESS=[::]:9564
+#PublishPort=127.0.0.1:9564:9564
+
+# `podman ps` shows the result. Nothing is restarted because of it.
+HealthCmd=gonn stats
+HealthInterval=1m
+HealthTimeout=10s
+HealthStartPeriod=5m
+
+# A clean stop records the exact buffer write positions. Give it time; Podman
+# kills gonn after 10 seconds otherwise.
+StopTimeout=60
+
+[Service]
+ExecReload=/usr/bin/podman exec gonn gonn reload
+Restart=on-failure
+RestartSec=5s
+# Longer than StopTimeout, so that Podman decides and not systemd.
+TimeoutStopSec=90s
+
+[Install]
+WantedBy=default.target

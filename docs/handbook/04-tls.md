@@ -66,7 +66,7 @@ gonn reload --site /var/lib/gonn
 - If the new files are missing, malformed, expired, not yet valid, or do not match each other, `reload` reports the error and the daemon keeps serving the previous certificate.
 - gonn also re-reads the certificate files every 12 hours. A renewal is therefore picked up even if the reload after it failed or never ran. Do not rely on this alone: run `reload` after every renewal so you see errors at once.
 
-Replace the files in a way that never leaves a half-written file at the configured path: write to a temporary file in the same directory, then rename it. The hook scripts below do this.
+Replace the files in a way that never leaves a half-written file at the configured path: write to a temporary file in the same directory, then rename it. The hook scripts below do this. If gonn runs in a container, they need a few changes: see [chapter 18](18-containers.md#the-certificate).
 
 ## Let's Encrypt with certbot
 
