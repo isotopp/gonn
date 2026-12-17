@@ -56,10 +56,10 @@ var errRefused = errors.New("refused by the callback")
 // Options select what a comparison tolerates. The zero value tolerates no
 // difference.
 type Options struct {
-	// RemembersLonger allows the one difference between the SQLite store
-	// and a store that forgets history by the week: the second store may
-	// know an expired ID for up to eight days longer. It may never forget
-	// one that the first store knows.
+	// RemembersLonger allows the one difference between the model and a
+	// store that forgets history by the week: the second store may know an
+	// expired ID for up to eight days longer. It may never forget one that
+	// the first store knows.
 	//
 	// The days count from the arrival, because that decides the week. So a
 	// store may know an ID for the history window and eight days after the
@@ -77,9 +77,7 @@ type Options struct {
 // both.
 func Compare(ctx context.Context, seed uint64, want, got Side, options Options) error {
 	r := &run{
-		// The SQLite driver starts a goroutine for each query that can be
-		// cancelled, which takes longer than the query.
-		ctx: context.WithoutCancel(ctx), seed: seed, options: options, rng: rand.New(rand.NewPCG(seed, 0)),
+		ctx: ctx, seed: seed, options: options, rng: rand.New(rand.NewPCG(seed, 0)),
 		want: &side{Side: want, overwritten: map[string]map[int64]string{}},
 		got:  &side{Side: got, overwritten: map[string]map[int64]string{}},
 		now:  time.Unix(1_790_000_000, 0).UTC(), articles: map[string]times{},
@@ -439,8 +437,7 @@ func (r *run) chooseID(arrived time.Time) string {
 }
 
 // body returns the metadata of a body in a random buffer and one to three
-// groups, at least one of which the site carries. It has no headers, because
-// nothing reads those that the SQLite store keeps.
+// groups, at least one of which the site carries.
 func (r *run) body() *BodyMetadata {
 	// Bodies are written side by side, so they are not filed strictly in
 	// the order of their positions.
@@ -755,7 +752,7 @@ func (r *run) compareMetabuf(metabuf string) {
 	if id == "" || r.err != nil {
 		return
 	}
-	// The old store loses the arrival with the history. A new one need not.
+	// The model loses the arrival with the history. The store need not.
 	if remembered, err := r.want.Known(r.ctx, id); err != nil || !remembered {
 		return
 	}

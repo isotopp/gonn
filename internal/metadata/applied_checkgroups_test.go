@@ -1,7 +1,6 @@
 package metadata
 
 import (
-	"database/sql"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -15,48 +14,6 @@ func appliedCheckgroups(t *testing.T, store *Store) []AppliedCheckgroups {
 		t.Fatal(err)
 	}
 	return applied
-}
-
-// A schema 13 database gains an empty table of applied serials, and a
-// checkgroups pending since before can be applied.
-func TestAppliedCheckgroupsUpgradeFromSchemaThirteen(t *testing.T) {
-	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "version-thirteen.sqlite")
-	legacy, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := legacy.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+groupNumberMigration+
-		ownershipMigration+metabufStateMigration+pendingControlMigration+checkgroupsMigration+groupCreationMigration+
-		descriptionMigration+`
-PRAGMA user_version = 13;
-INSERT INTO pending_controls (kind, scope, message_id, received, serial, groups, groups_size)
-VALUES ('checkgroups', 'comp', '<cg@example.net>', 1740123000000000006, '7', 'comp.a' || char(10), 7);
-`); err != nil {
-		_ = legacy.Close()
-		t.Fatal(err)
-	}
-	if err := legacy.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err := Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	var version int
-	if err := store.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 14 {
-		t.Fatalf("user_version = %d, %v, want 14", version, err)
-	}
-	if got := appliedCheckgroups(t, store); len(got) != 0 {
-		t.Fatalf("upgraded database has applied serials: %v", got)
-	}
-	if found, err := store.ApplyPendingCheckgroups(ctx, "<cg@example.net>"); err != nil || !found {
-		t.Fatalf("apply = %v, %v", found, err)
-	}
-	if got, want := appliedCheckgroups(t, store), []AppliedCheckgroups{{Scope: "comp", Serial: "7"}}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("applied = %v, want %v", got, want)
-	}
 }
 
 // Applying a pending checkgroups removes the entry and keeps its scope

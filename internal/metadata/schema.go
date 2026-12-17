@@ -1,0 +1,141 @@
+package metadata
+
+import (
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+)
+
+// schemaVersion is the version of schema. Up to version 14 the file also held
+// the articles, which package articles keeps now. There is no migration from
+// those versions, so Open refuses them.
+const schemaVersion = 15
+
+// schema is the whole database.
+//
+// A pending control is a control message that waits for the operator's
+// review. kind is the control command and scope what it applies to: the group
+// of a newgroup or rmgroup, or the hierarchies of a checkgroups. One entry is
+// pending per (kind, scope). received orders the list, oldest first.
+// description is the one a newgroup brings, empty without one. The other
+// columns are what a checkgroups proposes: serial is its serial number in
+// decimal digits, as many as it has (RFC 5537 section 5.2.3), or NULL without
+// one. posted is the article's Date in Unix nanoseconds. groups is NULL for
+// other kinds; for a checkgroups it lists one group per line, its name
+// followed by " moderated" for a moderated group, and by a TAB and the
+// description if it has one. groups_size is the length of groups in bytes, so
+// the size cap sums a small column rather than the lists.
+//
+// group_creations has the creation time and creator of each carried group,
+// for NEWGROUPS and LIST ACTIVE.TIMES (RFC 3977 sections 7.3 and 7.6.4).
+// created is in Unix nanoseconds. The group file remains the catalogue; the
+// daemon reconciles this table with it at start.
+//
+// applied_checkgroups has the serial of the last checkgroups the operator
+// applied for each scope (RFC 5537 section 5.2.3). Both columns are written
+// as in pending_controls.
+const schema = `
+CREATE TABLE pending_controls (
+	id          INTEGER PRIMARY KEY,
+	kind        TEXT NOT NULL COLLATE BINARY,
+	scope       TEXT NOT NULL COLLATE BINARY,
+	message_id  TEXT NOT NULL COLLATE BINARY UNIQUE,
+	moderated   INTEGER NOT NULL DEFAULT 0 CHECK (moderated IN (0, 1)),
+	received    INTEGER NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	sender      TEXT NOT NULL DEFAULT '',
+	serial      TEXT,
+	posted      INTEGER NOT NULL DEFAULT 0,
+	skipped     INTEGER NOT NULL DEFAULT 0,
+	groups      TEXT,
+	groups_size INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (kind, scope)
+);
+CREATE INDEX pending_controls_by_received ON pending_controls (received, id);
+
+CREATE TABLE group_creations (
+	name    TEXT PRIMARY KEY COLLATE BINARY,
+	created INTEGER NOT NULL,
+	creator TEXT NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE applied_checkgroups (
+	scope  TEXT PRIMARY KEY COLLATE BINARY,
+	serial TEXT NOT NULL
+) WITHOUT ROWID;
+`
+
+// OldSchemaError is the error of Open for a file that an older gonn wrote,
+// with the articles in it. The file can be neither used nor converted.
+type OldSchemaError struct {
+	Path    string
+	Version int
+}
+
+func (e *OldSchemaError) Error() string {
+	return fmt.Sprintf("metadata database %q is from an older gonn: it has schema version %d, and this gonn needs %d",
+		e.Path, e.Version, schemaVersion)
+}
+
+// storedVersion returns the schema version in the header of the database file
+// at path, and 0 if there is none. It only reads, while SQLite would copy the
+// log of a killed daemon into the file and delete it.
+//
+// The header lags behind the log until the first checkpoint. If gonn was
+// killed before its first sync round, an old version is therefore found only
+// by openSchema, once SQLite has opened the file.
+func storedVersion(path string) (int, error) {
+	file, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+	// The header begins with a magic string, and has PRAGMA user_version at
+	// offset 60 (https://www.sqlite.org/fileformat2.html).
+	const magic = "SQLite format 3\x00"
+	var header [100]byte
+	if _, err := io.ReadFull(file, header[:]); err != nil || string(header[:len(magic)]) != magic {
+		return 0, nil // A new or damaged file. SQLite tells which.
+	}
+	return int(int32(binary.BigEndian.Uint32(header[60:]))), nil
+}
+
+func openSchema(ctx context.Context, db *sql.DB, path string) error {
+	var mode string
+	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode = WAL").Scan(&mode); err != nil {
+		return err
+	}
+	if mode != "wal" {
+		return fmt.Errorf("could not enable WAL journal mode; SQLite reported %q", mode)
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	switch {
+	case version == schemaVersion:
+		return nil
+	case version > 0 && version < schemaVersion:
+		return &OldSchemaError{Path: path, Version: version}
+	case version != 0:
+		return fmt.Errorf("unsupported metadata schema version %d", version)
+	}
+	if _, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

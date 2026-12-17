@@ -1,6 +1,8 @@
-// Package sqlbatch groups concurrent SQLite writes into shared transactions.
+// Package sqlbatch groups concurrent writes into shared transactions: of the
+// peer queues, which are in SQLite, and of the article store, which uses only
+// the Batcher.
 //
-// SQLite allows one writer at a time, and every commit costs a WAL append.
+// Both have one writer at a time, and every commit costs an append to a log.
 // When many goroutines write at once, a Batcher collects the requests that
 // are already waiting and commits them together. A lone request runs at
 // once, so batching adds no latency when the database is idle.

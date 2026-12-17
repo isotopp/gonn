@@ -24,10 +24,9 @@ type Runtime struct {
 	// IngestWorkers limits articles being filed at once across all transit
 	// sessions. Filings mostly wait for the commit they share, so
 	// the default is several per thread.
-	IngestWorkers   int
-	MaxSessions     int
-	MetadataReaders int
-	WriteBatch      int
+	IngestWorkers int
+	MaxSessions   int
+	WriteBatch    int
 	// OutboundWindow limits CHECKs outstanding on each streaming connection
 	// to a downstream. Its throughput is at most this many articles per
 	// round trip, and each one holds its article in memory until answered.
@@ -66,6 +65,9 @@ type Runtime struct {
 	// (metadata.Store.QuickCheck) and the article store (articles.Verify)
 	// before the daemon starts its services.
 	CheckMetadataAtStart bool
+	// ArticleCache is how many bytes of the article store's tables are kept
+	// in memory. Zero selects the store's default.
+	ArticleCache int64
 }
 
 // defaultRuntime returns the settings when no source sets any.
@@ -93,8 +95,8 @@ func (s Runtime) Apply() Runtime {
 		runtime.GOMAXPROCS(s.Threads)
 	}
 	s.Threads = runtime.GOMAXPROCS(0)
-	if s.MetadataReaders == 0 {
-		s.MetadataReaders = s.Threads
+	if s.ArticleCache == 0 {
+		s.ArticleCache = articles.DefaultCacheSize()
 	}
 	s.IngestWorkers = s.IngestLimit()
 	return s
@@ -120,12 +122,7 @@ func (s Runtime) StreamWindow() int {
 
 // ArticleOptions are the options for opening the article store.
 func (s Runtime) ArticleOptions() articles.Options {
-	return articles.Options{BatchSize: s.WriteBatch}
-}
-
-// MetadataOptions are the options for opening the metadata store.
-func (s Runtime) MetadataOptions() metadata.Options {
-	return metadata.Options{Readers: s.MetadataReaders, BatchSize: s.WriteBatch}
+	return articles.Options{BatchSize: s.WriteBatch, CacheSize: s.ArticleCache}
 }
 
 // QueueOptions are the options for opening the peer queues.

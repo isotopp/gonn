@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"database/sql"
 	"database/sql/driver"
 	"fmt"
 	"path/filepath"
@@ -18,57 +17,6 @@ import (
 
 func pendingControl(kind, scope, id string, received time.Time) PendingControl {
 	return PendingControl{Kind: kind, Scope: scope, MessageID: id, Received: received}
-}
-
-// A schema 9 database gains an empty pending_controls table, and what is
-// put there survives a reopen.
-func TestPendingControlsUpgradeFromSchemaNine(t *testing.T) {
-	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "version-nine.sqlite")
-	legacy, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := legacy.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+groupNumberMigration+
-		ownershipMigration+metabufStateMigration+`
-PRAGMA user_version = 9;
-INSERT INTO history (message_id, posted_at, posted_ns, arrived_at, arrived_ns)
-VALUES ('<legacy@example.net>', 1740123000, 0, 1740123001, 0);
-`); err != nil {
-		_ = legacy.Close()
-		t.Fatal(err)
-	}
-	if err := legacy.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err := Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if known, err := db.Known(ctx, "<legacy@example.net>"); err != nil || !known {
-		t.Fatalf("legacy history was lost: %v, %v", known, err)
-	}
-	if count, err := db.CountPendingControls(ctx); err != nil || count != 0 {
-		t.Fatalf("upgraded database has %d pending controls, %v", count, err)
-	}
-	control := PendingControl{Kind: "newgroup", Scope: "local.review", MessageID: "<new@example.net>", Moderated: true,
-		Received: time.Unix(1740123002, 5)}
-	if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
-		t.Fatalf("put = %v, %v", result, err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	db, err = Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	listed, err := db.PendingControls(ctx, 0)
-	if err != nil || len(listed) != 1 || !reflect.DeepEqual(listed[0], control) {
-		t.Fatalf("pending after reopen = %+v, %v", listed, err)
-	}
 }
 
 // One entry is pending per (kind, scope): a newer control for the same key
@@ -285,46 +233,6 @@ func checkgroupsControl(scope, id, serial string, posted time.Time, received tim
 			Serial: serial, Posted: posted, Skipped: 2,
 			Groups: []groups.Group{{Name: scope + ".a"}, {Name: scope + ".b", Moderated: true}},
 		}}
-}
-
-// A schema 10 database gains the checkgroups columns and keeps its
-// pending newgroup and rmgroup entries.
-func TestPendingControlsUpgradeFromSchemaTen(t *testing.T) {
-	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "version-ten.sqlite")
-	legacy, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := legacy.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+groupNumberMigration+
-		ownershipMigration+metabufStateMigration+pendingControlMigration+`
-PRAGMA user_version = 10;
-INSERT INTO pending_controls (kind, scope, message_id, moderated, received)
-VALUES ('newgroup', 'local.old', '<old@example.net>', 1, 1740123000000000005);
-`); err != nil {
-		_ = legacy.Close()
-		t.Fatal(err)
-	}
-	if err := legacy.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err := Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	old := PendingControl{Kind: "newgroup", Scope: "local.old", MessageID: "<old@example.net>", Moderated: true,
-		Received: time.Unix(1740123000, 5)}
-	if got, found, err := db.PendingControl(ctx, old.MessageID); err != nil || !found || got != old {
-		t.Fatalf("old entry after upgrade = %+v, %v, %v", got, found, err)
-	}
-	control := checkgroupsControl("comp", "<cg@example.net>", "7", time.Unix(1740000000, 0), time.Unix(1740123001, 0))
-	if result, err := db.PutPendingControl(ctx, control, 10, DefaultMaxPendingCheckgroupsBytes); err != nil || result != PendingStored {
-		t.Fatalf("put = %v, %v", result, err)
-	}
-	if got, found, err := db.PendingControl(ctx, control.MessageID); err != nil || !found || !reflect.DeepEqual(got, control) {
-		t.Fatalf("checkgroups after upgrade = %+v, %v, %v", got, found, err)
-	}
 }
 
 // A checkgroups entry keeps its serial, Date, sender, skipped count and

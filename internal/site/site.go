@@ -81,13 +81,12 @@ type ReaderSettings struct {
 }
 
 // ConcurrencySettings are the runtime settings that size the daemon's
-// threads, sessions and database connections.
+// threads, sessions and commits.
 type ConcurrencySettings struct {
-	Threads         Text `yaml:"threads,omitempty"`
-	IngestWorkers   Text `yaml:"ingest-workers,omitempty"`
-	MaxSessions     Text `yaml:"max-sessions,omitempty"`
-	MetadataReaders Text `yaml:"metadata-readers,omitempty"`
-	WriteBatch      Text `yaml:"write-batch,omitempty"`
+	Threads       Text `yaml:"threads,omitempty"`
+	IngestWorkers Text `yaml:"ingest-workers,omitempty"`
+	MaxSessions   Text `yaml:"max-sessions,omitempty"`
+	WriteBatch    Text `yaml:"write-batch,omitempty"`
 }
 
 // SyncSettings are the runtime settings of the sync rounds and the buffer
@@ -103,9 +102,11 @@ type DiskSettings struct {
 	MinFree Text `yaml:"min-free,omitempty"`
 }
 
-// MetadataSettings are the runtime settings of the metadata database.
+// MetadataSettings are the runtime settings of the metadata database and the
+// article store.
 type MetadataSettings struct {
 	CheckAtStart Text `yaml:"check-at-start,omitempty"`
+	ArticleCache Text `yaml:"article-cache,omitempty"`
 }
 
 // ControlSettings are the runtime settings that bound the control messages

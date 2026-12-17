@@ -548,16 +548,7 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 			return Committed{Result: counters.TransferDeferred}, err
 		}
 		defer release()
-		headers := parsed.Headers
-		entry.Body = &articles.BodyMetadata{
-			Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.Filed,
-			Headers: articles.Headers{
-				From:       headers.Get("From"),
-				Date:       headers.Get("Date"),
-				Subject:    headers.Get("Subject"),
-				Newsgroups: headers.Get("Newsgroups"),
-			},
-		}
+		entry.Body = &articles.BodyMetadata{Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.Filed}
 	}
 
 	recorded := a.history.Record(ctx, entry, func(filing articles.Filing) error {

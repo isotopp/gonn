@@ -1,7 +1,6 @@
 package metadata
 
 import (
-	"database/sql"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -25,51 +24,6 @@ func groupCreations(t *testing.T, store *Store) []GroupCreation {
 		t.Fatal(err)
 	}
 	return creations
-}
-
-// A schema 11 database gains an empty table of creation times. The start
-// that migrates it then times every carried group at that start, with the
-// creator gonn (forced upgrade, US-02).
-func TestGroupCreationsUpgradeFromSchemaEleven(t *testing.T) {
-	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "version-eleven.sqlite")
-	legacy, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := legacy.ExecContext(ctx, initialSchema+availabilityMigration+expiryMigration+groupNumberMigration+
-		ownershipMigration+metabufStateMigration+pendingControlMigration+checkgroupsMigration+
-		"PRAGMA user_version = 11;"); err != nil {
-		_ = legacy.Close()
-		t.Fatal(err)
-	}
-	if err := legacy.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err := Open(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	var version int
-	if err := store.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
-		t.Fatalf("user_version = %d, %v, want %d", version, err, schemaVersion)
-	}
-	if got := groupCreations(t, store); len(got) != 0 {
-		t.Fatalf("upgraded database has creation times: %v", got)
-	}
-
-	upgraded := time.Unix(1797000000, 123)
-	if err := store.ReconcileGroupCreations(ctx, []string{"local.b", "local.a"}, CreatorGonn, upgraded); err != nil {
-		t.Fatal(err)
-	}
-	want := []GroupCreation{
-		{Name: "local.a", Created: upgraded, Creator: CreatorGonn},
-		{Name: "local.b", Created: upgraded, Creator: CreatorGonn},
-	}
-	if got := groupCreations(t, store); !reflect.DeepEqual(got, want) {
-		t.Fatalf("creations after the upgrade = %v, want %v", got, want)
-	}
 }
 
 // Adding a group records its time and creator; removing it deletes the

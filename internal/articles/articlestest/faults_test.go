@@ -2,83 +2,60 @@ package articlestest
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"gonn/internal/articles"
 )
 
-// faultyStore is a SQLite store with a fault put in on purpose. The hooks
-// get a second connection to the same file, so that they can do what the
-// store itself never would.
-type faultyStore struct {
-	Store
-	db *sql.DB
+// faultyModel is a model with a fault put in on purpose.
+type faultyModel struct {
+	*model
 	// afterFiling runs after each filing, with the error it returned.
-	afterFiling func(ctx context.Context, s faultyStore, article Article, err error) error
+	afterFiling func(m *model, article Article, err error)
 	// afterClearing runs after references were cleared.
-	afterClearing func(ctx context.Context, s faultyStore) error
+	afterClearing func(m *model)
 	// forget replaces PruneHistory.
-	forget func(ctx context.Context, s faultyStore, cutoff time.Time) error
+	forget func(m *model, cutoff time.Time)
 }
 
-func (s faultyStore) Record(ctx context.Context, article Article, apply func(Filing) error) error {
-	err := s.Store.Record(ctx, article, apply)
-	if s.afterFiling != nil {
-		if faultErr := s.afterFiling(context.WithoutCancel(ctx), s, article, err); faultErr != nil {
-			return faultErr
-		}
+func (f faultyModel) Record(ctx context.Context, article Article, apply func(Filing) error) error {
+	err := f.model.Record(ctx, article, apply)
+	if f.afterFiling != nil {
+		f.afterFiling(f.model, article, err)
 	}
 	return err
 }
 
-func (s faultyStore) ClearOverwrittenReferences(ctx context.Context, metabuf string, entries []BufferReference) (int64, error) {
-	n, err := s.Store.ClearOverwrittenReferences(ctx, metabuf, entries)
-	if err == nil && s.afterClearing != nil {
-		err = s.afterClearing(ctx, s)
+func (f faultyModel) ClearOverwrittenReferences(ctx context.Context, metabuf string, references []BufferReference) (int64, error) {
+	n, err := f.model.ClearOverwrittenReferences(ctx, metabuf, references)
+	if f.afterClearing != nil {
+		f.afterClearing(f.model)
 	}
 	return n, err
 }
 
-func (s faultyStore) PruneHistory(ctx context.Context, cutoff time.Time) error {
-	if s.forget != nil {
-		return s.forget(ctx, s, cutoff)
+func (f faultyModel) PruneHistory(ctx context.Context, cutoff time.Time) error {
+	if f.forget != nil {
+		f.forget(f.model, cutoff)
+		return nil
 	}
-	return s.Store.PruneHistory(ctx, cutoff)
+	return f.model.PruneHistory(ctx, cutoff)
 }
 
-func (s faultyStore) Close() error {
-	_ = s.db.Close()
-	return s.Store.Close()
-}
-
-// compareWithFault compares a sound store with one that has the hooks of
+// compareWithFault compares a sound model with one that has the hooks of
 // fault.
-func compareWithFault(t *testing.T, seed uint64, fault faultyStore, options Options) error {
+func compareWithFault(t *testing.T, seed uint64, fault faultyModel, options Options) error {
 	t.Helper()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "faulty.sqlite")
-	sound := SQLite("sound", filepath.Join(dir, "sound.sqlite"))
-	faulty := SQLite("faulty", path)
-	openStore := faulty.Open
-	faulty.Open = func(ctx context.Context) (Store, error) {
-		store, err := openStore(ctx)
-		if err != nil {
-			return nil, err
-		}
-		s := fault
-		s.Store = store
-		s.db, err = sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)")
-		return s, err
-	}
-	return Compare(t.Context(), seed, sound, faulty, options)
+	fault.model = newModel()
+	faulty := Side{Name: "faulty", Open: func(context.Context) (Store, error) { return fault, nil }}
+	return Compare(t.Context(), seed, Model(), faulty, options)
 }
 
-// TestFaultsAreFound puts a fault into one of the stores and checks that the
+// TestFaultsAreFound puts a fault into one of the sides and checks that the
 // comparison finds it, names the seed and the step, and finds the same again
 // with the same seed. The lost entry and the half filing happen only once in
 // a run.
@@ -86,47 +63,50 @@ func TestFaultsAreFound(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		// fault returns the hooks for one run.
-		fault func() faultyStore
+		fault func() faultyModel
 	}{
-		{"a reused article number", func() faultyStore {
+		{"a reused article number", func() faultyModel {
 			// The store derives the next number from the articles it still
 			// has, so it forgets a number with its article.
-			return faultyStore{afterClearing: func(ctx context.Context, s faultyStore) error {
-				_, err := s.db.ExecContext(ctx, `
-UPDATE group_number_high_water AS w SET last_number = MAX(1,
-	COALESCE((SELECT MAX(article_number) FROM article_groups AS g WHERE g.name = w.name), 1))`)
-				return err
+			return faultyModel{afterClearing: func(m *model) {
+				for name := range m.marks {
+					m.marks[name] = 1
+				}
+				for _, e := range m.entries {
+					if e.body == nil {
+						continue
+					}
+					for _, group := range e.body.groups {
+						m.marks[group.Group] = max(m.marks[group.Group], group.Number)
+					}
+				}
 			}}
 		}},
-		{"a lost group entry", func() faultyStore {
+		{"a lost group entry", func() faultyModel {
 			filed := 0
-			return faultyStore{afterFiling: func(ctx context.Context, s faultyStore, article Article, err error) error {
+			return faultyModel{afterFiling: func(m *model, article Article, err error) {
 				if err != nil || article.Body == nil || len(article.Body.FiledGroups) < 2 {
-					return nil
+					return
 				}
-				if filed++; filed != 100 {
-					return nil
+				if filed++; filed == 100 {
+					body := m.find(article.MessageID).body
+					body.groups = slices.DeleteFunc(body.groups, func(group articles.GroupMembership) bool {
+						return group.Group == article.Body.FiledGroups[1]
+					})
 				}
-				_, err = s.db.ExecContext(ctx, `
-DELETE FROM article_groups WHERE name = ? AND history_id = (SELECT id FROM history WHERE message_id = ?)`,
-					article.Body.FiledGroups[1], article.MessageID)
-				return err
 			}}
 		}},
-		{"a filing that stays half done", func() faultyStore {
+		{"a filing that stays half done", func() faultyModel {
 			failed := 0
-			return faultyStore{afterFiling: func(ctx context.Context, s faultyStore, article Article, err error) error {
+			return faultyModel{afterFiling: func(m *model, article Article, err error) {
 				if kindOf(err) != refused {
-					return nil
-				}
-				if failed++; failed != 10 {
-					return nil
+					return
 				}
 				// The callback refused the filing, but its history stays.
-				if err := s.Store.Record(ctx, Article{History: article.History}, func(Filing) error { return nil }); err != nil {
-					return fmt.Errorf("leave the history: %w", err)
+				if failed++; failed == 10 {
+					m.lastID++
+					m.entries = append(m.entries, &entry{History: article.History, id: m.lastID})
 				}
-				return nil
 			}}
 		}},
 	} {
@@ -150,13 +130,11 @@ DELETE FROM article_groups WHERE name = ? AND history_id = (SELECT id FROM histo
 
 // forgetByWeek returns a fault that forgets history a week of arrival at a
 // time, once the week ended longer ago than the cutoff and margin.
-func forgetByWeek(margin time.Duration) faultyStore {
-	return faultyStore{forget: func(ctx context.Context, s faultyStore, cutoff time.Time) error {
+func forgetByWeek(margin time.Duration) faultyModel {
+	return faultyModel{forget: func(m *model, cutoff time.Time) {
 		const week = 7 * 24 * 60 * 60
 		end := cutoff.Add(-margin).Unix() / week * week
-		_, err := s.db.ExecContext(ctx, `
-DELETE FROM history WHERE arrived_at < ? AND id NOT IN (SELECT history_id FROM articles)`, end)
-		return err
+		m.forget(func(e *entry) bool { return e.ArrivedAt.Unix() < end })
 	}}
 }
 
@@ -165,7 +143,7 @@ DELETE FROM history WHERE arrived_at < ? AND id NOT IN (SELECT history_id FROM a
 func TestRemembersLonger(t *testing.T) {
 	for _, test := range []struct {
 		name    string
-		store   faultyStore
+		store   faultyModel
 		options Options
 		differs bool
 	}{

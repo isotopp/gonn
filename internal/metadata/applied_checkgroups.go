@@ -6,16 +6,6 @@ import (
 	"errors"
 )
 
-// appliedCheckgroupsMigration adds the serial of the last checkgroups
-// the operator applied for each scope (RFC 5537 §5.2.3), in decimal
-// digits, as many as it has. scope is written as in pending_controls.
-const appliedCheckgroupsMigration = `
-CREATE TABLE applied_checkgroups (
-	scope  TEXT PRIMARY KEY COLLATE BINARY,
-	serial TEXT NOT NULL
-) WITHOUT ROWID;
-`
-
 // AppliedCheckgroups is the serial of the last checkgroups applied for a
 // scope.
 type AppliedCheckgroups struct {

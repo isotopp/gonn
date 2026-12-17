@@ -47,49 +47,59 @@ func TestHistoryIsSpreadOverTheWindow(t *testing.T) {
 	}
 }
 
-// A filled database is the one the store itself would have made by filing
-// the same entries: the same schema and the same rows.
-func TestFillSQLiteMatchesTheStore(t *testing.T) {
+// The store of revision 6f5e521 keeps its schema and settings, and has every
+// entry in the order of arrival. tests/load-compare.sh measures that revision.
+func TestFillTheOldDatabase(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	entries := slices.Collect(history(3000, testWindow, time.Now()))
-
-	filed := filepath.Join(t.TempDir(), metadata.Filename)
-	store, err := metadata.Open(ctx, filed)
+	schema, err := os.ReadFile(filepath.Join("..", "testdata", "metadata-14.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range entries {
-		if err := store.Remember(ctx, metadata.History{MessageID: e.messageID, PostedAt: e.posted, ArrivedAt: e.arrived}); err != nil {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "metadata.sqlite")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, statement := range []string{string(schema), "PRAGMA journal_mode = WAL"} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := store.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-
-	filled := filepath.Join(t.TempDir(), metadata.Filename)
-	store, err = metadata.Open(ctx, filled)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := fillSQLite(ctx, filled, slices.Values(entries)); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, query := range []string{
+	settings := []string{
 		"PRAGMA journal_mode", "PRAGMA user_version", "PRAGMA page_size",
 		"SELECT name || ': ' || COALESCE(sql, '') FROM sqlite_schema ORDER BY name",
-		"SELECT id || ' ' || message_id || ' ' || posted_at || ' ' || posted_ns || ' ' || arrived_at || ' ' || arrived_ns FROM history ORDER BY id",
-	} {
-		want, got := queryStrings(t, filed, query), queryStrings(t, filled, query)
-		if len(want) == 0 || !slices.Equal(got, want) {
-			t.Errorf("%s: %d rows differ from the %d of the store", query, len(got), len(want))
+	}
+	var before [][]string
+	for _, query := range settings {
+		before = append(before, queryStrings(t, path, query))
+	}
+
+	if err := fillHistory(ctx, dir, slices.Values(entries)); err != nil {
+		t.Fatal(err)
+	}
+	for i, query := range settings {
+		if got := queryStrings(t, path, query); len(got) == 0 || !slices.Equal(got, before[i]) {
+			t.Errorf("%s: %v, and %v before", query, got, before[i])
 		}
 	}
-	if got := queryStrings(t, filled, "PRAGMA integrity_check"); !slices.Equal(got, []string{"ok"}) {
+	var want []string
+	for i, e := range entries {
+		want = append(want, fmt.Sprintf("%d %s %d %d %d %d", i+1, e.messageID,
+			e.posted.Unix(), e.posted.Nanosecond(), e.arrived.Unix(), e.arrived.Nanosecond()))
+	}
+	got := queryStrings(t, path,
+		"SELECT id || ' ' || message_id || ' ' || posted_at || ' ' || posted_ns || ' ' || arrived_at || ' ' || arrived_ns FROM history ORDER BY id")
+	if !slices.Equal(got, want) {
+		t.Errorf("history has %d rows that differ from the %d entries", len(got), len(want))
+	}
+	if got := queryStrings(t, path, "PRAGMA integrity_check"); !slices.Equal(got, []string{"ok"}) {
 		t.Errorf("integrity check: %v", got)
 	}
 }
