@@ -29,9 +29,9 @@ flowchart TB
 
 | Ticket | Status | Merge commit |
 |---|---|---|
-| T-01 | open | |
-| T-02 | open | |
-| T-03 | open | |
+| T-01 | merged, verified | `1432739` |
+| T-02 | active | |
+| T-03 | active | |
 | T-04 | open | |
 | T-05 | open | |
 | T-06 | open | |
