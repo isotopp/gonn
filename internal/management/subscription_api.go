@@ -1,10 +1,8 @@
 package management
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -62,7 +60,7 @@ func newSubscriptionDocument(subscription peers.Subscription, catalogue groups.C
 		return subscriptionDocument{}, err
 	}
 	body = append(body, '\n')
-	return subscriptionDocument{json: body, etag: fmt.Sprintf("\"%x\"", sha256.Sum256(body))}, nil
+	return subscriptionDocument{json: body, etag: entityTag(body)}, nil
 }
 
 func (s *Service) servePeerSubscription(w http.ResponseWriter, r *http.Request) {
