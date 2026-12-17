@@ -530,6 +530,90 @@ func TestFullDisk(t *testing.T) {
 	checkRules(t, store)
 }
 
+// US-06: the disk fills up again and again while articles are filed. All that is
+// accepted is there, and no read takes as long as a second.
+func TestDiskFullAgainAndAgain(t *testing.T) {
+	t.Parallel()
+	disk := newDisk()
+	// Small memtables, so that the store changes its log and writes tables all
+	// the time.
+	store := openOn(t, disk, articles.Options{MemTableSize: 64 << 10, CacheSize: 1 << 20})
+	mustRecord(t, store, testArticle(0, "a"))
+	var next atomic.Int64
+	var mu sync.Mutex
+	accepted := []int{0}
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(accepted)
+	}
+	var stop atomic.Bool
+	var working sync.WaitGroup
+	for range 8 {
+		working.Go(func() {
+			for !stop.Load() {
+				n := int(next.Add(1))
+				err := store.Record(context.Background(), testArticle(n, "a"), nil)
+				switch {
+				case err == nil:
+					mu.Lock()
+					accepted = append(accepted, n)
+					mu.Unlock()
+				case errors.Is(err, syscall.ENOSPC):
+					time.Sleep(time.Millisecond)
+				default:
+					t.Error(err)
+					return
+				}
+			}
+		})
+	}
+	var slowest time.Duration
+	reads := 0
+	working.Go(func() {
+		for !stop.Load() {
+			mu.Lock()
+			n := accepted[len(accepted)*reads%997%len(accepted)]
+			mu.Unlock()
+			began := time.Now()
+			if _, err := store.Token(t.Context(), messageID(n)); err != nil {
+				t.Errorf("read article %d: %v", n, err)
+			}
+			if _, err := store.GroupSummary(t.Context(), "a"); err != nil {
+				t.Error(err)
+			}
+			slowest = max(slowest, time.Since(began))
+			reads++
+		}
+	})
+	for round := range 20 {
+		disk.fill()
+		waitForState(t, store, articles.Full)
+		time.Sleep(time.Duration(round%4) * 10 * time.Millisecond)
+		disk.heal()
+		waitForState(t, store, articles.Running)
+		for before, began := count(), time.Now(); count() < before+50; time.Sleep(time.Millisecond) {
+			if time.Since(began) > 10*time.Second {
+				t.Fatalf("round %d: filing does not go on", round)
+			}
+		}
+	}
+	stop.Store(true)
+	if err := within(t, "the last filings", func() error { working.Wait(); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range accepted {
+		if _, err := store.Token(t.Context(), messageID(n)); err != nil {
+			t.Errorf("accepted article %d: %v", n, err)
+		}
+	}
+	checkRules(t, store)
+	t.Logf("%d articles, %d reads, the slowest took %v", len(accepted), reads, slowest)
+	if slowest >= time.Second {
+		t.Errorf("a read took %v", slowest)
+	}
+}
+
 // Without a file descriptor for the next log, filings wait as they do for space.
 // Whoever asks learns the reason.
 func TestTooManyOpenFiles(t *testing.T) {
