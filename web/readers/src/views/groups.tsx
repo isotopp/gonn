@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Group } from "../logic/api";
 import type { App, State } from "../logic/app";
 import { shownGroups } from "../logic/app";
@@ -8,7 +8,7 @@ import { classes } from "./classes";
 /** Moves the focus to the row of the cursor when a key has moved that. */
 function useCursor(cursor: string | undefined, order: string) {
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (cursor !== undefined) {
       const row = [...(list.current?.querySelectorAll<HTMLElement>("[data-group]") ?? [])].find((item) => item.dataset.group === cursor);
       if (row && !row.parentElement?.contains(document.activeElement)) {
@@ -104,7 +104,7 @@ export function AllGroupsView({ app, state }: { app: App; state: State }) {
   const shown = found.slice(0, shownGroups);
   const list = useCursor(state.cursor, "");
   const filter = useRef<HTMLInputElement>(null);
-  useEffect(() => filter.current?.focus(), []);
+  useLayoutEffect(() => filter.current?.focus(), []);
   return (
     <div class="page">
       {state.groups?.groups.length === 0 && <p class="first-visit">{texts.firstVisit}</p>}

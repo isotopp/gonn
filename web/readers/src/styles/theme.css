@@ -58,6 +58,7 @@
   --width-dialog: 38rem;
   --width-author: 9.5rem;
   --width-number: 2.75rem;
+  --indent: 1rem;
 }
 
 @media (prefers-color-scheme: dark) {

@@ -33,7 +33,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--row-height` | The height of a row in the menu. It decides how many fit on a page. |
 | `--symbol-size`, `--button-height` | Symbols and labels, and buttons and fields |
 | `--width-list`, `--width-article`, `--width-form`, `--width-dialog` | The greatest widths |
-| `--width-author`, `--width-number` | Columns of the menu |
+| `--width-author`, `--width-number`, `--indent` | Columns of the menu, and how much an answer is indented |
 
 ## Classes and ids
 
@@ -53,3 +53,8 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#groups`, `#all-groups`, `.groups` | The subscribed groups, all groups, and both lists |
 | `.group`, `.group-open`, `.group-text`, `.group-name`, `.group-description`, `.group-count`, `.group-mark`, `.group-actions` | A group and its parts. `.group` has `.has-news`, `.is-subscribed`, or `.is-target` while another one is dragged over it. |
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |
+| `#menu`, `.menu`, `.menu-space`, `.menu-ruler`, `.menu-empty` | The menu of a group, the place for it, what measures the rows, and an empty menu |
+| `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
+| `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.symbol` | The parts of a row |
+| `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |
+| `#article`, `.article`, `.article-text`, `.article-note` | An article |

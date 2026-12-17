@@ -1,7 +1,10 @@
 import type { App, State } from "../logic/app";
 import { texts } from "../logic/texts";
+import { pageNumber, chosenThreads } from "../logic/visit";
+import { ArticleView } from "./article";
 import { AllGroupsView, GroupsView } from "./groups";
 import { LoginView } from "./login";
+import { MenuView } from "./menu";
 import { useApp } from "./use";
 
 export function AppView({ app }: { app: App }) {
@@ -22,25 +25,24 @@ export function AppView({ app }: { app: App }) {
       <header id="header" class="app-header">
         <button class="button" onClick={() => app.go({ screen: "groups" })}>{texts.groups}</button>
         <h1 id="title" class="app-title">{title(state)}</h1>
-        {state.place.screen === "groups" && state.groups && (
-          <span id="place" class="app-place quiet">{texts.groupsWithNews(state.groups.groups.filter((group) => group.unread > 0).length)}</span>
-        )}
+        <span id="place" class="app-place quiet">{placeText(app)}</span>
         <button class="button logout" onClick={() => void app.logout()}>{texts.logout}</button>
       </header>
       <main id="main" class="app-main">
-        {state.problem && <p class="notice error" role="alert">{state.problem}</p>}
-        {state.motd && <MotdView text={state.motd} onClose={() => app.closeMotd()} />}
+        {state.motd && state.place.screen !== "group" && <MotdView text={state.motd} onClose={() => app.closeMotd()} />}
         {state.place.screen === "groups" && <GroupsView app={app} state={state} />}
         {state.place.screen === "all" && <AllGroupsView app={app} state={state} />}
+        {state.place.screen === "group" && <GroupView app={app} state={state} group={state.place.group} />}
       </main>
       <footer id="footer" class="app-footer">
-        <span class="grow" />
-        {state.place.screen !== "group" && (
-          <button id="go" class="button is-main go" onClick={() => app.goOn()}>
-            {app.step}
-            {state.place.screen !== "all" && <kbd class="key">Space</kbd>}
-          </button>
+        {state.visit && state.visit.starts.length > 1 && app.screen === "menu" && (
+          <button class="button" onClick={() => app.run("previousPage")}>{texts.previousPage}</button>
         )}
+        <span class="grow" />
+        <button id="go" class="button is-main go" onClick={() => app.goOn()}>
+          {app.step}
+          {state.place.screen !== "all" && <kbd class="key">Space</kbd>}
+        </button>
       </footer>
       {/* Both stay in the page, so that a screen reader hears each change. */}
       <div id="message" class="message" role="status">
@@ -62,6 +64,48 @@ function title({ place }: State): string {
     case "group":
       return place.group;
   }
+}
+
+function placeText(app: App): string {
+  const { groups, visit, opening } = app.state;
+  switch (app.screen) {
+    case "all":
+      return "";
+    case "groups":
+      return groups ? texts.groupsWithNews(groups.groups.filter((group) => group.unread > 0).length) : "";
+    case "article":
+      return texts.preview;
+    case "menu": {
+      if (!visit) {
+        return "";
+      }
+      const { page, pages } = pageNumber(visit);
+      const threads = chosenThreads(visit);
+      const { hidden, olderUnread } = visit.menu;
+      return [
+        opening && texts.openLabel,
+        hidden > 0 && texts.hidden(hidden),
+        olderUnread > 0 && texts.olderUnread(olderUnread),
+        threads > 0 && texts.threadsSelected(threads),
+        texts.page(page, pages),
+      ].filter(Boolean).join(" · ");
+    }
+  }
+}
+
+function GroupView({ app, state, group }: { app: App; state: State; group: string }) {
+  if (state.peek) {
+    return <ArticleView app={app} shown={state.peek} />;
+  }
+  if (state.visit) {
+    return <MenuView app={app} visit={state.visit} />;
+  }
+  return (
+    <div class="start">
+      <p class="start-text" role="status">{state.menuProblem || texts.loadingGroup(group)}</p>
+      {state.menuProblem && <button class="button is-framed" onClick={() => void app.loadMenu(group)}>{texts.tryAgain}</button>}
+    </div>
+  );
 }
 
 function MotdView({ text, onClose }: { text: string; onClose: () => void }) {

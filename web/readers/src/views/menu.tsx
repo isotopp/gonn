@@ -1,0 +1,146 @@
+import { useLayoutEffect, useRef } from "preact/hooks";
+import type { MenuArticle, Why } from "../logic/api";
+import type { App } from "../logic/app";
+import { texts } from "../logic/texts";
+import { age, ageInWords, fullDate } from "../logic/time";
+import { pageNumber, rowsOf, type Row, type Visit } from "../logic/visit";
+import { classes } from "./classes";
+
+/**
+ * The menu is a treegrid: rows with a button in them, of which many can be
+ * selected and some opened. Its aria-selected knows only yes and no, so a
+ * thread that is partly selected says "2 of 5 selected" in its text, right
+ * after the label. The focus is on the row of the cursor, so that a screen
+ * reader reads the row after each key.
+ */
+export function MenuView({ app, visit }: { app: App; visit: Visit }) {
+  const menu = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
+  const rows = rowsOf(visit);
+  const { page, pages } = pageNumber(visit);
+  const now = Date.now();
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const height = ruler.current?.offsetHeight;
+      if (menu.current && height) {
+        app.measure(Math.floor(menu.current.clientHeight / height));
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(menu.current!);
+    return () => observer.disconnect();
+  }, [visit.menu]);
+
+  useLayoutEffect(() => {
+    menu.current?.querySelector<HTMLElement>("[data-home]")?.focus();
+  }, [visit.menu, page, visit.cursor, visit.open]);
+
+  return (
+    <div ref={menu} class="menu-space">
+      <div ref={ruler} class="menu-ruler" aria-hidden="true" />
+      {rows.length === 0 ? (
+        <p class="menu-empty" tabIndex={-1} data-home>{texts.emptyMenu}</p>
+      ) : (
+        <div id="menu" class="menu" role="treegrid" aria-multiselectable="true" aria-label={`${texts.menuOf(visit.menu.group)}, ${texts.page(page, pages)}`}>
+          {rows.map((row, at) => <RowView key={`${row.thread}/${row.article}`} app={app} row={row} at={at} current={at === visit.cursor} now={now} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RowView({ app, row, at, current, now }: { app: App; row: Row; at: number; current: boolean; now: number }) {
+  const child = row.article !== undefined;
+  const single = row.open === undefined;
+  return (
+    <div
+      role="row"
+      class={classes(
+        child ? "article-row" : "thread", row.chosen === "all" && "is-selected", row.chosen === "some" && "is-partly-selected",
+        row.read && "is-read", row.later && "is-later", current && "is-current",
+      )}
+      aria-level={child ? 2 : 1}
+      aria-selected={row.chosen === "all"}
+      aria-expanded={single ? undefined : row.open}
+      tabIndex={current ? 0 : -1}
+      data-home={current || undefined}
+      onClick={(event) => (event.shiftKey ? app.chooseTo(at) : app.toggleRow(at))}
+    >
+      <span role="gridcell" class="thread-state">
+        <span class="thread-label">{row.label}</span>
+        <span class="thread-mark" aria-hidden="true">{row.chosen === "all" ? "✓" : row.chosen === "some" ? "–" : ""}</span>
+        {row.chosen === "some" && <span class="spoken">{texts.someSelected(row.chosenCount, row.numbers.length)}</span>}
+        {row.read && <span class="spoken">{texts.wasRead}</span>}
+      </span>
+      <span role="gridcell" class="thread-title">
+        {single ? <span class="thread-open" /> : (
+          <button
+            class="thread-open"
+            tabIndex={-1}
+            aria-label={row.open ? texts.closeThread : texts.openThread(row.source.articles.length)}
+            title={row.open ? texts.closeThread : texts.openThread(row.source.articles.length)}
+            onClick={(event) => {
+              event.stopPropagation();
+              app.openRow(at, !row.open);
+            }}
+          >
+            <span aria-hidden="true">{row.open ? "▾" : "▸"}</span>
+          </button>
+        )}
+        <SignView why={child ? row.first.why : row.source.why} later={row.later} />
+        {child ? <ChildTitle row={row} at={at} /> : <bdi class="thread-subject">{row.source.subject}</bdi>}
+        {single && (
+          <button
+            class="thread-show"
+            tabIndex={-1}
+            aria-label={texts.showArticle}
+            title={texts.showArticle}
+            onClick={(event) => {
+              event.stopPropagation();
+              app.peekRow(at);
+            }}
+          >
+            <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        )}
+      </span>
+      {!child && <span role="gridcell" class="thread-author"><bdi>{row.first.from}</bdi></span>}
+      <span role="gridcell" class="thread-count">
+        {!single && <><span aria-hidden="true">{row.source.articles.length}</span><span class="spoken">{texts.articles(row.source.articles.length)}</span></>}
+      </span>
+      <span role="gridcell" class="thread-age" title={fullDate(row.first.date)}>
+        <span aria-hidden="true">{age(row.first.date, now)}</span>
+        <span class="spoken">{ageInWords(row.first.date, now)}</span>
+      </span>
+    </div>
+  );
+}
+
+/** At the top of a page, an article says again which thread it belongs to. */
+function ChildTitle({ row, at }: { row: Row; at: number }) {
+  return (
+    <span class={classes("article-row-title", depthClass(row.first))}>
+      <bdi class="article-row-author">{row.first.from}</bdi>
+      <span class="article-row-lines quiet">{texts.lines(row.first.lines)}</span>
+      {at === 0 && <bdi class="article-row-thread quiet">{row.source.subject}</bdi>}
+    </span>
+  );
+}
+
+const depthClass = ({ depth }: MenuArticle) => `is-depth-${Math.min(depth, 6)}`;
+
+function SignView({ why, later }: { why: Why | undefined; later: boolean }) {
+  const signs = [later && ["◷", texts.keptForLater], why?.answersOwn && ["↩", texts.answersYou], why?.rule && ["★", texts.byRule]];
+  return (
+    <>
+      {signs.map((sign) => sign && (
+        <span key={sign[1]} class="thread-sign" title={sign[1]}>
+          <span aria-hidden="true">{sign[0]}</span>
+          <span class="spoken">{sign[1]}</span>
+        </span>
+      ))}
+    </>
+  );
+}

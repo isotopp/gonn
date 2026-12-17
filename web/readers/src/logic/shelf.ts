@@ -1,0 +1,75 @@
+// The articles that were loaded, so that none is fetched twice.
+
+import { ApiError, type Api, type Article } from "./api";
+
+export type ArticleRef =
+  | { readonly group: string; readonly number: number; readonly charset?: string }
+  | { readonly messageId: string; readonly charset?: string };
+
+export type Slot =
+  | { readonly status: "loading" }
+  | { readonly status: "ready"; readonly article: Article }
+  | { readonly status: "gone" }
+  | { readonly status: "failed"; readonly error: ApiError };
+
+export function refKey(ref: ArticleRef): string {
+  return `${"messageId" in ref ? ref.messageId : `${ref.group}/${ref.number}`}?${ref.charset ?? ""}`;
+}
+
+const capacity = 300;
+
+export class Shelf {
+  private readonly slots = new Map<string, Slot>();
+
+  constructor(
+    private readonly api: Pick<Api, "article" | "articleById">,
+    /** Called after each change, with the error if there was one. */
+    private readonly changed: (error?: ApiError) => void,
+  ) {}
+
+  get(ref: ArticleRef): Slot | undefined {
+    return this.slots.get(refKey(ref));
+  }
+
+  /** Fetches an article, unless it is here or on its way. */
+  async load(ref: ArticleRef): Promise<Slot> {
+    const key = refKey(ref);
+    const present = this.slots.get(key);
+    if (present && present.status !== "failed") {
+      return present;
+    }
+    const loading: Slot = { status: "loading" };
+    this.slots.set(key, loading);
+    let slot: Slot;
+    try {
+      const article = "messageId" in ref
+        ? await this.api.articleById(ref.messageId, ref.charset)
+        : await this.api.article(ref.group, ref.number, ref.charset);
+      slot = { status: "ready", article };
+    } catch (error) {
+      if (!(error instanceof ApiError)) {
+        throw error;
+      }
+      slot = error.code === "not_found" ? { status: "gone" } : { status: "failed", error };
+    }
+    if (this.slots.get(key) !== loading) {
+      return slot; // The shelf was cleared meanwhile.
+    }
+    this.slots.delete(key); // The newest last.
+    this.slots.set(key, slot);
+    for (const [oldest, { status }] of this.slots) {
+      if (this.slots.size <= capacity) {
+        break;
+      }
+      if (status !== "loading") {
+        this.slots.delete(oldest);
+      }
+    }
+    this.changed(slot.status === "failed" ? slot.error : undefined);
+    return slot;
+  }
+
+  clear(): void {
+    this.slots.clear();
+  }
+}

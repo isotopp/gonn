@@ -1,0 +1,240 @@
+// The visit of one group: its menu in pages, what is chosen, and what was
+// seen. Each function returns a new visit and leaves the old one as it was.
+
+import type { ArticleState, Menu, MenuArticle, MenuThread } from "./api";
+
+export const labels = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+/** A row of the menu: a thread, or with `article` one of an open thread. */
+export interface Position {
+  readonly thread: number;
+  readonly article?: number;
+}
+
+export interface Visit {
+  /** As gonn sent it. It stays, so no row moves when articles arrive. */
+  readonly menu: Menu;
+  /** The state of each article as gonn knows it, or will when it has all marks. */
+  readonly marks: ReadonlyMap<number, ArticleState>;
+  /** The articles to read, by hand or by a rule. */
+  readonly chosen: ReadonlySet<number>;
+  /** The articles of pages that were left with Space. */
+  readonly seen: ReadonlySet<number>;
+  /** The threads that show their articles. */
+  readonly open: ReadonlySet<number>;
+  /** The first row of each page up to the present one. */
+  readonly starts: readonly Position[];
+  /** The rows of this page. They stay as many when the window changes. */
+  readonly size: number;
+  /** The rows that the next page can have. */
+  readonly fit: number;
+  readonly cursor: number;
+}
+
+export interface Row extends Position {
+  readonly label: string;
+  readonly source: MenuThread;
+  /** The article of the row, or the first one of the thread. */
+  readonly first: MenuArticle;
+  /** What choosing the row chooses: what is unread, or all if nothing is. */
+  readonly numbers: readonly number[];
+  readonly chosen: "none" | "some" | "all";
+  readonly chosenCount: number;
+  readonly read: boolean;
+  readonly later: boolean;
+  /** Missing for a row that cannot be opened. */
+  readonly open?: boolean;
+}
+
+export function beginVisit(menu: Menu, fit: number): Visit {
+  const marks = new Map<number, ArticleState>();
+  const chosen = new Set<number>();
+  for (const { articles } of menu.threads) {
+    for (const { number, state, why } of articles) {
+      // Chosen by a rule: gonn keeps no mark of that.
+      marks.set(number, state === "selected" && why ? "unread" : state);
+      if (state === "selected") {
+        chosen.add(number);
+      }
+    }
+  }
+  for (const [first, last] of menu.hiddenArticles) {
+    for (let number = first; number <= last; number++) {
+      marks.set(number, "unread");
+    }
+  }
+  const size = clampSize(fit);
+  return { menu, marks, chosen, seen: new Set(), open: new Set(), starts: [{ thread: 0 }], size, fit: size, cursor: 0 };
+}
+
+const clampSize = (fit: number) => Math.max(4, Math.min(labels.length, fit));
+
+/** Tells how many rows fit now. Only a page that nobody has seen changes. */
+export function fitRows(visit: Visit, fit: number, unseen = false): Visit {
+  const size = clampSize(fit);
+  return size === visit.fit && !unseen ? visit : { ...visit, fit: size, size: unseen ? size : visit.size };
+}
+
+// ---------- pages ----------
+
+const opens = (visit: Visit, thread: number) => visit.open.has(thread) && visit.menu.threads[thread]!.articles.length > 1;
+
+function positions(visit: Visit): Position[] {
+  return visit.menu.threads.flatMap(({ articles }, thread) => [
+    { thread },
+    ...(opens(visit, thread) ? articles.map((_, article) => ({ thread, article })) : []),
+  ]);
+}
+
+const samePosition = (a: Position, b: Position) => a.thread === b.thread && a.article === b.article;
+
+function pageOf(visit: Visit): { all: Position[]; start: number } {
+  const all = positions(visit);
+  const start = visit.starts[visit.starts.length - 1]!;
+  return { all, start: Math.max(0, all.findIndex((position) => samePosition(position, start))) };
+}
+
+export function rowsOf(visit: Visit): readonly Row[] {
+  const { all, start } = pageOf(visit);
+  return all.slice(start, start + visit.size).map((position, at) => {
+    const source = visit.menu.threads[position.thread]!;
+    const articles = position.article === undefined ? source.articles : [source.articles[position.article]!];
+    const unread = articles.filter(({ number }) => visit.marks.get(number) !== "read");
+    const numbers = (unread.length > 0 ? unread : articles).map(({ number }) => number);
+    const chosenCount = numbers.filter((number) => visit.chosen.has(number)).length;
+    return {
+      ...position,
+      label: labels[at]!,
+      source,
+      first: articles[0]!,
+      numbers,
+      chosenCount,
+      chosen: chosenCount === 0 ? "none" : chosenCount === numbers.length ? "all" : "some",
+      read: unread.length === 0,
+      later: articles.some(({ number }) => visit.marks.get(number) === "later"),
+      ...(articles.length > 1 ? { open: visit.open.has(position.thread) } : {}),
+    };
+  });
+}
+
+export function pageNumber(visit: Visit): { readonly page: number; readonly pages: number } {
+  const { all, start } = pageOf(visit);
+  const page = visit.starts.length;
+  return { page, pages: page + Math.max(0, Math.ceil((all.length - start - visit.size) / visit.fit)) };
+}
+
+export function isLastPage(visit: Visit): boolean {
+  const { all, start } = pageOf(visit);
+  return start + visit.size >= all.length;
+}
+
+/** The next page, if there is one. With `see`, this one counts as passed over. */
+export function nextPage(visit: Visit, see: boolean): Visit {
+  const { all, start } = pageOf(visit);
+  const next = all[start + visit.size];
+  const left = see ? seePage(visit) : visit;
+  return next ? { ...left, starts: [...visit.starts, next], size: visit.fit, cursor: 0 } : left;
+}
+
+export function previousPage(visit: Visit): Visit {
+  return visit.starts.length < 2 ? visit : { ...visit, starts: visit.starts.slice(0, -1), size: visit.fit, cursor: 0 };
+}
+
+/** What the page shows counts as seen. The row of an open thread shows none of its articles itself. */
+export function seePage(visit: Visit): Visit {
+  const seen = new Set(visit.seen);
+  for (const row of rowsOf(visit)) {
+    if (!row.open) {
+      row.numbers.forEach((number) => seen.add(number));
+    }
+  }
+  return { ...visit, seen };
+}
+
+export function seeAll(visit: Visit): Visit {
+  return { ...visit, seen: new Set(visit.menu.threads.flatMap(({ articles }) => articles.map(({ number }) => number))) };
+}
+
+// ---------- choosing ----------
+
+/** Chooses articles or releases them, and marks them for gonn. */
+export function choose(visit: Visit, numbers: readonly number[], on: boolean): Visit {
+  const chosen = new Set(visit.chosen);
+  const marks = new Map(visit.marks);
+  for (const number of numbers) {
+    if (chosen.has(number) === on) {
+      continue;
+    }
+    if (on) {
+      chosen.add(number);
+      marks.set(number, "selected");
+    } else {
+      chosen.delete(number);
+      marks.set(number, keptForLater(visit.menu).has(number) ? "later" : "unread");
+    }
+  }
+  return { ...visit, chosen, marks };
+}
+
+const later = new WeakMap<Menu, ReadonlySet<number>>();
+
+function keptForLater(menu: Menu): ReadonlySet<number> {
+  let found = later.get(menu);
+  if (!found) {
+    found = new Set(menu.threads.flatMap(({ articles }) => articles.filter(({ state }) => state === "later").map(({ number }) => number)));
+    later.set(menu, found);
+  }
+  return found;
+}
+
+/** Chooses the row, or releases it if all of it is chosen. The cursor goes there. */
+export function toggleRow(visit: Visit, at: number): Visit {
+  const row = rowsOf(visit)[at];
+  return row ? { ...choose(visit, row.numbers, row.chosen !== "all"), cursor: at } : visit;
+}
+
+/** Chooses all rows from the cursor to this one. */
+export function chooseTo(visit: Visit, at: number): Visit {
+  const [from, to] = visit.cursor < at ? [visit.cursor, at] : [at, visit.cursor];
+  const numbers = rowsOf(visit).slice(from, to + 1).flatMap((row) => row.numbers);
+  return { ...choose(visit, numbers, true), cursor: at };
+}
+
+export function chosenArticles(visit: Visit): readonly number[] {
+  return visit.menu.threads.flatMap(({ articles }) => articles.map(({ number }) => number).filter((number) => visit.chosen.has(number)));
+}
+
+export function chosenThreads(visit: Visit): number {
+  return visit.menu.threads.filter(({ articles }) => articles.some(({ number }) => visit.chosen.has(number))).length;
+}
+
+// ---------- rows ----------
+
+export function moveCursor(visit: Visit, by: number): Visit {
+  const last = rowsOf(visit).length - 1;
+  return { ...visit, cursor: Math.max(0, Math.min(last, visit.cursor + by)) };
+}
+
+/** Opens or closes the thread of a row. The cursor goes to the thread's row. */
+export function openRow(visit: Visit, at: number, on: boolean): Visit {
+  const row = rowsOf(visit)[at];
+  if (!row || row.source.articles.length < 2 || visit.open.has(row.thread) === on) {
+    return visit;
+  }
+  const open = new Set(visit.open);
+  if (on) {
+    open.add(row.thread);
+  } else {
+    open.delete(row.thread);
+  }
+  // An open thread can begin on the page before. Closed, it is back there.
+  let { starts } = visit;
+  while (!on && starts.length > 1 && !beforeThread(starts[starts.length - 1]!, row.thread)) {
+    starts = starts.slice(0, -1);
+  }
+  const next = { ...visit, open, starts };
+  return { ...next, cursor: Math.max(0, rowsOf(next).findIndex((other) => samePosition(other, { thread: row.thread }))) };
+}
+
+const beforeThread = (start: Position, thread: number) =>
+  start.thread < thread || (start.thread === thread && start.article === undefined);

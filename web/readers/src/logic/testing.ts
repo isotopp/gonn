@@ -57,3 +57,16 @@ export function key(name: string, more: Partial<KeyPress> = {}): KeyPress {
 
 /** Lets all answers that are ready arrive. */
 export const settled = () => new Promise<void>((done) => setTimeout(done, 0));
+
+/** A menu of threads T1, T2 and so on with so many articles, numbered through. */
+export function menuOf(sizes: readonly number[], group = "local.talk", more: Partial<Menu> = {}): Menu {
+  let number = 0;
+  const threads = sizes.map((size, at) => ({
+    root: `<t${at + 1}@example.net>`,
+    subject: `T${at + 1}`,
+    articles: Array.from({ length: size }, (_, depth) => ({
+      number: ++number, from: "Anna", date: "2026-12-16T08:10:00Z", lines: 3, depth, state: "unread" as const,
+    })),
+  }));
+  return { group, through: number, olderUnread: 0, hidden: 0, hiddenArticles: [], threads, ...more };
+}

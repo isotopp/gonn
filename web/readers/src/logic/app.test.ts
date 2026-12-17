@@ -101,7 +101,7 @@ describe("a logout", () => {
     await app.start();
     api.logout.mockRejectedValueOnce(offline());
     await app.logout();
-    expect(app.state).toMatchObject({ phase: "in", problem: texts.logoutFailed });
+    expect(app.state).toMatchObject({ phase: "in", message: { text: texts.logoutFailed } });
   });
 });
 

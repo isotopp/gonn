@@ -34,10 +34,16 @@ window.addEventListener("keydown", (event) => {
 
 // After a click the focus must not stay on the button, or Space would press
 // that again. A click by keyboard has no detail.
+// The element with data-home has the focus of its screen.
 window.addEventListener("click", (event) => {
   const active = document.activeElement;
-  if (event.detail > 0 && active instanceof HTMLElement && focus(active) === "control") {
-    active.blur();
+  if (event.detail > 0 && active instanceof HTMLElement && focus(active) !== "field") {
+    const home = document.querySelector<HTMLElement>("[data-home]");
+    if (home) {
+      home.focus({ preventScroll: true });
+    } else if (focus(active) === "control") {
+      active.blur();
+    }
   }
 });
 

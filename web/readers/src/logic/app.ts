@@ -2,11 +2,14 @@
 // methods. What a browser has to offer comes in through the ports.
 
 import { ApiError, type Api, type Group, type GroupList, type KnownGroup, type Session, type Settings, type Subscriptions } from "./api";
-import { commandOf, type CommandId } from "./commands";
+import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
+import { Shelf, type ArticleRef, type Slot } from "./shelf";
 import { texts } from "./texts";
+import * as visits from "./visit";
+import type { Visit } from "./visit";
 
 export interface State {
   readonly phase: "starting" | "login" | "in";
@@ -20,6 +23,14 @@ export interface State {
   readonly motd: string | undefined;
   /** The group that the keys work on, in both lists of groups. */
   readonly cursor: string | undefined;
+  /** The open group, once its menu is here. */
+  readonly visit: Visit | undefined;
+  /** Why the menu of the place is not here. */
+  readonly menuProblem: string;
+  /** An article shown from the menu, without leaving that. */
+  readonly peek: ArticleRef | undefined;
+  /** "(" was pressed, and the label of a thread has to follow. */
+  readonly opening: boolean;
   /** All groups of the account, once they were asked for. */
   readonly all: readonly KnownGroup[] | undefined;
   readonly filter: string;
@@ -48,6 +59,10 @@ const initial: State = {
   problem: "",
   motd: undefined,
   cursor: undefined,
+  visit: undefined,
+  menuProblem: "",
+  peek: undefined,
+  opening: false,
   all: undefined,
   filter: "",
   message: undefined,
@@ -62,7 +77,20 @@ export class App {
   state: State = initial;
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly ports: Ports) {}
+  private readonly shelf: Shelf;
+
+  constructor(private readonly ports: Ports) {
+    this.shelf = new Shelf(ports.api, (error) => {
+      if (!this.sessionEnded(error)) {
+        this.set({});
+      }
+    });
+  }
+
+  get screen(): ScreenName {
+    const { place, peek } = this.state;
+    return place.screen !== "group" ? place.screen : peek ? "article" : "menu";
+  }
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -111,7 +139,7 @@ export class App {
       await this.ports.api.logout();
     } catch (error) {
       if (!(error instanceof ApiError && error.code === "no_session")) {
-        this.set({ problem: texts.logoutFailed });
+        this.say(texts.logoutFailed);
         return;
       }
     }
@@ -123,6 +151,7 @@ export class App {
   private forget(): void {
     this.state = { ...initial };
     this.edits = [];
+    this.shelf.clear();
     clearTimeout(this.messageTimer);
   }
 
@@ -195,6 +224,9 @@ export class App {
       case "all":
         void this.loadAll();
         break;
+      case "group":
+        this.openGroup(this.state.place.group);
+        break;
     }
   }
 
@@ -218,22 +250,53 @@ export class App {
   /** Takes a key, and returns whether the browser shall leave it alone. */
   press(press: KeyPress, focus: Focus): boolean {
     const key = keyName(press);
-    if (key === undefined || this.state.phase !== "in" || this.state.place.screen === "group") {
+    if (key === undefined || this.state.phase !== "in") {
       return false;
     }
     const typing = focus === "field" && !["ArrowDown", "Escape"].includes(key);
     const pressing = focus === "control" && (key === "Space" || key === "Enter");
-    const command = typing || pressing ? undefined : commandOf(this.state.place.screen, key);
+    if (typing || pressing) {
+      return false;
+    }
+    if (this.screen === "menu" && this.pressLabel(key, press.repeat)) {
+      return true;
+    }
+    const command = commandOf(this.screen, key);
     if (!command) {
       return false;
     }
-    if (!press.repeat || command === "up" || command === "down") {
+    if (!press.repeat || ["up", "down"].includes(command)) {
       this.run(command);
     }
     return true;
   }
 
+  /** Takes a label, also the one after "(". */
+  private pressLabel(key: string, repeat: boolean): boolean {
+    const { visit, opening } = this.state;
+    const at = key.length === 1 ? visits.labels.indexOf(key) : -1;
+    if (!opening) {
+      if (at >= 0 && !repeat) {
+        this.toggleRow(at);
+      }
+      return at >= 0;
+    }
+    if (key === "Shift") {
+      return false;
+    }
+    this.set({ opening: false });
+    if (visit && key === "(") {
+      this.openRow(visit.cursor, true);
+    } else if (at >= 0) {
+      this.openRow(at, true);
+    }
+    return true;
+  }
+
   run(command: CommandId): void {
+    if (this.screen === "menu" || this.screen === "article") {
+      return this.runInGroup(command);
+    }
     const { cursor } = this.state;
     switch (command) {
       case "go":
@@ -254,20 +317,154 @@ export class App {
     }
   }
 
+  private runInGroup(command: CommandId): void {
+    const { visit } = this.state;
+    if (command === "go") {
+      return this.goOn();
+    }
+    if (command === "back") {
+      return this.closePeek();
+    }
+    if (!visit) {
+      return;
+    }
+    switch (command) {
+      case "toggle":
+        this.toggleRow(visit.cursor);
+        return this.set({ visit: visits.moveCursor(this.state.visit!, 1) });
+      case "up":
+        return this.set({ visit: visits.moveCursor(visit, -1) });
+      case "down":
+        return this.set({ visit: visits.moveCursor(visit, 1) });
+      case "open": {
+        const row = visits.rowsOf(visit)[visit.cursor];
+        return row?.open === undefined ? this.peekRow(visit.cursor) : this.openRow(visit.cursor, true);
+      }
+      case "close":
+        return this.openRow(visit.cursor, false);
+      case "openLabel":
+        return this.set({ opening: true });
+      case "previousPage":
+        return this.turnPage(visits.previousPage(visit));
+      case "nextPageUnseen":
+        return this.turnPage(visits.nextPage(visit, false));
+    }
+  }
+
+  // ---------- the menu of a group ----------
+
+  private openGroup(group: string): void {
+    if (this.state.visit?.menu.group === group) {
+      return; // After a login all is as it was.
+    }
+    this.set({ visit: undefined, menuProblem: "", peek: undefined, opening: false });
+    void this.loadMenu(group);
+  }
+
+  async loadMenu(group: string): Promise<void> {
+    this.set({ menuProblem: "" });
+    try {
+      const menu = await this.ports.api.menu(group);
+      const { place, visit } = this.state;
+      if (place.screen === "group" && place.group === group && visit?.menu.group !== group) {
+        this.measured = false;
+        this.set({ visit: visits.beginVisit(menu, this.fit) });
+      }
+    } catch (error) {
+      if (!this.sessionEnded(error)) {
+        this.set({ menuProblem: error instanceof ApiError && error.code === "not_found" ? texts.noSuchGroup(group) : message(error) });
+      }
+    }
+  }
+
+  private fit = 20;
+  private measured = false;
+
+  /** The view tells how many rows fit. The first page is drawn once before. */
+  measure(fit: number): void {
+    this.fit = fit;
+    const { visit } = this.state;
+    if (visit) {
+      const next = visits.fitRows(visit, fit, !this.measured && visit.starts.length === 1);
+      this.measured = true;
+      if (next !== visit && (next.fit !== visit.fit || next.size !== visit.size)) {
+        this.set({ visit: next });
+      }
+    }
+  }
+
+  private turnPage(visit: Visit): void {
+    const turned = visit.starts.length !== this.state.visit?.starts.length;
+    this.set({ visit });
+    if (turned) {
+      const { page, pages } = visits.pageNumber(visit);
+      this.announce(texts.pageSpoken(page, pages));
+    }
+  }
+
+  toggleRow(at: number): void {
+    if (this.state.visit) {
+      this.set({ visit: visits.toggleRow(this.state.visit, at) });
+    }
+  }
+
+  chooseTo(at: number): void {
+    if (this.state.visit) {
+      this.set({ visit: visits.chooseTo(this.state.visit, at) });
+    }
+  }
+
+  openRow(at: number, on: boolean): void {
+    if (this.state.visit) {
+      this.set({ visit: visits.openRow(this.state.visit, at, on) });
+    }
+  }
+
+  /** Shows the article of a row. Nothing is marked. */
+  peekRow(at: number): void {
+    const { visit } = this.state;
+    const row = visit && visits.rowsOf(visit)[at];
+    if (row) {
+      const ref = { group: visit.menu.group, number: row.first.number };
+      this.set({ peek: ref, visit: { ...visit, cursor: at } });
+      void this.shelf.load(ref);
+    }
+  }
+
+  closePeek(): void {
+    this.set({ peek: undefined });
+  }
+
+  slot(ref: ArticleRef): Slot | undefined {
+    return this.shelf.get(ref);
+  }
+
   // ---------- going on ----------
 
   /** What the main button says. */
   get step(): string {
-    if (this.state.place.screen === "all") {
-      return texts.myGroups;
+    const { visit } = this.state;
+    switch (this.screen) {
+      case "all":
+        return texts.myGroups;
+      case "article":
+        return texts.backToMenu;
+      case "menu":
+        return visit && !visits.isLastPage(visit) ? texts.nextPage : texts.myGroups;
     }
     const next = this.nextGroup();
     return next ? texts.startWith(next) : texts.lookForNews;
   }
 
   goOn(): void {
-    if (this.state.place.screen === "all") {
-      return this.go({ screen: "groups" });
+    const { visit } = this.state;
+    switch (this.screen) {
+      case "all":
+        return this.go({ screen: "groups" });
+      case "article":
+        return this.closePeek();
+      case "menu":
+        return visit && !visits.isLastPage(visit) ? this.turnPage(visits.nextPage(visit, true)) : this.go({ screen: "groups" });
     }
     const next = this.nextGroup();
     if (next) {
