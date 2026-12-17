@@ -1,0 +1,10 @@
+{
+  "about": "Text in an unknown character set is read as undeclared, and the result names the set.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Unknown set"},
+      {"name": "Content-Type", "value": "text/plain; charset=x-martian"}
+    ],
+    "parts": [{"kind": "text", "text": "Café", "unknownCharset": "x-martian"}]
+  }
+}

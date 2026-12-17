@@ -53,7 +53,7 @@ func TestMain(m *testing.M) {
 type fakeDaemon struct {
 	mu        sync.Mutex
 	registry  peers.Registry
-	enabled   bool
+	web       site.WebSettings
 	tokenFile string
 	peerRoot  string
 	published int
@@ -71,7 +71,7 @@ func (f *fakeDaemon) locked(fn func(management.Daemon)) {
 		f.onSection(f.sections, f)
 	}
 	fn(management.Daemon{
-		Registry: f.registry, ManagementEnabled: f.enabled, MetricsTokenFile: f.tokenFile, PeerRoot: f.peerRoot,
+		Registry: f.registry, Web: f.web, MetricsTokenFile: f.tokenFile, PeerRoot: f.peerRoot,
 		PublishRegistry: func(next peers.Registry) {
 			f.registry = next
 			f.published++
@@ -132,9 +132,12 @@ type harness struct {
 	daemon    *fakeDaemon
 	verifier  *fakeVerifier
 	admission *admission.Service
+	service   *management.Service
 	site      string
 	base      string
 	client    *http.Client
+	// proxies are the trusted proxies from the next reload on.
+	proxies string
 }
 
 // fixtureRegistry has upstream, with an inbound and a dedicated login and
@@ -190,7 +193,7 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 	h := &harness{
 		t:      t,
 		site:   siteDir,
-		daemon: &fakeDaemon{registry: fixtureRegistry(t), enabled: true, peerRoot: peerRoot},
+		daemon: &fakeDaemon{registry: fixtureRegistry(t), peerRoot: peerRoot},
 		verifier: &fakeVerifier{
 			secrets: map[string]string{feedLogin: feedSecret, operatorLogin: operatorSecret, downLogin: downSecret},
 			entered: make(chan struct{}, 16),
@@ -207,7 +210,10 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 	transport := certificates.Client().Transport.(*http.Transport).Clone()
 	transport.DisableKeepAlives = true
 	t.Cleanup(transport.CloseIdleConnections)
-	h.client = &http.Client{Transport: transport, Timeout: time.Minute}
+	h.client = &http.Client{
+		Transport: transport, Timeout: time.Minute,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 
 	opts := management.Options{
 		Site:        siteDir,
@@ -220,18 +226,29 @@ func newHarness(t *testing.T, options ...func(*management.Options)) *harness {
 	for _, option := range options {
 		option(&opts)
 	}
-	service := management.New(opts)
-	change, err := service.PrepareHTTPS(site.Listener{Enabled: true, Address: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	change.Commit()
+	h.service = management.New(opts)
+	h.reload(true, false)
 	t.Cleanup(func() {
 		h.verifier.unblock()
-		service.Close()
+		h.service.Close()
 	})
-	h.base = "https://" + service.Address()
+	h.base = "https://" + h.service.Address()
 	return h
+}
+
+// reload switches the two web apps as a reload of the daemon does: it
+// changes the daemon's settings and commits the listener in one step.
+func (h *harness) reload(peersApp, readersApp bool) {
+	h.t.Helper()
+	settings := site.WebSettings{Enabled: true, Address: "127.0.0.1:0", Peers: peersApp, Readers: readersApp, TrustedProxies: h.proxies}
+	change, err := h.service.PrepareHTTPS(settings)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.daemon.set(func(d *fakeDaemon) {
+		d.web = settings
+		change.Commit()
+	})
 }
 
 // reply is an HTTP reply, read whole.
@@ -299,7 +316,7 @@ func (h *harness) try(req request) (reply, error) {
 }
 
 // subscriptionPath is the subscription route of a peer.
-func subscriptionPath(peer string) string { return "/api/v1/peers/" + peer + "/subscription" }
+func subscriptionPath(peer string) string { return "/peers/api/v1/" + peer + "/subscription" }
 
 // strongTag is the ETag the API gives a body: the quoted SHA-256 of it.
 func strongTag(body string) string { return fmt.Sprintf("\"%x\"", sha256.Sum256([]byte(body))) }

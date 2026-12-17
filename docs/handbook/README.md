@@ -12,7 +12,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 2. [Planning a site](02-planning.md): role, names, ports, hardware, and policies to decide first.
 3. [Installing a server](03-installing.md): building, the daemon user, the site directory, and running under systemd.
 4. [TLS certificates](04-tls.md): the self-signed default, public certificates, and rotation.
-5. [Configuration](05-configuration.md): where settings live, changing them live or by hand, and what needs a restart.
+5. [Configuration](05-configuration.md): where settings live, changing them live or by hand, what needs a restart, and a reverse proxy.
 
 **Running a site**
 
@@ -20,7 +20,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 7. [Newsgroups and control messages](07-groups.md): the catalogue, moderated groups, `newgroup` and `rmgroup` review, and group patterns.
 8. [Adding peers](08-peers.md): inbound and outbound agreements, testing, pausing, purging, and removing a peer.
 9. [Subscriptions and unsubscriptions](09-subscriptions.md): what you send downstream peers, self-service for peers, and what upstreams send you.
-10. [Reader accounts](10-readers.md): the reader service, accounts and group access, posting and post limits, moderated groups, cancels, and abuse.
+10. [Reader accounts](10-readers.md): the reader service, accounts and group access, the web interface for readers and its sessions, posting and post limits, moderated groups, cancels, and abuse.
 
 **Looking after a site**
 
@@ -28,7 +28,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 12. [Maintenance jobs](12-maintenance.md): expiry, a schedule of routine checks, and a daily report timer.
 13. [Backup and recovery](13-backup-and-recovery.md): what to back up, crash recovery, restoring, and moving a site.
 14. [Performance tuning](14-performance.md): where time goes, measuring hardware, and the runtime settings.
-15. [Security](15-security.md): who can reach what, file permissions, network exposure, and credentials.
+15. [Security](15-security.md): who can reach what, file permissions, network exposure, credentials, and what the operator can see of readers.
 16. [Upgrading](16-upgrading.md): replacing the binary, what changes on start, and going back.
 17. [Troubleshooting](17-troubleshooting.md): symptoms, how to confirm the cause, and fixes.
 

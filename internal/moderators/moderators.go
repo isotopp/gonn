@@ -6,6 +6,7 @@ package moderators
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"gonn/internal/groups"
@@ -14,7 +15,7 @@ import (
 )
 
 const (
-	// File is the file in the site directory that holds the list.
+	// File is the file in the nnrp directory that holds the list.
 	File = "moderators"
 	// MaxBytes bounds the list, as the file holds it.
 	MaxBytes = 64 << 10
@@ -59,9 +60,10 @@ func Parse(data []byte) (List, error) {
 	return list, nil
 }
 
-// Load reads the site's list. Without the file there is none.
-func Load(site string) (List, error) {
-	path := sitefile.Path(site, File)
+// Load reads the list in the nnrp directory dir. Without the file there
+// is none.
+func Load(dir string) (List, error) {
+	path := filepath.Join(dir, File)
 	data, found, err := sitefile.ReadText(path, what, MaxBytes)
 	if err != nil || !found {
 		return List{}, err

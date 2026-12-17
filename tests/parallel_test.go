@@ -28,6 +28,10 @@ var serialTests = map[string]string{
 	// would lower. They are skipped unless GONN_LOAD_ARTICLES is set.
 	"TestTransitLoad": "measures throughput",
 	"TestRelayLoad":   "measures throughput",
+	// GONN_LOAD_RUNS switches on the comparison of these two.
+	"TestReaderLoad": "measures throughput",
+	// The same holds for the menu and GONN_MENU_ARTICLES.
+	"TestMenuLoad": "measures response times",
 	// Linux only. The test counts the bytes a child reads under strace;
 	// the child is this test binary rerun with GONN_RECOVERY_PROBE_*,
 	// which TestRecoveryOpenSubprocess reads from the test process's own

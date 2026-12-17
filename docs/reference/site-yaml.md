@@ -32,11 +32,15 @@ reader:
   starttls: 127.0.0.1:1119
   posts-per-hour: 60
   moderated-posts-per-hour: 10
-management:
+web:
   enabled: false
   address: 127.0.0.1:8443
-  # How long a management login waits for a password check slot before it gets 503.
+  peers: true
+  readers: false
+  # How long a web login waits for a password check slot before it gets 503.
   # login-wait: 20s
+  # Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.
+  # trusted-proxies: ""
 metrics:
   # File holding the bearer token for /metrics on the management listener; empty for none.
   # token-file: ""
@@ -122,7 +126,7 @@ paths:
 
 ## Keys
 
-Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `management.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use.
+Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `web.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use.
 
 ### Site
 
@@ -159,7 +163,7 @@ Both limits count the posts of an account in any 60 minutes, over all its sessio
 
 A post over a limit gets `441`, naming the limit and when the next post is possible. A post that is refused for another reason does not count, but one gonn tried to mail to a moderator does, also if that failed. A changed limit applies at once, also to the posts of the last hour; posts made while there was no limit are not counted later. The counts are kept in memory and start again at a restart.
 
-Each refusal is counted in [`gonn_posts_over_limit_total`](metrics.md#prometheus-series). It is logged with the account ID, as in `readers.yaml`, at most once a minute for each account:
+Each refusal is counted in [`gonn_posts_over_limit_total`](metrics.md#prometheus-series). It is logged with the account ID, as in `nnrp/readers.yaml`, at most once a minute for each account:
 
 ```
 WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per-hour=60 next=2026-12-15T14:05:08.123+01:00
@@ -167,13 +171,33 @@ WARN post limit reached account=5f0c3f0e8d1b4a7c9e2d6b8a1c3e5f70 limit=posts per
 
 `limit` is `posts` or `moderated`.
 
-### Management service
+### Web service
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `management.enabled` | boolean | `false` | live | Serve the HTTPS subscription API, web app, and authenticated `/metrics`. |
-| `management.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
-| `management.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
+| `web.enabled` | boolean | `false` | live | Open the management listener, which serves the web apps and authenticated `/metrics` over HTTPS. See the [management API reference](management-api.md). |
+| `web.address` | address | `127.0.0.1:8443` | live | HTTPS listener. Required when enabled. |
+| `web.peers` | boolean | `true` | live | Offer the peers' subscription app and its API at `/peers/`. |
+| `web.readers` | boolean | `false` | live | Offer the [web interface for readers](reader-api.md) at `/readers/`. There is no newsreader page yet, only a placeholder. |
+| `web.login-wait` | duration | `20s` | live | How long a login waits for one of the four password check slots before it gets `503`. |
+| `web.trusted-proxies` | addresses and networks | none | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address. See [below](#behind-a-reverse-proxy). |
+
+An app that is off answers `404` for its pages and its API. `/` links to the apps that are on. `/metrics` does not depend on `web.peers` and `web.readers`.
+
+#### Behind a reverse proxy
+
+For gonn, every request through a reverse proxy comes from the proxy's address. Without `web.trusted-proxies`, all its users share one count of failed logins, and one of them can lock out all. [Chapter 5 of the handbook](../handbook/05-configuration.md#behind-a-reverse-proxy) lists what the proxy must do, with an example for Apache. When it does, name it in `web.trusted-proxies`:
+
+```yaml
+web:
+  trusted-proxies: 192.0.2.10, 2001:db8:5::/64
+```
+
+The value is a list of addresses and networks, separated by commas. Host names and networks of all addresses (`/0`) are refused. gonn reads `X-Forwarded-For` only on connections from these addresses, and from the right: the first address there that is not a trusted proxy's is the client's. What stands further left may be forged and does not count. With several proxies in a row, name all of them. From any other address the header has no effect.
+
+Name only addresses where nothing but the proxy runs. With a proxy on gonn's own host, that is everybody who can log in to the host. Whoever can connect from a trusted address can give any address as his own, and so avoid lockouts or lock out others.
+
+The client's address counts for [failed logins](environment.md#login-failures) of readers and peers, is in their log lines, and is in the `Injection-Info` of posts.
 
 ### Metrics
 
@@ -212,7 +236,7 @@ All values must be positive.
 |---|---|---|---|---|
 | `login.deadline` | duration | `20s` | live | How long an NNTP session may take from connecting to logging in. A session that has not logged in by then is closed; a login still waiting for a password check slot gets `400`. A change applies to sessions accepted after it. |
 
-`gonn init` writes `login.deadline` and `management.login-wait` commented out, and a site without them uses the defaults. The other `login` keys are [runtime settings](#runtime-settings).
+`gonn init` writes `login.deadline` and `web.login-wait` commented out, and a site without them uses the defaults. The other `login` keys are [runtime settings](#runtime-settings).
 
 ### Mail
 
@@ -281,7 +305,7 @@ and `WARN reload kept restart-only settings until the next start settings=sync.i
 
 ### Secret files
 
-`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files and `readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
+`tls.key`, `metrics.token-file` and `mail.password-file` name files that hold secrets. Like the peer files and `nnrp/readers.yaml`, each must be a regular file with no permission bits for group or others (mode `0600` or `0400`, owned by the daemon user). A symbolic link is judged by the file it names. Otherwise gonn refuses with `<path> must be a private regular file`:
 
 - `gonn serve` does not start;
 - `gonn reload` and `config set` fail and keep the running configuration;
@@ -296,6 +320,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 |---|---|---|---|---|
 | `paths.storage` | path | `storage` | restart | Directory for buffers and `metadata.sqlite`. |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
+| `paths.nnrp` | path | `nnrp` | restart | Directory of the reader service: accounts, message of the day, moderators list, web readers' databases. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
 All are required. Unlike the runtime settings, a changed path makes `reload` fail with `changes to site data paths require a daemon restart`, and nothing is applied; so restart after changing one.

@@ -1,0 +1,8 @@
+Subject: Hostile links
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<a href="https://evil.example/">https://bank.example/</a><br>
+<a href="https://evil.example/&gt;&#10;From: &lt;https://bank.example/">bank.example</a><br>
+<a href="java&#115;cript:alert(1)">Press me</a><br>
+<a href="data:text/html;base64,PHNjcmlwdD4=">And me</a>

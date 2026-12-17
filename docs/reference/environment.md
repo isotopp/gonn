@@ -41,9 +41,12 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
 | `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
-| `GONN_MANAGEMENT_ENABLED` | `management.enabled` | live | Serve the management HTTPS endpoint. |
-| `GONN_MANAGEMENT_ADDRESS` | `management.address` | live | Management HTTPS listener. |
-| `GONN_MANAGEMENT_LOGIN_WAIT` | `management.login-wait` | live | How long a management login waits for a password check slot before it gets `503`. |
+| `GONN_WEB_ENABLED` | `web.enabled` | live | Serve the web apps and authenticated `/metrics` over HTTPS. |
+| `GONN_WEB_ADDRESS` | `web.address` | live | Management HTTPS listener. |
+| `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' subscription app and API at `/peers/`. |
+| `GONN_WEB_READERS` | `web.readers` | live | Offer the newsreader at `/readers/`. |
+| `GONN_WEB_LOGIN_WAIT` | `web.login-wait` | live | How long a web login waits for a password check slot before it gets `503`. |
+| `GONN_WEB_TRUSTED_PROXIES` | `web.trusted-proxies` | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address, as addresses and networks separated by commas. Empty for none. |
 | `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |
 | `GONN_METRICS_ENABLED` | `metrics.enabled` | live | Serve metrics over plain HTTP, without authentication. |
 | `GONN_METRICS_ADDRESS` | `metrics.address` | live | Plain HTTP metrics listener. |
@@ -62,7 +65,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_MAIL_TIMEOUT` | `mail.timeout` | live | Time limit for submitting one mail. |
 | `GONN_MAIL_CA_FILE` | `mail.ca-file` | live | PEM certificates to trust for the mail server in place of the system's. |
 
-The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_MANAGEMENT_ENABLED=true` with no management address anywhere stops the daemon with `management.address is required when management is enabled`.
+The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default and rules; a variable or flag takes the same values. A boolean flag alone means `true`: `gonn serve --reader.enabled`. The combined result is checked as `site.yaml` is, so `GONN_WEB_ENABLED=true` with no management address anywhere stops the daemon with `web.address is required when web is enabled`.
 
 ## Site directory
 
@@ -176,14 +179,17 @@ The check of 10 million articles in history took less than a second on a Mac wit
 
 gonn counts failed logins in memory, per source address and per login name. An IPv4 address is counted on its own; an IPv6 address is counted with the rest of its /64. After `GONN_LOGIN_DELAY_AFTER` failures, each further attempt from that address or for that name waits 1 s, then twice as long for each further failure, up to `GONN_LOGIN_MAX_DELAY`; when both the address and the name have a wait, the longer one applies. After `GONN_LOGIN_LOCKOUT_AFTER` failures, the address is locked out for `GONN_LOGIN_LOCKOUT`, and counting starts again from nothing when the lockout ends. A name is never locked out, so nobody can keep a reader or a peer from logging in by guessing at its name. A successful login clears the counts of its address and its name. A count ends `GONN_LOGIN_WINDOW` after its latest failure. The counts are lost on restart, and at most 100,000 addresses and 100,000 names are counted; when a table is full, the entry whose latest failure is oldest is dropped.
 
-Transit, reader and management share the counts. An attempt that must wait does so before its password is checked and without taking one of the service's password check slots; on NNTP the wait runs in full even past the session's login deadline (`login.deadline`). A locked-out address gets `481` on NNTP and `429` on management, without a password check ([NNTP responses](nntp-responses.md), [management API](management-api.md#authentication-for-subscription-endpoints)).
+Transit, reader, and the peers' and the readers' logins on the web share the counts. Behind a reverse proxy, the web needs [`web.trusted-proxies`](site-yaml.md#behind-a-reverse-proxy) to tell the clients apart. An attempt that must wait does so before its password is checked and without taking one of the service's password check slots; on NNTP the wait runs in full even past the session's login deadline (`login.deadline`). A locked-out address gets `481` on NNTP and `429` on the web, without a password check ([NNTP responses](nntp-responses.md), [management API](management-api.md#authentication-for-subscription-endpoints), [reader API](reader-api.md#errors)).
 
 Each failed login, a locked-out one included, logs one line, for tools such as fail2ban. The name is cut to 64 bytes, and quoted when it holds a blank, a quote, an equals sign or a control character, so a name cannot forge a log line:
 
 ```
 WARN login failed service=reader user=alice addr=192.0.2.7
 WARN login failed service=management user="a b" addr=2001:db8::7
+WARN login failed service=web-reader user=alice addr=192.0.2.7
 ```
+
+`service` is `transit`, `reader`, `management` for the peers' API, or `web-reader` for the web newsreader.
 
 `addr` is the client's address, not its /64. Each lockout logs its start and its end once, with the address as counted. The daemon checks for lockouts that have ended once a minute, so an end is logged within a minute even if the address does not come back:
 

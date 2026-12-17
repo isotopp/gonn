@@ -1,14 +1,19 @@
 package nntp
 
-import "context"
+import (
+	"context"
+
+	"gonn/internal/reader"
+)
 
 // listModerators answers LIST MODERATORS (RFC 6048 §2.4).
-func (s *nntpSession) listModerators(_ context.Context, view readerView, args string) error {
+func (s *nntpSession) listModerators(_ context.Context, view *reader.View, args string) error {
 	if args != "" {
 		return s.reply(501, "LIST MODERATORS takes no argument")
 	}
-	if !view.moderators.IsSet() {
+	list := view.Moderators()
+	if !list.IsSet() {
 		return s.reply(503, "No moderators list")
 	}
-	return s.replyReaderArticleBlock(215, "Moderators list follows", []byte(view.moderators.Published()))
+	return s.replyReaderArticleBlock(215, "Moderators list follows", []byte(list.Published()))
 }

@@ -1,0 +1,19 @@
+Subject: Digest
+MIME-Version: 1.0
+Content-Type: multipart/digest; boundary=b
+
+--b
+
+Subject: One
+
+First
+--b
+Content-Type: text/plain
+
+Not a message
+--b
+
+Subject: Two
+
+Second
+--b--

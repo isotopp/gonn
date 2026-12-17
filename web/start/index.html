@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <link rel="stylesheet" href="/start.css" />
+    <title>gonn</title>
+  </head>
+  <body>
+    <main>
+      <h1>gonn</h1>
+      {{- if .Readers}}
+      <p><a href="/readers/">Read news</a></p>
+      {{- end}}
+      {{- if .Peers}}
+      <p><a href="/peers/">Manage your feed</a>, for peers of this site</p>
+      {{- end}}
+      {{- if not (or .Readers .Peers)}}
+      <p>This site offers nothing here.</p>
+      {{- end}}
+    </main>
+  </body>
+</html>

@@ -97,7 +97,7 @@
 // control message commands run without the daemon's mutex. Nothing in this package takes the daemon's mutex.
 //
 // One exception, during a reload only: after the groups commit, the
-// daemon reads the catalogue (Groups) to publish the session settings
+// daemon reads the catalogue (Groups) to publish the reader settings
 // while it still holds storage's lock. No section that holds the groups
 // lock calls into storage, and reloads run one at a time under the
 // daemon's mutex, so this cannot deadlock.

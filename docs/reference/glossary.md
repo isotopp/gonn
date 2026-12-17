@@ -30,7 +30,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Reader service (NNRP).** The service newsreaders use to list groups, browse overview, fetch articles, and post.
 
-**Management listener.** The HTTPS service for the subscription API, the bundled web app, and authenticated `/metrics`.
+**Management listener.** The HTTPS service for the peers' subscription app and API, the newsreader, and authenticated `/metrics`. Its settings are `web.*`.
 
 **Implicit TLS.** A listener that starts TLS as soon as the connection opens, conventionally port 563 for NNTP.
 

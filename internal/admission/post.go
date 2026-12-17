@@ -13,7 +13,10 @@ import (
 )
 
 var (
-	errPostProhibited           = errors.New("posting is prohibited in one or more destinations")
+	// ErrPostProhibited refuses a post to a group that the site does not
+	// carry or that the account may not use.
+	ErrPostProhibited = errors.New("posting is prohibited in one or more destinations")
+
 	errReaderWithdrawalNotOwned = errors.New("target has no active ownership for this account")
 	errPostKnown                = errors.New("Message-ID is already known")
 )
@@ -80,7 +83,7 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 	for _, name := range parsed.Newsgroups {
 		group, carried := active.Groups.Lookup(name)
 		if !carried || !request.Policy.Match(name) {
-			return CheckedPost{}, counters.TransferRejected, errPostProhibited
+			return CheckedPost{}, counters.TransferRejected, ErrPostProhibited
 		}
 		if group.Moderated {
 			moderated = append(moderated, group)
@@ -168,6 +171,13 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 	}
 	committed, err := a.Commit(ctx, active, incoming)
 	return incoming, committed, err
+}
+
+// Known reports whether an article was filed under a Message-ID, also if it is
+// gone since, or a post with it is still owned. CheckPost and FilePost refuse a
+// post with such an ID.
+func (a *Service) Known(ctx context.Context, messageID string) (bool, error) {
+	return a.history.KnownForOffer(ctx, messageID, a.now())
 }
 
 // checkPostApproval checks a post's Approved field against the moderated

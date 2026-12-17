@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src"]
+  "include": ["peers/src", "readers/src"]
 }

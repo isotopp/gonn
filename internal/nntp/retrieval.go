@@ -4,34 +4,35 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"math"
 	"net/textproto"
-	"slices"
-	"strconv"
 	"strings"
 
-	"gonn/internal/article"
 	"gonn/internal/articles"
 	"gonn/internal/nntpwire"
+	"gonn/internal/reader"
 )
 
 // retrieveArticle answers ARTICLE, HEAD, BODY and STAT of RFC 3977 §6.2
 // over the groups of the view. On transit the session has no group, so
 // only the Message-ID form finds an article.
-func (s *nntpSession) retrieveArticle(ctx context.Context, view readerView, command, args string) error {
+func (s *nntpSession) retrieveArticle(ctx context.Context, view *reader.View, command, args string) error {
 	args = strings.Trim(args, " \t")
-	history := s.service.history
-	id := args
 	byID := nntpwire.ValidMessageID(args)
 	var number int64
 	unavailableCode, unavailableText := 430, "No article with that Message-ID"
-	if !byID {
+	var found reader.Article
+	var err error
+	if byID {
+		found, err = view.Article(ctx, args)
+	} else {
 		var valid bool
 		if number, valid = parseReaderNumber(args); args != "" && !valid {
 			return s.reply(501, "Expected an article number or Message-ID")
 		}
-		if s.readerGroup == "" {
+		group, selected := view.Group(s.readerGroup)
+		if !selected {
 			return s.reply(412, "No newsgroup selected")
 		}
 		unavailableCode, unavailableText = 423, "No article with that number"
@@ -42,50 +43,31 @@ func (s *nntpSession) retrieveArticle(ctx context.Context, view readerView, comm
 				return s.reply(unavailableCode, unavailableText)
 			}
 		}
-		indexed, err := history.GroupArticles(ctx, s.readerGroup, number, number, 1)
-		if err != nil {
-			return s.reply(403, "Article temporarily unavailable")
-		}
-		if len(indexed) == 0 {
-			return s.reply(unavailableCode, unavailableText)
-		}
-		id = indexed[0].MessageID
+		found, err = group.Article(ctx, number)
 	}
-
-	indexedArticle, err := history.IndexedArticle(ctx, id)
+	if errors.Is(err, reader.ErrNoArticle) {
+		return s.reply(unavailableCode, unavailableText)
+	}
 	if err != nil {
 		return s.reply(403, "Article temporarily unavailable")
 	}
-	visible := slices.DeleteFunc(indexedArticle.Memberships, func(m articles.GroupMembership) bool {
-		return !view.visible(m.Group)
-	})
-	if len(visible) == 0 || !byID && !slices.Contains(visible, articles.GroupMembership{Group: s.readerGroup, Number: number}) {
-		return s.reply(unavailableCode, unavailableText)
-	}
-	raw, err := s.service.storage.ReadArticle(indexedArticle.Token)
-	if err != nil {
-		return s.reply(403, "Article temporarily unavailable")
-	}
-	if raw == nil {
-		return s.reply(unavailableCode, unavailableText)
-	}
-	headers, body, ok := bytes.Cut(raw, []byte("\r\n\r\n"))
+	_, body, ok := bytes.Cut(found.Raw, []byte("\r\n\r\n"))
 	if !ok {
 		return s.reply(403, "Article temporarily unavailable")
 	}
 	if !byID && args != "" {
 		s.readerArticle = number
 	}
-	result := fmt.Sprintf("%d %s", number, id)
+	result := fmt.Sprintf("%d %s", number, found.MessageID)
 	switch command {
 	case "STAT":
 		return s.reply(223, result+" Article exists")
 	case "BODY":
 		return s.replyReaderArticleBlock(222, result+" Body follows", body)
 	case "HEAD":
-		return s.replyReaderArticleBlock(221, result+" Headers follow", readerArticleHeaders(headers, view.pathIdentity, visible))
+		return s.replyReaderArticleBlock(221, result+" Headers follow", found.Header())
 	default: // ARTICLE
-		return s.replyReaderArticleBlock(220, result+" Article follows", readerArticleHeaders(headers, view.pathIdentity, visible), []byte("\r\n"), body)
+		return s.replyReaderArticleBlock(220, result+" Article follows", found.Header(), []byte("\r\n"), body)
 	}
 }
 
@@ -109,42 +91,6 @@ func (s *nntpSession) replyReaderArticleBlock(code int, result string, first []b
 	return dot.Close()
 }
 
-// readerArticleHeaders preserves encoded header lines, replacing the remote
-// Xref and its continuations with group numbers from the reader's view.
-func readerArticleHeaders(headers []byte, pathIdentity string, visible []articles.GroupMembership) []byte {
-	crlf := []byte("\r\n")
-	result := make([]byte, 0, len(headers)+len(pathIdentity))
-	skip := false
-	for line := range bytes.SplitSeq(headers, crlf) {
-		kind, _ := article.EncodedHeader(line)
-		if kind != article.HeaderContinuation {
-			skip = kind == article.HeaderXref
-		}
-		if !skip {
-			result = append(result, line...)
-			result = append(result, crlf...)
-		}
-	}
-
-	result = append(result, "Xref: "...)
-	result = append(result, pathIdentity...)
-	column := len("Xref: ") + len(pathIdentity)
-	for _, membership := range visible {
-		number := strconv.FormatInt(membership.Number, 10)
-		width := len(membership.Group) + 1 + len(number)
-		if column+1+width > 78 {
-			result = append(result, crlf...)
-			column = 0
-		}
-		result = append(result, ' ')
-		result = append(result, membership.Group...)
-		result = append(result, ':')
-		result = append(result, number...)
-		column += 1 + width
-	}
-	return append(result, crlf...)
-}
-
 // date answers DATE of RFC 3977 §7.1 with the time of admission's clock,
 // the one arrival times are taken from, in UTC.
 func (s *nntpSession) date(_, args string) (bool, error) {
@@ -159,11 +105,12 @@ func (s *nntpSession) date(_, args string) (bool, error) {
 // the selected group. A current article withdrawn since it was selected
 // is still the place to move from. On an error the group and the current
 // article do not change.
-func (s *nntpSession) moveArticle(ctx context.Context, _ readerView, command, args string) error {
+func (s *nntpSession) moveArticle(ctx context.Context, view *reader.View, command, args string) error {
 	if strings.Trim(args, " \t") != "" {
 		return s.reply(501, command+" takes no arguments")
 	}
-	if s.readerGroup == "" {
+	group, selected := view.Group(s.readerGroup)
+	if !selected {
 		return s.reply(412, "No newsgroup selected")
 	}
 	if s.readerArticle == 0 {
@@ -173,13 +120,9 @@ func (s *nntpSession) moveArticle(ctx context.Context, _ readerView, command, ar
 	var ok bool
 	var err error
 	if command == "NEXT" {
-		var page []articles.GroupArticle
-		page, err = s.service.history.GroupArticles(ctx, s.readerGroup, s.readerArticle+1, math.MaxInt64, 1)
-		if ok = len(page) != 0; ok {
-			found = page[0]
-		}
+		found, ok, err = group.Next(ctx, s.readerArticle)
 	} else {
-		found, ok, err = s.service.history.PreviousGroupArticle(ctx, s.readerGroup, s.readerArticle)
+		found, ok, err = group.Previous(ctx, s.readerArticle)
 	}
 	switch {
 	case err != nil:

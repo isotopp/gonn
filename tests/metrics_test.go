@@ -23,7 +23,7 @@ func TestPrometheusMetricsEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, setting := range [][2]string{
-		{"management.address", "127.0.0.1:0"}, {"management.enabled", "true"},
+		{"web.address", "127.0.0.1:0"}, {"web.enabled", "true"},
 		{"metrics.address", "127.0.0.1:0"}, {"metrics.enabled", "true"}, {"metrics.token-file", "metrics.token"},
 	} {
 		controlTestCommand(t, binary, site, true, "config", "set", setting[0], setting[1])

@@ -97,11 +97,53 @@ Options, as environment variables:
 | `GONN_LOAD_RANDOM_IDS` | 1 for random Message-IDs instead of numbered ones | 0 |
 | `GONN_LOAD_GROUPS` | Number of groups, with uneven traffic; 0 puts all articles into one | 0 |
 | `GONN_LOAD_PREFILL` | A site with a large history, made by `make prefill`; the test uses a copy | |
+| `GONN_LOAD_SECONDS` | Ends the feed after so many seconds, also if articles are left | |
+| `GONN_LOAD_READERS` | People who [read in the web newsreader](#readers-of-the-web-newsreader-beside-a-load) meanwhile | 0 |
+| `GONN_LOAD_GREEDY` | Users who ask for large menus without a pause | 0 |
+| `GONN_LOAD_AT_ONCE` | How many requests each greedy user keeps running | 100 |
 | `GONN_LOAD_BINARY` | The gonn executable to measure | built from the source tree |
 | `GONN_LOAD_RTT` | For `TestRelayLoad`: added round trip in milliseconds | 0 |
 | `GONN_LOAD_OUTBOUND_CONNS` | For `TestRelayLoad`: agreed number of connections to the second daemon | 4 |
 
 `TestRelayLoad` measures relaying to a second daemon. The daemon under test inherits the `GONN_*` runtime settings, so you can try values before using them. It needs the source tree and Go. The test site is always created under `/tmp`, so the result reflects the disk behind `/tmp`. Where `/tmp` is a tmpfs, it measures memory, not your disk; mount the disk you want to test on `/tmp` for the run, or treat the figure as an upper bound.
+
+### Readers of the web newsreader beside a load
+
+`make load` and `make relay-load` take `READERS`, the number of people who use the web newsreader during the load. Each has an account, a session and an HTTPS connection of his own, and is in a hurry: he gets the list of his groups, opens the menu of one, chooses up to five articles, reads each for one to three seconds and marks it read, answers now and then, and marks the rest of the group read. That is about one request a second. `GREEDY` adds users who ask for a menu of up to 5,000 articles again and again without a pause, `AT_ONCE` at a time each, and do not wait after a refusal.
+
+```sh
+make load READERS=50 ARTICLES=400000 GROUPS=500
+make load READERS=50 GREEDY=1 AT_ONCE=100 ARTICLES=100000 GROUPS=500
+```
+
+Use enough articles for half a minute, or the readers hardly get to read. The run ends with a table of the requests: how many were answered, their median, 99th percentile and slowest time, and the refusals.
+
+`make reader-load` does the whole comparison: both loads with and without 50 readers, and a load with greedy users who go beyond the [limits](../reference/reader-api.md#limits). The runs take turns, so that other work on the machine concerns all of them. At the end is a table with the rate of each run, the load average before it, and the CPU time and memory of gonn. Where greedy users are, the feed ends after 30 seconds.
+
+```sh
+make reader-load                       # 3 rounds, about 15 minutes
+make reader-load KINDS=ingest RUNS=6   # one part; the others are relay and limits
+make reader-load ARTICLES=1500000      # on a fast machine, so that a run takes half a minute
+```
+
+A difference means something only if it is larger than the spread of the runs of one kind.
+
+### The menu of the web newsreader
+
+`make menu-load` runs `TestMenuLoad`, which measures how long the web newsreader waits for a menu of 1,000 and of 5,000 unread articles, over HTTPS from a real daemon. It feeds a group of 100,000 articles between 400,000 others, and then asks for menus with one user and with 20 at the same moment. Each case is measured twice: with the files in the system's file cache, and from a daemon that has just started, with none of them there.
+
+```sh
+make menu-load
+make menu-load ROUNDS=3 PREFILL=/var/tmp/history
+```
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MENU_ARTICLES` (`GONN_MENU_ARTICLES`) | Articles in the group, at least 100,000; the test is skipped without it | 100000 in `make` |
+| `OTHERS` (`GONN_MENU_OTHERS`) | Articles of other groups that arrive with each of them | 4 |
+| `ROUNDS` (`GONN_MENU_ROUNDS`) | How often each case is measured; with 20 users a third as often | 10 |
+
+`GONN_LOAD_PREFILL` and `GONN_LOAD_BINARY` work here too. The run ends with a table. The last column but one shows what the daemon read from the disk: it must be about 0 with a warm file cache, and the system's file cache must be large enough for the site. No run needs the rights of root.
 
 ## Tuning by symptom
 

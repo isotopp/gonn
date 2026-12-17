@@ -7,6 +7,7 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/nntp"
 	"gonn/internal/peers"
+	"gonn/internal/reader"
 )
 
 // The AUTHINFO USER/PASS exchange of RFC 4643 §2.3, with the answers that
@@ -74,10 +75,18 @@ func TestLoginsAreRefusedByTheOtherService(t *testing.T) {
 
 func TestReaderLoginsNeedTheReaderService(t *testing.T) {
 	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	settings := s.settings
-	settings.ReaderEnabled = false
-	s.access.Publish(settings)
+	s.sessions.Publish(sessionSettings(false))
 	s.dial(true).login(readerUser, readerSecret, 481)
+}
+
+// So do the commands of a session that has logged in.
+func TestReaderSessionEndsWithTheReaderService(t *testing.T) {
+	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	c := s.reader()
+	s.sessions.Publish(sessionSettings(false))
+	c.do("MODE READER", 201)
+	c.do("POST", 480)
+	c.expectClosed()
 }
 
 // A reader whose access ends while logged in is refused with 480, and the
@@ -88,7 +97,7 @@ func TestReaderSessionEndsWhenItsAccessEnds(t *testing.T) {
 	c.login(readerUser, readerSecret, 281)
 	c.do("GROUP "+carriedGroup, 211)
 	settings := s.settings
-	settings.Readers = nntp.ReaderAccounts{disabledReader: fixtures.readers[disabledReader]}
+	settings.Accounts = reader.Accounts{disabledReader: fixtures.readers[disabledReader]}
 	s.access.Publish(settings)
 	c.do("MODE READER", 201) // Posting is no longer permitted.
 	c.do("GROUP "+carriedGroup, 480)

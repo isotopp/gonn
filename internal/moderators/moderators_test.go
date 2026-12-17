@@ -139,7 +139,7 @@ func TestTextAndPublished(t *testing.T) {
 	}
 }
 
-// site/moderators: no list without the file, else the list or an error
+// nnrp/moderators: no list without the file, else the list or an error
 // naming the file and the line.
 func TestLoad(t *testing.T) {
 	site := t.TempDir()

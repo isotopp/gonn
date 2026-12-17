@@ -1,0 +1,10 @@
+{
+  "about": "Only the last '-- ' starts the signature, so that little text can hide in it. '--' without the blank is no separator.",
+  "article": {
+    "headers": [{"name": "Subject", "value": "Two separators"}],
+    "parts": [
+      {"kind": "text", "text": "First\n-- \nNot yet the end\n\n--\nalso not"},
+      {"kind": "signature", "text": "The end"}
+    ]
+  }
+}

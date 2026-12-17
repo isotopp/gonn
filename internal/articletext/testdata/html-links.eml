@@ -1,0 +1,8 @@
+Subject: Links in HTML
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<p>The minutes are <a href="https://example.org/minutes?year=2026&amp;month=12">here</a>,
+the site is <a href="https://example.org/">example.org</a>.</p>
+<p>Write to <a href="mailto:ada@news.example">Ada</a> or in <a href="news:example.test">the group</a>.
+<a href="/next">Next</a></p>

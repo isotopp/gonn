@@ -32,8 +32,8 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "limit", "upstream", "*")
 	controlTestCommand(t, binary, site, true, "peer", "subscription", "request", "upstream", "local.*")
 
-	controlTestCommand(t, binary, site, true, "config", "set", "management.address", "127.0.0.1:0")
-	controlTestCommand(t, binary, site, true, "config", "set", "management.enabled", "true")
+	controlTestCommand(t, binary, site, true, "config", "set", "web.address", "127.0.0.1:0")
+	controlTestCommand(t, binary, site, true, "config", "set", "web.enabled", "true")
 	status := controlTestCommand(t, binary, site, true, "stats")
 	address := transitTestAddress(t, status, "management HTTPS")
 	transport := &http.Transport{TLSClientConfig: transitTestCertificate(t, site), DisableKeepAlives: true}
@@ -41,7 +41,7 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	client := &http.Client{Transport: transport, Timeout: daemonGuard()}
 	get := func(peer, username, secret string, want int) *http.Response {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+address+"/api/v1/peers/"+peer+"/subscription", nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+address+"/peers/api/v1/"+peer+"/subscription", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,12 +102,18 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 	controlTestCommand(t, binary, site, true, "peer", "user", "remove", "upstream", "operator-login")
 	get("upstream", "operator-login", "rotated-management", http.StatusUnauthorized)
 
+	// A switch applies at once, on the listener that is already open.
+	controlTestCommand(t, binary, site, true, "config", "set", "web.peers", "false")
+	get("upstream", "feed-login", "fixture-secret", http.StatusNotFound)
+	controlTestCommand(t, binary, site, true, "config", "set", "web.peers", "true")
+	get("upstream", "feed-login", "fixture-secret", http.StatusOK)
+
 	occupied, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer occupied.Close()
-	controlTestCommand(t, binary, site, false, "config", "set", "management.address", occupied.Addr().String())
+	controlTestCommand(t, binary, site, false, "config", "set", "web.address", occupied.Addr().String())
 	get("upstream", "feed-login", "fixture-secret", http.StatusOK)
 
 	cert, key := newCertificateFixture(t)
@@ -145,7 +151,7 @@ func assertDedicatedLoginCannotTransit(t *testing.T, site, status string) {
 func assertManagementRejectsPlainHTTP(t *testing.T, client *http.Client, address string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-		"http://"+address+"/api/v1/peers/upstream/subscription", nil)
+		"http://"+address+"/peers/api/v1/upstream/subscription", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

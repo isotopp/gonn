@@ -16,6 +16,7 @@ import (
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
 	"gonn/internal/postlimit"
+	"gonn/internal/reader"
 	"gonn/internal/submission"
 	"gonn/internal/submission/submissiontest"
 )
@@ -103,7 +104,7 @@ func TestAPostToAModeratedGroupIsMailedWrapped(t *testing.T) {
 	t.Parallel()
 	server := submissiontest.Start(t, submissiontest.Options{})
 	s := newForwardSite(t, server, siteOptions{})
-	s.settings.Readers = fixtures.readers.WithModerates(t, readerUser, moderatedGroup)
+	s.settings.Accounts = withModerates(t, fixtures.readers, readerUser, moderatedGroup)
 	s.access.Publish(s.settings)
 	c := s.reader()
 
@@ -233,13 +234,13 @@ func TestTheStatusSaysWhetherPostsAreForwarded(t *testing.T) {
 	}
 	for _, test := range []struct {
 		name          string
-		change        func(*nntp.Settings)
+		change        func(*reader.Settings)
 		first, second string
 	}{
-		{"mail and an address", func(*nntp.Settings) {}, "m", "m"},
-		{"no address for one", func(s *nntp.Settings) { s.Moderators = onlySecond }, "n", "m"},
-		{"no moderators list", func(s *nntp.Settings) { s.Moderators = moderators.List{} }, "n", "n"},
-		{"mail is off", func(s *nntp.Settings) { s.Mail = submission.Settings{} }, "n", "n"},
+		{"mail and an address", func(*reader.Settings) {}, "m", "m"},
+		{"no address for one", func(s *reader.Settings) { s.Moderators = onlySecond }, "n", "m"},
+		{"no moderators list", func(s *reader.Settings) { s.Moderators = moderators.List{} }, "n", "n"},
+		{"mail is off", func(s *reader.Settings) { s.Mail = submission.Settings{} }, "n", "n"},
 	} {
 		settings := ready
 		test.change(&settings)
@@ -265,16 +266,16 @@ func TestAFailedSubmissionNamesItsKind(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		server  submissiontest.Options
-		change  func(*nntp.Settings)
+		change  func(*reader.Settings)
 		group   string
 		fields  string
 		reply   string
 		step    submission.Step
 		attempt bool
 	}{
-		{name: "mail is off", change: func(s *nntp.Settings) { s.Mail = submission.Settings{} },
+		{name: "mail is off", change: func(s *reader.Settings) { s.Mail = submission.Settings{} },
 			reply: "this site does not send mail to moderators", step: submission.StepPrepare},
-		{name: "no list", change: func(s *nntp.Settings) { s.Moderators = moderators.List{} },
+		{name: "no list", change: func(s *reader.Settings) { s.Moderators = moderators.List{} },
 			reply: "this site has no moderator address for local.moderated", step: submission.StepPrepare},
 		{name: "address too long", group: long,
 			reply: "this site has no moderator address for " + long, step: submission.StepPrepare},
@@ -282,13 +283,13 @@ func TestAFailedSubmissionNamesItsKind(t *testing.T) {
 			reply: "the mail server cannot be reached; try again later", step: submission.StepConnect, attempt: true},
 		{name: "no TLS", server: submissiontest.Options{NoSTARTTLS: true},
 			reply: "the mail server cannot be used; try again later", step: submission.StepTLS, attempt: true},
-		{name: "login", change: func(s *nntp.Settings) { s.Mail.Password = "wrong" },
+		{name: "login", change: func(s *reader.Settings) { s.Mail.Password = "wrong" },
 			reply: "the mail server cannot be used; try again later", step: submission.StepLogin, attempt: true},
 		{name: "recipient", server: replies(submissiontest.RCPT, "550 5.1.1 no secret here"),
 			reply: "the mail server did not take the post", step: submission.StepRecipient, attempt: true},
 		{name: "text", server: replies(submissiontest.Text, "554 5.6.0 no secret here"),
 			reply: "the mail server did not take the post", step: submission.StepMessage, attempt: true},
-		{name: "time", server: submissiontest.Options{Hold: submissiontest.Greeting}, change: func(s *nntp.Settings) { s.Mail.Timeout = 10 * time.Millisecond },
+		{name: "time", server: submissiontest.Options{Hold: submissiontest.Greeting}, change: func(s *reader.Settings) { s.Mail.Timeout = 10 * time.Millisecond },
 			reply: "the mail server did not answer in time; try again later", step: submission.StepConnect, attempt: true},
 		{name: "8-bit", server: submissiontest.Options{Extensions: []string{"AUTH PLAIN"}}, group: secondGroup, fields: "X-Name: \xfc\r\n",
 			reply: "the mail server does not take 8-bit text, and the post has some", step: submission.StepMessage, attempt: true},
@@ -447,8 +448,8 @@ func TestAHangingMailServerHoldsUpNothingElse(t *testing.T) {
 	case release := <-held:
 		// What changes now does not reach the post on its way.
 		settings := s.settings
-		settings.Readers = maps.Clone(settings.Readers)
-		delete(settings.Readers, readerUser)
+		settings.Accounts = maps.Clone(settings.Accounts)
+		delete(settings.Accounts, readerUser)
 		settings.Mail = submission.Settings{}
 		s.access.Publish(settings)
 		release()

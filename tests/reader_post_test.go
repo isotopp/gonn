@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"gonn/internal/article"
-	"gonn/internal/nntp"
 	"gonn/internal/outbound"
+	"gonn/internal/reader"
 )
 
 func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testing.T) {
@@ -113,7 +113,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	const overDefault = "<reader-over-default@example.net>"
 	submit(proto("local.one,local.two,local.three,local.four,local.five,local.six", "Message-ID: "+overDefault+"\r\n", body), 441)
 	control("config", "set", "articles.crosspost-limit", "2")
-	accounts, err := nntp.ReadReaderAccounts(site)
+	accounts, err := reader.ReadAccounts(filepath.Join(site, "nnrp"))
 	if err != nil {
 		t.Fatal(err)
 	}

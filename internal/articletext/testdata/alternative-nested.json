@@ -1,0 +1,17 @@
+{
+  "about": "The plain text may be inside another part. An attachment in a form that is not shown is still listed, since some senders put it only there.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Nested alternative"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/alternative; boundary=b"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Plain inside"},
+      {"kind": "attachment", "number": 6, "name": "a.pdf", "type": "application/pdf", "size": 3}
+    ]
+  },
+  "attachments": {
+    "6": "UERG"
+  }
+}

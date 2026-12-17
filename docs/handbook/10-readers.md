@@ -1,6 +1,6 @@
 # 10. Reader accounts
 
-The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. This chapter covers turning it on, managing accounts, what readers can do, moderated groups, and what to send your readers.
+The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. The same accounts work for the [web interface](#the-web-interface-for-readers), which is off by default. This chapter covers turning both on, managing accounts, what readers can do, moderated groups, and what to send your readers.
 
 ## Turn on the reader service
 
@@ -23,7 +23,7 @@ Before the first reader posts, check two settings:
 
 Readers use the site's TLS certificate (chapter 4). Use a certificate from a public CA so newsreaders accept it without extra steps.
 
-Turning `reader.enabled` off rejects all reader logins and ends open sessions at their next command.
+Turning `reader.enabled` off rejects all reader logins over NNTP and ends open sessions at their next command. It does not concern the web interface.
 
 ## Add accounts
 
@@ -31,7 +31,7 @@ Turning `reader.enabled` off rejects all reader logins and ends open sessions at
 gonn reader add --site /var/lib/gonn alice --groups 'comp.*,sci.*,local.*'
 ```
 
-gonn prompts for the password without echoing it. In scripts, use `--password-file <file>` or `--password-file -` for standard input. Passwords are 1 to 1024 bytes without line breaks; usernames are up to 255 printable ASCII characters without spaces or colons. gonn stores only an Argon2id verifier in `readers.yaml`.
+gonn prompts for the password without echoing it. In scripts, use `--password-file <file>` or `--password-file -` for standard input. Passwords are 1 to 1024 bytes without line breaks; usernames are up to 255 printable ASCII characters without spaces or colons. gonn stores only an Argon2id verifier in `nnrp/readers.yaml`.
 
 Commands that change accounts print nothing on success.
 
@@ -57,14 +57,14 @@ bob	disabled	local.*
 
 | Command | Effect |
 |---|---|
-| `gonn reader rotate <name>` | Set a new password. Open sessions end at their next command. Post ownership is kept. |
-| `gonn reader disable <name>` | Block logins. Open sessions get `480` at their next command and close. |
+| `gonn reader rotate <name>` | Set a new password. Open sessions end at their next command, and [web sessions](#web-sessions) for good. Post ownership and web reader data are kept. |
+| `gonn reader disable <name>` | Block logins. Open sessions get `480` at their next command and close. Web sessions get `401`. All data is kept. |
 | `gonn reader enable <name>` | Allow logins again. |
-| `gonn reader remove <name>` | Delete the account. On a terminal it asks first, and says the post ownership goes too; `--yes` skips that. |
+| `gonn reader remove <name>` | Delete the account, its post ownership and its web reader data. On a terminal it asks first; `--yes` skips that. |
 
-A disabled account and a wrong password both get `481 Authentication rejected`; three failures close the connection.
+A disabled account and a wrong password both get `481 Authentication rejected`; three failures close the connection. On the web both get `401`.
 
-**Removing an account ends its post ownership.** If you create an account with the same name later, it is a new account and cannot cancel or supersede the old account's posts. Disable instead of removing if the person may come back.
+**Removing an account ends its post ownership.** If you create an account with the same name later, it is a new account and cannot cancel or supersede the old account's posts. What the old account stored in the web reader, such as its read articles, is deleted too. Disable instead of removing if the person may come back.
 
 ### Many accounts at once
 
@@ -124,6 +124,58 @@ A crosspost is listed once. Only groups the account may see count, and only arti
 
 `NEWNEWS` is always on; there is no setting for it. A day's articles take well under a second, a history of a million articles a few seconds, while filing and other readers go on. gonn ends a reply that takes longer than 30 seconds by closing the connection, so a program that is behind a slow line should ask often, for short periods.
 
+## The web interface for readers
+
+gonn can offer reading and posting over HTTPS as well, for a newsreader in the browser. **There is no web page for it yet.** The newsreader app is still to be written; `/readers/` shows a page that says so. What exists is the interface the app will use: JSON calls that [`curl`](../reference/reader-api.md#a-visit-with-curl) or a program of your own can make. Until the app is there, leave it off unless you want to write or try such a program.
+
+It is part of the management listener:
+
+```sh
+gonn config set --site /var/lib/gonn web.address '[::]:8443'
+gonn config set --site /var/lib/gonn web.readers true
+gonn config set --site /var/lib/gonn web.enabled true
+```
+
+This also offers the peers' subscription app. To offer only one of the two, set `web.peers` or `web.readers` to `false`. All of these settings apply at once. Behind a reverse proxy, follow [chapter 5](05-configuration.md#behind-a-reverse-proxy) before you let anybody in.
+
+Check that it answers. Without a login, the right answer is an error:
+
+```console
+$ curl https://news.example.net:8443/readers/api/v1/session
+{"error":{"code":"no_session","text":"Log in first."}}
+```
+
+The [reader API reference](../reference/reader-api.md) lists all calls.
+
+**Accounts.** There is nothing to set up for an account. The username, password, groups and limits are those for NNTP, and a post counts for the same [post limits](#post-limits). The switches are separate:
+
+| `reader.enabled` | `web.readers`, with `web.enabled` | An account works |
+|---|---|---|
+| on | off | with a newsreader |
+| off | on | over the web |
+| on | on | with both |
+
+You cannot allow a single account only one of the two.
+
+**What differs from NNTP.** The reader chooses the name and address for posts in the settings of the web interface, and gonn does not check that they are right, as it does not check the `From` of a newsreader. An article in a moderated group cannot be cancelled over the web.
+
+**What gonn keeps.** With the first web login, an account gets a database in `nnrp/users/` with its groups, read articles, rules and more ([list](../reference/site-directory.md#the-readers-databases)). It is what makes all devices of a reader show the same. Back it up ([chapter 13](13-backup-and-recovery.md#the-readers-databases-while-running)), and know [what you can see in it](15-security.md#what-you-can-see-of-a-reader). It is deleted with the account, and `disable` and `rotate` keep it.
+
+**Limits.** gonn works on at most 8 requests of one reader and 64 of all readers at a time, where the second half of the 64 is for readers who have none running. It refuses more at once ([all limits](../reference/reader-api.md#limits)). Menus use at most half of the processors together, so that the feeds go on. All this is fixed. [Chapter 11](11-monitoring.md#the-web-interface-for-readers) says how to see whether they are reached.
+
+### Web sessions
+
+A reader logs in once for each device, and stays logged in, also when gonn restarts, until 30 days pass without use. An account has at most 50 sessions. gonn has no command to list or end single sessions. To end them:
+
+| To end | Do this |
+|---|---|
+| All sessions of a reader, for example after a phone was lost | `gonn reader rotate <name>`, and give the reader the new password |
+| All access of a reader | `gonn reader disable <name>` |
+| One session | The reader logs out on that device |
+| Access for everybody, for a while | `gonn config set web.readers false`. The sessions go on when you turn it on again. |
+
+**`disable` alone does not end every session.** gonn ends a session when its device asks for something while the account is disabled. A device that did not is still logged in when you enable the account again. If you disabled the account because somebody else may have the password or the device, use `rotate` before `enable`.
+
 ## Message of the day
 
 Newsreaders that support it show the message of the day from `LIST MOTD`, for example to announce maintenance. Set it from a file or from standard input; it applies at once, and new sessions see it:
@@ -135,7 +187,7 @@ gonn motd show --site /var/lib/gonn
 gonn motd clear --site /var/lib/gonn
 ```
 
-The message is kept in `motd.txt` in the site directory. You may edit that file instead and run `gonn reload`. It must be UTF-8 without control characters other than TAB, at most 64 KiB; gonn refuses another with the line and the reason, and keeps the running message ([site directory](../reference/site-directory.md#the-message-of-the-day)).
+The message is kept in `nnrp/motd.txt` in the site directory. You may edit that file instead and run `gonn reload`. It must be UTF-8 without control characters other than TAB, at most 64 KiB; gonn refuses another with the line and the reason, and keeps the running message ([site directory](../reference/site-directory.md#the-message-of-the-day)).
 
 ## Posting
 
@@ -202,7 +254,7 @@ Accepted posts are numbered in their groups, stored, and relayed to peers whose 
 
 ### Cancel and supersede
 
-A reader can withdraw or replace their own post by posting a cancel (`Control: cancel <message-id>`) or a replacement (`Supersedes: <message-id>`). gonn accepts the request only from the account that wrote the original, within `articles.owner-withdrawal-window` (default 30 days) of the original post. It adds the key matching its lock, removes the original locally, and relays the request so other sites that honour Cancel-Lock do the same. Other accounts get `441 Posting failed: target has no active ownership for this account`.
+A reader can withdraw or replace their own post from a newsreader by posting a cancel (`Control: cancel <message-id>`) or a replacement (`Supersedes: <message-id>`). gonn accepts the request only from the account that wrote the original, within `articles.owner-withdrawal-window` (default 30 days) of the original post. It adds the key matching its lock, removes the original locally, and relays the request so other sites that honour Cancel-Lock do the same. Other accounts get `441 Posting failed: target has no active ownership for this account`.
 
 Change the window for new posts:
 
@@ -328,7 +380,7 @@ Keep a record of what you did and why.
 
 Fill in and send:
 
-- [Getting started](../handouts/readers/getting-started.md): server, ports, and newsreader setup.
+- [Getting started](../handouts/readers/getting-started.md): server, ports, newsreader setup, and what the server knows about a reader.
 - [Posting](../handouts/readers/posting.md): rules and what a post reveals.
 - [Cancel and supersede](../handouts/readers/cancel-and-supersede.md).
 
@@ -344,6 +396,7 @@ Send the password separately.
 - [ ] Each account has the group patterns it needs (empty means nothing)
 - [ ] For moderated groups: `gonn mail check --to` arrives, and each group has the right address (`gonn moderators address <group>`)
 - [ ] Moderators asked whether they can read wrapped mail
+- [ ] For the web interface: the reverse proxy passes on the client's address, the databases are in the backup, and the readers know what you can see
 - [ ] Handouts filled in with your site's details
 
 ## See also

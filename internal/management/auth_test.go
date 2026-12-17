@@ -11,6 +11,8 @@ import (
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/peers"
+	"gonn/internal/reader"
+	"gonn/internal/userdb"
 )
 
 func TestASubscriptionNeedsALoginOfThatPeer(t *testing.T) {
@@ -76,7 +78,7 @@ func TestAnUnknownNameGetsTheReplyOfAWrongSecret(t *testing.T) {
 
 func TestDisabledManagementRefusesAValidLogin(t *testing.T) {
 	h := newHarness(t)
-	h.daemon.set(func(d *fakeDaemon) { d.enabled = false })
+	h.daemon.set(func(d *fakeDaemon) { d.web.Enabled = false })
 	got := h.do(request{path: subscriptionPath("upstream"), name: feedLogin, secret: feedSecret})
 	if got.status != http.StatusUnauthorized || !strings.HasPrefix(got.header.Get("WWW-Authenticate"), "Basic ") {
 		t.Fatalf("a login with management disabled got %d %v, want 401 with a challenge", got.status, got.header)
@@ -299,11 +301,76 @@ func TestMetricsOverHTTPSNeedTheBearerToken(t *testing.T) {
 
 func TestTheSubscriptionAppNeedsNoLogin(t *testing.T) {
 	h := newHarness(t)
-	got := h.do(request{path: "/"})
+	got := h.do(request{path: "/peers/"})
 	if got.status != http.StatusOK || !strings.Contains(got.body, "Peer subscriptions") {
-		t.Fatalf("GET / = %d: %.200s", got.status, got.body)
+		t.Fatalf("GET /peers/ = %d: %.200s", got.status, got.body)
 	}
 	if policy := got.header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'self'") {
 		t.Errorf("the app has Content-Security-Policy %q", policy)
+	}
+}
+
+// Behind a trusted proxy each client has its own count, and the proxy none.
+func TestFailuresBehindAProxyCountForTheClient(t *testing.T) {
+	failures := loginguard.New(loginguard.Options{DelayAfter: 100, LockoutAfter: 2}, nil, nil)
+	h := newHarness(t, func(o *management.Options) { o.LoginFailures = failures })
+	attempt := func(from, secret string, want int) {
+		t.Helper()
+		got := h.do(request{path: subscriptionPath("upstream"), name: feedLogin, secret: secret, header: http.Header{"X-Forwarded-For": {from}}})
+		if got.status != want {
+			t.Fatalf("a login from %s got %d, want %d", from, got.status, want)
+		}
+	}
+	h.proxies = "127.0.0.0/8"
+	h.reload(true, false)
+	attempt("192.0.2.1", "wrong", http.StatusUnauthorized)
+	attempt("192.0.2.1", "wrong", http.StatusUnauthorized)
+	attempt("192.0.2.1", feedSecret, http.StatusTooManyRequests)
+	attempt("192.0.2.2", feedSecret, http.StatusOK)
+
+	// A reload that trusts no proxy any more makes the header worthless.
+	h.proxies = ""
+	h.reload(true, false)
+	attempt("192.0.2.1", feedSecret, http.StatusOK)
+}
+
+// The readers' and the peers' logins share the four slots.
+func TestReaderLoginsShareTheHashingSlots(t *testing.T) {
+	h := newHarness(t, func(o *management.Options) {
+		o.Readers = reader.New(reader.Options{}, reader.Settings{})
+		o.Users = userdb.Open(o.Site)
+	})
+	h.reload(true, true)
+	h.service.SetLoginWait(50 * time.Millisecond)
+	done := make(chan error, 4)
+	for range 4 {
+		go func() {
+			_, err := h.try(request{path: subscriptionPath("upstream"), name: feedLogin, secret: holdSecret})
+			done <- err
+		}()
+	}
+	for range 4 {
+		<-h.verifier.entered
+	}
+	login := request{
+		method: http.MethodPost, path: "/readers/api/v1/session", body: strings.NewReader(`{"username":"alice","password":"x"}`),
+		header: http.Header{"Content-Type": {"application/json"}},
+	}
+	if got := h.do(login); got.status != http.StatusServiceUnavailable || got.header.Get("Retry-After") != "1" {
+		t.Errorf("a reader's login with every slot busy got %s", got.text())
+	}
+	h.verifier.unblock()
+	for range 4 {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	login.body = strings.NewReader(`{"username":"alice","password":"x"}`)
+	if got := h.do(login); got.status != http.StatusUnauthorized {
+		t.Errorf("a reader's login with a free slot got %s", got.text())
+	}
+	h.reload(true, false)
+	if got := h.do(request{path: "/readers/api/v1/session"}); got.status != http.StatusNotFound {
+		t.Errorf("the interface of an app that is off answered %s", got.text())
 	}
 }

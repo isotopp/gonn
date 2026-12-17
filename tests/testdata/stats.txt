@@ -31,6 +31,17 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+web reader requests ok: 0
+web reader requests refused: 0
+web reader requests failed: 0
+web reader requests aborted: 0
+web reader requests running: 0
+web reader requests over user limit: 0
+web reader requests over site limit: 0
+web reader menu p50: *
+web reader menu p99: *
+web reader sessions active: 0
+web reader databases open: 0
 filing batches: *
 filing batch items: *
 filing busy: *

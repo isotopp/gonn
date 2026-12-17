@@ -1,0 +1,13 @@
+{
+  "about": "A multipart without its boundary is shown as the text it is.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "No boundary"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "multipart/mixed"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "--b\nContent-Type: text/plain\n\nText\n--b--"}
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "about": "A declared character set holds, whatever the caller names.",
+  "charset": "windows-1251",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Declared iso-8859-15"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "text/plain; charset=\"iso-8859-15\""},
+      {"name": "Content-Transfer-Encoding", "value": "8bit"}
+    ],
+    "parts": [{"kind": "text", "text": "Prix : 5 €, œuvre"}]
+  }
+}

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>News – prototype</title>
+<!-- Throwaway prototype for US-01 of the web newsreader. All articles are invented. No server, no storage. -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfbfa, #17191c); --panel: light-dark(#ffffff, #1f2226);
+  --ink: light-dark(#1d2126, #e6e8ea); --dim: light-dark(#5f6872, #9aa3ad);
+  --line: light-dark(#e4e5e3, #31363c); --hover: light-dark(#f0f2f3, #282c31);
+  --accent: light-dark(#0b6e66, #4fc3b5); --on: light-dark(#ffffff, #10211f);
+  --sel: light-dark(#e2f2ef, #1d3835); --row: 34px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; border-radius: 6px; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+header, footer { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--panel); flex: none; }
+header { border-bottom: 1px solid var(--line); }
+footer { border-top: 1px solid var(--line); }
+h1 { font-size: 17px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dim { color: var(--dim); font-size: 14px; white-space: nowrap; }
+.grow { flex: 1; min-width: 0; }
+.plain { padding: 6px 10px; color: var(--dim); }
+.plain:hover { background: var(--hover); color: var(--ink); }
+#go { background: var(--accent); color: var(--on); padding: 9px 18px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+kbd { font: 12px ui-monospace, monospace; border: 1px solid currentColor; border-radius: 4px; padding: 1px 6px; opacity: .75; }
+main { flex: 1; min-height: 0; overflow: hidden; }
+main.scroll { overflow-y: auto; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 8px 20px; }
+.row { display: flex; align-items: center; gap: 10px; height: var(--row); padding: 0 8px; border-radius: 6px; cursor: pointer; user-select: none; }
+.row:hover { background: var(--hover); }
+.row.sel { background: var(--sel); }
+.row.cur { box-shadow: inset 0 0 0 2px var(--accent); }
+.label { flex: none; width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--line); color: var(--dim); font: 600 13px/22px ui-monospace, monospace; text-align: center; }
+.sel .label { background: var(--accent); border-color: var(--accent); color: var(--on); }
+.part .label { border-color: var(--accent); color: var(--accent); }
+.tick { flex: none; width: 14px; color: var(--accent); font-weight: 700; }
+.open { flex: none; width: 28px; height: 28px; padding: 0; color: var(--dim); font-size: 22px; line-height: 1; }
+.open:hover { background: var(--line); color: var(--ink); }
+.subj { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel .subj { font-weight: 600; }
+.who { width: 150px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 14px; }
+.num { width: 34px; flex: none; text-align: right; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+.child .subj { padding-left: 22px; }
+.grp { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 12px; border-bottom: 1px solid var(--line); border-radius: 0; }
+.grp:hover { background: var(--hover); }
+.grp b { display: block; font-weight: 600; }
+.grp.done { color: var(--dim); }
+.count { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
+article { max-width: 46rem; margin: 0 auto; padding: 26px 20px 60px; }
+article h2 { font-size: 24px; line-height: 1.25; margin: 0 0 6px; text-wrap: balance; }
+article p { margin: 0 0 1em; line-height: 1.6; }
+article .q { border-left: 3px solid var(--line); padding-left: 12px; color: var(--dim); }
+.sig { color: var(--dim); font-size: 14px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2em; white-space: pre-line; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 78px; background: var(--ink); color: var(--bg); padding: 8px 8px 8px 16px; border-radius: 8px; display: flex; gap: 10px; align-items: center; }
+#toast[hidden] { display: none; }
+#toast button { padding: 4px 10px; font-weight: 600; text-decoration: underline; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 20px 26px; max-width: 34rem; }
+dialog::backdrop { background: #0007; }
+dialog h2 { margin: 0 0 8px; font-size: 18px; }
+dialog td { padding: 4px 14px 4px 0; vertical-align: top; }
+@media (pointer: coarse), (max-width: 640px) {
+  :root { --row: 52px; }
+  .label, .who, kbd, .keys { display: none; }
+  .open { width: 44px; height: 44px; }
+  header, footer, .wrap { padding-left: 10px; padding-right: 10px; }
+  #go { flex: 1; justify-content: center; padding: 13px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <button class="plain" id="home">Groups</button>
+  <h1 class="grow" id="title"></h1>
+  <span class="dim" id="place" aria-live="polite"></span>
+  <button class="plain keys" id="helpb">Keys <kbd>?</kbd></button>
+</header>
+<main id="main"></main>
+<footer>
+  <button class="plain" id="back"></button>
+  <span class="grow"></span>
+  <button class="plain" id="skip"></button>
+  <button id="go"></button>
+</footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="help"><h2 id="helpt"></h2><table id="helpk"></table><p class="dim">Escape closes this.</p></dialog>
+<script>
+"use strict";
+// ---------- invented news ----------
+const GROUPS = [
+ ["local.cooking", "Recipes, kitchens and what went wrong in them", ["Sourdough does not rise in winter", "Cast iron on an induction hob?", "What to do with six kilos of quinces", "Best knife under 80 euros", "Rice cooker or pot?", "Pressure cooker hisses", "Grandmother's plum cake, recipe wanted", "Is olive oil really unfit for frying", "Freezing cooked potatoes", "Substitute for buttermilk", "My first kimchi smells of nothing", "Weekly menu for two, little time", "Salt: does it matter which?", "Mould on the jam, scrape it off?", "Oven is 30 degrees too cold", "Soup without stock cubes", "Coffee grinder recommendations", "Vegan gravy that tastes of something", "Why rest the dough overnight?", "Dishwasher ruined the wooden spoons", "Dumplings fall apart", "Which flour for pasta", "Camping stove for the balcony", "Leftover egg whites", "Cooking for twenty people", "Garlic turned blue", "Smoked tofu ideas", "Wok on an electric stove"]],
+ ["local.cycling", "Getting there by bicycle", ["Tubeless: worth the trouble?", "Cycle path at the station closed until May", "Chain skips under load", "Winter tyres, spikes or not", "Route along the river, how is the surface", "Lights that do not blind others", "Bought a used frame, size unclear", "Hub dynamo hums", "Cargo bike or trailer", "Stolen: green touring bike", "Cheap rain trousers that last", "Squeaking disc brakes", "Taking a bike on the night train", "Belt drive after 10,000 km", "Saddle hurts after one hour", "Helmet with a light", "Which pump for high pressure", "Sunday tour, who joins?", "Panniers: waterproof or light", "Mudguards rattle", "First 200 km ride, what to eat", "E-bike battery in frost", "Child seat front or back", "Truing a wheel at home", "Bell that cars hear"]],
+ ["local.computing", "Hardware, software and other trouble", ["Backups: who tests the restore?", "Fan noise after the update", "Old laptop as a file server", "Text editor wars, round 400", "Printer works only on Tuesdays", "SSD reports 3 % life left", "Which password manager", "Keyboard layouts for programmers", "Wifi dead in the kitchen", "Learning Go after years of C", "Is RAID a backup? (no)", "Mail server at home in 2026", "Screen flickers at 60 Hz", "Shell script eats file names with spaces", "Quiet power supply wanted", "Moving 20 years of photos", "Browser uses 9 GB", "USB hub drops the keyboard", "SQLite for everything?", "Clock is off by one hour again", "Recycling old disks safely", "Terminal font that tells l from 1", "IPv6 at home, first steps", "Router loses its settings", "Why I still read news", "Second monitor upright?", "Cable labels that stick", "Boot takes four minutes", "Undelete on XFS", "Vertical mouse experiences"]],
+ ["local.books", "What we read", ["Novels set in lighthouses", "Translations better than the original", "Giving up on a book: when?", "Sea stories without war", "Reading aloud to teenagers", "The library sells off duplicates", "Crime novels, slow ones", "Science fiction from before 1960", "E-reader in the sun", "Book club meets on Thursday", "Short stories for the train", "Who remembers this children's book", "Maps in novels", "Biographies of engineers", "Audiobooks with good voices", "Spoilers in the preface", "Letters as a novel", "Shelves are full", "Poems one can remember", "Footnotes: love or hate"]],
+ ["local.market", "For sale and wanted", ["For sale: desk, oak, 160 cm", "Wanted: piano stool", "Giving away moving boxes", "For sale: bread machine, used twice", "Wanted: slide projector", "For sale: 3 bar stools", "Swap: tomato plants for basil", "For sale: winter coat, size M", "Wanted: help with a wardrobe", "Found: one blue glove", "For sale: record player", "Wanted: jam jars, many", "Giving away a sofa, third floor", "For sale: tent for four", "Wanted: old typewriter", "For sale: aquarium, 60 litres"]]];
+const NAMES = ["Anna Berg", "Jonas Keller", "M. Okafor", "Lena Vogt", "T. Haas", "Priya Nair", "Olaf Lind", "Sam Reed", "Greta Moll", "Ivo Petrov", "C. Dubois", "Nele Frank", "Paul Adler", "R. Suzuki", "Eva Stern"];
+const OPENERS = ["I have been turning this over for a week and would like to hear how others do it.", "Short question, and probably a long answer.", "This has come up before, I know, but the old thread gave no real answer.", "Perhaps somebody here has been through the same."];
+const MIDDLES = ["I tried the obvious thing first. It worked for two days, and then it was as before. A friend says that this is normal and that I worry too much.", "The shop told me one thing, the manual says another, and what I find on the web contradicts both.", "Money matters a little, time matters more. I do not want to turn it into a hobby.", "What surprised me: the cheap way was not worse. It only took longer, and it made a mess of the kitchen table.", "If you need more details, ask. I have pictures, and I kept the receipt."];
+const REPLIES = ["I had exactly this last year. In the end it was something simple: I had skipped the second step because it looked unimportant.", "I would not bother. You spend a weekend on it, and the result is the same.", "Depends on how often you need it. Once a month, take the simple way. Every day, do it right once.", "Careful with that advice. It goes well nine times, and the tenth time is expensive.", "Thanks, that helped. It works now, and I even understand why.", "Ask at the place by the bridge. They do not sell it, but they know who does."];
+let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) & 0x7fffffff, (seed >> 8) % n);
+let nextId = 1;
+const groups = GROUPS.map(([name, about, subjects]) => ({ name, about, threads: subjects.map(subject => {
+  const n = [1, 1, 1, 2, 2, 3, 4, 6, 11][rnd(9)], arts = [], long = rnd(4) === 0;
+  let age = 20 + rnd(60);
+  for (let i = 0; i < n; i++) {
+    const body = i ? [["q", arts[i - 1].body.find(b => b[0] === "p")[1]], ["p", REPLIES[rnd(6)]]]
+                   : [["p", OPENERS[rnd(4)]], ...MIDDLES.slice(rnd(3), 3 + rnd(3)).map(t => ["p", t])];
+    if (!i && long) for (let k = 0; k < 10; k++) body.push(["p", MIDDLES[rnd(5)]]);
+    arts.push({ id: nextId++, who: NAMES[rnd(15)], age, body });
+    age = Math.max(1, age - 1 - rnd(9));
+  }
+  return { subject, arts };
+}) }));
+
+// ---------- state ----------
+const read = new Set(), log = [], t0 = Date.now(), undos = [];
+let keys = 0, clicks = 0;
+let S = { view: "groups", g: 0, starts: [0], open: new Set(), sel: new Set(), seen: new Set(), cur: -1, queue: [], at: 0, then: "finish", peek: null };
+let menu = [];           // the threads of the open group, fixed while it is open
+let size = 20;
+const $ = id => document.getElementById(id), main = $("main");
+const LABELS = "abcdefghijklmnopqrstuvwxyz0123456789";
+const unread = g => g.threads.reduce((n, t) => n + t.arts.filter(a => !read.has(a.id)).length, 0);
+const note = (what, x = "") => log.push([((Date.now() - t0) / 1000).toFixed(1), S.view, what, x].join("\t"));
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+function el(tag, cls, text, ...kids) {
+  const e = document.createElement(tag); if (cls) e.className = cls;
+  if (text != null) e.textContent = text; e.append(...kids); return e;
+}
+function save() {
+  undos.push({ S: { ...S, starts: [...S.starts], open: new Set(S.open), sel: new Set(S.sel), seen: new Set(S.seen), queue: [...S.queue] }, menu, read: new Set(read) });
+  if (undos.length > 10) undos.shift();
+}
+function undo() {
+  const u = undos.pop(); if (!u) return say("Nothing to undo");
+  note("undo"); S = u.S; menu = u.menu; read.clear(); u.read.forEach(x => read.add(x));
+  render(); say("Undone");
+}
+let timer;
+function say(text, canUndo) {
+  const t = $("toast"); t.replaceChildren(el("span", "", text)); t.hidden = false;
+  if (canUndo) { const b = el("button", "", "Undo"); b.onclick = undo; t.append(b); } else t.append(el("span", "", " "));
+  clearTimeout(timer); timer = setTimeout(() => t.hidden = true, 7000);
+}
+
+// ---------- menu ----------
+function rows() {
+  const out = [];
+  menu.forEach((t, i) => { out.push({ t, i });
+    if (S.open.has(i) && t.arts.length > 1) t.arts.forEach((a, k) => out.push({ t, i, a, k })); });
+  return out;
+}
+const start = () => S.starts[S.starts.length - 1];
+const pageRows = () => rows().slice(start(), start() + size);
+const ids = r => r.a ? [r.a.id] : r.t.arts.map(a => a.id);
+const state = r => { const n = ids(r).filter(x => S.sel.has(x)).length; return n === 0 ? "" : n === ids(r).length ? "sel" : "part"; };
+function toggle(r) { const on = state(r) !== "sel"; ids(r).forEach(x => on ? S.sel.add(x) : S.sel.delete(x)); note(on ? "select" : "release", r.t.subject); }
+function openThread(r, on = !S.open.has(r.i)) {
+  if (r.t.arts.length < 2) return;
+  on ? S.open.add(r.i) : S.open.delete(r.i); note(on ? "open" : "close", r.t.subject);
+  S.cur = pageRows().findIndex(x => x.i === r.i && !x.a);
+}
+function enter(g) {
+  S = { ...S, view: "menu", g, starts: [0], open: new Set(), sel: new Set(), seen: new Set(), cur: -1, queue: [], at: 0, peek: null };
+  menu = groups[g].threads.map(t => ({ subject: t.subject, arts: t.arts.filter(a => !read.has(a.id)) })).filter(t => t.arts.length);
+  note("enter", groups[g].name); render();
+}
+function see() { pageRows().forEach(r => { if (r.a || !S.open.has(r.i) || r.t.arts.length < 2) ids(r).forEach(x => S.seen.add(x)); }); }
+const nextGroup = () => { for (let k = 1; k <= groups.length; k++) { const g = (S.g + k) % groups.length; if (unread(groups[g])) return g; } return -1; };
+function selected() { return menu.flatMap(t => t.arts.filter(a => S.sel.has(a.id)).map(a => ({ t, a }))); }
+function finish() {
+  let n = 0; S.seen.forEach(x => { if (!read.has(x) && !S.sel.has(x)) { read.add(x); n++; } });
+  const name = groups[S.g].name; note("finish", name + " passed over " + n);
+  const g = nextGroup(); if (g < 0 || g === S.g) { S.view = "groups"; render(); } else enter(g);
+  say(name + ": " + plural(n, "article") + " passed over, marked read", true);
+}
+function startReading(then) {
+  S.queue = selected(); S.at = 0; S.then = then; S.view = "read"; S.peek = null; note("read", S.queue.length + " articles"); render();
+}
+const lastPage = () => start() + size >= rows().length;
+function menuGo() {
+  if (!lastPage()) { see(); S.starts.push(start() + size); S.cur = -1; return render(); }
+  save(); see(); S.sel.size ? startReading("finish") : finish();
+}
+function leaveMenuBack() { if (S.starts.length > 1) { S.starts.pop(); S.cur = -1; render(); } }
+
+// ---------- reading ----------
+function done(a) { read.add(a.id); S.sel.delete(a.id); }
+function advance(to) {
+  save(); const from = S.at;
+  for (let i = from; i < to; i++) done(S.queue[i].a);
+  S.at = to; note("next article");
+  if (S.at < S.queue.length) return render();
+  if (S.then === "finish") return finish();
+  backToMenu();
+}
+function backToMenu() {
+  menu = menu.map(t => t);        // keep rows where they are; read ones are shown as released
+  S.view = "menu"; S.peek = null; render();
+}
+function readGo() {
+  if (main.scrollTop + main.clientHeight < main.scrollHeight - 4) { main.scrollTop += main.clientHeight - 56; return buttons(); }
+  if (S.peek) return backToMenu();
+  advance(S.at + 1);
+}
+const endOfThread = () => { let i = S.at; while (i < S.queue.length && S.queue[i].t === S.queue[S.at].t) i++; return i; };
+
+// ---------- drawing ----------
+function render() {
+  main.scrollTop = 0; main.className = S.view === "menu" ? "" : "scroll"; main.replaceChildren();
+  ({ groups: drawGroups, menu: drawMenu, read: drawArticle })[S.view](); buttons();
+}
+function drawGroups() {
+  const w = el("div", "wrap"), left = groups.filter(g => unread(g)).length;
+  $("title").textContent = "News"; $("place").textContent = left ? plural(left, "group") + " with news" : "";
+  if (!left) {
+    const m = ((Date.now() - t0) / 60000).toFixed(1);
+    w.append(el("h2", "", "You are done."), el("p", "", `All groups in ${m} minutes, with ${keys} keys and ${clicks} clicks.`));
+  }
+  groups.forEach((g, i) => { const n = unread(g), b = el("button", "grp" + (n ? "" : " done"), null,
+      el("span", "grow", null, el("b", "", g.name), el("span", "dim", g.about)), el("span", "count", n ? String(n) : "–"));
+    b.disabled = !n; b.onclick = () => enter(i); w.append(b); });
+  const c = el("button", "plain", "Copy the log of this visit"); c.style.marginTop = "16px";
+  c.onclick = async () => { try { await navigator.clipboard.writeText(log.join("\n")); say("Log copied"); } catch { say("The browser did not allow copying"); } };
+  w.append(c); main.append(w);
+}
+function drawMenu() {
+  const rowH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--row"));
+  size = Math.max(4, Math.min(36, Math.floor((main.clientHeight - 16) / rowH)));
+  const w = el("div", "wrap"), all = rows(), pages = Math.max(S.starts.length, S.starts.length + Math.ceil((all.length - start() - size) / size));
+  $("title").textContent = groups[S.g].name;
+  $("place").textContent = `${S.sel.size ? plural(S.sel.size, "article") + " selected · " : ""}page ${S.starts.length} of ${pages}`;
+  pageRows().forEach((r, k) => {
+    const st = state(r), a = r.a || r.t.arts[0], many = !r.a && r.t.arts.length > 1;
+    const e = el("div", `row ${st} ${r.a ? "child" : ""} ${k === S.cur ? "cur" : ""}`);
+    const o = el(many ? "button" : "span", "open", many ? (S.open.has(r.i) ? "▾" : "▸") : "");
+    if (many) { o.title = "Show the articles of this thread"; o.setAttribute("aria-label", o.title);
+      o.onclick = ev => { ev.stopPropagation(); openThread(r); render(); }; }
+    e.append(el("span", "label", LABELS[k]), el("span", "tick", st === "sel" ? "✓" : st === "part" ? "–" : ""), o,
+      el("span", "subj", r.a ? (r.k ? "Re: " : "") + r.a.body.at(-1)[1] : r.t.subject), el("span", "who", a.who),
+      el("span", "num", many ? String(r.t.arts.length) : ""), el("span", "num", a.age + "h"));
+    e.onclick = ev => { if (ev.shiftKey && S.cur >= 0) { const [x, y] = [S.cur, k].sort((p, q) => p - q);
+        pageRows().slice(x, y + 1).forEach(q => ids(q).forEach(z => S.sel.add(z))); } else toggle(r);
+      S.cur = k; render(); };
+    w.append(e);
+  });
+  main.append(w);
+}
+function drawArticle() {
+  const { t, a } = S.peek || S.queue[S.at], box = el("article");
+  $("title").textContent = t.subject;
+  if (S.peek) $("place").textContent = "Preview";
+  else { const ts = [...new Set(S.queue.map(q => q.t))]; $("place").textContent = `thread ${ts.indexOf(t) + 1} of ${ts.length} · article ${S.at + 1} of ${S.queue.length}`; }
+  box.append(el("h2", "", t.subject), el("p", "dim", `${a.who}, ${plural(a.age, "hour")} ago`));
+  a.body.forEach(([k, x]) => box.append(el("p", k === "q" ? "q" : "", x)));
+  box.append(el("div", "sig", a.who + "\n" + groups[S.g].name)); main.append(box);
+}
+function buttons() {
+  const go = $("go"), back = $("back"), skip = $("skip"); let text, b = "", s = "";
+  const g = nextGroup(), leave = g < 0 || g === S.g ? "Finish" : "Next group: " + groups[g].name;
+  if (S.view === "groups") { const f = groups.find(x => unread(x)); text = f ? "Start with " + f.name : "Start again"; }
+  else if (S.view === "menu") {
+    const threads = new Set(selected().map(q => q.t)).size;
+    text = !lastPage() ? "Next page" : threads ? "Read " + plural(threads, "thread") : leave;
+    if (S.starts.length > 1) b = "Previous page"; if (threads && !lastPage()) s = "Read now";
+  } else {
+    const more = main.scrollTop + main.clientHeight < main.scrollHeight - 4;
+    text = more ? "Read on" : S.peek ? "Back to the list" : S.at + 1 < S.queue.length ? "Next article" : S.then === "finish" ? leave : "Back to the list";
+    b = "Back to the list"; if (!S.peek && endOfThread() > S.at + 1) s = "Skip this thread";
+  }
+  go.replaceChildren(text, el("kbd", "", "Space"));
+  back.textContent = b; back.hidden = !b; skip.textContent = s; skip.hidden = !s;
+}
+
+// ---------- actions ----------
+function go() {
+  if (S.view === "menu") return menuGo();
+  if (S.view === "read") return readGo();
+  const i = groups.findIndex(g => unread(g)); i < 0 ? location.reload() : enter(i);
+}
+function back() { S.view === "read" ? backToMenu() : leaveMenuBack(); }
+$("go").onclick = () => { note("button", $("go").firstChild.textContent); go(); };
+$("back").onclick = back;
+$("skip").onclick = () => S.view === "read" ? advance(endOfThread()) : (save(), see(), startReading("menu"));
+$("home").onclick = () => { S.view = "groups"; render(); };
+$("helpb").onclick = help;
+main.onscroll = () => { if (S.view === "read") buttons(); };
+onresize = () => { if (S.view === "menu") render(); };
+addEventListener("click", () => { clicks++; document.activeElement?.blur?.(); }, true);
+function help() {
+  const K = { groups: [["Space", "Go on"]],
+    menu: [["a–z 0–9", "Select a thread, or release it"], ["Space", "Go on: next page, then read, then the next group"], ["↑ ↓", "Move"], [".", "Select the row you are on"], ["→ ←", "Open and close the thread; → on an article shows it"], ["( and label", "Open that thread"], ["<", "Previous page"], ["Shift+X", "Finish all pages at once"], ["Shift+Z", "Read the selection now, then come back"], ["Shift+N", "Leave the group, mark nothing"], ["Enter", "Next page, pass nothing over"]],
+    read: [["Space", "Go on: scroll, next article, next group"], ["n p", "Next, previous article"], ["k", "Skip the rest of the thread"], ["*", "Add the rest of the thread"], ["= or Esc", "Back to the list"]] }[S.view];
+  $("helpt").textContent = "Keys"; $("helpk").replaceChildren(...[...K, ["Ctrl/Cmd+Z", "Undo"]].map(([k, x]) => el("tr", "", null, el("td", "", null, el("kbd", "", k)), el("td", "", x))));
+  note("help"); $("help").showModal();
+}
+let pending = false;   // "(" was pressed, a label follows
+addEventListener("keydown", e => {
+  if ($("help").open) { if (e.key === "?" || e.key === " ") { e.preventDefault(); $("help").close(); } return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); keys++; return undo(); }
+  if (e.ctrlKey || e.metaKey || e.altKey || ["Shift", "CapsLock", "Tab"].includes(e.key)) return;
+  // Shift decides between label and command, so that Caps Lock does no harm.
+  let k = e.key; if (/^[a-z]$/i.test(k)) k = e.shiftKey ? k.toUpperCase() : k.toLowerCase();
+  else if (k.length === 1 && k > "ͯ" && /^Key[A-Z]$/.test(e.code)) k = e.shiftKey ? e.code[3] : e.code[3].toLowerCase();
+  if (!e.repeat) { keys++; note("key", k); }
+  if (k === " ") { e.preventDefault(); if (e.repeat && (S.view !== "read" || main.scrollTop + main.clientHeight >= main.scrollHeight - 4)) return; return go(); }
+  if (k === "?") return help();
+  if (S.view === "menu") {
+    const page = pageRows(), cur = page[S.cur], i = LABELS.indexOf(k);
+    if (pending) { pending = false; if (k === "(") { if (cur) openThread(cur, true); } else if (page[i]) openThread(page[i], true); return render(); }
+    if (k.length === 1 && i >= 0) { if (page[i]) { toggle(page[i]); S.cur = i; render(); } return; }
+    if (k === "(") { pending = true; return; }
+    if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); S.cur = Math.max(0, Math.min(page.length - 1, S.cur + (k === "ArrowDown" ? 1 : -1))); return render(); }
+    if (k === "." && cur) { toggle(cur); S.cur = Math.min(S.cur + 1, page.length - 1); return render(); }
+    if (k === "ArrowRight" && cur) { if (cur.a || cur.t.arts.length < 2) { S.peek = { t: cur.t, a: cur.a || cur.t.arts[0] }; S.view = "read"; note("preview", cur.t.subject); return render(); } openThread(cur, true); return render(); }
+    if ((k === "ArrowLeft" || k === ")") && cur) { openThread(cur, false); return render(); }
+    if (k === "<") return leaveMenuBack();
+    if (k === "Enter") { if (!lastPage()) { S.starts.push(start() + size); S.cur = -1; render(); } return; }
+    if (k === "X") { save(); menu.forEach(t => t.arts.forEach(a => S.seen.add(a.id))); return S.sel.size ? startReading("finish") : finish(); }
+    if (k === "Z" && S.sel.size) { save(); see(); return startReading("menu"); }
+    if (k === "N") { const g = nextGroup(); if (g >= 0) enter(g); return; }
+  } else if (S.view === "read") {
+    if (k === "=" || k === "Escape") return backToMenu();
+    if (S.peek) return;
+    if (k === "n") return advance(S.at + 1);
+    if (k === "p" && S.at > 0) { S.at--; return render(); }
+    if (k === "k") return advance(endOfThread());
+    if (k === "*") { const t = S.queue[S.at].t, have = new Set(S.queue.map(q => q.a.id)), add = t.arts.filter(a => !have.has(a.id)); S.queue.splice(endOfThread(), 0, ...add.map(a => ({ t, a }))); add.forEach(a => S.sel.add(a.id)); render(); say(plural(add.length, "article") + " added"); }
+  }
+});
+render();
+</script>
+</body>
+</html>

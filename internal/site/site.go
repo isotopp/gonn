@@ -44,7 +44,7 @@ type Config struct {
 	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
 	Transit          TransitSettings `yaml:"transit"`
 	Reader           ReaderSettings  `yaml:"reader"`
-	Management       Listener        `yaml:"management"`
+	Web              WebSettings     `yaml:"web"`
 	Metrics          MetricsSettings `yaml:"metrics"`
 	Articles         ArticleSettings `yaml:"articles"`
 	TLS              TLSSettings     `yaml:"tls"`
@@ -141,10 +141,10 @@ func (l LoginSettings) LoginDeadline() time.Duration {
 	return DefaultLoginDeadline
 }
 
-// LoginWaitTime is the management login's wait for a hashing slot in use.
-func (l Listener) LoginWaitTime() time.Duration {
-	if l.LoginWait > 0 {
-		return l.LoginWait
+// LoginWaitTime is the web login's wait for a hashing slot in use.
+func (w WebSettings) LoginWaitTime() time.Duration {
+	if w.LoginWait > 0 {
+		return w.LoginWait
 	}
 	return DefaultLoginWait
 }
@@ -174,15 +174,22 @@ func DefaultArticleSettings() ArticleSettings {
 	}
 }
 
-// Listener is an optional listening address, such as the management
-// endpoint.
-type Listener struct {
+// WebSettings are the HTTPS listener and the web apps it serves.
+type WebSettings struct {
 	Enabled bool   `yaml:"enabled"`
 	Address string `yaml:"address"`
-	// LoginWait is how long a management login waits for a hashing slot
+	// Peers switches the peers' app and its subscription API, and Readers
+	// the newsreader. The peers' app is on by default, so a site.yaml
+	// without the key is read with it on.
+	Peers   bool `yaml:"peers"`
+	Readers bool `yaml:"readers"`
+	// LoginWait is how long a login waits for a hashing slot
 	// before it gets 503. Zero selects DefaultLoginWait; LoginWaitTime
 	// returns the value in use.
 	LoginWait time.Duration `yaml:"login-wait,omitempty"`
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For header
+	// gives a client's address, as ParseProxies reads them.
+	TrustedProxies string `yaml:"trusted-proxies,omitempty"`
 }
 
 // MetricsSettings expose counters in the Prometheus text format. TokenFile
@@ -208,6 +215,9 @@ type TLSSettings struct {
 type DataPaths struct {
 	Storage string `yaml:"storage"`
 	Peers   string `yaml:"peers"`
+	// NNRP is the directory of the reader service: accounts, message of
+	// the day, moderators list, and the databases of the web readers.
+	NNRP    string `yaml:"nnrp"`
 	Control string `yaml:"control-socket"`
 }
 
@@ -220,18 +230,18 @@ func defaultConfig() Config {
 			NNTPSettings: NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
 			PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour,
 		},
-		Management: Listener{Address: "127.0.0.1:8443"},
-		Metrics:    MetricsSettings{Address: "127.0.0.1:9564"},
-		Articles:   DefaultArticleSettings(),
-		TLS:        TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:      DataPaths{Storage: "storage", Peers: "peers", Control: DefaultControlPath},
+		Web:      WebSettings{Address: "127.0.0.1:8443", Peers: true},
+		Metrics:  MetricsSettings{Address: "127.0.0.1:9564"},
+		Articles: DefaultArticleSettings(),
+		TLS:      TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:    DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
 	}
 }
 
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
-// cycbuff, the peers directory, and site.yaml last, which shows the
-// settings it leaves out as commented-out defaults. It fails if the site
+// cycbuff, the peers and nnrp directories, and site.yaml last, which shows
+// the settings it leaves out as commented-out defaults. It fails if the site
 // already exists, and removes what it created when it fails.
 func Init(site, cert, key string) (err error) {
 	if (cert == "") != (key == "") {
@@ -300,6 +310,9 @@ func Init(site, cert, key string) (err error) {
 	if err := makeDir(cfg.Paths.Peers); err != nil {
 		return err
 	}
+	if err := makeDir(cfg.Paths.NNRP); err != nil {
+		return err
+	}
 
 	// Publish the configuration last so serve sees only a complete site.
 	data, err := initYAML(cfg)
@@ -324,6 +337,7 @@ func ReadKeys(site string) (Config, Keys, error) {
 	cfg := Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
+		Web:    WebSettings{Peers: true},
 	}
 	filename := sitefile.Path(site, File)
 	data, err := os.ReadFile(filename)
@@ -372,8 +386,11 @@ func (cfg Config) Validate() error {
 	if cfg.Articles.MaxBytes <= 0 || cfg.Articles.HistoryWindow <= 0 {
 		return errors.New("articles.max-bytes and articles.history-window must be positive")
 	}
-	if cfg.Login.Deadline < 0 || cfg.Management.LoginWait < 0 {
-		return errors.New("login.deadline and management.login-wait must be positive")
+	if cfg.Login.Deadline < 0 || cfg.Web.LoginWait < 0 {
+		return errors.New("login.deadline and web.login-wait must be positive")
+	}
+	if err := checkProxies("web.trusted-proxies", cfg.Web.TrustedProxies); err != nil {
+		return err
 	}
 	if cfg.Articles.OwnerWithdrawalWindow <= 0 {
 		return errors.New("articles.owner-withdrawal-window must be positive")
@@ -398,6 +415,7 @@ func (cfg Config) Validate() error {
 		{"tls.key", cfg.TLS.Key},
 		{"paths.storage", cfg.Paths.Storage},
 		{"paths.peers", cfg.Paths.Peers},
+		{"paths.nnrp", cfg.Paths.NNRP},
 		{"paths.control-socket", cfg.Paths.Control},
 	}
 	for _, field := range fields {
@@ -413,8 +431,8 @@ func (cfg Config) Validate() error {
 			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
 		}
 	}
-	if cfg.Management.Enabled && cfg.Management.Address == "" {
-		return errors.New("management.address is required when management is enabled")
+	if cfg.Web.Enabled && cfg.Web.Address == "" {
+		return errors.New("web.address is required when web is enabled")
 	}
 	if cfg.Metrics.Enabled && cfg.Metrics.Address == "" {
 		return errors.New("metrics.address is required when metrics is enabled")
@@ -424,7 +442,7 @@ func (cfg Config) Validate() error {
 		{"transit.starttls", cfg.Transit.StartTLS},
 		{"reader.implicit-tls", cfg.Reader.Implicit},
 		{"reader.starttls", cfg.Reader.StartTLS},
-		{"management.address", cfg.Management.Address},
+		{"web.address", cfg.Web.Address},
 		{"metrics.address", cfg.Metrics.Address},
 	}
 	for _, address := range addresses {

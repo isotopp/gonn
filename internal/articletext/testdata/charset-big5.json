@@ -1,0 +1,13 @@
+{
+  "about": "A declared character set holds, whatever the caller names.",
+  "charset": "windows-1251",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Declared big5"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "text/plain; charset=\"big5\""},
+      {"name": "Content-Transfer-Encoding", "value": "8bit"}
+    ],
+    "parts": [{"kind": "text", "text": "繁體中文"}]
+  }
+}

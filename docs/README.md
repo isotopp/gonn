@@ -7,7 +7,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | [Handbook](handbook/README.md) | The operator of a site | How to set up, connect and look after a site: why, and in what order |
 | [Handouts](#handouts) | Peers, readers and moderators | Short documents the operator fills in and sends |
 | [Reference](#reference) | Anyone who looks up a detail | Every command, setting, file, metric and reply |
-| [Examples](#examples) | The operator | Files to copy: systemd, TLS renewal, Prometheus |
+| [Examples](#examples) | The operator | Files to copy: systemd, TLS renewal, a reverse proxy, Prometheus |
 
 ## Where to start
 
@@ -18,6 +18,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | Add or remove a peer | [Adding peers](handbook/08-peers.md); with INN, [Peering with INN](handbook/08-peers.md#peering-with-inn) |
 | Change which groups flow | [Newsgroups](handbook/07-groups.md) for what you carry, [Subscriptions](handbook/09-subscriptions.md) for what a peer gets |
 | Give people accounts | [Reader accounts](handbook/10-readers.md) |
+| Offer the web interface for readers | [The web interface](handbook/10-readers.md#the-web-interface-for-readers), and [a reverse proxy](handbook/05-configuration.md#behind-a-reverse-proxy) before it |
 | Carry moderated groups | [Set up moderated groups](handbook/10-readers.md#set-up-moderated-groups) |
 | Keep articles longer, or replace a buffer | [Setting up storage](handbook/06-storage.md) |
 | Know that the site is well | [Monitoring](handbook/11-monitoring.md) and [Maintenance jobs](handbook/12-maintenance.md) |
@@ -44,10 +45,11 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | [Environment variables](reference/environment.md) | The variable for each setting, and the runtime settings in detail |
 | [`storage.yaml`](reference/storage-yaml.md) | Buffers, metabufs and storage rules |
 | [Peer files](reference/peer-files.md) | The files of each peer |
-| [Site directory](reference/site-directory.md) | What lives where, with owners and modes; the formats of `motd.txt` and `moderators` |
+| [Site directory](reference/site-directory.md) | What lives where, with owners and modes; the formats of `nnrp/motd.txt` and `nnrp/moderators` |
 | [Metrics](reference/metrics.md) | The lines of `gonn stats`, the Prometheus series, the admission state |
 | [NNTP responses](reference/nntp-responses.md) | The replies gonn sends and why, and the differences from INN |
 | [Management API](reference/management-api.md) | The HTTPS endpoints for peers |
+| [Reader API](reference/reader-api.md) | The HTTPS calls for readers, which a web newsreader will use |
 | [Glossary](reference/glossary.md) | The terms these pages use |
 
 ## Examples
@@ -56,12 +58,15 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 |---|---|
 | [`examples/systemd/`](examples/systemd/) | The unit for the daemon, and a daily report with its timer |
 | [`examples/tls/`](examples/tls/) | Hooks that install a renewed certificate, for certbot and Apache `mod_md` |
+| [`examples/proxy/`](examples/proxy/) | A virtual host for Apache as a reverse proxy before the web listener |
 | [`examples/prometheus/`](examples/prometheus/) | Scrape configuration, alert rules with their tests, and a blackbox probe |
 
 ## What gonn does not have
 
 The handbook says what to do instead. What is planned is in [`developer/future-work.md`](../developer/future-work.md).
 
+- A web page for readers. gonn has the [interface](handbook/10-readers.md#the-web-interface-for-readers) for a newsreader in the browser, but the newsreader is still to be written.
+- Commands to list or end single web sessions ([chapter 10](handbook/10-readers.md#web-sessions)).
 - A container image ([chapter 3](handbook/03-installing.md#in-a-container) says how to run gonn in a container).
 - PGP checks of `newgroup`, `rmgroup` and `checkgroups` control messages ([chapter 7](handbook/07-groups.md#the-review-list)).
 - A check that an `Approved` header is genuine ([chapter 15](handbook/15-security.md#moderated-groups)).

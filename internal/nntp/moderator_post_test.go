@@ -45,7 +45,7 @@ func TestReaderPostWithApproved(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			settings := s.settings
-			settings.Readers = fixtures.readers.WithModerates(t, readerUser, test.moderates)
+			settings.Accounts = withModerates(t, fixtures.readers, readerUser, test.moderates)
 			s.access.Publish(settings)
 
 			id := "<" + strings.NewReplacer(" ", "-", ",", "").Replace(name) + "@example.net>"

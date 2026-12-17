@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -20,8 +21,8 @@ func moderatorsCommand(site *string) *cobra.Command {
 		Use:   "moderators",
 		Short: "Manage the submission addresses of moderated groups",
 		Long: `Manage the moderators list, which says to which address a post to a
-moderated group goes. It is kept in the file moderators in the site
-directory, one line per entry; readers get it from LIST MODERATORS:
+moderated group goes. It is kept in nnrp/moderators in the site directory
+(paths.nnrp), one line per entry; readers get it from LIST MODERATORS:
 
   <patterns>:<address>
 
@@ -81,7 +82,6 @@ address, %s stands for the group's name with dots changed to dashes, and
 // actions; set and clear save the file, and handle then publishes the
 // session settings.
 func (s *daemon) moderatorsAction(action string, args []string) (string, error) {
-	path := sitefile.Path(s.site, moderators.File)
 	switch action {
 	case "moderators.show":
 		if len(args) != 0 {
@@ -114,7 +114,7 @@ func (s *daemon) moderatorsAction(action string, args []string) (string, error) 
 		if err != nil {
 			return "", err
 		}
-		if err := sitefile.ReplaceFile(path, []byte(list.Text())); err != nil {
+		if err := s.replaceNNRPFile(moderators.File, list.Text()); err != nil {
 			return "", err
 		}
 		s.moderators = list
@@ -123,7 +123,7 @@ func (s *daemon) moderatorsAction(action string, args []string) (string, error) 
 		if len(args) != 0 {
 			return "", errors.New("moderators clear takes no arguments")
 		}
-		if err := sitefile.RemoveFile(path); err != nil {
+		if err := sitefile.RemoveFile(filepath.Join(s.nnrpDir(), moderators.File)); err != nil {
 			return "", err
 		}
 		s.moderators = moderators.List{}

@@ -1,0 +1,14 @@
+{
+  "about": "RFC 2045 section 6.7: '=' at the end of a line joins it with the next, also with blanks behind it; blanks at the end of a line go. What is no code stays as it is.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Quoted-printable"},
+      {"name": "Content-Type", "value": "text/plain; charset=iso-8859-15"},
+      {"name": "Content-Transfer-Encoding", "value": "Quoted-Printable"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Café kostet 5 € und mehr.\nA long line that goes on, lower case ä, not =XY nor a = b."},
+      {"kind": "signature", "text": "Ada"}
+    ]
+  }
+}

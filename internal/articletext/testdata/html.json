@@ -1,0 +1,16 @@
+{
+  "about": "An article that has only HTML becomes plain text; links and pictures lose their addresses.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Only HTML"},
+      {"name": "MIME-Version", "value": "1.0"},
+      {"name": "Content-Type", "value": "text/html; charset=iso-8859-1"},
+      {"name": "Content-Transfer-Encoding", "value": "quoted-printable"}
+    ],
+    "parts": [
+      {"kind": "text", "text": "Grüße & mehr, see this:"},
+      {"kind": "quote", "level": 1, "text": "Quoted"},
+      {"kind": "text", "text": "- 1 < 2"}
+    ]
+  }
+}

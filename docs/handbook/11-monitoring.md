@@ -56,7 +56,7 @@ outbound downstream.example.com takethis round trip p99: 91ms
 ...
 ```
 
-The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
+The dots stand for lines left out here: the reader posts ([below](#posts-to-moderators)), the [web interface for readers](#the-web-interface-for-readers), the sync rounds and the databases ([chapter 6](06-storage.md#the-sync-round)), and the storage section ([chapter 6](06-storage.md#storage-in-gonn-stats)).
 
 Read it from the top:
 
@@ -68,6 +68,7 @@ Read it from the top:
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
+- **Web interface.** The lines that start with `web reader` count its requests ([below](#the-web-interface-for-readers)).
 
 Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
 
@@ -94,6 +95,34 @@ reader posts forward failed message: 4
 - Each `forward failed` is a reader who got a `441`. The last word is the step that failed. `prepare` means that mail is off or the group has no moderator address. `connect`, `tls`, `login` and `sender` point at the mail server or your settings, so they hit every group; `recipient` usually concerns one address. [Chapter 17](17-troubleshooting.md#posts-to-moderated-groups-fail) says what to do.
 - Posts over a limit now and then are harmless. Many in a short time mean a stolen account, a broken program, or a limit too low for a busy moderator.
 
+### The web interface for readers
+
+If you offer the [web interface](10-readers.md#the-web-interface-for-readers), look at these lines. They are zero while it is off:
+
+```console
+$ gonn stats --site /var/lib/gonn | grep '^web reader'
+web reader requests ok: 214
+web reader requests refused: 3
+web reader requests failed: 0
+web reader requests aborted: 1
+web reader requests running: 0
+web reader requests over user limit: 0
+web reader requests over site limit: 0
+web reader menu p50: 14.2ms
+web reader menu p99: 48ms
+web reader sessions active: 2
+web reader databases open: 1
+```
+
+- **`failed` should stay zero.** Each is an error of gonn, a damaged database, or a post that could not be filed or mailed. The log has the cause: look for `user database failed`, `reader request failed`, `local post` and `post not sent to the moderator`.
+- `refused` is normal: wrong passwords, sessions that have ended, articles that are gone.
+- `over user limit` points at an app that sends too much at once, `over site limit` at more readers than gonn answers at a time.
+- `menu` is the time to make a group's menu, normally well below a second. It grows with the number of unread articles, and is longer when the articles are not in the system's file cache.
+- `sessions active` counts the devices with a request in the last ten minutes, not all that are logged in.
+- `databases open` is at most 64. With more readers than that at the same time, gonn closes and opens databases all the time, and may keep a request waiting for a place.
+
+The text has sums over all calls. The JSON form and Prometheus have each call by itself, without naming a user or a group.
+
 ## Prometheus
 
 The same counters are available in Prometheus format, from two places. Use either or both.
@@ -117,7 +146,7 @@ For a Prometheus elsewhere, use `/metrics` on the management listener with a bea
 umask 077
 openssl rand -hex 32 > /var/lib/gonn/metrics.token
 gonn config set --site /var/lib/gonn metrics.token-file metrics.token
-gonn config set --site /var/lib/gonn management.enabled true
+gonn config set --site /var/lib/gonn web.enabled true
 ```
 
 The file is read on every request; replace it to rotate the token, no reload needed. Give Prometheus a copy. Peer management logins cannot read metrics.
@@ -151,6 +180,10 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
 | Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
+| Web interface errors | `sum by (call) (increase(gonn_web_reader_requests_total{result="failed"}[1h]))` | Zero |
+| Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
+| Refused web logins | `increase(gonn_web_reader_requests_total{call="POST /session",result="refused"}[1h])` | A few; many mean that somebody guesses passwords, or a proxy that is not [trusted](05-configuration.md#behind-a-reverse-proxy) |
+| Time for a menu | `histogram_quantile(0.99, rate(gonn_web_reader_request_duration_seconds_bucket{call="GET /groups/{group}/menu"}[1h]))` | Well below a second |
 | Restarts | `changes(gonn_start_time_seconds[1d])` | Zero, or your planned restarts |
 
 ## Alerts
@@ -172,6 +205,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Queue out of space, failed, or corrupt (chapter 17) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
+| `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
 | `GonnListenerDown` | NNTP probe fails for 5 minutes | Listener off, firewall, certificate invalid |
 
@@ -232,6 +266,9 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `post limit reached` | An account is over its post limit, with the limit and the time of its next post. At most one line per account per minute. |
 | `outbound connection failed`, `outbound connection restored` | gonn could not connect to a peer, verify its TLS certificate or log in, with the peer, the address and the error; and when a connection worked again. The same failure is logged once an hour (chapter 8). |
 | `additional outbound connection failed` | gonn could not open a further connection to a peer beside the open ones, with their number and the error. Delivery goes on. The same failure is logged once an hour. If the peer refused it, `--connections` with the number the peer allows stops it (chapter 8). |
+| `user database failed` | The database of a web reader cannot be used, with the account, the file and the error. At most one line per account per minute. That reader gets errors, the others do not ([chapter 13](13-backup-and-recovery.md#a-damaged-user-database)). |
+| `reader request failed` | A call of the web interface failed for another reason, with the call and the error. |
+| `removed the user database of a missing account` | At the start, gonn deleted the database of an account that is not in `nnrp/readers.yaml`. If you did not remove that account, you have lost it: restore both files. |
 | `article rejected: no Approved header for moderated group` | A peer sent an unapproved article for a moderated group you carry, with the group, the Message-ID and the peer. At most one line per peer per minute; the `rejected` count has them all (chapter 17). |
 | `append outbound queue after article acceptance` | An accepted article could not be queued for a peer; that peer will not get it. Every such article counts in `gonn_outbound_not_queued_total`, also while the warning is not repeated. |
 | `cannot forward retained article` | A stored article could not be prepared for delivery and was skipped. |
@@ -248,10 +285,10 @@ After that, most lines are warnings or errors about something that went wrong. T
 A post that was mailed logs `INFO post sent to the moderator`. These lines name the account by its `account-id`. To find the username:
 
 ```sh
-grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/readers.yaml
+grep -B1 'account-id: f6f2859421fa0b73e7ce6e4432b2e1af' /var/lib/gonn/nnrp/readers.yaml
 ```
 
-The log level and format are fixed. gonn has no debug logging you can turn on, and does not log successful logins. Monitor the counters instead.
+The log level and format are fixed. gonn has no debug logging you can turn on, and logs neither successful logins nor the requests of the web interface. Monitor the counters instead.
 
 ## Dashboards
 
@@ -260,7 +297,8 @@ gonn ships no Grafana dashboard. A useful layout, one row each:
 1. **Feed**: accepted, refused, rejected, and deferred rates stacked; accepted bytes per second; p50 and p99 reply time per transit command.
 2. **Peers**: per-peer accepted delivery rate; `gonn_outbound_waiting` and `gonn_outbound_connections` per peer; p50 round trip per peer.
 3. **Storage**: writer busy ratio; p50 and p99 sync time per buffer; p99 filing batch time; filing items per batch.
-4. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, certificate days left, probe results.
+4. **Web interface**, if you offer it: requests by result, p99 menu time, active sessions.
+5. **Health**: `up`, uptime from `time() - gonn_start_time_seconds`, certificate days left, probe results.
 
 ## Checklist
 

@@ -10,6 +10,7 @@ import (
 	"gonn/internal/counters"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
+	"gonn/internal/readerapi"
 	"gonn/internal/submission"
 )
 
@@ -28,6 +29,7 @@ type Counters struct {
 	OverLimit     PostsOverLimit     `json:"posts_over_limit"`
 	Forwarded     int64              `json:"posts_forwarded"`
 	ForwardFailed map[string]int64   `json:"posts_forward_failed"`
+	WebReader     WebReader          `json:"web_reader"`
 	Filing        Filing             `json:"filing"`
 	Spools        []SpoolSyncs       `json:"spools"`
 	SyncRounds    int64              `json:"sync_rounds"`
@@ -82,6 +84,39 @@ type CommandLatencies struct {
 	IHAVE    Latency `json:"ihave"`
 	CHECK    Latency `json:"check"`
 	TAKETHIS Latency `json:"takethis"`
+}
+
+// WebReader is the work of the web newsreader's interface. Menu is the time
+// for a menu.
+type WebReader struct {
+	Requests  WebRequests `json:"requests"`
+	Running   int64       `json:"running"`
+	OverLimit WebLimits   `json:"over_limit"`
+	Menu      Latency     `json:"menu"`
+	Sessions  int         `json:"sessions_active"`
+	Databases int         `json:"databases_open"`
+	Calls     []WebCall   `json:"calls"`
+}
+
+// WebRequests counts requests by their result.
+type WebRequests struct {
+	OK      int64 `json:"ok"`
+	Refused int64 `json:"refused"`
+	Failed  int64 `json:"failed"`
+	Aborted int64 `json:"aborted"`
+}
+
+// WebLimits counts the requests refused by the limits on requests at once.
+type WebLimits struct {
+	User int64 `json:"user"`
+	Site int64 `json:"site"`
+}
+
+// WebCall is one call's requests and the time of those answered.
+type WebCall struct {
+	Call     string      `json:"call"`
+	Requests WebRequests `json:"requests"`
+	Duration Latency     `json:"duration"`
 }
 
 // Filing is the batched filing writer's work.
@@ -141,6 +176,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		ReaderPosts: latencyOf(c.ReaderPosts),
 		OverLimit:   PostsOverLimit{Posts: c.PostsOverLimit[postlimit.Posts], Moderated: c.PostsOverLimit[postlimit.Moderated]},
 		Forwarded:   c.Forwarded, ForwardFailed: map[string]int64{},
+		WebReader: webReaderOf(c.WebReader),
 		Filing: Filing{
 			Batches: c.Filings.Batches, Items: c.Filings.Items,
 			BusySeconds: c.Filings.Busy.Seconds(), Batch: latencyOf(c.Filings.Durations),
@@ -184,6 +220,28 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 			outbound.Waiting = &peer.Waiting
 		}
 		out.Outbound = append(out.Outbound, outbound)
+	}
+	return out
+}
+
+func webReaderOf(c counters.WebReaderSnapshot) WebReader {
+	out := WebReader{
+		Running: c.Running, OverLimit: WebLimits{User: c.OverUser, Site: c.OverSite},
+		Sessions: c.Sessions, Databases: c.Databases, Calls: []WebCall{},
+	}
+	for _, call := range c.Calls {
+		requests := WebRequests{
+			OK: call.Requests[counters.WebOK], Refused: call.Requests[counters.WebRefused],
+			Failed: call.Requests[counters.WebFailed], Aborted: call.Requests[counters.WebAborted],
+		}
+		out.Requests.OK += requests.OK
+		out.Requests.Refused += requests.Refused
+		out.Requests.Failed += requests.Failed
+		out.Requests.Aborted += requests.Aborted
+		out.Calls = append(out.Calls, WebCall{Call: call.Name, Requests: requests, Duration: latencyOf(call.Duration)})
+		if call.Name == readerapi.MenuCall {
+			out.Menu = latencyOf(call.Duration)
+		}
 	}
 	return out
 }
@@ -248,6 +306,13 @@ func (c Counters) Text() string {
 	for _, step := range submission.Steps {
 		fmt.Fprintf(&out, "reader posts forward failed %s: %d\n", step, c.ForwardFailed[string(step)])
 	}
+	web := c.WebReader
+	fmt.Fprintf(&out, "web reader requests ok: %d\nweb reader requests refused: %d\nweb reader requests failed: %d\nweb reader requests aborted: %d\n",
+		web.Requests.OK, web.Requests.Refused, web.Requests.Failed, web.Requests.Aborted)
+	fmt.Fprintf(&out, "web reader requests running: %d\nweb reader requests over user limit: %d\nweb reader requests over site limit: %d\n",
+		web.Running, web.OverLimit.User, web.OverLimit.Site)
+	percentiles("web reader menu", web.Menu)
+	fmt.Fprintf(&out, "web reader sessions active: %d\nweb reader databases open: %d\n", web.Sessions, web.Databases)
 	fmt.Fprintf(&out, "filing batches: %d\nfiling batch items: %d\nfiling busy: %s\n",
 		c.Filing.Batches, c.Filing.Items, duration(c.Filing.BusySeconds).Round(time.Millisecond))
 	percentiles("filing batch", c.Filing.Batch)

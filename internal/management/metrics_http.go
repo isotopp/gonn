@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"time"
 
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
+	"gonn/internal/webserver"
 )
 
 const prometheusContentType = "text/plain; version=0.0.4; charset=utf-8"
@@ -79,14 +79,7 @@ func (s *Service) PrepareMetrics(cfg site.MetricsSettings) (*Change, error) {
 		bind:     cfg.Address,
 		listener: socket,
 		plain:    true,
-		server: &http.Server{
-			Handler:           s.trackManagementRequests(mux),
-			ReadHeaderTimeout: 5 * time.Second,
-			ReadTimeout:       15 * time.Second,
-			WriteTimeout:      15 * time.Second,
-			IdleTimeout:       60 * time.Second,
-			MaxHeaderBytes:    16 << 10,
-		},
+		server:   webserver.New(s.trackManagementRequests(mux)),
 	}
 	change.opened = true
 	return change, nil

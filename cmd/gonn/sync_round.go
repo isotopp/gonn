@@ -120,7 +120,7 @@ func (r *siteRound) start(interval time.Duration, buffers *storage.Manager, hist
 	return runner
 }
 
-// postSync is a reader post's wait for a round (nntp's SyncNow). It
+// postSync is a reader post's wait for a round (reader's SyncNow). It
 // returns the round's error less the errors of peer queues. The post is
 // durable once the cycbuffs and the article store are: an article
 // without its delivery entries is accepted after a crash (US-04 of the

@@ -1,0 +1,22 @@
+Subject: Other text
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=b
+
+--b
+Content-Type: text/markdown
+
+# Title
+--b
+Content-Type: text
+
+Old
+--b
+Content-Type: ;;;
+
+Nonsense
+--b
+Content-Type: text/plain
+Content-Disposition: attachment; filename=notes.txt
+
+Notes
+--b--

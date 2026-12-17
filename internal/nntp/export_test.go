@@ -1,12 +1,6 @@
 package nntp
 
-import (
-	"maps"
-	"net"
-	"testing"
-
-	"gonn/internal/groups"
-)
+import "net"
 
 // Serve starts a session on conn as a listener does for a connection it
 // accepted, on an implicit TLS listener when implicit is set. The package
@@ -23,19 +17,4 @@ func CommandWords(role Role) []string {
 		words = append(words, entry.name)
 	}
 	return words
-}
-
-// WithModerates returns the accounts with the patterns of the groups one
-// of them moderates replaced, without the disk sync of a user command.
-func (accounts ReaderAccounts) WithModerates(t *testing.T, username, patterns string) ReaderAccounts {
-	t.Helper()
-	policy, err := groups.Compile(patterns)
-	if err != nil {
-		t.Fatal(err)
-	}
-	account := accounts[username]
-	account.Moderates, account.moderates = patterns, policy
-	next := maps.Clone(accounts)
-	next[username] = account
-	return next
 }

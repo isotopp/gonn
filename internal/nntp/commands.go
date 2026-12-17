@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gonn/internal/nntpwire"
+	"gonn/internal/reader"
 )
 
 // The command tables below are what a session dispatches on, and what HELP
@@ -250,14 +251,14 @@ func (s *nntpSession) transitArticle(command, args string) (bool, error) {
 	if err := s.conn.SetWriteDeadline(deadline); err != nil {
 		return true, err
 	}
-	return false, s.retrieveArticle(ctx, s.service.access.transitView(), command, args)
+	return false, s.retrieveArticle(ctx, s.service.readers.FullView(), command, args)
 }
 
 func (s *nntpSession) modeReader(_, args string) (bool, error) {
 	if !strings.EqualFold(strings.Trim(args, " \t"), "READER") {
 		return false, s.reply(501, "Expected MODE READER")
 	}
-	if _, ok := s.service.access.readerAccess(s.readerIdentity); ok {
+	if _, ok := s.readerView(); ok {
 		return false, s.reply(200, "Reader mode, posting permitted")
 	}
 	return false, s.reply(201, "Reader mode, posting prohibited")
@@ -270,25 +271,25 @@ func (s *nntpSession) readerLoginLost() (bool, error) {
 }
 
 func (s *nntpSession) post(_, args string) (bool, error) {
-	if _, ok := s.service.access.readerView(s.readerIdentity); !ok {
+	if _, ok := s.readerView(); !ok {
 		return s.readerLoginLost()
 	}
 	return false, s.readerPost(args)
 }
 
 // browseFunc is a reader command that reads the groups the reader may see.
-type browseFunc func(s *nntpSession, ctx context.Context, view readerView, command, args string) error
+type browseFunc func(s *nntpSession, ctx context.Context, view *reader.View, command, args string) error
 
 // readerBrowse runs a browsing command under the reader's current view, with
 // a deadline for the whole reply. A current group the reader may no longer
 // see is dropped first.
 func readerBrowse(run browseFunc) func(*nntpSession, string, string) (bool, error) {
 	return func(s *nntpSession, command, args string) (bool, error) {
-		view, ok := s.service.access.readerView(s.readerIdentity)
+		view, ok := s.readerView()
 		if !ok {
 			return s.readerLoginLost()
 		}
-		if !view.visible(s.readerGroup) {
+		if _, visible := view.Group(s.readerGroup); !visible {
 			s.readerGroup, s.readerArticle = "", 0
 		}
 		deadline := time.Now().Add(readerBrowseTimeout)

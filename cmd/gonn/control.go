@@ -202,7 +202,7 @@ func changesReaderPostPolicy(action string) bool {
 // without the daemon's mutex; handleLocked runs the rest under it.
 func (s *daemon) handle(ctx context.Context, req control.Request) (string, error) {
 	if changesReaderPostPolicy(req.Action) {
-		release := s.access.HoldPosts()
+		release := s.readerCore.HoldPosts()
 		defer release()
 		// Runs before the post lock is released, so posts see the change
 		// whole.
@@ -304,12 +304,7 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
-		next, err := s.readers.Change(s.site, req.Action, req.Args)
-		if err != nil {
-			return "", err
-		}
-		s.readers = next
-		return "", nil
+		return s.changeReaders(req.Action, req.Args)
 	case "peer.pause":
 		return s.pausePeer(req.Args, true)
 	case "peer.resume":

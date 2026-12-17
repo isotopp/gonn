@@ -1,0 +1,10 @@
+{
+  "about": "US-ASCII has no 8-bit characters, so the declaration is wrong and the text is read as undeclared.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Wrong label"},
+      {"name": "Content-Type", "value": "text/plain; charset=US-ASCII"}
+    ],
+    "parts": [{"kind": "text", "text": "Café"}]
+  }
+}

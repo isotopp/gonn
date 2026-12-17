@@ -18,7 +18,7 @@ A running site offers up to four services. Each can be switched on or off, and e
 |---|---|---|---|
 | Transit | Other news servers (peers) | NNTP over TLS: implicit TLS or mandatory STARTTLS | On, loopback only (ports 1564 and 1118) |
 | Reader | People with a newsreader | NNTP over TLS, `AUTHINFO USER/PASS` | Off (ports 1563 and 1119) |
-| Management | Peer administrators, Prometheus | HTTPS: REST API, a web app, `/metrics` | Off (port 8443) |
+| Management | Peer administrators, readers through a web interface, Prometheus | HTTPS: a web app for peers, JSON interfaces for peers and for readers, `/metrics` | Off (port 8443) |
 | Metrics | Prometheus on a trusted network | Plain HTTP, no authentication | Off (port 9564) |
 
 Every NNTP and HTTPS service uses the same TLS certificate. gonn never accepts a password over an unencrypted connection.
@@ -88,7 +88,7 @@ Many decisions are made once, when an article arrives: which metabuf it goes to,
 
 ### Configuration lives on disk and in the daemon
 
-Site settings are in `site.yaml`, storage in `storage.yaml`, carried groups in `groups.yaml`, reader accounts in `readers.yaml`, and each peer in its own directory under `peers/`. The usual way to change them is through the running daemon with `gonn config set`, `gonn storage ...`, `gonn group ...`, `gonn peer ...`, and `gonn reader ...`. The daemon validates the change, applies it, and saves the file.
+Site settings are in `site.yaml`, storage in `storage.yaml`, carried groups in `groups.yaml`, reader accounts in `nnrp/readers.yaml`, and each peer in its own directory under `peers/`. The usual way to change them is through the running daemon with `gonn config set`, `gonn storage ...`, `gonn group ...`, `gonn peer ...`, and `gonn reader ...`. The daemon validates the change, applies it, and saves the file.
 
 You can also edit the files by hand and run `gonn reload`. If the new settings are invalid, the daemon keeps running with the old ones. Chapter 5 covers configuration.
 
@@ -106,13 +106,14 @@ After `gonn init` and a first start, a site directory looks like this:
 │   ├── default.cycbuff       1 GiB article buffer
 │   └── metadata.sqlite       history, overview, article numbers, post ownership
 ├── peers/                    one directory per peer
+├── nnrp/                     reader accounts and their web data, message of the day, moderators list
 ├── run/
 │   └── control.sock          control socket
 ├── .control-address          where commands find the control socket
 └── .serve.lock               held while the daemon runs
 ```
 
-Further files appear as you configure the site: `groups.yaml` (the carried-group catalogue), `readers.yaml`, `storage.yaml` (buffers and storage rules) with its staged draft `storage-proposed.yaml`, and per-peer files. Everything in the directory is private to the daemon user.
+Further files appear as you configure the site: `groups.yaml` (the carried-group catalogue), `nnrp/readers.yaml`, `storage.yaml` (buffers and storage rules) with its staged draft `storage-proposed.yaml`, and per-peer files. Everything in the directory is private to the daemon user.
 
 ## See also
 

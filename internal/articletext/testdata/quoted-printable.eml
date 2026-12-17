@@ -1,0 +1,10 @@
+Subject: Quoted-printable
+Content-Type: text/plain; charset=iso-8859-15
+Content-Transfer-Encoding: Quoted-Printable
+
+Caf=E9 kostet 5 =A4 =
+und mehr.  
+A long line that =  
+goes on, lower case =e4, not =XY nor a = b.
+--=20
+Ada=

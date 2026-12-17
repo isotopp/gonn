@@ -19,6 +19,9 @@ func TestInitCreatesSiteThatReads(t *testing.T) {
 			t.Errorf("Init did not create %s: %v", name, err)
 		}
 	}
+	if info, err := os.Stat(filepath.Join(dir, "nnrp")); err != nil || info.Mode() != os.ModeDir|0700 {
+		t.Errorf("nnrp after Init: %v, %v; want a directory of mode 0700", info, err)
+	}
 	if _, err := os.Stat(filepath.Join(dir, ".init.lock")); !os.IsNotExist(err) {
 		t.Errorf("Init left its lock behind: %v", err)
 	}
@@ -74,7 +77,7 @@ func TestLoadCertificateRefusesMissingFiles(t *testing.T) {
 // minimalSite holds the settings that have no default when site.yaml omits
 // them.
 const minimalSite = `tls: {certificate: c.pem, key: k.pem}
-paths: {storage: s, peers: p, control-socket: run/c.sock}
+paths: {storage: s, peers: p, nnrp: n, control-socket: run/c.sock}
 `
 
 func writeSite(t *testing.T, content string) string {
@@ -104,6 +107,11 @@ func TestReadKeepsDefaultsAndRefusesUnknownKeys(t *testing.T) {
 	}
 	if shown := shownValue(t, cfg, "reader.posts-per-hour"); shown != "0" {
 		t.Fatalf("posts-per-hour 0 is saved as %s", shown)
+	}
+	// A site that only switches the listener on offers the peers' app.
+	cfg, err = Read(writeSite(t, minimalSite+"web: {enabled: true, address: \"127.0.0.1:8443\"}\n"))
+	if err != nil || !cfg.Web.Peers || cfg.Web.Readers {
+		t.Fatalf("omitted web apps read as %+v, %v; want the peers' app alone", cfg.Web, err)
 	}
 	if _, err := Read(writeSite(t, minimalSite+"withdrawal: {window: 1h}\n")); err != nil {
 		t.Fatalf("Read refused the retired withdrawal section: %v", err)
@@ -142,9 +150,10 @@ func TestValidateRefusesInvalidSettings(t *testing.T) {
 		{func(c *Config) { c.Reader.PostsPerHour = -1 }, "reader.posts-per-hour"},
 		{func(c *Config) { c.Reader.ModeratedPostsPerHour = -1 }, "reader.moderated-posts-per-hour"},
 		{func(c *Config) { c.TLS.Key = "" }, "tls.key"},
+		{func(c *Config) { c.Paths.NNRP = "" }, "paths.nnrp"},
 		{func(c *Config) { c.Paths.Control = "" }, "paths.control-socket"},
 		{func(c *Config) { c.Reader.NNTPSettings = NNTPSettings{Enabled: true} }, "reader needs"},
-		{func(c *Config) { c.Management = Listener{Enabled: true} }, "management.address"},
+		{func(c *Config) { c.Web = WebSettings{Enabled: true} }, "web.address"},
 		{func(c *Config) { c.Metrics = MetricsSettings{Enabled: true} }, "metrics.address"},
 		{func(c *Config) { c.Transit.StartTLS = "localhost" }, "transit.starttls"},
 		{func(c *Config) { c.Reader.Implicit = "127.0.0.1:nntps" }, "reader.implicit-tls must use a numeric TCP port"},
@@ -169,8 +178,10 @@ func TestSetChangesOneSetting(t *testing.T) {
 		{"reader.starttls", "", func(c Config) bool { return c.Reader.StartTLS == "" }},
 		{"reader.posts-per-hour", "0", func(c Config) bool { return c.Reader.PostsPerHour == 0 }},
 		{"reader.moderated-posts-per-hour", "3", func(c Config) bool { return c.Reader.ModeratedPostsPerHour == 3 }},
-		{"management.enabled", "true", func(c Config) bool { return c.Management.Enabled }},
-		{"management.address", "127.0.0.1:9443", func(c Config) bool { return c.Management.Address == "127.0.0.1:9443" }},
+		{"web.enabled", "true", func(c Config) bool { return c.Web.Enabled }},
+		{"web.address", "127.0.0.1:9443", func(c Config) bool { return c.Web.Address == "127.0.0.1:9443" }},
+		{"web.peers", "false", func(c Config) bool { return !c.Web.Peers }},
+		{"web.readers", "true", func(c Config) bool { return c.Web.Readers }},
 		{"metrics.token-file", "metrics.token", func(c Config) bool { return c.Metrics.TokenFile == "metrics.token" }},
 		{"tls.key", "other.pem", func(c Config) bool { return c.TLS.Key == "other.pem" }},
 		{"articles.max-bytes", "1024", func(c Config) bool { return c.Articles.MaxBytes == 1024 }},

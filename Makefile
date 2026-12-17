@@ -1,8 +1,9 @@
 # gonn build and test targets. Run `make help` for the list.
 #
-# The Go build uses the vendor tree and no cgo. The peer subscription app in
-# web/ is built with npm; its output in web/dist is committed and embedded,
-# so `make build` works without npm. Run `make web` after changing web/src.
+# The Go build uses the vendor tree and no cgo. The web apps in web/peers and
+# web/readers are built with npm; their output in web/dist is committed and
+# embedded, so `make build` works without npm. Run `make web` after changing
+# one.
 
 GO        ?= go
 GOFLAGS   ?= -mod=vendor
@@ -23,10 +24,24 @@ LOADENV    = GONN_LOAD_ARTICLES=$(ARTICLES) GONN_LOAD_CONNS=$(CONNS) \
 	$(if $(RANDOM_IDS),GONN_LOAD_RANDOM_IDS=$(RANDOM_IDS)) \
 	$(if $(GROUPS),GONN_LOAD_GROUPS=$(GROUPS)) \
 	$(if $(PREFILL),GONN_LOAD_PREFILL="$(abspath $(PREFILL))")
+# READERS=n for n people who read the web newsreader meanwhile, GREEDY=n for n
+# users who ask for AT_ONCE large menus at once without a pause.
+LOADWEB    = $(if $(READERS),GONN_LOAD_READERS=$(READERS)) \
+	$(if $(GREEDY),GONN_LOAD_GREEDY=$(GREEDY)) \
+	$(if $(AT_ONCE),GONN_LOAD_AT_ONCE=$(AT_ONCE))
+# For reader-load: the number of rounds, and what to measure. A round of all
+# three takes about five minutes.
+RUNS      ?= 3
+KINDS     ?= ingest relay limits
+# For menu-load: the articles of the group, articles of other groups that
+# arrive with each of them, and how often each case is measured.
+MENU_ARTICLES ?= 100000
+OTHERS    ?= 4
+ROUNDS    ?= 10
 # History entries that `make prefill` writes.
 ENTRIES   ?= 10000000
 
-.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load prefill vet fmt fmt-check check vulncheck clean
+.PHONY: all help build web web-test test test-internal test-daemon test-race load relay-load reader-load menu-load prefill vet fmt fmt-check check vulncheck clean
 
 all: check build ## Format check, vet, test and build
 
@@ -36,10 +51,10 @@ help: ## List the targets
 build: ## Build ./gonn
 	$(GO) build $(GOFLAGS) -ldflags "$(LDFLAGS)" -o $(BINARY) $(PKG)
 
-web: ## Rebuild the embedded web app in web/dist
+web: ## Rebuild the embedded web apps in web/dist
 	cd web && npm ci && npm run build
 
-web-test: ## Run the web app's tests
+web-test: ## Run the web apps' tests
 	cd web && npm ci && npm test
 
 # The fault hooks of the daemon tests compile only with this tag. The daemon
@@ -83,11 +98,22 @@ test-race: ## Run all tests with the race detector, daemons race-built too (abou
 	CGO_ENABLED=$(RACE_CGO) GONN_TEST_DAEMON_RACE=1 $(GO) test $(GOFLAGS) -race -parallel $(PARALLEL) -timeout 60m ./...
 	CGO_ENABLED=$(RACE_CGO) $(GO) test $(GOFLAGS) -race $(FAULTS) ./internal/faults
 
-load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL)
-	$(LOADENV) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
+load: ## Measure transit ingest in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL, READERS, GREEDY, AT_ONCE)
+	$(LOADENV) $(LOADWEB) $(GO) test $(GOFLAGS) -count=1 -run 'TestTransitLoad$$' -v $(TESTS)
 
-relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL)
-	$(LOADENV) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
+relay-load: ## Measure relaying between two daemons in articles/s (ARTICLES, CONNS, RANDOM_IDS, GROUPS, PREFILL, READERS, GREEDY, AT_ONCE)
+	$(LOADENV) $(LOADWEB) $(GO) test $(GOFLAGS) -count=1 -run 'TestRelayLoad$$' -v $(TESTS)
+
+reader-load: ARTICLES = 400000
+reader-load: GROUPS = 500
+reader-load: RANDOM_IDS = 1
+reader-load: ## Compare both loads with and without web readers, and at the limits of the web interface (RUNS, KINDS, READERS, and those of load)
+	$(LOADENV) $(LOADWEB) GONN_LOAD_RUNS=$(RUNS) GONN_LOAD_KINDS="$(KINDS)" \
+		$(GO) test $(GOFLAGS) -count=1 -timeout 60m -run 'TestReaderLoad$$' -v $(TESTS)
+
+menu-load: ## Measure the web newsreader's menu (MENU_ARTICLES, OTHERS, ROUNDS, PREFILL; up to 10 minutes and 4 GB of disk space)
+	GONN_MENU_ARTICLES=$(MENU_ARTICLES) GONN_MENU_OTHERS=$(OTHERS) GONN_MENU_ROUNDS=$(ROUNDS) $(LOADENV) \
+		$(GO) test $(GOFLAGS) -count=1 -timeout 30m -run 'TestMenuLoad$$' -v $(TESTS)
 
 prefill: build ## Make a site with a large history for the load tests in PREFILL=dir (ENTRIES; 10 million take about 40 seconds and 0.8 GB of memory)
 	$(GO) run $(GOFLAGS) ./tests/prefill -gonn ./$(BINARY) -site "$(PREFILL)" -entries $(ENTRIES)

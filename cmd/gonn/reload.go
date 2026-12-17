@@ -14,6 +14,7 @@ import (
 	"gonn/internal/outbound"
 	"gonn/internal/peers"
 	"gonn/internal/postlimit"
+	"gonn/internal/reader"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 	"gonn/internal/submission"
@@ -61,7 +62,7 @@ func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
 		return nil, err
 	}
 	prepared = append(prepared, reader)
-	https, err := s.management.PrepareHTTPS(cfg.Management)
+	https, err := s.management.PrepareHTTPS(cfg.Web)
 	if err != nil {
 		prepared.discard()
 		return nil, err
@@ -163,7 +164,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.cfg = change.cfg
 	s.mail = change.mail
 	s.admission.PublishArticles(change.cfg.Articles)
-	s.management.SetLoginWait(change.cfg.Management.LoginWait)
+	s.management.SetLoginWait(change.cfg.Web.LoginWait)
 	change.listeners.commit()
 	s.warnExposedMetrics()
 }
@@ -235,15 +236,17 @@ func (s *daemon) reload() (string, error) {
 		return "", err
 	}
 	defer groupsReload.Discard()
-	readers, err := nntp.LoadReaderAccounts(s.site, s.readers)
+	// prepareSite refuses a changed paths.nnrp, so the running one is read.
+	nnrpDir := s.nnrpDir()
+	readers, err := reader.LoadAccounts(nnrpDir, s.readers)
 	if err != nil {
 		return "", err
 	}
-	motd, err := nntp.LoadMotd(s.site)
+	motd, err := reader.LoadMotd(nnrpDir)
 	if err != nil {
 		return "", err
 	}
-	moderatorsList, err := moderators.Load(s.site)
+	moderatorsList, err := moderators.Load(nnrpDir)
 	if err != nil {
 		return "", err
 	}
@@ -268,12 +271,14 @@ func (s *daemon) reload() (string, error) {
 		return "", err
 	}
 	s.activate(change)
+	before := s.readers
 	s.readers = readers
 	s.motd = motd
 	s.moderators = moderatorsList
 	groupsReload.Commit()
 	s.publishPeerRegistry(registry)
 	storageReload.Commit()
+	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	if len(change.kept) == 0 {
 		return "reloaded site configuration\n", nil
@@ -299,6 +304,7 @@ func (s *daemon) publishPeerRegistry(next peers.Registry) {
 func (s *daemon) publishSettings() {
 	s.outbound.Publish(s.outboundSettings())
 	s.access.Publish(s.sessionSettings())
+	s.readerCore.Publish(s.readerSettings())
 }
 
 // outboundSettings requires the daemon's mutex.
@@ -306,22 +312,31 @@ func (s *daemon) outboundSettings() outbound.Settings {
 	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled}
 }
 
-// sessionSettings requires the daemon's mutex. The catalogue comes from
-// admission.
+// sessionSettings requires the daemon's mutex.
 func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
-		Registry: s.peers, Readers: s.readers, ReaderEnabled: s.cfg.Reader.Enabled, Catalogue: s.admission.Groups(),
+		Registry: s.peers, PathIdentity: s.cfg.PathIdentity,
+		ReaderEnabled: s.cfg.Reader.Enabled, LoginDeadline: s.cfg.Login.Deadline,
+	}
+}
+
+// readerSettings requires the daemon's mutex. The catalogue comes from
+// admission.
+func (s *daemon) readerSettings() reader.Settings {
+	return reader.Settings{
+		Accounts: s.readers, Catalogue: s.admission.Groups(),
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
-		LoginDeadline: s.cfg.Login.Deadline, Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
+		Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
 		PostLimits: postlimit.Limits{Posts: s.cfg.Reader.PostsPerHour, Moderated: s.cfg.Reader.ModeratedPostsPerHour},
 	}
 }
 
-// publishSessionSettings hands the NNTP sessions their settings after a
-// change the daemon's mutex does not cover: the group catalogue, which
-// admission owns.
+// publishSessionSettings hands the NNTP sessions and the reader core their
+// settings after a change the daemon's mutex does not cover: the group
+// catalogue, which admission owns.
 func (s *daemon) publishSessionSettings() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.access.Publish(s.sessionSettings())
+	s.readerCore.Publish(s.readerSettings())
 }

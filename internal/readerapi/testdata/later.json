@@ -1,0 +1,21 @@
+{
+  "articles": [
+    {
+      "group": "local.other",
+      "number": 1,
+      "subject": "Grüße",
+      "from": "Jürgen",
+      "date": "2026-12-16T07:10:00Z",
+      "since": "2026-12-16T08:05:00Z"
+    },
+    {
+      "group": "local.talk",
+      "number": 2,
+      "subject": "Go 1.28 release candidate",
+      "from": "sample@example.net",
+      "date": "2026-12-16T06:55:00Z",
+      "since": "2026-12-16T08:00:00Z"
+    }
+  ],
+  "more": false
+}

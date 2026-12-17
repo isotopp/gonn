@@ -42,7 +42,7 @@ Install it as root:
 install -o root -g root -m 0755 gonn /usr/local/bin/gonn
 ```
 
-The executable contains the web app for the management service, so there are no other files to install.
+The executable contains the web apps of the management service, so there are no other files to install.
 
 ## Create the daemon user and site directory
 

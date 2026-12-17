@@ -15,14 +15,10 @@ import (
 	"gonn/internal/articles"
 	"gonn/internal/groups"
 	"gonn/internal/nntpwire"
+	"gonn/internal/reader"
 )
 
 const readerBrowseTimeout = 30 * time.Second
-
-func (v readerView) visible(group string) bool {
-	_, carried := v.catalogue.Lookup(group)
-	return carried && v.policy.Match(group)
-}
 
 type readerRange struct {
 	first int64
@@ -56,7 +52,7 @@ func parseReaderNumber(value string) (int64, bool) {
 	return number, err == nil && number > 0
 }
 
-func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, command, args string) error {
+func (s *nntpSession) selectReaderGroup(ctx context.Context, view *reader.View, command, args string) error {
 	list := command == "LISTGROUP"
 	name, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	rest = strings.Trim(rest, " \t")
@@ -76,10 +72,11 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, co
 			return s.reply(412, "No newsgroup selected")
 		}
 	}
-	if !view.visible(name) {
+	group, visible := view.Group(name)
+	if !visible {
 		return s.reply(411, "No such newsgroup")
 	}
-	stats, err := s.service.history.GroupSummary(ctx, name)
+	stats, err := group.Summary(ctx)
 	if err != nil {
 		return s.reply(403, "Group temporarily unavailable")
 	}
@@ -87,9 +84,8 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view readerView, co
 	if err := s.reply(211, fmt.Sprintf("%d %d %d %s", stats.Count, stats.Low(), stats.High, name)); err != nil || !list {
 		return err
 	}
-	numbers.last = min(numbers.last, stats.High)
 	output := bufio.NewWriter(s.conn)
-	if err := s.walkReaderNumbers(ctx, numbers, func(entry articles.GroupArticle) error {
+	if err := group.Walk(ctx, numbers.first, min(numbers.last, stats.High), func(entry articles.GroupArticle) error {
 		_, err := fmt.Fprintf(output, "%d\r\n", entry.Number)
 		return err
 	}); err != nil {
@@ -106,7 +102,7 @@ const overviewFormat = "Subject:\r\nFrom:\r\nDate:\r\nMessage-ID:\r\nReferences:
 type listKeyword struct {
 	keyword string
 	usage   string // Arguments after the keyword, for HELP.
-	run     func(s *nntpSession, ctx context.Context, view readerView, args string) error
+	run     func(s *nntpSession, ctx context.Context, view *reader.View, args string) error
 }
 
 // listKeywords are the LIST keywords, in the order CAPABILITIES gives
@@ -140,7 +136,7 @@ func listUsage() string {
 	return strings.Join(lines, "\n")
 }
 
-func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, _, args string) error {
+func (s *nntpSession) listReaderGroups(ctx context.Context, view *reader.View, _, args string) error {
 	mode, rest := nntpwire.SplitToken(strings.Trim(args, " \t"))
 	mode = strings.ToUpper(mode)
 	if mode == "" {
@@ -154,7 +150,7 @@ func (s *nntpSession) listReaderGroups(ctx context.Context, view readerView, _, 
 	return s.reply(501, "Unknown LIST keyword")
 }
 
-func (s *nntpSession) listOverviewFormat(_ context.Context, _ readerView, args string) error {
+func (s *nntpSession) listOverviewFormat(_ context.Context, _ *reader.View, args string) error {
 	if args != "" {
 		return s.reply(501, "Unexpected overview format argument")
 	}
@@ -169,7 +165,7 @@ func (s *nntpSession) listOverviewFormat(_ context.Context, _ readerView, args s
 // TAB and the description of each visible group that has one, with
 // " (Moderated)" for a moderated group. Groups without a description are
 // left out, as the section allows.
-func (s *nntpSession) listNewsgroups(_ context.Context, view readerView, args string) error {
+func (s *nntpSession) listNewsgroups(_ context.Context, view *reader.View, args string) error {
 	wildmat, ok := parseReaderWildmat(args)
 	if !ok {
 		return s.reply(501, "Invalid wildmat")
@@ -178,9 +174,9 @@ func (s *nntpSession) listNewsgroups(_ context.Context, view readerView, args st
 		return err
 	}
 	output := bufio.NewWriter(s.conn)
-	for _, group := range view.catalogue.Entries() {
+	for group := range view.Groups() {
 		description := group.NewsgroupsDescription()
-		if description == "" || !wildmat.match(group.Name) || !view.policy.Match(group.Name) {
+		if description == "" || !wildmat.match(group.Name) {
 			continue
 		}
 		if _, err := fmt.Fprintf(output, "%s\t%s\r\n", group.Name, description); err != nil {
@@ -190,7 +186,7 @@ func (s *nntpSession) listNewsgroups(_ context.Context, view readerView, args st
 	return finishReaderBlock(output)
 }
 
-func (s *nntpSession) listActive(ctx context.Context, view readerView, args string) error {
+func (s *nntpSession) listActive(ctx context.Context, view *reader.View, args string) error {
 	wildmat, ok := parseReaderWildmat(args)
 	if !ok {
 		return s.reply(501, "Invalid wildmat")
@@ -203,17 +199,17 @@ func (s *nntpSession) listActive(ctx context.Context, view readerView, args stri
 
 // writeActive writes the LIST ACTIVE lines (RFC 3977 §7.6.3) of the
 // visible groups that include selects, and ends the block.
-func (s *nntpSession) writeActive(ctx context.Context, view readerView, include func(string) bool) error {
+func (s *nntpSession) writeActive(ctx context.Context, view *reader.View, include func(string) bool) error {
 	output := bufio.NewWriter(s.conn)
-	for _, group := range view.catalogue.Entries() {
-		if !include(group.Name) || !view.policy.Match(group.Name) {
+	for group := range view.Groups() {
+		if !include(group.Name) {
 			continue
 		}
-		stats, err := s.service.history.GroupWatermarks(ctx, group.Name)
+		stats, err := group.Watermarks(ctx)
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(output, "%s %d %d %s\r\n", group.Name, stats.High, stats.Low(), view.status(group)); err != nil {
+		if _, err := fmt.Fprintf(output, "%s %d %d %s\r\n", group.Name, stats.High, stats.Low(), groupStatus(group)); err != nil {
 			return err
 		}
 	}
@@ -223,7 +219,7 @@ func (s *nntpSession) writeActive(ctx context.Context, view readerView, include 
 // listCounts answers LIST COUNTS (RFC 6048 §2.2): for each visible group
 // the wildmat selects, the high and low water marks and the count that
 // GROUP reports, and the status of LIST ACTIVE.
-func (s *nntpSession) listCounts(ctx context.Context, view readerView, args string) error {
+func (s *nntpSession) listCounts(ctx context.Context, view *reader.View, args string) error {
 	wildmat, ok := parseReaderWildmat(args)
 	if !ok {
 		return s.reply(501, "Invalid wildmat")
@@ -232,19 +228,33 @@ func (s *nntpSession) listCounts(ctx context.Context, view readerView, args stri
 		return err
 	}
 	output := bufio.NewWriter(s.conn)
-	for _, group := range view.catalogue.Entries() {
-		if !wildmat.match(group.Name) || !view.policy.Match(group.Name) {
+	for group := range view.Groups() {
+		if !wildmat.match(group.Name) {
 			continue
 		}
-		stats, err := s.service.history.GroupSummary(ctx, group.Name)
+		stats, err := group.Summary(ctx)
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(output, "%s %d %d %d %s\r\n", group.Name, stats.High, stats.Low(), stats.Count, view.status(group)); err != nil {
+		if _, err := fmt.Fprintf(output, "%s %d %d %d %s\r\n", group.Name, stats.High, stats.Low(), stats.Count, groupStatus(group)); err != nil {
 			return err
 		}
 	}
 	return finishReaderBlock(output)
+}
+
+// groupStatus is a group's status field in LIST ACTIVE (RFC 3977 §7.6.3):
+// y, m for a moderated group whose posts this site can forward, or n for
+// any other moderated group, to which readers cannot post.
+func groupStatus(group reader.Group) string {
+	switch group.Posting() {
+	case reader.PostingOpen:
+		return "y"
+	case reader.PostingModerated:
+		return "m"
+	default:
+		return "n"
+	}
 }
 
 type readerWildmat []string
@@ -279,26 +289,6 @@ func (patterns readerWildmat) match(name string) bool {
 		}
 	}
 	return false
-}
-
-func (s *nntpSession) walkReaderNumbers(ctx context.Context, numbers readerRange, visit func(articles.GroupArticle) error) error {
-	const batch = 128
-	for numbers.first <= numbers.last {
-		page, err := s.service.history.GroupArticles(ctx, s.readerGroup, numbers.first, numbers.last, batch)
-		if err != nil {
-			return err
-		}
-		for _, entry := range page {
-			if err := visit(entry); err != nil {
-				return err
-			}
-		}
-		if len(page) < batch || page[len(page)-1].Number >= numbers.last {
-			return nil
-		}
-		numbers.first = page[len(page)-1].Number + 1
-	}
-	return nil
 }
 
 func finishReaderBlock(output *bufio.Writer) error {

@@ -1,0 +1,11 @@
+{
+  "about": "RFC 2045 section 6.8: characters outside the alphabet are skipped, here line ends and a blank; '=' is the end of the data.",
+  "article": {
+    "headers": [
+      {"name": "Subject", "value": "Base64"},
+      {"name": "Content-Type", "value": "text/plain; charset=utf-8"},
+      {"name": "Content-Transfer-Encoding", "value": "base64 (a comment)"}
+    ],
+    "parts": [{"kind": "text", "text": "Grüße!"}]
+  }
+}

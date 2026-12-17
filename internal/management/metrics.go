@@ -46,6 +46,10 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 		syncs := open.Store.SyncStats()
 		snapshot.Databases = append(snapshot.Databases, counters.Database{Database: "queue", Peer: open.Peer, Syncs: syncs.Syncs, Durations: syncs.Durations})
 	}
+	snapshot.WebReader = s.webReader.Snapshot()
+	if s.users != nil {
+		snapshot.WebReader.Databases = s.users.Count()
+	}
 	return snapshot
 }
 
@@ -129,6 +133,27 @@ func prometheusText(c counters.Snapshot) string {
 	for i, step := range submission.Steps {
 		fmt.Fprintf(&out, "gonn_posts_forward_failed_total{step=%q} %d\n", string(step), c.ForwardFailed[i])
 	}
+	web := c.WebReader
+	metric("gonn_web_reader_requests_total", "counter", "Requests of the web newsreader, by call and result.")
+	for _, call := range web.Calls {
+		for _, result := range counters.WebResults {
+			fmt.Fprintf(&out, "gonn_web_reader_requests_total{call=%s,result=%q} %d\n", promLabel(call.Name), result.String(), call.Requests[result])
+		}
+	}
+	metric("gonn_web_reader_request_duration_seconds", "histogram", "Time from the end of an answered request of the web newsreader to the beginning of its reply, by call. A call appears with its first answer.")
+	for _, call := range web.Calls {
+		if call.Duration.Count > 0 {
+			histogram("gonn_web_reader_request_duration_seconds", "call="+promLabel(call.Name), call.Duration)
+		}
+	}
+	metric("gonn_web_reader_requests_running", "gauge", "Requests of the web newsreader that gonn works on now.")
+	fmt.Fprintf(&out, "gonn_web_reader_requests_running %d\n", web.Running)
+	metric("gonn_web_reader_over_limit_total", "counter", "Requests of the web newsreader refused because there were too many at once, for the user or for the site.")
+	fmt.Fprintf(&out, "gonn_web_reader_over_limit_total{limit=\"user\"} %d\ngonn_web_reader_over_limit_total{limit=\"site\"} %d\n", web.OverUser, web.OverSite)
+	metric("gonn_web_reader_sessions_active", "gauge", "Sessions of the web newsreader with a request in the last ten minutes.")
+	fmt.Fprintf(&out, "gonn_web_reader_sessions_active %d\n", web.Sessions)
+	metric("gonn_web_reader_databases_open", "gauge", "Databases of web reader accounts that are open.")
+	fmt.Fprintf(&out, "gonn_web_reader_databases_open %d\n", web.Databases)
 	metric("gonn_filing_batches_total", "counter", "Transactions run by the batched filing writer.")
 	fmt.Fprintf(&out, "gonn_filing_batches_total %d\n", c.Filings.Batches)
 	metric("gonn_filing_items_total", "counter", "Filings committed through the batched writer.")

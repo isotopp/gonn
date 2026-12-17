@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
-	"gonn/internal/nntp"
+	"gonn/internal/reader"
 )
 
 func readerCommand(site *string) *cobra.Command {
@@ -32,7 +32,7 @@ func readerCommand(site *string) *cobra.Command {
 			},
 		}
 		if operation.name == "remove" {
-			asks(command, says("Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts)"))
+			asks(command, says("Remove reader %s and its post ownership (a new account of that name cannot cancel or supersede its posts), and its web reader data"))
 		}
 		user.AddCommand(command)
 	}
@@ -42,7 +42,7 @@ func readerCommand(site *string) *cobra.Command {
 			Short: "List reader accounts and their group patterns",
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				return runStructuredCommand[nntp.ReaderList](cmd, *site, control.Request{Action: "user.list"})
+				return runStructuredCommand[reader.AccountList](cmd, *site, control.Request{Action: "user.list"})
 			},
 		}),
 		readerLimitCommand(site),
@@ -71,7 +71,7 @@ reader.posts-per-hour and reader.moderated-posts-per-hour of the site.`,
 				forwarded = strconv.FormatUint(uint64(moderated), 10)
 			}
 			if reset {
-				all, forwarded = nntp.SiteLimit, nntp.SiteLimit
+				all, forwarded = reader.SiteLimit, reader.SiteLimit
 			}
 			return runControlCommand(cmd, *site, control.Request{Action: "user.limit", Args: append(args, all, forwarded)})
 		},

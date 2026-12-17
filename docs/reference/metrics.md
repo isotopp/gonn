@@ -8,7 +8,7 @@ gonn keeps counters from the moment the daemon starts. A restart resets them to 
 |---|---|---|
 | `gonn stats` | always | control socket (daemon user) |
 | `http://<metrics.address>/metrics` | `metrics.enabled`, `metrics.address` (default `127.0.0.1:9564`) | none |
-| `https://<management.address>/metrics` | `management.enabled` and `metrics.token-file` | `Authorization: Bearer <token>` |
+| `https://<web.address>/metrics` | `web.enabled` and `metrics.token-file` | `Authorization: Bearer <token>` |
 
 The token file is relative to the site directory unless absolute. It is read on every request, so it can be replaced without a reload; surrounding white space is ignored. Without `metrics.token-file`, the HTTPS endpoint returns `404`. The file must be private, as described under [secret files](site-yaml.md#secret-files): `serve`, `reload` and `config set` refuse a token file that group or others can read. With a missing or empty file, or one that has become readable by group or others, it returns `503 Metrics unavailable` and logs `metrics token unavailable`. A missing or wrong token gets `401` with `WWW-Authenticate: Bearer realm="gonn metrics"`. Peer management logins cannot read metrics.
 
@@ -21,7 +21,8 @@ The plain listener has no authentication. Anyone who can reach it reads every se
 - each peer's reply counts (`gonn_outbound_replies_total`) and round-trip times (`gonn_outbound_round_trip_seconds`);
 - each peer queue's sync times (`gonn_database_sync_duration_seconds{database="queue"}`), and the site's own sync rounds;
 - the size of the article store and what it writes, and so how much history the site keeps and how fast it files;
-- the article and byte counts, the admission state and failed stores, and the buffer names.
+- the article and byte counts, the admission state and failed stores, and the buffer names;
+- how much the web newsreader is used (`gonn_web_reader_…`), without the name of a user or a group.
 
 Keep it on loopback, or on a network only the scraper can reach. While it is bound to anything else, gonn logs once at start, once on each `reload` and once on each `config set`:
 
@@ -45,6 +46,12 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_posts_over_limit_total` | counter | `limit` | Reader posts refused because the account reached a [post limit](site-yaml.md#post-limits): `posts` for all posts, `moderated` for posts forwarded to moderators. A refused post counts for one of them. |
 | `gonn_posts_forwarded_total` | counter | | Reader posts [mailed to the moderator](nntp-responses.md#posts-to-moderated-groups) of a moderated group |
 | `gonn_posts_forward_failed_total` | counter | `step` | Reader posts that could not be mailed to the moderator, by the step that failed: `prepare` (mail is off, or no address for the group), `wait`, `connect`, `tls`, `login`, `sender`, `recipient` or `message`, as [`gonn mail check`](cli.md#gonn-mail) names them |
+| `gonn_web_reader_requests_total` | counter | `call`, `result` | Requests of the [web newsreader](reader-api.md), by call and [result](#web-reader-results) |
+| `gonn_web_reader_request_duration_seconds` | histogram | `call` | Time to answer those with the result `ok`; see [Latency histograms](#latency-histograms). A call has no series before its first answer. |
+| `gonn_web_reader_requests_running` | gauge | | Requests that gonn works on now, at most 64. Logins, and requests whose body is still arriving or whose reply is being sent, are not in it. |
+| `gonn_web_reader_over_limit_total` | counter | `limit` | Requests refused because there were [too many at once](reader-api.md#limits), for the user (`user`, `429`) or the site (`site`, `503`) |
+| `gonn_web_reader_sessions_active` | gauge | | Sessions with a request in the last ten minutes. Each device of a user has its own. |
+| `gonn_web_reader_databases_open` | gauge | | Users' databases that are open, at most 64. One nobody uses is closed after ten minutes, or earlier when another user needs its place. |
 | `gonn_filing_batches_total` | counter | | Commits made by the filing writer |
 | `gonn_filing_items_total` | counter | | Filings committed by the writer, including reader posts and the history entries of [rejected articles](nntp-responses.md#rejected-articles) |
 | `gonn_filing_busy_seconds_total` | counter | | Time the filing writer spent on commits |
@@ -76,6 +83,17 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 
 **Reader posts are not counted in `gonn_articles_total` or `gonn_accepted_bytes_total`.** They do appear in `gonn_filing_items_total`. A reader post refused as a duplicate Message-ID is counted as `refused`, but not one for a moderator.
 
+### Web reader results
+
+`call` is the method and path of a call as the [reader API reference](reader-api.md#calls) lists them, such as `GET /groups/{group}/menu`, never the path that a client sent. `other` stands for requests to an address that is no call, and for changing requests from another site. A `HEAD` counts as its `GET`.
+
+| `result` | Replies | Meaning |
+|---|---|---|
+| `ok` | `2xx`, `304` | Answered. Counts also if the client did not take the whole reply. |
+| `refused` | `4xx`, `503` | Not carried out: wrong, not allowed, not found, or over a limit. A `503` also comes from a login without a free password check slot, and from a gonn that is stopping. |
+| `failed` | `500`, `503` to a post | An error of gonn, or a post that it could not file or mail, such as with a full disk or an unusable mail server. The log has the cause, for a damaged user database at most once a minute. |
+| `aborted` | | The client went away before gonn had the answer |
+
 ### Outbound results
 
 | `result` | Peer replies |
@@ -96,6 +114,7 @@ Each histogram has the usual `_bucket`, `_sum` and `_count` series. The buckets 
 | `…{command="check"}` | Reading the `CHECK` line | Its reply. A reply waits behind earlier `TAKETHIS` replies on the same session, so this includes that wait. |
 | `…{command="takethis"}` | The end of the article | Its reply, including the wait for a free ingest worker and behind earlier replies |
 | `gonn_reader_post_duration_seconds` | The end of the article | The `240` or `441` reply. A `240` waits for a sync round, so this includes the round, and the reverse lookup of the reader's address (at most 1 s). The `340` reply to `POST` itself is not timed, and neither are posts to moderated groups that go to the moderator, mailed or not, since the time is the mail server's. |
+| `gonn_web_reader_request_duration_seconds` | The end of the request, its body included | The beginning of the reply. The time to send it depends on the client's line and is not included. The time of a login includes the wait after failed logins, and for a password check slot. |
 | `gonn_filing_batch_duration_seconds` | | One commit of the filing writer, with the articles it files together |
 | `gonn_spool_sync_duration_seconds` | | One data sync of a buffer |
 | `gonn_sync_round_duration_seconds` | The start of a sync round | Its end, every store synced |
@@ -212,6 +231,17 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+web reader requests ok: 214
+web reader requests refused: 3
+web reader requests failed: 0
+web reader requests aborted: 1
+web reader requests running: 0
+web reader requests over user limit: 0
+web reader requests over site limit: 0
+web reader menu p50: 14.2ms
+web reader menu p99: 48ms
+web reader sessions active: 2
+web reader databases open: 1
 filing batches: 11
 filing batch items: 11
 filing busy: 3ms
@@ -272,6 +302,12 @@ storage default capacity bytes: 1073741824
 | `reader posts over limit`, `reader moderated posts over limit` | `gonn_posts_over_limit_total` |
 | `reader posts forwarded` | `gonn_posts_forwarded_total` |
 | `reader posts forward failed <step>` | `gonn_posts_forward_failed_total` |
+| `web reader requests ok`, `refused`, `failed`, `aborted` | `gonn_web_reader_requests_total`, over all calls |
+| `web reader requests running` | `gonn_web_reader_requests_running` |
+| `web reader requests over user limit`, `over site limit` | `gonn_web_reader_over_limit_total` |
+| `web reader menu p50`, `p99` | `gonn_web_reader_request_duration_seconds` with the call `GET /groups/{group}/menu`. The other calls are in the JSON form. |
+| `web reader sessions active` | `gonn_web_reader_sessions_active` |
+| `web reader databases open` | `gonn_web_reader_databases_open` |
 | `filing batches` | `gonn_filing_batches_total` |
 | `filing batch items` | `gonn_filing_items_total` |
 | `filing busy` | `gonn_filing_busy_seconds_total` |

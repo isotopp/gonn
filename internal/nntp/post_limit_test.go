@@ -98,11 +98,11 @@ func TestAnAccountsOwnPostLimitReplacesTheSites(t *testing.T) {
 	s := newPostLimitSite(t, postlimit.Limits{Posts: 2})
 	c := s.reader()
 	limit := func(own *int) {
-		account := s.settings.Readers[readerUser]
+		account := s.settings.Accounts[readerUser]
 		account.PostsPerHour = own
-		readers := maps.Clone(s.settings.Readers)
+		readers := maps.Clone(s.settings.Accounts)
 		readers[readerUser] = account
-		s.settings.Readers = readers
+		s.settings.Accounts = readers
 		s.access.Publish(s.settings)
 	}
 	over := func(n int) string {

@@ -42,8 +42,8 @@ func startAllTLSListeners(t *testing.T) (binary, site string, addresses map[stri
 		{"reader.implicit-tls", "127.0.0.1:0"},
 		{"reader.starttls", "127.0.0.1:0"},
 		{"reader.enabled", "true"},
-		{"management.address", "127.0.0.1:0"},
-		{"management.enabled", "true"},
+		{"web.address", "127.0.0.1:0"},
+		{"web.enabled", "true"},
 	} {
 		controlTestCommand(t, binary, site, true, "config", "set", setting[0], setting[1])
 	}

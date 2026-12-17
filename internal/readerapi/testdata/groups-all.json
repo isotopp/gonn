@@ -1,0 +1,7 @@
+{
+  "groups": [
+    {"name": "local.announce", "description": "News of the site", "posting": "moderated", "subscribed": true},
+    {"name": "local.talk", "description": "Anything at all", "posting": "open", "subscribed": true},
+    {"name": "local.test", "description": "", "posting": "open", "subscribed": false}
+  ]
+}
