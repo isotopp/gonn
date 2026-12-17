@@ -13,6 +13,6 @@ Reviewed on 2026-12-17: `3c06ebb..902d419`, T-01 to T-04. Two reviewers read it 
 | R7 | Chapter 13: the new section stands between the two methods that the text announces together | Fixed |
 | R8 | "file system" in the new messages, where gonn says "filesystem" | Fixed. Chapter 18 keeps its own spelling in its text |
 | R9 | `outbound.QueueFiles` returns a map that both callers sort | Kept: a matter of taste, and both callers need only a line for it |
-| R10 | Older than this epic: `Enqueue` reads `slot.store` after it has given back the slot's lock. If `peer remove` discards the queue at that moment, the daemon could panic | **Left as a follow-up.** Confirmed by reading; 300 rounds against 8 writers did not trigger it |
+| R10 | Older than this epic: `Enqueue` reads `slot.store` after it has given back the slot's lock. If `peer remove` discards the queue at that moment, the daemon could panic | **Left alone** (operator, 2026-12-17): another session reworks the queues and will likely cover it. Confirmed by reading; 300 rounds against 8 writers did not trigger it |
 
 The narrow race between a sync round and a discarded queue, in the [report of T-01](reports/T-01.md#open), was looked at again and is no worse than described there.
