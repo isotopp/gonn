@@ -57,13 +57,26 @@ body { margin: 0; min-width: 0; }
   background: var(--accent);
 }
 
-.session {
+.topbar-actions, .session {
   display: flex;
   align-items: center;
   justify-content: end;
   flex-wrap: wrap;
   gap: .45rem .75rem;
   min-width: 0;
+}
+
+.help { color: var(--green); }
+
+.help::after { content: " \2197" / ""; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 #current-peer {
