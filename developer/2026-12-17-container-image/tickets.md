@@ -34,7 +34,7 @@ flowchart TB
 | T-03 | merged, verified | `1d065b5` |
 | T-04 | merged, verified | `06e45b4` |
 | T-05 | merged, verified | `dea5378` |
-| T-06 | open | |
+| T-06 | done, [report](reports/T-06.md) | tag `v0.1.0` on `9fd624f` |
 
 ## What leaves this machine
 

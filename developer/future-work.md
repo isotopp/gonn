@@ -4,10 +4,6 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 ## Next
 
-### Container image
-
-The production site will be built from this image, so it has to fit that site and not only run gonn (decided 2026-12-16). The epic [container image, versions and CI](2026-12-17-container-image/user-stories.md) also brings version numbers and CI on GitHub.
-
 ### Data out of `/etc`
 
 In the container the site directory is `/etc/gonn/site`, and `/etc` should hold no data (2026-12-17). `paths.storage` can already point to `/var/spool/news/gonn`, but two kinds of data still sit among the configuration: the peer queues (`peers/*/outbound.sqlite`) and the web readers' databases (`nnrp/users/`). Move both to the data directory. Then `gonn init` should also take the data path, so that nobody has to move `storage` by hand.
