@@ -64,12 +64,14 @@ func (f Finding) String() string {
 
 // topLevel has the last parts that make a dotted word a host name: the common
 // generic domains and countries, and two that private networks use. Those that
-// are also file extensions or short words, such as md, sh, pl, in and to, are
+// are also file extensions, newsgroups or English words, such as md, sh, pl and to, are
 // left out: outside a URL they are hardly ever a domain here.
 var topLevel = set(`com net org edu gov mil int info biz io dev app cloud online
 	site arpa lan internal
 	at au be br ca ch cn cz de dk ee es eu fi fr gr hu ie il it jp kr lt lu lv
-	mx nl no nz pt ro ru se si sk tr tv ua uk us za`)
+	mx nl no nz pt ro ru se si sk tr tv ua uk us za
+	ai bg by cc cy eco farm fm fyi gg gl hk hr id in is li me mt network nu one
+	online page rs sg social space su systems tech tw xyz zone`)
 
 // fileExtensions are taken off the end of a dotted word.
 var fileExtensions = set(`cer cfg conf crt csr gz key log pem sqlite tar txt yaml yml`)

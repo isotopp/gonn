@@ -353,6 +353,8 @@ func TestDiagramErrors(t *testing.T) {
 			[]string{"01-leek.md:5:", "draw manuals/cooking/" + drawn, digest}},
 		"changed source": {[]string{"soups/01-leek.md", strings.Replace(recipe, "L --> P", "L --> Q", 1), drawn, picture},
 			[]string{"01-leek.md:5:", "draw manuals/cooking/" + drawn, "sha256:"}},
+		"two below one heading": {[]string{"soups/01-leek.md", recipe + recipe[strings.Index(recipe, "```"):], drawn, picture},
+			[]string{"01-leek.md:10:", "a second diagram"}},
 		"no text alternative": {[]string{"soups/01-leek.md", strings.Replace(recipe, "accDescr", "%% ", 1), drawn, picture},
 			[]string{"01-leek.md:5:", "accDescr"}},
 	} {

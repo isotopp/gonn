@@ -67,6 +67,7 @@ func TestScanFindsRealNamesAndAddresses(t *testing.T) {
 		{"see https://wiki.planted.corp:8443/page", HostName, "wiki.planted.corp"},
 		{"ftp://user:word@files.planted.sh/x", HostName, "files.planted.sh"},
 		{"connect = news.planted.de:563", HostName, "news.planted.de"},
+		{"or news.planted.farm, as a word", HostName, "news.planted.farm"},
 		{"News.Planted.ORG.", HostName, "News.Planted.ORG"},
 		{"/etc/ssl/news.planted.net/key.pem", HostName, "news.planted.net"},
 		{"cert = /etc/ssl/news.planted.net.pem", HostName, "news.planted.net"},
