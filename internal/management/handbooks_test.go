@@ -100,3 +100,19 @@ func TestBrokenHandbookIsAnError(t *testing.T) {
 		t.Errorf("got error %v", err)
 	}
 }
+
+// The welcome page offers each handbook by itself, and says whom it is for.
+func TestWelcomePageOffersEveryHandbook(t *testing.T) {
+	garden := handbooks.Handbook{Name: "garden", Title: "Garden & yard", Readers: "For people who dig.", Source: "manuals/garden",
+		Files: fstest.MapFS{"README.md": {Data: []byte("# Garden")}}}
+	h := newHarness(t, func(o *management.Options) { o.Handbooks = append(o.Handbooks, garden) })
+	page := h.do(request{path: "/"}).body
+	for _, want := range []string{
+		`<a href="/handbooks/cooking/">Cookery book</a>`, "For people who cook.",
+		`<a href="/handbooks/garden/">Garden &amp; yard</a>`, "For people who dig.",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the welcome page lacks %s:\n%s", want, page)
+		}
+	}
+}

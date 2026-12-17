@@ -4,18 +4,35 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/style.css" />
-    <title>gonn</title>
+    <title>Welcome – gonn</title>
   </head>
   <body>
+    <header>
+      <p><a href="/" aria-current="page">gonn</a></p>
+    </header>
     <main>
-      <h1>gonn</h1>
-      {{- if .Readers}}
-      <p><a href="/readers/">Read news</a></p>
-      {{- end}}
-      {{- if .Peers}}
-      <p><a href="/peers/">Manage your feed</a>, for peers of this site</p>
-      {{- end}}
-      <p><a href="/handbooks/">Handbooks</a></p>
+      <h1>Welcome</h1>
+      <p>This is a Usenet news server. Where do you want to go?</p>
+      <ul class="choices">
+        {{- if .Apps.Readers}}
+        <li>
+          <a href="/readers/">Read news</a>
+          <p>For people with a reader account here. You log in with it. The newsreader is not ready yet: until then, use a newsreader program.</p>
+        </li>
+        {{- end}}
+        {{- if .Apps.Peers}}
+        <li>
+          <a href="/peers/">Manage your news feed</a>
+          <p>For peers of this site, who choose the groups they get. You log in with your peer login.</p>
+        </li>
+        {{- end}}
+        {{- range .Handbooks}}
+        <li>
+          <a href="{{.URL}}">{{.Title}}</a>
+          <p>{{.Readers}} No login needed.</p>
+        </li>
+        {{- end}}
+      </ul>
     </main>
   </body>
 </html>

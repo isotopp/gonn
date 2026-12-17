@@ -38,6 +38,9 @@ type Handbook struct {
 	Source string
 }
 
+// URL is the address of the handbook's first page.
+func (b Handbook) URL() string { return root + b.Name + "/" }
+
 // Published are the handbooks that every site shows.
 var Published = []Handbook{{
 	Name:    "operator",
@@ -187,7 +190,7 @@ func linkTo(p *page) link { return link{p.URL, p.Title} }
 
 // directory returns the page of a directory: its README.md, or a list.
 func (l *library) directory(book Handbook, name string) (*page, error) {
-	dir := &page{URL: root + book.Name + "/"}
+	dir := &page{URL: book.URL()}
 	if name != "." {
 		dir.URL += name + "/"
 	}
@@ -240,7 +243,7 @@ var pageTemplates = template.Must(template.New("").Parse(pageSource))
 func (l *library) list(stylesheet string) {
 	var books []map[string]string
 	for _, shelf := range l.shelves {
-		books = append(books, map[string]string{"URL": root + shelf.Name + "/", "Title": shelf.Title, "Readers": shelf.Readers})
+		books = append(books, map[string]string{"URL": shelf.URL(), "Title": shelf.Title, "Readers": shelf.Readers})
 	}
 	l.write(root, "list", map[string]any{"Title": "Handbooks", "Of": "gonn", "Stylesheet": stylesheet, "Books": books})
 }
@@ -301,7 +304,7 @@ func (l *library) finish(shelf *shelf, p *page, stylesheet string) {
 	}
 	l.write(p.URL, "page", map[string]any{
 		"Title": p.Title, "Of": shelf.Title, "Stylesheet": stylesheet, "Class": "book",
-		"Root": root, "Start": root + shelf.Name + "/",
+		"Root": root, "Start": shelf.URL(),
 		"Chapters": chapters, "Headings": headings, "Text": text, "List": p.list,
 		"Previous": previous, "Next": next,
 	})

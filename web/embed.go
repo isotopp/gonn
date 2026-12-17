@@ -49,7 +49,7 @@ type Version struct {
 }
 
 // Peers and Readers are the built apps. Start is the start page: index.html,
-// a template that takes the site.WebSettings, and style.css.
+// a template that internal/management fills, and style.css.
 var (
 	Peers = App{Current: "v1", Versions: []Version{
 		{Name: "v1", Files: sub("dist/peers/v1")},
