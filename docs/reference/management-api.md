@@ -31,8 +31,8 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 | `GET /peers/api/v1/{peer}/subscription` | peer login | Read a peer's subscription |
 | `PUT /peers/api/v1/{peer}/subscription` | peer login | Change the peer's request |
 | `GET /readers/` | none | Redirects to the current version of the newsreader, `/readers/v1/` |
-| `GET /readers/v1/` | none | A placeholder page (HTML); there is no newsreader app yet |
-| `GET /readers/v1/assets/{name}` | none | The stylesheet of that page |
+| `GET /readers/v1/` | none | The newsreader, version 1 (HTML) |
+| `GET /readers/v1/assets/{name}` | none | Its scripts and styles |
 | `/readers/api/v1/…` | reader session | The newsreader's calls; see the [reader API reference](reader-api.md) |
 | `GET /metrics` | metrics token | Prometheus metrics. Exists only when `metrics.token-file` is set; otherwise `404`. See [metrics](metrics.md). |
 

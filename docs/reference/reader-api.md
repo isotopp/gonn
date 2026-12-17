@@ -1,6 +1,6 @@
 # Reader API reference
 
-This is the interface for a newsreader in the browser: JSON over HTTPS, below `/readers/api/v1/` on the [management listener](management-api.md#listener). **That newsreader is still to be written**, and `/readers/` shows only a page that says so. Until then, use the interface with `curl` or a program of your own. [Chapter 10 of the handbook](../handbook/10-readers.md#the-web-interface-for-readers) says how to switch it on. The calls are there while [`web.enabled` and `web.readers`](site-yaml.md#web-service) are on; otherwise every path answers `404`. `reader.enabled` switches only NNTP.
+This is the interface behind the newsreader in the browser: JSON over HTTPS, below `/readers/api/v1/` on the [management listener](management-api.md#listener). gonn's own newsreader at `/readers/` uses it. You can use it with `curl` or a program of your own as well. [Chapter 10 of the handbook](../handbook/10-readers.md#the-web-interface-for-readers) says how to switch it on. The calls are there while [`web.enabled` and `web.readers`](site-yaml.md#web-service) are on; otherwise every path answers `404`. `reader.enabled` switches only NNTP.
 
 A user logs in with a [reader account](cli.md#gonn-reader). What he sees of groups and articles is what the account may see over NNTP. His subscriptions, marks and settings are kept by gonn, so they are the same on all his devices.
 

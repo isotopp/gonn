@@ -126,7 +126,11 @@ A crosspost is listed once. Only groups the account may see count, and only arti
 
 ## The web interface for readers
 
-gonn can offer reading and posting over HTTPS as well, for a newsreader in the browser. **There is no web page for it yet.** The newsreader app is still to be written; `/readers/` shows a page that says so. What exists is the interface the app will use: JSON calls that [`curl`](../reference/reader-api.md#a-visit-with-curl) or a program of your own can make. Until the app is there, leave it off unless you want to write or try such a program.
+gonn has a newsreader that runs in the browser, at `/readers/`. A reader logs in with his account and needs no program. The server keeps what he has read, so it is the same on all his devices.
+
+It works like the old newsreader `nn`: first the reader selects threads from a menu of everything new, then he reads them, and Space always leads on. **What he passes over with Space is marked read too**, and he can undo it. The [handout for readers](../handouts/readers/getting-started.md#the-newsreader-in-your-browser) explains it.
+
+A reader can also post and cancel there, keep articles for later, search a menu, and make rules that select or hide threads and authors. It works with a keyboard, a mouse and a screen reader, and on a phone. The interface below the app is open too: JSON calls that [`curl`](../reference/reader-api.md#a-visit-with-curl) or a program of your own can make.
 
 It is part of the management listener:
 
@@ -136,7 +140,7 @@ gonn config set --site /var/lib/gonn web.readers true
 gonn config set --site /var/lib/gonn web.enabled true
 ```
 
-This also offers the peers' subscription app. To offer only one of the two, set `web.peers` or `web.readers` to `false`. All of these settings apply at once. Behind a reverse proxy, follow [chapter 5](05-configuration.md#behind-a-reverse-proxy) before you let anybody in.
+Give your readers the address with `/readers/` at the end, such as `https://news.example.net:8443/readers/`. This also offers the peers' subscription app. To offer only one of the two, set `web.peers` or `web.readers` to `false`. All of these settings apply at once. Behind a reverse proxy, follow [chapter 5](05-configuration.md#behind-a-reverse-proxy) before you let anybody in.
 
 Check that it answers. Without a login, the right answer is an error:
 
@@ -146,6 +150,12 @@ $ curl https://news.example.net:8443/readers/api/v1/session
 ```
 
 The [reader API reference](../reference/reader-api.md) lists all calls.
+
+**Offer it in this order:**
+
+1. Log in with an account of your own, read a group to its end, and post to a test group.
+2. Fill in the [handout](../handouts/readers/getting-started.md). Keep its section about the browser, and the paragraph that says **what you can see of a reader**: more than with a newsreader program.
+3. Send the address with `/readers/` at the end. The first visit shows the app in three short steps.
 
 **Accounts.** There is nothing to set up for an account. The username, password, groups and limits are those for NNTP, and a post counts for the same [post limits](#post-limits). The switches are separate:
 
@@ -157,7 +167,9 @@ The [reader API reference](../reference/reader-api.md) lists all calls.
 
 You cannot allow a single account only one of the two.
 
-**What differs from NNTP.** The reader chooses the name and address for posts in the settings of the web interface, and gonn does not check that they are right, as it does not check the `From` of a newsreader. An article in a moderated group cannot be cancelled over the web.
+**What differs from NNTP.** The app asks for a name and address before the first post. gonn keeps them for the next ones, and does not check that they are right, as it does not check the `From` of a newsreader. An article in a moderated group cannot be cancelled over the web.
+
+**A text that is not posted** stays in the reader's browser, not on the server. It is gone after a logout, or when another reader logs in there.
 
 **What gonn keeps.** With the first web login, an account gets a database in `storage/users/` with its groups, read articles, rules and more ([list](../reference/site-directory.md#the-readers-databases)). It is what makes all devices of a reader show the same. Back it up ([chapter 13](13-backup-and-recovery.md#the-readers-databases-while-running)), and know [what you can see in it](15-security.md#what-you-can-see-of-a-reader). It is deleted with the account, and `disable` and `rotate` keep it.
 
