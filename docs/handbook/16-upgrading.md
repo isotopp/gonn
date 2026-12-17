@@ -229,7 +229,7 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git push origin v0.2.0
    ```
 
-   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page. If anything fails, it publishes nothing. A tag of another form, or one that is not on `main`, is refused.
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
 
 4. Watch it finish, and try the image:
 

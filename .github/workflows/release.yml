@@ -1,5 +1,6 @@
 # Publishes a release for a pushed tag vMAJOR.MINOR.PATCH: the container image
-# for two architectures. Chapter 16 of the handbook says how to make one. Started by hand, it does everything except publish.
+# for two architectures. Chapter 16 of the handbook says how to make one.
+# Started by hand, it does everything except publish.
 name: release
 
 on:
@@ -9,6 +10,15 @@ on:
 
 permissions:
   contents: read
+
+# One release at a time, so that latest ends up on the newer one.
+concurrency:
+  group: release-${{ github.event_name }}
+
+# Naming the shell makes a step fail when any command of a pipe does.
+defaults:
+  run:
+    shell: bash
 
 env:
   # A push of a tag publishes, nothing else does.
@@ -82,28 +92,27 @@ jobs:
       GH_REPO: ${{ github.repository }}
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
-      - name: Log in to the registry
-        run: printf '%s' "$GH_TOKEN" | podman login --username "${{ github.actor }}" --password-stdin ghcr.io
-      - name: Refuse to replace a release
+      - name: Refuse a second release page
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1 || skopeo inspect --raw "docker://$IMAGE:${TAG#v}" >/dev/null 2>&1; then
-            echo "$TAG is published already, at least in part. Make the next patch version." >&2
+          if answer=$(gh release view "$TAG" 2>&1); then
+            echo "$TAG has a release page already. Make the next patch version." >&2
+            exit 1
+          elif [ "$answer" != "release not found" ]; then
+            echo "cannot tell whether $TAG has a release page: $answer" >&2
             exit 1
           fi
-      - name: Publish the image
+      - name: Log in to the registry
         run: |
-          version=${TAG#v}
-          podman manifest create gonn
-          podman manifest add gonn oci-archive:gonn-amd64.tar
-          podman manifest add gonn oci-archive:gonn-arm64.tar
-          podman manifest push --all gonn "docker://$IMAGE:$version"
-          for name in "${version%.*}" latest; do
-            skopeo copy --all "docker://$IMAGE:$version" "docker://$IMAGE:$name"
-          done
-          skopeo inspect --raw "docker://$IMAGE:$version"
+          # One file with the login for both podman and skopeo.
+          export REGISTRY_AUTH_FILE=$RUNNER_TEMP/auth.json
+          echo "REGISTRY_AUTH_FILE=$REGISTRY_AUTH_FILE" >> "$GITHUB_ENV"
+          printf '%s' "$GH_TOKEN" | podman login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+      - name: Publish the image
+        run: .github/publish-image.sh "$IMAGE" "${TAG#v}"
       - name: Publish the release
         run: |
           cat > notes.md <<END

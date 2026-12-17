@@ -31,28 +31,28 @@ func versionCommand() *cobra.Command {
 
 // printVersion writes the release, the commit and the Go version, one per
 // line. The commit comes from the build info that go build records from
-// the repository, else it is the given one; it is "unknown" without either.
-func printVersion(w io.Writer, release, given string, info *debug.BuildInfo) error {
+// the repository, else it is givenCommit; it is "unknown" without either.
+func printVersion(w io.Writer, release, givenCommit string, info *debug.BuildInfo) error {
 	if release == "" {
 		release = "devel"
 	}
-	commit, modified := given, false
+	built, modified := givenCommit, false
 	if info != nil {
 		for _, setting := range info.Settings {
 			switch setting.Key {
 			case "vcs.revision":
-				commit = setting.Value
+				built = setting.Value
 			case "vcs.modified":
 				modified = setting.Value == "true"
 			}
 		}
 	}
-	if commit == "" {
-		commit = "unknown"
+	if built == "" {
+		built = "unknown"
 	}
 	if modified {
-		commit += " (modified)"
+		built += " (modified)"
 	}
-	_, err := fmt.Fprintf(w, "gonn %s\ncommit %s\n%s\n", release, commit, runtime.Version())
+	_, err := fmt.Fprintf(w, "gonn %s\ncommit %s\n%s\n", release, built, runtime.Version())
 	return err
 }

@@ -156,6 +156,8 @@ systemd-tmpfiles --create --prefix /var/log/journal
 journalctl --flush
 ```
 
+If gonn runs already, restart it. Until then `gonn` still finds no journal.
+
 ## Create the site
 
 From here on, work as `gonn`:
@@ -427,9 +429,10 @@ You can edit the files in `/etc/gonn/site` on the host as `gonn`. Run `gonn relo
 | Port 563 is refused, and 1563 answers | The redirect is missing, also for IPv6 alone, or you try it from the server itself. |
 | `permission denied` for `/etc/gonn/site` or a file in it | `keep-id` without `uid=119,gid=119`, files that do not belong to `gonn`, or with [SELinux](#selinux) a missing `:Z`. |
 | `open /var/spool/news/gonn/metadata.sqlite: no such file or directory` | The file system is not mounted, or the storage directory was not moved. |
+| `lsetxattr(label=...) /var/spool/news: operation not permitted` | With SELinux: the file system is not mounted, so the directory belongs to root. |
 | Clients connect, but the connection closes at once | The listener is still on `127.0.0.1` in the container, or the service is off. `gonn stats` shows both. |
 | `gonn config set` changes nothing | A variable in the unit [sets the value](#what-belongs-in-the-unit-and-what-in-siteyaml). |
-| `journalctl --user` finds no files | The journal is not [kept on disk](#the-log-on-disk). |
+| `journalctl --user` finds no files | The journal is not [kept on disk](#the-log-on-disk), or gonn was not restarted since. |
 
 ## Checklist
 

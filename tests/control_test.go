@@ -83,12 +83,12 @@ func moduleRoot() (string, error) {
 // it does not see what the build below reads: without this, a pass would
 // outlive a change to the daemon.
 func dependOnSources(root string) error {
-	for _, name := range []string{"go.mod", "vendor/modules.txt"} {
+	for _, name := range []string{"go.mod", "vendor/modules.txt", "web/embed.go"} {
 		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
 			return err
 		}
 	}
-	for _, dir := range []string{"cmd", "internal", "web/dist"} {
+	for _, dir := range []string{"cmd", "internal", "web/dist", "web/start"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, _ os.DirEntry, err error) error {
 			if err == nil {
 				_, err = os.Stat(path)
