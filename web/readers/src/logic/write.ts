@@ -16,12 +16,14 @@ export interface Writing {
   readonly groups: string;
   readonly subject: string;
   readonly text: string;
-  /** Subject and text as the app made them, to tell whether the reader has written anything. */
+  /** Groups, subject and text as the app made them, to tell whether the reader has written anything. */
   readonly began: string;
   /** Where the author asked for answers, if that is not where his article is. */
   readonly asked?: "poster" | readonly string[] | undefined;
   /** Groups of the answered article that this site does not show to the reader. */
   readonly notHere?: readonly string[];
+  /** The name and address that the form has shown him as his. */
+  readonly known: Identity | null;
   /** His name and address while he enters them. */
   readonly identity?: Identity | undefined;
   /** Whether the form shows, or the text waits. */
@@ -65,10 +67,13 @@ export function nameOf({ headers }: Article): string {
 }
 
 export function subjectOf(subject: string): string {
-  return `Re: ${subject.replace(/^\s*(?:(?:re|aw)(?:\[\d+\])?:\s*)+/i, "")}`.slice(0, 500);
+  return cut(`Re: ${subject.replace(/^\s*(?:(?:re|aw)(?:\[\d+\])?:\s*)+/i, "")}`, 500);
 }
 
-const namesOf = (groups: string) => groups.split(/[\s,]+/).filter((name) => name !== "");
+/** At most so many UTF-16 units, without half a character at the end. */
+const cut = (text: string, most: number) => text.slice(0, most).replace(/[\uD800-\uDBFF]$/, "");
+
+export const namesOf = (groups: string) => groups.split(/[\s,]+/).filter((name) => name !== "");
 
 export function requestOf({ key, answers, groups, subject, text }: Pick<Writing, "key" | "answers" | "groups" | "subject" | "text">): PostRequest {
   return { key, ...(answers === undefined ? {} : { answers }), groups: namesOf(groups), subject: subject.trim(), text };
@@ -77,14 +82,22 @@ export function requestOf({ key, answers, groups, subject, text }: Pick<Writing,
 /** Mail programs take only short addresses, so a long quotation is cut. */
 const longestMail = 1200;
 
+/** Ends with a line, or in a long one with a word, if that leaves enough. */
+function shorten(quote: string): string {
+  const head = cut(quote, longestMail);
+  const end = ["\n", " "].map((sign) => head.lastIndexOf(sign)).find((at) => at > longestMail / 2);
+  return head.slice(0, end);
+}
+
 /** Opens an answer to the author in the mail program, if he gives an address. */
 export function mailOf(article: Article): string | undefined {
-  const address = addressOf(headerOf(article.headers, "Reply-To")) || addressOf(headerOf(article.headers, "From"));
-  if (!address || /\.invalid$/i.test(address)) {
+  // A stranger wrote these fields. What is no plain address could name a second one.
+  const address = ["Reply-To", "From"].map((name) => addressOf(headerOf(article.headers, name))).find(isAddress);
+  if (address === undefined || /\.invalid$/i.test(address)) {
     return undefined;
   }
   const quote = quoteOf(article);
-  const text = quote.length > longestMail ? `${quote.slice(0, quote.lastIndexOf("\n", longestMail))}\n> […]\n\n` : quote;
+  const text = quote.length > longestMail ? `${shorten(quote)}\n> […]\n\n` : quote;
   const subject = subjectOf(headerOf(article.headers, "Subject"));
   return `mailto:${encodeURIComponent(address).replace("%40", "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\n/g, "\r\n"))}`;
 }
@@ -96,36 +109,83 @@ function newKey(): string {
 
 // ---------- the draft ----------
 
-const beginOf = ({ subject, text }: Pick<Writing, "subject" | "text">) => `${subject}\n${text}`;
+const beginOf = ({ groups, subject, text }: Pick<Writing, "groups" | "subject" | "text">) => `${groups}\n${subject}\n${text}`;
+const nobody: Identity = { name: "", address: "" };
+const sameIdentity = (a: Identity | null | undefined, b: Identity | null | undefined) => a?.name === b?.name && a?.address === b?.address;
+const isEdited = ({ identity, known }: Writing) => identity !== undefined && !sameIdentity(identity, known ?? nobody);
 
 /** Whether the reader has written anything. */
 export function isTouched(writing: Writing | undefined): boolean {
-  return writing !== undefined && (writing.busy || writing.again || beginOf(writing) !== writing.began);
+  return writing !== undefined && (writing.busy || writing.again || isEdited(writing) || beginOf(writing) !== writing.began);
 }
 
-function put(app: App, writing: Writing | undefined): void {
-  app.set({ writing });
-  const username = app.mine.line.username;
-  const kept = writing && isTouched(writing) ? JSON.stringify({ username, writing: { ...writing, busy: false } }) : undefined;
-  app.mine.draftLost = !app.ports.drafts.write(kept) && kept !== undefined;
+interface Kept {
+  readonly username: string;
+  readonly writing: Writing;
 }
 
-/** The text that the browser keeps for this user. */
-function keptFor(app: App, username: string): Writing | undefined {
+/** What the browser keeps, whoever wrote it. */
+function keptIn(app: App): Kept | undefined {
   try {
-    const draft = JSON.parse(app.ports.drafts.read() ?? "null") as { username: string; writing: Writing } | null;
-    return draft?.username === username && typeof draft.writing.text === "string" ? draft.writing : undefined;
+    const kept = JSON.parse(app.ports.drafts.read() ?? "null") as Kept | null;
+    return typeof kept?.username === "string" && typeof kept.writing?.text === "string" ? kept : undefined;
   } catch {
     return undefined; // Not from this version of the app.
   }
 }
 
-/** Brings back the text of this user. That of another one is deleted unseen. */
-export function restoreDraft(app: App, username: string): void {
-  const writing = keptFor(app, username);
-  if (writing) {
-    app.set({ writing });
+/**
+ * Shows the text, and lets the browser keep it. Other tabs use the same
+ * store: the text of another user stays there, and an untouched form takes
+ * away only what was kept of itself.
+ */
+function put(app: App, writing: Writing | undefined): void {
+  const { drafts } = app.ports;
+  const { username } = app.mine.line;
+  const present = app.state.writing;
+  app.set({ writing });
+  const kept = keptIn(app);
+  const foreign = kept !== undefined && kept.username !== username;
+  if (writing && isTouched(writing)) {
+    app.mine.draftLost = foreign || !drafts.write(JSON.stringify({ username, writing: { ...writing, busy: false } }));
   } else {
+    app.mine.draftLost = false;
+    if (kept && !foreign && kept.writing.key === present?.key) {
+      drafts.write(undefined);
+    }
+  }
+}
+
+/** The text that the browser keeps for this user. */
+function keptFor(app: App, username: string | undefined): Writing | undefined {
+  const kept = keptIn(app);
+  return kept?.username === username ? kept?.writing : undefined;
+}
+
+/**
+ * After each login: brings back the text of this user, also if he wrote it
+ * in another tab. That of another one is deleted unseen.
+ */
+export function restoreDraft(app: App, username: string): void {
+  const { writing } = app.state;
+  const kept = keptFor(app, username);
+  if (!kept && app.ports.drafts.read() !== undefined) {
+    app.ports.drafts.write(undefined);
+  }
+  if (writing?.busy) {
+    return;
+  }
+  if (writing && isTouched(writing) && (!kept || app.mine.draftLost)) {
+    put(app, writing);
+  } else if (kept) {
+    app.set({ writing: kept });
+  }
+}
+
+/** The login ends on this page, and its text with it. */
+export function forgetDraft(app: App): void {
+  const { username } = app.mine.line;
+  if (username !== undefined && keptFor(app, username)) {
     app.ports.drafts.write(undefined);
   }
 }
@@ -143,22 +203,63 @@ export function draftChanged(app: App): void {
     }
     return;
   }
-  const other = keptFor(app, app.mine.line.username!);
+  const other = keptFor(app, app.mine.line.username);
   if (other) {
     app.set({ writing: { ...other, open: writing?.open ?? false } });
   }
 }
 
 function begin(app: App, writing: Pick<Writing, "answers" | "groups" | "subject" | "text" | "asked" | "notHere">): void {
-  const { writing: present, session } = app.state;
-  if (present && isTouched(present)) {
-    put(app, { ...present, open: true });
+  const { writing: mine, session } = app.state;
+  // Another tab may have begun one of which this tab has not heard.
+  const present = isTouched(mine) ? mine : keptFor(app, app.mine.line.username);
+  if (present) {
+    showForm(app, present);
     return app.say(present.busy ? texts.posting : texts.unfinished);
   }
-  put(app, {
-    ...writing, key: newKey(), began: beginOf(writing), open: true, busy: false, error: "", again: false,
-    ...(session?.postIdentity ? {} : { identity: { name: "", address: "" } }),
+  const known = session?.postIdentity ?? null;
+  showForm(app, {
+    ...writing, key: newKey(), began: beginOf(writing), open: true, busy: false, error: "", again: false, known,
+    ...(known ? {} : { identity: nobody }),
   });
+}
+
+/** Opens the form, and asks gonn whose name the post will have. */
+function showForm(app: App, writing: Writing): void {
+  put(app, { ...writing, open: true });
+  askAgain(app);
+}
+
+function askAgain(app: App): void {
+  app.mine.api.session().catch((error: unknown) => app.failed(error, () => undefined));
+  app.knowGroups();
+}
+
+/** Shows the text that waits. */
+export function goOnWriting(app: App): void {
+  const { writing } = app.state;
+  if (writing) {
+    showForm(app, writing);
+  }
+}
+
+/**
+ * gonn puts the name and address of the account on a post, as they are then.
+ * If they are not those that the form has shown, the reader sees the new ones
+ * first. Returns whether they were the same.
+ */
+export function followIdentity(app: App): boolean {
+  const { writing, session } = app.state;
+  const now = session?.postIdentity ?? null;
+  if (!writing || sameIdentity(writing.known, now)) {
+    return true;
+  }
+  if (isEdited(writing)) {
+    put(app, { ...writing, known: now }); // What he enters replaces the other one.
+    return true;
+  }
+  put(app, { ...writing, known: now, identity: now ? undefined : nobody, busy: false, error: now ? texts.identityChanged : texts.identityGone });
+  return false;
 }
 
 export function followUp(app: App, article: Article): void {
@@ -185,6 +286,9 @@ export function changeWriting(app: App, changes: Partial<Pick<Writing, "groups" 
   const { writing } = app.state;
   if (writing && !writing.busy) {
     put(app, { ...writing, ...changes });
+    if (changes.groups !== undefined) {
+      app.knowGroups();
+    }
   }
 }
 
@@ -213,17 +317,17 @@ export function discardWriting(app: App): void {
 export function undoDiscard(app: App, writing: Writing): boolean {
   const { writing: present } = app.state;
   if (isTouched(present)) {
-    put(app, { ...present!, open: true });
+    showForm(app, present!);
     app.say(texts.unfinished);
     return false;
   }
-  put(app, { ...writing, open: true });
+  showForm(app, writing);
   return true;
 }
 
 // ---------- sending ----------
 
-const isAddress = (address: string) => /^[!-~]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(address);
+const isAddress = (address: string) => /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(address);
 
 function missing({ groups, subject, text, identity }: Writing): string | undefined {
   return identity && !isAddress(identity.address.trim()) ? texts.needAddress
@@ -249,8 +353,16 @@ export async function post(app: App): Promise<void> {
       const postIdentity = { name: sent.identity.name.trim(), address: sent.identity.address.trim() };
       await api.saveSettings({ "post-identity": postIdentity });
       app.set({ session: { ...app.state.session!, postIdentity } });
-      sent = { ...sent, identity: undefined };
+      sent = { ...sent, identity: undefined, known: postIdentity };
       put(app, { ...sent, open: app.state.writing?.open ?? false });
+    } else {
+      await api.session();
+      if (!followIdentity(app)) {
+        if (!app.state.writing?.open) {
+          app.say(texts.postFailed(app.state.writing!.error));
+        }
+        return;
+      }
     }
     const { result } = await api.post(requestOf(sent));
     put(app, undefined);
@@ -265,7 +377,7 @@ export async function post(app: App): Promise<void> {
       return app.failed(error);
     }
     const again = error.code === "key_used" || error.code === "unconfirmed";
-    const identity = error.code === "no_post_identity" ? { identity: { name: "", address: "" } } : {};
+    const identity = error.code === "no_post_identity" ? { identity: nobody, known: null } : {};
     const told = { key_used: texts.keyUsed, unconfirmed: texts.unconfirmed }[error.code] ?? (error.offline ? texts.postOffline : error.message);
     fail({ error: told, again, ...identity });
     if (!app.state.writing?.open) {

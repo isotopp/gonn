@@ -130,6 +130,7 @@ describe("the name and address", () => {
     await post();
     expect(api.saveSettings).toHaveBeenCalledWith({ "post-identity": { name: "Bob", address: "bob@example.net" } });
     expect([posts().length, app.state.session!.postIdentity]).toEqual([1, { name: "Bob", address: "bob@example.net" }]);
+    api.session.mockResolvedValue({ ...bob, postIdentity: { name: "Bob", address: "bob@example.net" } });
     await press("F");
     expect(app.state.writing!.identity).toBeUndefined();
   });
@@ -266,7 +267,7 @@ describe("a draft", () => {
     app.discardWriting();
     app.undo();
     expect(app.state.writing!.text).toBe("Newer");
-    app.changeWriting({ text: app.state.writing!.began.split("\n").slice(1).join("\n") });
+    app.changeWriting({ text: app.state.writing!.began.split("\n").slice(2).join("\n") });
     app.closeWriting();
     app.undo();
     expect(app.state.writing!.text).toContain("Mint!");
@@ -350,4 +351,167 @@ describe("cancelling", () => {
     await app.cancelArticle();
     expect([app.state.message?.text, app.mayCancel]).toEqual(["Text of moderated.", true]);
   });
+});
+
+describe("drafts of several tabs and users", () => {
+  const kept = (store: ReturnType<typeof memory>) => JSON.parse(store.value ?? "null")?.writing.text;
+
+  it("an old tab leaves the text of the next user alone", async () => {
+    const store = memory();
+    const old = await site({}, store);
+    const next = await site({}, store, bob);
+    await next.press("W");
+    next.app.changeWriting({ text: "Bob's" });
+    old.api.session.mockResolvedValue(bob);
+    old.app.hidden();
+    old.app.shownAgain();
+    await settled();
+    expect([old.app.state.session?.username, kept(store)]).toEqual(["bob", "Bob's"]);
+    next.app.draftChanged();
+    expect(next.app.state.writing?.text).toBe("Bob's");
+  });
+
+  it("an old tab does not write over the text of the next user", async () => {
+    const store = memory();
+    const old = await site({}, store);
+    await old.press("W");
+    const next = await site({}, store, bob);
+    await next.press("W");
+    next.app.changeWriting({ text: "Bob's" });
+    old.app.changeWriting({ text: "Ada's" });
+    expect([kept(store), old.app.unsent]).toEqual(["Bob's", true]);
+  });
+
+  it("a new form does not delete the text of another tab", async () => {
+    const store = memory();
+    const first = await site({}, store);
+    const second = await site({}, store);
+    await second.press("W");
+    second.app.changeWriting({ text: "Second" });
+    await first.press("W");
+    expect([kept(store), first.app.state.writing?.text]).toEqual(["Second", "Second"]);
+    expect(first.app.state.message?.text).toContain("not posted yet");
+  });
+
+  it("closing an untouched form does not delete the text of another tab", async () => {
+    const store = memory();
+    const first = await site({}, store);
+    await first.press("W");
+    const second = await site({}, store);
+    await second.press("W");
+    second.app.changeWriting({ text: "Second" });
+    first.app.closeWriting();
+    expect(kept(store)).toBe("Second");
+  });
+
+  it("a new login of the same user finds the text of another tab", async () => {
+    const store = memory();
+    const first = await site({}, store);
+    first.api.groups.mockRejectedValueOnce(refusal("no_session", 401));
+    first.app.go({ screen: "groups" });
+    await settled();
+    expect(first.app.state.phase).toBe("login");
+    const second = await site({}, store);
+    await second.press("W");
+    second.app.changeWriting({ text: "Second" });
+    first.api.login.mockResolvedValueOnce(ada);
+    await first.app.login("ada", "x");
+    expect(first.app.state.writing?.text).toBe("Second");
+  });
+
+  it("a name or groups alone are something written", async () => {
+    const { app, press, store } = await site({}, memory(), bob);
+    await press("W");
+    expect(app.hasDraft).toBe(false);
+    app.changeWriting({ identity: { name: "Bob", address: "" } });
+    expect([app.hasDraft, store.value !== undefined]).toEqual([true, true]);
+    app.changeWriting({ identity: { name: "", address: "" } });
+    expect(app.hasDraft).toBe(false);
+    app.changeWriting({ groups: "a, b" });
+    expect(app.hasDraft).toBe(true);
+  });
+});
+
+describe("a name that was changed elsewhere", () => {
+  const other = { ...ada, postIdentity: { name: "Countess", address: "c@example.net" } };
+
+  it("is shown when the form opens", async () => {
+    const { app, api, press } = await site();
+    api.session.mockResolvedValue(other);
+    await press("W");
+    expect(app.state.session?.postIdentity).toEqual(other.postIdentity);
+  });
+
+  it("is shown before the post, which goes out only with another press", async () => {
+    const { app, api, press, post, posts } = await site();
+    await press("W");
+    app.changeWriting({ subject: "Cake", text: "Who?" });
+    api.session.mockResolvedValue(other);
+    await post();
+    expect(posts()).toEqual([]);
+    expect(app.state.writing).toMatchObject({ busy: false, text: "Who?", error: expect.stringContaining("changed") });
+    expect(app.state.session?.postIdentity).toEqual(other.postIdentity);
+    await post();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("that is gone is asked for again", async () => {
+    const { app, api, press, post, posts } = await site();
+    await press("W");
+    app.changeWriting({ subject: "Cake", text: "Who?" });
+    api.session.mockResolvedValue({ ...ada, postIdentity: null });
+    await post();
+    expect([posts(), app.state.writing?.identity]).toEqual([[], { name: "", address: "" }]);
+  });
+
+  it("while a text waits for a login is shown after it", async () => {
+    const { app, api, store } = await writing();
+    const next = await site({}, memory(store.value), other);
+    expect([app.state.session?.postIdentity?.name, next.app.state.writing?.error]).toEqual(["Ada", expect.stringContaining("changed")]);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("without a connection nothing is posted", async () => {
+    const { app, api, press, post, posts } = await site();
+    await press("W");
+    app.changeWriting({ subject: "Cake", text: "Who?" });
+    api.session.mockRejectedValueOnce(offline());
+    await post();
+    expect([posts(), app.state.writing?.busy]).toEqual([[], false]);
+  });
+});
+
+it("a busy gonn does not lock the form, and its reason shows", async () => {
+  const { app, api, post, posts } = await writing();
+  api.post.mockRejectedValue(refusal("unavailable", 503, 60));
+  await post();
+  expect([posts().length, app.state.writing?.busy, app.state.writing?.error]).toEqual([1, false, "Text of unavailable."]);
+});
+
+describe("mail", () => {
+  it("goes to one address only", () => {
+    expect(mailOf(article({ "Reply-To": "<a@x.org,victim@y.org>" }))).toMatch(/^mailto:anna@example\.net\?/);
+    expect(mailOf(article({ From: "<a@x.org,victim@y.org>" }))).toBeUndefined();
+  });
+
+  it("has a part of a first paragraph that is too long", () => {
+    const body = (text: string) => decodeURIComponent(mailOf(article({}, { parts: [{ kind: "text", text }] }))!.split("&body=")[1]!);
+    expect(body("word ".repeat(400)).length).toBeGreaterThan(1000);
+    expect(body("😀".repeat(900)).length).toBeGreaterThan(1000);
+    expect(body(`x${"😀".repeat(900)}`).length).toBeGreaterThan(1000);
+  });
+
+  it("cuts no character of a long subject in half", () => {
+    const long = `${"x".repeat(495)}😀😀😀`;
+    expect(() => encodeURIComponent(subjectOf(long))).not.toThrow();
+    expect(() => encodeURIComponent(subjectOf(`x${long}`))).not.toThrow();
+  });
+});
+
+it("a moderator is named for a group that the reader has not subscribed to", async () => {
+  const { app, press } = await site({ allGroups: async () => [{ name: "far.review", description: "", posting: "moderated", subscribed: false }] });
+  await press("W");
+  app.changeWriting({ groups: "a, far.review" });
+  await settled();
+  expect(app.moderatedOf(app.state.writing!.groups)).toEqual(["far.review"]);
 });

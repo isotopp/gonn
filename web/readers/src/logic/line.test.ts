@@ -9,7 +9,7 @@ const marks = { group: "a", read: [1] };
 
 function line(replace = {}) {
   const calls = fakeApi({ session: async () => alice, ...replace });
-  const events = { reached: vi.fn(), missed: vi.fn(), otherUser: vi.fn() };
+  const events = { reached: vi.fn(), missed: vi.fn(), otherUser: vi.fn(), session: vi.fn() };
   const slept: number[] = [];
   const made = new Line(calls, events, async (ms) => void slept.push(ms));
   made.trust("alice");
@@ -41,6 +41,15 @@ describe("a busy server", () => {
     expect([calls.login, calls.groups].map((call) => call.mock.calls.length)).toEqual([1, 1]);
     expect([events.reached, events.missed].map((event) => event.mock.calls.length)).toEqual([1, 1]);
   });
+});
+
+it("a long Retry-After is told at once, and a post is tried twice at most", async () => {
+  const { api, calls, slept } = line();
+  calls.groups.mockRejectedValue(refusal("unavailable", 503, 60));
+  await expect(api.groups()).rejects.toMatchObject({ retryAfter: 60 });
+  calls.post.mockRejectedValue(refusal("busy", 503, 1));
+  await expect(api.post({ key: "k", groups: ["a"], subject: "s", text: "t" })).rejects.toMatchObject({ code: "busy" });
+  expect([calls.groups.mock.calls.length, calls.post.mock.calls.length, slept]).toEqual([1, 2, [1250]]);
 });
 
 describe("the session of another user", () => {

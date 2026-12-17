@@ -222,6 +222,18 @@ describe("writing", () => {
     expect(one("#title").textContent).toBe("Answer");
   });
 
+  it("sets names of groups apart, and says where the answer goes only while it does", async () => {
+    const gonn = fakeSite({ a: [1], b: [1] });
+    const strange = { messageId: "<q@x>", groups: [{ group: "a", number: 1 }], answers: null, parts: [], headers: [["Newsgroups", "a"], ["Followup-To", "b,\u202Eevil"]].map(([name, value]) => ({ name, value })) };
+    const { app, one, press } = await show({ ...gonn.site, article: async () => strange as unknown as Article }, "#/group/a");
+    await press("a", " ", "F");
+    const note = () => one("#write-groups-notes .is-warning");
+    expect([...note().querySelectorAll("bdi")].map(({ textContent }) => textContent)).toEqual(["b", "\u202Eevil"]);
+    expect(note().textContent).toContain("So your answer goes there.");
+    await act(async () => app.changeWriting({ groups: "a" }));
+    expect(note().textContent).not.toContain("goes there");
+  });
+
   it("keeps the focus when the fields for the name go", async () => {
     const { app, one } = await answer();
     await act(async () => app.changeWriting({ identity: { name: "Ada", address: "ada@example.net" }, text: "Yes" }));

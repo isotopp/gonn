@@ -205,6 +205,14 @@ export class App {
       reached: () => this.connected(),
       missed: () => this.disconnected(),
       otherUser: ({ username }) => void this.otherUser(username),
+      session: (session) => {
+        if (this.state.phase === "in") {
+          this.set({ session });
+          if (!this.state.writing?.busy) {
+            write.followIdentity(this);
+          }
+        }
+      },
     }, this.ports.sleep);
     const { api } = line;
     const shelf = new Shelf(api, (error) => {
@@ -373,7 +381,7 @@ export class App {
    */
   private renew(): boolean {
     const lost = this.unsent || this.hasDraft || !this.mine.outbox.empty;
-    this.ports.drafts.write(undefined);
+    write.forgetDraft(this);
     this.mine.line.end();
     this.mine = this.newLogin();
     this.mine.line.away = this.away;
@@ -403,11 +411,11 @@ export class App {
     if (!back) {
       const [settings, groups] = await Promise.all([api.settings(), api.groups()]);
       this.set({ settings, groups, place: placeOf(this.ports.address.read()), intro: settings["seen-intro"] === true ? undefined : { step: 0 } });
-      write.restoreDraft(this, session.username);
       if (groups.groups.length === 0 && this.state.place.screen === "groups") {
         this.go({ screen: "all" });
       }
     }
+    write.restoreDraft(this, session.username);
     const motd = session.motd?.trim() || undefined;
     this.set({
       phase: "in",
@@ -416,6 +424,7 @@ export class App {
       session,
       motd: motd && digest(motd) !== this.state.settings["motd-seen"] ? motd : undefined,
     });
+    write.followIdentity(this);
     shelf.forgetFailed();
     outbox.resume();
     subscriptions.resume();
@@ -968,6 +977,18 @@ export class App {
     return names.split(/[\s,]+/).filter((name) => known.some((group) => group.name === name && group.posting === "moderated"));
   }
 
+  private asksGroups = false;
+
+  /** The form warns of moderated groups. Of one that is not among the reader's, only the whole list tells. */
+  knowGroups(): void {
+    const { writing, groups, all } = this.state;
+    const mine = new Set(groups?.groups.map(({ name }) => name));
+    if (writing && !all && !this.asksGroups && writing.groups.split(/[\s,]+/).some((name) => name !== "" && !mine.has(name))) {
+      this.asksGroups = true;
+      this.mine.api.allGroups().then((all) => this.set({ all })).catch((error: unknown) => this.failed(error, () => undefined)).finally(() => (this.asksGroups = false));
+    }
+  }
+
   private newThread(): void {
     const { place } = this.state;
     const group = this.screen === "article" ? this.placeOfShown()?.group : place.screen === "group" ? place.group : undefined;
@@ -1003,10 +1024,7 @@ export class App {
 
   /** Shows the text that waits. */
   goOnWriting(): void {
-    const { writing } = this.state;
-    if (writing) {
-      this.set({ writing: { ...writing, open: true } });
-    }
+    write.goOnWriting(this);
   }
 
   discardWriting(): void {

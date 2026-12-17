@@ -15,9 +15,15 @@ export interface LineEvents {
   missed(): void;
   /** The browser has the session of another user now. */
   otherUser(session: Session): void;
+  /** gonn has told the session of this user again, which may have changed on another device. */
+  session(session: Session): void;
 }
 
 const attempts = 4;
+/** Seconds. A longer wait is for the reader to know, and the caller tells him. */
+const longestRest = 5;
+/** The reader waits for these in front of a form that is locked. */
+const hasty: readonly string[] = ["post", "cancel"];
 const writes: readonly string[] = ["marks", "subscribe", "saveSettings", "logout", "addRule", "changeRule", "deleteRule", "post", "cancel"];
 const never = new Promise<never>(() => undefined);
 
@@ -91,7 +97,7 @@ export class Line {
         if (error.passing) {
           this.unsure = true; // Until the next attempt, somebody else may log in.
         }
-        if (closing || attempt >= attempts || !["too_many_requests", "busy", "unavailable"].includes(error.code)) {
+        if (closing || attempt >= (hasty.includes(name) ? 2 : attempts) || error.retryAfter > longestRest || !["too_many_requests", "busy", "unavailable"].includes(error.code)) {
           throw error;
         }
         await this.sleep(Math.max(error.retryAfter, 1) * 1000 + attempt * 250);
@@ -113,6 +119,9 @@ export class Line {
       }
       if (this.asking === asking) {
         this.unsure = false;
+      }
+      if (this.username !== undefined) {
+        this.events.session(session);
       }
       return session;
     }).finally(() => {

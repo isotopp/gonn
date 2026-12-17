@@ -1,7 +1,8 @@
+import { Fragment } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { App } from "../logic/app";
 import { texts } from "../logic/texts";
-import type { Writing } from "../logic/write";
+import { namesOf, type Writing } from "../logic/write";
 import { classes } from "./classes";
 
 /**
@@ -26,6 +27,7 @@ export function WriteView({ app, writing }: { app: App; writing: Writing }) {
       form.current!.querySelector<HTMLElement>(identity ? "#write-name" : "#write-text")!.focus();
     }
   }, [!identity]);
+  const goesThere = Array.isArray(asked) && namesOf(writing.groups).sort().join() === [...asked].sort().join();
   const own = app.state.session?.postIdentity;
   const moderated = app.moderatedOf(writing.groups);
   return (
@@ -52,9 +54,9 @@ export function WriteView({ app, writing }: { app: App; writing: Writing }) {
       <input id="write-groups" class="field write-field" type="text" autocomplete="off" autocapitalize="none" spellcheck={false} readOnly={busy} aria-describedby="write-groups-notes"
         value={writing.groups} onInput={(event) => app.changeWriting({ groups: event.currentTarget.value })} />
       <div id="write-groups-notes" class="write-notes" role="status">
-        {asked && <p class="write-note is-warning">{asked === "poster" ? texts.askedMail : texts.askedElsewhere(asked)}</p>}
-        {notHere.length > 0 && <p class="write-note quiet">{texts.notHere(notHere)}</p>}
-        {moderated.length > 0 && <p class="write-note quiet">{texts.moderatedGroup(moderated)}</p>}
+        {asked && <p class="write-note is-warning">{asked === "poster" ? texts.askedMail : <><WithNames text={texts.askedElsewhere} names={asked} />{goesThere && ` ${texts.answerGoesThere}`}</>}</p>}
+        {notHere.length > 0 && <p class="write-note quiet"><WithNames text={texts.notHere} names={notHere} /></p>}
+        {moderated.length > 0 && <p class="write-note quiet"><WithNames text={texts.moderatedGroup} names={moderated} /></p>}
       </div>
       <label class="write-label" for="write-subject">{texts.writeSubject}</label>
       <input id="write-subject" class="field write-field" type="text" maxLength={500} autocomplete="off" readOnly={busy}
@@ -66,6 +68,12 @@ export function WriteView({ app, writing }: { app: App; writing: Writing }) {
       <p class="error write-error" role="alert">{writing.error}</p>
     </form>
   );
+}
+
+/** Strangers made up these names, so each stands for itself, whatever way it is written. */
+function WithNames({ text, names }: { text: (names: string) => string; names: readonly string[] }) {
+  const [before, after] = text("\0").split("\0");
+  return <>{before}{names.map((name, at) => <Fragment key={name}>{at > 0 && ", "}<bdi>{name}</bdi></Fragment>)}{after}</>;
 }
 
 /** Leads back to the text that waits. */
