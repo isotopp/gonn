@@ -229,6 +229,17 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git push origin v0.2.0
    ```
 
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64` and tries both, and builds the macOS binary. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and the binary on the release page. If anything fails, it publishes nothing. A tag of another form, or one that is not on `main`, is refused.
+
+4. Watch it finish, and try the image:
+
+   ```sh
+   gh run watch "$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')"
+   podman run --rm ghcr.io/isotopp/gonn:0.2.0 version
+   ```
+
+To try all this without publishing, start the workflow by hand on a branch: `gh workflow run release --ref <branch>`.
+
 Never move or reuse a tag that was pushed: two different binaries would claim the same version. If a release is bad, make the next patch version.
 
 ## See also

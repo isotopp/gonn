@@ -1,0 +1,146 @@
+# Publishes a release for a pushed tag vMAJOR.MINOR.PATCH: the container image
+# for two architectures and a binary for macOS. Chapter 16 of the handbook says
+# how to make one. Started by hand, it does everything except publish.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # A push of a tag publishes, nothing else does.
+  TAG: ${{ github.ref_type == 'tag' && github.event_name == 'push' && github.ref_name || '' }}
+
+jobs:
+  tag:
+    name: Tag is a version on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: env.TAG != ''
+        run: .github/release-tag.sh "$TAG" origin/main
+
+  check:
+    needs: tag
+    uses: ./.github/workflows/check.yml
+
+  # Each image is built and tried on its own architecture. The publish job
+  # takes the files from here and builds nothing.
+  image:
+    name: Image for ${{ matrix.arch }}
+    needs: tag
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-26.04
+          - arch: arm64
+            os: ubuntu-26.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The version comes from the tags.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: podman --version
+      - run: make image
+      - run: make image-test
+      - name: Show the version, and compare it with the tag
+        run: |
+          podman run --rm localhost/gonn:latest version | tee version.txt
+          test -z "$TAG" || grep -qx "gonn $TAG" version.txt
+      - run: podman save --format oci-archive --output gonn-${{ matrix.arch }}.tar localhost/gonn:latest
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: gonn-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    name: Binary for macOS
+    needs: tag
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: make build BINARY=gonn-darwin-arm64
+      - name: Show the version, and compare it with the tag
+        run: |
+          ./gonn-darwin-arm64 version | tee version.txt
+          test -z "$TAG" || grep -qx "gonn $TAG" version.txt
+      - run: shasum -a 256 gonn-darwin-arm64 | tee gonn-darwin-arm64.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: gonn-darwin-arm64*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: [tag, check, image, macos]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: shasum -a 256 --check gonn-darwin-arm64.sha256
+      - name: Log in to the registry
+        run: printf '%s' "$GH_TOKEN" | podman login --username "${{ github.actor }}" --password-stdin ghcr.io
+      - name: Refuse to replace a release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1 || skopeo inspect --raw "docker://$IMAGE:${TAG#v}" >/dev/null 2>&1; then
+            echo "$TAG is published already, at least in part. Make the next patch version." >&2
+            exit 1
+          fi
+      - name: Publish the image
+        run: |
+          version=${TAG#v}
+          podman manifest create gonn
+          podman manifest add gonn oci-archive:gonn-amd64.tar
+          podman manifest add gonn oci-archive:gonn-arm64.tar
+          podman manifest push --all gonn "docker://$IMAGE:$version"
+          for name in "${version%.*}" latest; do
+            skopeo copy --all "docker://$IMAGE:$version" "docker://$IMAGE:$name"
+          done
+          skopeo inspect --raw "docker://$IMAGE:$version"
+      - name: Publish the release
+        run: |
+          cat > notes.md <<END
+          Container image for Linux (amd64 and arm64):
+
+              podman pull $IMAGE:${TAG#v}
+
+          \`gonn-darwin-arm64\` is the program for macOS on Apple silicon. It is not signed by Apple.
+
+          The [operators handbook](https://github.com/$GH_REPO/blob/$TAG/docs/handbook/README.md) says how to run gonn.
+          END
+          gh release create "$TAG" --verify-tag --title "gonn $TAG" --notes-file notes.md gonn-darwin-arm64 gonn-darwin-arm64.sha256
