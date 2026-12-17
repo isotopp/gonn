@@ -13,7 +13,14 @@ body {
 
 [hidden] { display: none !important; }
 
-.app { height: 100%; display: flex; flex-direction: column; }
+.app {
+  height: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
+  background: var(--color-panel);
+}
 
 /* Text that only a screen reader gets. */
 .spoken {
@@ -84,7 +91,7 @@ body {
   white-space: nowrap;
 }
 
-.app-main { flex: 1; min-height: 0; overflow-y: auto; }
+.app-main { flex: 1; min-height: 0; overflow-y: auto; background: var(--color-page); }
 .app-main:focus { outline: none; }
 
 .start { padding: var(--space-6) var(--space-4); text-align: center; }
@@ -128,9 +135,12 @@ body {
 }
 .caps { margin: 0; color: var(--color-error); font-weight: var(--weight-strong); }
 .app-place { white-space: nowrap; }
+.app-place:empty { display: none; }
+.go { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.go-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-footer { border-top: var(--border) solid var(--color-line); }
 
-.message { position: fixed; inset-inline: 0; bottom: var(--space-message); display: flex; justify-content: center; pointer-events: none; }
+.message { position: fixed; inset-inline: 0; bottom: calc(var(--space-message) + var(--edge-bottom)); display: flex; justify-content: center; pointer-events: none; }
 .message-box {
   margin: 0;
   padding: var(--space-2) var(--space-4);
@@ -261,6 +271,23 @@ body {
 :where(.thread:hover, .article-row:hover, .is-current) .thread-show { visibility: visible; }
 .thread-open:hover, .thread-show:hover { color: var(--color-text); }
 .symbol { width: 75%; fill: none; stroke: currentColor; stroke-width: 2; }
+.popup-button {
+  flex: none;
+  width: var(--symbol-size);
+  height: var(--symbol-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--color-text-quiet);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+}
+.popup-button:hover { color: var(--color-text); }
+.popup-button:focus-visible { outline: var(--focus) solid var(--color-accent); }
+:where(.thread:hover, .article-row:hover, .is-current, .group:hover, .group:focus-within) .popup-button { opacity: 1; }
+.thread-more { flex: none; display: flex; }
 .thread-sign { color: var(--color-accent); }
 .thread-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-selected .thread-subject { font-weight: var(--weight-strong); }
@@ -331,8 +358,11 @@ body {
 .older-title { margin: 0; font-size: var(--text-normal); }
 .older-list { margin: 0; padding: 0; list-style: none; }
 
+.article.is-fixed-width { font-family: var(--font-code); }
+
 @media (hover: none) {
   .thread-show { visibility: visible; }
+  .popup-button { opacity: 1; }
 }
 
 .dialog {
@@ -384,3 +414,61 @@ body {
 .dialog-text { margin: 0; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-4) 0 0; }
 .options-note { margin: var(--space-2) 0 0; }
+
+.popup { position: fixed; inset: var(--popup-y) auto auto var(--popup-x); width: max-content; max-width: calc(100% - var(--space-4)); margin: 0; }
+.popup-items { margin: 0; padding: 0; list-style: none; }
+.popup-item {
+  width: 100%;
+  min-height: var(--button-height);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.popup-item:hover { background: var(--color-hover); }
+.popup-item:focus-visible { outline: var(--focus) solid var(--color-accent); }
+
+/* As narrow as a phone. main.tsx has the same width. */
+@media (max-width: 40em) {
+  .key { display: none; }
+  .app-header { flex-wrap: wrap; gap: 0 var(--space-1); padding: var(--space-1) var(--space-2); }
+  .app-place { order: 1; flex: 1 0 100%; padding-inline: var(--space-3); white-space: normal; }
+  .app-footer { gap: var(--space-1); padding: var(--space-2); }
+  .grow { flex: none; }
+  .go { flex: 1; }
+  .page { padding-inline: var(--space-3); }
+  .menu { padding: 0; }
+
+  .thread {
+    display: grid;
+    grid-template: "state title title title more" 1fr "state author count age more" 1fr / auto 1fr auto auto auto;
+    gap: 0 var(--space-2);
+    position: relative;
+    border-radius: 0;
+    border-bottom: var(--border) solid var(--color-line);
+  }
+  .article-row { position: relative; border-radius: 0; border-bottom: var(--border) solid var(--color-line); }
+  .article-row-title { flex: 1; }
+  .thread-state { grid-area: state; }
+  .thread-title { grid-area: title; align-self: end; }
+  .thread-author { grid-area: author; align-self: start; width: auto; padding-inline-start: calc(var(--symbol-size) + var(--space-2)); }
+  .thread-count { grid-area: count; align-self: start; width: auto; }
+  .thread-age { grid-area: age; align-self: start; width: auto; }
+  .thread-more { grid-area: more; align-self: stretch; }
+  .thread-show { display: none; }
+  .popup-button { align-self: center; width: var(--button-height); height: var(--button-height); opacity: 1; }
+  /* The sign is small, but the finger may miss it by a little. */
+  .thread-open::after { content: ""; position: absolute; top: 0; bottom: 0; width: var(--button-height); }
+
+  .group-actions { display: none; }
+  .article { padding: var(--space-4) var(--space-3) var(--space-5); }
+  .article-charset { margin-inline-start: var(--space-3); flex-wrap: wrap; }
+
+  .dialog { max-width: 100%; }
+  .dialog-content { padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--edge-bottom)); }
+  .popup { inset: auto 0 0; width: 100%; max-width: none; border-radius: var(--radius-large) var(--radius-large) 0 0; }
+}

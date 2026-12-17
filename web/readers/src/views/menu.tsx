@@ -5,6 +5,7 @@ import { texts } from "../logic/texts";
 import { age, ageInWords, fullDate } from "../logic/time";
 import { pageNumber, rowsOf, type Row, type Visit } from "../logic/visit";
 import { classes } from "./classes";
+import { openPopup, PopupButton } from "./popup";
 
 /**
  * The menu is a treegrid: rows with a button in them, of which many can be
@@ -64,13 +65,14 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
       aria-level={child ? 2 : 1}
       aria-selected={row.chosen === "all"}
       aria-expanded={single ? undefined : row.open}
-      aria-label={rowName(row, app.singleKeys, now)}
+      aria-label={rowName(row, labelled(app), now)}
       tabIndex={current ? 0 : -1}
       data-home={current || undefined}
+      onContextMenu={(event) => openPopup(app, { kind: "row", at }, event)}
       onClick={(event) => (event.shiftKey ? app.chooseTo(at) : app.toggleRow(at))}
     >
       <span role="gridcell" class="thread-state">
-        {app.singleKeys && <span class="thread-label">{row.label}</span>}
+        {labelled(app) && <span class="thread-label">{row.label}</span>}
         <span class="thread-mark" aria-hidden="true">{row.chosen === "all" ? "✓" : row.chosen === "some" ? "–" : ""}</span>
         {row.chosen === "some" && <span class="spoken">{texts.someSelected(row.chosenCount, row.numbers.length)}</span>}
         {row.read && <span class="spoken">{texts.wasRead}</span>}
@@ -115,9 +117,15 @@ function RowView({ app, row, at, current, now }: { app: App; row: Row; at: numbe
         <span aria-hidden="true">{age(row.first.date, now)}</span>
         <span class="spoken">{ageInWords(row.first.date, now)}</span>
       </span>
+      <span role="gridcell" class="thread-more">
+        <PopupButton app={app} popup={{ kind: "row", at }} name={child ? row.first.from : row.source.subject} />
+      </span>
     </div>
   );
 }
+
+/** A narrow window has no labels: they help only with a keyboard, and the subject needs the room. */
+const labelled = (app: App) => app.singleKeys && !app.state.narrow;
 
 /** What a screen reader says for a row: its texts without the names of the buttons. */
 function rowName(row: Row, labels: boolean, now: number): string {

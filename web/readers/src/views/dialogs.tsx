@@ -5,6 +5,7 @@ import { commandsOf, keyText, shortcutsOf } from "../logic/commands";
 import { findGroups } from "../logic/groups";
 import { texts } from "../logic/texts";
 import { classes } from "./classes";
+import { PopupView } from "./popup";
 
 export function DialogView({ app, state }: { app: App; state: State }) {
   switch (state.dialog) {
@@ -16,13 +17,15 @@ export function DialogView({ app, state }: { app: App; state: State }) {
       return <GoToView app={app} state={state} />;
     case "logout":
       return <LogoutView app={app} />;
+    case "popup":
+      return <PopupView key={JSON.stringify(state.popup)} app={app} />;
     case undefined:
       return null;
   }
 }
 
 /** The browser keeps the focus inside, closes it on Escape and gives the focus back. */
-function Dialog({ id, title, onClose, children }: { id: string; title: string; onClose: () => void; children: ComponentChildren }) {
+export function Dialog({ id, class: name, title, onClose, children }: { id: string; class?: string; title: string; onClose: () => void; children: ComponentChildren }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -30,11 +33,13 @@ function Dialog({ id, title, onClose, children }: { id: string; title: string; o
     return () => element.close();
   }, []);
   return (
-    <dialog ref={dialog} id={id} class="dialog" aria-labelledby="dialog-title" onClose={onClose}
+    <dialog ref={dialog} id={id} class={classes("dialog", name)} aria-labelledby="dialog-title"
+      // The event comes late. It must not close the next dialog.
+      onClose={() => dialog.current?.isConnected && onClose()}
       onClick={(event) => event.target === dialog.current && onClose()}>
       <div class="dialog-content">
         <header class="dialog-header">
-          <h2 id="dialog-title" class="dialog-title">{title}</h2>
+          <h2 id="dialog-title" class="dialog-title"><bdi>{title}</bdi></h2>
           <button class="button is-framed" onClick={onClose}>{texts.close}</button>
         </header>
         {children}
@@ -47,9 +52,9 @@ function Dialog({ id, title, onClose, children }: { id: string; title: string; o
 function HelpView({ app }: { app: App }) {
   const close = () => app.closeDialog();
   return (
-    <Dialog id="help" title={texts.keysOf[app.screen]} onClose={close}>
+    <Dialog id="help" title={(app.state.narrow ? texts.moreOf : texts.keysOf)[app.screen]} onClose={close}>
       <ul class="commands">
-        {app.screen === "menu" && app.singleKeys && (
+        {app.screen === "menu" && app.singleKeys && !app.state.narrow && (
           <li class="command is-label">
             <span class="command-text">{texts.labelsHelp}</span>
             <span class="command-keys"><kbd class="key">a–z</kbd><kbd class="key">0–9</kbd></span>
@@ -93,6 +98,14 @@ function SettingsView({ app, state }: { app: App; state: State }) {
           {texts.settingPassedOver}
         </label>
         <span id="passed-over-help" class="setting-help quiet">{texts.settingPassedOverHelp}</span>
+      </p>
+      <p class="setting">
+        <label class="setting-label">
+          <input class="setting-box" type="checkbox" aria-describedby="fixed-width-help" checked={state.settings["fixed-width"] === true}
+            onChange={(event) => app.changeSetting("fixed-width", event.currentTarget.checked)} />
+          {texts.settingFixedWidth}
+        </label>
+        <span id="fixed-width-help" class="setting-help quiet">{texts.settingFixedWidthHelp}</span>
       </p>
       <p class="setting">
         <label class="setting-label">

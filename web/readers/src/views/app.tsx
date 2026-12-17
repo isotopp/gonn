@@ -35,9 +35,10 @@ export function AppView({ app }: { app: App }) {
         <h1 id="title" class="app-title">{title(state)}</h1>
         <span id="caps" class="caps" role="status">{state.caps && app.singleKeys && texts.capsLock}</span>
         <span id="place" class="app-place quiet">{placeText(app)}</span>
-        <CommandButton app={app} id="settings" class="button" popup="dialog">{texts.settings}</CommandButton>
-        <CommandButton app={app} id="help" class="button" popup="dialog">{texts.keys}</CommandButton>
-        <button class="button logout" onClick={() => void app.logout()}>{texts.logout}</button>
+        {/* A narrow window has no room for them, and shows them under "More". */}
+        {!state.narrow && <CommandButton app={app} id="settings" class="button" popup="dialog">{texts.settings}</CommandButton>}
+        <CommandButton app={app} id="help" class="button" popup="dialog">{state.narrow ? texts.more : texts.keys}</CommandButton>
+        {!state.narrow && <CommandButton app={app} id="logout" class="button logout">{texts.logout}</CommandButton>}
       </header>
       <div id="connection" class="connection" role="status">
         {(state.offline || app.marksWait) && (
@@ -55,17 +56,17 @@ export function AppView({ app }: { app: App }) {
       </main>
       <footer id="footer" class="app-footer" aria-label={texts.footerName}>
         {state.visit && state.visit.starts.length > 1 && app.screen === "menu" && (
-          <CommandButton app={app} id="previousPage" class="button">{texts.previousPage}</CommandButton>
+          <CommandButton app={app} id="previousPage" class="button" label={texts.previousPage}>{state.narrow ? texts.previousPageShort : texts.previousPage}</CommandButton>
         )}
         <span class="grow" />
-        {app.screen === "article" && <CommandButton app={app} id="back" class="button">{app.backText}</CommandButton>}
+        {app.screen === "article" && <CommandButton app={app} id="back" class="button" label={app.backText}>{state.narrow ? (app.backText === texts.backToMenu ? texts.backToMenuShort : texts.previousPageShort) : app.backText}</CommandButton>}
         {app.screen === "article" && state.peeks.length === 0 && state.visit?.reading && endOfThread(state.visit) > state.visit.reading.at + 1 && (
-          <CommandButton app={app} id="skipThread" class="button">{texts.skipThread}</CommandButton>
+          <CommandButton app={app} id="skipThread" class="button" label={texts.skipThread}>{state.narrow ? texts.skipThreadShort : texts.skipThread}</CommandButton>
         )}
-        {app.screen === "menu" && state.visit && state.visit.chosen.size > 0 && !isLastPage(state.visit) && (
+        {app.screen === "menu" && state.visit && state.visit.chosen.size > 0 && !state.narrow && !isLastPage(state.visit) && (
           <CommandButton app={app} id="readNow" class="button">{texts.readNow}</CommandButton>
         )}
-        <CommandButton app={app} id="go" elementId="go" class="button is-main go">{app.goText}</CommandButton>
+        <CommandButton app={app} id="go" elementId="go" class="button is-main go"><span class="go-text">{app.goText}</span></CommandButton>
       </footer>
       <DialogView app={app} state={state} />
       {/* Both stay in the page, so that a screen reader hears each change. */}

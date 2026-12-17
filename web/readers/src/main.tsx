@@ -29,6 +29,11 @@ const app = new App({
   },
 });
 
+// The style sheet has the same width.
+const narrow = matchMedia("(max-width: 40em)");
+narrow.addEventListener("change", () => app.setNarrow(narrow.matches));
+app.setNarrow(narrow.matches);
+
 window.addEventListener("popstate", () => app.addressChanged());
 
 window.addEventListener("online", () => app.tryAgain());

@@ -25,7 +25,7 @@ it("every class and id of the guide is in the app", () => {
 });
 
 it("dark changes every colour", () => {
-  const [light, dark] = without(theme).split("@media");
+  const [light, dark] = without(theme).split("@media (prefers-color-scheme: dark)");
   const colours = (css: string) => unique(css.matchAll(/(--color-[a-z-]+):/g));
   expect(colours(dark!)).toEqual(colours(light!));
 });
@@ -49,7 +49,7 @@ it("rules weigh two classes at most, and a state such as :hover is one", () => {
 });
 
 it("the guide lists every class of the app", () => {
-  const inViews = [...(sources + html).matchAll(/\bclass(?:=|es\(|: )(?:"([^"]*)"|\{classes\(([\s\S]*?)\)\})/g)].flatMap((match) => match[1] ?? [...match[2]!.replace(/=== "[a-z]+"/g, "").matchAll(/"([a-z][a-z0-9 -]*)"/g)].map((name) => name[1]!));
+  const inViews = [...(sources + html).matchAll(/\bclass(?:=|es\(|: )(?:"([^"]*)"|\{classes\(([\s\S]*?)\)\})/g)].flatMap((match) => match[1] ?? [...match[2]!.replace(/=== "[a-z]+"|\["[a-z-]+"\]/g, "").matchAll(/"([a-z][a-z0-9 -]*)"/g)].map((name) => name[1]!));
   const inRules = [...without(app).matchAll(/\.([a-z][a-z0-9-]*)/g)].map((match) => match[1]!);
   const listed = guide.replace("`is-depth-0` to `is-depth-6`", [0, 1, 2, 3, 4, 5, 6].map((depth) => `\`.is-depth-${depth}\``).join()).replace("`.is-level-1` to `.is-level-3`", "`.is-level-1.is-level-2.is-level-3`");
   const names = new Set([...listed.matchAll(/`([.#][a-z][a-z0-9.#-]*)`/g)].flatMap((match) => [...match[1]!.matchAll(/\.([a-z0-9-]+)/g)].map((name) => name[1]!)));

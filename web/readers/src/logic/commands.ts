@@ -9,6 +9,7 @@ export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
+  | "rowMenu" | "logout"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
@@ -22,6 +23,7 @@ const anywhere: readonly Command[] = [
   { id: "goTo", keys: ["G"], label: "Go to a group by its name" },
   { id: "help", keys: ["?"], label: "Show the keys of this screen" },
   { id: "settings", keys: [], label: "Settings" },
+  { id: "logout", keys: [], label: "Log out" },
 ];
 
 const betweenGroups: readonly Command[] = [
@@ -37,6 +39,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "moveUp", keys: ["Shift+ArrowUp"], label: "Move the group up" },
     { id: "moveDown", keys: ["Shift+ArrowDown"], label: "Move the group down" },
     { id: "unsubscribe", keys: ["U"], label: "Unsubscribe from the group" },
+    { id: "rowMenu", keys: [","], label: "Open the menu of the group" },
     { id: "findGroups", keys: ["A"], label: "Find and choose groups" },
     ...anywhere,
   ],
@@ -55,6 +58,7 @@ export const commands: Readonly<Record<ScreenName, readonly Command[]>> = {
     { id: "open", keys: ["ArrowRight"], label: "Open the thread, or show the article" },
     { id: "close", keys: ["ArrowLeft", ")"], label: "Close the thread" },
     { id: "openLabel", keys: ["("], label: "Open the thread whose label follows" },
+    { id: "rowMenu", keys: [","], label: "Open the menu of the row: read, unread and more" },
     { id: "previousPage", keys: ["Shift+Space", "PageUp", "<"], label: "Previous page" },
     { id: "nextPageUnseen", keys: ["PageDown"], label: "Next page, passing nothing over" },
     { id: "finishAll", keys: ["X"], label: "Pass over all pages, then read what is selected" },

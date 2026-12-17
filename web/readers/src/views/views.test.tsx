@@ -132,6 +132,23 @@ describe("a screen reader", () => {
   });
 });
 
+describe("a narrow window", () => {
+  it("has no labels, and everything else under More and in the menu of a row", async () => {
+    const { app, one, wait } = await show(fakeSite({ a: [2, 1], b: [1] }).site, "#/group/a");
+    act(() => app.setNarrow(true));
+    await wait();
+    expect(one(".thread-label")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^T1, /);
+    expect([...root!.querySelectorAll("#header button")].map((button) => button.textContent)).toEqual(["Groups", "More?"]);
+    act(() => app.run("help"));
+    expect([...root!.querySelectorAll(".command-text")].map((text) => text.textContent)).toEqual(expect.arrayContaining(["Settings", "Log out"]));
+    act(() => app.closeDialog());
+    act(() => one(".popup-button").click());
+    expect(one("dialog#popup").textContent).toContain("Show its 2 articles");
+    expect(document.activeElement?.textContent).toBe("Select");
+  });
+});
+
 it("no row moves when the first group is chosen", async () => {
   const gonn = fakeSite({ a: [1] }).site;
   const none = { version: "1", groups: [] };

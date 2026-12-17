@@ -28,7 +28,7 @@ export function ArticleView({ app, state, shown }: { app: App; state: State; sho
   const article = slot?.status === "ready" ? slot.article : undefined;
   const subject = (article && headerOf(article.headers, "Subject")) || known?.thread.subject || "";
   return (
-    <article ref={home} id="article" class="article" tabIndex={-1} data-home aria-labelledby="article-title" aria-busy={!slot || slot.status === "loading"}>
+    <article ref={home} id="article" class={classes("article", state.settings["fixed-width"] === true && "is-fixed-width")} tabIndex={-1} data-home aria-labelledby="article-title" aria-busy={!slot || slot.status === "loading"}>
       <header class="article-header">
         <h2 id="article-title" class="article-title"><bdi>{subject}</bdi></h2>
         {article

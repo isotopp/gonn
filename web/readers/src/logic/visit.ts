@@ -179,6 +179,16 @@ export function choose(visit: Visit, numbers: readonly number[], on: boolean): V
   return { ...visit, chosen, marks };
 }
 
+/** Marks articles as read or unread. Neither is chosen then. */
+export function markNumbers(visit: Visit, numbers: readonly number[], state: "read" | "unread"): Visit {
+  const gone = new Set(numbers);
+  return {
+    ...visit,
+    marks: new Map([...visit.marks, ...numbers.map((number) => [number, state] as const)]),
+    chosen: new Set([...visit.chosen].filter((number) => !gone.has(number))),
+  };
+}
+
 const later = new WeakMap<Menu, ReadonlySet<number>>();
 
 function keptForLater(menu: Menu): ReadonlySet<number> {

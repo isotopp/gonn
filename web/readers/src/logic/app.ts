@@ -12,6 +12,7 @@ import { changedMarks, type Batch } from "./marks";
 import { Outbox } from "./outbox";
 import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
+import { itemsOf, titleOf, type Popup, type PopupItem } from "./popup";
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
 import { SubscriptionQueue } from "./subscriptions";
 import { texts } from "./texts";
@@ -49,7 +50,11 @@ export interface State {
   readonly offline: boolean;
   /** Whether Caps Lock is on, as far as the last key or click told. */
   readonly caps: boolean;
-  readonly dialog: "goTo" | "help" | "settings" | "logout" | undefined;
+  readonly dialog: "goTo" | "help" | "settings" | "logout" | "popup" | undefined;
+  /** What the open menu of a row is for, with the dialog `popup`. */
+  readonly popup: Popup | undefined;
+  /** Whether the window is as narrow as a phone. Labels and long names of buttons need room. */
+  readonly narrow: boolean;
   /** "(" was pressed, and the label of a thread has to follow. */
   readonly opening: boolean;
   /** All groups of the account, once they were asked for. */
@@ -119,6 +124,8 @@ const initial: State = {
   older: undefined,
   more: false,
   dialog: undefined,
+  popup: undefined,
+  narrow: false,
   opening: false,
   all: undefined,
   filter: "",
@@ -308,7 +315,7 @@ export class App {
     this.probe = undefined;
     this.probeWait = 0;
     this.returned = 0;
-    this.state = { ...initial, caps: this.state.caps };
+    this.state = { ...initial, caps: this.state.caps, narrow: this.state.narrow };
     this.ports.address.write(hashOf(initial.place));
     return lost;
   }
@@ -478,6 +485,12 @@ export class App {
     }
   }
 
+  setNarrow(narrow: boolean): void {
+    if (narrow !== this.state.narrow) {
+      this.set({ narrow });
+    }
+  }
+
   /** Takes a label, also the one after "(". */
   private pressLabel(key: string, repeat: boolean): boolean {
     const { visit, opening } = this.state;
@@ -511,6 +524,8 @@ export class App {
         return this.set({ dialog: command });
       case "undo":
         return this.undo();
+      case "logout":
+        return void this.logout();
     }
     if (this.screen === "menu" || this.screen === "article") {
       return this.runInGroup(command);
@@ -528,6 +543,10 @@ export class App {
         return cursor === undefined ? undefined : this.moveGroup(cursor, command === "moveUp" ? -1 : 1);
       case "unsubscribe":
         return cursor === undefined ? undefined : this.unsubscribe(cursor);
+      case "rowMenu": {
+        const name = cursor ?? this.groupNames[0];
+        return name === undefined ? undefined : this.openPopup({ kind: "group", name });
+      }
       case "findGroups":
         return this.go({ screen: "all" });
       case "myGroups":
@@ -566,7 +585,7 @@ export class App {
         if (queue) {
           this.advanceTo(reading.endOfThread(visit!), "whole");
           if (this.state.visit?.menu === visit!.menu && this.state.place.screen === "group") {
-            this.say(texts.threadSkipped(reading.newlyRead(visit!, this.state.visit)), true);
+            this.say(texts.articlesMarked(reading.newlyRead(visit!, this.state.visit)), true);
           }
         }
         return true;
@@ -635,6 +654,8 @@ export class App {
       }
       case "close":
         return this.openRow(visit.cursor, false);
+      case "rowMenu":
+        return this.openPopup({ kind: "row", at: visit.cursor });
       case "openLabel":
         return this.set({ opening: true });
       case "previousPage":
@@ -739,6 +760,18 @@ export class App {
     if (row) {
       this.set({ visit: { ...visit, cursor: at } });
       this.peek({ group: visit.menu.group, number: row.first.number });
+    }
+  }
+
+  /** Marks what a row stands for. */
+  markRow(at: number, state: "read" | "unread"): void {
+    const { visit } = this.state;
+    const row = visit && visits.rowsOf(visit)[at];
+    if (row) {
+      const next = { ...visits.markNumbers(visit, row.numbers, state), cursor: at };
+      this.record(visit, next);
+      this.step(next);
+      this.say((state === "read" ? texts.articlesMarked : texts.markedUnread)(row.numbers.length), true);
     }
   }
 
@@ -1386,10 +1419,32 @@ export class App {
   }
 
   closeDialog(): void {
-    this.set({ dialog: undefined });
+    this.set({ dialog: undefined, popup: undefined });
   }
 
-  changeSetting(name: "keep-passed-over" | "single-keys", value: boolean): void {
+  openPopup(popup: Popup): void {
+    if (popup.kind === "row" && this.state.visit) {
+      this.set({ visit: { ...this.state.visit, cursor: popup.at } });
+    }
+    this.set({ dialog: "popup", popup });
+  }
+
+  get popupTitle(): string {
+    return this.state.popup ? titleOf(this, this.state.popup) : "";
+  }
+
+  get popupItems(): readonly PopupItem[] {
+    const { popup } = this.state;
+    return !popup ? [] : itemsOf(this, popup).map(({ label, run }) => ({
+      label,
+      run: () => {
+        this.closeDialog();
+        run();
+      },
+    }));
+  }
+
+  changeSetting(name: "keep-passed-over" | "single-keys" | "fixed-width", value: boolean): void {
     this.save({ [name]: value });
   }
 

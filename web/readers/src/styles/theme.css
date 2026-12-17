@@ -62,6 +62,31 @@
   --width-author: 9.5rem;
   --width-number: 2.75rem;
   --indent: 1rem;
+
+  /* Set by the app where the menu of a row opens. */
+  --popup-x: 0px;
+  --popup-y: 0px;
+
+  /* What a phone keeps for itself at the edges of its screen. */
+  --edge-top: env(safe-area-inset-top, 0px);
+  --edge-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-left: env(safe-area-inset-left, 0px);
+  --edge-right: env(safe-area-inset-right, 0px);
+}
+
+/* For a finger. */
+@media (pointer: coarse), (max-width: 40em) {
+  :root {
+    --row-height: max(2.75rem, 44px);
+    --button-height: max(2.75rem, 44px);
+  }
+}
+
+/* A row of the menu has two lines here. */
+@media (max-width: 40em) {
+  :root {
+    --row-height: max(3.75rem, 60px);
+  }
 }
 
 @media (prefers-color-scheme: dark) {

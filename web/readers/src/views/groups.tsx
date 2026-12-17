@@ -4,6 +4,7 @@ import type { App, State } from "../logic/app";
 import { shownGroups } from "../logic/app";
 import { texts } from "../logic/texts";
 import { classes } from "./classes";
+import { openPopup, PopupButton } from "./popup";
 
 /** Moves the focus to the row of the cursor when a key has moved that. */
 function useCursor(cursor: string | undefined, order: string) {
@@ -50,7 +51,8 @@ export function GroupsView({ app, state }: { app: App; state: State }) {
           <li
             key={group.name}
             class={classes("group", group.unread > 0 && "has-news", over === group.name && dragged !== group.name && "is-target")}
-            draggable
+            draggable={!state.narrow}
+            onContextMenu={(event) => openPopup(app, { kind: "group", name: group.name }, event)}
             onFocusIn={() => app.setCursor(group.name)}
             onDragStart={(event) => {
               event.dataTransfer!.setData("text/plain", group.name);
@@ -103,6 +105,7 @@ function GroupRow({ app, group, current }: { app: App; group: Group; current: bo
         <button tabIndex={tab} class="button" aria-label={texts.moveDown(group.name)} title={texts.moveDown(group.name)} onClick={() => app.moveGroup(group.name, 1)}>↓</button>
         <button tabIndex={tab} class="button" aria-label={texts.unsubscribeFrom(group.name)} onClick={() => app.unsubscribe(group.name)}>{texts.unsubscribe}</button>
       </span>
+      <PopupButton app={app} popup={{ kind: "group", name: group.name }} name={group.name} />
     </>
   );
 }

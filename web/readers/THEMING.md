@@ -6,7 +6,7 @@ A theme is a style sheet that comes after the app's own. There is no switch for 
 - It selects by the classes and ids below for anything else. The app's own rules select by one or two classes, and a state such as `:hover` counts as one. So a rule of the theme with the same classes wins.
 - It must not rely on the names of elements, their order or their nesting.
 
-Light and dark are two sets of values for the same names. The app follows the system. A theme for both sets its colours twice, the second time in `@media (prefers-color-scheme: dark)`.
+Light and dark are two sets of values for the same names. The app always follows the system, also when that changes while the page is open. A theme for both sets its colours twice, the second time in `@media (prefers-color-scheme: dark)`.
 
 A name on this page stays. A test fails when one is gone from the app, and when the app has a custom property or a class that is not here.
 
@@ -31,9 +31,11 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--space-message` | The distance of a message from the bottom |
 | `--radius-small`, `--radius`, `--radius-large` | Round corners |
 | `--border`, `--border-strong`, `--focus` | The width of lines, of the mark of a quotation, and of the focus |
-| `--row-height` | The height of a row in the menu. It decides how many fit on a page. |
+| `--row-height` | The height of a row in the menu. It decides how many fit on a page. It has a second value for a finger and a third for a narrow window, and so has `--button-height`. |
 | `--symbol-size`, `--button-height` | Symbols and labels, and buttons and fields |
 | `--width-list`, `--width-article`, `--width-form`, `--width-dialog` | The greatest widths |
+| `--popup-x`, `--popup-y` | Where the menu of a row opens. The app sets them; a theme does not. |
+| `--edge-top`, `--edge-bottom`, `--edge-left`, `--edge-right` | What a phone keeps for itself at the edges of its screen |
 | `--width-author`, `--width-number`, `--indent` | Columns of the menu, and how much an answer is indented |
 
 ## Classes and ids
@@ -43,7 +45,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.app`, `.app-header`, `.app-title`, `.app-main`, `#header`, `#title`, `#main` | The frame |
 | `#connection`, `.connection`, `.connection-text` | The note that the connection is gone or marks wait |
 | `#caps`, `.caps` | The note that Caps Lock is on |
-| `.app-footer`, `.app-place`, `#footer`, `#place`, `#go`, `.go` | The bar at the bottom with the button to go on, and the note beside the title |
+| `.app-footer`, `.app-place`, `#footer`, `#place`, `#go`, `.go`, `.go-text` | The bar at the bottom with the button to go on, and the note beside the title |
 | `.button`, `.field`, `.key`, `.logout` | Buttons, text fields, the name of a key, and the button to log out |
 | `.button.is-main`, `.button.is-framed` | The button to go on with, and one with a frame |
 | `.spoken`, `.grow` | Text that only a screen reader gets, and the empty space in a bar |
@@ -59,9 +61,10 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |
 | `#menu`, `.menu`, `.menu-space`, `.menu-ruler`, `.menu-empty` | The menu of a group, the place for it, what measures the rows, and an empty menu |
 | `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
-| `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.symbol` | The parts of a row |
+| `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.thread-more`, `.symbol` | The parts of a row |
 | `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |
-| `#article`, `.article`, `.article-header`, `#article-title`, `.article-title`, `.article-by`, `.article-author`, `.article-date`, `.article-groups` | An article and its heading |
+| `.popup-button`, `#popup`, `.popup`, `.popup-items`, `.popup-item` | The button at the end of a row, and the menu that it opens |
+| `#article`, `.article`, `.article-header`, `#article-title`, `.article-title`, `.article-by`, `.article-author`, `.article-date`, `.article-groups` | An article and its heading. It has `.is-fixed-width` if the reader wants that typeface. |
 | `.article-actions`, `.article-answers`, `.article-older`, `.article-source`, `.article-charset` | What can be done with it |
 | `.article-body`, `.article-text`, `.article-note`, `.article-link`, `.article-link-host` | Its text, notes of the app, links, and the real host of a link that hides it |
 | `.article-quotes`, `.article-quote`, `.article-fold` | A quotation with its levels `.is-level-1` to `.is-level-3`, and the button that opens a long one |
