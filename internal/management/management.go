@@ -305,6 +305,10 @@ func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
 		work.mu.Lock()
 		if work.closed {
 			work.mu.Unlock()
+			if strings.HasPrefix(r.URL.Path, readerapi.Prefix) {
+				readerapi.RefuseUnavailable(w, r)
+				return
+			}
 			refuse(w, stopping)
 			return
 		}

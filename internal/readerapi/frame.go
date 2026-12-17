@@ -287,6 +287,10 @@ var (
 	errUnavailable = &apiError{code: codeUnavailable, text: "Temporarily unavailable. Try again.", retryAfter: 1}
 )
 
+// RefuseUnavailable answers a request that the listener gets while gonn stops,
+// in the form that clients of this interface expect.
+func RefuseUnavailable(w http.ResponseWriter, r *http.Request) { writeError(w, r, errUnavailable) }
+
 // writeError sends err, and logs it when only the operator can do something
 // about it.
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
