@@ -28,3 +28,7 @@ Reviewed on 2026-12-17: `0605e33..526b734`, T-01 to T-05. Two reviewers read it 
 | P5 | T-05: claims about SELinux and firewalld were not tried | Tried on AlmaLinux 9.9, see [T-05](reports/T-05.md#tried-on-almalinux-with-selinux) |
 | P6 | US-01, "no file repeats it": the unit and chapter 18 name `0.1.0` | Kept: an example needs a number, and that version stays available |
 | P7 | `TestDiskFullAgainAndAgain` no longer limits a read to one second, which the article-store review had asked for | Kept, **for the operator to confirm**. The limit failed on a slow machine without a fault in gonn ([T-02](reports/T-02.md#two-faults-in-the-tests)). The test still fails if reads stop while the disk is full |
+
+## After the review
+
+The first full run on the pull request failed, rightly: GitHub tests the branch merged with `main`, where the web-versions epic had landed since. gonn now has `docs/` inside its binary, so the image could no longer be built without it, and a new scan of public pages did not know `ghcr.io`. Both are fixed with the merge of `main` into this branch.
