@@ -27,16 +27,16 @@ func TestRoundOnAFullDiskIsNoFailure(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	var writing, syncing atomic.Bool
-	fault := func(set *atomic.Bool) func(string) error {
+	fault := func(set *atomic.Bool, errno syscall.Errno) func(string) error {
 		return func(string) error {
 			if set.Load() {
-				return syscall.ENOSPC
+				return errno
 			}
 			return nil
 		}
 	}
 	history, err := articles.Open(ctx, filepath.Join(dir, articles.Dirname),
-		articles.Options{Faults: articles.Faults{Write: fault(&writing), Sync: fault(&syncing)}})
+		articles.Options{Faults: articles.Faults{Write: fault(&writing, syscall.ENOSPC), Sync: fault(&syncing, syscall.EIO)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestRoundOnAFullDiskIsNoFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	syncing.Store(true)
-	if err := confirm(ctx); !errors.Is(err, syscall.ENOSPC) {
+	if err := confirm(ctx); !errors.Is(err, syscall.EIO) {
 		t.Fatalf("a post after a failed sync is confirmed with %v; want an error", err)
 	}
 	if snapshot := state.Snapshot(); snapshot.State != admissionstate.Failed || snapshot.Reason != "article store failed" {

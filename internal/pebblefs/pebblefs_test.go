@@ -261,9 +261,8 @@ func TestFailureDuringEveryOperation(t *testing.T) {
 	failures := []string{"sync .log", "sync .sst", "sync MANIFEST", "sync db", "close .log", "close .sst", "remove"}
 	for _, op := range append(failures, operations...) {
 		cause := syscall.EIO
-		if strings.HasPrefix(op, "sync") && op != "sync .sst" {
-			// A failed sync is final whatever the error, except that a table
-			// without space is written again: TestFlushWithoutSpaceForTheSync.
+		if op == "sync db" {
+			// Nothing can write the entries of a directory again.
 			cause = syscall.ENOSPC
 		}
 		if strings.HasPrefix(op, "create") {
