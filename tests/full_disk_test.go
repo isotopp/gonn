@@ -212,6 +212,7 @@ func TestStopWhileTheDiskIsFullOrFails(t *testing.T) {
 			for _, id := range ids {
 				browseResponse(t, news, read, "STAT "+id, "223")
 			}
+			t.Logf("%d articles were acknowledged", len(ids))
 			if len(ids) < 10 {
 				t.Errorf("only %d articles were acknowledged", len(ids))
 			}
@@ -244,6 +245,8 @@ func (s *syncRoundSite) feedUntilFull(connections int, fill func()) (acknowledge
 				} else {
 					return
 				}
+				// Enough articles come without taking the CPUs of other tests.
+				time.Sleep(time.Millisecond)
 			}
 		})
 	}

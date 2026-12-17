@@ -27,6 +27,7 @@ func (s compared) Close() error { return s.Store.Close(context.Background()) }
 // To repeat one seed, name it: -run 'TestSameAnswersAsTheModel/^17$'.
 // GONN_SEEDS sets how many there are.
 func TestSameAnswersAsTheModel(t *testing.T) {
+	t.Parallel()
 	seeds := uint64(times(t, "GONN_SEEDS", 40))
 	if os.Getenv("GONN_TEST_DAEMON_RACE") == "1" {
 		seeds = 3 // One goroutine files, so there is little to find.
