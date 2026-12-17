@@ -25,10 +25,10 @@ The decision is to append each article to a file per peer, as INN does, and to l
 
 As a site operator, I do not pay for the simpler queue with my feed.
 
-- With one downstream peer, gonn accepts at least 80 % as many articles per second as at the epic's starting commit, on the Mac, and the last article reaches the peer after at most 1.25 times the time.
+- With one downstream peer, gonn accepts at least 80 % as many articles per second as at the epic's starting commit, and the last article reaches the peer after at most 1.25 times the time.
 - Without a peer, filing is no slower than at the starting commit, within the range of the runs.
 
-**Completion evidence.** Medians and ranges of three alternating runs against the starting commit, recorded in the epic directory with the machine and revision. The end of a relay run is when the downstream has every article, not when the queue looks empty.
+**Completion evidence.** Medians and ranges of alternating runs against the starting commit on a Linux server, as production runs on Linux (operator, 2026-12-17), recorded in the epic directory with the machine and revision. The end of a relay run is when the downstream has every article, not when the queue looks empty.
 
 ## US-02 · Every queued article is offered, fresh news first
 

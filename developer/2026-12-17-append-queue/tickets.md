@@ -245,7 +245,7 @@ Read(dir) ([]Entry, error)                  // what is waiting; changes nothing,
 
 **Outcome.** gonn stays within the limits of US-01.
 
-- `tests/load-compare.sh` with `empty` and `relay`, the starting commit against the epic, on the Mac: medians and ranges of three alternating runs.
+- `tests/load-compare.sh` with `empty` and `relay`, the starting commit against the epic, on a Linux server: medians and ranges of alternating runs. The operator dropped the runs on the Mac on 2026-12-17, as production runs on Linux.
 - The length of a queue's sync before and after, from `gonn stats`.
 
 **If a limit is missed,** the report shows where the time goes, with a profile, and proposes what to do. Further work is a change of plan and needs approval. There is no tuning within the limits: the simpler code wins.
