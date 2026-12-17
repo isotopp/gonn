@@ -129,7 +129,8 @@ func TestCountersJSON(t *testing.T) {
 			Peer     string `json:"peer"`
 			Syncs    int64  `json:"syncs"`
 		} `json:"databases"`
-		Outbound []struct {
+		ArticleStore map[string]int64 `json:"article_store"`
+		Outbound     []struct {
 			Name         string                           `json:"name"`
 			Accepted     int64                            `json:"accepted"`
 			Waiting      *int64                           `json:"waiting"`
@@ -167,6 +168,9 @@ func TestCountersJSON(t *testing.T) {
 		t.Errorf("spools %+v", got.Spools)
 	case got.SyncRounds != 3 || len(got.Databases) != 3 || got.Databases[2].Peer != "down.example":
 		t.Errorf("sync rounds %d, databases %+v", got.SyncRounds, got.Databases)
+	case !maps.Equal(got.ArticleStore, map[string]int64{"size_bytes": 5_000_000, "log_written_bytes": 300,
+		"flush_written_bytes": 200, "compaction_written_bytes": 1000, "compaction_debt_bytes": 70}):
+		t.Errorf("article store %v", got.ArticleStore)
 	case len(got.Outbound) != 2 || *got.Outbound[0].Waiting != 5 || got.Outbound[1].Waiting != nil ||
 		got.Outbound[1].WaitingError != "open queue:\nlocked" || got.Outbound[1].RoundTrips["ihave"].Count != 1 ||
 		got.Outbound[0].Open == nil || *got.Outbound[0].Open != 3 || got.Outbound[1].Open == nil || *got.Outbound[1].Open != 0:

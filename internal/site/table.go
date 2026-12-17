@@ -270,7 +270,7 @@ var runtimeTable = []Setting{
 		place:       func(c *Config) any { return &c.Disk.MinFree },
 		field:       func(r *Runtime) any { return &r.MinFree }},
 	{Key: "metadata.check-at-start", Env: "GONN_METADATA_CHECK_AT_START", Kind: Bool, Default: "true",
-		Description: "Check every page of metadata.sqlite at start (PRAGMA quick_check), which takes longer as the database grows.",
+		Description: "Check both stores for damage at start, every page of metadata.sqlite and every block of articles.pebble. It takes longer as they grow.",
 		place:       func(c *Config) any { return &c.Metadata.CheckAtStart },
 		field:       func(r *Runtime) any { return &r.CheckMetadataAtStart }},
 	{Key: "login.window", Env: "GONN_LOGIN_WINDOW", Kind: Duration, Default: "10m",

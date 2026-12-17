@@ -62,8 +62,9 @@ type Runtime struct {
 	// DefaultMaxLoginSessionsPerAddress.
 	MaxLoginSessionsPerAddress int
 
-	// CheckMetadataAtStart runs the metadata database's integrity check
-	// (metadata.Store.QuickCheck) before the daemon starts its services.
+	// CheckMetadataAtStart checks the metadata database
+	// (metadata.Store.QuickCheck) and the article store (articles.Verify)
+	// before the daemon starts its services.
 	CheckMetadataAtStart bool
 }
 

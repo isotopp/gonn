@@ -47,6 +47,8 @@ const (
 // the only lock: what it reads cannot change before it commits. Readers never
 // wait for it, and read from one consistent view of the database.
 type Store struct {
+	base   vfs.FS // as Check reads it
+	path   string
 	disk   *pebblefs.Disk
 	db     *pebble.DB
 	writer *sqlbatch.Batcher[*change]
@@ -131,13 +133,16 @@ func (d *durations) observe(took time.Duration) {
 }
 
 // Open opens the article store in the directory path, and creates an empty
-// one if there is none. On a full disk it waits for space until ctx ends.
+// one if there is none. On a full disk it waits for space until ctx ends. It
+// refuses a store that is in use (ErrInUse), and one with a damaged log or
+// manifest (ErrDamaged), whose files it leaves as they are.
 func Open(ctx context.Context, path string, options Options) (*Store, error) {
 	return open(ctx, vfs.Default, path, options)
 }
 
 func open(ctx context.Context, base vfs.FS, path string, options Options) (*Store, error) {
-	s := &Store{disk: pebblefs.New(privateFS{options.Faults.wrap(base)}), abandoned: make(chan struct{})}
+	base = options.Faults.wrap(base)
+	s := &Store{base: base, path: path, disk: pebblefs.New(privateFS{base}), abandoned: make(chan struct{})}
 	db, err := s.disk.Open(ctx, path, s.pebbleOptions(options))
 	if err != nil {
 		return nil, fmt.Errorf("open article store %q: %w", path, err)
@@ -160,8 +165,7 @@ func (s *Store) pebbleOptions(options Options) *pebble.Options {
 			// Without this function Pebble ends the process. With it, whoever
 			// reads the block gets an error. Pebble may hold locks here.
 			DataCorruption: func(info pebble.DataCorruptionInfo) {
-				err := error(&pebblefs.Failure{Err: fmt.Errorf("article store is damaged: %s: %w", info.Path, info.Details)})
-				s.damage.CompareAndSwap(nil, &err)
+				s.markDamaged(fmt.Errorf("article store is damaged: %s: %w", info.Path, info.Details))
 			},
 		},
 	}
@@ -262,9 +266,10 @@ func (s *Store) State() (State, error) {
 }
 
 // Changed reports whether anything was committed since the last successful
-// Sync. After a failure it reports true, because a sync has to report that.
+// Sync. After a failure it reports true, because a sync has to report that. So
+// the next sync round learns of damage that a reader has found.
 func (s *Store) Changed() bool {
-	state, _ := s.disk.State()
+	state, _ := s.State()
 	return state == Failed || s.recent.commits.Load() != s.synced.Load()
 }
 
@@ -272,8 +277,18 @@ func (s *Store) Changed() bool {
 // Filing does not wait for it. It writes nothing if nothing was committed
 // since the last successful Sync. Once the disk has failed it returns the
 // failure, and on a disk so full that writes wait an error that wraps
-// ENOSPC.
+// ENOSPC. If the store is damaged, it makes the sync and returns the damage.
 func (s *Store) Sync(ctx context.Context) error {
+	if err := s.sync(ctx); err != nil {
+		return err
+	}
+	if damage := s.damage.Load(); damage != nil {
+		return *damage
+	}
+	return nil
+}
+
+func (s *Store) sync(ctx context.Context) error {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
 	if s.closed.Load() {

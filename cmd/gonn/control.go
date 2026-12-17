@@ -224,7 +224,7 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		if len(req.Args) != 0 {
 			return "", errors.New("check takes no arguments")
 		}
-		return s.checkMetadata(ctx)
+		return s.checkStores(ctx)
 	case "storage.buffer.add":
 		return s.storage.AddBuffer(req.Args)
 	case "storage.buffer.retire":

@@ -254,6 +254,8 @@ type Snapshot struct {
 	Databases []Database
 	// WebReader counts the requests of the web newsreader.
 	WebReader WebReaderSnapshot
+	// ArticleStore is the size of the article store and what it wrote.
+	ArticleStore articles.DiskStats
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
 }

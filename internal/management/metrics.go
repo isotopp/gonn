@@ -20,6 +20,7 @@ func (s *Service) counters(ctx context.Context) counters.Snapshot {
 	snapshot := s.admission.Counters()
 	snapshot.Started = s.started
 	snapshot.Filings = s.history.FilingStats()
+	snapshot.ArticleStore = s.history.DiskStats()
 	active := s.storage.Active()
 	var registry peers.Registry
 	s.locked(func(d Daemon) { registry = d.Registry })
@@ -187,6 +188,7 @@ func prometheusText(c counters.Snapshot) string {
 		}
 		histogram("gonn_database_sync_duration_seconds", labels, database.Durations)
 	}
+	out.WriteString(articleStoreSeries(c.ArticleStore))
 	metric("gonn_outbound_replies_total", "counter", "Downstream replies to offered articles, by peer and result.")
 	for _, peer := range c.Peers {
 		for _, r := range []struct {

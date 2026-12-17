@@ -83,7 +83,7 @@ paths:
 #   # Free space below which admission pauses; 0 turns the check off.
 #   min-free: 1GiB
 # metadata:
-#   # Check every page of metadata.sqlite at start (PRAGMA quick_check), which takes longer as the database grows.
+#   # Check both stores for damage at start, every page of metadata.sqlite and every block of articles.pebble. It takes longer as they grow.
 #   check-at-start: true
 # controls:
 #   # Most newgroup, rmgroup and checkgroups control messages pending review.
@@ -281,7 +281,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `sync.bytes` | size | `64MiB` | restart | Bytes written to one buffer since its last sync that start a round early. |
 | `sync.spool-reserve` | size | `64MiB` | restart | Positions reserved ahead of the write position by each cursor update, at most a sixteenth of each buffer. |
 | `disk.min-free` | size or `0` | `1GiB` | restart | Free space below which admission pauses. `0` turns the check off. |
-| `metadata.check-at-start` | boolean | `true` | restart | Check every page of `metadata.sqlite` at start (`PRAGMA quick_check`). A damaged database stops the start. The check reads the whole file, so it takes longer as the database grows. |
+| `metadata.check-at-start` | boolean | `true` | restart | Check both stores for damage at start: every page of `metadata.sqlite` (`PRAGMA quick_check`) and every block of `articles.pebble`. A damaged store stops the start. The check reads all the files, so it takes longer as they grow ([details](environment.md#checking-the-stores-at-start)). |
 | `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
 | `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |

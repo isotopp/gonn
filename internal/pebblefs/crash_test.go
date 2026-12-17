@@ -230,9 +230,17 @@ func (l *losses) kill(moment string, disk *lossyFS, acknowledged, promised uint6
 	l.powerLoss(moment+", kill, restart", random.cut(disk), acknowledged)
 }
 
-// recover opens what is left of a database, and looks for the records.
+// recover checks what is left of a database, opens it, and looks for the
+// records. Nothing of it may count as damage.
 func (l *losses) recover(moment string, disk vfs.FS, promised uint64) {
-	s, err := openStore(disk, dbPath, options())
+	var err error
+	if !alone {
+		err = pebblefs.Verify(context.Background(), disk, dbPath, options())
+	}
+	var s *store
+	if err == nil {
+		s, err = openStore(disk, dbPath, options())
+	}
 	if err != nil {
 		l.failed.Add(1)
 		l.t.Errorf("%s: open: %v", moment, err)

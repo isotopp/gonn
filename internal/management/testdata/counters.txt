@@ -57,6 +57,11 @@ database metadata sync p99: 1.99ms
 database queue down.example syncs: 1
 database queue down.example sync p50: 750µs
 database queue down.example sync p99: 995µs
+article store size bytes: 5000000
+article store log written bytes: 300
+article store flush written bytes: 200
+article store compaction written bytes: 1000
+article store compaction debt bytes: 70
 outbound down.example accepted: 7
 outbound down.example refused: 1
 outbound down.example deferred: 2
