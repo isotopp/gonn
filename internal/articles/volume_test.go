@@ -160,7 +160,7 @@ func TestFullVolume(t *testing.T) {
 			}
 			var waited atomic.Bool
 			opening := options
-			opening.Waiting = func(waiting bool) { waited.Store(waited.Load() || waiting) }
+			opening.Waiting = func(why error) { waited.Store(waited.Load() || why != nil) }
 			opened := make(chan error, 1)
 			// A store that gave up keeps its directory locked until the process
 			// ends, so the next start is on a copy of the directory, which also

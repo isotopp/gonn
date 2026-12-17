@@ -370,16 +370,23 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 // group numbers of the articles, their owners, the storage references, and
 // the metabuf state. A site without one gets an empty one. The daemon owns the
 // store, and each subsystem uses the part of it that it names as its
-// ArticleStore. On a full disk it waits for space until ctx ends, and logs that
-// it does. Damage in the store's log or manifest stops the start also without
+// ArticleStore. On a full disk, or if too many files are open, it waits until ctx
+// ends, and logs that it does. Damage in the store's log or manifest stops the start also without
 // the check.
 func openArticleStore(ctx context.Context, siteDir string, cfg site.Config, options articles.Options) (*articles.Store, error) {
 	path := articleStorePath(siteDir, cfg)
-	options.Waiting = func(waiting bool) {
-		if waiting {
-			slog.Warn("start waits for space to open the article store", "path", path)
-		} else {
+	var files bool
+	options.Waiting = func(why error) {
+		switch {
+		case why == nil && files:
+			slog.Info("start goes on, the article store can open files again", "path", path)
+		case why == nil:
 			slog.Info("start goes on, the article store has space again", "path", path)
+		case admissionstate.LacksFiles(why):
+			files = true
+			slog.Warn("start waits to open the article store", "path", path, "error", why)
+		default:
+			slog.Warn("start waits for space to open the article store", "path", path)
 		}
 	}
 	return articles.Open(ctx, path, options)

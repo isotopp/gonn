@@ -529,6 +529,52 @@ func TestFullDisk(t *testing.T) {
 	checkRules(t, store)
 }
 
+// Without a file descriptor for the next log, filings wait as they do for space.
+// Whoever asks learns the reason.
+func TestTooManyOpenFiles(t *testing.T) {
+	t.Parallel()
+	disk := newDisk()
+	store := openOn(t, disk, articles.Options{MemTableSize: 64 << 10})
+	disk.failOn("create", syscall.EMFILE)
+	filed := 0
+	filing := make(chan error, 1)
+	go func() {
+		for {
+			if state, _ := store.State(); state == articles.Running {
+				if err := store.Record(context.Background(), testArticle(filed, "a"), nil); err != nil {
+					filing <- err
+					return
+				}
+				filed++
+			}
+		}
+	}()
+	waitForState(t, store, articles.Full)
+	if _, err := store.State(); !errors.Is(err, syscall.EMFILE) {
+		t.Errorf("State: %v", err)
+	}
+	if err := within(t, "PruneHistory", func() error {
+		_, err := store.PruneHistory(context.Background(), start.AddDate(0, 1, 0))
+		return err
+	}); !errors.Is(err, syscall.EMFILE) {
+		t.Errorf("PruneHistory: %v", err)
+	}
+	if err := within(t, "Sync", func() error { return store.Sync(context.Background()) }); !errors.Is(err, syscall.EMFILE) {
+		t.Errorf("Sync: %v", err)
+	}
+	disk.heal()
+	waitForState(t, store, articles.Running)
+	disk.failOn("create", syscall.EMFILE)
+	waitForState(t, store, articles.Full)
+	store.StopWaiting()
+	if err := within(t, "the filing", func() error { return <-filing }); !errors.Is(err, syscall.EMFILE) {
+		t.Errorf("the filing that waited: %v", err)
+	}
+	if err := within(t, "Close", func() error { return store.Close(context.Background()) }); !errors.Is(err, syscall.EMFILE) {
+		t.Errorf("Close: %v", err)
+	}
+}
+
 // gonn can be stopped while writes wait, and loses nothing it acknowledged.
 func TestCloseOnAFullDisk(t *testing.T) {
 	t.Parallel()
@@ -831,10 +877,10 @@ func TestOpenOnAFullDisk(t *testing.T) {
 			return syscall.ENOSPC
 		}
 		return nil
-	}}, Waiting: func(waiting bool) {
+	}}, Waiting: func(why error) {
 		mu.Lock()
 		defer mu.Unlock()
-		waits = append(waits, waiting)
+		waits = append(waits, errors.Is(why, syscall.ENOSPC))
 	}}
 	said := func(want string) bool {
 		mu.Lock()

@@ -6,8 +6,9 @@
 // Pebble ends the process when it cannot write its log or its manifest. So
 // no write error reaches it. A write that finds the disk full is held and
 // tried again until there is space. Only a compaction gives up instead, so that
-// Pebble deletes what it has written, and starts again later. After any other
-// error, and after a failed sync, the Disk has failed: that write and every
+// Pebble deletes what it has written, and starts again later. A file that
+// cannot be opened or created because too many are open is treated in the same
+// way, and the error then says so. After any other error, and after a failed sync, the Disk has failed: that write and every
 // later one is held for good, until gonn restarts. A failed sync is never
 // repeated, because the kernel may have dropped the data it could not write,
 // and a second sync would then succeed without it. But if a new table cannot be
@@ -107,6 +108,31 @@ const (
 // temporary failure wherever gonn sorts its storage errors.
 var ErrFull = fmt.Errorf("article store: %w", syscall.ENOSPC)
 
+// These say that a file could not be opened, because gonn or the whole system
+// has too many open. They are temporary too.
+var (
+	errTooManyFiles         = fmt.Errorf("article store: %w", syscall.EMFILE)
+	errTooManyFilesInSystem = fmt.Errorf("article store: %w", syscall.ENFILE)
+)
+
+// lack returns what an operation that failed with err can wait for: ErrFull or
+// one of the errors above. It returns nil if err is a failure. Only an operation
+// that opens a file can lack a descriptor.
+func lack(op string, err error) error {
+	switch {
+	case vfs.IsNoSpaceError(err):
+		return ErrFull
+	case op != "create" && op != "open" && op != "opendir":
+		return nil
+	case errors.Is(err, syscall.EMFILE):
+		return errTooManyFiles
+	case errors.Is(err, syscall.ENFILE):
+		return errTooManyFilesInSystem
+	default:
+		return nil
+	}
+}
+
 // Failure is an error after which the store takes no more writes until gonn
 // restarts. Its text is that of Err. Package admissionstate recognizes it by
 // the method Permanent, whatever Err is: a sync can fail with ENOSPC, which
@@ -125,9 +151,9 @@ type State int
 const (
 	// Running is the normal state.
 	Running State = iota
-	// Full means that a write is held for lack of space, or that less than
-	// 10 MB were free and 20 MB are not yet. New filings should be refused. In
-	// the second case, writes that free space, such as those of expiry, still
+	// Full means that a write is held for lack of space or of a file
+	// descriptor, or that less than 10 MB were free and 20 MB are not yet. New filings should be refused. In
+	// the last case, writes that free space, such as those of expiry, still
 	// get through.
 	Full
 	// Failed means that a write or a sync failed, or that a flush or a
@@ -173,6 +199,7 @@ type Disk struct {
 	flushStarved atomic.Bool
 
 	held     atomic.Int64          // operations being held
+	heldFor  atomic.Pointer[error] // what the last of them lacked
 	rounds   atomic.Int64          // calls of Sync so far
 	syncing  atomic.Int64          // the number of rounds in running
 	space    atomic.Pointer[space] // the last reading, never nil
@@ -266,8 +293,8 @@ func openChecked(base vfs.FS, path string, opts *pebble.Options) (*pebble.DB, er
 // Sync makes every commit durable that was acknowledged before the call. The
 // commits must have been made with pebble.Sync.
 //
-// It returns ErrFull, and has then made nothing durable, if the round cannot
-// finish because writes are held. Once the disk has failed it returns the
+// It returns the error of Stuck, and has then made nothing durable, if the
+// round cannot finish because writes are held. Once the disk has failed it returns the
 // failure, and after Close pebble.ErrClosed. If ctx ends first, the round may
 // still finish later.
 func (d *Disk) Sync(ctx context.Context, db *pebble.DB) error {
@@ -277,7 +304,7 @@ func (d *Disk) Sync(ctx context.Context, db *pebble.DB) error {
 	// A round that gave up is still waiting in Pebble. Without this check a
 	// disk that stays full would collect one more with every round.
 	if d.syncing.Load() > 0 {
-		if err := d.stuck(); err != nil {
+		if err := d.Stuck(); err != nil {
 			return err
 		}
 	}
@@ -331,8 +358,8 @@ func (d *Disk) endRound() {
 // Close closes the database, after the rounds that are still running. If it
 // cannot finish, it leaves the files as if the process had been killed: the
 // next Open recovers every acknowledged commit, but not in this process,
-// because the database stays locked. It then returns ErrFull if writes are
-// held, the failure if the disk has failed, or the error of ctx. ctx is for
+// because the database stays locked. It then returns the error of Stuck if
+// writes are held, the failure if the disk has failed, or the error of ctx. ctx is for
 // what neither of these shows: a sync that never ends, or a database that
 // has stalled. If it has ended before the call, Close only stops the writing.
 //
@@ -355,7 +382,7 @@ func (d *Disk) close(ctx context.Context, db *pebble.DB) error {
 	if state, err := d.State(); state == Failed {
 		return err
 	}
-	if err := errors.Join(ctx.Err(), d.stuck()); err != nil {
+	if err := errors.Join(ctx.Err(), d.Stuck()); err != nil {
 		return err
 	}
 	return d.run(ctx, true, func() error {
@@ -371,8 +398,9 @@ func (d *Disk) close(ctx context.Context, db *pebble.DB) error {
 	})
 }
 
-// State returns the state, with ErrFull if it is Full and the first failure
-// if it is Failed, as a *Failure. It never blocks, and is cheap enough for
+// State returns the state. If it is Full, the error says what the disk lacks:
+// ErrFull, or one that wraps EMFILE or ENFILE. If it is Failed, the error is the
+// first failure, a *Failure. It never blocks, and is cheap enough for
 // every article.
 func (d *Disk) State() (State, error) {
 	select {
@@ -383,8 +411,11 @@ func (d *Disk) State() (State, error) {
 	// If the free space cannot be read, only held writes make the disk full.
 	// Filing would otherwise stop without a write having failed. At worst it
 	// uses up the reserve, and is then held.
-	if d.Held() > 0 || d.space.Load().full {
+	if d.space.Load().full {
 		return Full, ErrFull
+	}
+	if err := d.Stuck(); err != nil {
+		return Full, err
 	}
 	return Running, nil
 }
@@ -406,7 +437,7 @@ func (d *Disk) Free() (uint64, error) {
 // It never blocks.
 func (d *Disk) Held() int64 {
 	held := d.held.Load()
-	if d.compactions.starved.Load() {
+	if d.compactions.starved.Load() != nil {
 		held += d.compactions.stalled.Load()
 	}
 	if d.flushStarved.Load() {
@@ -436,15 +467,16 @@ func (d *Disk) run(ctx context.Context, unlessHeld bool, fn func() error) error 
 			if !unlessHeld {
 				continue
 			}
-			if err := d.stuck(); err != nil {
+			if err := d.Stuck(); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-// stuck returns why writes are held now, or nil if none are.
-func (d *Disk) stuck() error {
+// Stuck returns why writes are held now, or nil if none are: the failure, or
+// what the disk lacks. It never blocks.
+func (d *Disk) Stuck() error {
 	if d.Held() == 0 {
 		return nil
 	}
@@ -452,8 +484,16 @@ func (d *Disk) stuck() error {
 	case <-d.failed:
 		return d.err
 	default:
-		return ErrFull
 	}
+	// Any of these is true. The one that holds an operation goes first, since
+	// compactions are tried less often.
+	if why := d.heldFor.Load(); d.held.Load() > 0 && why != nil {
+		return *why
+	}
+	if why := d.compactions.starved.Load(); why != nil && d.compactions.stalled.Load() > 0 {
+		return *why
+	}
+	return ErrFull
 }
 
 func (d *Disk) stop() { d.stopOnce.Do(func() { close(d.stopped) }) }
@@ -497,7 +537,8 @@ func (d *Disk) holdForGood() {
 	select {}
 }
 
-// try makes an operation that writes, and repeats it while the disk is full.
+// try makes an operation that writes, and repeats it while the disk is full or
+// too many files are open.
 // It returns only once the operation has succeeded. An operation that can do
 // its work in part must go on where it stopped when it is repeated.
 func (d *Disk) try(op, name string, attempt func() error) {
@@ -506,12 +547,14 @@ func (d *Disk) try(op, name string, attempt func() error) {
 	if err == nil {
 		return
 	}
-	if !vfs.IsNoSpaceError(err) {
+	why := lack(op, err)
+	if why == nil {
 		d.fail(op, name, err)
 		d.holdForGood()
 	}
 	// The operation counts as held until it succeeds, also while it is tried
 	// again, and whatever other writes do. So the state does not flicker.
+	d.heldFor.Store(&why)
 	d.held.Add(1)
 	for err != nil {
 		select {
@@ -521,10 +564,15 @@ func (d *Disk) try(op, name string, attempt func() error) {
 		case <-d.stopped:
 			select {}
 		}
-		if err = attempt(); err != nil && !vfs.IsNoSpaceError(err) {
-			d.fail(op, name, err)
-			select {}
+		if err = attempt(); err == nil {
+			break
 		}
+		if why := lack(op, err); why != nil {
+			d.heldFor.Store(&why)
+			continue
+		}
+		d.fail(op, name, err)
+		select {}
 	}
 	// Space has returned. Read it first, so that the state goes from Full to
 	// what is true now and not to a reading from before.

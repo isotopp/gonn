@@ -16,7 +16,8 @@ const (
 	// Running takes articles.
 	Running State = iota
 	// DiskFull pauses admission while the article store has no space for an
-	// article. It follows the state of the store.
+	// article, or cannot open a file because too many are open. The reason says
+	// which. It follows the state of the store.
 	DiskFull
 	// LowSpace pauses admission while a filesystem holding a store is
 	// below the free-space threshold. The sync round sets and clears it.
@@ -71,7 +72,7 @@ type Tracker struct {
 	articles func() error
 
 	state atomic.Int32
-	// full is whether the article store was out of space when it was last
+	// full is whether the article store lacked space or files when it was last
 	// read. It changes only under mu.
 	full atomic.Bool
 
@@ -79,6 +80,7 @@ type Tracker struct {
 	failed     map[string]error
 	failReason string // of the first failure that stops admission
 	fullReason string
+	fullEnds   string // the reason for the return from DiskFull
 	low        string // why admission pauses for low space, empty if it does not
 }
 
@@ -93,7 +95,7 @@ func New(logger *slog.Logger) *Tracker {
 
 // FollowArticles makes the state follow the article store. why returns nil
 // while the store takes articles, an error that Classify finds temporary while
-// it is out of space, and a permanent one once it has failed. It is called for
+// it waits for space or files, and a permanent one once it has failed. It is called for
 // every offer, so it must be cheap and must not block. Call FollowArticles
 // before the Tracker is shared.
 func (t *Tracker) FollowArticles(why func() error) { t.articles = why }
@@ -112,13 +114,17 @@ func (t *Tracker) Update() {
 	switch kind := Classify(err); {
 	case kind == Permanent:
 		t.fail(ArticlesStore, err)
-	case kind == Temporary && !t.full.Load():
+	case kind == Temporary:
+		// The reason can change meanwhile, which is not logged.
 		t.full.Store(true)
-		t.fullReason = "out of space: " + err.Error()
+		t.fullReason, t.fullEnds = "out of space: "+err.Error(), "the article store has space again"
+		if LacksFiles(err) {
+			t.fullReason, t.fullEnds = err.Error(), "the article store can open files again"
+		}
 		t.change("", "error", err)
 	case err == nil && t.full.Load():
 		t.full.Store(false)
-		t.change("the article store has space again")
+		t.change(t.fullEnds)
 	}
 }
 

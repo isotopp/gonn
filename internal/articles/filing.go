@@ -10,7 +10,6 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 
-	"gonn/internal/pebblefs"
 	"gonn/internal/spool"
 	"gonn/internal/sqlbatch"
 )
@@ -362,8 +361,8 @@ func (s *Store) write(batch *pebble.Batch) error {
 	if state, err := s.disk.State(); state == Failed {
 		return err
 	}
-	if s.gaveUp.Load() {
-		return pebblefs.ErrFull
+	if why := s.gaveUp.Load(); why != nil {
+		return *why
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -387,16 +386,16 @@ func (s *Store) write(batch *pebble.Batch) error {
 			defer ticker.Stop()
 			tick = ticker.C
 		case <-tick:
-			if s.disk.Held() > 0 {
-				s.gaveUp.Store(true)
-				return pebblefs.ErrFull
+			if err := s.disk.Stuck(); err != nil {
+				s.gaveUp.Store(&err)
+				return err
 			}
 		case <-s.abandoned:
 			if state, err := s.disk.State(); state == Failed {
 				return err
 			}
-			if s.disk.Held() > 0 {
-				return pebblefs.ErrFull
+			if err := s.disk.Stuck(); err != nil {
+				return err
 			}
 			return ErrClosed
 		}

@@ -4,8 +4,6 @@ import (
 	"context"
 	"slices"
 	"time"
-
-	"gonn/internal/pebblefs"
 )
 
 // maintenancePage is how many entries expiry changes in one commit, so that
@@ -17,7 +15,7 @@ const maintenancePage = 256
 // pebblefs, because expiry can free space.
 //
 // While writes are held it does not wait, as a filing does, but returns an
-// error that wraps ENOSPC. The change can then still be made later, when
+// error that wraps ENOSPC, or EMFILE or ENFILE. The change can then still be made later, when
 // there is space. So apply must decide by what it finds when it runs, and
 // the caller must not use what apply has set after an error.
 func (s *Store) maintain(ctx context.Context, apply func(*batch) error) error {
@@ -27,8 +25,8 @@ func (s *Store) maintain(ctx context.Context, apply func(*batch) error) error {
 	if state, err := s.State(); state == Failed {
 		return err
 	}
-	if s.disk.Held() > 0 {
-		return pebblefs.ErrFull
+	if err := s.disk.Stuck(); err != nil {
+		return err
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.change(ctx, &change{apply: apply}) }()
@@ -39,8 +37,8 @@ func (s *Store) maintain(ctx context.Context, apply func(*batch) error) error {
 		case err := <-done:
 			return err
 		case <-tick.C:
-			if s.disk.Held() > 0 {
-				return pebblefs.ErrFull
+			if err := s.disk.Stuck(); err != nil {
+				return err
 			}
 		}
 	}
