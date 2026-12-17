@@ -29,6 +29,7 @@ There is a fifth way in: the **control socket**, a Unix socket inside the site d
 
 ```mermaid
 flowchart LR
+    accDescr: Diagram of the way of an article from an upstream peer or a reader to downstream peers and readers. The numbered list below describes each step.
     U[Upstream peer] -- "offer (IHAVE / CHECK)" --> A{Admission}
     R[Reader] -- POST --> A
     A -- refused or deferred --> X[Reply to sender]

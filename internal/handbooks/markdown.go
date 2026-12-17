@@ -2,6 +2,7 @@ package handbooks
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"html"
@@ -61,7 +62,7 @@ func (l *library) parse(p *page, source string, content []byte) {
 	m := &markdown{source: source, content: content, ids: map[string]bool{}}
 	m.tree = converter.Parser().Parse(text.NewReader(content))
 	p.markdown = m
-	section := ""
+	section, id := "", ""
 	_ = ast.Walk(m.tree, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -71,7 +72,7 @@ func (l *library) parse(p *page, source string, content []byte) {
 			l.problem(m, node, `HTML is not shown: put it in backquotes, or write \< for the character`)
 		case *ast.Heading:
 			section = m.plainText(node)
-			id := m.address(section)
+			id = m.address(section)
 			node.SetAttributeString("id", []byte(id))
 			if node.Level == 1 && p.Title == "" {
 				p.Title = section
@@ -81,6 +82,9 @@ func (l *library) parse(p *page, source string, content []byte) {
 			}
 		case *ast.FencedCodeBlock, *ast.CodeBlock:
 			node.SetAttributeString(labelAttribute, "Code: "+section)
+			if m.isDiagram(node) {
+				node.SetAttributeString(pictureAttribute, strings.TrimSuffix(source, ".md")+"-"+id+".svg")
+			}
 		case *extast.Table:
 			node.SetAttributeString(labelAttribute, "Table: "+section)
 		}
@@ -151,12 +155,47 @@ func (l *library) render(p *page) string {
 				l.problem(m, node, "picture %s: %v", node.Destination, err)
 			}
 			node.Destination = []byte(target)
+		case *ast.FencedCodeBlock:
+			if m.isDiagram(node) {
+				l.diagram(m, node)
+			}
 		}
 		return ast.WalkContinue, nil
 	})
 	var out bytes.Buffer
 	_ = converter.Renderer().Render(&out, m.content, m.tree) // a buffer takes everything
 	return out.String()
+}
+
+func (m *markdown) isDiagram(node ast.Node) bool {
+	fenced, ok := node.(*ast.FencedCodeBlock)
+	return ok && string(fenced.Language(m.content)) == "mermaid"
+}
+
+// description is the text alternative that Mermaid has in its source. GitHub
+// uses it too.
+var description = regexp.MustCompile(`(?m)^\s*accDescr:\s*(\S.*)$`)
+
+// diagram finds the picture that is shown for a Mermaid block, since Mermaid
+// itself needs JavaScript. It is drawn by hand and lies beside the page, with
+// the name of the page and the address of the heading above the block, such as
+// 01-concepts-the-services.svg. The digest in it tells which source it shows.
+func (l *library) diagram(m *markdown, node ast.Node) {
+	content := node.Lines().Value(m.content)
+	if alt := description.FindSubmatch(content); alt != nil {
+		node.SetAttributeString(labelAttribute, string(alt[1]))
+	} else {
+		l.problem(m, node, "the diagram has no text alternative: add a line accDescr: with a sentence on what it shows")
+	}
+	value, _ := node.AttributeString(pictureAttribute)
+	picture := value.(string)
+	address := l.files[picture]
+	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(content))
+	if !bytes.Contains(l.out[address].Body, []byte(digest)) {
+		l.problem(m, node, "the diagram has no picture, or has changed since: draw %s to match, then put <!-- %s --> into it",
+			picture, digest)
+	}
+	node.SetAttributeString(pictureAttribute, address)
 }
 
 func external(address string) bool {
@@ -221,6 +260,10 @@ func (l *library) resolve(p *page, destination string) (string, error) {
 // to the renderer.
 const labelAttribute = "label"
 
+// pictureAttribute carries the picture of a diagram: its file from parse to
+// render, and then its URL to the renderer.
+const pictureAttribute = "picture"
+
 // blocks renders what goldmark does not render well enough for a keyboard or
 // a screen reader. Tables and code can be wider than a phone and scroll by
 // themselves, so they can take the focus and have a label.
@@ -239,9 +282,15 @@ func scrolls(node ast.Node) string {
 	return fmt.Sprintf(` role="group" aria-label="%s" tabindex="0"`, html.EscapeString(fmt.Sprint(label)))
 }
 
-// code also shows a Mermaid diagram as its source.
+// code shows a Mermaid diagram as its picture.
 func (blocks) code(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 	if !entering {
+		return ast.WalkContinue, nil
+	}
+	if picture, found := node.AttributeString(pictureAttribute); found {
+		label, _ := node.AttributeString(labelAttribute)
+		fmt.Fprintf(w, `<p class="diagram"><img src="%s" alt="%s"></p>`+"\n",
+			html.EscapeString((&url.URL{Path: picture.(string)}).String()), html.EscapeString(label.(string)))
 		return ast.WalkContinue, nil
 	}
 	class := ""

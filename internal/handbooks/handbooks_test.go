@@ -283,16 +283,60 @@ func links(area string) []string {
 func TestTablesListsAndCode(t *testing.T) {
 	t.Parallel()
 	page := onePage(t, "## Sizes & \"shapes\"\n\n| a | b |\n|:--|--:|\n| 1 | 2 |\n\n- [ ] open\n- [x] done\n\n"+
-		"```sh\ncat <in\n```\n\n    plain\n\n```mermaid\nflowchart LR\n```\n")
+		"```sh\ncat <in\n```\n\n    plain\n")
 	contains(t, page,
 		`<div class="table" role="group" aria-label="Table: Sizes &amp; &#34;shapes&#34;" tabindex="0"><table>`,
 		`<td align="left">1</td>`, `<td align="right">2</td>`, "</table>\n</div>",
 		`<input type="checkbox" disabled aria-label="To do"> open`,
 		`<input type="checkbox" disabled checked aria-label="Done"> done`,
 		`<pre role="group" aria-label="Code: Sizes &amp; &#34;shapes&#34;" tabindex="0"><code class="language-sh">cat &lt;in`,
-		`tabindex="0"><code>plain`,
-		`<code class="language-mermaid">flowchart LR`)
+		`tabindex="0"><code>plain`)
 	noInlineCode(t, "the page", page)
+}
+
+// recipe is a page with a diagram. The digest is the output of
+// printf 'flowchart TB\naccDescr: Leeks go into a pot.\n L --> P\n' | shasum -a 256
+const (
+	recipe = "# Leek soup\n\n## The pot\n\n```mermaid\nflowchart TB\naccDescr: Leeks go into a pot.\n L --> P\n```\n"
+	digest = "sha256:c5d1b44818032fdeb21854838c0fabb1be82cf971f5549e1f58ad065e94e29ec"
+	drawn  = "soups/01-leek-the-pot.svg"
+)
+
+func TestDiagramIsAPicture(t *testing.T) {
+	t.Parallel()
+	files := render(t, cooking("soups/01-leek.md", recipe, drawn, "<svg><!-- "+digest+" --></svg>"))
+	page := string(files["/handbooks/cooking/soups/01-leek"].Body)
+	contains(t, page, `<p class="diagram"><img src="/handbooks/cooking/soups/01-leek-the-pot.svg" alt="Leeks go into a pot."></p>`)
+	if strings.Contains(page, "flowchart") {
+		t.Errorf("the page still shows the source of the diagram\n%s", page)
+	}
+}
+
+func TestDiagramErrors(t *testing.T) {
+	t.Parallel()
+	picture := "<svg><!-- " + digest + " --></svg>"
+	for name, test := range map[string]struct {
+		files []string
+		want  []string
+	}{
+		"no picture": {[]string{"soups/01-leek.md", recipe},
+			[]string{"01-leek.md:5:", "draw manuals/cooking/" + drawn, digest}},
+		"changed source": {[]string{"soups/01-leek.md", strings.Replace(recipe, "L --> P", "L --> Q", 1), drawn, picture},
+			[]string{"01-leek.md:5:", "draw manuals/cooking/" + drawn, "sha256:"}},
+		"no text alternative": {[]string{"soups/01-leek.md", strings.Replace(recipe, "accDescr", "%% ", 1), drawn, picture},
+			[]string{"01-leek.md:5:", "accDescr"}},
+	} {
+		_, err := handbooks.Render([]handbooks.Handbook{cooking(test.files...)}, stylesheet)
+		if err == nil {
+			t.Errorf("%s: no error", name)
+			continue
+		}
+		for _, want := range test.want {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: the error lacks %q: %v", name, want, err)
+			}
+		}
+	}
 }
 
 var inline = regexp.MustCompile(`(?i)<(script|style)|<[^>]*\s(style|on\w+)=`)
