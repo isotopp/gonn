@@ -3,12 +3,12 @@
 A theme is a style sheet that comes after the app's own. There is no switch for themes yet; this page says what a theme may rely on.
 
 - It sets the custom properties of [`src/styles/theme.css`](src/styles/theme.css) again. That is enough for other colours, fonts, sizes and distances.
-- It selects by the classes and ids below for anything else. The app's own rules select by one or two classes, so a rule of the theme with the same classes wins.
+- It selects by the classes and ids below for anything else. The app's own rules select by one or two classes, and a state such as `:hover` counts as one. So a rule of the theme with the same classes wins.
 - It must not rely on the names of elements, their order or their nesting.
 
 Light and dark are two sets of values for the same names. The app follows the system. A theme for both sets its colours twice, the second time in `@media (prefers-color-scheme: dark)`.
 
-A name on this page stays. A test fails when one is gone from the app, and when the app has a custom property that is not here.
+A name on this page stays. A test fails when one is gone from the app, and when the app has a custom property or a class that is not here.
 
 ## Custom properties
 
@@ -23,7 +23,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `--color-error` | Text of errors |
 | `--color-message`, `--color-on-message` | The message at the bottom, and its text |
 | `--color-backdrop` | What dims the page behind a dialog |
-| `--font-text`, `--font-article`, `--font-code` | The app, the text of articles, and keys, labels and source |
+| `--font-text`, `--font-article`, `--font-code` | The app, the text of articles, and the names of keys and the labels of threads |
 | `--text-tiny`, `--text-small`, `--text-normal`, `--text-title`, `--text-heading`, `--text-symbol` | Sizes of text |
 | `--line-normal`, `--line-tight`, `--line-article` | Heights of lines |
 | `--weight-strong` | The weight of strong text |
@@ -44,8 +44,9 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#connection`, `.connection`, `.connection-text` | The note that the connection is gone or marks wait |
 | `#caps`, `.caps` | The note that Caps Lock is on |
 | `.app-footer`, `.app-place`, `#footer`, `#place`, `#go`, `.go` | The bar at the bottom with the button to go on, and the note beside the title |
-| `.button`, `.field`, `.key` | Buttons, text fields, and the name of a key |
+| `.button`, `.field`, `.key`, `.logout` | Buttons, text fields, the name of a key, and the button to log out |
 | `.button.is-main`, `.button.is-framed` | The button to go on with, and one with a frame |
+| `.spoken`, `.grow` | Text that only a screen reader gets, and the empty space in a bar |
 | `.quiet`, `.error`, `.notice`, `.notice-text`, `.notice-title` | Text that matters less, errors, and a box with a note |
 | `#motd`, `.motd`, `.motd-text` | The message of the day |
 | `.start`, `.start-text` | The page while the app starts |
@@ -67,7 +68,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `.article-signature`, `.article-inner`, `.article-inner-title` | The signature, and an article inside the article |
 | `.attachment`, `.attachment-line`, `.attachment-name`, `.attachment-type`, `.attachment-image` | An attachment |
 | `#older`, `.older`, `.older-title`, `.older-list` | The older articles of the thread |
-| `.dialog`, `.dialog-content`, `.dialog-header`, `.dialog-title`, `#help`, `#settings`, `#go-to` | The dialogs: keys, settings, and going to a group |
+| `.dialog`, `.dialog-content`, `.dialog-header`, `.dialog-title`, `.dialog-text`, `.dialog-actions`, `#help`, `#settings`, `#go-to`, `#logout` | The dialogs: keys, settings, going to a group, and the question before a logout |
 | `.commands`, `.command`, `.command-text`, `.command-keys` | The keys of a screen. A `.command` that only explains has `.is-label`. |
 | `.setting`, `.setting-label`, `.setting-box`, `.setting-help` | A setting |
 | `#go-to-field`, `#go-to-list`, `.options`, `.option`, `.option-name`, `.option-count`, `.options-note` | The groups to go to. The one that Enter takes has `.is-current`. |

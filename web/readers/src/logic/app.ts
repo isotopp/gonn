@@ -307,6 +307,7 @@ export class App {
     clearTimeout(this.probe);
     this.probe = undefined;
     this.probeWait = 0;
+    this.returned = 0;
     this.state = { ...initial, caps: this.state.caps };
     this.ports.address.write(hashOf(initial.place));
     return lost;
@@ -881,6 +882,19 @@ export class App {
     }
   }
 
+  /** What to say when no group has news. */
+  get done(): string | undefined {
+    const groups = this.state.groups?.groups ?? [];
+    const left = groups.reduce((sum, { unread }) => sum + unread, 0);
+    return groups.length === 0 || groups.some((group) => this.hasNews(group)) ? undefined : left > 0 ? texts.keptUnread(left) : texts.doneText;
+  }
+
+  private announceDone(): void {
+    if (this.done !== undefined) {
+      this.announce(`${texts.done} ${this.done}`);
+    }
+  }
+
   /** What "back" leads to. */
   get backText(): string {
     const { peeks, visit } = this.state;
@@ -930,7 +944,7 @@ export class App {
       return this.go({ screen: "group", group: next });
     }
     this.mine.left.clear();
-    void this.refreshGroups();
+    void this.refreshGroups().then(() => this.announceDone());
   }
 
   private leavePage(visit: Visit, see: boolean): void {
@@ -1044,6 +1058,9 @@ export class App {
     this.move(next ? { screen: "group", group: next } : { screen: "groups" });
     if (marked > 0) {
       this.say(texts.markedRead(group, marked), true);
+    }
+    if (!next) {
+      this.announceDone();
     }
   }
 
@@ -1205,10 +1222,15 @@ export class App {
     }
   }
 
+  private returned = 0;
+
   private connected(): void {
-    if (!this.state.offline) {
+    // If marks get no answer but the rest does, the connection would come
+    // back with each answer. Then the next probe is early enough.
+    if (!this.state.offline || Date.now() - this.returned < firstProbe) {
       return;
     }
+    this.returned = Date.now();
     clearTimeout(this.probe);
     this.probe = undefined;
     this.probeWait = 0;

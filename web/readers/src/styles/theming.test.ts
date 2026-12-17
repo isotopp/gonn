@@ -35,11 +35,26 @@ it("only theme.css has colours and sizes", () => {
   expect(rules.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|color-mix)\(|[0-9](?:px|r?em|ch|pt)\b/gi) ?? []).toEqual([]);
 });
 
+const selectors = [...without(app).matchAll(/([^{}]+)\{/g)].map((match) => match[1]!.trim())
+  .filter((selector) => !selector.startsWith("@") && !["*, *::before, *::after", "html, body", "body", "[hidden]"].includes(selector))
+  .flatMap((selector) => selector.split(/,\s*(?![^(]*\))/));
+
 it("rules select by class, and not by id, element, order or depth", () => {
-  const selectors = [...without(app).matchAll(/([^{}]+)\{/g)].map((match) => match[1]!.trim())
-    .filter((selector) => !selector.startsWith("@") && !["*, *::before, *::after", "html, body", "body", "[hidden]"].includes(selector))
-    .flatMap((selector) => selector.split(/,\s*/));
-  expect(selectors.filter((selector) => !/^\.[^#>+~]*$/.test(selector) || / [a-z]/.test(selector) || /:(?:nth|first|last|only)/.test(selector))).toEqual([]);
+  expect(selectors.filter((selector) => !/^(?:\.|:where\(\.)[^#>+~]*$/.test(selector) || / [a-z]/.test(selector) || /:(?:nth|first|last|only)/.test(selector))).toEqual([]);
+});
+
+it("rules weigh two classes at most, and a state such as :hover is one", () => {
+  const weight = (selector: string) => [...selector.replace(/:where\([^)]*\)/g, "").matchAll(/\.|(?<!:):(?!:)/g)].length;
+  expect(selectors.filter((selector) => weight(selector) > 2)).toEqual([]);
+});
+
+it("the guide lists every class of the app", () => {
+  const inViews = [...(sources + html).matchAll(/\bclass(?:=|es\(|: )(?:"([^"]*)"|\{classes\(([\s\S]*?)\)\})/g)].flatMap((match) => match[1] ?? [...match[2]!.replace(/=== "[a-z]+"/g, "").matchAll(/"([a-z][a-z0-9 -]*)"/g)].map((name) => name[1]!));
+  const inRules = [...without(app).matchAll(/\.([a-z][a-z0-9-]*)/g)].map((match) => match[1]!);
+  const listed = guide.replace("`is-depth-0` to `is-depth-6`", [0, 1, 2, 3, 4, 5, 6].map((depth) => `\`.is-depth-${depth}\``).join()).replace("`.is-level-1` to `.is-level-3`", "`.is-level-1.is-level-2.is-level-3`");
+  const names = new Set([...listed.matchAll(/`([.#][a-z][a-z0-9.#-]*)`/g)].flatMap((match) => [...match[1]!.matchAll(/\.([a-z0-9-]+)/g)].map((name) => name[1]!)));
+  expect(inViews.length).toBeGreaterThan(100);
+  expect([...new Set([...inViews.flatMap((text) => text.split(" ")), ...inRules])].filter((name) => name && !names.has(name)).sort()).toEqual([]);
 });
 
 it("no view has a style of its own", () => {

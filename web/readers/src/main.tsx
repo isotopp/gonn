@@ -101,6 +101,12 @@ window.addEventListener("click", (event) => {
       active.blur();
     }
   }
+  // What was pressed may be gone now, such as "Undo" in a message.
+  setTimeout(() => {
+    if (document.activeElement === document.body && !document.querySelector("dialog")) {
+      document.querySelector<HTMLElement>("[data-home]")?.focus({ preventScroll: true });
+    }
+  });
 });
 
 render(<AppView app={app} />, document.getElementById("app")!);

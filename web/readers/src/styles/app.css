@@ -1,4 +1,4 @@
-/* Rules select by class, so that a theme can override them. Every value with
+/* Rules select by one or two classes, so that a theme can override them. Every value with
    a unit is a custom property of theme.css. */
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -154,6 +154,7 @@ body {
 }
 .message-undo:focus-visible { outline: var(--focus) solid currentColor; }
 
+.page:focus { outline: none; }
 .page { max-width: var(--width-list); margin: 0 auto; padding: var(--space-2) var(--space-4) var(--space-5); }
 .page-actions { margin: var(--space-4) 0; }
 
@@ -182,14 +183,14 @@ body {
 .group-open:focus-visible { outline: var(--focus) solid var(--color-accent); }
 .group-text { flex: 1; min-width: 0; }
 .group-name { display: block; color: var(--color-text-quiet); overflow-wrap: anywhere; }
-.group.has-news .group-name, .group.is-subscribed .group-name { color: var(--color-text); font-weight: var(--weight-strong); }
+.has-news .group-name, .is-subscribed .group-name { color: var(--color-text); font-weight: var(--weight-strong); }
 .group-description { display: block; }
 .group-count { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); color: var(--color-text-quiet); }
-.group.has-news .group-count { color: var(--color-accent); }
+.has-news .group-count { color: var(--color-accent); }
 .group-mark { font-size: var(--text-small); color: var(--color-text-quiet); white-space: nowrap; }
-.group.is-subscribed .group-mark { color: var(--color-accent); font-weight: var(--weight-strong); }
+.is-subscribed .group-mark { color: var(--color-accent); font-weight: var(--weight-strong); }
 .group-actions { display: flex; opacity: 0; }
-.group:hover .group-actions, .group:focus-within .group-actions { opacity: 1; }
+:where(.group:hover, .group:focus-within) .group-actions { opacity: 1; }
 
 .first-visit { margin: var(--space-4) 0; }
 .filter-label { display: block; margin: var(--space-3) 0 var(--space-1); font-weight: var(--weight-strong); }
@@ -257,7 +258,7 @@ body {
 }
 .thread-open, .thread-show { cursor: pointer; }
 .thread-show { visibility: hidden; }
-.thread:hover .thread-show, .article-row:hover .thread-show, .is-current .thread-show { visibility: visible; }
+:where(.thread:hover, .article-row:hover, .is-current) .thread-show { visibility: visible; }
 .thread-open:hover, .thread-show:hover { color: var(--color-text); }
 .symbol { width: 75%; fill: none; stroke: currentColor; stroke-width: 2; }
 .thread-sign { color: var(--color-accent); }
@@ -380,4 +381,6 @@ body {
 .option.is-current { background: var(--color-selected); }
 .option-name { overflow-wrap: anywhere; }
 .option-count { flex: none; }
+.dialog-text { margin: 0; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-4) 0 0; }
 .options-note { margin: var(--space-2) 0 0; }

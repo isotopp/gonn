@@ -3,7 +3,7 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Api, Article } from "../logic/api";
-import { fakeSite, key, settled, testApp } from "../logic/testing";
+import { fakeSite, key, offline, settled, testApp } from "../logic/testing";
 import { AppView } from "./app";
 
 let root: HTMLElement | undefined;
@@ -71,6 +71,27 @@ describe("the focus", () => {
 });
 
 describe("a screen reader", () => {
+  it("hears that all is done, and the focus stays in the page", async () => {
+    const { app, press, one } = await show(fakeSite({ a: [1] }).site, "#/group/a");
+    await press(" ");
+    expect(document.activeElement?.classList.contains("page")).toBe(true);
+    expect(one("#announcer").textContent).toBe("You are done. There is nothing new in your groups.");
+    const before = app.state.announcement!.id;
+    await press(" ");
+    expect(app.state.announcement!.id).toBeGreaterThan(before); // It is said again, as an answer to the key.
+    await press("ArrowDown");
+    expect(document.activeElement?.getAttribute("data-group")).toBe("a");
+  });
+
+  it("can ask before a logout, and gets a message that stays", async () => {
+    const { app, one } = await show({ ...fakeSite({ a: [1] }).site, marks: async () => { throw offline(); } }, "#/group/a");
+    await act(async () => { app.press(key(" "), "page"); await settled(); });
+    expect(one("#message button").textContent).toBe("Undo");
+    expect(one("#connection").textContent).toContain("No connection");
+    await act(async () => { await app.logout(); });
+    expect(one("dialog#logout").textContent).toContain("If you log out now, it is lost.");
+  });
+
   it("hears how much of a thread is selected", async () => {
     const { press } = await show(fakeSite({ a: [3] }).site, "#/group/a");
     const name = () => document.activeElement?.getAttribute("aria-label");

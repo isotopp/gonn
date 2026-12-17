@@ -25,17 +25,24 @@ export function GroupsView({ app, state }: { app: App; state: State }) {
   const [dragged, setDragged] = useState<string>();
   const [over, setOver] = useState<string>();
   const current = state.cursor ?? groups[0]?.name;
-  const left = groups.reduce((sum, group) => sum + group.unread, 0);
+  const { done } = app;
+  // Not on a group, since Space would press that instead of going on.
+  const home = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (state.cursor === undefined) {
+      home.current?.focus();
+    }
+  }, []);
   const stop = () => {
     setDragged(undefined);
     setOver(undefined);
   };
   return (
-    <div class="page">
-      {groups.length > 0 && !groups.some((group) => app.hasNews(group)) && (
+    <div ref={home} class="page" role="group" aria-labelledby="title" tabIndex={-1} data-home>
+      {done && (
         <div class="done">
           <h2 class="done-title">{texts.done}</h2>
-          <p class="done-text quiet">{left > 0 ? texts.keptUnread(left) : texts.doneText}</p>
+          <p class="done-text quiet">{done}</p>
         </div>
       )}
       <ul ref={list} id="groups" class="groups" aria-label={texts.myGroups}>

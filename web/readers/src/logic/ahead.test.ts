@@ -196,6 +196,15 @@ describe("the connection", () => {
     expect(app.state).toMatchObject({ place: { screen: "groups" }, offline: true, message: { text: texts.markedRead("c", 1), undo: true } });
   });
 
+  it("does not go and come without end if only marks get no answer", async () => {
+    const { api, tap } = await site(() => ({ marks: async () => { throw offline(); } }));
+    tap(" ");
+    await settled();
+    expect(api.marks.mock.calls.length).toBeLessThan(4);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.marks.mock.calls.length).toBeLessThan(90);
+  });
+
   it("is asked for again at once when the browser says that it is back", async () => {
     let down = true;
     const { app } = await site((gonn) => ({
