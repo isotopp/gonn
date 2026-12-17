@@ -17,22 +17,23 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05 todo
+  class T01,T02,T03 inflight
+  class T04,T05 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Prerequisites | Merge commit |
 |---|---|---|
-| 🟥 [T-01: Peer queues in the storage directory](#t-01) | none | |
-| 🟥 [T-02: Readers' databases in the storage directory](#t-02) | none | |
-| 🟥 [T-03: `gonn init` takes the storage path](#t-03) | none | |
+| 🔶 [T-01: Peer queues in the storage directory](#t-01) | none | |
+| 🔶 [T-02: Readers' databases in the storage directory](#t-02) | none | |
+| 🔶 [T-03: `gonn init` takes the storage path](#t-03) | none | |
 | 🟥 [T-04: Container, handbook and backup](#t-04) | [T-01](#t-01), [T-02](#t-02), [T-03](#t-03) | |
 | 🟥 [T-05: Release `v0.2.0`](#t-05) | [T-04](#t-04) | |
 
 ## Integration
 
-- Integration branch: `epic/data-out-of-etc`, from the commit that adds this plan. Starting commit: recorded here when the work begins.
+- Integration branch: `epic/data-out-of-etc`, from the commit that adds this plan. Starting commit: `3c06ebb`.
 - T-01, T-02 and T-03 can run in parallel. T-01 and T-02 both change `cmd/gonn/daemon.go`, and all three change `docs/reference/site-directory.md` and `docs/reference/site-yaml.md`, in different lines. The later one to merge resolves the conflict.
 - The code review, the demo and the merge to `main` come after T-04 and before T-05, because a release is a tag on `main`.
 
