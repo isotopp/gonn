@@ -20,6 +20,12 @@ func TestWebReaderSession(t *testing.T) {
 	device.call(http.StatusUnauthorized, "GET", "session", "")
 	s.control("reader", "enable", "reader-fixture")
 
+	// Disabling ends also a session that asks for nothing meanwhile.
+	device.login("fixture-reader", http.StatusOK)
+	s.control("reader", "disable", "reader-fixture")
+	s.control("reader", "enable", "reader-fixture")
+	device.call(http.StatusUnauthorized, "GET", "session", "")
+
 	for range 2 {
 		conn, reader := connectReaderFixture(t, s.site, s.readerAddress("implicit TLS"), false)
 		readerFixtureAuth(t, conn, reader, "reader-fixture", "wrong", 481)

@@ -2,7 +2,7 @@
 
 Run on 2026-12-16 on macOS 27.2.1 from the branch `reader-interface/T-19` at `a6baac8`, with the Apache 2.4.67 of macOS. A script gave the blocks of this page to one shell in their order, once to zsh and once to Bash. The output shown is from zsh; Bash gave the same, but for the random Message-IDs and the cookie. Times in the statistics differ too from run to run.
 
-Run again in Bash on 2026-12-17 at `70c5157`, with the article store in Pebble: the same output.
+Run again in Bash on 2026-12-17 at `70c5157`, with the article store in Pebble: the same output. Section 16 was changed afterwards for [D-47](decisions.md), and the whole guide run again.
 
 It takes about two minutes. [The end](#what-this-demo-does-not-show) lists what it leaves to the operator.
 
@@ -766,6 +766,7 @@ login phone alice alice-secret
 g reader enable alice
 status web phone "$api/session"
 status web laptop "$api/session"
+login laptop alice alice-secret | jq -c .username
 printf 'new-secret\n' >alice.pass; g reader rotate alice --password-file alice.pass
 status web laptop "$api/session"
 login phone alice new-secret | jq -c .username
@@ -776,14 +777,15 @@ web phone "$api/groups" | jq -c '.groups[] | [.name, .unread]'
 401
 {"error":{"code":"login_failed","text":"Wrong user name or password."}}
 401
-200
+401
+"alice"
 401
 "alice"
 ["demo.talk",6]
 ["demo.other",2]
 ```
 
-The phone's session ended with its first request while the account was disabled. The laptop asked for nothing in that time, so its session went on when the account was enabled again. The new password ended it. The data stays through all of this, and goes only with the account:
+Disabling the account ended both sessions for good, also the laptop's, which asked for nothing in that time. The laptop logged in again, and the new password ended that session too. The data stays through all of this, and goes only with the account:
 
 ```sh
 g reader remove alice --yes

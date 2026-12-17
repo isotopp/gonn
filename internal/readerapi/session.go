@@ -178,8 +178,8 @@ func (s *service) resume(w http.ResponseWriter, r *http.Request) (reader.Identit
 	}
 	identity, ok := s.readers.Resume(accountID, passwordMark)
 	if !ok {
-		// The account is disabled or has another password. The session does
-		// not come back when that is undone.
+		// The account has another password, or is or was disabled. Such a
+		// session does not come back.
 		_ = db.RemoveSession(ctx, key)
 		db.Return()
 		return fail(errNoSession)

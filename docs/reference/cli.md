@@ -388,7 +388,7 @@ Reader accounts. See [chapter 10](../handbook/10-readers.md). These commands pri
 | `reader limit <username> [--posts <n>] [--moderated-posts <n>]` | Set the account's own [post limits](site-yaml.md#post-limits): posts in an hour, and posts forwarded to moderators in an hour. `0` is no limit. A limit that is not given stays as it is. Applies at once, also to open sessions. |
 | `reader limit <username> --reset` | Go back to the site's limits, `reader.posts-per-hour` and `reader.moderated-posts-per-hour`. |
 | `reader rotate <username> [--password-file <file>]` | Replace the password. |
-| `reader disable <username>` | Block logins. An open session gets `480` at its next command that reads or posts, and closes. |
+| `reader disable <username>` | Block logins, and end all sessions for good, also those on the web. An open session gets `480` at its next command that reads or posts, and closes. |
 | `reader enable <username>` | Allow logins again. |
 | `reader remove <username> [--yes]` | Delete the account, its post ownership and its [web reader database](site-directory.md#the-readers-databases). Asks first on a terminal. |
 

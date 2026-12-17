@@ -130,7 +130,7 @@ func postTo(newsgroups, id string) reader.Post {
 		"\r\nSubject: Post\r\nMessage-ID: " + id + "\r\n\r\nText\r\n")}
 }
 
-// An identity lives as long as its account can log in with the same
+// An identity lives until its account is disabled or removed, or gets a new
 // password, and can be kept as the account ID and the password mark.
 func TestIdentity(t *testing.T) {
 	t.Parallel()
@@ -178,16 +178,27 @@ func TestIdentity(t *testing.T) {
 	}
 	valid("disabled", false)
 	c.change("user.enable", username)
-	valid("enabled", true)
+	valid("enabled", false)
+	again := func(step string) {
+		t.Helper()
+		identity = c.login()
+		if identity.AccountID() != id || identity.PasswordMark() == mark {
+			t.Errorf("%s: a login must keep the account ID and get another mark", step)
+		}
+		mark = identity.PasswordMark()
+		valid("login when "+step, true)
+	}
+	again("enabled")
+	// Disabling ends an identity also if nobody uses it meanwhile.
+	c.change("user.disable", username)
+	c.change("user.enable", username)
+	valid("enabled unnoticed", false)
+	again("enabled unnoticed")
+	c.change("user.groups", username, "local.*")
+	valid("other groups", true)
 	c.change("user.rotate", username, secret)
 	valid("rotated", false)
-
-	identity = c.login()
-	if identity.AccountID() != id || identity.PasswordMark() == mark {
-		t.Error("a new password must keep the account ID and change the mark")
-	}
-	mark = identity.PasswordMark()
-	valid("login again", true)
+	again("rotated")
 	c.change("user.remove", username)
 	valid("removed", false)
 	c.change("user.add", username, "local.*", secret)

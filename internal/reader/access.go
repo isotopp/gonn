@@ -58,13 +58,15 @@ func (s *Service) current() Settings {
 }
 
 // Identity is an account with the password it was used with. It stops being
-// valid when the account is removed or disabled, or its password changes,
-// also if an account with the same name or password follows; View and Post
-// check that each time. The zero Identity is never valid.
+// valid for good when the account is removed or disabled, or its password
+// changes, also if the account is enabled again or one with the same name or
+// password follows; View and Post check that each time. The zero Identity is
+// never valid.
 type Identity struct {
 	username  string
 	verifier  string
 	accountID string
+	loginMark string
 }
 
 // Username is the account's name, or empty for the zero Identity.
@@ -75,10 +77,11 @@ func (i Identity) Username() string { return i.username }
 func (i Identity) AccountID() string { return i.accountID }
 
 // PasswordMark is a mark of the password the identity was made with. It
-// changes with every change of the password, and tells nothing about it, so
-// it may be kept with AccountID to Resume the identity later.
+// changes with every change of the password and each time the account is
+// disabled, and tells nothing about the password, so it may be kept with
+// AccountID to Resume the identity later.
 func (i Identity) PasswordMark() string {
-	sum := sha256.Sum256([]byte(i.verifier))
+	sum := sha256.Sum256([]byte(i.verifier + i.loginMark))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -117,13 +120,13 @@ func (s *Service) Resume(accountID, passwordMark string) (Identity, bool) {
 }
 
 func (a Account) identity() Identity {
-	return Identity{username: a.Username, verifier: a.Verifier, accountID: a.AccountID}
+	return Identity{username: a.Username, verifier: a.Verifier, accountID: a.AccountID, loginMark: a.LoginMark}
 }
 
 // account returns the account of identity, if it is still valid.
 func (s Settings) account(identity Identity) (Account, bool) {
 	account, exists := s.Accounts[identity.username]
-	if !exists || account.Disabled || account.Verifier != identity.verifier || account.AccountID != identity.accountID {
+	if !exists || account.Disabled || account.identity() != identity {
 		return Account{}, false
 	}
 	return account, true
