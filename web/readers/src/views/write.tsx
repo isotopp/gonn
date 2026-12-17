@@ -20,10 +20,10 @@ export function WriteView({ app, writing }: { app: App; writing: Writing }) {
     const first = writing.identity ? "#write-name" : writing.subject === "" ? "#write-subject" : "#write-text";
     form.current!.querySelector<HTMLElement>(first)!.focus();
   }, [writing.key]);
-  // "Change" is gone once it was pressed.
+  // "Change" is gone once it was pressed, and so are the fields once gonn has the name.
   useLayoutEffect(() => {
-    if (identity && document.activeElement === document.body) {
-      form.current!.querySelector<HTMLElement>("#write-name")!.focus();
+    if (document.activeElement === document.body) {
+      form.current!.querySelector<HTMLElement>(identity ? "#write-name" : "#write-text")!.focus();
     }
   }, [!identity]);
   const own = app.state.session?.postIdentity;

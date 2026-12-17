@@ -10,6 +10,8 @@ import * as finding from "./find";
 import { commandOf, type CommandId, type ScreenName } from "./commands";
 import { applyEdit, findGroups, moveBy, restoring, type Edit } from "./groups";
 import { keyName, type KeyPress } from "./keys";
+import * as intro from "./intro";
+import type { Intro } from "./intro";
 import * as later from "./later";
 import type { Later } from "./later";
 import { Line } from "./line";
@@ -66,6 +68,8 @@ export interface State {
   readonly dialog: "goTo" | "help" | "settings" | "logout" | "popup" | "rule" | "cancel" | undefined;
   /** What the open menu of a row is for, with the dialog `popup`. */
   readonly popup: Popup | undefined;
+  /** The introduction, until the reader has seen it. */
+  readonly intro: Intro | undefined;
   /** The text that the reader writes, or that waits. */
   readonly writing: Writing | undefined;
   /** The rule that the dialog `rule` is about. */
@@ -162,6 +166,7 @@ const initial: State = {
   more: false,
   dialog: undefined,
   popup: undefined,
+  intro: undefined,
   writing: undefined,
   draft: undefined,
   rules: undefined,
@@ -282,6 +287,13 @@ export class App {
 
   set(changes: Partial<State>): void {
     this.state = { ...this.state, ...changes };
+    const step = intro.next(this);
+    if (step === "done") {
+      return this.skipIntro();
+    }
+    if (step) {
+      this.state = { ...this.state, intro: step };
+    }
     for (const listener of this.listeners) {
       listener();
     }
@@ -390,7 +402,7 @@ export class App {
     const back = this.state.groups !== undefined;
     if (!back) {
       const [settings, groups] = await Promise.all([api.settings(), api.groups()]);
-      this.set({ settings, groups, place: placeOf(this.ports.address.read()) });
+      this.set({ settings, groups, place: placeOf(this.ports.address.read()), intro: settings["seen-intro"] === true ? undefined : { step: 0 } });
       write.restoreDraft(this, session.username);
       if (groups.groups.length === 0 && this.state.place.screen === "groups") {
         this.go({ screen: "all" });
@@ -629,6 +641,8 @@ export class App {
         return write.discardWriting(this);
       case "newThread":
         return this.newThread();
+      case "intro":
+        return this.showIntro();
     }
     if (this.screen === "write") {
       return command === "go" ? void this.post() : undefined;
@@ -2011,6 +2025,40 @@ export class App {
         run();
       },
     }));
+  }
+
+  // ---------- introduction ----------
+
+  /** The step to show. Only a menu and an article have one. */
+  get intro(): Intro["step"] | undefined {
+    const { intro, visit } = this.state;
+    return visit && (this.screen === "menu" || (this.screen === "article" && intro?.step === 2)) ? intro?.step : undefined;
+  }
+
+  nextStep(): void {
+    const { intro, visit } = this.state;
+    if (intro?.step === 0) {
+      this.set({ intro: { step: 1 } });
+    } else if (intro?.step === 1) {
+      this.set({ intro: { step: 2, group: visit?.menu.group } });
+    } else {
+      this.skipIntro();
+    }
+  }
+
+  /** Ends the introduction for good. The help can show it again. */
+  skipIntro(): void {
+    this.set({ intro: undefined });
+    if (this.state.settings["seen-intro"] !== true) {
+      this.save({ "seen-intro": true });
+    }
+  }
+
+  private showIntro(): void {
+    this.set({ intro: { step: 0 } });
+    if (this.screen !== "menu") {
+      this.say(texts.introLater);
+    }
   }
 
   changeSetting(name: "keep-passed-over" | "single-keys" | "fixed-width", value: boolean): void {

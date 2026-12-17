@@ -63,6 +63,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#write`, `.write`, `.write-label`, `.write-field`, `#write-text`, `.write-text`, `.write-note`, `.write-notes`, `.write-error`, `#write-name`, `#write-address`, `#write-seen`, `#write-groups`, `#write-groups-notes`, `#write-subject` | The form for an answer or a new thread. A note that the reader should not miss has `.is-warning`. |
 | `#draft`, `.draft`, `.draft-text` | The line that says that a text waits |
 | `.article-follow`, `.article-mail`, `.article-cancel` | Answer, mail to the author, and take back, next to the other buttons of an article |
+| `#intro`, `.intro`, `#intro-title`, `.intro-text`, `.intro-actions` | The three steps of the first visit, a `.notice` |
 | `#asking`, `.asking` | The question before a very long menu |
 | `#catch-up`, `.catch-up`, `#catch-up-all`, `.catch-up-all`, `.catch-up-choice` | One decision for each group, with rows like those of groups |
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |

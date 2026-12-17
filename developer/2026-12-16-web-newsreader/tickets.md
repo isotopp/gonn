@@ -25,8 +25,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11,T12,T13,T14,T15 done
-  class T16 todo
+  class T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11,T12,T13,T14,T15,T16 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -47,8 +46,8 @@ flowchart TB
 | 🟢 [T-12: Rules](#t-12) | US-11 | [T-11](#t-11) | `c4b8e1d` |
 | 🟢 [T-13: Find](#t-13) | US-12 | [T-12](#t-12) | `a6de428` |
 | 🟢 [T-14: After a holiday](#t-14) | US-13 | [T-13](#t-13) | `cb602f2` |
-| 🟢 [T-15: Write](#t-15) | US-14 | [T-14](#t-14) | |
-| 🟥 [T-16: Learn it, documentation and demo](#t-16) | US-15 | [T-15](#t-15) | |
+| 🟢 [T-15: Write](#t-15) | US-14 | [T-14](#t-14) | `9c1d88b` |
+| 🟢 [T-16: Learn it, documentation and demo](#t-16) | US-15 | [T-15](#t-15) | |
 
 ## Integration
 

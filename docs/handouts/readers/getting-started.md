@@ -66,9 +66,11 @@ Check the username and password. After several wrong passwords, the server answe
 
 *Operator: keep this section only if you offer the web interface.*
 
-Open `<https://news.example.net:8443/readers/>` and log in with the username and password above. You can read there, but not post yet; for that, use a newsreader program. It is made for a computer with a keyboard; a layout for phones is still to come.
+Open `<https://news.example.net:8443/readers/>` and log in with the username and password above. It needs no program, works on a computer and on a phone, and remembers what you have read for all your devices. You can use it beside a newsreader program, but the two do not know what you read in the other.
 
-At the first visit, choose the groups you want to read. From then on, one key is nearly enough, **Space**:
+The server keeps what you read there, and we could look at it. [What the operator can see](#what-the-operator-can-see) says more.
+
+At the first visit, choose the groups you want to read. The first menu explains itself in three short steps. From then on, one key is nearly enough, **Space**:
 
 1. The menu of a group shows its unread threads, each with a letter. Press the letter of a thread, or click it, to select it. Space shows the next page.
 2. After the last page, Space opens the articles you selected, one screen after the other.
@@ -84,6 +86,18 @@ At the first visit, choose the groups you want to read. From then on, one key is
 | `k` | Skips the rest of the thread |
 | `=` | Back to the menu |
 | `Shift`+`G` | Goes to a group by its name |
+| `l`, `Shift`+`L` | Keeps the article you read for later, and shows what you kept |
+| `/` | Finds threads of the menu by subject or author |
+| `Shift`+`K` | Makes a rule: always hide, or always select, a thread, a subject or an author |
+| `Shift`+`F` | Answers in the group |
+| `Shift`+`W` | Begins a new thread |
+| `Shift`+`R` | Answers the author by mail, in your mail program |
+
+On a phone, the same is behind the buttons, the three dots of a row, and **More**.
+
+**Posting.** Before your first post, the app asks for the name and the mail address that everybody will see. If a post fails, your text stays. It also stays if you close the page, in this browser only, until you post it, discard it, or log out. While you read an article of your own, **Take it back** [cancels](cancel-and-supersede.md) it. The rules are those for [all posts](posting.md).
+
+**After a holiday.** If a group has more than 500 unread articles, the app asks what you still want to see. **Catch up**, below your groups, asks for all groups at once. You can undo both.
 
 If you use a screen reader or speak to your computer, single letters as keys may get in your way. You can turn them off under **Settings**.
 

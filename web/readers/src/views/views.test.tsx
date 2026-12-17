@@ -222,6 +222,14 @@ describe("writing", () => {
     expect(one("#title").textContent).toBe("Answer");
   });
 
+  it("keeps the focus when the fields for the name go", async () => {
+    const { app, one } = await answer();
+    await act(async () => app.changeWriting({ identity: { name: "Ada", address: "ada@example.net" }, text: "Yes" }));
+    expect(document.activeElement).toBe(one("#write-name"));
+    await act(async () => app.changeWriting({ identity: undefined }));
+    expect(document.activeElement).toBe(one("#write-text"));
+  });
+
   it("says what is wrong, and leaves a way back to the text", async () => {
     const { app, one } = await answer();
     const text = one("#write-text") as HTMLTextAreaElement;
@@ -233,6 +241,15 @@ describe("writing", () => {
     await act(async () => one("#draft button").click());
     expect((one("#write-text") as HTMLTextAreaElement).value).toMatch(/Yes$/);
   });
+});
+
+it("the introduction leaves the focus on the menu", async () => {
+  const { one, press } = await show(fakeSite({ a: [1] }).site, "#/group/a");
+  expect([one("#intro-title").textContent, document.activeElement]).toEqual(["Step 1 of 3", one("[data-home]")]);
+  await press("a");
+  expect(one("#intro [role=status]").textContent).toContain("Step 2 of 3");
+  await act(async () => root!.querySelectorAll<HTMLElement>("#intro button")[1]!.click());
+  expect(root!.querySelector("#intro")).toBeNull();
 });
 
 describe("catching up", () => {

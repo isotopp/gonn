@@ -9,7 +9,7 @@ export type CommandId =
   | "go" | "up" | "down" | "moveUp" | "moveDown" | "unsubscribe" | "findGroups" | "myGroups"
   | "toggle" | "open" | "close" | "openLabel" | "previousPage" | "nextPageUnseen" | "back"
   | "goUnseen" | "finishAll" | "readNow" | "nextGroup" | "previousGroup" | "goTo" | "help" | "settings" | "undo"
-  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp" | "followUp" | "mailAuthor" | "newThread" | "cancelArticle" | "closeWriting" | "discard"
+  | "rowMenu" | "logout" | "later" | "laterList" | "rule" | "rules" | "hiddenThreads" | "find" | "chooseFound" | "endFind" | "catchUp" | "followUp" | "mailAuthor" | "newThread" | "cancelArticle" | "closeWriting" | "discard" | "intro"
   | "previousScreen" | "nextScreen" | "next" | "previous" | "skipThread" | "addThread" | "quotes" | "older" | "answered" | "source";
 
 export interface Command {
@@ -23,6 +23,7 @@ const anywhere: readonly Command[] = [
   { id: "goTo", keys: ["G"], label: "Go to a group by its name" },
   { id: "help", keys: ["?"], label: "Show the keys of this screen" },
   { id: "rules", keys: [], label: "Show my rules, which select and hide threads" },
+  { id: "intro", keys: [], label: "Show the three steps of the first visit again" },
   { id: "settings", keys: [], label: "Settings" },
   { id: "logout", keys: [], label: "Log out" },
 ];

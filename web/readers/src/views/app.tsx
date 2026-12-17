@@ -53,6 +53,7 @@ export function AppView({ app }: { app: App }) {
         )}
       </div>
       {app.hasDraft && app.screen !== "write" && <DraftView app={app} />}
+      {app.intro !== undefined && <IntroView app={app} step={app.intro} />}
       <main id="main" class="app-main" aria-labelledby="title" onScroll={() => app.scrolled()}>
         {app.screen === "write" ? <WriteView app={app} writing={state.writing!} /> : <ScreenView app={app} state={state} />}
       </main>
@@ -187,6 +188,22 @@ function GroupView({ app, state, group }: { app: App; state: State; group: strin
       <p class="start-text" role="status">{state.menuProblem || texts.loadingGroup(group)}</p>
       {state.menuProblem && <button class="button is-framed" onClick={() => void app.loadMenu(group)}>{texts.tryAgain}</button>}
     </div>
+  );
+}
+
+/** It leaves the focus where it is. A screen reader hears each step. */
+function IntroView({ app, step }: { app: App; step: 0 | 1 | 2 }) {
+  return (
+    <section id="intro" class="notice intro" aria-labelledby="intro-title">
+      <div class="notice-text" role="status">
+        <h2 id="intro-title" class="notice-title">{texts.introOf(step)}</h2>
+        <p key={step} class="intro-text">{texts.introText(step, app.singleKeys && !app.state.narrow)}</p>
+      </div>
+      <div class="intro-actions">
+        <button class="button is-framed" onClick={() => app.nextStep()}>{step === 2 ? texts.introDone : texts.introNext}</button>
+        {step < 2 && <button class="button" onClick={() => app.skipIntro()}>{texts.introSkip}</button>}
+      </div>
+    </section>
   );
 }
 
