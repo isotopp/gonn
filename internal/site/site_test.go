@@ -38,6 +38,9 @@ func TestInitCreatesSiteThatReads(t *testing.T) {
 	if err := Init(dir, "", "", ""); err == nil || !strings.Contains(err.Error(), "already initialized") {
 		t.Fatalf("second Init = %v; want already initialized", err)
 	}
+	if err := Init(dir, filepath.Join(dir, "storage"), "", ""); err == nil || !strings.Contains(err.Error(), "already initialized") {
+		t.Fatalf("second Init with its storage directory = %v; want already initialized", err)
+	}
 }
 
 func TestInitUsesGivenCertificate(t *testing.T) {

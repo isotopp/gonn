@@ -264,6 +264,11 @@ func Init(site, storage, cert, key string) (err error) {
 	}
 	makeStorage := true
 	if storage != "" {
+		// The storage directory of an existing site is not empty either, but
+		// that is not what is wrong.
+		if err := checkNoSite(sitefile.Path(site, File)); err != nil {
+			return err
+		}
 		if cfg.Paths.Storage, err = filepath.Abs(storage); err != nil {
 			return err
 		}
@@ -292,11 +297,8 @@ func Init(site, storage, cert, key string) (err error) {
 	defer os.Remove(lock)
 
 	filename := sitefile.Path(site, File)
-	if _, err := os.Lstat(filename); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("site already initialized at %s", filename)
+	if err := checkNoSite(filename); err != nil {
+		return err
 	}
 
 	var created []string
@@ -360,6 +362,17 @@ func Init(site, storage, cert, key string) (err error) {
 	// a power loss. If only that sync fails, the file is there and must go.
 	created = append(created, filename)
 	return sitefile.ReplaceFile(filename, data)
+}
+
+// checkNoSite checks that filename, the site.yaml of a new site, is missing.
+func checkNoSite(filename string) error {
+	if _, err := os.Lstat(filename); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("site already initialized at %s", filename)
+	}
+	return nil
 }
 
 // makeDirs makes dir and the missing directories above it, and returns those

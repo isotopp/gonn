@@ -42,7 +42,12 @@ func command() *cobra.Command {
 		Use:   "init",
 		Short: "Initialize a site",
 		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			// Such as from an unset shell variable. The data must not end up
+			// in the site directory unnoticed.
+			if storage == "" && cmd.Flags().Changed("storage") {
+				return usageErrorf("--storage needs a path")
+			}
 			return site.Init(siteDir, storage, cert, key)
 		},
 	}
