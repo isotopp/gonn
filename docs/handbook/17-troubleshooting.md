@@ -22,8 +22,20 @@ A buffer file is missing or damaged. If you restored only the configuration, see
 **`gonn serve` fails with `metadata database ".../storage/metadata.sqlite": database disk image is malformed: ...`**
 The metadata database is damaged, usually by a failing disk. See chapter 13, [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
 
+**`gonn serve` fails with `check article store ".../storage/articles.pebble": damaged: ...`**, `object size mismatch` or `file does not exist`
+The article store is damaged, usually by a failing disk. gonn changed nothing. See chapter 13, [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store).
+
+**`gonn serve` fails with `... articles.pebble": in use by another process: ...`**
+Another program holds the article store, usually a second gonn on a site directory with the same `paths.storage`. Find it with `fuser -v /var/lib/gonn/storage/articles.pebble/LOCK`, and stop it.
+
+**`gonn serve` fails with `metadata database ".../storage/metadata.sqlite" is from an older gonn`**
+This gonn cannot use the stored articles of the older one. Follow chapter 16, [The article store](16-upgrading.md#the-article-store-2026-12-17).
+
+**`gonn serve` fails with `open metadata database ...`** and `unable to open database file (14)` or `disk I/O error (4618)`, or it logs `start waits for space to open the article store`
+The disk is full. Free some megabytes ([below](#admission-paused-or-stopped)).
+
 **`gonn serve` fails with `unsupported metadata schema version`**
-The database was upgraded by a newer gonn. Run the newer binary, or restore the database from before the upgrade (chapter 16).
+The database was made or upgraded by a newer gonn. Run the newer binary, or restore the stores from before the upgrade (chapter 16).
 
 **`gonn serve` fails with `stat /var/lib/gonn/mail.password: no such file or directory`**, or `/var/lib/gonn/mail.password must be a private regular file`
 The password file for the mail server is missing, or group or others can read it. Write it again ([chapter 10](10-readers.md#set-up-moderated-groups)), or `chmod 0600` it. To start without mail, remove `server:` under `mail:` in `site.yaml`.
@@ -132,7 +144,7 @@ The reader sees `441 Posting failed: <reason>`:
 | `reader credentials are no longer valid` | The account was disabled, rotated or removed during the post |
 | `malformed article headers`, `malformed article header name` | The newsreader sent a control byte, an 8-bit byte or a blank in a field name, or a blank before a colon (`Subject : x`) ([malformed headers](../reference/nntp-responses.md#malformed-headers)) |
 | `post contains an existing injection trace` | The client sent `Injection-Info`, `Xref`, or a `.POSTED` path; usually a re-posted article |
-| `Posting temporarily unavailable` | Admission is paused or stopped (the `admission:` line of `gonn stats`), a storage error (`local post deferred` in the journal), or the sync round that the post waited for failed to sync a buffer or `metadata.sqlite` (`local post not synced`). In the last case the post was filed but not confirmed, and a retry gets `441 Posting failed: Message-ID is already known`. |
+| `Posting temporarily unavailable` | Admission is paused or stopped (the `admission:` line of `gonn stats`), a storage error (`local post deferred` in the journal), or the sync round that the post waited for failed to sync a buffer, the article store or `metadata.sqlite` (`local post not synced`). In the last case the post was filed but not confirmed, and a retry gets `441 Posting failed: Message-ID is already known`. |
 
 ## Posts to moderated groups fail
 
@@ -210,9 +222,10 @@ The settings are in chapter 15 and the [environment reference](../reference/envi
 `GonnWriterSaturated` or `GonnSlowSync` fires, peers see slow replies, or reader posts take long.
 
 1. Check the disk: `iostat -x 5` on Linux. High utilisation or latency on the site's disk is the cause.
-2. Writer busy near 100 %: the metadata database is the bottleneck. Faster disk; raise `GONN_WRITE_BATCH` (chapter 14).
-3. Slow syncs only (`spool <name> sync p99`, `database metadata sync p99`, `sync round p99`): the disk is slow, or another program competes for it. A reader post waits for one sync round, so slow rounds make slow posts; replies to peers do not wait for them. `sync round waiting` (`gonn_sync_round_waiting`) that stays above zero shows posts held up this way; it falls to zero once rounds finish again.
-4. On macOS, syncs are much slower than on Linux by design (chapter 14).
+2. Writer busy near 100 %: the article store is the bottleneck. Faster disk; raise `GONN_WRITE_BATCH` (chapter 14).
+3. Slow syncs only (`spool <name> sync p99`, `database articles sync p99`, `sync round p99`): the disk is slow, or another program competes for it. A reader post waits for one sync round, so slow rounds make slow posts; replies to peers do not wait for the round, only for the sync of the article store, which holds up new articles. `sync round waiting` (`gonn_sync_round_waiting`) that stays above zero shows posts held up this way; it falls to zero once rounds finish again.
+4. `article store compaction debt bytes` that grows for hours: the disk cannot keep up with the article store ([chapter 11](11-monitoring.md#the-article-store)).
+5. On macOS, syncs are much slower than on Linux by design (chapter 14).
 
 ## The certificate is not renewed
 
@@ -231,25 +244,31 @@ Offers are deferred (`436`, `431`) and posts get `441 Posting temporarily unavai
 gonn stats --site /var/lib/gonn | grep '^admission'
 ```
 
-Readers and delivery of queued articles keep working in every state. Each change of state is logged once, as `admission state changed`.
+Readers keep working in every state, and so does delivery, as long as the peers' queues can be written. Each change of state is logged once, as `admission state changed`.
 
-**`admission: low_space; reason: low free space: <dir> has <n> free, below <min>`.** A filesystem holding `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` free. Nothing is lost; gonn paused before the disk filled.
+**`admission: low_space; reason: low free space: <dir> has <n> free, below <min>`.** A filesystem holding the article store, `metadata.sqlite` or a peer queue has less than `GONN_MIN_FREE` free. Nothing is lost; gonn paused before the disk filled.
 
 1. `df -h <dir>` shows what gonn sees.
 2. Free space: `gonn storage buffer cleanup` deletes retired buffers that have emptied, and `drain` empties one at once (chapter 6); clear long queues of peers that will not return (`gonn peer purge`); `gonn storage expire` clears old history and queue entries. Expiry keeps running while paused.
 3. Admission resumes by itself within one sync round of the space returning, and logs `admission state changed state=running reason="enough free space: …"`.
 4. On ZFS or Btrfs, the buffers can be what fills the filesystem ([Copy-on-write filesystems](06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). Give the storage a reservation or a filesystem of its own.
 
-**`admission: disk_full; reason: metadata database out of space: …`.** A commit to `metadata.sqlite` failed for lack of space: the disk filled before the free-space check paused admission, or the check is off (`GONN_MIN_FREE=0`). Each article is deferred while its commit fails, and nothing is lost: the failed commit rolled back. Free space as above; the first commit that succeeds returns the state to `running`.
+**`admission: disk_full; reason: out of space: article store: no space left on device`.** The filesystem of the article store has less than 10 MB free, or the store found no space for a write. This happens when the disk filled faster than the free-space check could see, or when that check is off (`GONN_MIN_FREE=0`). No acknowledged article is lost. An article that was being filed waits, so its peer may get no reply, or `400` and a closed connection; it offers the article again later. Reading goes on.
 
-**`admission: failed; reason: metadata database failed; failed: metadata (<error>)`.** gonn could not sync `metadata.sqlite`, or a write to it failed with an I/O error or on a read-only filesystem. It may have lost data it believed written, so it writes nothing more to the database: admission stops and expiry skips its writes (`gonn storage expire` reports `metadata database failed`). The journal has `ERROR admission state changed state=failed` with the store and the error.
+1. Free at least 20 MB, better much more. Delete files that do not belong to gonn first, such as old logs and backups. Then do what `low_space` says above. **Never delete anything in `articles.pebble`**, however old a file looks.
+2. `gonn storage expire` works, but may free little: the buffers never shrink, and history goes by whole weeks. `gonn storage buffer cleanup` frees whole buffers.
+3. The state ends by itself about a second after the space is back, without a restart. If less than `GONN_MIN_FREE` is free, it becomes `low_space`.
+4. You may stop gonn in this state. But **a start needs a little free space**. Without any, gonn logs `start waits for space to open the article store` and goes on when there is some, or it fails with `open metadata database … unable to open database file (14)` or `disk I/O error (4618)`. Free some megabytes and start it again.
+
+To avoid this, keep the filesystem below 80 % full ([chapter 6](06-storage.md#disk-space)).
+
+**`admission: failed; reason: article store failed; failed: articles (<error>)`**, or `metadata database failed; failed: metadata (<error>)`. gonn could not sync that store, a write to it failed with an I/O error or on a read-only filesystem, or gonn read damaged data from it. It may have lost data it believed written, so admission stops and expiry skips its writes (`gonn storage expire` reports it). The journal has `ERROR admission state changed state=failed` with the store and the error.
 
 1. Check the disk and the kernel log (`dmesg`, `journalctl -k`) for I/O errors or a filesystem remounted read-only.
-2. **If the error is `disk I/O error` and the disk is healthy, look for a quota.** SQLite reports a write refused by a disk quota the same way as an I/O error, and the free-space check does not see user or group quotas. Raise the quota or free space under it.
-3. If the error is `database disk image is malformed`, the file itself is damaged, and a restart alone does not help: see chapter 13, [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
-4. Fix the cause, then restart gonn. Only a restart ends `failed`. gonn recovers as after a power loss (chapter 13).
+2. If the error is `article store is damaged: …` or `database disk image is malformed`, the file itself is damaged, and a restart alone does not help: see chapter 13, [A damaged article store](13-backup-and-recovery.md#a-damaged-article-store) or [A damaged metadata database](13-backup-and-recovery.md#a-damaged-metadata-database).
+3. Fix the cause, then restart gonn. Only a restart ends `failed`. gonn recovers as after a power loss (chapter 13).
 
-**`failed: cycbuff:<name> (<error>)` with `admission: running`.** A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`, `EDQUOT`) only defers that filing and does not fail the buffer.
+**`failed: cycbuff:<name> (<error>)` with `admission: running`.** A sync of that buffer failed, or a write to it failed with an I/O error or on a read-only filesystem. The buffer takes no more writes until a restart, and filings to it are deferred. Its articles stay readable. The journal has `ERROR sync failed store=cycbuff:<name>`; for a failed write the error starts `buffer write failed`. Check the disk as above, then restart. A buffer write that fails for lack of space (`ENOSPC`) only defers that filing and does not fail the buffer.
 
 **`failed: queue:<peer> (<error>)` with `admission: running`.** A sync of that peer's queue failed, a write to it failed permanently, or its database is corrupt and cannot be opened. gonn stops queuing articles for that peer until a restart, and logs `outbound queue failed, queuing stopped until a restart` once. Other peers, admission and reader posts are unaffected. The peer gets the articles it missed from its other feeds; `outbound <peer> not queued` in `gonn stats` counts them. Check the disk, then restart. A corrupt queue database has to be moved aside or restored first: gonn does not replace it. If a queue append fails for lack of space instead, gonn logs `append outbound queue after article acceptance` once, keeps accepting articles without queuing them for that peer, and logs `outbound queue appends resumed` when appends succeed again.
 
