@@ -294,7 +294,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `paths.storage` | path | `storage` | restart | Directory for buffers and `metadata.sqlite`. |
+| `paths.storage` | path | `storage` | restart | Directory for the buffers, the article store (`articles.pebble`) and `metadata.sqlite`. |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
 
