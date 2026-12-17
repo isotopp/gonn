@@ -50,6 +50,11 @@ database articles sync p99: *
 database metadata syncs: *
 database metadata sync p50: *
 database metadata sync p99: *
+article store size bytes: *
+article store log written bytes: *
+article store flush written bytes: *
+article store compaction written bytes: *
+article store compaction debt bytes: *
 outbound both accepted: 0
 outbound both refused: 0
 outbound both deferred: 0

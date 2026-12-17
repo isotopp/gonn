@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/cockroachdb/pebble/v2/vfs"
@@ -84,13 +85,14 @@ func (f *diskFS) Create(name string, category vfs.DiskWriteCategory) (vfs.File, 
 		if err := f.disk.tryCompaction("create", name, create); err != nil {
 			return nil, err
 		}
-		return &file{base: base, disk: f.disk, name: name, compaction: true}, nil
+	} else {
+		f.disk.try("create", name, create)
 	}
-	f.disk.try("create", name, create)
-	if category == flushCategory {
-		return &file{base: base, disk: f.disk, name: name, flush: true}, nil
-	}
-	return f.file(name, base), nil
+	opened := f.file(name, base)
+	opened.compaction = category == compactionCategory
+	opened.flush = category == flushCategory
+	opened.count = f.disk.counts.of(category)
+	return opened, nil
 }
 
 func (f *diskFS) OpenReadWrite(name string, category vfs.DiskWriteCategory, opts ...vfs.OpenOption) (vfs.File, error) {
@@ -99,7 +101,7 @@ func (f *diskFS) OpenReadWrite(name string, category vfs.DiskWriteCategory, opts
 		base, err = f.base.OpenReadWrite(name, category, opts...)
 		return err
 	})
-	return f.file(name, base), nil
+	return f.counted(name, category, base), nil
 }
 
 // ReuseForWrite makes an old log the new one. It takes the two steps itself,
@@ -189,7 +191,14 @@ func (f *diskFS) remove(name string, remove func(string) error) error {
 	return err
 }
 
-func (f *diskFS) file(name string, base vfs.File) vfs.File {
+// counted is file for one whose writes may have to be counted.
+func (f *diskFS) counted(name string, category vfs.DiskWriteCategory, base vfs.File) vfs.File {
+	opened := f.file(name, base)
+	opened.count = f.disk.counts.of(category)
+	return opened
+}
+
+func (f *diskFS) file(name string, base vfs.File) *file {
 	// A new log owes nothing to the rounds that began before it: the commits
 	// they cover are in the logs before it, which were synced when closed.
 	return &file{base: base, disk: f.disk, name: name, log: strings.HasSuffix(name, ".log"), rounds: f.disk.rounds.Load()}
@@ -208,6 +217,8 @@ type file struct {
 	compaction bool
 	// flush is set for a table that a flush writes.
 	flush bool
+	// count, if not nil, adds up the bytes written. See Disk.Written.
+	count *atomic.Int64
 
 	// For a log: whether something was written since the last sync, and the
 	// number of rounds that had begun when that sync did, or when the file was
@@ -262,6 +273,9 @@ func (f *file) write(p []byte, write func([]byte) (int, error)) (int, error) {
 		f.disk.try("write", f.name, attempt)
 	}
 	f.disk.wrote(len(p))
+	if f.count != nil {
+		f.count.Add(int64(len(p)))
+	}
 	return len(p), nil
 }
 
