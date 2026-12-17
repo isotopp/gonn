@@ -58,6 +58,7 @@ T-08 was planned as a gate. The operator has approved it in advance (2026-12-16)
 | T-11 | merged before T-09, as it was ready first (see reports/T-11.md) | `60a2a21` |
 | T-12 | merged (see reports/T-12.md) | `a38288d` |
 | T-13 | in progress | |
+| T-14, findings of the final review (see code-review.md) | in progress | |
 
 ## Shared definition of done
 
