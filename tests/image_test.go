@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,8 +24,9 @@ const imageStopLimit = "60"
 
 // TestImage runs a site from the container image that GONN_TEST_IMAGE names:
 // it makes the site on two empty mounts, posts an article, stops, and reads
-// the article from a second container on the same mounts. `make image-test`
-// runs it.
+// the article from a second container on the same mounts. All data is on the
+// mount of the storage directory, and none among the settings in /etc/gonn.
+// `make image-test` runs it.
 //
 // On Linux the mounts are directories below TMPDIR, which need a little over
 // 1 GiB. On macOS they are volumes inside Podman's machine: gonn cannot start
@@ -47,6 +49,12 @@ func TestImage(t *testing.T) {
 	// The listeners come from the environment; these two come from site.yaml.
 	s.gonn("", "config", "set", "path-identity", "image.example.net")
 	s.gonn("", "config", "set", "reader.enabled", "true")
+	s.gonn("", "config", "set", "web.readers", "true")
+	s.gonn("", "config", "set", "web.enabled", "true")
+	// Nothing listens at the peer's address, so its queue keeps the article.
+	s.gonn("fixture-outbound\n", "peer", "outbound", "set", "down", "127.0.0.1:9", "remote-login", "--password-file", "-")
+	s.gonn("", "peer", "subscription", "limit", "down", "*")
+	s.gonn("", "peer", "subscription", "request", "down", "*")
 
 	conn, read := s.reader()
 	browseResponse(t, conn, read, "POST", "340")
@@ -63,9 +71,14 @@ func TestImage(t *testing.T) {
 	}) {
 		t.Errorf("config set path-identity had no effect on the article: %q", posted)
 	}
+	s.webLogin()
+	s.checkData()
 	s.stop()
 
 	s.start()
+	if status := s.gonn("", "peer", "status", "down"); !strings.Contains(status, "outbound queue: 1 waiting") {
+		t.Errorf("the second container lacks the queued article:\n%s", status)
+	}
 	if again := s.article(); !slices.Equal(again, posted) {
 		t.Errorf("the second container has the article as\n%q\nwant\n%q", again, posted)
 	}
@@ -190,13 +203,51 @@ func (s *imageSite) checkImage() {
 	}
 }
 
-// init makes the site, and moves its storage to the other mount.
+// init makes the site, with its storage on the other mount. A first one, in
+// an /etc/gonn much smaller than a buffer, shows that init needs no room there.
 func (s *imageSite) init() {
 	s.t.Helper()
-	s.run([]string{"--rm"}, "init")
-	s.shell(`mv /etc/gonn/site/storage /var/spool/news/gonn
-sed -i 's|^  storage: storage$|  storage: /var/spool/news/gonn|' /etc/gonn/site/site.yaml
-grep -qx '  storage: /var/spool/news/gonn' /etc/gonn/site/site.yaml`)
+	const storage = "/var/spool/news/gonn"
+	s.podman("", "run", "--rm", "--userns", s.userns, "--read-only", "--read-only-tmpfs=false",
+		"--mount", "type=tmpfs,destination=/etc/gonn,tmpfs-size=4m,tmpfs-mode=1777", "--volume", s.spool+":/var/spool/news:Z",
+		s.image, "init", "--storage", storage)
+	s.shell("rm -r " + storage)
+	s.run([]string{"--rm"}, "init", "--storage", storage)
+}
+
+// webLogin logs the reader in to the web newsreader, which makes their
+// database.
+func (s *imageSite) webLogin() {
+	s.t.Helper()
+	client := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: transitTestCertificate(s.t, s.certificate()), DisableKeepAlives: true},
+		Timeout:   daemonGuard(),
+	}
+	address := strings.TrimSpace(s.podman("", "port", s.container, "8443"))
+	resp, err := client.Post("https://"+address+"/readers/api/v1/session", "application/json",
+		strings.NewReader(`{"username":"reader-fixture","password":"fixture-reader"}`))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		s.t.Fatalf("web login: %s", resp.Status)
+	}
+}
+
+// checkData checks that the buffer, the stores, the queue and the reader's
+// database are in the storage directory, and no data is in /etc/gonn.
+func (s *imageSite) checkData() {
+	s.t.Helper()
+	// podman exec, since a second container would take SELinux's label.
+	script := `find /etc/gonn -name '*.sqlite*' -o -name '*.cycbuff*' -o -name '*.pebble' -o -type f -size +1024k
+cd /var/spool/news/gonn
+ls -d default.cycbuff articles.pebble metadata.sqlite queues/down.sqlite
+ls users | grep -c '^[0-9a-f]*\.sqlite$'`
+	got := s.podman("", "exec", s.container, "sh", "-ec", script)
+	if want := "articles.pebble\ndefault.cycbuff\nmetadata.sqlite\nqueues/down.sqlite\n1\n"; got != want {
+		s.t.Errorf("data in /etc/gonn, and in the storage directory:\n%swant none, and\n%s", got, want)
+	}
 }
 
 // start starts a new container with the image's own command, waits until
@@ -214,7 +265,8 @@ func (s *imageSite) start() {
 		"--env", "TZ=" + zone.String(),
 		"--env", "GONN_TRANSIT_IMPLICIT_TLS=[::]:1564", "--env", "GONN_TRANSIT_STARTTLS=[::]:1118",
 		"--env", "GONN_READER_IMPLICIT_TLS=[::]:1563", "--env", "GONN_READER_STARTTLS=[::]:1119",
-		"--publish", "127.0.0.1::1563"}))
+		"--env", "GONN_WEB_ADDRESS=[::]:8443",
+		"--publish", "127.0.0.1::1563", "--publish", "127.0.0.1::8443"}))
 	s.container = lines[len(lines)-1]
 	var log string
 	waitUntil(s.t, "gonn ready", func() (bool, any) {
@@ -240,10 +292,10 @@ func (s *imageSite) start() {
 	}
 }
 
-// reader connects to the published port and logs in.
-func (s *imageSite) reader() (net.Conn, *bufio.Reader) {
+// certificate copies the site's certificate to a site directory here, where
+// the helpers for the clients want it.
+func (s *imageSite) certificate() string {
 	s.t.Helper()
-	// connectReaderFixture wants the certificate in a site directory.
 	local := s.t.TempDir()
 	cert := s.podman("", "exec", s.container, "cat", "/etc/gonn/site/tls/cert.pem")
 	if err := os.Mkdir(filepath.Join(local, "tls"), 0700); err != nil {
@@ -252,8 +304,14 @@ func (s *imageSite) reader() (net.Conn, *bufio.Reader) {
 	if err := os.WriteFile(filepath.Join(local, "tls", "cert.pem"), []byte(cert), 0600); err != nil {
 		s.t.Fatal(err)
 	}
+	return local
+}
+
+// reader connects to the published port and logs in.
+func (s *imageSite) reader() (net.Conn, *bufio.Reader) {
+	s.t.Helper()
 	address := strings.TrimSpace(s.podman("", "port", s.container, "1563"))
-	conn, read := connectReaderFixture(s.t, local, address, false)
+	conn, read := connectReaderFixture(s.t, s.certificate(), address, false)
 	readerFixtureAuth(s.t, conn, read, "reader-fixture", "fixture-reader", 281)
 	return conn, read
 }

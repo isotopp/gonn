@@ -40,7 +40,7 @@ gonn creates everything in the site directory private to the daemon user (direct
 | `peers/<peer>/identity.yaml` | Inbound verifier; **outbound password in plain text** | Refuses to load it unless it is a regular file closed to group and others |
 | `peers/<peer>/` | Peer files and queue | Refuses to write to it unless it is private |
 | `nnrp/readers.yaml` | Reader verifiers | Refuses to load it unless private |
-| `nnrp/users/*.sqlite` | [What each web reader reads](#what-you-can-see-of-a-reader), and hashes of session secrets | Nothing; it creates them `0600` in a directory of mode `0700` |
+| `storage/users/*.sqlite` | [What each web reader reads](#what-you-can-see-of-a-reader), and hashes of session secrets | Nothing; it creates them `0600` in a directory of mode `0700` |
 | `tls.key` | TLS private key | Refuses to start or reload unless it is a regular file closed to group and others |
 | Mail password file (`mail.password-file`) | Password for the mail server, **in plain text** | Refuses to start, reload or change a setting while `mail.server` is set, unless it is a regular file closed to group and others |
 | Metrics token file | Bearer token | Refuses to start or reload if it is not a regular file closed to group and others; answers `503` while it is missing or if it becomes readable |
@@ -214,11 +214,11 @@ You run the server, so you can see more of your readers than they may think. The
 
 | What | Where | For whom | For how long |
 |---|---|---|---|
-| Subscribed groups, and the numbers of the articles that were read, selected or kept for later | `nnrp/users/` | Web readers | Until the account is removed. gonn notes since when an article is selected or kept for later, but not when it was read. |
-| Rules: whom and what the reader hides or selects | `nnrp/users/` | Web readers | Until the reader deletes them, or 30 days after they expire |
-| Name and address for posts, and the app's other settings | `nnrp/users/` | Web readers | Until changed |
-| When each session began and was last used, without the address or the device | `nnrp/users/` | Web readers | Until the session ends. One that nobody used for 30 days is deleted when the reader next logs in or uses another device. |
-| Message-IDs of the newest 2,000 posts, over NNTP too | `nnrp/users/` | Who has logged in on the web once | Until the account is removed |
+| Subscribed groups, and the numbers of the articles that were read, selected or kept for later | `storage/users/` | Web readers | Until the account is removed. gonn notes since when an article is selected or kept for later, but not when it was read. |
+| Rules: whom and what the reader hides or selects | `storage/users/` | Web readers | Until the reader deletes them, or 30 days after they expire |
+| Name and address for posts, and the app's other settings | `storage/users/` | Web readers | Until changed |
+| When each session began and was last used, without the address or the device | `storage/users/` | Web readers | Until the session ends. One that nobody used for 30 days is deleted when the reader next logs in or uses another device. |
+| Message-IDs of the newest 2,000 posts, over NNTP too | `storage/users/` | Who has logged in on the web once | Until the account is removed |
 | Which account made which post | `storage/articles.pebble` | Everybody | [`articles.owner-withdrawal-window`](../reference/site-yaml.md#articles), 30 days by default |
 | The address a post came from | The article, for the whole world | Everybody who posts | As long as the article exists anywhere |
 | Failed logins with name and address; refused connections with the address; posts to moderators and posts over a limit with the account | The log | Everybody | As long as you keep the log |
@@ -228,7 +228,7 @@ You run the server, so you can see more of your readers than they may think. The
 - **A reverse proxy does.** The access log of Apache or nginx has a line for each request, with the client's address, the group and the number of the article. That is a record of who read what and when, in more detail than gonn's own. The [example for Apache](../examples/proxy/apache.conf) leaves `/readers/` out of its log. If you log it, keep the log for a few days only and tell your readers.
 - **Backups** keep all of this for as long as you keep them, also after an account is removed.
 - **You can act as any reader**, by setting a new password. The reader notices only that the old one does not work.
-- gonn cannot hide any of this from you. None of it is encrypted on the disk, so whoever can read the site directory or a backup sees it too.
+- gonn cannot hide any of this from you. None of it is encrypted on the disk, so whoever can read the storage directory or a backup of it sees it too.
 
 Look into a reader's database only when you must, for example to repair it. No `gonn` command and no metric shows its contents.
 

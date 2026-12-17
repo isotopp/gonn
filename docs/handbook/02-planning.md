@@ -63,7 +63,7 @@ Disk is the main cost. Plan for:
 - **Headroom** for one more buffer while you replace another (chapter 6).
 - **Spare room.** Keep the filesystem **below 80 % full, buffers included**. The article store rewrites its files in the background, and writes the new ones before it deletes the old. So choose the filesystem at least a quarter larger than everything on it.
 
-Use SSD or NVMe. gonn syncs the buffers, the article store and the peer queues about once a second, and files no article while the article store syncs its log. Spinning disks should do for small feeds, but nobody has measured them. All buffers live in one directory, `paths.storage`. Individual buffers cannot be placed on different filesystems: use one large volume, or a RAID or LVM volume across disks.
+Use SSD or NVMe. gonn syncs the buffers, the article store and the peer queues about once a second, and files no article while the article store syncs its log. Spinning disks should do for small feeds, but nobody has measured them. All data lives in one directory, `paths.storage`, which can be on another filesystem than the settings ([chapter 3](03-installing.md#initialize-the-site)). Individual buffers cannot be placed on different filesystems: use one large volume, or a RAID or LVM volume across disks.
 
 ### CPU and memory
 
