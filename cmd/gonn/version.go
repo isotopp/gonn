@@ -13,6 +13,10 @@ import (
 // go build -ldflags "-X main.version=...". A build without it is devel.
 var version string
 
+// commit is the commit of a build outside the repository, where Go records
+// none: -X main.commit=... The container image is built that way.
+var commit string
+
 func versionCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
@@ -20,19 +24,19 @@ func versionCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			info, _ := debug.ReadBuildInfo()
-			return printVersion(cmd.OutOrStdout(), version, info)
+			return printVersion(cmd.OutOrStdout(), version, commit, info)
 		},
 	}
 }
 
 // printVersion writes the release, the commit and the Go version, one per
 // line. The commit comes from the build info that go build records from
-// the repository; it is "unknown" when the build had none.
-func printVersion(w io.Writer, release string, info *debug.BuildInfo) error {
+// the repository, else it is the given one; it is "unknown" without either.
+func printVersion(w io.Writer, release, given string, info *debug.BuildInfo) error {
 	if release == "" {
 		release = "devel"
 	}
-	commit, modified := "unknown", false
+	commit, modified := given, false
 	if info != nil {
 		for _, setting := range info.Settings {
 			switch setting.Key {
@@ -42,6 +46,9 @@ func printVersion(w io.Writer, release string, info *debug.BuildInfo) error {
 				modified = setting.Value == "true"
 			}
 		}
+	}
+	if commit == "" {
+		commit = "unknown"
 	}
 	if modified {
 		commit += " (modified)"

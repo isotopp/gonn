@@ -28,7 +28,7 @@ From a checkout of the source:
 CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
 ```
 
-`make build` runs the same command and also stamps the version from `git describe`, which `gonn version` prints; a plain `go build` prints `devel`. `make help` lists the other targets, including the tests.
+`make build` runs the same command and also stamps the version from the git tags, which `gonn version` prints; a plain `go build` prints `devel`. `make help` lists the other targets, including the tests.
 
 `CGO_ENABLED=0` produces a static executable with no C library dependency, which you can copy to any Linux machine of the same architecture. To build on a Mac for a Linux server, add the target:
 
