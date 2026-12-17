@@ -45,9 +45,15 @@ func (b Handbook) URL() string { return root + b.Name + "/" }
 var Published = []Handbook{{
 	Name:    "operator",
 	Title:   "Operators' handbook",
-	Readers: "For the people who run a gonn site, and for those who exchange news with it.",
-	Files:   docs.Files,
+	Readers: "For the people who run a gonn site.",
+	Files:   docs.Operator,
 	Source:  "docs",
+}, {
+	Name:    "peer",
+	Title:   "Handbook for peers",
+	Readers: "For administrators of other sites who get news from this one: choose your groups, on the web or with a program.",
+	Files:   docs.Peer,
+	Source:  "docs/peer",
 }}
 
 // File is a finished answer.
