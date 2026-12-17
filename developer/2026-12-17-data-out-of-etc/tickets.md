@@ -18,7 +18,7 @@ flowchart TB
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
   class T01,T02,T03,T04 done
-  class T05 todo
+  class T05 inflight
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -29,7 +29,7 @@ flowchart TB
 | 🟢 [T-02: Readers' databases in the storage directory](#t-02) | none | `90194e7` |
 | 🟢 [T-03: `gonn init` takes the storage path](#t-03) | none | `06f9d1b` |
 | 🟢 [T-04: Container, handbook and backup](#t-04) | [T-01](#t-01), [T-02](#t-02), [T-03](#t-03) | `0b182ae` |
-| 🟥 [T-05: Release `v0.2.0`](#t-05) | [T-04](#t-04) | |
+| 🔶 [T-05: Release `v0.2.0`](#t-05) | [T-04](#t-04) | |
 
 ## Integration
 
