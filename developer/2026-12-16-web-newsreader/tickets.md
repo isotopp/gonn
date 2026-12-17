@@ -169,6 +169,7 @@ The stories' definition of done holds. In addition:
 
 - US-09 complete: every screen so far from 360 pixels of width upwards, without scrolling sideways. On a phone there are no labels, rows are at least 44 pixels high, and the button for "go on" is at the bottom within reach of the thumb, clear of the phone's own bars.
 - A menu for each row, with its button and with a right click, has what applies to a thread: select, open, mark read. Later tickets add to it. It works by keyboard.
+- Light and dark always follow the system, also when it changes while the page is open (operator, 2026-12-17). There is no switch for it in the app.
 - Text size follows the browser, also at 200 %. A setting shows articles in the fixed-width typeface.
 - Later tickets keep all this for what they add.
 
