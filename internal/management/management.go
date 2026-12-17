@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"slices"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -232,7 +232,7 @@ func (s *Service) PrepareHTTPS(cfg site.WebSettings) (*Change, error) {
 	server := webserver.New(s.trackManagementRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// ServeMux would redirect to the path without the dots. Browsers
 		// resolve them before they ask, so no link needs that.
-		if slices.Contains(strings.Split(r.URL.Path, "/"), "..") {
+		if leadsUpwards(r.URL.EscapedPath()) {
 			http.NotFound(w, r)
 			return
 		}
@@ -282,6 +282,18 @@ func (c *Change) Commit() {
 func (m *managementEndpoint) close() {
 	_ = m.listener.Close()
 	_ = m.server.Close()
+}
+
+// leadsUpwards reports whether a path as it was sent has "..", also encoded, as
+// a whole part. Dots between encoded slashes belong to a name, such as a
+// Message-ID.
+func leadsUpwards(escapedPath string) bool {
+	for part := range strings.SplitSeq(escapedPath, "/") {
+		if name, err := url.PathUnescape(part); err == nil && name == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) trackManagementRequests(handler http.Handler) http.Handler {
