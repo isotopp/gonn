@@ -140,8 +140,8 @@ func (s *Syncer) CheckpointPending() bool {
 // successful Sync, and checkpoints only then or while a checkpoint is
 // pending. A failed sync is returned by every later call, because the
 // kernel may already have dropped the pages it could not write. A failed
-// checkpoint is returned once and tried again by the next Sync: the log it
-// could not copy is already durable.
+// checkpoint is returned once, as a CheckpointError, and tried again by the
+// next Sync: the log it could not copy is already durable.
 func (s *Syncer) Sync(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -172,6 +172,13 @@ func (s *Syncer) Sync(ctx context.Context) error {
 	return s.checkpoint(ctx)
 }
 
+// CheckpointError is the error of a Sync that made every commit durable, but
+// could not copy the log into the database. The next Sync tries that again.
+type CheckpointError struct{ Err error }
+
+func (e *CheckpointError) Error() string { return "checkpoint database: " + e.Err.Error() }
+func (e *CheckpointError) Unwrap() error { return e.Err }
+
 // checkpoint copies the log into the database as far as no reader's
 // snapshot holds it back. PASSIVE waits for no lock, so commits go on
 // meanwhile. The checkpoint syncs the log before it copies, so it never
@@ -180,7 +187,7 @@ func (s *Syncer) checkpoint(ctx context.Context) error {
 	var busy, log, copied int64
 	if err := s.conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &log, &copied); err != nil {
 		s.pending.Store(true)
-		return fmt.Errorf("checkpoint database: %w", err)
+		return &CheckpointError{Err: err}
 	}
 	s.pending.Store(busy != 0 || copied < log)
 	return nil

@@ -102,12 +102,11 @@ func TestIHAVEStorageFailureCanRetry(t *testing.T) {
 
 	const id = "<storage-retry@example.net>"
 	raw := ihaveArticle(id, "local.carried", time.Now(), "", "retry this body\r\n")
-	offerArticle(t, conn, reader, id, raw, 436)
+	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 436)
 	setFaults(t, site)
 	// The article itself is tried again until there is space.
 	waitUntil(t, "the article to be filed", func() (bool, any) {
-		sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
-		line := sendArticle(t, conn, reader, raw)
+		line := tryArticle(t, conn, reader, id, raw)
 		return strings.HasPrefix(line, "235 "), line
 	})
 	sendNNTPCommand(t, conn, reader, "IHAVE "+id, 435)
@@ -169,10 +168,26 @@ func offerUntil(t *testing.T, conn net.Conn, reader *bufio.Reader, prefix string
 	waitUntil(t, fmt.Sprintf("an article to get %d", code), func() (bool, any) {
 		n++
 		id := fmt.Sprintf("<%s-until-%d@example.net>", prefix, n)
-		sendNNTPCommand(t, conn, reader, "IHAVE "+id, 335)
-		line := sendArticle(t, conn, reader, ihaveArticle(id, "local.carried", time.Now(), "", "tried\r\n"))
+		line := tryArticle(t, conn, reader, id, ihaveArticle(id, "local.carried", time.Now(), "", "tried\r\n"))
 		return strings.HasPrefix(line, strconv.Itoa(code)+" "), line
 	})
+}
+
+// tryArticle offers an article, sends it if it is wanted, and returns the last
+// reply.
+func tryArticle(t *testing.T, conn net.Conn, reader *bufio.Reader, id, raw string) string {
+	t.Helper()
+	if _, err := fmt.Fprintf(conn, "IHAVE %s\r\n", id); err != nil {
+		t.Fatal(err)
+	}
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(line, "335 ") {
+		return line
+	}
+	return sendArticle(t, conn, reader, raw)
 }
 
 func offerArticle(t *testing.T, conn net.Conn, reader *bufio.Reader, id, raw string, want int) {

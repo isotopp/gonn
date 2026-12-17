@@ -28,9 +28,9 @@
 // The Service consults the site's admission state (admissionstate.Tracker)
 // with one atomic load per offer: while it stops admission, every offer
 // and post is deferred, but not a post for a moderator, for which nothing
-// is filed. Each commit of a filing or a rejection reports its outcome to it, so
-// that a full disk sets disk_full and the next commit that succeeds ends
-// it, and a failing article store sets failed. The writes of control messages
+// is filed. The state follows the article store by itself: disk_full while the
+// store is out of space, and failed once it has failed, whether a filing,
+// expiry or a sync met the error. The writes of control messages
 // and creation times go to the metadata database, and report only that it
 // fails, which also sets failed. After that, expiry and the control messages
 // skip their writes to both stores.

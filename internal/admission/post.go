@@ -150,7 +150,8 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 		return Article{}, reject, err
 	}
 	if !a.state.Admits() {
-		return Article{}, deferPost, fmt.Errorf("admission is %s", a.state.State())
+		why := a.state.Snapshot()
+		return Article{}, deferPost, fmt.Errorf("admission is %s: %s", why.State, why.Reason)
 	}
 	disposition, release := a.Offer(ctx, parsed.MessageID, true)
 	switch disposition {

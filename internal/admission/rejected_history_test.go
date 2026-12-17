@@ -213,8 +213,8 @@ func TestExpiryOfRejectedArticlesFollowsTheirArrival(t *testing.T) {
 	}
 }
 
-// If the entry cannot be written, the peer still gets the rejection, and
-// the failure changes the admission state as that of a filing does.
+// If the entry cannot be written, the peer still gets the rejection. The
+// admission state follows the store.
 func TestRejectionWithAFailingArticleStore(t *testing.T) {
 	t.Parallel()
 	var full, broken atomic.Bool
@@ -260,11 +260,14 @@ func TestRejectionWithAFailingArticleStore(t *testing.T) {
 	noticed(articles.Full)
 	reject(id)
 	state(admissionstate.DiskFull)
-	if got := s.offer(id); got != counters.TransferWanted {
-		t.Fatalf("offer after the failed write = %v, want wanted", got)
+	if got := s.offer(id); got != counters.TransferDeferred {
+		t.Fatalf("offer on a full disk = %v, want deferred", got)
 	}
 	full.Store(false)
 	noticed(articles.Running)
+	if got := s.offer(id); got != counters.TransferWanted {
+		t.Fatalf("offer after the failed write = %v, want wanted", got)
+	}
 	reject(id)
 	state(admissionstate.Running)
 	if got := s.offer(id); got != counters.TransferRefused {

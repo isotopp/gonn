@@ -117,7 +117,7 @@ A process crash (`kill -9`, the OOM killer, a panic) loses nothing gonn acknowle
 |---|---|---|---|---|
 | `GONN_MIN_FREE` | `disk.min-free` | restart | `1GiB` | Free space below which admission pauses. A size as above, or `0` to turn the check off. |
 
-After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds the article store, `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`, and `400` for `TAKETHIS`, which closes the connection), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
+After every sync round, also one that synced nothing, gonn reads the free space of each filesystem that holds the article store, `metadata.sqlite` or an open peer queue: the space an unprivileged user may still write (`statfs` available blocks), once for each store, keeping the lowest reading for each filesystem. If any of them has less than `GONN_MIN_FREE`, the [admission state](metrics.md#admission-state) becomes `low_space`, unless it is `failed` or `disk_full`: offers are deferred (`436` for `IHAVE`, `431` for `CHECK`, and `400` for `TAKETHIS`, which closes the connection), and reader posts get `441 Posting temporarily unavailable`. Readers, delivery and expiry go on, so expiry can free space. The first round that finds enough space on all of them returns the state to `running`.
 
 Entering and leaving the pause are each logged once, naming each filesystem by the directory of a store on it, with its free space:
 
@@ -126,7 +126,12 @@ WARN admission state changed state=low_space reason="low free space: /srv/news/s
 INFO admission state changed state=running reason="enough free space: /srv/news/storage has 1.4 GiB free, minimum 1 GiB" from=low_space
 ```
 
-The article store also looks at its own free space, twice a second and also when `GONN_MIN_FREE` is `0`. Below 10 MB it takes no more articles, so that expiry has room to work; see [Admission state](metrics.md#admission-state).
+The article store also looks at its own free space, twice a second and also when `GONN_MIN_FREE` is `0`. Below 10 MB the state becomes `disk_full`, and gonn takes no more articles, so that expiry has room to work. It ends by itself when at least 20 MB are free. See [Admission state](metrics.md#admission-state).
+
+```text
+WARN admission state changed state=disk_full reason="out of space: article store: no space left on device" from=low_space error="article store: no space left on device"
+WARN admission state changed state=low_space reason="low free space: /srv/news/storage has 600 MiB free, below 1 GiB" from=disk_full
+```
 
 The buffers are not checked on their own: they are preallocated, so on most filesystems they need no more space once created. On copy-on-write filesystems such as ZFS and Btrfs they do, and since they share the storage directory with the article store, the check of that filesystem sees the space they take ([Copy-on-write filesystems](../handbook/06-storage.md#copy-on-write-filesystems-zfs-and-btrfs)). The reading is what `df` reports as available, so quotas that `df` does not show, such as user and group quotas, are not seen; see [Admission state](metrics.md#admission-state) for what an exhausted quota does.
 

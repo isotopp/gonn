@@ -53,10 +53,11 @@ T-08 was planned as a gate. The operator has approved it in advance (2026-12-16)
 | T-05 | merged, verified (see reports/T-05.md) | `dfd0415` |
 | T-07 | merged, verified (see reports/T-07.md) | `171590d` |
 | T-08 | merged: 9.7x on SATA, 10.9x on NVMe (see reports/T-08.md) | `cf337e0` |
-| T-09 | in progress | |
+| T-09 | merged, full-volume test run on macOS and Linux (see reports/T-09.md) | `b8a5807` |
 | T-10 | merged before T-09, as it was ready first (see reports/T-10.md) | `518423a` |
 | T-11 | merged before T-09, as it was ready first (see reports/T-11.md) | `60a2a21` |
-| T-12, T-13 | not started | |
+| T-12 | in progress | |
+| T-13 | not started | |
 
 ## Shared definition of done
 

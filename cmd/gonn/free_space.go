@@ -33,6 +33,7 @@ type freeSpaceCheck struct {
 	queues  *outbound.Service
 	state   *admissionstate.Tracker
 
+	low bool // in the last round
 	// unknown holds the stores whose last reading failed, so that a
 	// failing reading is logged once until it succeeds again.
 	unknown map[string]bool
@@ -63,10 +64,12 @@ func (c *freeSpaceCheck) run() {
 		}
 	}
 	if len(low) > 0 {
+		c.low = true
 		c.state.SetLowSpace("low free space: " + c.describe(low, true))
 		return
 	}
-	if c.state.State() == admissionstate.LowSpace {
+	if c.low {
+		c.low = false
 		c.state.ClearLowSpace("enough free space: " + c.describe(filesystems, false))
 	}
 }
