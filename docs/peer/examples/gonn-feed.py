@@ -197,8 +197,11 @@ class Feed:
                 raise Problem(REFUSED, text)
             elif 400 <= status < 500:
                 raise Problem(MISTAKE, text)
-            else:
+            elif status >= 500:
                 raise Problem(LATER, text)
+            else:
+                # Such as a redirect, which could lead the login elsewhere.
+                raise Problem(REFUSED, text)
         raise Problem(LATER, text)
 
     def read(self):
