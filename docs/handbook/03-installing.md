@@ -1,6 +1,6 @@
 # 3. Installing a server
 
-This chapter takes you from source code to a gonn site running under systemd, reachable by peers. It assumes a Linux server. gonn also builds and runs on macOS, which is useful for testing; the systemd parts do not apply there.
+This chapter takes you from source code to a gonn site running under systemd, reachable by peers. It assumes a Linux server. gonn also builds and runs on macOS, which is useful for testing; the systemd parts do not apply there. To run gonn in a container, read [chapter 18](18-containers.md) instead.
 
 You will:
 
@@ -28,7 +28,7 @@ From a checkout of the source:
 CGO_ENABLED=0 go build -mod=vendor -o gonn ./cmd/gonn
 ```
 
-`make build` runs the same command and also stamps the version from `git describe`, which `gonn version` prints; a plain `go build` prints `devel`. `make help` lists the other targets, including the tests.
+`make build` runs the same command and also stamps the version from the git tags, which `gonn version` prints; a plain `go build` prints `devel`. `make help` lists the other targets, including the tests.
 
 `CGO_ENABLED=0` produces a static executable with no C library dependency, which you can copy to any Linux machine of the same architecture. To build on a Mac for a Linux server, add the target:
 
@@ -129,7 +129,9 @@ journalctl -u gonn
 
 ### In a container
 
-The same applies in a container: run `gonn serve --site /var/lib/gonn` as the container's command, as a non-root user, with the site directory on a persistent volume. Setting `GONN_SITE=/var/lib/gonn` in the image spares `--site` on every command there. gonn respects the container's CPU limit when choosing how many threads to use. Run administrative commands with `docker exec` or `podman exec` as the same user, inside the container, because the control socket is only reachable there.
+There is an image of gonn for Podman. [Chapter 18](18-containers.md) sets up a site with it, from an empty disk to a container that starts at boot, and takes the place of this chapter.
+
+`make image` builds the image from the source, and `make image-test` runs a site from it as a check. gonn respects the container's CPU limit when choosing how many threads to use.
 
 ## Administer the running site
 
@@ -228,3 +230,4 @@ Before peers can connect, the site needs a certificate they trust (chapter 4) an
 
 - [TLS certificates](04-tls.md)
 - [Concepts](01-concepts.md), for the site directory layout
+- [Running in a container](18-containers.md)

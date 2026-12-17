@@ -13,6 +13,7 @@ import (
 // one will do.
 var allowed = map[string]string{
 	"github.com":       "public pages of other projects, and gonn's own",
+	"ghcr.io":          "the registry with gonn's container image",
 	"httpd.apache.org": "the manual of Apache",
 	"www.w3.org":       "the namespace of SVG pictures",
 

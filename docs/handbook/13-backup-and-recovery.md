@@ -27,7 +27,7 @@ Also keep copies of files outside the site directory: the systemd unit and drop-
 
 The backups contain password verifiers, outbound peer passwords, the mail password, and the TLS key. Encrypt them, and restrict who can read them.
 
-gonn has no backup command of its own. The methods below use standard tools.
+gonn has no backup command of its own. The methods below use standard tools. A site in a container has two directories to back up, on two file systems: see [chapter 18](18-containers.md#backup).
 
 ## Should you back up the buffers?
 

@@ -1,6 +1,6 @@
 # 16. Upgrading
 
-gonn is one executable. Upgrading means replacing it and restarting the daemon. On start, the new version updates the site's databases and files if it needs to. This chapter covers the steps, what changes on start, and how to go back.
+gonn is one executable. Upgrading means replacing it and restarting the daemon. On start, the new version updates the site's databases and files if it needs to. This chapter covers the steps, what changes on start, and how to go back. In a container you change the image instead of the binary: [chapter 18](18-containers.md#upgrade) has the steps, and the rest of this chapter holds there too.
 
 ## Before you upgrade
 
@@ -8,12 +8,12 @@ gonn is one executable. Upgrading means replacing it and restarting the daemon. 
 
 ```console
 $ gonn version
-gonn ad6166d
+gonn v0.1.0
 commit ad6166d24f6ef5d49bbc6b48ea9a8557086ee5bd
 go1.27.5
 ```
 
-`make build` sets the version from `git describe`; a binary built with plain `go build` says `devel`. A commit followed by `(modified)` means the build had uncommitted changes. The Go toolchain reads the same build information:
+`make build` sets the version from the git tags ([below](#version-numbers)); a binary built with plain `go build` says `devel`. A commit followed by `(modified)` means the build had uncommitted changes. The Go toolchain reads the same build information:
 
 ```console
 $ go version -m /usr/local/bin/gonn | grep vcs
@@ -187,6 +187,60 @@ Articles accepted while the new version ran are still in the buffers, but the re
 If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
 
 A buffer can refuse the old binary too. After a crash, gonn records which of a buffer's articles it still has to check, until the ring overwrites them. While it does, releases from before 2026-12-13 refuse that buffer with `invalid cursors`. Run the new release until the ring has written past those articles, or go back without that buffer.
+
+## Version numbers
+
+A release is a git tag on `main` with the form `vMAJOR.MINOR.PATCH`, such as `v0.1.0`. The tag is the only place that holds the number. `gonn version` shows how a binary relates to the releases:
+
+| It prints | The binary is |
+|---|---|
+| `v0.1.0` | that release |
+| `v0.1.0-14-ga7d503b` | built 14 commits after it, at commit `a7d503b` |
+| `a7d503b` | built before the first release |
+| one of these with `-dirty` | built with uncommitted changes |
+| `devel` | built without `make` or without the repository |
+
+While the major version is 0:
+
+- **A new patch version** (`v0.1.0` to `v0.1.1`) needs nothing but the new binary and a restart.
+- **A new minor version** (`v0.1.1` to `v0.2.0`) needs something from you besides. Read what changed first.
+
+### Making a release
+
+For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
+
+1. Run the checks. GitHub runs the first only on Linux, so do this on a Mac if you can. The second needs network access:
+
+   ```sh
+   make check
+   make vulncheck
+   ```
+
+2. See what is new since the last release, and choose the number by the rule above:
+
+   ```sh
+   git log --oneline "$(git describe --tags --match 'v[0-9]*' --abbrev=0)"..
+   ```
+
+3. Tag the commit and push the tag:
+
+   ```sh
+   git tag -a v0.2.0 -m 'gonn v0.2.0'
+   git push origin v0.2.0
+   ```
+
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
+
+4. Watch it finish, and try the image:
+
+   ```sh
+   gh run watch "$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')"
+   podman run --rm ghcr.io/isotopp/gonn:0.2.0 version
+   ```
+
+To try all this without publishing, start the workflow by hand on a branch: `gh workflow run release --ref <branch>`.
+
+Never move or reuse a tag that was pushed: two different binaries would claim the same version. If a release is bad, make the next patch version.
 
 ## See also
 

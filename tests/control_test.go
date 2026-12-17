@@ -78,6 +78,30 @@ func moduleRoot() (string, error) {
 	return filepath.Dir(gomod), nil
 }
 
+// dependOnSources stats the files the daemon is built from. Go reuses a
+// test's earlier pass unless its code or a file it looked at has changed, and
+// it does not see what the build below reads: without this, a pass would
+// outlive a change to the daemon.
+func dependOnSources(root string) error {
+	for _, name := range []string{"go.mod", "vendor/modules.txt", "web/embed.go"} {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			return err
+		}
+	}
+	for _, dir := range []string{"cmd", "docs", "internal", "web/dist", "web/start"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, _ os.DirEntry, err error) error {
+			if err == nil {
+				_, err = os.Stat(path)
+			}
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // buildGonn builds ./cmd/gonn into dir with the build tags. The daemon is
 // race-built if GONN_TEST_DAEMON_RACE is set: such daemons are several times
 // slower (daemonWait stretches every wait on them), so this is opt-in for
@@ -85,6 +109,9 @@ func moduleRoot() (string, error) {
 func buildGonn(dir string, tags ...string) (string, error) {
 	root, err := moduleRoot()
 	if err != nil {
+		return "", err
+	}
+	if err := dependOnSources(root); err != nil {
 		return "", err
 	}
 	binary := filepath.Join(dir, "gonn")

@@ -1,0 +1,125 @@
+# Publishes a release for a pushed tag vMAJOR.MINOR.PATCH: the container image
+# for two architectures. Chapter 16 of the handbook says how to make one.
+# Started by hand, it does everything except publish.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time, so that latest ends up on the newer one.
+concurrency:
+  group: release-${{ github.event_name }}
+
+# Naming the shell makes a step fail when any command of a pipe does.
+defaults:
+  run:
+    shell: bash
+
+env:
+  # A push of a tag publishes, nothing else does.
+  TAG: ${{ github.ref_type == 'tag' && github.event_name == 'push' && github.ref_name || '' }}
+
+jobs:
+  tag:
+    name: Tag is a version on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: env.TAG != ''
+        run: .github/release-tag.sh "$TAG" origin/main
+
+  check:
+    needs: tag
+    uses: ./.github/workflows/check.yml
+
+  # Each image is built and tried on its own architecture. The publish job
+  # takes the files from here and builds nothing.
+  image:
+    name: Image for ${{ matrix.arch }}
+    needs: tag
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-26.04
+          - arch: arm64
+            os: ubuntu-26.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The version comes from the tags.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: podman --version
+      - run: make image
+      - run: make image-test
+      - name: Show the version, and compare it with the tag
+        run: |
+          podman run --rm localhost/gonn:latest version | tee version.txt
+          test -z "$TAG" || grep -qx "gonn $TAG" version.txt
+      - run: podman save --format oci-archive --output gonn-${{ matrix.arch }}.tar localhost/gonn:latest
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.arch }}
+          path: gonn-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: [tag, check, image]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Refuse a second release page
+        run: |
+          if answer=$(gh release view "$TAG" 2>&1); then
+            echo "$TAG has a release page already. Make the next patch version." >&2
+            exit 1
+          elif [ "$answer" != "release not found" ]; then
+            echo "cannot tell whether $TAG has a release page: $answer" >&2
+            exit 1
+          fi
+      - name: Log in to the registry
+        run: |
+          # One file with the login for both podman and skopeo.
+          export REGISTRY_AUTH_FILE=$RUNNER_TEMP/auth.json
+          echo "REGISTRY_AUTH_FILE=$REGISTRY_AUTH_FILE" >> "$GITHUB_ENV"
+          printf '%s' "$GH_TOKEN" | podman login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+      - name: Publish the image
+        run: .github/publish-image.sh "$IMAGE" "${TAG#v}"
+      - name: Publish the release
+        run: |
+          cat > notes.md <<END
+          Container image for Linux (amd64 and arm64):
+
+              podman pull $IMAGE:${TAG#v}
+
+          The [operators handbook](https://github.com/$GH_REPO/blob/$TAG/docs/handbook/README.md) says how to run gonn.
+          END
+          gh release create "$TAG" --verify-tag --title "gonn $TAG" --notes-file notes.md
