@@ -389,6 +389,7 @@ func TestSync(t *testing.T) {
 		return failure
 	}}
 	q := open(t, dir, options)
+	var syncs int64 // of q
 	check := func(what string, paths ...string) {
 		t.Helper()
 		if q.Changed() != (len(paths) > 0) {
@@ -406,6 +407,12 @@ func TestSync(t *testing.T) {
 		if q.Changed() {
 			t.Errorf("%s: changed after the sync", what)
 		}
+		if len(paths) > 0 {
+			syncs++
+		}
+		if got := q.SyncDurations().Count; got != syncs {
+			t.Errorf("%s: %d syncs counted, want %d", what, got, syncs)
+		}
 	}
 	add(t, q, 0, "a1")
 	first := newest(t, dir)
@@ -418,7 +425,7 @@ func TestSync(t *testing.T) {
 	second := newest(t, dir)
 	check("a closed segment and a new one", first, second, dir, parent)
 	_ = q.Close()
-	q = open(t, dir, options)
+	q, syncs = open(t, dir, options), 0
 	check("what an earlier process may not have synced", first, second, dir, parent)
 
 	add(t, q, time.Hour, "b2")
@@ -431,6 +438,21 @@ func TestSync(t *testing.T) {
 			t.Fatal("unchanged after a failed sync")
 		}
 		failure = nil // It stays failed.
+	}
+}
+
+// A queue that is closed and deleted while it is synced has not failed.
+func TestCloseDuringASync(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "peer")
+	var q *peerqueue.Queue
+	q = open(t, dir, peerqueue.Options{FileSync: func(f *os.File) error {
+		_ = q.Close()
+		_ = os.RemoveAll(dir)
+		return &os.PathError{Op: "sync", Path: f.Name(), Err: syscall.EIO}
+	}})
+	add(t, q, 0, "a1")
+	if err := q.Sync(); err != nil {
+		t.Error(err)
 	}
 }
 
