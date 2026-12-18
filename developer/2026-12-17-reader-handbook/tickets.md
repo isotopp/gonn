@@ -31,7 +31,7 @@ flowchart TB
 | 🟢 [T-04: Keys that match the app](#t-04) | US-04 | [T-03](#t-03) | `a75a6f4` |
 | 🟢 [T-05: Writing and privacy](#t-05) | US-05 | [T-01](#t-01) | `d87b2ec` |
 | 🟢 [T-06: Help leads here](#t-06) | US-06 | [T-01](#t-01) | `82f1b67` |
-| 🟢 [T-07: Short handouts, and demo](#t-07) | US-07 | [T-02](#t-02) to [T-06](#t-06) | this commit |
+| 🟢 [T-07: Short handouts, and demo](#t-07) | US-07 | [T-02](#t-02) to [T-06](#t-06) | `c31a026` |
 
 ## Integration
 
