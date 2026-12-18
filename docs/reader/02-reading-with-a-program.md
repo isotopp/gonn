@@ -55,7 +55,7 @@ Look for settings named "NNTP server", "SSL" or "TLS", and "authentication" or "
 
 ## A program and the browser
 
-If the site offers the newsreader in the browser, you can use it beside a program, with the same account. But each keeps its own record of what you read, and does not know the other's. An article that you read in the program is unread in the browser, and the other way round. The groups you chose are not shared either.
+If the site offers the [newsreader in the browser](browser/README.md), you can use it beside a program, with the same account. But each keeps its own record of what you read, and does not know the other's. An article that you read in the program is unread in the browser, and the other way round. The groups you chose are not shared either.
 
 ## When something does not work
 
