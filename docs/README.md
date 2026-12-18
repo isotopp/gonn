@@ -1,11 +1,12 @@
 # gonn documentation
 
-gonn is a Usenet news server. These pages are for the people who run a gonn site. Administrators of other sites who get news from one have a [handbook for peers](peer/README.md) of their own. Every gonn site also serves both as web pages, without a login: these at `/handbooks/operator/`, and that at `/handbooks/peer/`. The [top-level README](../README.md) has a quick start. Notes for people who work on gonn itself are in [`developer/`](../developer/).
+gonn is a Usenet news server. These pages are for the people who run a gonn site. Administrators of other sites who get news from one have a [handbook for peers](peer/README.md) of their own, and readers the [handbook for readers](reader/README.md). Every gonn site also serves all three as web pages, without a login: these at `/handbooks/operator/`, the others at `/handbooks/peer/` and `/handbooks/reader/`. The [top-level README](../README.md) has a quick start. Notes for people who work on gonn itself are in [`developer/`](../developer/).
 
 | Part | For | What it is |
 |---|---|---|
 | [Handbook](handbook/README.md) | The operator of a site | How to set up, connect and look after a site: why, and in what order |
 | [Handbook for peers](peer/README.md) | The administrators of the sites you feed | How to choose the groups they get, in the app or with a program |
+| [Handbook for readers](reader/README.md) | The people with a reader account | What news is, how to read and write it with a program or in the browser, and what a post shows |
 | [Handouts](#handouts) | Peers, readers and moderators | Short documents the operator fills in and sends |
 | [Reference](#reference) | Anyone who looks up a detail | Every command, setting, file, metric and reply |
 | [Examples](#examples) | The operator | Files to copy: systemd, Podman, TLS renewal, a reverse proxy, Prometheus |
@@ -35,7 +36,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | Send to | Handout |
 |---|---|
 | A peer's administrator | [Peering request](handouts/peers/peering-request.md), [Your news feed](handouts/peers/feed-subscription.md), [Ending a peering](handouts/peers/depeering.md) |
-| A reader | [Getting started](handouts/readers/getting-started.md), [Posting](handouts/readers/posting.md), [Cancelling and replacing posts](handouts/readers/cancel-and-supersede.md) |
+| A reader | [Getting started](handouts/readers/getting-started.md), which leads to the [handbook for readers](reader/README.md) |
 | A moderator | [Approving posts](handouts/moderators/approving.md) |
 
 ## Reference
@@ -91,7 +92,7 @@ Not planned, because other means do the job:
 
 **Everything in `docs/` is public.** Every gonn site serves it to anybody, without a login. Put no passwords, keys, real names, or addresses of your own here, and fill in the handouts in a copy somewhere else. `make check` fails for private keys, password verifiers, and for mail addresses, host names and IP addresses that could be somebody's. It cannot find everything, so read your change with this in mind. In examples, use names such as `news.example.net` and addresses such as `192.0.2.7`.
 
-Change the handbook and the reference in the same commit as the feature. State a fact in one place and link to it. Tests compare `cli.md`, `site-yaml.md`, `environment.md` and the capabilities in `nntp-responses.md` with the code, as part of `make check`; the other pages are checked by hand.
+Change the handbook and the reference in the same commit as the feature. State a fact in one place and link to it. Tests compare `cli.md`, `site-yaml.md`, `environment.md` and the capabilities in `nntp-responses.md` with the code, as part of `make check`, and the [keys of the newsreader](reader/browser/11-keys.md) with the app, as part of `make web-test`; the other pages are checked by hand.
 
 The pages are read on GitHub and on the web, and `make check` fails for what does not work there:
 
@@ -100,6 +101,6 @@ The pages are read on GitHub and on the web, and `make check` fails for what doe
 - Each page begins with a heading of level 1, its title in the list of chapters. The list has the order of the file names.
 - A new file directly in `docs/`, or a new directory, also needs its name in `docs/embed.go`.
 
-Each handbook has readers of its own, and each page is in one handbook only. `docs/peer/` is the handbook for peers, and the rest of `docs/` is that of the operators. Links may lead from one to the other. A further handbook needs three things: a directory here, a `go:embed` line for it in `docs/embed.go`, and an entry in `Published` in `internal/handbooks`. `make check` fails for a file that is in no handbook, or in two.
+Each handbook has readers of its own, and each page is in one handbook only. `docs/peer/` is the handbook for peers, `docs/reader/` that for readers, and the rest of `docs/` is that of the operators. Links may lead from one to the other. A further handbook needs three things: a directory here, a `go:embed` line for it in `docs/embed.go`, and an entry in `Published` in `internal/handbooks`. `make check` fails for a file that is in no handbook, or in two.
 
 Each Mermaid diagram needs a picture for the web, where it shows without JavaScript. GitHub shows the Mermaid block itself. When you add or change one, `make check` names the SVG file to draw, and the line that ties it to the block. Use no `style` in it, and give it a background of its own. The block's `accDescr:` line is the text for people who cannot see the picture.

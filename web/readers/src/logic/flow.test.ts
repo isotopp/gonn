@@ -291,3 +291,75 @@ describe("other ways through a group", () => {
     expect(where()).toBe("groups");
   });
 });
+
+describe("a page that the browser shows again from its history", () => {
+  /** The newsreader in a tab, which went to another page and came back. `state` is what it left in the history. */
+  async function again(gonn: ReturnType<typeof fakeSite>, hash: string, state: unknown, rows = 4) {
+    const test = testApp(gonn.site, hash);
+    test.address.state = state;
+    await test.app.start();
+    test.app.measure(rows);
+    await settled();
+    return test;
+  }
+
+  it("is on the same page of the menu, with what was passed over still to be marked", async () => {
+    const gonn = fakeSite({ a: [1, 1, 1, 1, 1, 1, 1, 1, 1] });
+    const { app, address, press, sent, where } = await site({}, { gonn });
+    await press("SPACE SPACE");
+    expect(where()).toBe("a menu 2");
+    const back = await again(gonn, address.hash, address.state);
+    expect(back.app.state.visit?.starts.length).toBe(2);
+    expect(back.app.state.visit?.cursor).toBe(0);
+    expect(back.app.goText).toBe(app.goText);
+    expect([...back.app.state.visit!.seen]).toEqual([1, 2, 3, 4]);
+    expect([...sent(), ...back.api.marks.mock.calls]).toEqual([]);
+    back.app.press(key(" "), "page");
+    back.app.press(key(" "), "page");
+    await settled();
+    expect(back.api.marks.mock.calls.map(([marks]) => marks)).toEqual([{ group: "a", read: [[1, 9]] }]);
+  });
+
+  it("shows the article that was being read, and marks nothing on the way", async () => {
+    const gonn = fakeSite({ a: [1, 2, 1, 1] });
+    const { address, press, where } = await site({}, { gonn });
+    await press("SPACE a b SPACE SPACE");
+    expect(where()).toBe("a article 2");
+    await settled();
+    const read = () => [...gonn.states.get("a")!].filter(([, state]) => state === "read").map(([number]) => number);
+    expect(read()).toEqual([1]);
+    const back = await again(gonn, address.hash, address.state);
+    expect(back.app.screen).toBe("article");
+    expect(back.app.shown).toEqual({ group: "a", number: 2 });
+    expect(back.app.state.visit?.reading?.then).toBe("finish");
+    expect(back.api.marks).not.toHaveBeenCalled();
+    expect(read()).toEqual([1]);
+  });
+
+  it("begins at the first page when the menu no longer has the place", async () => {
+    const gonn = fakeSite({ a: [1, 2, 1, 1] });
+    const { address, press } = await site({}, { gonn });
+    await press("SPACE a b SPACE SPACE");
+    await settled();
+    for (const number of [2, 3]) {
+      gonn.states.get("a")!.set(number, "read"); // Read on another device.
+    }
+    const back = await again(gonn, address.hash, address.state);
+    expect(back.app.screen).toBe("menu");
+    expect(back.app.state.visit?.starts.length).toBe(1);
+    expect(back.api.marks).not.toHaveBeenCalled();
+  });
+
+  it("is not looked at when the reader goes back within the app", async () => {
+    const gonn = fakeSite({ a: [1, 1, 1, 1, 1, 1, 1, 1, 1], b: [1] });
+    const { app, address, press, where } = await site({}, { gonn });
+    await press("SPACE SPACE");
+    const left = address.state;
+    app.go({ screen: "groups" });
+    address.hash = "#/group/a";
+    address.state = left;
+    app.addressChanged();
+    await settled();
+    expect(where()).toBe("a menu 1");
+  });
+});

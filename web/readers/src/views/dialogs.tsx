@@ -53,11 +53,18 @@ export function Dialog({ id, class: name, title, onClose, children }: { id: stri
   );
 }
 
+/** Where the handbook for readers is: on the same listener, for every site. */
+export const handbook = "/handbooks/reader/";
+
 /** The keys of the screen. Each is a button too, for those who cannot or will not use the key. */
 function HelpView({ app }: { app: App }) {
   const close = () => app.closeDialog();
   return (
     <Dialog id="help" title={(app.state.narrow ? texts.moreOf : texts.keysOf)[app.screen]} onClose={close}>
+      {/* A new tab, so that neither the place nor a text is lost. */}
+      <p class="help-handbook">
+        <a class="help-link" href={handbook} target="_blank" rel="noopener">{texts.handbook}<span class="spoken">{texts.newTab}</span></a>
+      </p>
       <ul class="commands">
         {app.screen === "menu" && app.singleKeys && !app.state.narrow && (
           <li class="command is-label">

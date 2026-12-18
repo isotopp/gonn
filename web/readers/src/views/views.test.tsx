@@ -284,6 +284,23 @@ describe("catching up", () => {
   });
 });
 
+describe("the help", () => {
+  it("leads to the handbook in a new tab, at a desk and on a phone", async () => {
+    const { app, one } = await show(fakeSite({ a: [2, 1] }).site, "#/group/a");
+    for (const narrow of [false, true]) {
+      act(() => app.setNarrow(narrow));
+      act(() => app.run("help"));
+      const link = one("dialog#help a.help-link") as HTMLAnchorElement;
+      expect(link.getAttribute("href")).toBe("/handbooks/reader/");
+      expect(link.target).toBe("_blank");
+      expect(link.rel).toBe("noopener");
+      expect(link.textContent).toBe("More in the handbook for readers (opens in a new tab)");
+      expect(one("dialog#help .help-link .spoken").textContent).toBe(" (opens in a new tab)");
+      act(() => app.closeDialog());
+    }
+  });
+});
+
 describe("a narrow window", () => {
   it("has no labels, and everything else under More and in the menu of a row", async () => {
     const { app, one, wait } = await show(fakeSite({ a: [2, 1], b: [1] }).site, "#/group/a");

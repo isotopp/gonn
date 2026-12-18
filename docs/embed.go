@@ -21,6 +21,12 @@ var peer embed.FS
 // Peer is the handbook for the administrators of peers, in peer/.
 var Peer = sub(peer, "peer")
 
+//go:embed reader
+var reader embed.FS
+
+// Reader is the handbook for people with a reader account, in reader/.
+var Reader = sub(reader, "reader")
+
 func sub(files embed.FS, directory string) fs.FS {
 	tree, err := fs.Sub(files, directory)
 	if err != nil {

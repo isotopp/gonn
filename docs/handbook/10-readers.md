@@ -1,6 +1,6 @@
 # 10. Reader accounts
 
-The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. The same accounts work for the [web interface](#the-web-interface-for-readers), which is off by default. This chapter covers turning both on, managing accounts, what readers can do, moderated groups, and what to send your readers.
+The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. The same accounts work for the [web interface](#the-web-interface-for-readers), which is off by default. This chapter covers turning both on, managing accounts, what readers can do, moderated groups, and what to send your readers. The readers have a [handbook](../reader/README.md) of their own, which your site serves at `/handbooks/reader/`, without a login.
 
 ## Turn on the reader service
 
@@ -128,7 +128,7 @@ A crosspost is listed once. Only groups the account may see count, and only arti
 
 gonn has a newsreader that runs in the browser, at `/readers/`. A reader logs in with his account and needs no program. The server keeps what he has read, so it is the same on all his devices.
 
-It works like the old newsreader `nn`: first the reader selects threads from a menu of everything new, then he reads them, and Space always leads on. **What he passes over with Space is marked read too**, and he can undo it. The [handout for readers](../handouts/readers/getting-started.md#the-newsreader-in-your-browser) explains it.
+It works like the old newsreader `nn`: first the reader selects threads from a menu of everything new, then he reads them, and Space always leads on. **What he passes over with Space is marked read too**, and he can undo it. The [handbook for readers](../reader/browser/README.md) explains it, and the help of the app leads there.
 
 A reader can also post and cancel there, keep articles for later, search a menu, and make rules that select or hide threads and authors. It works with a keyboard, a mouse and a screen reader, and on a phone. The interface below the app is open too: JSON calls that [`curl`](../reference/reader-api.md#a-visit-with-curl) or a program of your own can make.
 
@@ -154,7 +154,7 @@ The [reader API reference](../reference/reader-api.md) lists all calls.
 **Offer it in this order:**
 
 1. Log in with an account of your own, read a group to its end, and post to a test group.
-2. Fill in the [handout](../handouts/readers/getting-started.md). Keep its section about the browser, and the paragraph that says **what you can see of a reader**: more than with a newsreader program.
+2. Fill in the [handout](../handouts/readers/getting-started.md). Keep its links to your own server, and the paragraph that says **what you can see of a reader**: more than with a newsreader program.
 3. Send the address with `/readers/` at the end. The first visit shows the app in three short steps.
 
 **Accounts.** There is nothing to set up for an account. The username, password, groups and limits are those for NNTP, and a post counts for the same [post limits](#post-limits). The switches are separate:
@@ -254,7 +254,7 @@ Changes apply at once. A post over a limit gets `441` with the limit and the tim
 | `Injection-Date` | The time of posting, unless the post has it already or came with both a `Message-ID` and a `Date` |
 | `Cancel-Lock` | A lock tied to the account, alongside any the client supplied |
 
-`<host>` is the reader's reverse DNS name if it resolves within a second to a fully qualified name, and the IP address otherwise. **Every published post shows the IP address it was posted from.** Tell your readers; the [posting handout](../handouts/readers/posting.md) does. gonn adds only `Message-ID` and `Date` to a post it mails to a moderator. The approved article then shows the address of the moderator, who posted it.
+`<host>` is the reader's reverse DNS name if it resolves within a second to a fully qualified name, and the IP address otherwise. **Every published post shows the IP address it was posted from.** Tell your readers; the [handbook for readers](../reader/03-writing.md#what-a-post-shows) does. gonn adds only `Message-ID` and `Date` to a post it mails to a moderator. The approved article then shows the address of the moderator, who posted it.
 
 Set the abuse address readers' posts will name:
 
@@ -390,11 +390,7 @@ Keep a record of what you did and why.
 
 ## What to send a new reader
 
-Fill in and send:
-
-- [Getting started](../handouts/readers/getting-started.md): server, ports, newsreader setup, and what the server knows about a reader.
-- [Posting](../handouts/readers/posting.md): rules and what a post reveals.
-- [Cancel and supersede](../handouts/readers/cancel-and-supersede.md).
+Fill in and send [Getting started](../handouts/readers/getting-started.md). It has what is true only on your site: the server, ports, groups, limits, your rules, and how long you keep what. For everything else it leads to the [handbook for readers](../reader/README.md): on your own server if you offer the web interface, and on GitHub if not.
 
 Moderators get [Approving posts](../handouts/moderators/approving.md).
 
