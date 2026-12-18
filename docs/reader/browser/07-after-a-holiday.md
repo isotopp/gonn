@@ -12,7 +12,7 @@ When a group has more than 500 unread articles, the app asks before it shows the
 - **Show only what my rules select and what answers me**, and mark the rest read. This needs [rules](05-rules.md).
 - **Mark all as read**
 
-Choose with the arrows or a click, and press Space. What you kept for later stays unread, and so does what you had selected, unless you mark all as read. The message at the bottom says how many articles were marked read, and **Undo** brings the question back.
+Choose with the arrows or a click, and press Space. What you kept for later stays unread, whatever you choose. What you had selected stays unread too, unless you mark all as read. The message at the bottom says how many articles were marked read, and **Undo** brings the question back.
 
 ## All groups at once
 

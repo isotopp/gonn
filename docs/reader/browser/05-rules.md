@@ -30,6 +30,8 @@ Hold the mouse over a sign to see which rule it was. What you selected or marked
 
 A rule that hides a thread or a subject does not hide an answer to you. Only a rule for its author does.
 
+**What a rule hides becomes read when you finish the group,** also when you have turned off marking what you pass over. It does not come back when you delete the rule.
+
 ## Change or delete a rule
 
 **Keys**, or **More** on a phone, has **Show my rules**. The list shows each rule in words, such as "Hides the thread “Pointer 22” in comp.lang.c until 17 January 2027".

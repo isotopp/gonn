@@ -25,12 +25,13 @@ So one key is nearly enough. [Keys](11-keys.md) lists the others. In the app, **
 
 When you leave a page of the menu with Space, the threads on it that you did not choose are **passed over**. When you leave the group, they are marked read, and the next visit does not show them again. That is what keeps the menus short.
 
-- **If you leave a group early,** with `Shift`+`N`, **Groups** or in another way, this holds for the pages that you left with Space, but not for the one on the screen. Its threads stay unread.
+- **If you leave a group early,** with `Shift`+`N`, **Groups** or another place in the app, this holds for the pages that you left with Space, but not for the one on the screen. Its threads stay unread.
+- **If you close or reload the page** while you are in a group, nothing that you passed over there is marked read.
 - **If you passed over too much,** click **Undo** in the message at the bottom, such as "comp.lang.go: 37 articles marked read", or press `Ctrl`+`Z` (`Cmd`+`Z` on a Mac). It takes back up to ten steps, also from the next group, as long as the page is open.
 - **To go on without passing over,** press Enter instead of Space in the menu. What you did not choose stays unread.
-- **To turn it off,** open **Settings** and clear **What I pass over is marked read when I leave a group**. Then only what you read is marked read.
+- **To turn it off,** open **Settings** and clear **What I pass over is marked read when I leave a group**. Then what you pass over stays unread. Threads that your [rules](05-rules.md) hide are still marked read when you finish the group.
 
-What you only looked at counts as read too: an article is marked read when you go on from it.
+What you only looked at counts as read too: while you read, an article is marked read when you go on from it. A preview, from the eye on a row or `→`, marks nothing ([Choosing](02-choosing.md)).
 
 ## Read on
 
