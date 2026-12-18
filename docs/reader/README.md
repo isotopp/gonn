@@ -24,4 +24,5 @@ The same username and password work in a program and in the browser. The operato
 |---|---|
 | Know what news is, and its customs | [What news is](01-what-news-is.md) |
 | Set up Thunderbird, tin or another program | [Reading with a program](02-reading-with-a-program.md) |
+| Know what a post shows of you, and what the operator can see, before you write | [Writing, and what others see](03-writing.md) |
 | Read and write in the browser, without a program | [The newsreader in your browser](browser/README.md) |

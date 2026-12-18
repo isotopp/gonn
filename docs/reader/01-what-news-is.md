@@ -28,7 +28,7 @@ An author who crossposts can ask that answers go to one group only. That is the 
 
 ## Moderated groups
 
-In a **moderated group**, a person, the moderator, reads each article before it appears. You post as usual, and the post goes to the moderator by mail. It appears when the moderator approves it. That can take days, and a moderator can also decline.
+In a **moderated group**, a person, the moderator, reads each article before it appears. You post as usual, and the post goes to the moderator by mail. It appears when the moderator approves it. That can take days, and a moderator can also decline. [Moderated groups](03-writing.md#moderated-groups) says more.
 
 ## How news differs from mail and from a forum
 

@@ -16,7 +16,7 @@ The program may warn about the site's certificate, the proof that the server is 
 ## Thunderbird
 
 1. Open **Account Settings**, then **Account Actions**, **Add Other Account**, and choose **Newsgroup account**.
-2. Enter your name and mail address as you want them to appear on your posts. Everybody will see them.
+2. Enter your name and mail address as you want them to appear on your posts. Everybody will see them: [What a post shows](03-writing.md#what-a-post-shows).
 3. Enter `news.example.net` as the newsgroup server.
 4. When the account is made, open its **Server Settings**. Set **Port** to `563` and **Connection security** to **SSL/TLS**. Tick **Always request authentication when connecting to this server**.
 5. Right-click the account and choose **Subscribe** to choose groups. Thunderbird asks for your username and password the first time.

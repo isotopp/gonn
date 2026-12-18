@@ -1,6 +1,6 @@
 # Writing
 
-Before you write the first time, read [what your post reveals](../../handouts/readers/posting.md#what-your-post-reveals), and that it cannot really be taken back.
+Before you write the first time, read [Writing, and what others see](../03-writing.md): what a post shows of you, and that it cannot really be taken back.
 
 ## Answer, or begin a thread
 
@@ -21,7 +21,7 @@ Only groups where you may post offer these. A moderated group does too: see belo
 3. **Subject** and **Text**.
 4. **Post**, at the bottom right, or `Ctrl`+Enter (`Cmd`+Enter on a Mac). No single key does anything in the form.
 
-"Posted to comp.lang.go" says that the site took it. If it was refused, the app says why, and your text stays: [the messages](../../handouts/readers/posting.md#where-you-can-post).
+"Posted to comp.lang.go" says that the site took it. If it was refused, the app says why, and your text stays: [the messages](../03-writing.md#when-a-post-is-refused).
 
 ## Your text waits
 
@@ -39,6 +39,6 @@ In a moderated group, the form says that the moderator gets the text by mail, an
 
 ## Take it back
 
-While you read an article of your own, **Take it back** asks once more, and then cancels it: it disappears here at once, and other servers are asked to delete it too. You cannot undo that. It works only for what you posted here with your account, and for some days: [Cancelling](../../handouts/readers/cancel-and-supersede.md) says how long, and what it does elsewhere. An article in a moderated group cannot be taken back in the browser.
+While you read an article of your own, **Take it back** asks once more, and then cancels it: it disappears here at once, and other servers are asked to delete it too. You cannot undo that. It works only for what you posted here with your account, and for some days: [Taking back](../03-writing.md#taking-back) says how long, and what it does elsewhere. An article in a moderated group cannot be taken back in the browser.
 
 The newsreader in the browser cannot replace an article with a corrected one. A program can.
