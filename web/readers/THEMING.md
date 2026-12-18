@@ -82,6 +82,7 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#older`, `.older`, `.older-title`, `.older-list` | The older articles of the thread |
 | `.dialog`, `.dialog-content`, `.dialog-header`, `.dialog-title`, `.dialog-text`, `.dialog-actions`, `#help`, `#settings`, `#go-to`, `#logout` | The dialogs: keys, settings, going to a group, and the question before a logout |
 | `.commands`, `.command`, `.command-text`, `.command-keys` | The keys of a screen. A `.command` that only explains has `.is-label`. |
+| `.help-handbook`, `.help-link` | The line above the keys of a screen, and its link to the handbook for readers |
 | `#rule`, `.rule-form`, `.rule-legend`, `.choice`, `.choice-label`, `.choice-text`, `.rule-about`, `.rule-groups`, `.rule-days`, `.rule-error` | The dialogue for a rule. A `.choice` offers one of a few. |
 | `#rules`, `.rule`, `.rule-text`, `.rule-ended` | The list of rules, with rows like those of groups. One that does nothing any more has `.is-ended`. |
 | `.setting`, `.setting-label`, `.setting-box`, `.setting-help` | A setting |

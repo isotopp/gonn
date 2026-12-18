@@ -264,6 +264,8 @@ export const texts = {
   marksRefused: (group: string, why: string) => `Marks in ${group} could not be kept. ${why}`,
   keptUnread: (n: number) => `${count(n, "article")} that you left unread ${n === 1 ? "is" : "are"} still there.`,
   keys: "Keys",
+  handbook: "More in the handbook for readers",
+  newTab: " (opens in a new tab)",
   more: "More",
   previousPageShort: "Back",
   backToMenuShort: "Menu",

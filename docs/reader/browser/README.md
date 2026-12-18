@@ -19,7 +19,7 @@ Open a group, and you see its **menu**: the unread threads, one in each row, as 
 3. **Read.** After the last page, Space shows the articles you chose, one after the other. In a long article it goes on a screen at a time.
 4. After the last article, Space leads to the next group with news. After the last group, the app says that you are done.
 
-So one key is nearly enough. [Keys](11-keys.md) lists the others. At the first visit, three short steps above the menu say the same; **Keys** (or `?`) has **Show the three steps of the first visit again**.
+So one key is nearly enough. [Keys](11-keys.md) lists the others. In the app, **Keys** (or `?`), and **More** on a phone, list them for the screen you are on, and lead to this handbook in a new tab. At the first visit, three short steps above the menu say the same; **Keys** (or `?`) has **Show the three steps of the first visit again**.
 
 ## What you pass over is marked read
 
