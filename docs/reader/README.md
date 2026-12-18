@@ -17,3 +17,10 @@ The operator gives you:
 | The address of the newsreader in the browser, if the site offers it | `https://news.example.net:8443/readers/` |
 
 The same username and password work in a program and in the browser. The operator also tells you what is true only on this site: how long articles are kept, how much you can post, the site's own rules, and whom to write to.
+
+## Read on
+
+| You want to | Read |
+|---|---|
+| Know what news is, and its customs | [What news is](01-what-news-is.md) |
+| Set up Thunderbird, tin or another program | [Reading with a program](02-reading-with-a-program.md) |
