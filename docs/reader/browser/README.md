@@ -19,14 +19,14 @@ Open a group, and you see its **menu**: the unread threads, one in each row, as 
 3. **Read.** After the last page, Space shows the articles you chose, one after the other. In a long article it goes on a screen at a time.
 4. After the last article, Space leads to the next group with news. After the last group, the app says that you are done.
 
-So one key is nearly enough. [Keys](11-keys.md) lists the others. In the app, **Keys** (or `?`), and **More** on a phone, list them for the screen you are on, and lead to this handbook in a new tab. At the first visit, three short steps above the menu say the same; **Keys** (or `?`) has **Show the three steps of the first visit again**.
+So one key is nearly enough. [Keys](11-keys.md) lists the others. In the app, **Keys** (or `?`), and **More** on a phone, list them for the screen you are on, and lead to this handbook in a new tab. A browser that opens it in the same tab brings you back with Back: to the same page of the menu, the same article, or the text that you were writing. At the first visit, three short steps above the menu say the same; **Keys** (or `?`) has **Show the three steps of the first visit again**.
 
 ## What you pass over is marked read
 
 When you leave a page of the menu with Space, the threads on it that you did not choose are **passed over**. When you leave the group, they are marked read, and the next visit does not show them again. That is what keeps the menus short.
 
 - **If you leave a group early,** with `Shift`+`N`, **Groups** or another place in the app, this holds for the pages that you left with Space, but not for the one on the screen. Its threads stay unread.
-- **If you close or reload the page** while you are in a group, nothing that you passed over there is marked read.
+- **If you close the page** while you are in a group, nothing that you passed over there is marked read. **If you reload it, or come back to it with Back** after a link in the same tab, you are on the same page of the menu, or at the same article, and what you passed over is marked when you finish the group, as before. If the menu changed too much meanwhile, for example because you read on another device, you begin at its first page.
 - **If you passed over too much,** click **Undo** in the message at the bottom, such as "comp.lang.go: 37 articles marked read", or press `Ctrl`+`Z` (`Cmd`+`Z` on a Mac). It takes back up to ten steps, also from the next group, as long as the page is open.
 - **To go on without passing over,** press Enter instead of Space in the menu. What you did not choose stays unread.
 - **To turn it off,** open **Settings** and clear **What I pass over is marked read when I leave a group**. Then what you pass over stays unread. Threads that your [rules](05-rules.md) hide are still marked read when you finish the group.

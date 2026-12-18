@@ -87,10 +87,11 @@ In the browser:
 2. Choose `local.test` and `comp.lang.go`, and open `local.test`.
 3. Press `?`, or choose **Keys**. Above the keys is **More in the handbook for readers**. Follow it: the handbook opens in a new tab.
 4. Press `Shift`+`W`, and write half a post. Press **Keys** and follow the link again. Close the handbook, or go back: the text is still there.
-5. Make the window narrow, like a phone. The same link is under **More**.
-6. Under the handbook's chapter [Keys](../../docs/reader/browser/11-keys.md), try some keys of the screen you are on. `make web-test` compares that page with the app.
+5. Back in the group, with more than one page of threads, press Space for the second page, and follow the link from `?`. If the browser opened it in the same tab, go back: you are on the second page.
+6. Make the window narrow, like a phone. The same link is under **More**.
+7. Under the handbook's chapter [Keys](../../docs/reader/browser/11-keys.md), try some keys of the screen you are on. `make web-test` compares that page with the app.
 
-Steps 1 to 5 were run on this site, with the same commands on other ports, in the browser of the epic. It opened the link in the same tab; going back kept the place in the group and the half-written post, as in [T-06](reports/T-06.md).
+Steps 1 to 4 and 6 were run on this site, with the same commands on other ports, in the browser of the epic. It opened the link in the same tab, and Back loaded the app anew. At first only the group, what was selected, and the half-written post came back; the page of the menu and the article being read did not. Since the review they do. Step 5 needs more threads than this site has; it was tried on the test site of [T-06](reports/T-06.md#after-the-review), on page 3 of a menu and in the middle of reading.
 
 **Please have somebody who does not know news read [What news is](../../docs/reader/01-what-news-is.md)**, and then read and post with the browser or a program. US-01 asks for it.
 
