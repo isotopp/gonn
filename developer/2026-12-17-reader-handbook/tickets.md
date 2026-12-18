@@ -36,6 +36,7 @@ flowchart TB
 ## Integration
 
 - Branch `epic/reader-handbook`, started from `5d5589d` (`main` with the approved stories, 2026-12-18).
+- Merged into `main` and released as v0.5.0 on 2026-12-18, after the [code review](code-review.md).
 - One agent works on the tickets in order, on this branch. Each ticket is at least one commit, with a report in `reports/`. T-06 is the only one that changes the app, so the others touch no file of `web/`, except the test of T-04.
 
 ## For every ticket

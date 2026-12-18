@@ -8,10 +8,6 @@ This is the one list of work that is not done. It replaces `developer/improvemen
 
 A newsreader in the browser with the flow of nn, served by gonn. The [research](2026-12-16-web-newsreader/research.md) is done (2026-12-16). The app talks to its own gonn over a JSON interface, and gonn keeps each user's data in a SQLite file of their own; the [proposal](2026-12-16-web-newsreader/interface-proposal.md) has the details. What gonn needs for it is in [`gonn-demands.md`](2026-12-16-web-newsreader/gonn-demands.md), G-01 to G-14, for later sessions. The work is two epics, the [reader interface](2026-12-16-reader-interface/user-stories.md) in gonn and the [web newsreader](2026-12-16-web-newsreader/user-stories.md); the [plan](2026-12-16-web-newsreader/plan.md) has the order. The newsreader is built (2026-12-17, [US-01 to US-15](2026-12-16-web-newsreader/tickets.md)). Open are the operator's fine tuning after some use, a check in Firefox, Safari, on phones and with a screen reader, and the gaps in the interface that the [reports](2026-12-16-web-newsreader/reports/) name.
 
-### A handbook for readers
-
-For the people who read news here: how to use the newsreader, what news is, and what others see of them. `/handbooks/reader/` is kept free for it, and [`docs/README.md`](../docs/README.md#changing-these-pages) says how a handbook is added. The handouts in `docs/handouts/readers/` are a start, but have blanks for the operator. The [stories](2026-12-17-reader-handbook/user-stories.md) are drafted. They waited for the newsreader, which is built now (2026-12-17), so they can be checked against it and approved.
-
 ### Accessible pages that work on phones
 
 All pages gonn serves (welcome page, handbooks, the peers' app, the newsreader) have ARIA labels where they apply and work on a phone (operator, 2026-12-17). The stories of the handbooks, the welcome page and the newsreader ask for phones and screen readers already. What no story covers is the peers' app. For all of them:
