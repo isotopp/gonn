@@ -42,7 +42,7 @@ These pages are on our server, and need no login. In the newsreader, **Keys** le
 | Know what a post shows of you, before you write | `<https://news.example.net:8443>/handbooks/reader/03-writing` |
 | Read in your browser | `<https://news.example.net:8443>/handbooks/reader/browser/` |
 
-*Operator: keep this table if you do not offer the newsreader in the browser.*
+*Operator: keep this table if you do not offer the newsreader in the browser. The links lead to the newest pages. For those of the version that you run, replace `blob/main` by `blob/<version>`, with the version that `gonn version` prints. Versions before this handbook have none of these pages.*
 
 These pages are the handbook for readers of gonn, the program that runs our server:
 
