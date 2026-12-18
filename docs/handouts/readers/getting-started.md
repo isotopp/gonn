@@ -56,9 +56,9 @@ These pages are the handbook for readers of gonn, the program that runs our serv
 
 We run the server, so we can see some of what you do here. The chapter on writing says what each of these is. Here is how long we keep it:
 
-- **Which account made which post:** for `<30 days>`. Your posts themselves, with the internet address they came from, are public.
-- **Failed logins**, with the name and the internet address: in our log, for `<14 days>`.
+- **Which account made which post:** for `<30 days>`, so that you can take it back. Your posts themselves, with the internet address they came from, are public.
+- **In our log**, for `<14 days>`: failed logins, with the name and the internet address; the account and Message-ID of each post to a moderated group; and the account when a post was over the limit of the hour.
 
 *Operator: keep the next paragraph only if you offer the newsreader in the browser.*
 
-If you use the **newsreader in the browser**, the server keeps your groups, what you have read, selected or kept for later, your rules, and your settings, so that all your devices show the same. We look at it only when we have to repair something. It is deleted with your account, and from our backups after `<30 days>`. `<Our web server also writes down which address asked for which page, and keeps that for 7 days.>`
+If you use the **newsreader in the browser**, the server keeps your groups, what you have read, selected or kept for later, your rules and your settings, so that all your devices show the same; when each of your devices logged in and was last used; and the Message-IDs of your newest 2,000 posts, also those from a program, to find the answers to them. We look at it only when we have to repair something. It is deleted with your account, and from our backups after `<30 days>`. `<Our web server also writes down which address asked for which page, and keeps that for 7 days.>`

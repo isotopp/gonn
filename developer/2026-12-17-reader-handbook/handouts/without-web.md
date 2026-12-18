@@ -34,5 +34,5 @@ These pages are the handbook for readers of gonn, the program that runs our serv
 
 We run the server, so we can see some of what you do here. The chapter on writing says what each of these is. Here is how long we keep it:
 
-- **Which account made which post:** for 7 days. Your posts themselves, with the internet address they came from, are public.
-- **Failed logins**, with the name and the internet address: in our log, for 30 days.
+- **Which account made which post:** for 7 days, so that you can take it back. Your posts themselves, with the internet address they came from, are public.
+- **In our log**, for 30 days: failed logins, with the name and the internet address; the account and Message-ID of each post to a moderated group; and the account when a post was over the limit of the hour.

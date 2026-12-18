@@ -11,7 +11,7 @@ You can post to a group when the site carries it and your account may read it. T
 | Limit | Usual value |
 |---|---|
 | Groups in one post, a crosspost included | 5 |
-| Size of a post | 128 KiB |
+| Size of a post | 128 KiB, which is 131,072 bytes: about as many letters of English text |
 | Posts in any hour | 60, of them 10 to moderated groups |
 
 The operator can tell you the values of the site, and any rules of its own.
@@ -26,8 +26,8 @@ A program shows the site's answer, such as `441 Posting failed: post exceeds the
 |---|---|---|
 | `posting is prohibited in one or more destinations` | You may not use one of the groups, or the site does not carry it. The browser may name the group. | Take it out. |
 | `post exceeds the crosspost limit` | Too many groups | Post to fewer. |
-| `article exceeds the size limit` | The post is too large. | Shorten it. Binaries do not belong in groups for discussion. |
-| `posts per hour are limited to 60; the next is possible at …` | You reached the limit of the hour. The time is in UTC. | Wait until then. If you did not post much, somebody else may know your password: tell the operator at once. |
+| `article exceeds the size limit` | The post is too large. | Shorten it. Binaries, that is pictures, programs and other files encoded as text, do not belong in groups for discussion. |
+| `posts per hour are limited to 60; the next is possible at …`, or `posts to moderated groups per hour are limited to 10; …` | You reached the limit of the hour, for all posts or for those to moderated groups. The time is in UTC, the time of London in winter. | Wait until then. If you did not post much, somebody else may know your password: tell the operator at once. |
 | `post date is too far in the future` | The clock of your computer is wrong by more than a day. | Correct it. |
 | `Message-ID is already known` | The same post went out twice, and the first one arrived. | Nothing. |
 | `target has no active ownership for this account` | A cancel or replacement of an article that you cannot take back: [below](#when-taking-back-does-not-work). | |
@@ -61,7 +61,7 @@ If the mail could not be sent, the post is refused, and went nowhere:
 | Reason | What to do |
 |---|---|
 | `… try again later` | The site's mail server has a problem. Keep your text, and post it again later. |
-| `the mail server did not confirm the post; the moderator may have got it` | Nobody knows. Wait some days before you post it again. The browser says: "It is not known whether the moderator got the text." |
+| `the mail server did not confirm the post; the moderator may have got it` | Nobody knows. Ask the moderator, or wait some days. If you post it again, he may get it twice. The browser says the same. |
 | `this site does not send mail to moderators`, `this site has no moderator address for …` | You cannot post to this group here. Ask the operator. A program may show such a group as one where you cannot post. |
 | Another message about mail | Tell the operator. |
 
@@ -71,7 +71,7 @@ You can **cancel** an article, which asks all servers to delete it, or **superse
 
 | Where | Cancel | Supersede |
 |---|---|---|
-| tin | Open your article, press `D`, then `d` twice. tin says "Article cancelled (deleted)." | `D`, then `s` |
+| tin | Open your article, press `D`, then `d` twice. tin says "Article cancelled (deleted)." | Open your article, press `D`, then `s`. Correct it in the editor, save, and press `p`. tin says "Superseding article". |
 | Thunderbird | Select your article, then **Message**, **Cancel Message** | |
 | The browser | **Take it back**, while you read your article: [Writing](browser/08-writing.md#take-it-back) | Not possible |
 | Any program | A post with the header `Control: cancel <message-id of the old article>` | A new post with the header `Supersedes: <message-id of the old article>` |
@@ -111,14 +111,16 @@ Cancel-Lock: sha256:apO7uU9KKcYgbbc7maqZ82v3LV5zYYyyWsJBrj6D75M=
 |---|---|---|
 | `From` | Your name and mail address | You: the settings of your program, or what you entered in the browser. The site does not check them. |
 | `User-Agent`, or `X-Newsreader` | The program, its version, and often your system | Your program. The browser writes none. |
-| `Message-ID` | A name for the article, unique in the world. Made by the site, it ends with the site's name. | The site, or your program |
+| `Sender` | Your name as a user of your computer, and the name of the computer | Some programs, such as tin, when `From` is another address. The browser writes none. |
+| `Message-ID` | A name for the article, unique in the world. Made by the site, it ends with the site's name. Some programs make it themselves; the site keeps theirs, and it may end with the name of your computer. | The site, or your program |
+| `Date` | When you posted. Written by the site, it is in UTC (`+0000`). Written by your program, it usually shows your time zone, such as `+0100`. | The site, or your program |
 | `Path`, `Injection-Info` | The site, and **the internet address of your connection**, with its name if it has one | The site, always |
 | `mail-complaints-to` | Where to complain about posts from this site | The site, if the operator set it |
 | `Cancel-Lock` | A lock that only your account can open, to [take the article back](#taking-back) | The site |
 
 **Your internet address is published with every post,** to everybody, for as long as the article exists anywhere. If that matters to you, post from a connection whose address you are willing to share. A post to a moderated group is different: the mail to the moderator has no address of yours, and the approved article shows that of the moderator.
 
-**Check `From` before your first post.** A program that was not told your name may take it from your computer. In the test for this handbook, tin wrote the name of the computer's user and the name of the computer into `From`, as the address. tin's setting for it is `mail_address` in `~/.tin/tinrc`. Many people use an address that only collects answers to news, since addresses in articles attract spam.
+**Check your first post.** A program that was not told your name may take it from your computer. In the test for this handbook, tin wrote the name of the computer's user and the name of the computer into `From`, as the address. With `mail_address` set in `~/.tin/tinrc`, `From` was right, but tin wrote the same into a `Sender` header, and no setting that we tried left it out. If that matters to you, use another program, or the browser. Post to a test group first, such as one with `test` in its name, and look at all its headers: `From`, `Message-ID` and the others that your program wrote. Many people use an address that only collects answers to news, since addresses in articles attract spam.
 
 A post does not show your username, or your password. The site knows which account made it; the next section says for how long.
 
@@ -128,15 +130,16 @@ The operator runs the site, so he can see more of you than other readers can. Wh
 
 | What | With a program | With the browser |
 |---|---|---|
-| Your posts, and which account made each | Yes, for 30 days on a new site | The same |
-| Failed logins, with the username and the internet address | Yes | Yes |
-| Successful logins, and the address of somebody who only reads | No | No |
+| Which account made which post | Yes, for 30 days on a new site, so that you can take it back | The same |
+| The Message-IDs of your newest 2,000 posts, also those from a program | Only once you have used the browser | Yes, until your account is removed |
+| In the site's log: the account and Message-ID of each post to a moderated group, and the account when a post was over the limit of the hour | Yes | Yes |
+| Failed logins, with the username and the internet address, in the log | Yes | Yes |
+| Successful logins | No | When you logged in on each device, and when it was last used, without its address or kind |
 | Which groups you read, and which articles you read | No: your program keeps that on your computer | **Yes.** The site keeps your groups, and which articles you read, selected or kept for later. |
 | Your rules, the name and address you post with, your settings | No | Yes |
-| When each of your devices was last used | No | Yes, without its address or kind |
-| Which address asked for which article | No | Only if the site's web server writes it down. The operator says so. |
+| The address of somebody who only reads, and which address asked for which article | No | Only if the site's web server writes it down. The operator says so. |
 | Your password | No: the site keeps only a check of it | The same |
 
-The operator can set a new password for your account, for example when you forgot yours. With it, he could also use your account; you would notice that your old password no longer works. What the site keeps of the browser is deleted with your account, and from backups after the time that the operator tells you.
+The operator can set a new password for your account, for example when you forgot yours. With it, he could also use your account; you would notice that your old password no longer works. What the site keeps of the browser, and the Message-IDs, are deleted with your account, and from backups after the time that the operator tells you.
 
 The operator should look into this only to repair something. The page that you got from your operator says how long the site keeps what.
