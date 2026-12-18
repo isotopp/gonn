@@ -19,7 +19,7 @@ Open a group, and you see its **menu**: the unread threads, one in each row, as 
 3. **Read.** After the last page, Space shows the articles you chose, one after the other. In a long article it goes on a screen at a time.
 4. After the last article, Space leads to the next group with news. After the last group, the app says that you are done.
 
-So one key is nearly enough. At the first visit, three short steps above the menu say the same; **Keys** (or `?`) has **Show the three steps of the first visit again**.
+So one key is nearly enough. [Keys](11-keys.md) lists the others. At the first visit, three short steps above the menu say the same; **Keys** (or `?`) has **Show the three steps of the first visit again**.
 
 ## What you pass over is marked read
 
@@ -46,3 +46,4 @@ What you only looked at counts as read too: an article is marked read when you g
 | Write, and take back what you wrote | [Writing](08-writing.md) |
 | Use it without single keys, on a phone, or with a screen reader | [Without keys](09-without-keys.md) |
 | Use several devices, or log out | [Devices and logging out](10-devices.md) |
+| Look up a key | [Keys](11-keys.md) |

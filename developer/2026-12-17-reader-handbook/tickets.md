@@ -18,8 +18,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03 done
-  class T04,T05,T06,T07 todo
+  class T01,T02,T03,T04 done
+  class T05,T06,T07 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -28,8 +28,8 @@ flowchart TB
 |---|---|---|---|
 | 🟢 [T-01: The handbook's frame](#t-01) | US-06 | none | `7cef363` |
 | 🟢 [T-02: News, and programs](#t-02) | US-01, US-02 | [T-01](#t-01) | `5c5e212` |
-| 🟢 [T-03: The newsreader](#t-03) | US-03 | [T-01](#t-01) | T03COMMIT |
-| 🟥 [T-04: Keys that match the app](#t-04) | US-04 | [T-03](#t-03) | |
+| 🟢 [T-03: The newsreader](#t-03) | US-03 | [T-01](#t-01) | `1315de8` |
+| 🟢 [T-04: Keys that match the app](#t-04) | US-04 | [T-03](#t-03) | T04COMMIT |
 | 🟥 [T-05: Writing and privacy](#t-05) | US-05 | [T-01](#t-01) | |
 | 🟥 [T-06: Help leads here](#t-06) | US-06 | [T-01](#t-01) | |
 | 🟥 [T-07: Short handouts, and demo](#t-07) | US-07 | [T-02](#t-02) to [T-06](#t-06) | |
