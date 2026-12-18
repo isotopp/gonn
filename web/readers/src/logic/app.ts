@@ -19,6 +19,7 @@ import { changedMarks, type Batch } from "./marks";
 import { Outbox } from "./outbox";
 import * as reading from "./reading";
 import { hashOf, placeOf, samePlace, type Place } from "./place";
+import { isRecalled, recallOf, restore, type Recalled } from "./recall";
 import { itemsOf, titleOf, placed, type Popup, type PopupAt, type PopupItem } from "./popup";
 import { refKey, Shelf, type ArticleRef, type Slot } from "./shelf";
 import * as rules from "./rules";
@@ -99,8 +100,12 @@ export type Focus = "filter" | "field" | "control" | "page";
 
 export interface Ports {
   readonly api: Api;
-  /** The part of the address behind the path, with its #. */
-  readonly address: { read(): string; write(hash: string): void };
+  /**
+   * The part of the address behind the path, with its #. `write` makes a new
+   * entry of the history; `remember` keeps a value with the present one, and
+   * `recall` gives it back after the page was loaded again.
+   */
+  readonly address: { read(): string; write(hash: string): void; remember(state: unknown): void; recall(): unknown };
   /** Opens an address of gonn in a new tab. */
   open(url: string): void;
   /** Opens a mailto: address in the mail program. */
@@ -307,6 +312,7 @@ export class App {
     if (step) {
       this.state = { ...this.state, intro: step };
     }
+    this.rememberPlace();
     for (const listener of this.listeners) {
       listener();
     }
@@ -322,6 +328,8 @@ export class App {
   // ---------- login ----------
 
   async start(): Promise<void> {
+    const recalled = this.ports.address.recall();
+    this.recalled = isRecalled(recalled) ? recalled : undefined;
     this.set({ phase: "starting", problem: "", place: placeOf(this.ports.address.read()) });
     try {
       await this.enter(await this.mine.api.session());
@@ -919,8 +927,35 @@ export class App {
 
   private begin(menu: Menu): void {
     this.measured = false;
-    this.set({ visit: visits.beginVisit(menu, this.fit) });
+    const visit = visits.beginVisit(menu, this.fit);
+    const { recalled } = this;
+    this.recalled = undefined; // Only for the first menu after a load.
+    const placed = recalled && restore(visit, recalled);
+    this.set({ visit: placed ?? visit });
     this.nameRules();
+    if (placed?.reading) {
+      this.arriveAt(placed.reading.at);
+    }
+  }
+
+  /** The place in the group that the history entry keeps, from the page before a load. */
+  private recalled: Recalled | undefined;
+
+  /** What the history entry has now. */
+  private remembered: Pick<Visit, "starts" | "seen" | "open"> & { reading?: Visit["reading"] } | undefined;
+
+  /** Keeps the page of the menu and the article on the screen with the history entry, when they change. */
+  private rememberPlace(): void {
+    const { visit, place, phase } = this.state;
+    if (phase !== "in" || place.screen !== "group" || visit?.menu.group !== place.group) {
+      return;
+    }
+    const was = this.remembered;
+    if (was && was.starts === visit.starts && was.seen === visit.seen && was.open === visit.open && was.reading === visit.reading) {
+      return;
+    }
+    this.remembered = { starts: visit.starts, seen: visit.seen, open: visit.open, reading: visit.reading };
+    this.ports.address.remember(recallOf(visit) ?? null);
   }
 
   /** Rules that were made on another device have no name here yet. */

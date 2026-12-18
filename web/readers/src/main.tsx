@@ -50,6 +50,14 @@ const app = new App({
   address: {
     read: () => location.hash,
     write: (hash) => history.pushState(null, "", hash),
+    remember: (state) => {
+      try {
+        history.replaceState(state, "");
+      } catch {
+        // Too many changes in a short time: the entry keeps the one before.
+      }
+    },
+    recall: () => history.state as unknown,
   },
 });
 

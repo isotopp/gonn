@@ -63,10 +63,17 @@ export function memory(value?: string) {
 
 export function testApp(replace: Partial<Api> = {}, hash = "", drafts = memory()) {
   const api = fakeApi(replace);
+  // Like the browser's history: a new entry has no state.
   const address = {
     hash,
+    state: null as unknown,
     read: () => address.hash,
-    write: (next: string) => void (address.hash = next),
+    write: (next: string) => {
+      address.hash = next;
+      address.state = null;
+    },
+    remember: (state: unknown) => void (address.state = state),
+    recall: () => address.state,
   };
   const open = vi.fn<(url: string) => void>();
   const mail = vi.fn<(url: string) => void>();
