@@ -43,7 +43,7 @@ func TestHandbooksAreServed(t *testing.T) {
 func TestOtherHandbookPathsAreNotFound(t *testing.T) {
 	h := newHarness(t)
 	for _, path := range []string{
-		"/handbooks/reader/", "/handbooks/reader", "/handbooks/cooking/missing", "/handbooks/cooking/README.md",
+		"/handbooks/baking/", "/handbooks/baking", "/handbooks/cooking/missing", "/handbooks/cooking/README.md",
 		"/handbooks/cooking/soups/01-leek.md", "/handbooks/cooking/soups/01-leek/", "/handbooks/cooking/tools/oven.conf/",
 		"/handbooks/../metrics", "/handbooks/cooking/..", "/handbooks/cooking/../cooking/", "/handbooks/cooking/soups/../../../site.yaml",
 		"/handbooks/%2e%2e/site.yaml", "/handbooks/cooking/%2E%2E/cooking/", "/handbooks/..%2Fsite.yaml",
@@ -60,7 +60,7 @@ func TestOtherHandbookPathsAreNotFound(t *testing.T) {
 func TestHandbooksAreTheSameForEverybody(t *testing.T) {
 	h := newHarness(t)
 	h.reload(true, true)
-	for _, path := range []string{"/handbooks", "/handbooks/", "/handbooks/cooking/soups/01-leek", "/handbooks/reader/"} {
+	for _, path := range []string{"/handbooks", "/handbooks/", "/handbooks/cooking/soups/01-leek", "/handbooks/baking/"} {
 		stranger := h.do(request{path: path})
 		known := h.do(request{path: path, name: operatorLogin, secret: operatorSecret, header: http.Header{"Cookie": {"gonn_session=abc"}}})
 		if stranger.text() != known.text() {

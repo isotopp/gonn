@@ -1,6 +1,6 @@
 # 10. Reader accounts
 
-The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. The same accounts work for the [web interface](#the-web-interface-for-readers), which is off by default. This chapter covers turning both on, managing accounts, what readers can do, moderated groups, and what to send your readers.
+The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. The same accounts work for the [web interface](#the-web-interface-for-readers), which is off by default. This chapter covers turning both on, managing accounts, what readers can do, moderated groups, and what to send your readers. The readers have a [handbook](../reader/README.md) of their own, which your site serves at `/handbooks/reader/`, without a login.
 
 ## Turn on the reader service
 
@@ -397,6 +397,8 @@ Fill in and send:
 - [Cancel and supersede](../handouts/readers/cancel-and-supersede.md).
 
 Moderators get [Approving posts](../handouts/moderators/approving.md).
+
+The handouts have what is true only on your site. What is true on every gonn site is in the [handbook for readers](../reader/README.md).
 
 Send the password separately.
 

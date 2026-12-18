@@ -54,6 +54,12 @@ var Published = []Handbook{{
 	Readers: "For administrators of other sites who get news from this one: choose your groups, on the web or with a program.",
 	Files:   docs.Peer,
 	Source:  "docs/peer",
+}, {
+	Name:    "reader",
+	Title:   "Handbook for readers",
+	Readers: "For people with a reader account here: what news is, programs to read it with, the newsreader in the browser, and what a post shows of you.",
+	Files:   docs.Reader,
+	Source:  "docs/reader",
 }}
 
 // File is a finished answer.

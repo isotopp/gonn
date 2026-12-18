@@ -51,6 +51,7 @@ Any other newsreader works too: server `localhost`, port 1563 with TLS. Nothing 
 - The [**operators handbook**](docs/handbook/README.md) takes you from here to a site that exchanges news with peers, and through looking after it.
 - A running site shows the same pages in the browser at `/handbooks/operator/`, once `web.enabled` is on.
 - The [handbook for peers](docs/peer/README.md) is for the administrators of the sites you feed. A running site shows it at `/handbooks/peer/`.
+- The [handbook for readers](docs/reader/README.md) is for the people with a reader account. A running site shows it at `/handbooks/reader/`.
 - The [documentation index](docs/README.md) finds a page by task. It has the reference, the handouts for peers, readers and moderators, example files, and the list of what gonn does not have.
 
 ## Working on gonn

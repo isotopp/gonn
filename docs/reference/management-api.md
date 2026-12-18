@@ -26,6 +26,7 @@ The listener serves HTTPS only, with the site's TLS certificate (TLS 1.2 or late
 | `GET /handbooks/` | none | The list of the handbooks (HTML) |
 | `GET /handbooks/operator/…` | none | This documentation: pages (HTML), and its pictures and example files |
 | `GET /handbooks/peer/…` | none | The [handbook for peers](../peer/README.md), in the same way |
+| `GET /handbooks/reader/…` | none | The [handbook for readers](../reader/README.md), in the same way |
 | `GET /peers/` | none | Redirects to the current version of the subscription web app, `/peers/v1/` |
 | `GET /peers/v1/` | none | The subscription web app, version 1 (HTML) |
 | `GET /peers/v1/assets/{name}` | none | Its scripts and styles |
