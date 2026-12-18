@@ -210,7 +210,7 @@ The same holds for the mail server: gonn requires `STARTTLS` and verifies the ce
 
 ## What you can see of a reader
 
-You run the server, so you can see more of your readers than they may think. They have a right to know it. The [handout for readers](../handouts/readers/getting-started.md#what-the-operator-can-see) tells them the same as this section; change it if your site does it differently.
+You run the server, so you can see more of your readers than they may think. They have a right to know it. The [handbook for readers](../reader/03-writing.md#what-the-operator-can-see) tells them the same as this section, and the [handout](../handouts/readers/getting-started.md#what-the-operator-can-see) how long you keep what; change the handout if your site does it differently.
 
 | What | Where | For whom | For how long |
 |---|---|---|---|

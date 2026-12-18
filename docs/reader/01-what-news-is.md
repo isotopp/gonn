@@ -36,7 +36,7 @@ In a **moderated group**, a person, the moderator, reads each article before it 
 |---|---|
 | **Many servers** | Your article goes from the site to its neighbours, and from there on, within minutes. Each server keeps its own copy. |
 | **Nobody owns a group** | Nobody can close `comp.lang.go` for everybody, or delete an article on all servers. Each operator decides only what his own server carries, keeps and lets in. |
-| **No taking back** | You can ask for an article to be removed, and many servers do it. But some do not, and some keep archives. Whoever has read it has read it. |
+| **No taking back** | You can ask for an article to be removed, and many servers do it. But some do not, and some keep archives. Whoever has read it has read it: [Taking back](03-writing.md#taking-back). |
 | **Everybody reads it** | An article is public. Write as if it were for ever, because it can be. |
 
 ## Why articles disappear

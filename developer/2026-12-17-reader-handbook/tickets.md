@@ -18,8 +18,7 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06 done
-  class T07 todo
+  class T01,T02,T03,T04,T05,T06,T07 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -31,8 +30,8 @@ flowchart TB
 | 🟢 [T-03: The newsreader](#t-03) | US-03 | [T-01](#t-01) | `1315de8` |
 | 🟢 [T-04: Keys that match the app](#t-04) | US-04 | [T-03](#t-03) | `a75a6f4` |
 | 🟢 [T-05: Writing and privacy](#t-05) | US-05 | [T-01](#t-01) | `d87b2ec` |
-| 🟢 [T-06: Help leads here](#t-06) | US-06 | [T-01](#t-01) | T06COMMIT |
-| 🟥 [T-07: Short handouts, and demo](#t-07) | US-07 | [T-02](#t-02) to [T-06](#t-06) | |
+| 🟢 [T-06: Help leads here](#t-06) | US-06 | [T-01](#t-01) | `82f1b67` |
+| 🟢 [T-07: Short handouts, and demo](#t-07) | US-07 | [T-02](#t-02) to [T-06](#t-06) | this commit |
 
 ## Integration
 

@@ -36,7 +36,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | Send to | Handout |
 |---|---|
 | A peer's administrator | [Peering request](handouts/peers/peering-request.md), [Your news feed](handouts/peers/feed-subscription.md), [Ending a peering](handouts/peers/depeering.md) |
-| A reader | [Getting started](handouts/readers/getting-started.md), [Posting](handouts/readers/posting.md), [Cancelling and replacing posts](handouts/readers/cancel-and-supersede.md) |
+| A reader | [Getting started](handouts/readers/getting-started.md), which leads to the [handbook for readers](reader/README.md) |
 | A moderator | [Approving posts](handouts/moderators/approving.md) |
 
 ## Reference

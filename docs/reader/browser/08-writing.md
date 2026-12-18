@@ -35,7 +35,7 @@ The text is only in this browser, and not on your other devices. It is lost when
 
 ## Moderated groups
 
-In a moderated group, the form says that the moderator gets the text by mail, and that it appears when he approves it. After **Post**, the app says "The text waits for the moderator." It can take days. Do not post it again because you do not see it.
+In a moderated group, the form says that the moderator gets the text by mail, and that it appears when he approves it. After **Post**, the app says "The text waits for the moderator." [Moderated groups](../03-writing.md#moderated-groups) says what that means, and why you should not post it again.
 
 ## Take it back
 

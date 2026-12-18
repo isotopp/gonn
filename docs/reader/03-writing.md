@@ -62,7 +62,7 @@ If the mail could not be sent, the post is refused, and went nowhere:
 |---|---|
 | `… try again later` | The site's mail server has a problem. Keep your text, and post it again later. |
 | `the mail server did not confirm the post; the moderator may have got it` | Nobody knows. Wait some days before you post it again. The browser says: "It is not known whether the moderator got the text." |
-| `this site does not send mail to moderators`, `this site has no moderator address for …` | You cannot post to this group here. Ask the operator. |
+| `this site does not send mail to moderators`, `this site has no moderator address for …` | You cannot post to this group here. Ask the operator. A program may show such a group as one where you cannot post. |
 | Another message about mail | Tell the operator. |
 
 ## Taking back
@@ -78,7 +78,7 @@ You can **cancel** an article, which asks all servers to delete it, or **superse
 
 On this site, the old article disappears at once. The cancel itself is an article too, with the subject `cmsg cancel` and the Message-ID; some programs show it in the group. The request goes on to other servers. Most of them check that it comes from the author, by the `Cancel-Lock` of the article, and delete it too. Some ignore cancels, and archives keep what they have. **So a cancel limits how far an article spreads, but cannot promise that it is gone.** Whoever has read it has read it.
 
-In a moderated group, a cancel or replacement from a program goes to the moderator by mail, like a post. The old article stays until the moderator acts. The browser does not take back an article in a moderated group: "Ask the moderator to cancel it."
+In a moderated group, a cancel or replacement from a program goes to the moderator by mail, like a post. The old article stays until the moderator acts. The browser [cannot](browser/08-writing.md#take-it-back) take back an article in a moderated group.
 
 ### When taking back does not work
 
@@ -139,4 +139,4 @@ The operator runs the site, so he can see more of you than other readers can. Wh
 
 The operator can set a new password for your account, for example when you forgot yours. With it, he could also use your account; you would notice that your old password no longer works. What the site keeps of the browser is deleted with your account, and from backups after the time that the operator tells you.
 
-The operator should look into this only to repair something. The [handout](../handouts/readers/getting-started.md#what-the-operator-can-see) from your operator says how long the site keeps what.
+The operator should look into this only to repair something. The page that you got from your operator says how long the site keeps what.
