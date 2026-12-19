@@ -1,11 +1,14 @@
 package moderators
 
 import (
+	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"mime"
-	"net/mail"
+	netmail "net/mail"
 	"net/textproto"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,23 +17,58 @@ import (
 
 // Mail returns the mail that takes a post to the moderator of group, in the
 // group's submission form. from and to have passed submission.CheckAddress;
-// headers are those of the post.
-func Mail(group groups.Group, from, to string, post []byte, headers textproto.MIMEHeader, now time.Time) []byte {
+// site is the site's Path identity, and headers are those of the post.
+func Mail(group groups.Group, from, to, site string, post []byte, headers textproto.MIMEHeader, now time.Time) []byte {
 	if group.SubmissionForm() == groups.SubmissionPlain {
-		return plainMail(to, post, headers)
+		return plainMail(from, to, site, post, headers)
 	}
 	return wrappedMail(group.Name, from, to, post, headers, now)
 }
 
-// plainMail is the post with a To field in front if it has none. RFC 5322
-// requires no more than the post has, but mail without To is often taken
-// for spam.
-func plainMail(to string, post []byte, headers textproto.MIMEHeader) []byte {
-	if len(headers.Values("To")) != 0 {
-		return post
+// plainMail is the post from the site, as a mailing list sends it, so that
+// it passes DMARC whatever the poster's domain asks (ADR 0002 of the
+// moderator-mail-headers epic): From is "<poster> via <site>" at from,
+// Reply-To leads to the poster, and X-Original-From keeps the post's From.
+// The post's own fields of these names are dropped; every other field and
+// the body stay as they are. A To field goes in front if the post has none:
+// RFC 5322 does not ask for it, but mail without To is often taken for spam.
+func plainMail(from, to, site string, post []byte, headers textproto.MIMEHeader) []byte {
+	var mail strings.Builder
+	if len(headers.Values("To")) == 0 {
+		mail.WriteString("To: " + to + "\r\n")
 	}
-	return append([]byte("To: "+to+"\r\n"), post...)
+	poster := addresses(headers, "From")
+	name := site
+	if len(poster) != 0 {
+		name = cmp.Or(poster[0].Name, poster[0].Address) + " via " + site
+	}
+	mail.WriteString(field("From", []*netmail.Address{{Name: name, Address: from}}))
+	mail.WriteString(replyTo(headers))
+	if len(poster) != 0 {
+		mail.WriteString(field("X-Original-From", poster))
+	}
+	header, body, _ := bytes.Cut(post, []byte("\r\n\r\n"))
+	keep := true
+	for line := range bytes.SplitSeq(header, []byte("\r\n")) {
+		// A continuation line belongs to the field before it.
+		if len(line) == 0 || (line[0] != ' ' && line[0] != '\t') {
+			name, _, _ := bytes.Cut(line, []byte(":"))
+			keep = !slices.ContainsFunc(replacedFields, func(field string) bool {
+				return strings.EqualFold(field, string(bytes.TrimRight(name, " \t")))
+			})
+		}
+		if keep {
+			mail.Write(line)
+			mail.WriteString("\r\n")
+		}
+	}
+	mail.WriteString("\r\n")
+	mail.Write(body)
+	return []byte(mail.String())
 }
+
+// replacedFields are the fields of a post that a plain mail writes itself.
+var replacedFields = []string{"From", "Reply-To", "X-Original-From"}
 
 // base64Line is the length of a line of base64 (RFC 2045 section 6.8).
 const base64Line = 76
@@ -103,12 +141,12 @@ func replyTo(headers textproto.MIMEHeader) string {
 
 // addresses parses the field name of headers as an address list. It is nil
 // if the field is missing or does not parse.
-func addresses(headers textproto.MIMEHeader, name string) []*mail.Address {
+func addresses(headers textproto.MIMEHeader, name string) []*netmail.Address {
 	values := headers.Values(name)
 	if len(values) != 1 {
 		return nil
 	}
-	list, err := mail.ParseAddressList(values[0])
+	list, err := netmail.ParseAddressList(values[0])
 	if err != nil || len(list) == 0 {
 		return nil
 	}
@@ -120,7 +158,7 @@ func addresses(headers textproto.MIMEHeader, name string) []*mail.Address {
 // without control characters. It is folded at blanks, where unfolding gives
 // the same field back, so that its lines stay within maxLine where a blank
 // allows.
-func field(name string, list []*mail.Address) string {
+func field(name string, list []*netmail.Address) string {
 	parts := make([]string, len(list))
 	for i, address := range list {
 		parts[i] = address.String()
