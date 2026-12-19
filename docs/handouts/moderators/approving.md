@@ -26,6 +26,7 @@ To: operator@example.net
 Subject: Post to local.review: How long should green tea steep?
 Date: Tue, 15 Dec 2026 18:37:14 +0000
 Message-ID: <QESGALCLBRTRB6YSBBR4RIEKAB@example.net>
+Reply-To: "Alice Example" <alice@example.org>
 MIME-Version: 1.0
 Content-Type: application/news-transmission; usage=moderate
 Content-Transfer-Encoding: base64
@@ -39,7 +40,7 @@ YXlzIHR3byBtaW51dGVzLiBUaGF0IHRhc3RlcyBvZiBub3RoaW5nLg0KV2hhdCBkbyB5b3UgZG8/
 DQo=
 ```
 
-The subject names the group and the subject of the post. The block of letters is the post, in an encoding called base64. Your mail program may show it as an attachment, which you can save and open with a text editor.
+The subject names the group and the subject of the post. `Reply-To` is the author, so your mail program's Reply answers the author, not our server. The block of letters is the post, in an encoding called base64. Your mail program may show it as an attachment, which you can save and open with a text editor.
 
 If it does not, save the mail in its original form, often called "Save as" or "Show original", as `mail.eml`. On Linux or macOS, this command unpacks it:
 
@@ -64,7 +65,15 @@ What do you do?
 
 If you cannot work with these mails, or your moderation software expects another form, tell `<contact>`. We can send you the posts of your group as plain mail instead.
 
-**If you get plain mail,** the mail is the post: its text, and headers such as `From`, `Subject`, `Newsgroups` and `Message-ID`. The mail servers on the way add headers of their own, such as `To`, `Received`, `Return-Path` and `DKIM-Signature`. Remove those before you publish the post.
+**If you get plain mail,** the mail is the post: its text, and headers such as `Subject`, `Newsgroups` and `Message-ID`. It comes from our address, so that mail servers deliver it whatever the author's mail provider asks of them. Three headers therefore differ from the post:
+
+```text
+From: "Alice Example via news.example.net" <news@example.net>
+Reply-To: "Alice Example" <alice@example.org>
+X-Original-From: "Alice Example" <alice@example.org>
+```
+
+Reply answers the author. `X-Original-From` is the `From` the author wrote. **Before you publish the post, make that line its `From` again:** delete the `From` line and rename `X-Original-From` to `From`. Otherwise the article shows our address as its author, and replies by mail come to us. `Reply-To` is the author's own, or the same address as `From`; you may leave it. The mail servers on the way add headers of their own, such as `To`, `Received`, `Return-Path` and `DKIM-Signature`. Remove those too.
 
 ## What to check
 
@@ -72,7 +81,7 @@ If you cannot work with these mails, or your moderation software expects another
 - **The `Newsgroups` line.** If the post goes to several groups, approving it publishes it in all of them. If another one of them is moderated too, agree with its moderator first. You get the post because your group comes first; the other moderator has not seen it.
 - **A `Control: cancel ...` or `Supersedes: ...` line.** This is no ordinary post. The author asks to delete an article or to replace it. Check that the request comes from the author of that article.
 - **Have you had it before?** The same post can arrive twice if a connection broke on the way and the reader sent it again. The `Message-ID` may then differ. Approve only one.
-- **The sender.** Our server does not check that the address in `From` belongs to the writer.
+- **The sender.** Our server does not check that the author's address, in the post's `From`, belongs to the writer.
 
 ## Posting the approved article
 

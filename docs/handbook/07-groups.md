@@ -123,9 +123,11 @@ A crosspost goes to one moderator only, the one of the leftmost moderated group 
 gonn can write the mail to the moderator in two forms. Each moderated group has its own setting, shown by `gonn group list`:
 
 - **Wrapped**, the default. The mail comes from your site's address, and its body is the whole post, encoded in base64. The post arrives byte for byte as the reader wrote it.
-- **Plain**. The post itself becomes the mail, with the poster's `From`. This is what INN sends.
+- **Plain**. The post itself becomes the mail, but from your site, as a mailing list sends it: `From` is `"<poster> via <path-identity>" <mail.from>`, and the poster's `From` moves to `X-Original-From`. All other lines and the body are the post's.
 
-Stay with wrapped if the moderator can read it. Plain mail has the poster's address in `From`, but your mail server sends it. SPF and DKIM then speak for your domain and not for the poster's, so the mail fails the DMARC check if the poster's domain uses DMARC. The moderator's mail server may then refuse the mail or file it as spam. Your own mail server may also refuse to send mail with a stranger's `From`.
+Both forms have `Reply-To` with the poster's address, the post's own `Reply-To` if it has one, so the moderator's Reply answers the poster. Both come from `mail.from`, so they pass the DMARC checks of the moderator's mail server whatever the poster's domain asks, as long as your mail server signs mail for that address ([ADR 0002](../../developer/2026-12-19-moderator-mail-headers/adr/0002-plain-submissions-from-the-site.md) has the reasons). INN sends plain mail with the poster's own `From`, which mail servers increasingly refuse.
+
+Stay with wrapped if the moderator can read it: the post arrives byte for byte. **Plain mail needs one more step from the moderator:** before publishing the post, the moderator, or the moderator's software, must put `X-Original-From` back as `From`. Otherwise the approved article shows your site's address as its author. The [handout for moderators](../handouts/moderators/approving.md) says how.
 
 Use plain mail if the moderator cannot read the wrapped form. Many moderators use software that expects plain mail. **gonn does not notice when a moderator cannot read a mail:** the reader got `240`, and the post never appears. So ask the moderators of the groups your readers post to, and look out for posts that do not appear. The [handout for moderators](../handouts/moderators/approving.md) shows what a wrapped mail looks like and how to read it.
 
