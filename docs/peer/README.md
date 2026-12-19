@@ -38,6 +38,7 @@ Each login belongs to one peer. With it you reach your own feed only.
 This handbook is about the choice of groups. For the articles themselves, the operators' pages have what the other side needs to know as well:
 
 - [Peering request](../handouts/peers/peering-request.md): what two sites tell each other before news flows.
+- [Peering from INN](../handouts/peers/inn-peer.md): the steps on an INN site, with stunnel.
 - [NNTP responses](../reference/nntp-responses.md): what the site answers when your server offers it articles.
 - [Ending a peering](../handouts/peers/depeering.md): the order of steps on both sides.
 - [Glossary](../reference/glossary.md): the terms.

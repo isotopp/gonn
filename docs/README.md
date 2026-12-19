@@ -18,7 +18,7 @@ gonn is a Usenet news server. These pages are for the people who run a gonn site
 | Try gonn on one machine | The [quick start](../README.md#quick-start), then [Concepts](handbook/01-concepts.md) |
 | Set up a site that exchanges news | Handbook chapters [1](handbook/01-concepts.md) to [8](handbook/08-peers.md), in order |
 | Run the site in a container | [Running in a container](handbook/18-containers.md) |
-| Add or remove a peer | [Adding peers](handbook/08-peers.md); with INN, [Peering with INN](handbook/08-peers.md#peering-with-inn) |
+| Add or remove a peer | [Adding peers](handbook/08-peers.md), step by step for a gonn or INN peer; with INN, [Peering with INN](handbook/08-peers.md#peering-with-inn) |
 | Change which groups flow | [Newsgroups](handbook/07-groups.md) for what you carry, [Subscriptions](handbook/09-subscriptions.md) for what a peer gets |
 | Give people accounts | [Reader accounts](handbook/10-readers.md) |
 | Offer the web interface for readers | [The web interface](handbook/10-readers.md#the-web-interface-for-readers), and [a reverse proxy](handbook/05-configuration.md#behind-a-reverse-proxy) before it |
@@ -35,7 +35,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 
 | Send to | Handout |
 |---|---|
-| A peer's administrator | [Peering request](handouts/peers/peering-request.md), [Your news feed](handouts/peers/feed-subscription.md), [Ending a peering](handouts/peers/depeering.md) |
+| A peer's administrator | [Peering request](handouts/peers/peering-request.md), [Peering from INN](handouts/peers/inn-peer.md), [Your news feed](handouts/peers/feed-subscription.md), [Ending a peering](handouts/peers/depeering.md) |
 | A reader | [Getting started](handouts/readers/getting-started.md), which leads to the [handbook for readers](reader/README.md) |
 | A moderator | [Approving posts](handouts/moderators/approving.md) |
 

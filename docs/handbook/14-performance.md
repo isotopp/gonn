@@ -92,7 +92,7 @@ Measured on the Mac from above on 2026-12-16, three runs each, in articles per s
 | Takes 1 ms for each command, one at a time on each connection; streaming | 437 | 1,454 |
 | The same, `IHAVE` | 778 | 2,462 |
 
-A peer that works through each connection on one thread gains most. Over a long round trip, each streaming connection is limited to `GONN_OUTBOUND_WINDOW` articles in a round trip, so further connections help there too. The number is a setting of the peer's agreement, not of the environment; [chapter 8](08-peers.md#5-choose-the-number-of-connections) says how to agree on it.
+A peer that works through each connection on one thread gains most. Over a long round trip, each streaming connection is limited to `GONN_OUTBOUND_WINDOW` articles in a round trip, so further connections help there too. The number is a setting of the peer's agreement, not of the environment; [chapter 8](08-peers.md#choosing-the-number-of-connections) says how to agree on it.
 
 ### What the sync round costs
 

@@ -201,7 +201,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Slow batches | `histogram_quantile(0.99, rate(gonn_filing_batch_duration_seconds_bucket[5m]))` | Well below the sync interval |
 | Delivery per peer | `rate(gonn_outbound_replies_total{result="accepted"}[5m])` | Follows the incoming feed and the peer's subscription |
 | Backlog per peer | `gonn_outbound_waiting` | Small and not growing |
-| Connections per peer | `gonn_outbound_connections` | 0 or 1 for a small feed; more while there is a backlog ([chapter 8](08-peers.md#5-choose-the-number-of-connections)) |
+| Connections per peer | `gonn_outbound_connections` | 0 or 1 for a small feed; more while there is a backlog ([chapter 8](08-peers.md#choosing-the-number-of-connections)) |
 | Articles lost to a peer | `increase(gonn_outbound_not_queued_total[1h])` | Zero |
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |

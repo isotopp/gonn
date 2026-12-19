@@ -35,7 +35,7 @@ You connect to our server and offer articles.
 
 Please send us only the groups we carry: `<patterns>`. We can reject articles with no carried group only after they have been transferred once, so sending them wastes bandwidth on both sides.
 
-If your server cannot speak TLS on outgoing feeds (INN's `innfeed`, for example), run a TLS client such as stunnel on your side. We can send you a working stunnel and `innfeed.conf` example.
+If your server cannot speak TLS on feeds, as INN's `innd` and `innfeed` cannot, run stunnel on your side. For INN, we send you the steps on one page: stunnel, `newsfeeds`, `innfeed.conf` and `incoming.conf`.
 
 Our replies follow RFC 3977 and RFC 4644:
 
