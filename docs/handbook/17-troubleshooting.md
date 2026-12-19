@@ -160,7 +160,7 @@ journalctl -u gonn | grep 'post not sent to the moderator'
 | `this site has no moderator address for <group>` | `gonn moderators address <group>` says why. Add a line for the group with `gonn moderators set`. |
 | `the mail server cannot be reached; try again later` | Run `gonn mail check`. The mail server is down, `mail.server` has the wrong host or port, or a firewall blocks the connection. |
 | `the mail server cannot be used; try again later` | Run `gonn mail check`. At the step `tls`, the server does not offer `STARTTLS`, or its certificate is wrong or expired. At `login`, the username or password is wrong, or the server does not offer `AUTH PLAIN`. After replacing the password file, run `gonn reload`. |
-| `the mail server did not take the post` | The log has the server's reply. At the step `sender`, the account may not send as `mail.from`: use one of its own addresses. At `recipient`, the server refuses the moderator's address: correct the list. At `message`, it refused the mail itself, often as spam or, for a plain mail, because of the poster's `From`. |
+| `the mail server did not take the post` | The log has the server's reply. At the step `sender`, the account may not send as `mail.from`: use one of its own addresses. At `recipient`, the server refuses the moderator's address: correct the list. At `message`, it refused the mail itself, often as spam. |
 | `the mail server does not take 8-bit text, and the post has some` | Only with plain mail. Switch the group to [wrapped](07-groups.md#wrapped-or-plain-mail), or use a mail server that offers `8BITMIME`. |
 | `the mail server did not answer in time; try again later` | The server took longer than `mail.timeout`. Run `gonn mail check`. A mail server on port 465 gives this too: use port 587. At the step `wait`, four other mails held all places. |
 | `the mail server did not confirm the post; the moderator may have got it` | See the next entry. |
@@ -172,7 +172,7 @@ journalctl -u gonn | grep 'post not sent to the moderator'
 
 1. The moderator has not decided yet, or declined the post. Ask them.
 2. The address is wrong or its mailbox is full. Look for an error mail in the mailbox of `mail.from`.
-3. The mail was taken for spam. Send a test to an address you read with `gonn mail check --to <address>` and look at the result. Check with your mail provider that SPF and DKIM are set up for the domain of `mail.from`. If the group uses plain mail, the poster's `From` is the likely cause: switch to wrapped if the moderator can read it.
+3. The mail was taken for spam. Send a test to an address you read with `gonn mail check --to <address>` and look at the result. Check with your mail provider that SPF and DKIM are set up for the domain of `mail.from`: both forms of the mail come from it.
 4. The moderator cannot read wrapped mail. Send them the [handout](../handouts/moderators/approving.md), or [switch the group to plain mail](07-groups.md#wrapped-or-plain-mail).
 5. The moderator posted it at another site, and the article has not reached you. Check that a peer sends you the group.
 
