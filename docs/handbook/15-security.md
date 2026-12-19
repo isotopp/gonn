@@ -254,7 +254,7 @@ Anyone can send a cancel message. gonn decides whether to honour one as INN does
 - At most four mails are on their way at once, each for at most `mail.timeout`. Only the poster's session waits.
 - The log names the account, the group and the Message-ID of each mail.
 
-gonn does not check that the `From` of a post is the reader's own address. In [plain form](07-groups.md#wrapped-or-plain-mail) your mail server therefore sends mail under any `From` a reader writes. In wrapped form, the default, the mail says `mail.from`.
+gonn does not check that the `From` of a post is the reader's own address. Mail to moderators always comes from `mail.from` in both [forms](07-groups.md#wrapped-or-plain-mail), so your mail server never sends mail with a reader's address in `From`, only the reader's name beside yours in plain form; the reader's address goes to the moderator in `Reply-To`, and in plain form also in `X-Original-From`.
 
 **The mail account.** Give gonn an account of its own at the mail server, which can send only as `mail.from`. Whoever gets the password file can then send as that address and no other, and you can close the account without touching other mail.
 

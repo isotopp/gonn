@@ -2,6 +2,19 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
+## 2026-12-19: Moderator mail headers
+
+Epic: [moderator mail headers](developer/2026-12-19-moderator-mail-headers/) ([demo](developer/2026-12-19-moderator-mail-headers/demo.md)).
+
+### ⚠️ Action required
+
+- Moderators who get plain mail must make `X-Original-From` the `From` again before they publish a post, or approved posts name your site as their author. Send them the updated [handout](docs/handouts/moderators/approving.md). Wrapped mail, the default, needs nothing.
+
+### Features
+
+- Mail to a moderator has `Reply-To` with the poster's address, so the moderator's Reply answers the poster, in both forms.
+- Plain mail to a moderator comes from `mail.from` as `"<poster> via <your path identity>"`, the way a mailing list sends it, so it passes DMARC whatever the poster's domain asks. See [Wrapped or plain mail](docs/handbook/07-groups.md#wrapped-or-plain-mail).
+
 ## v0.5.1 (2026-12-19)
 
 ### Features
