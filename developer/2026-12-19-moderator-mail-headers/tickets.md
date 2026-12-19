@@ -27,6 +27,7 @@ flowchart TB
 - The coordinator implements the tickets itself, each in its own worktree and branch from the integration branch, and merges them one at a time. The epic is three small tickets, so agents would cost more than they save.
 - **Shared code:** T-01 and T-02 both change `internal/moderators/mail.go` and its test, so T-02 waits for T-01. T-03 touches only `docs/` and can run beside them.
 - Each ticket ends with a report in `reports/`, committed on its branch.
+- All tickets merged and verified with `make check` on 2026-12-19. The [code review](code-review.md) found two folding faults and three wording gaps, fixed in `fe33b30a`; `make check` passes after the fixes. The [demo](demo.md) ran at that revision, except the DMARC check at a real provider, which awaits the operator.
 
 ## Shared definition of done
 
