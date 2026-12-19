@@ -31,15 +31,17 @@ Your **Path identity** is the name gonn adds to `Path` on every article it relay
 | Reverse DNS of the server's addresses | Some peers check it before accepting a feed |
 | Reverse DNS of your readers' addresses | Appears in `Injection-Info` and `Path` of their posts |
 
-Get a certificate for every name peers and readers will connect to (chapter 4).
+Get a certificate for every name peers and readers will connect to (chapter 4). That usually means a certificate for `news.example.net`, and ideally using Let's Encrypt.
 
 ### Abuse contact
 
-Decide on an address for complaints, set it as `mail-complaints-to` (chapter 10), and make sure someone reads it. Peers expect it, and it appears in every local post.
+Decide on an address for complaints, set it as `mail-complaints-to` (chapter 10), and make sure someone reads it. Peers expect it, and it appears in every local post. Typically it is something like `abuse@news.example.net` or `news@example.net`.
 
 ## Listeners and ports
 
-gonn's defaults are on loopback with non-standard ports, so a new site exposes nothing. Plan which listeners face the network:
+gonn's defaults are on loopback with non-standard ports, so a new site exposes nothing. This assumes gonn running in a container and then using `pasta` or similar things to connect these ports to outside addresses. 
+
+Plan which listeners face the network:
 
 | Service | Standard ports | gonn defaults | Faces |
 |---|---|---|---|

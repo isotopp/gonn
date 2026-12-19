@@ -25,7 +25,7 @@ $ go version -m /usr/local/bin/gonn | grep vcs
 
 `vcs.modified=true` means the build had uncommitted changes. Keep a note of the revision you deploy.
 
-**Read what changed.** gonn has no changelog. Read the commit log between the running revision and the new one, and look for changes to configuration, storage, the article store and the databases:
+**Read what changed.** [`CHANGELOG.md`](../../CHANGELOG.md) has a section for each release, and for each finished epic that is not yet released. Read every section between the running revision and the new one, and do the steps under **⚠️ Action required** first. For a build from a revision between releases, also read the commit log, and look for changes to configuration, storage, the article store and the databases:
 
 ```sh
 git log --oneline <running revision>..<new revision>
