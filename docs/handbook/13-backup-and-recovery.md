@@ -144,6 +144,19 @@ done
 
 Run it as the daemon user or root. Save `nnrp/readers.yaml` at the same time, as the command for the configuration does: the databases are of no use without their accounts.
 
+These databases need `sqlite3` 3.37 or newer, because their tables are `STRICT`. An older one, such as 3.34 of Enterprise Linux 9, refuses them with `malformed database schema (subscriptions) - near "STRICT": syntax error`; `sqlite3 --version` tells. `metadata.sqlite` works with older versions. Where the system has no newer `sqlite3`, take one from a container, as the daemon user:
+
+```sh
+copies=/backup/gonn-users-$(date +%F) &&
+mkdir -m 0700 "$copies" &&
+podman run --rm --security-opt label=disable \
+    -v /var/lib/gonn/storage/users:/users -v "$copies":/copies \
+    docker.io/library/alpine sh -c 'apk add -q sqlite && cd /users &&
+        for db in *.sqlite; do [ -e "$db" ] && sqlite3 "$db" ".backup /copies/$db"; done'
+```
+
+Two options of the mount matter. Without `:ro`: in WAL mode, a reader also writes the `-shm` file beside the database, so a read-only mount fails with `unable to open database file (14)`. Without `:z` or `:Z`, and with `label=disable` instead: `:Z` gives the directory to this one container, and a gonn in a container of its own can no longer open its readers' databases until it is restarted. To look into one database, `sqlite3 -readonly` reads it while gonn runs and changes nothing.
+
 The copies show [what each person reads](15-security.md#what-you-can-see-of-a-reader). Encrypt them like the rest. When you remove an account, gonn deletes its database but not your copies: delete them too, or let them go with the age of the backup, and tell your readers how long that takes.
 
 ### Everything, consistently: a filesystem snapshot
