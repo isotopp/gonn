@@ -2,7 +2,7 @@
 
 Status: accepted (2026-12-13), amended (2026-12-17)
 
-**Amendment.** [ADR 0001 of the article-store epic](../../../2026-12-16-article-store/adr/0001-article-metadata-in-pebble.md) moved history, article numbers, ownership and storage references from `metadata.sqlite` to a store of their own, `articles.pebble`. The decisions here stand: one sync round for all stores, recovery instead of prevention, and a sync before each `240`. The text below is as it was decided. These sentences have changed:
+**Amendment.** [ADR 0001 of the article-store epic](done/../../../2026-12-16-article-store/adr/0001-article-metadata-in-pebble.md) moved history, article numbers, ownership and storage references from `metadata.sqlite` to a store of their own, `articles.pebble`. The decisions here stand: one sync round for all stores, recovery instead of prevention, and a sync before each `240`. The text below is as it was decided. These sentences have changed:
 
 | Where | It says | Now |
 |---|---|---|
@@ -13,7 +13,7 @@ Status: accepted (2026-12-13), amended (2026-12-17)
 | Consequences | "throughput does not wait for syncs" | Replies still do not wait for a round. But Pebble has one writer for its log, which also syncs, so new articles wait while the log is synced, about once a second |
 | Consequences | "A full disk loses nothing, because the failed commit rolls back, so it defers articles until space returns" | A full disk loses nothing, because a write to the article store that finds no space waits until there is some. Other articles are deferred meanwhile. Less than 10 MB free counts as full |
 
-**Amendment for the queues.** [ADR 0001 of the append-queue epic](../../../2026-12-17-append-queue/adr/0001-peer-queues-in-append-only-files.md) replaced each peer's SQLite queue by a directory of text files that only grow. The decisions here still stand. These sentences have changed, also in the table above:
+**Amendment for the queues.** [ADR 0001 of the append-queue epic](done/../../../2026-12-17-append-queue/adr/0001-peer-queues-in-append-only-files.md) replaced each peer's SQLite queue by a directory of text files that only grow. The decisions here still stand. These sentences have changed, also in the table above:
 
 | Where | It says | Now |
 |---|---|---|

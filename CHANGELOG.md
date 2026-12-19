@@ -4,7 +4,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ## 2026-12-19: Moderator mail headers
 
-Epic: [moderator mail headers](developer/2026-12-19-moderator-mail-headers/) ([demo](developer/2026-12-19-moderator-mail-headers/demo.md)).
+Epic: [moderator mail headers](developer/done/2026-12-19-moderator-mail-headers/) ([demo](developer/done/2026-12-19-moderator-mail-headers/demo.md)).
 
 ### ⚠️ Action required
 
@@ -25,7 +25,7 @@ Epic: [moderator mail headers](developer/2026-12-19-moderator-mail-headers/) ([d
 
 ## v0.5.0 (2026-12-18)
 
-Epics: [peer handbook](developer/2026-12-17-peer-handbook/) ([demo](developer/2026-12-17-peer-handbook/demo.md)), [reader handbook](developer/2026-12-17-reader-handbook/) ([demo](developer/2026-12-17-reader-handbook/demo.md)).
+Epics: [peer handbook](developer/done/2026-12-17-peer-handbook/) ([demo](developer/done/2026-12-17-peer-handbook/demo.md)), [reader handbook](developer/done/2026-12-17-reader-handbook/) ([demo](developer/done/2026-12-17-reader-handbook/demo.md)).
 
 ### Features
 
@@ -36,7 +36,7 @@ Epics: [peer handbook](developer/2026-12-17-peer-handbook/) ([demo](developer/20
 
 ## v0.4.0 (2026-12-17)
 
-Epic: [web newsreader](developer/2026-12-16-web-newsreader/) ([demo](developer/2026-12-16-web-newsreader/demo.md)).
+Epic: [web newsreader](developer/done/2026-12-16-web-newsreader/) ([demo](developer/done/2026-12-16-web-newsreader/demo.md)).
 
 ### Features
 
@@ -44,7 +44,7 @@ Epic: [web newsreader](developer/2026-12-16-web-newsreader/) ([demo](developer/2
 
 ## v0.3.0 (2026-12-17)
 
-Epic: [append queue](developer/2026-12-17-append-queue/) ([demo](developer/2026-12-17-append-queue/demo.md)).
+Epic: [append queue](developer/done/2026-12-17-append-queue/) ([demo](developer/done/2026-12-17-append-queue/demo.md)).
 
 ### Features
 
@@ -53,7 +53,7 @@ Epic: [append queue](developer/2026-12-17-append-queue/) ([demo](developer/2026-
 
 ## v0.2.0 (2026-12-17)
 
-Epic: [data out of `/etc`](developer/2026-12-17-data-out-of-etc/) ([demo](developer/2026-12-17-data-out-of-etc/demo.md)).
+Epic: [data out of `/etc`](developer/done/2026-12-17-data-out-of-etc/) ([demo](developer/done/2026-12-17-data-out-of-etc/demo.md)).
 
 ### Features
 
@@ -65,7 +65,7 @@ Epic: [data out of `/etc`](developer/2026-12-17-data-out-of-etc/) ([demo](develo
 
 The first release. gonn is a Usenet news server in the INN tradition, in one executable. It exchanges articles with peers over NNTP with TLS, stores them in cyclic buffers, serves them to newsreaders, and accepts their posts. Peers manage their own feeds over HTTPS, and every site serves its handbooks as web pages. It runs on Linux and macOS, and as a container image in rootless Podman. Start with the [quick start](README.md#quick-start) and the [operators' handbook](docs/handbook/README.md).
 
-Epics: [gonn](developer/done/2026-11-29-gonn/), [posting identity and withdrawal](developer/done/2026-11-30-posting-identity-and-withdrawal/), [cycbuff metabufs](developer/done/2026-12-10-cycbuff-metabufs/), [package split](developer/done/2026-12-11-package-split/), [durability](developer/done/2026-12-13-durability/), [latency percentiles](developer/done/2026-12-13-latency-percentiles/), [operator interface](developer/done/2026-12-13-operator-interface/), [protocol conformance](developer/done/2026-12-13-protocol-conformance/), [security review](developer/done/2026-12-13-security-review/), [test review](developer/done/2026-12-13-test-review/), [moderated groups](developer/done/2026-12-15-moderated-groups/), [closeout](developer/done/2026-12-16-closeout/), [article store](developer/2026-12-16-article-store/), [reader interface](developer/2026-12-16-reader-interface/), [web versions and handbooks](developer/2026-12-17-web-versions-and-handbooks/), [container image](developer/2026-12-17-container-image/).
+Epics: [gonn](developer/done/2026-11-29-gonn/), [posting identity and withdrawal](developer/done/2026-11-30-posting-identity-and-withdrawal/), [cycbuff metabufs](developer/done/2026-12-10-cycbuff-metabufs/), [package split](developer/done/2026-12-11-package-split/), [durability](developer/done/2026-12-13-durability/), [latency percentiles](developer/done/2026-12-13-latency-percentiles/), [operator interface](developer/done/2026-12-13-operator-interface/), [protocol conformance](developer/done/2026-12-13-protocol-conformance/), [security review](developer/done/2026-12-13-security-review/), [test review](developer/done/2026-12-13-test-review/), [moderated groups](developer/done/2026-12-15-moderated-groups/), [closeout](developer/done/2026-12-16-closeout/), [article store](developer/done/2026-12-16-article-store/), [reader interface](developer/done/2026-12-16-reader-interface/), [web versions and handbooks](developer/done/2026-12-17-web-versions-and-handbooks/), [container image](developer/done/2026-12-17-container-image/).
 
 ### Security
 

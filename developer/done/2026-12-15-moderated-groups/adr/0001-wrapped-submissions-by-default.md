@@ -1,6 +1,6 @@
 # ADR 0001: Submissions to moderators are wrapped by default
 
-Accepted 2026-12-15 by the operator. Amended 2026-12-19 by [ADR 0002](../../../2026-12-19-moderator-mail-headers/adr/0002-plain-submissions-from-the-site.md): plain submissions now come from the site, with the poster in `Reply-To` and `X-Original-From`.
+Accepted 2026-12-15 by the operator. Amended 2026-12-19 by [ADR 0002](done/../../../2026-12-19-moderator-mail-headers/adr/0002-plain-submissions-from-the-site.md): plain submissions now come from the site, with the poster in `Reply-To` and `X-Original-From`.
 
 ## Context
 

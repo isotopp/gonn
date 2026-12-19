@@ -8,4 +8,4 @@
 - **Any other change needs a new version, and the operator's approval before you build it.** So does removing an old version. Stop and ask.
 - When `TestTheCodeKeepsTheRecord` says `breaks the version`, change the code back. Never change the record to make it pass.
 
-[ADR 0001](developer/2026-12-17-web-versions-and-handbooks/adr/0001-versions-of-interfaces-and-apps.md) has the full table.
+[ADR 0001](developer/done/2026-12-17-web-versions-and-handbooks/adr/0001-versions-of-interfaces-and-apps.md) has the full table.

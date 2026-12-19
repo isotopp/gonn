@@ -35,7 +35,7 @@ A Linux server (Ryzen 7 5700G, 16 threads, Linux 5.14), 2026-12-17, on an XFS vo
 
 The server was also doing other work: its CPUs were 77 to 99 % idle before the runs, and once 40 %. Both daemons and the sender shared it.
 
-**On a relaying site, delivery is the next limit, not the queue.** gonn accepts articles faster than it sends them to this one peer, and the queue holds the difference. Here the peer had everything 0.7 s after the feed ended. The details are in `developer/2026-12-17-append-queue/reports/T-07.md`.
+**On a relaying site, delivery is the next limit, not the queue.** gonn accepts articles faster than it sends them to this one peer, and the queue holds the difference. Here the peer had everything 0.7 s after the feed ended. The details are in `developer/done/2026-12-17-append-queue/reports/T-07.md`.
 
 ### A large history
 
@@ -81,7 +81,7 @@ Measured on the same Mac, 2026-12-17. The size does not depend on how busy the m
 
 An article whose body is still in a buffer takes more than one that only history remembers, and each group it was posted to adds a little. The logs stay below 200 MB or so. During a compaction the old and the new tables are both there.
 
-gonn writes about 900 bytes to the article store for each article, with ten million articles in history: first to the log, then to a table, and again each time tables are merged (measured with the store alone, `developer/2026-12-16-article-store/reports/T-04.md`). In the run of a million articles on Linux, gonn wrote 3,001 bytes for each article in all, the 2 KiB body included. With SQLite it was 21,381.
+gonn writes about 900 bytes to the article store for each article, with ten million articles in history: first to the log, then to a table, and again each time tables are merged (measured with the store alone, `developer/done/2026-12-16-article-store/reports/T-04.md`). In the run of a million articles on Linux, gonn wrote 3,001 bytes for each article in all, the 2 KiB body included. With SQLite it was 21,381.
 
 ### Several connections to a peer
 
