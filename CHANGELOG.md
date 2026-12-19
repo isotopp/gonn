@@ -1,18 +1,87 @@
 # Changelog
 
-What changes for operators and users of gonn, newest first.
+What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## v0.6.0 (not yet released): Moderator mail headers
+## 2026-12-19: Moderator mail headers
 
-[Epic](developer/2026-12-19-moderator-mail-headers/) · [Demo](developer/2026-12-19-moderator-mail-headers/demo.md)
+Epic: [moderator mail headers](developer/2026-12-19-moderator-mail-headers/) ([demo](developer/2026-12-19-moderator-mail-headers/demo.md)).
 
 ### ⚠️ Action required
 
-- **Moderators who get plain mail must restore `From` before they publish a post.** Plain mail now comes from your site, and the poster's `From` is in `X-Original-From`. Send those moderators the updated [handout](docs/handouts/moderators/approving.md); otherwise approved posts show your site's address as their author. Wrapped mail, the default, needs nothing.
+- Moderators who get plain mail must make `X-Original-From` the `From` again before they publish a post, or approved posts name your site as their author. Send them the updated [handout](docs/handouts/moderators/approving.md). Wrapped mail, the default, needs nothing.
 
 ### Features
 
 - Mail to a moderator has `Reply-To` with the poster's address, so the moderator's Reply answers the poster, in both forms.
-- Plain mail to a moderator comes from `mail.from` as `"<poster> via <your path identity>"`, as a mailing list sends it, so it passes DMARC whatever the poster's domain asks ([chapter 7](docs/handbook/07-groups.md#wrapped-or-plain-mail)).
-- `gonn init` writes INN's sample moderators list to `nnrp/moderators`, with its comments ([chapter 10](docs/handbook/10-readers.md#moderated-groups)).
-- Chapter 8 of the handbook has step-by-step recipes for peering with gonn and with INN, and a new [handout for INN sites](docs/handouts/peers/inn-peer.md).
+- Plain mail to a moderator comes from `mail.from` as `"<poster> via <your path identity>"`, the way a mailing list sends it, so it passes DMARC whatever the poster's domain asks. See [Wrapped or plain mail](docs/handbook/07-groups.md#wrapped-or-plain-mail).
+
+## v0.5.1 (2026-12-19)
+
+### Features
+
+- `gonn init` writes the lines of INN's sample moderators list, so a new site knows where to send posts for the usual moderated groups. See [Set up moderated groups](docs/handbook/10-readers.md#set-up-moderated-groups).
+- [Adding peers](docs/handbook/08-peers.md) is now a set of step-by-step recipes, for a gonn peer and for an INN peer.
+- A new [handout for INN peers](docs/handouts/peers/inn-peer.md) gives the administrator of an INN site what they need to set up a feed with you.
+
+## v0.5.0 (2026-12-18)
+
+Epics: [peer handbook](developer/2026-12-17-peer-handbook/) ([demo](developer/2026-12-17-peer-handbook/demo.md)), [reader handbook](developer/2026-12-17-reader-handbook/) ([demo](developer/2026-12-17-reader-handbook/demo.md)).
+
+### Features
+
+- A [handbook for peers](docs/peer/README.md) at `/handbooks/peer/`: how to choose groups in the app, what to do when something does not work, and how to use `/peers/api/v1/` from a program, with an example client to start from.
+- The peers' app says what is wrong when a request fails, and links to the handbook.
+- A [handbook for readers](docs/reader/README.md) at `/handbooks/reader/`: what news is, how to read with a program or in the browser, and what a post shows to others.
+- The handouts for peers and readers are short. They keep only what differs from site to site, and link to the handbooks for the rest.
+
+## v0.4.0 (2026-12-17)
+
+Epic: [web newsreader](developer/2026-12-16-web-newsreader/) ([demo](developer/2026-12-16-web-newsreader/demo.md)).
+
+### Features
+
+- A newsreader in the browser, at `/readers/`. A reader chooses from a page of subjects with single keys, then reads only what they chose. It works with keyboard, mouse and touch, keeps what was read on every device, and has rules, keeping for later, search, catching up after a holiday, and writing. See [The web interface](docs/handbook/10-readers.md#the-web-interface-for-readers).
+
+## v0.3.0 (2026-12-17)
+
+Epic: [append queue](developer/2026-12-17-append-queue/) ([demo](developer/2026-12-17-append-queue/demo.md)).
+
+### Features
+
+- The queue of each peer is a set of append-only files in `storage/queues/<peer>/` instead of an SQLite database. Fresh news is offered first, queues survive crashes, and space comes back by the segment once it is delivered. See [the queue](docs/reference/peer-files.md#the-queue).
+- A damaged article or file no longer holds up a queue. gonn reports crashes and disk faults of a queue in its status and metrics.
+
+## v0.2.0 (2026-12-17)
+
+Epic: [data out of `/etc`](developer/2026-12-17-data-out-of-etc/) ([demo](developer/2026-12-17-data-out-of-etc/demo.md)).
+
+### Features
+
+- All data lives in the storage directory: the peers' queues in `storage/queues/`, and the web readers' databases in `storage/users/`. The site directory holds only settings, so `/etc` needs no room for data, and one snapshot of the storage directory covers all of it. See [the site directory](docs/reference/site-directory.md).
+- `gonn init --storage <path>` creates the storage directory where it belongs, so it no longer has to be moved by hand.
+- The container, the handbook and the [backup chapter](docs/handbook/13-backup-and-recovery.md) follow the new layout.
+
+## v0.1.0 (2026-12-17)
+
+The first release. gonn is a Usenet news server in the INN tradition, in one executable. It exchanges articles with peers over NNTP with TLS, stores them in cyclic buffers, serves them to newsreaders, and accepts their posts. Peers manage their own feeds over HTTPS, and every site serves its handbooks as web pages. It runs on Linux and macOS, and as a container image in rootless Podman. Start with the [quick start](README.md#quick-start) and the [operators' handbook](docs/handbook/README.md).
+
+Epics: [gonn](developer/done/2026-11-29-gonn/), [posting identity and withdrawal](developer/done/2026-11-30-posting-identity-and-withdrawal/), [cycbuff metabufs](developer/done/2026-12-10-cycbuff-metabufs/), [package split](developer/done/2026-12-11-package-split/), [durability](developer/done/2026-12-13-durability/), [latency percentiles](developer/done/2026-12-13-latency-percentiles/), [operator interface](developer/done/2026-12-13-operator-interface/), [protocol conformance](developer/done/2026-12-13-protocol-conformance/), [security review](developer/done/2026-12-13-security-review/), [test review](developer/done/2026-12-13-test-review/), [moderated groups](developer/done/2026-12-15-moderated-groups/), [closeout](developer/done/2026-12-16-closeout/), [article store](developer/2026-12-16-article-store/), [reader interface](developer/2026-12-16-reader-interface/), [web versions and handbooks](developer/2026-12-17-web-versions-and-handbooks/), [container image](developer/2026-12-17-container-image/).
+
+### Security
+
+- Logins reveal nothing and resist guessing: a login takes as long whether or not the name exists, a few connections cannot lock others out, and repeated failures are slowed, blocked and logged in lines fail2ban can act on. See [Logins](docs/handbook/15-security.md#logins).
+- Control messages from feeds stay cheap and bounded, and are kept out of `groups.yaml`. `checkgroups` produces a script that the operator edits and runs.
+- Secret files have strict modes, and the TLS settings, header handling and dependencies are checked by tests and scans. See [Security](docs/handbook/15-security.md).
+
+### Features
+
+- **Relay:** articles flow to and from peers with streaming or `IHAVE`, over TLS, with several connections per peer. Peers choose their groups in a web app or over `/peers/api/v1/`.
+- **Reading and posting:** newsreaders such as tin, slrn and Thunderbird read and post over NNRP. Posters can cancel or supersede their own articles, and posts carry the posting host, as INN does.
+- **Conformance with INN and the RFCs:** every command that the capabilities promise works, including `NEWNEWS`, `HDR`, `LIST NEWSGROUPS`, `LIST COUNTS` and a message of the day. Every difference from INN was tested against a real INN, and is fixed or [documented](docs/reference/nntp-responses.md).
+- **Moderated groups:** unapproved articles from peers are refused, moderators post approved articles, and readers' posts go to the moderator by mail. Each account has a post limit. See [Set up moderated groups](docs/handbook/10-readers.md#set-up-moderated-groups).
+- **Storage:** article bodies are stored once, in cyclic buffers grouped into metabufs that grow and shrink without touching rules or restarting. Article metadata lives in a Pebble store, so filing speed does not depend on how much history the site keeps. See [Setting up storage](docs/handbook/06-storage.md).
+- **Durability:** the stores are written out together about once a second, and a reader's post is on disk before gonn confirms it. A crash of the process loses nothing acknowledged. After a power loss, gonn brings its stores back into agreement by itself. A full disk defers articles, and a failing one stops writes and says so.
+- **Operation:** every setting has a `site.yaml` key, an environment variable and a flag, and `gonn config show --sources` says where each value came from. `reload` says what it did not apply, destructive commands ask first, and list commands have JSON output. See the [command reference](docs/reference/cli.md).
+- **Monitoring:** Prometheus metrics for relay, storage, sync and posting latency, and the admission state. See [Monitoring](docs/handbook/11-monitoring.md).
+- **The web listener:** the reader interface `/readers/api/v1/` for web apps, versioned paths for the apps, the handbooks as web pages without a login, and a welcome page at `/`. The JSON interfaces keep their promises to the authors of clients within a version.
+- **Releases:** gonn has version numbers, CI checks every change on Linux, and each tag publishes an image at `ghcr.io/isotopp/gonn`. See [Running in a container](docs/handbook/18-containers.md).
