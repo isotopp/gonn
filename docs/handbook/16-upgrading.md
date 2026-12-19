@@ -220,16 +220,18 @@ For whoever maintains gonn. On an up-to-date `main` with no uncommitted changes:
    git log --oneline "$(git describe --tags --match 'v[0-9]*' --abbrev=0)"..
    ```
 
-3. Tag the commit and push the tag:
+3. Give the release its section in [`CHANGELOG.md`](../../CHANGELOG.md), headed `## v0.2.0 (<date>)`, and commit it on `main`. An epic writes its own entry when it closes; rename that heading to the version. Write one for changes without an epic. The release page shows the section, with its links pinned to the tag, and the release is refused without it.
+
+4. Tag the commit and push the tag:
 
    ```sh
    git tag -a v0.2.0 -m 'gonn v0.2.0'
    git push origin v0.2.0
    ```
 
-   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
+   GitHub then runs the checks again, builds the container image for `linux/amd64` and `linux/arm64`, and tries both. If all of that passes, it publishes the image as `ghcr.io/isotopp/gonn` with the tags `0.2.0`, `0.2` and `latest`, and makes a release page with the section of `CHANGELOG.md`. If a check fails, it publishes nothing. If the publishing itself breaks off, part of the release may be out; a second try then refuses, and you make the next patch version. A tag of another form, or one that is not on `main`, is refused.
 
-4. Watch it finish, and try the image:
+5. Watch it finish, and try the image:
 
    ```sh
    gh run watch "$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')"

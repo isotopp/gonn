@@ -1,5 +1,6 @@
 # Publishes a release for a pushed tag vMAJOR.MINOR.PATCH: the container image
-# for two architectures. Chapter 16 of the handbook says how to make one.
+# for two architectures, and a release page with its section of CHANGELOG.md.
+# Chapter 16 of the handbook says how to make one.
 # Started by hand, it does everything except publish.
 name: release
 
@@ -35,6 +36,12 @@ jobs:
           fetch-depth: 0
       - if: env.TAG != ''
         run: .github/release-tag.sh "$TAG" origin/main
+      # Before anything is built: the release page needs the tag's section of
+      # CHANGELOG.md. Started by hand, it tries the newest section.
+      - name: The changelog has the release
+        run: |
+          tag=${TAG:-$(sed -n 's/^## \(v[0-9][0-9.]*\) (.*/\1/p' CHANGELOG.md | head -n 1)}
+          .github/release-notes.sh "$tag" "${{ github.repository }}" "ghcr.io/${{ github.repository }}"
 
   check:
     needs: tag
@@ -115,11 +122,5 @@ jobs:
         run: .github/publish-image.sh "$IMAGE" "${TAG#v}"
       - name: Publish the release
         run: |
-          cat > notes.md <<END
-          Container image for Linux (amd64 and arm64):
-
-              podman pull $IMAGE:${TAG#v}
-
-          The [operators handbook](https://github.com/$GH_REPO/blob/$TAG/docs/handbook/README.md) says how to run gonn.
-          END
+          .github/release-notes.sh "$TAG" "$GH_REPO" "$IMAGE" > notes.md
           gh release create "$TAG" --verify-tag --title "gonn $TAG" --notes-file notes.md
