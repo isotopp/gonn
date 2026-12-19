@@ -63,15 +63,22 @@ func wrapped(t *testing.T, headers textproto.MIMEHeader) *mail.Message {
 	t.Helper()
 	group := groups.Group{Name: "local.test", Moderated: true}
 	text := moderators.Mail(group, "news@site.example", "mod@example.net", "site.example", []byte("From: a\r\n\r\nx\r\n"), headers, time.Now())
-	if bytes.ContainsFunc(text, func(r rune) bool { return r > '~' }) {
+	return readMail(t, string(text))
+}
+
+// readMail reads a mail gonn wrote, after checking that it has no 8-bit
+// byte and no line longer than 78 characters.
+func readMail(t *testing.T, text string) *mail.Message {
+	t.Helper()
+	if strings.ContainsFunc(text, func(r rune) bool { return r > '~' }) {
 		t.Errorf("8-bit bytes in\n%s", text)
 	}
-	for line := range strings.SplitSeq(string(text), "\r\n") {
+	for line := range strings.SplitSeq(text, "\r\n") {
 		if len(line) > 78 {
 			t.Errorf("line of %d bytes: %q", len(line), line)
 		}
 	}
-	message, err := mail.ReadMessage(bytes.NewReader(text))
+	message, err := mail.ReadMessage(strings.NewReader(text))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, text)
 	}
@@ -94,6 +101,9 @@ func TestWrappedMailReplyTo(t *testing.T) {
 		{"a Reply-To that does not parse", alice, []string{"not an address"}, []mail.Address{{Name: "Alice Example", Address: "alice@example.org"}}},
 		{"a quote and a backslash", `"A \"B\" \\ C" <abc@example.org>`, nil, []mail.Address{{Name: `A "B" \ C`, Address: "abc@example.org"}}},
 		{"beyond ASCII", "=?utf-8?q?J=C3=BCrgen?= <j@example.org>", nil, []mail.Address{{Name: "Jürgen", Address: "j@example.org"}}},
+		{"runs of blanks", "\"Alice   Example\tthe Second\" <a@example.org>", nil, []mail.Address{{Name: "Alice   Example\tthe Second", Address: "a@example.org"}}},
+		{"a long name without a blank", `"` + strings.Repeat("x", 90) + `" <x@example.org>`, nil, []mail.Address{{Name: strings.Repeat("x", 90), Address: "x@example.org"}}},
+		{"a long name beyond ASCII", "=?utf-8?q?" + strings.Repeat("=C3=BC", 60) + "?= <u@example.org>", nil, []mail.Address{{Name: strings.Repeat("ü", 60), Address: "u@example.org"}}},
 		{"several addresses", "a@example.org, B <b@example.org>", nil, []mail.Address{{Address: "a@example.org"}, {Name: "B", Address: "b@example.org"}}},
 		{"a smuggled field does not parse", alice, []string{"=?utf-8?q?x=0D=0ABcc:_evil@example.net?= <x@example.org>"},
 			[]mail.Address{{Name: "Alice Example", Address: "alice@example.org"}}},
@@ -145,14 +155,7 @@ func plain(t *testing.T, fields string) (*mail.Message, string) {
 	}
 	text := string(moderators.Mail(group, "news@ourside.example.com", "mod@example.net", "ourside.example.com",
 		[]byte(post), textproto.MIMEHeader(message.Header), time.Now()))
-	if strings.ContainsFunc(text, func(r rune) bool { return r > '~' }) {
-		t.Errorf("8-bit bytes in\n%s", text)
-	}
-	result, err := mail.ReadMessage(strings.NewReader(text))
-	if err != nil {
-		t.Fatalf("%v\n%s", err, text)
-	}
-	return result, text
+	return readMail(t, text), text
 }
 
 // oneAddress is the only address of field in message.
@@ -196,6 +199,9 @@ func TestPlainMailComesFromTheSite(t *testing.T) {
 		{"the post's own X-Original-From", "From: Alice <alice@example.org>\r\nX-Original-From: Mallory <m@example.org>\r\n" + rest,
 			mail.Address{Name: "Alice via ourside.example.com", Address: "news@ourside.example.com"},
 			mail.Address{Name: "Alice", Address: "alice@example.org"}, mail.Address{Name: "Alice", Address: "alice@example.org"}},
+		{"a long name without a blank", "From: " + strings.Repeat("y", 90) + " <y@example.org>\r\n" + rest,
+			mail.Address{Name: strings.Repeat("y", 90) + " via ourside.example.com", Address: "news@ourside.example.com"},
+			mail.Address{Name: strings.Repeat("y", 90), Address: "y@example.org"}, mail.Address{Name: strings.Repeat("y", 90), Address: "y@example.org"}},
 		{"the site's own address", "From: News <news@ourside.example.com>\r\n" + rest,
 			mail.Address{Name: "News via ourside.example.com", Address: "news@ourside.example.com"},
 			mail.Address{Name: "News", Address: "news@ourside.example.com"}, mail.Address{Name: "News", Address: "news@ourside.example.com"}},

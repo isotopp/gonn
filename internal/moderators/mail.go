@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gonn/internal/groups"
 )
@@ -155,18 +156,18 @@ func addresses(headers textproto.MIMEHeader, name string) []*netmail.Address {
 
 // field writes a header field with the addresses, ended by CRLF. Names are
 // quoted or encoded as RFC 5322 and RFC 2047 ask, so the field is ASCII
-// without control characters. It is folded at blanks, where unfolding gives
-// the same field back, so that its lines stay within maxLine where a blank
-// allows.
+// without control characters. It is folded before single blanks, where
+// unfolding gives the same field back, so that its lines stay within maxLine
+// unless an address alone is longer.
 func field(name string, list []*netmail.Address) string {
 	parts := make([]string, len(list))
 	for i, address := range list {
-		parts[i] = address.String()
+		parts[i] = foldable(address)
 	}
 	var out strings.Builder
 	line := name + ":"
-	for word := range strings.FieldsSeq(strings.Join(parts, ", ")) {
-		if len(line)+1+len(word) > maxLine && strings.ContainsRune(line, ' ') {
+	for _, word := range strings.Split(strings.Join(parts, ", "), " ") {
+		if len(line)+1+len(word) > maxLine && word != "" && strings.ContainsRune(line, ' ') {
 			out.WriteString(line + "\r\n")
 			line = ""
 		}
@@ -174,4 +175,31 @@ func field(name string, list []*netmail.Address) string {
 	}
 	out.WriteString(line + "\r\n")
 	return out.String()
+}
+
+// longestWord is the most a piece of an address may have between blanks for
+// field to fold it within maxLine, after the longest field name it writes.
+const longestWord = maxLine - len("X-Original-From: ")
+
+// foldable is the address as RFC 5322 writes it, with a name that has a piece
+// too long to fold instead written as encoded words (RFC 2047), which field
+// can fold between.
+func foldable(address *netmail.Address) string {
+	text := address.String()
+	if address.Name == "" || !slices.ContainsFunc(strings.Split(text, " "), func(word string) bool { return len(word) > longestWord }) {
+		return text
+	}
+	// Each word holds at most 36 bytes of the name, 48 in base64, so that
+	// with its 12 bytes of frame it is no longer than longestWord, and within
+	// the 75 bytes of RFC 2047 section 2. A character is not split.
+	var words []string
+	for rest := address.Name; rest != ""; {
+		n := min(len(rest), 36)
+		for n < len(rest) && !utf8.RuneStart(rest[n]) {
+			n--
+		}
+		words = append(words, "=?utf-8?b?"+base64.StdEncoding.EncodeToString([]byte(rest[:n]))+"?=")
+		rest = rest[n:]
+	}
+	return strings.Join(words, " ") + " <" + address.Address + ">"
 }

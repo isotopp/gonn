@@ -221,7 +221,7 @@ The submission form of a moderated group says how readers' posts are mailed to i
 - `wrapped`, the default: a mail from `mail.from` with the whole post as its body, as `application/news-transmission; usage=moderate` in base64. Every byte of the post arrives as it was. The subject is `Post to <group>: <subject of the post>`.
 - `plain`: the post itself becomes the mail, with its `Message-ID`, but from the site: `From` is `"<poster> via <path-identity>" <mail.from>`, and the post's `From` is in `X-Original-From`. The post's own `From`, `Reply-To` and `X-Original-From` are replaced; no other line is changed, and a `To` with the moderator's address is added if the post has none.
 
-Both forms have `Reply-To` with the post's `Reply-To` if it parses, else its `From`. gonn writes these fields from the parsed addresses, quoted or encoded (RFC 2047) as needed, so nothing else of the post's header gets into them. `mail.from` is also the envelope sender.
+Both forms have `Reply-To` with the post's `Reply-To` if it is one field that parses, else its `From`. gonn writes these fields from the parsed addresses, quoted or encoded (RFC 2047) as needed, so nothing else of the post's header gets into them. `mail.from` is also the envelope sender.
 
 In both forms the mail goes to the address from the [moderators list](#gonn-moderators) and nobody else. A `To`, `Cc`, `Bcc` or `Resent-To` in the post adds no recipient. [Posts to moderated groups](nntp-responses.md#posts-to-moderated-groups) has the rest.
 
