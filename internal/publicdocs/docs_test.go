@@ -24,6 +24,12 @@ var allowed = map[string]string{
 	"comp-lang-c-moderated@moderators.isc.org": "the template filled in, for a group in the examples",
 	"%s@fido7.org":                             "a template of that list",
 	"news-moderator-%s@perl.org":               "a template of that list",
+	"%s@moderators.fj-news.org":                "a template of that list",
+	"%s@news.medlux.ru":                        "a template of that list",
+	"%s@nl.news-admin.org":                     "a template of that list",
+	"%s@moderators.relcom.ru":                  "a template of that list",
+	"%s@arnes.si":                              "a template of that list",
+	"moderators-request@isc.org":               "where corrections for moderators.isc.org go, as that list says",
 }
 
 func TestDocsHaveNothingThatMustNotBePublic(t *testing.T) {

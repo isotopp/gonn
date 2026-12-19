@@ -1,6 +1,6 @@
 # Moderated groups and mail
 
-Approved 2026-12-15 (revision 2). Revision 2: submissions are wrapped by default, with plain mail as an option of each moderated group; the default limits, the empty moderators list and the counts in memory are approved.
+Approved 2026-12-15 (revision 2). Revision 2: submissions are wrapped by default, with plain mail as an option of each moderated group; the default limits, the empty moderators list and the counts in memory are approved. Changed 2026-12-19 by the operator: `gonn init` writes the lines of INN's sample moderators list.
 
 ## Problem statement
 
@@ -54,7 +54,7 @@ As the operator, I can say which mail server gonn submits to and which address e
 - The moderators list has INN's format, one `<patterns>:<address>` per line, first match wins; `%s` becomes the group's name with dots changed to dashes, `%%` a percent sign (RFC 6048 section 2.4). `gonn moderators set` reads it from standard input, `show` prints it and `clear` removes it. A list with an invalid line is refused, naming the line, and changes nothing.
 - `gonn moderators address <group>` prints the address a post to the group would go to.
 - `gonn mail check` connects, starts TLS and logs in, sends nothing, and says which step failed. `gonn mail check --to <address>` also sends a test message.
-- A site has no moderators list at first. The handbook gives the line `*:%s@moderators.isc.org` and warns that it sends posts to local moderated groups there too, unless they are listed above it.
+- `gonn init` writes the lines of INN's sample moderators list: a few hierarchies with their own addresses, then `*:%s@moderators.isc.org`. Its comments, and the handbook, warn that the last line sends posts to local moderated groups there too, unless they are listed above it. (Until 2026-12-19 a site had no list at first, and the handbook gave only the line for `*`.)
 
 **Completion evidence.** Package tests against a small SMTP server in the test: no STARTTLS, a wrong certificate, a wrong password and a timeout each fail with nothing sent in the clear. Tests for the list's format with the examples of RFC 6048. A daemon test for the commands.
 

@@ -56,11 +56,23 @@ func TestAddress(t *testing.T) {
 			}
 		})
 	}
+	// The list gonn init writes.
+	list := parse(t, moderators.Default)
+	for group, want := range map[string]string{
+		"fj.comp.lang.c":        "fj-comp-lang-c@moderators.fj-news.org",
+		"nl.announce":           "nl-announce@nl.news-admin.org",
+		"perl.announce":         "news-moderator-perl-announce@perl.org",
+		"comp.lang.c.moderated": "comp-lang-c-moderated@moderators.isc.org",
+	} {
+		if got, err := list.Address(group); got != want {
+			t.Errorf("default list: %s gives %q, %v; want %q", group, got, err, want)
+		}
+	}
 	if got, err := (moderators.List{}).Address("foo.bar"); err == nil {
 		t.Fatalf("no list gives %q", got)
 	}
 	// RFC 5321 §4.5.3.1.1 limits a local part to 64 bytes.
-	list := parse(t, "*:%s@example.com\n")
+	list = parse(t, "*:%s@example.com\n")
 	if got, err := list.Address(strings.Repeat("x", 64)); err != nil {
 		t.Errorf("64 bytes: %q, %v", got, err)
 	}

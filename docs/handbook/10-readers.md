@@ -318,21 +318,32 @@ logged in to mail.example.net:587 as gonn over verified TLS; the server took a t
 
 A failure names the step; the [CLI reference](../reference/cli.md#gonn-mail) says what each means. Success means that your mail server took the message. Check that it also arrived, and not in the spam folder.
 
-**5. Set the moderators list.** It says which address each group's posts go to. Put your own address for the test group:
+**5. Check the moderators list.** It says which address each group's posts go to. `gonn init` writes the lines of INN's sample list, with comments:
+
+```text
+fido7.*:%s@fido7.org
+fj.*:%s@moderators.fj-news.org
+medlux.*:%s@news.medlux.ru
+nl.*:%s@nl.news-admin.org
+perl.*:news-moderator-%s@perl.org
+relcom.*:%s@moderators.relcom.ru
+si.*:%s@arnes.si
+*:%s@moderators.isc.org
+```
+
+The first matching line counts. `%s` becomes the group's name with dashes for dots. `moderators.isc.org` is a forwarding service that ISC runs for the public moderated groups; the lines above it are hierarchies it does not serve well. Corrections for it go to `moderators-request@isc.org`. gonn cannot check that the service knows a group, so try it before you rely on it.
+
+**The line for `*` matches your local groups too.** Without a line above it, their posts leave your site. Put your own address for the test group first:
 
 ```console
-$ gonn moderators set --site /var/lib/gonn <<'EOF'
-# Local groups first, or their posts go to the last line's address.
-local.*:operator@example.net
-*:%s@moderators.isc.org
-EOF
+$ { echo 'local.*:operator@example.net'; gonn moderators show --site /var/lib/gonn; } | gonn moderators set --site /var/lib/gonn
 $ gonn moderators address --site /var/lib/gonn local.review
 operator@example.net
 $ gonn moderators address --site /var/lib/gonn comp.lang.c.moderated
 comp-lang-c-moderated@moderators.isc.org
 ```
 
-The first matching line counts. `%s` becomes the group's name with dashes for dots. `moderators.isc.org` is the forwarding service that INN's sample list names for the public groups. gonn cannot check that it knows a group, so try it before you rely on it. **The line for `*` matches your local groups too.** Without a line above it, their posts would leave your site. Leave the `*` line out if you carry no public moderated groups. The [format](../reference/site-directory.md#the-moderators-list) is that of INN's `moderators` file, with gonn's group patterns.
+Remove the `*` line if you carry no public moderated groups; `gonn moderators clear` removes the whole list. The [format](../reference/site-directory.md#the-moderators-list) is that of INN's `moderators` file, with gonn's group patterns.
 
 **6. Add the group and the accounts.** `alice` posts, `mona` moderates:
 

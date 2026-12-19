@@ -90,6 +90,7 @@ runuser -u gonn -- gonn init --site /etc/gonn/site --storage /var/spool/news/gon
 | `tls/cert.pem`, `tls/key.pem` | Self-signed certificate and key, valid for one year (only without `--tls-cert`) |
 | `storage/default.cycbuff`, or `default.cycbuff` in the directory from `--storage` | A 1 GiB article buffer, allocated in full |
 | `peers/` | Empty; one directory per peer will appear here |
+| `nnrp/moderators` | The moderators list of INN's sample: where posts to moderated groups go ([chapter 10](10-readers.md#moderated-groups)) |
 
 `init` refuses to run on a directory that already has a `site.yaml`, so it cannot overwrite a working site.
 

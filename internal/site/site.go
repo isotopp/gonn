@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/moderators"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
 
@@ -244,11 +245,12 @@ func defaultConfig() Config {
 
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
-// cycbuff, the peers and nnrp directories, and site.yaml last, which shows
-// the settings it leaves out as commented-out defaults. The storage
-// directory is storage, which counts from the current directory and may
-// exist if it is empty, or "storage" in the site if that is "". Init fails
-// if the site already exists, and removes what it created when it fails.
+// cycbuff, the peers and nnrp directories, the moderators list of INN's
+// sample, and site.yaml last, which shows the settings it leaves out as
+// commented-out defaults. The storage directory is storage, which counts
+// from the current directory and may exist if it is empty, or "storage" in
+// the site if that is "". Init fails if the site already exists, and
+// removes what it created when it fails.
 func Init(site, storage, cert, key string) (err error) {
 	if (cert == "") != (key == "") {
 		return errors.New("--tls-cert and --tls-key must be provided together")
@@ -353,6 +355,10 @@ func Init(site, storage, cert, key string) (err error) {
 		return err
 	}
 	if err := makeDir(cfg.Paths.NNRP); err != nil {
+		return err
+	}
+	// Removed with the nnrp directory if init fails.
+	if err := sitefile.ReplaceFile(sitefile.Path(site, filepath.Join(cfg.Paths.NNRP, moderators.File)), []byte(moderators.Default)); err != nil {
 		return err
 	}
 

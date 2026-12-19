@@ -12,9 +12,10 @@ import (
 )
 
 // The moderators list on a running daemon (T-04 of the moderated-groups
-// epic, US-03 and US-05; RFC 6048 §2.4): moderators set, show, address and
-// clear, what LIST MODERATORS then gives, and an edited file on reload. An
-// invalid list changes nothing and stops reload and the start.
+// epic, US-03 and US-05; RFC 6048 §2.4): the list init writes, moderators
+// set, show, address and clear, what LIST MODERATORS then gives, and an
+// edited file on reload. An invalid list changes nothing and stops reload
+// and the start.
 func TestModeratorsCommandsAndReload(t *testing.T) {
 	t.Parallel()
 	binary := buildControlTestBinary(t)
@@ -65,6 +66,11 @@ func TestModeratorsCommandsAndReload(t *testing.T) {
 		}
 	}
 
+	// init writes INN's sample list.
+	if got := command("moderators", "address", "comp.lang.c.moderated"); got != "comp-lang-c-moderated@moderators.isc.org\n" {
+		t.Fatalf("moderators address with the list of init = %q", got)
+	}
+	command("moderators", "clear")
 	browseResponse(t, conn, read, "LIST MODERATORS", "503")
 	if got := command("moderators", "show"); got != "no moderators list is set\n" {
 		t.Fatalf("moderators show without a list = %q", got)

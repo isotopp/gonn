@@ -108,7 +108,8 @@ After `gonn init` and a first start, a site directory looks like this:
 │   ├── articles.pebble/      article store: history, article numbers, post ownership
 │   └── metadata.sqlite       control messages waiting for review, creation times of groups
 ├── peers/                    one directory per peer
-├── nnrp/                     reader accounts, message of the day, moderators list
+├── nnrp/                     reader accounts, message of the day
+│   └── moderators            where posts to moderated groups go
 ├── run/
 │   └── control.sock          control socket
 ├── .control-address          where commands find the control socket

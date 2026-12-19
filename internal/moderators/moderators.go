@@ -23,6 +23,32 @@ const (
 	what = "moderators list"
 )
 
+// Default is the list gonn init writes: the lines of INN's sample list.
+// moderators.isc.org forwards posts to the public moderated groups; the
+// lines above it are hierarchies it does not serve, or not quickly enough.
+// Its last line also matches local groups, so their lines go above it.
+const Default = `# Where posts to moderated groups go, one <patterns>:<address> per line.
+# The first line that matches the group counts. %s is the group's name
+# with dots changed to dashes.
+#
+# Put your local moderated groups first, such as
+#   local.*:moderators@example.net
+# or the last line sends their posts to moderators.isc.org.
+#
+# These lines come from INN's sample list. moderators.isc.org forwards
+# posts to the public moderated groups; the lines above it are hierarchies
+# it does not serve well. Corrections for moderators.isc.org go to
+# moderators-request@isc.org.
+fido7.*:%s@fido7.org
+fj.*:%s@moderators.fj-news.org
+medlux.*:%s@news.medlux.ru
+nl.*:%s@nl.news-admin.org
+perl.*:news-moderator-%s@perl.org
+relcom.*:%s@moderators.relcom.ru
+si.*:%s@arnes.si
+*:%s@moderators.isc.org
+`
+
 // List is a moderators list. The zero List is no list, which is not the
 // same as an empty one.
 type List struct {

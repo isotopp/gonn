@@ -67,7 +67,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 | `run/control.sock` | `serve` | | No. |
 | `.control-address`, `.serve.lock` | `serve` | | No. `.control-address` is removed on a clean stop. |
 
-`init` creates `nnrp/`. If the directory is missing, the site has no reader accounts, no message of the day and no moderators list, as with a missing `peers/` it has no peers. The first command that saves one of these files creates the directory again. If you move it with `paths.nnrp`, check that the new path is right: gonn does not report a missing directory.
+`init` creates `nnrp/` with the [moderators list](#the-moderators-list) of INN's sample. If the directory is missing, the site has no reader accounts, no message of the day and no moderators list, as with a missing `peers/` it has no peers. The first command that saves one of these files creates the directory again. If you move it with `paths.nnrp`, check that the new path is right: gonn does not report a missing directory.
 
 gonn writes every YAML file with two-space indentation and keeps the comments and key order of the files an operator edits (every file here, and the peer files except `effective.yaml`); see the handbook chapter on [configuration](../handbook/05-configuration.md). It saves a file by writing and syncing a temporary `.<name>.tmp-*` file in the same directory, renaming it, and syncing the directory, so readers never see half a file and a power loss does not bring the old file back. New buffers are created as `.<name>.cycbuff.pending` and linked into place by `storage sync`. A buffer being removed is first renamed to `.<name>.cycbuff.removing`; after a crash, the next start finishes the removal, or undoes it if `storage.yaml` still lists the buffer. A leftover temporary file after a crash is harmless; delete it while gonn is stopped.
 
@@ -98,14 +98,20 @@ A file that breaks a rule fails the start, or the `reload`, which then changes n
 
 ## The moderators list
 
-`nnrp/moderators` says to which address a post to a moderated group goes, in the format of INN's `moderators` file (RFC 6048 §2.4):
+`nnrp/moderators` says to which address a post to a moderated group goes, in the format of INN's `moderators` file (RFC 6048 §2.4). `init` writes the lines of INN's sample list, with comments that explain them:
 
 ```text
-# The first line that matches the group counts.
 fido7.*:%s@fido7.org
+fj.*:%s@moderators.fj-news.org
+medlux.*:%s@news.medlux.ru
+nl.*:%s@nl.news-admin.org
 perl.*:news-moderator-%s@perl.org
+relcom.*:%s@moderators.relcom.ru
+si.*:%s@arnes.si
 *:%s@moderators.isc.org
 ```
+
+`moderators.isc.org` forwards posts to the public moderated groups; the lines above it are hierarchies it does not serve well. The last line matches local groups too, so put their lines above it.
 
 Each line is `<patterns>:<address>`. Blank lines, and lines that start with `#`, are ignored; a comment cannot follow an address. Blanks around a line are ignored too.
 
@@ -117,7 +123,7 @@ In a line with exclusions, gonn lets the most specific term decide, while a wild
 
 The file is UTF-8 without control characters other than TAB and line ends, at most 64 KiB. gonn reads it at start and on `reload`. A file with an invalid line fails the start, or the `reload`, which then changes nothing; the error names the file, the line and the reason. `gonn moderators address <group>` shows the result for a group.
 
-Without the file there is no list, and `LIST MODERATORS` answers `503`; a file without entries is an empty list.
+Without the file, as after `gonn moderators clear`, there is no list, and `LIST MODERATORS` answers `503`; a file without entries is an empty list.
 
 ## The readers' databases
 

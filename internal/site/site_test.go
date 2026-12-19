@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gonn/internal/moderators"
 )
 
 func TestInitCreatesSiteThatReads(t *testing.T) {
@@ -21,6 +23,9 @@ func TestInitCreatesSiteThatReads(t *testing.T) {
 	}
 	if info, err := os.Stat(filepath.Join(dir, "nnrp")); err != nil || info.Mode() != os.ModeDir|0700 {
 		t.Errorf("nnrp after Init: %v, %v; want a directory of mode 0700", info, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "nnrp", moderators.File)); err != nil || string(data) != moderators.Default {
+		t.Errorf("moderators list after Init = %q, %v; want INN's sample", data, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".init.lock")); !os.IsNotExist(err) {
 		t.Errorf("Init left its lock behind: %v", err)
