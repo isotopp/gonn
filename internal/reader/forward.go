@@ -23,6 +23,8 @@ type moderatorMail struct {
 	group     groups.Group
 	settings  submission.Settings
 	to        string
+	// site is the Path identity the plain form names the site by.
+	site string
 	// unsendable says why the post cannot be mailed at all. Such a post has
 	// no reservation, since it does not count for the limits.
 	unsendable  error
@@ -43,7 +45,10 @@ func (s Settings) moderatorAddress(group string) (string, error) {
 // post needs and reserves the slots of both post limits. Its error is fit
 // for the poster, and means that the account is over a limit.
 func (s *Service) prepareModeratorMail(settings Settings, identity Identity, checked admission.CheckedPost) (*moderatorMail, error) {
-	mail := &moderatorMail{accountID: identity.accountID, post: checked.Proto, group: checked.Moderated, settings: settings.Mail}
+	mail := &moderatorMail{
+		accountID: identity.accountID, post: checked.Proto, group: checked.Moderated,
+		settings: settings.Mail, site: settings.PathIdentity,
+	}
 	if mail.to, mail.unsendable = settings.moderatorAddress(mail.group.Name); mail.unsendable != nil {
 		return mail, nil
 	}
@@ -59,7 +64,7 @@ func (s *Service) prepareModeratorMail(settings Settings, identity Identity, che
 func (s *Service) sendToModerator(ctx context.Context, mail *moderatorMail) error {
 	err := mail.unsendable
 	if err == nil {
-		text := moderators.Mail(mail.group, mail.settings.From, mail.to, mail.post.Raw, mail.post.Parsed.Headers, s.admission.Now())
+		text := moderators.Mail(mail.group, mail.settings.From, mail.to, mail.site, mail.post.Raw, mail.post.Parsed.Headers, s.admission.Now())
 		err = s.submitter.Send(ctx, mail.settings, mail.to, text)
 	}
 	log := slog.With("account", mail.accountID, "group", mail.group.Name, "message-id", mail.post.Parsed.MessageID)

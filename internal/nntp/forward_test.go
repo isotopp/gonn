@@ -150,8 +150,11 @@ func TestAPostToAModeratedGroupIsMailedWrapped(t *testing.T) {
 	}
 }
 
-// Plain, the post is the mail, with no line changed and a To field if it
-// has none (RFC 5537 §3.5.1). No address in it is a recipient.
+// Plain, the post is the mail from the site, named after the poster and
+// the site's Path identity, with the poster in Reply-To and X-Original-From
+// (ADR 0002 of the moderator-mail-headers epic). No other line changes, and
+// a To field goes in front if the post has none (RFC 5537 §3.5.1). No
+// address in it is a recipient.
 func TestAPostIsMailedPlain(t *testing.T) {
 	t.Parallel()
 	const date = "Date: Tue, 15 Dec 2026 10:00:00 +0000\r\n"
@@ -173,8 +176,10 @@ func TestAPostIsMailedPlain(t *testing.T) {
 			if message.From != mailFrom || message.To != moderatorOfSecond || message.Parameters != "" {
 				t.Errorf("mailed from %q to %q with %q", message.From, message.To, message.Parameters)
 			}
-			if string(message.Text) != test.to+post {
-				t.Errorf("mail\n%q\nwant\n%q", message.Text, test.to+post)
+			const poster = "From: \"Reader via " + pathIdentity + "\" <" + mailFrom + ">\r\n" +
+				"Reply-To: \"Reader\" <reader@example.net>\r\nX-Original-From: \"Reader\" <reader@example.net>\r\n"
+			if want := test.to + poster + strings.TrimPrefix(post, "From: Reader <reader@example.net>\r\n"); string(message.Text) != want {
+				t.Errorf("mail\n%q\nwant\n%q", message.Text, want)
 			}
 			recipients := 0
 			for _, command := range server.Commands() {
