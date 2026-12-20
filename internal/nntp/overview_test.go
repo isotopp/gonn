@@ -67,8 +67,8 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		t.Fatal(err)
 	}
 	service := &Service{
-		role:   ReaderRole,
-		access: NewAccess(Settings{ReaderEnabled: true}),
+		access:    NewAccess(Settings{}),
+		readersOn: true,
 		readers: reader.New(reader.Options{
 			Articles: history,
 			Storage:  storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": buffer}, history),
@@ -87,7 +87,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		}
 	}
 	session := &nntpSession{
-		ctx: ctx, service: service, mode: ReaderRole,
+		ctx: ctx, service: service, mode: readerMode,
 		conn: serverConn, encrypted: true, readerGroup: visible,
 		readerIdentity: identity,
 	}

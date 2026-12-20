@@ -143,12 +143,11 @@ func makeFixtures(dir string) error {
 	return nil
 }
 
-// testSite is one service with its collaborators: its stores and a
+// testSite is the service with its collaborators: its stores and a
 // cycbuff in a temporary directory, admission over them, the peer flow,
 // and a delivery that records what is queued.
 type testSite struct {
 	t         *testing.T
-	role      nntp.Role
 	settings  reader.Settings // What the reader core has at first.
 	access    *reader.Service // The reader core.
 	sessions  *nntp.Access
@@ -184,7 +183,7 @@ type siteOptions struct {
 // maxArticleBytes is the article size limit of the test sites.
 const maxArticleBytes = 8 << 10
 
-func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
+func newTestSite(t *testing.T, options siteOptions) *testSite {
 	t.Helper()
 	dir := t.TempDir()
 	storageDir := filepath.Join(dir, "storage")
@@ -216,7 +215,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	limits.MaxBytes = maxArticleBytes
 	delivery := &recordedDelivery{}
 	s := &testSite{
-		t: t, role: role, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
+		t: t, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: history, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
 			Now: options.now, State: options.state,
@@ -229,7 +228,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	s.access = reader.New(reader.Options{
 		Admission: s.admission, Articles: history, Storage: manager, SyncNow: options.syncNow, PostCounter: options.posts,
 	}, s.settings)
-	s.sessions = nntp.NewAccess(sessionSettings(true))
+	s.sessions = nntp.NewAccess(nntp.Settings{Registry: fixtures.registry, PathIdentity: pathIdentity})
 	s.now = options.now
 	if s.now == nil {
 		s.now = time.Now
@@ -246,19 +245,13 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 		loginsPerAddress = 32
 	}
 	s.service = nntp.New(context.Background(), nntp.Options{
-		Role: role, Access: s.sessions, Readers: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: controls, Storage: manager,
+		Access: s.sessions, Readers: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: controls, Storage: manager,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
 		SessionLimit: sessionLimit, LoginSessionsPerAddress: loginsPerAddress, IngestLimit: 4,
 		LoginFailures: failures, ReaderMode: true,
 	})
 	t.Cleanup(s.service.Close)
 	return s
-}
-
-// sessionSettings are the settings of the test sites' sessions, with the
-// reader service on or off.
-func sessionSettings(readerEnabled bool) nntp.Settings {
-	return nntp.Settings{Registry: fixtures.registry, PathIdentity: pathIdentity, ReaderEnabled: readerEnabled}
 }
 
 // withModerates returns the accounts with the patterns of the groups one of

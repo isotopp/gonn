@@ -9,11 +9,15 @@ func (s *Service) Serve(conn net.Conn, implicit bool) {
 	s.admit(s.ctx, conn, implicit)
 }
 
-// CommandWords returns the command words of the role's command table, in
-// any session state.
-func CommandWords(role Role) []string {
+// CommandWords returns the command words of the command table of transit
+// mode, or of reader mode, in any session state.
+func CommandWords(reader bool) []string {
+	mode := transitMode
+	if reader {
+		mode = readerMode
+	}
 	var words []string
-	for _, entry := range commandTable(role) {
+	for _, entry := range commandTable(mode) {
 		words = append(words, entry.name)
 	}
 	return words

@@ -17,17 +17,12 @@ type Settings struct {
 	// PathIdentity is the site's own Path identity, which an offered article
 	// must not name.
 	PathIdentity string
-	// ReaderEnabled says whether the reader service is on. Reader logins
-	// and commands are refused when it is not. The switching service
-	// ignores it and goes by its reader mode (Service.SetReaderMode).
-	ReaderEnabled bool
 	// LoginDeadline is how long a session may take from its accept to a
 	// successful login. Zero selects site.DefaultLoginDeadline.
 	LoginDeadline time.Duration
 }
 
-// Access holds the published Settings, shared by the transit and the reader
-// service. Use NewAccess to create one.
+// Access holds the published Settings. Use NewAccess to create one.
 type Access struct {
 	mu       sync.Mutex
 	settings Settings
@@ -65,8 +60,8 @@ func (a *Access) authenticateInbound(username, secret string) (peers.FeedIdentit
 	return active.AuthenticateInbound(username, secret)
 }
 
-// loginReader checks a reader's login. It hashes the password also while the
-// reader service is off, so the time it takes does not tell.
+// loginReader checks a reader's login. It hashes the password also while
+// reader mode is off, so the time it takes does not tell.
 func (s *Service) loginReader(username, secret string) (reader.Identity, bool) {
 	identity, ok := s.readers.Login(username, secret)
 	if !ok || !s.readerEnabled() {

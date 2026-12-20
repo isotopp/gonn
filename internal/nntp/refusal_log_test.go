@@ -25,7 +25,7 @@ func TestRefusalLogIsLimitedToOneLinePerAddressPerMinute(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	log := newRefusalLog(TransitRole, func() time.Time { return now })
+	log := newRefusalLog(func() time.Time { return now })
 	a := &net.TCPAddr{IP: net.ParseIP("192.0.2.7"), Port: 1}
 	aOtherPort := &net.TCPAddr{IP: net.ParseIP("::ffff:192.0.2.7"), Port: 2}
 	b := &net.TCPAddr{IP: net.ParseIP("2001:db8::1"), Port: 3}
@@ -40,10 +40,10 @@ func TestRefusalLogIsLimitedToOneLinePerAddressPerMinute(t *testing.T) {
 	log.refused(b, refusedSessions)
 
 	want := strings.Join([]string{
-		`level=INFO msg="connection refused" service=transit addr=192.0.2.7 reason="Too many connections"`,
-		`level=INFO msg="connection refused" service=transit addr=2001:db8::1 reason="Too many connections"`,
-		`level=INFO msg="connection refused" service=transit addr=192.0.2.7 reason="Too many sessions waiting for login from your address"`,
-		`level=INFO msg="connection refused" service=transit addr=2001:db8::1 reason="Too many connections"`,
+		`level=INFO msg="connection refused" service=nntp addr=192.0.2.7 reason="Too many connections"`,
+		`level=INFO msg="connection refused" service=nntp addr=2001:db8::1 reason="Too many connections"`,
+		`level=INFO msg="connection refused" service=nntp addr=192.0.2.7 reason="Too many sessions waiting for login from your address"`,
+		`level=INFO msg="connection refused" service=nntp addr=2001:db8::1 reason="Too many connections"`,
 	}, "\n") + "\n"
 	if buf.String() != want {
 		t.Fatalf("log:\n%s\nwant:\n%s", buf.String(), want)
@@ -60,7 +60,7 @@ func TestRefusalLogRemembersABoundedNumberOfAddresses(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	log := newRefusalLog(ReaderRole, func() time.Time { return now })
+	log := newRefusalLog(func() time.Time { return now })
 	addr := func(i int) net.Addr {
 		return &net.TCPAddr{IP: net.IPv4(10, byte(i>>16), byte(i>>8), byte(i)), Port: 1}
 	}

@@ -3,8 +3,6 @@ package nntp_test
 import (
 	"strings"
 	"testing"
-
-	"gonn/internal/nntp"
 )
 
 const countsReply = "215 List of newsgroups follows"
@@ -15,7 +13,7 @@ const countsReply = "215 List of newsgroups follows"
 // water mark one above its high water mark and a count of zero (RFC 3977
 // §6.1.1.2).
 func TestReaderListCounts(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	s.file("<two@example.net>", carriedGroup+","+hiddenGroup, "two\r\n")
 	s.file("<three@example.net>", carriedGroup, "three\r\n")
@@ -50,7 +48,7 @@ func TestReaderListCounts(t *testing.T) {
 // The numbers of LIST COUNTS are those of GROUP (RFC 6048 §2.2), in the
 // order high, low, count where GROUP's 211 gives count, low, high.
 func TestReaderListCountsAgreesWithGROUP(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	s.file("<two@example.net>", carriedGroup, "two\r\n")
 	s.fileSuperseding("<three@example.net>", "<one@example.net>", carriedGroup)

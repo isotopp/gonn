@@ -1,54 +1,55 @@
 # NNTP responses reference
 
-The status lines gonn sends, on which service, and why. Codes follow RFC 3977 (NNTP), RFC 4642 (STARTTLS), RFC 4643 (AUTHINFO), and RFC 4644 (streaming); `XHDR` and `XOVER` follow RFC 2980, and the newer `LIST` keywords RFC 6048. Handbook chapters 8, 10, and 17 explain what to do about them. [Differences from INN](#differences-from-inn) is at the end.
+The status lines gonn sends, in which [mode](#modes), and why. Codes follow RFC 3977 (NNTP), RFC 4642 (STARTTLS), RFC 4643 (AUTHINFO), and RFC 4644 (streaming); `XHDR` and `XOVER` follow RFC 2980, and the newer `LIST` keywords RFC 6048. Handbook chapters 8, 10, and 17 explain what to do about them. [Differences from INN](#differences-from-inn) is at the end.
 
-## Both services
+## Both modes
 
 | Code | Text | When |
 |---|---|---|
-| `201` | `gonn transit ready`, `gonn reader ready` | Greeting |
+| `201` | `gonn ready` | Greeting; the session is in transit mode |
 | `400` | `Too many connections` | Greeting: the service already has `concurrency.max-sessions` (`GONN_MAX_SESSIONS`) sessions; the connection closes at once (RFC 3977 section 5.1) |
 | `400` | `Too many sessions waiting for login` | Greeting: half of `GONN_MAX_SESSIONS` sessions on the service have not logged in yet; the connection closes |
 | `400` | `Too many sessions waiting for login from your address` | Greeting: `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` sessions from this address (IPv6: its /64) on the service have not logged in yet; the connection closes |
 | `101` | `Capability list follows` | `CAPABILITIES` |
-| `100` | `Help text follows` | `HELP`: one line per command the session can run now, with its arguments, in UTF-8. Before TLS that is `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS`; after TLS `AUTHINFO` and the commands that need no login are added and `STARTTLS` goes; after login, every command of the service but `AUTHINFO` and `STARTTLS`. `HELP` with arguments gets `501`. |
+| `100` | `Help text follows` | `HELP`: one line per command the session can run now, with its arguments, in UTF-8. Before TLS that is `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS`; after TLS `AUTHINFO` and the commands that need no login are added and `STARTTLS` goes; after login, every command of the mode but `AUTHINFO` and `STARTTLS`. `MODE READER` is listed wherever it works: in reader mode, and in transit mode before login while `reader.enabled` is on. `HELP` with arguments gets `501`. |
 | `205` | `Connection closing` | `QUIT` |
 | `382` | `Continue with TLS negotiation` | `STARTTLS` accepted |
 | `580` | `Cannot initiate TLS` | Data was sent after `STARTTLS` before the handshake; the connection closes |
 | `502` | `TLS is already active` | `STARTTLS` on a TLS connection |
-| `483` | `Encryption required` | Any command but `CAPABILITIES`, `HELP`, `QUIT` and `STARTTLS` before TLS; transit answers `MODE READER` with `502` |
+| `483` | `Encryption required` | Any command but `CAPABILITIES`, `HELP`, `QUIT`, `STARTTLS` and `MODE READER` before TLS |
 | `381` | `Password required` | `AUTHINFO USER` |
 | `281` | `Authentication accepted` | `AUTHINFO PASS` succeeded |
-| `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or reader service off. Each costs one password check, so the reply and its timing do not tell whether a user exists. Also, at once and without a password check, any login from an address that is locked out after repeated failures; the reply does not tell a lockout from a wrong password. The third failure closes the connection. |
+| `481` | `Authentication rejected` | Wrong password, unknown user, disabled reader, or an account of the other [mode](#modes). Each costs one password check, so the reply and its timing do not tell whether a user exists. Also, at once and without a password check, any login from an address that is locked out after repeated failures; the reply does not tell a lockout from a wrong password. The third failure closes the connection. |
 | `482` | `Send AUTHINFO USER first` | `AUTHINFO PASS` without `USER` |
 | `502` | `Already authenticated` | `AUTHINFO` after logging in |
 | `400` | `Authentication temporarily unavailable` | Four password checks were running on this service until the session's login deadline, 20 seconds after connecting; the login waited for one to finish until then. The connection closes. |
 | `480` | `Authentication required` | Command needs a login; also when a reader's login stops being valid mid-session (the session then closes) |
-| `500` | `Command unavailable` | Command not supported on this service. Never for the commands every server must have: `CAPABILITIES`, `HEAD`, `HELP`, `QUIT`, `STAT`. |
-| `501` | various | Syntax errors: `Command too long` (over 512 bytes, `AUTHINFO` excepted; over 4096 bytes on the reader service or 64 KiB on transit, the connection closes), `Invalid command line` (a NUL or a bare CR in the line, or no CRLF at its end), `Invalid capability keyword`, `Expected AUTHINFO USER or PASS`, `Expected an authentication username`, `Expected an authentication password`, and `HELP takes no arguments`, the same for `QUIT` and `STARTTLS` |
+| `500` | `Command unavailable` | Command not supported in the session's mode. Never for the commands every server must have: `CAPABILITIES`, `HEAD`, `HELP`, `QUIT`, `STAT`. |
+| `501` | various | Syntax errors: `Command too long` (over 512 bytes, `AUTHINFO` excepted; over 64 KiB, the connection closes), `Invalid command line` (a NUL or a bare CR in the line, or no CRLF at its end), `Invalid capability keyword`, `Expected AUTHINFO USER or PASS`, `Expected an authentication username`, `Expected an authentication password`, and `HELP takes no arguments`, the same for `QUIT` and `STARTTLS` |
 
-After repeated failed logins from an address or for a name, `AUTHINFO PASS` is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`; after more, the address is locked out and gets `481` for `GONN_LOGIN_LOCKOUT`. Transit, reader and management count failures together. The wait takes no password check slot, and runs in full even past the login deadline (`login.deadline`, 20 seconds by default); a session that waited past its deadline is closed after the reply unless it logged in. Each failure, refused ones included, is logged. See [login failures](environment.md#login-failures).
+After repeated failed logins from an address or for a name, `AUTHINFO PASS` is answered only after a wait, up to `GONN_LOGIN_MAX_DELAY`; after more, the address is locked out and gets `481` for `GONN_LOGIN_LOCKOUT`. Both modes and management count failures together. The wait takes no password check slot, and runs in full even past the login deadline (`login.deadline`, 20 seconds by default); a session that waited past its deadline is closed after the reply unless it logged in. Each failure, refused ones included, is logged. See [login failures](environment.md#login-failures).
 
-A refused connection gets its `400` greeting after the TLS handshake on an implicit TLS listener, and in plain text on a STARTTLS listener. The handshake has the 10 seconds any session has for it, and the greeting 5 seconds to be written; then the connection closes. A refused connection does not hold a session slot. Refusals are logged at `INFO`, at most once per address per minute and service:
+A refused connection gets its `400` greeting after the TLS handshake on an implicit TLS listener, and in plain text on a STARTTLS listener. The handshake has the 10 seconds any session has for it, and the greeting 5 seconds to be written; then the connection closes. A refused connection does not hold a session slot. Refusals are logged at `INFO`, at most once per address per minute:
 
 ```
-INFO connection refused service=transit addr=192.0.2.7 reason="Too many connections"
+INFO connection refused service=nntp addr=192.0.2.7 reason="Too many connections"
 ```
 
-The log remembers up to 1024 addresses a minute; refusals from further addresses in that minute are not logged. While 16 refused connections are already being greeted on a service, further refused connections are closed without a greeting. See [environment variables](environment.md#concurrency).
+The log remembers up to 1024 addresses a minute; refusals from further addresses in that minute are not logged. While 16 refused connections are already being greeted, further refused connections are closed without a greeting. See [environment variables](environment.md#concurrency).
 
 ## Capabilities
 
-`CAPABILITIES` lists `VERSION 2` and what the service offers in the session's state. "Before login" is after TLS.
+`CAPABILITIES` lists `VERSION 2` and what the session offers in its [mode](#modes) and state. "Before login" is after TLS.
 
-| Capability | Transit | Reader | Meaning |
+| Capability | Transit mode | Reader mode | Meaning |
 |---|---|---|---|
 | `VERSION 2` | always | always | NNTP version 2 (RFC 3977) |
 | `STARTTLS` | before TLS | before TLS | `STARTTLS` starts TLS on this connection (RFC 4642) |
 | `AUTHINFO USER` | before login | before login | Log in with `AUTHINFO USER` and `AUTHINFO PASS` (RFC 4643) |
+| `MODE-READER` | until login | never | `MODE READER` switches to reader mode (RFC 3977 section 3.4.2). Only while `reader.enabled` is on, and not after `STARTTLS` (RFC 4642 section 2.2.2); on an implicit TLS listener it is listed. |
 | `IHAVE` | after login | never | `IHAVE` (RFC 3977 section 6.3.2) |
 | `STREAMING` | after login | never | `MODE STREAM`, `CHECK` and `TAKETHIS` (RFC 4644). `CHECK` and `TAKETHIS` work without `MODE STREAM`. |
-| `READER` | never | after TLS | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next four rows. |
+| `READER` | never | always | The commands for reading (RFC 3977 section 3.3.2): `ARTICLE`, `BODY`, `DATE`, `GROUP`, `LAST`, `LISTGROUP`, `NEWGROUPS` and `NEXT`. They need a login, as do those of the next four rows. |
 | `HDR` | never | after TLS | `HDR` and `LIST HEADERS` (RFC 3977 sections 8.5 and 8.6) |
 | `NEWNEWS` | never | after TLS | `NEWNEWS` (RFC 3977 section 7.4; [below](#reader)) |
 | `OVER` | never | after TLS | `OVER` by number or range, not by Message-ID, and `LIST OVERVIEW.FMT` (RFC 3977 sections 8.3 and 8.4) |
@@ -70,17 +71,16 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 
 ## Modes
 
-On the one service for peers and readers, a session starts in transit mode and answers as [transit](#transit) does. `MODE READER` switches it to reader mode, where it answers as the [reader](#reader) service does, and nothing switches it back. The mode decides which accounts a login is checked against, so it is chosen before login.
+Peers and readers use the same listeners. A session starts in transit mode and answers as under [Transit](#transit). `MODE READER` switches it to reader mode, where it answers as under [Reader](#reader), and nothing switches it back. The mode decides which accounts a login is checked against, so it is chosen before login.
 
 | Code | Text | When |
 |---|---|---|
-| `201` | `gonn ready` | Greeting |
-| `201` | `Reader mode, posting prohibited` | `MODE READER` in transit mode before login, with or without TLS, while `reader.enabled` is on. The session is now in reader mode, and an `AUTHINFO USER` still waiting for its `PASS` is forgotten. A failed peer login before it does not matter. In reader mode, `MODE READER` answers as on the reader service, also before TLS. |
+| `201` | `Reader mode, posting prohibited` | `MODE READER` in transit mode before login, with or without TLS, while `reader.enabled` is on. The session is now in reader mode, and an `AUTHINFO USER` still waiting for its `PASS` is forgotten. A failed peer login before it does not matter. In reader mode, `MODE READER` answers as under [Reader](#reader), also before TLS. |
 | `502` | `Transit service only` | `MODE READER` while `reader.enabled` is off, in any state; the connection closes (RFC 3977 section 5.3.2) |
 | `502` | `Already logged in as a peer` | `MODE READER` after a peer's login; the connection closes (RFC 4643 section 2.2) |
 | `481` | `Authentication rejected` | Also a reader's login in transit mode, and a peer's in reader mode |
 
-In transit mode, `CAPABILITIES` also lists `MODE-READER` before login while `reader.enabled` is on, but not after `STARTTLS` (RFC 4642 section 2.2.2); on an implicit TLS listener it is listed. In reader mode it lists `READER` also before TLS, and never `MODE-READER`, `IHAVE` or `STREAMING` (RFC 3977 section 3.4.2). In reader mode, every command but `CAPABILITIES`, `HELP`, `QUIT`, `STARTTLS` and `MODE READER` answers `483` before TLS, and `STARTTLS` keeps the session in reader mode.
+[Capabilities](#capabilities) says what `CAPABILITIES` lists in each mode. In reader mode, every command but `CAPABILITIES`, `HELP`, `QUIT`, `STARTTLS` and `MODE READER` answers `483` before TLS, and `STARTTLS` keeps the session in reader mode.
 
 Turning `reader.enabled` off ends the sessions in reader mode; those in transit mode go on. Log lines name the session's mode, `service=transit` or `service=reader`; a refused connection has no mode yet and says `service=nntp`.
 
@@ -89,9 +89,8 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | Code | Text | When |
 |---|---|---|
 | `203` | `Streaming permitted` | `MODE STREAM` after login |
-| `502` | `Transit service only` | `MODE READER`, also before TLS and before login; the connection closes (RFC 3977 section 5.3.2) |
 | `223` | `0 <message-id> Article exists` | `STAT <message-id>` after login, for an article in a carried group |
-| `221` | `0 <message-id> Headers follow` | `HEAD <message-id>` after login; the headers are those the reader service gives, with `Xref` listing every carried group |
+| `221` | `0 <message-id> Headers follow` | `HEAD <message-id>` after login; the headers are those reader mode gives, with `Xref` listing every carried group |
 | `430` | `No article with that Message-ID` | `HEAD` or `STAT` for an article gonn does not have |
 | `412` | `No newsgroup selected` | `HEAD` or `STAT` with an article number or no argument: transit has no current group |
 | `501` | `Expected an article number or Message-ID` | `HEAD` or `STAT` with an argument that is neither |
@@ -141,7 +140,7 @@ The article follows `TAKETHIS` at once, without waiting for a reply. When gonn r
 
 - `501 Command too long` for a line over 512 bytes, and `501 Invalid command line` for one with a NUL or a bare CR, or that does not end in CRLF;
 - `483` before TLS, and `480` before login;
-- `500` on the reader service.
+- `500` in reader mode.
 
 A well-formed line with a bad argument does not end the session; see the next section.
 
@@ -319,11 +318,11 @@ A post that cannot be mailed at all, for example because mail is off, is logged 
 
 ## Not provided
 
-These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. The replies are the reader service's after login; before TLS it answers `483`, and before login `480` to `LIST` and `OVER`.
+These commands are not offered, so `CAPABILITIES` and `HELP` do not list them. The replies are reader mode's after login; before TLS it answers `483`, and before login `480` to `LIST` and `OVER`.
 
 | Command | Defined in | Reply | Use instead |
 |---|---|---|---|
-| `IHAVE` | RFC 3977 section 6.3.2 | `500` | The transit service. RFC 3977 section 3.4.1 lets a server keep transit and reading apart. |
+| `IHAVE` | RFC 3977 section 6.3.2 | `500` | Transit mode. RFC 3977 section 3.4.1 lets a server keep transit and reading apart. |
 | `OVER <message-id>` | RFC 3977 section 8.3 | `503` | `OVER` by number, or `HDR` by Message-ID. The `OVER` capability has no `MSGID`. |
 | `LIST DISTRIB.PATS` | RFC 3977 section 7.6.5 | `501` | |
 | `LIST DISTRIBUTIONS` | RFC 6048 section 2.3 | `501` | |

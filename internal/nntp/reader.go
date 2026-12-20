@@ -96,7 +96,7 @@ func (s *nntpSession) selectReaderGroup(ctx context.Context, view *reader.View, 
 
 const overviewFormat = "Subject:\r\nFrom:\r\nDate:\r\nMessage-ID:\r\nReferences:\r\n:bytes\r\n:lines\r\n"
 
-// listKeyword is one LIST keyword of the reader service (RFC 3977 §7.6).
+// listKeyword is one LIST keyword of reader mode (RFC 3977 §7.6).
 // To add one, add a line to listKeywords: CAPABILITIES and HELP list it
 // from there.
 type listKeyword struct {

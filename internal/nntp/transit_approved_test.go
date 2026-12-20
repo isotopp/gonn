@@ -3,15 +3,13 @@ package nntp_test
 import (
 	"strings"
 	"testing"
-
-	"gonn/internal/nntp"
 )
 
 // RFC 5537 section 3.7 step 5: an unapproved article to a moderated group
 // is refused, 437 to IHAVE and 439 to TAKETHIS, and counted as rejected.
 // An approved article is accepted.
 func TestTransitRefusesUnapprovedArticlesInModeratedGroups(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.feed()
 	const viaIHAVE, viaTAKETHIS = "<ihave-unapproved@example.net>", "<takethis-unapproved@example.net>"
 	unapproved := func(id string) string {
