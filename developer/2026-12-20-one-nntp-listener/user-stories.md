@@ -131,6 +131,8 @@ As the operator, I replace the binary or image and the site keeps running, with 
 
 ## Notes
 
+- **Correction found in T-05:** Python's `nntplib` sends `MODE READER` only with `readermode=True`, and it left the standard library in Python 3.13. The notes below and the ADR are wrong on this point; the handbooks give the right answer.
+
 - **Readers whose newsreader never sends `MODE READER` can't log in.** Their login is checked against the peer accounts and fails. INN avoids this by sending every address not listed in `incoming.conf` straight to `nnrpd`. RFC 3977 §3.4.2 says a client should send `MODE READER` when `MODE-READER` is advertised, and Thunderbird, slrn, tin, Pan and Python's `nntplib` do. The reader handbook will say so (US-06), and the `481` a reader gets for this is logged with `service=transit`, which points the operator to the cause.
 - Reader sessions start with transit's larger read buffer. Whether they keep it or switch to the smaller one is for ticket planning; either way it doesn't change behaviour.
 - The many tests in `tests/` that dial the reader port need a `MODE READER` first. A helper in the test harness can do that once for all of them.
