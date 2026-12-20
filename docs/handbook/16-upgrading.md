@@ -95,6 +95,15 @@ Peers and readers now share one listener for implicit TLS and one for STARTTLS: 
 
 Readers keep their address because there are many of them, and a peer is told about a new port in one message. If your peers used the transit ports, tell them the new ones before you upgrade, or put the old ports on a firewall redirect until they have moved.
 
+**Check the four addresses before you upgrade.** `gonn stats` on the old binary lists them. If transit and reader listened on different hosts, not only on different ports, the one listener pair gets the reader's host, and peers may no longer reach it. A common case is readers on `127.0.0.1`, behind stunnel or a proxy, and peers on a public or LAN address. The journal names the transit address that is no longer used. Decide on one address that both peers and readers can reach, often `[::]`, and set it after the first start:
+
+```sh
+gonn config set --site /var/lib/gonn nntp.implicit-tls '[::]:563'
+gonn config set --site /var/lib/gonn nntp.starttls '[::]:119'
+```
+
+**Readers must now send `MODE READER`.** Every session starts in transit mode. Thunderbird, slrn, tin and Pan send `MODE READER` on their own; Python's `nntplib` only with `readermode=True`. A newsreader that doesn't gets `481` for a correct password, and the journal logs `login failed` with `service=transit` ([chapter 10](10-readers.md#newsreaders-must-send-mode-reader)).
+
 **Variables can't be migrated.** `gonn serve` refuses to start while `GONN_TRANSIT_ENABLED`, `GONN_TRANSIT_IMPLICIT_TLS`, `GONN_TRANSIT_STARTTLS`, `GONN_READER_IMPLICIT_TLS` or `GONN_READER_STARTTLS` is set, and names the variable that replaces it: `GONN_NNTP_ENABLED`, `GONN_NNTP_IMPLICIT_TLS` or `GONN_NNTP_STARTTLS`. Change the unit or the container's environment before the restart. `GONN_MAX_SESSIONS` is not doubled; it now counts peers and readers together, so double it yourself if you set it.
 
 A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the old default of 128 and the old description; the new default is 256.
