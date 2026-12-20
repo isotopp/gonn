@@ -1,6 +1,6 @@
 # One NNTP listener pair that switches modes
 
-Approved by the operator on 2026-12-20, with both proposals of the planning session: `nntp.enabled` replaces `transit.enabled`, and `concurrency.max-sessions` defaults to 256.
+Approved by the operator on 2026-12-20, with both proposals of the planning session: `nntp.enabled` replaces `transit.enabled`, and `concurrency.max-sessions` defaults to 256. US-07, the migration of old site files, was added and approved the same day.
 
 ## Problem statement
 
@@ -18,14 +18,14 @@ Sources: the discussion with the operator on 2026-12-20; RFC 3977 §3.4.2 and §
 - Telling peers by their address, as INN's `incoming.conf` does. A peer logs in as today.
 - Keeping separate listeners for peers and readers as an option.
 - The JSON interfaces and the web apps. The reader handouts name the NNTP ports, and they change with US-06.
-- Moving old `site.yaml` files over automatically. There is no installed base.
+- Versions for other files, such as `nnrp/readers.yaml` and `peers.yaml`. Only `site.yaml` gets one. The others can follow the same pattern when they first need it.
 
 ## US-01 · One listener pair
 
 As the operator, I configure one listener for implicit TLS and one for STARTTLS, and peers and readers both use them.
 
 - The new keys are `nntp.implicit-tls` (default `127.0.0.1:1563`) and `nntp.starttls` (default `127.0.0.1:1119`), with `GONN_NNTP_IMPLICIT_TLS` and `GONN_NNTP_STARTTLS`. An empty address turns that listener off, as today. A reload moves them as it moves the listeners today.
-- `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls` and `reader.starttls` are gone, along with their variables. A `site.yaml` that still has one of them is refused, and the message names the key that replaces it.
+- `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls` and `reader.starttls` are gone, along with their variables. A version 1 `site.yaml` that has them is migrated (US-07). A version 2 file that has one of them is refused, and the message names the key that replaces it.
 - `reader.enabled` stays, with a new meaning: whether `MODE READER` switches (US-03). It defaults to off, as today.
 - `transit.enabled` is replaced by `nntp.enabled`, which turns both listeners on and off. It defaults to on. A site that wants no peers has no peer accounts.
 - `gonn status` and its JSON show the two NNTP addresses instead of four.
@@ -104,6 +104,30 @@ As an operator, a peer or a reader, I'm told one pair of ports and when to send 
 - `README.md` and the INN peer handout, whose stunnel setup only changes its port.
 
 **Completion evidence.** No documentation or example mentions the old keys or the four ports (`grep`). `TestTheCodeKeepsTheRecord` and the documentation tests pass. Reading the readers chapter and the reader handout once from start to finish.
+
+## US-07 · Old site files are migrated
+
+As the operator, I replace the binary or image and the site keeps running, with its `site.yaml` moved to the new keys.
+
+- **`site.yaml` has a version**, a whole number in a top-level key `version`. A file without one is version 1. This epic's format is version 2. `gonn init` writes `version: 2`, and every save keeps it. The version describes the file's format, not gonn's release number.
+- **A newer version is refused.** A file whose version gonn doesn't know is refused, and the message names it. gonn changes nothing in that case.
+- **On start, `gonn serve` migrates an older file**, as chapter 16 says gonn does with its other files. It applies each step from the file's version to the current one, writes the result atomically, and keeps the original next to it as `site.yaml.v1`. If an older copy is already there, it is never overwritten. It logs each change as one line, key by key. A migration step that can't decide something stops the start, changes nothing, and says what the operator has to choose.
+- Commands that only read the site, such as `gonn config get` and `gonn status`, read a version 1 file as if it had been migrated, without writing it. `gonn config set` migrates and writes it, like `serve`.
+- **The step from version 1 to 2:**
+
+  | Version 1 | Version 2 |
+  |---|---|
+  | `transit.implicit-tls`, `reader.implicit-tls` | `nntp.implicit-tls`: the one that is set. If both are set and differ, the reader's address. The address that isn't used is logged. |
+  | `transit.starttls`, `reader.starttls` | `nntp.starttls`, by the same rule |
+  | `transit.enabled` | `nntp.enabled`: on if `transit.enabled` or `reader.enabled` is on, since readers need the listeners too |
+  | `concurrency.max-sessions` | Twice the old value, since there used to be one pool per service. Unset stays unset. |
+  | Anything else | Unchanged |
+
+  Readers keep their address because there are many of them and few peers, and a peer is told about a new port in one message. Version 2's defaults, `1563` and `1119`, are version 1's reader defaults for the same reason.
+- **Removed variables stop the start.** Variables can't be migrated, so `gonn serve` refuses to start while `GONN_TRANSIT_ENABLED`, `GONN_TRANSIT_IMPLICIT_TLS`, `GONN_TRANSIT_STARTTLS`, `GONN_READER_IMPLICIT_TLS` or `GONN_READER_STARTTLS` is set. The message names the variable that replaces it. Otherwise a site with an old unit would come up on the default ports without a word.
+- Chapter 16 describes the version, the migration on start, `site.yaml.v1`, and how to go back: an older binary refuses `version`, so going back means restoring `site.yaml.v1` too. Chapter 05 describes the `version` key.
+
+**Completion evidence.** Tests in `internal/site` for each row of the migration table, for the case where both addresses differ, for a missing version, version 1, version 2 and an unknown version, and for keeping an existing `site.yaml.v1`. A daemon test that starts on a version 1 file with four listener keys, comes up on the expected two ports, and leaves a version 2 `site.yaml` and the original as `site.yaml.v1`. A daemon test with a removed variable set.
 
 ## Notes
 
