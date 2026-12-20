@@ -542,14 +542,8 @@ func (file *siteFile) decode(document *yaml.Node) error {
 		*Config          `yaml:",inline"`
 		LegacyWithdrawal yaml.Node `yaml:"withdrawal"`
 	}{Config: &file.cfg}
+	// loadSiteFile has refused a second document.
 	if err := dec.Decode(&onDisk); err != nil {
-		return fmt.Errorf("%s: %w", filename, err)
-	}
-	var extra any
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err == nil {
-			err = errors.New("expected one YAML document")
-		}
 		return fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := file.cfg.Validate(); err != nil {
