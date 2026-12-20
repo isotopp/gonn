@@ -42,7 +42,7 @@ ncat -lk 127.0.0.1 1190 --sh-exec 'ncat --ssl localhost 1563' &
 TIN_HOMEDIR="$GONN_SITE" tin -r -g localhost -p 1190 -A local.test
 ```
 
-Any other newsreader works too: server `localhost`, port 1563 with TLS. Nothing is reachable from other machines yet.
+Any other newsreader works too: server `localhost`, port 1563 with TLS. Peers use the same port; a newsreader tells gonn it is one by sending `MODE READER`, as tin, Thunderbird, slrn and Pan do on their own. Nothing is reachable from other machines yet.
 
 `gonn stats` shows what the site does, `gonn --help` lists the commands, and `kill %1` stops the site (and `kill %2` stops `ncat`). To start over, stop it and delete `news/`.
 

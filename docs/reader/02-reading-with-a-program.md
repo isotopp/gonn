@@ -11,6 +11,8 @@ A newsreader program on your computer talks to the site in NNTP, the language of
 
 **The site talks only in encrypted connections, and only after a login.** A program set to "no encryption", or without a login, cannot read or post anything; on the port for TLS it gets no answer at all. Some programs offer only **STARTTLS**, which encrypts a connection after it began. The site may have a second port for that; ask the operator.
 
+**The program must say that it is a newsreader.** Other news servers use the same port to exchange articles with the site. A newsreader tells the site that it is one with the command `MODE READER`, and Thunderbird, tin, slrn and Pan do that on their own. A program that does not, such as a script of your own, cannot log in: even the right password gets `481 Authentication rejected`. A script sends `MODE READER` after the site's greeting and before the login; with Python's `nntplib`, pass `readermode=True`.
+
 The program may warn about the site's certificate, the proof that the server is the site. Do not go on before you have asked the operator which certificate to expect: whoever pretends to be the site gets your password.
 
 ## Thunderbird
@@ -74,6 +76,7 @@ If the site offers the [newsreader in the browser](browser/README.md), you can u
 | What you see | Why | What to do |
 |---|---|---|
 | The login is refused: `481 Authentication rejected`, or in tin `Authorization failed for user` | The username or the password is wrong, the account is disabled, or your address is locked out (below). The server does not say which. | Check both. Do not try again and again. |
+| The login is refused with `481` although the password is right | The program did not send `MODE READER` first ([above](#reading-with-a-program)). | Look for a setting such as "send MODE READER", or use another program. The operator sees the cause in the site's log. |
 | The login worked, and you see no groups, or a group is missing: `411 No such newsgroup` | You see only the groups that the site carries **and** that your account may read. | Ask the operator. |
 | A program connects, but cannot read anything: `483 Encryption required` or `480 Authentication required` | It does not encrypt, or does not log in. | Set SSL/TLS and the login as above. |
 | A program connects and waits, and after some seconds the connection ends without a word from the site | It talks without encryption to the port for TLS. The site waits for encryption, and the program for a greeting. | Set SSL/TLS, or use the port for STARTTLS with STARTTLS. |
