@@ -23,19 +23,30 @@ const (
 
 var sessionStates = map[sessionState]string{plainState: "before TLS", encryptedState: "before login", loggedInState: "after login"}
 
-// session starts a session of the site's service in the state.
-func (s *testSite) session(role nntp.Role, state sessionState) *client {
+// mode is the mode of a test session: transit, which every session starts
+// in, or reader, after MODE READER.
+type mode string
+
+const (
+	transitMode mode = "transit"
+	readerMode  mode = "reader"
+)
+
+var modes = []mode{transitMode, readerMode}
+
+// session starts a session in the mode and the state. One in reader mode
+// sends MODE READER first.
+func (s *testSite) session(m mode, state sessionState) *client {
 	s.t.Helper()
-	switch state {
-	case plainState:
-		return s.dial(false)
-	case encryptedState:
-		return s.dial(true)
-	}
-	if role == nntp.ReaderRole {
+	switch {
+	case state == loggedInState && m == readerMode:
 		return s.reader()
+	case state == loggedInState:
+		return s.feed()
+	case m == readerMode:
+		return s.switched(state == encryptedState)
 	}
-	return s.feed()
+	return s.dial(state == encryptedState)
 }
 
 // help sends HELP and returns the command words its lines start with.
@@ -47,9 +58,13 @@ func (c *client) help() []string {
 		if !utf8.ValidString(line) {
 			c.t.Fatalf("HELP line %q is not UTF-8", line)
 		}
-		word, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+		word, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
 		if word != strings.ToUpper(word) || word == "" {
 			c.t.Fatalf("HELP line %q does not start with a command", line)
+		}
+		if word == "MODE" { // MODE READER and MODE STREAM are told apart.
+			variant, _, _ := strings.Cut(rest, " ")
+			word += " " + variant
 		}
 		if !slices.Contains(words, word) {
 			words = append(words, word)
@@ -58,30 +73,31 @@ func (c *client) help() []string {
 	return words
 }
 
-// HELP of RFC 3977 §7.2 answers 100 with the commands the service accepts
-// in the session's state, before and after login.
+// HELP of RFC 3977 §7.2 answers 100 with the commands the session accepts
+// in its mode and state, before and after login. MODE READER is listed
+// wherever it works: before login in transit mode, and in reader mode.
 func TestHELPInEachState(t *testing.T) {
 	always := []string{"CAPABILITIES", "HELP", "QUIT"}
 	// STARTTLS answers 502 once TLS is active, AUTHINFO after login.
-	plain := append(slices.Clone(always), "STARTTLS")
-	encrypted := append(slices.Clone(always), "AUTHINFO")
+	plain := append(slices.Clone(always), "STARTTLS", "MODE READER")
+	encrypted := append(slices.Clone(always), "AUTHINFO", "MODE READER")
 	for _, test := range []struct {
-		role nntp.Role
+		mode mode
 		want map[sessionState][]string
 	}{
-		{nntp.TransitRole, map[sessionState][]string{
+		{transitMode, map[sessionState][]string{
 			plainState: plain, encryptedState: encrypted,
-			loggedInState: append(slices.Clone(always), "CHECK", "HEAD", "IHAVE", "MODE", "STAT", "TAKETHIS"),
+			loggedInState: append(slices.Clone(always), "CHECK", "HEAD", "IHAVE", "MODE STREAM", "STAT", "TAKETHIS"),
 		}},
-		{nntp.ReaderRole, map[sessionState][]string{
-			plainState: plain, encryptedState: append(slices.Clone(encrypted), "MODE"),
-			loggedInState: append(slices.Clone(always), "MODE",
+		{readerMode, map[sessionState][]string{
+			plainState: plain, encryptedState: encrypted,
+			loggedInState: append(slices.Clone(always), "MODE READER",
 				"ARTICLE", "BODY", "DATE", "GROUP", "HDR", "HEAD", "LAST", "LIST", "LISTGROUP", "NEWGROUPS", "NEWNEWS", "NEXT", "OVER", "POST", "STAT", "XHDR", "XOVER"),
 		}},
 	} {
 		for state, name := range sessionStates {
-			t.Run(string(test.role)+" "+name, func(t *testing.T) {
-				c := newTestSite(t, test.role, siteOptions{}).session(test.role, state)
+			t.Run(string(test.mode)+" "+name, func(t *testing.T) {
+				c := newTestSite(t, siteOptions{}).session(test.mode, state)
 				got, want := c.help(), slices.Clone(test.want[state])
 				slices.Sort(got)
 				slices.Sort(want)
@@ -103,7 +119,7 @@ func TestHELPInEachState(t *testing.T) {
 // probe adds the commands of gonn's own table.
 var probeWords = []string{
 	"ARTICLE", "AUTHINFO", "BODY", "CAPABILITIES", "CHECK", "COMPRESS", "DATE", "GROUP", "HDR", "HEAD", "HELP",
-	"IHAVE", "LAST", "LIST", "LISTGROUP", "MODE", "NEWGROUPS", "NEWNEWS", "NEXT", "OVER", "POST", "QUIT",
+	"IHAVE", "LAST", "LIST", "LISTGROUP", "MODE READER", "MODE STREAM", "NEWGROUPS", "NEWNEWS", "NEXT", "OVER", "POST", "QUIT",
 	"SLAVE", "STARTTLS", "STAT", "TAKETHIS", "XGTITLE", "XHDR", "XOVER", "XPAT", "XROVER",
 }
 
@@ -111,32 +127,34 @@ var probeWords = []string{
 // without arguments.
 var multiLine = []int{100, 101, 215, 220, 221, 222, 224, 225}
 
-// probe sends each command once in a session of the state, mostly bare,
-// and returns its reply code. Commands that end the session or wait for an
-// article each get a session of their own.
-func (s *testSite) probe(role nntp.Role, state sessionState) map[string]int {
+// probe sends each command once in a session of the mode and state, mostly
+// bare, and returns its reply code. Commands that end the session, change
+// its mode or wait for an article each get a session of their own. MODE
+// is probed as MODE READER and MODE STREAM; reader mode takes only MODE
+// READER.
+func (s *testSite) probe(m mode, state sessionState) map[string]int {
 	s.t.Helper()
 	words := slices.Clone(probeWords)
-	for _, word := range nntp.CommandWords(role) {
-		if !slices.Contains(words, word) {
+	if m == readerMode {
+		words = slices.DeleteFunc(words, func(word string) bool { return word == "MODE STREAM" })
+	}
+	for _, word := range nntp.CommandWords(m == readerMode) {
+		if !slices.Contains(words, word) && word != "MODE" {
 			words = append(words, word)
 		}
 	}
 	codes := map[string]int{}
-	shared := s.session(role, state)
+	shared := s.session(m, state)
 	for _, word := range words {
 		line := word
-		if word == "MODE" {
-			line = map[nntp.Role]string{nntp.TransitRole: "MODE STREAM", nntp.ReaderRole: "MODE READER"}[role]
-		}
 		switch word {
-		case "QUIT", "STARTTLS", "POST":
-			c := s.session(role, state)
+		case "QUIT", "STARTTLS", "POST", "MODE READER":
+			c := s.session(m, state)
 			c.write(line + "\r\n")
 			codes[word] = code(c)
 			_ = c.raw.Close()
 		case "TAKETHIS": // An article follows, so the session reads one.
-			c := s.session(role, state)
+			c := s.session(m, state)
 			wait := c.writeAsync(line + "\r\n.\r\n")
 			codes[word] = code(c)
 			_ = c.raw.Close()
@@ -168,18 +186,19 @@ func code(c *client) int {
 // and AUTHINFO once they are done.
 func refused(code int) bool { return code == 500 || code == 483 || code == 480 || code == 502 }
 
-// HELP lists exactly the commands the service runs in each state: every
-// command that is not refused, and none that is (RFC 3977 §7.2). No
-// mandatory command (RFC 3977 §3.4 and Appendix B) answers 500 on any
-// service in any state (§3.2.1).
+// HELP lists exactly the commands the service runs in each mode and
+// state: every command that is not refused, and none that is (RFC 3977
+// §7.2). No mandatory command (RFC 3977 §3.4 and Appendix B) answers 500 in
+// any mode or state (§3.2.1). TestTransitRefusesMODEREADER checks that
+// HELP does not list MODE READER while reader mode is off.
 func TestHELPListsTheCommandsTheServiceRuns(t *testing.T) {
 	mandatory := []string{"CAPABILITIES", "HEAD", "HELP", "QUIT", "STAT"}
-	for _, role := range []nntp.Role{nntp.TransitRole, nntp.ReaderRole} {
+	for _, m := range modes {
 		for state, name := range sessionStates {
-			t.Run(string(role)+" "+name, func(t *testing.T) {
-				site := newTestSite(t, role, siteOptions{})
-				listed := site.session(role, state).help()
-				codes := site.probe(role, state)
+			t.Run(string(m)+" "+name, func(t *testing.T) {
+				site := newTestSite(t, siteOptions{})
+				listed := site.session(m, state).help()
+				codes := site.probe(m, state)
 				for _, word := range slices.Sorted(maps.Keys(codes)) {
 					if runs := !refused(codes[word]); runs != slices.Contains(listed, word) {
 						t.Errorf("%s answers %d, HELP lists %q", word, codes[word], listed)

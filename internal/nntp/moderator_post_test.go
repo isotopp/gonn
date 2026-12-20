@@ -3,8 +3,6 @@ package nntp_test
 import (
 	"strings"
 	"testing"
-
-	"gonn/internal/nntp"
 )
 
 // A post with Approved is accepted from an account that moderates every
@@ -15,7 +13,7 @@ func TestReaderPostWithApproved(t *testing.T) {
 	const prohibited = "posting is prohibited in one or more destinations"
 	const noMail = "this site does not send mail to moderators"
 	const unmoderated = "Approved is only allowed in a post to a moderated group"
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	if _, err := s.admission.SetGroup([]string{second, "true"}, true); err != nil {
 		t.Fatal(err)
 	}

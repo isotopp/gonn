@@ -314,7 +314,7 @@ func (s *daemon) outboundSettings() outbound.Settings {
 func (s *daemon) sessionSettings() nntp.Settings {
 	return nntp.Settings{
 		Registry: s.peers, PathIdentity: s.cfg.PathIdentity,
-		ReaderEnabled: s.cfg.Reader.Enabled, LoginDeadline: s.cfg.Login.Deadline,
+		LoginDeadline: s.cfg.Login.Deadline,
 	}
 }
 

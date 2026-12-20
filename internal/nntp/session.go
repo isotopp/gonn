@@ -32,9 +32,9 @@ type nntpSession struct {
 	ctx     context.Context
 	cancel  context.CancelFunc // Ends the session.
 	service *Service
-	// mode is TransitRole or ReaderRole: the commands the session runs,
-	// the accounts it logs in with, and the service its log lines name.
-	mode Role
+	// mode decides the commands the session runs, the accounts it logs
+	// in with, and the service its log lines name.
+	mode sessionMode
 	// listener ends with the listener that accepted the session, which
 	// ends a session in reader mode.
 	listener context.Context
@@ -60,30 +60,23 @@ type nntpSession struct {
 }
 
 // serveSession serves a session on conn, accepted by the listener whose
-// context is listener. A transit session runs until the service closes, a
-// reader session until its listener closes; one of the switching service
-// starts as a transit session.
+// context is listener. The session starts in transit mode and runs until
+// the service closes; MODE READER also ties it to its listener and to
+// reader mode (switchToReader).
 func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit bool, loggedIn func()) {
 	defer conn.Close()
-	base, mode := s.ctx, s.role
-	switch s.role {
-	case ReaderRole:
-		base = listener
-	case SwitchingRole:
-		mode = TransitRole
-	}
-	ctx, cancel := context.WithCancel(base)
+	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	session := &nntpSession{
 		ctx:       ctx,
 		cancel:    cancel,
-		mode:      mode,
+		mode:      transitMode,
 		listener:  listener,
 		service:   s,
 		conn:      conn,
-		reader:    bufio.NewReaderSize(conn, s.readBufferSize()),
+		reader:    bufio.NewReaderSize(conn, transitBufferSize),
 		loginBy:   time.Now().Add(s.access.loginDeadline()),
 		interrupt: func() { _ = conn.Close() },
 		loggedIn:  loggedIn,
@@ -96,7 +89,8 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 			return
 		}
 	}
-	if err := session.reply(201, s.greeting()); err != nil {
+	// The greeting names no service: the mode is chosen after it.
+	if err := session.reply(201, "gonn ready"); err != nil {
 		return
 	}
 	defer func() {
@@ -110,32 +104,16 @@ func (s *Service) serveSession(listener context.Context, conn net.Conn, implicit
 	}
 }
 
-// greeting is the text of the 201 greeting. The switching service names
-// no service: the mode is chosen after it.
-func (s *Service) greeting() string {
-	if s.role == SwitchingRole {
-		return "gonn ready"
-	}
-	return fmt.Sprintf("gonn %s ready", s.role)
-}
-
-// readBufferSize is the size of a session's read buffer. A session of the
-// switching service keeps transit's larger buffer after MODE READER:
+// switchToReader answers MODE READER, in either mode and before TLS too.
+// In transit mode before login it switches the session to reader mode
+// while reader mode is on, and forgets a pending AUTHINFO USER; otherwise
+// it answers 502 and the session ends (RFC 3977 §5.3.2, RFC 4643 §2.2). In
+// reader mode it answers 200 or 201 and changes nothing.
+//
+// The session keeps the read buffer it started with, transit's larger one:
 // bytes may already be buffered when it switches.
-func (s *Service) readBufferSize() int {
-	if s.role == ReaderRole {
-		return nntpwire.BufferSize
-	}
-	return transitBufferSize
-}
-
-// switchToReader answers MODE READER on the switching service. In transit mode
-// before login it switches the session to reader mode while reader mode
-// is on, and forgets a pending AUTHINFO USER; otherwise it answers 502 and
-// the session ends (RFC 3977 §5.3.2, RFC 4643 §2.2). In reader mode it
-// answers as the reader service does.
 func (s *nntpSession) switchToReader(args string) (bool, error) {
-	if s.mode == ReaderRole {
+	if s.mode == readerMode {
 		return s.modeReader("MODE", args)
 	}
 	readers, ok := s.service.readerModeSessions()
@@ -147,7 +125,7 @@ func (s *nntpSession) switchToReader(args string) (bool, error) {
 	}
 	// Each ends the session at once if it has already ended.
 	s.stops = append(s.stops, context.AfterFunc(readers, s.cancel), context.AfterFunc(s.listener, s.cancel))
-	s.mode = ReaderRole
+	s.mode = readerMode
 	s.login = ""
 	return false, s.reply(201, "Reader mode, posting prohibited")
 }
@@ -265,7 +243,7 @@ func (s *nntpSession) authenticate(login, secret string) (bool, error) {
 		failures.Fail(addr, login)
 		return s.rejectLogin()
 	}
-	if s.mode == ReaderRole {
+	if s.mode == readerMode {
 		identity, ok := s.service.loginReader(login, secret)
 		if !ok {
 			return fail()
@@ -345,28 +323,26 @@ func (s *nntpSession) loginReply(code int, text string) error {
 	return s.reply(code, text)
 }
 
-// capabilities answers CAPABILITIES. The switching service advertises
-// MODE-READER in transit mode while MODE READER would switch, but not after
-// a successful STARTTLS (RFC 4642 §2.2.2), and READER in reader mode also
-// before TLS (RFC 3977 §3.4.2).
+// capabilities answers CAPABILITIES. It advertises MODE-READER in transit
+// mode while MODE READER would switch, but not after a successful STARTTLS
+// (RFC 4642 §2.2.2), and READER in reader mode also before TLS (RFC 3977
+// §3.4.2).
 func (s *nntpSession) capabilities() error {
 	extra := ""
 	if !s.encrypted {
 		extra = "STARTTLS\r\n"
 	} else if !s.authenticated() {
 		extra = "AUTHINFO USER\r\n"
-	} else if s.mode == TransitRole {
+	} else if s.mode == transitMode {
 		extra = "IHAVE\r\nSTREAMING\r\n"
 	}
-	if s.service.role == SwitchingRole {
-		switch {
-		case s.mode == TransitRole && !s.authenticated() && !s.startedTLS && s.service.readerEnabled():
-			extra += "MODE-READER\r\n"
-		case s.mode == ReaderRole && !s.encrypted:
-			extra += "READER\r\n"
-		}
+	switch {
+	case s.mode == transitMode && !s.authenticated() && !s.startedTLS && s.service.readerEnabled():
+		extra += "MODE-READER\r\n"
+	case s.mode == readerMode && !s.encrypted:
+		extra += "READER\r\n"
 	}
-	if s.encrypted && s.mode == ReaderRole {
+	if s.encrypted && s.mode == readerMode {
 		extra += "READER\r\nHDR\r\nNEWNEWS\r\nOVER\r\n" + listCapability() + "\r\n"
 		if _, ok := s.readerView(); ok {
 			extra += "POST\r\n"

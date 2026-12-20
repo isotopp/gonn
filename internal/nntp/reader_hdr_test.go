@@ -7,7 +7,6 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/counters"
-	"gonn/internal/nntp"
 )
 
 // fileWithHeaders files a feed article with extra header lines after the
@@ -56,7 +55,7 @@ const (
 // hdrSite holds articles 1 (hdrRich) and 2 (hdrPlain, two body lines) in
 // the carried group, and one in a group the reader may not see.
 func hdrSite(t *testing.T) *client {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.fileWithHeaders(hdrRich, carriedGroup, hdrExtra, "one\r\n")
 	s.file(hdrPlain, carriedGroup, "two\r\nlines\r\n")
 	s.file(hdrHidden, hiddenGroup, "hidden\r\n")
@@ -131,7 +130,7 @@ func TestReaderHDRContents(t *testing.T) {
 // at the end, are.
 func TestReaderHeaderContentsKeepBlanks(t *testing.T) {
 	const id = "<blanks@example.net>"
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	raw := strings.Replace(feedArticle(id, carriedGroup, "body\r\n"), "Subject: Fixture "+id+"\r\n",
 		"Subject:  two  blanks\r\n\t  \tfolded \t\r\n"+
 			"References: <a@example.net>\r\n  <b@example.net>\r\n"+

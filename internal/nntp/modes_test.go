@@ -15,27 +15,12 @@ import (
 	"gonn/internal/site"
 )
 
-// The service that switches modes (ADR 0001 of the one-nntp-listener
-// epic): every session starts in transit mode, and MODE READER switches it
-// to reader mode.
+// The modes of a session (ADR 0001 of the one-nntp-listener epic): every
+// session starts in transit mode, and MODE READER switches it to reader
+// mode.
 
-// transitServices and readerServices are the services a transit and a
-// reader test runs against: the fixed role, and the switching service in
-// that mode.
-var (
-	transitServices = []nntp.Role{nntp.TransitRole, nntp.SwitchingRole}
-	readerServices  = []nntp.Role{nntp.ReaderRole, nntp.SwitchingRole}
-)
-
-// eachService runs test once for each of the services.
-func eachService(t *testing.T, roles []nntp.Role, test func(t *testing.T, role nntp.Role)) {
-	for _, role := range roles {
-		t.Run(string(role), func(t *testing.T) { test(t, role) })
-	}
-}
-
-// switched is a session of the switching service in reader mode, on an
-// implicit TLS listener or before TLS.
+// switched is a session in reader mode, on an implicit TLS listener or
+// before TLS.
 func (s *testSite) switched(implicit bool) *client {
 	s.t.Helper()
 	c := s.dial(implicit)
@@ -94,8 +79,8 @@ func captureLog(t *testing.T) *bytes.Buffer {
 }
 
 // The greeting names no service: the mode is chosen after it (US-02).
-func TestSwitchingGreeting(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{})
+func TestGreeting(t *testing.T) {
+	s := newTestSite(t, siteOptions{})
 	for _, implicit := range []bool{false, true} {
 		if c := s.dial(implicit); c.greeting != "201 gonn ready" {
 			t.Fatalf("greeting %q", c.greeting)
@@ -107,7 +92,7 @@ func TestSwitchingGreeting(t *testing.T) {
 // implicit TLS and after a successful STARTTLS, which does not advertise
 // it (US-03).
 func TestMODEREADERSwitchesBeforeLogin(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	for name, dial := range map[string]func() *client{
 		"before TLS":     func() *client { return s.dial(false) },
 		"implicit TLS":   func() *client { return s.dial(true) },
@@ -129,32 +114,18 @@ func TestMODEREADERSwitchesBeforeLogin(t *testing.T) {
 // encrypted reports whether the client's session runs over TLS.
 func (c *client) encrypted() bool { return c.conn != c.raw }
 
-// While reader mode is off, MODE READER answers as transit does today, in
-// every state, and closes (RFC 3977 §5.3.2).
-func TestMODEREADERWhileReaderModeIsOff(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{})
-	s.service.SetReaderMode(false)
-	for state, name := range sessionStates {
-		t.Run(name, func(t *testing.T) {
-			c := s.session(nntp.TransitRole, state)
-			c.exchange("MODE READER", "502 Transit service only")
-			c.expectClosed()
-		})
-	}
-}
-
 // The mode decides which accounts a login is checked against, so MODE
 // READER after a peer login is refused and closes (RFC 4643 §2.2).
 func TestMODEREADERAfterPeerLogin(t *testing.T) {
-	c := newTestSite(t, nntp.SwitchingRole, siteOptions{}).feed()
+	c := newTestSite(t, siteOptions{}).feed()
 	c.exchange("MODE READER", "502 Already logged in as a peer")
 	c.expectClosed()
 }
 
-// A second MODE READER answers as the reader service does today, and
-// changes nothing.
+// A second MODE READER answers 200 or 201, also before TLS, and changes
+// nothing.
 func TestMODEREADERInReaderMode(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.switched(false)
 	c.exchange("MODE READER", "201 Reader mode, posting prohibited")
 	c.do("MODE STREAM", 483)
@@ -167,7 +138,7 @@ func TestMODEREADERInReaderMode(t *testing.T) {
 
 // A pending AUTHINFO USER is forgotten at the switch.
 func TestMODEREADERForgetsAPendingUser(t *testing.T) {
-	c := newTestSite(t, nntp.SwitchingRole, siteOptions{}).dial(true)
+	c := newTestSite(t, siteOptions{}).dial(true)
 	c.do("AUTHINFO USER "+readerUser, 381)
 	c.do("MODE READER", 201)
 	c.do("AUTHINFO PASS "+readerSecret, 482)
@@ -177,7 +148,7 @@ func TestMODEREADERForgetsAPendingUser(t *testing.T) {
 // the address.
 func TestMODEREADERAfterAFailedPeerLogin(t *testing.T) {
 	failures := loginguard.New(loginguard.Options{DelayAfter: 1000, LockoutAfter: 2}, nil, nil)
-	c := newTestSite(t, nntp.SwitchingRole, siteOptions{failures: failures}).dial(true)
+	c := newTestSite(t, siteOptions{failures: failures}).dial(true)
 	c.login(feedUser, "wrong", 481)
 	c.do("MODE READER", 201)
 	c.login(readerUser, "wrong", 481)
@@ -188,15 +159,15 @@ func TestMODEREADERAfterAFailedPeerLogin(t *testing.T) {
 
 // Logins are checked against the accounts of the session's mode.
 func TestLoginsFollowTheMode(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.dial(true).login(readerUser, readerSecret, 481)
 	s.switched(true).login(feedUser, feedSecret, 481)
 }
 
 // In reader mode, every command but CAPABILITIES, HELP, QUIT, STARTTLS and
-// MODE READER needs TLS, as on the reader service.
+// MODE READER needs TLS.
 func TestReaderModeNeedsTLS(t *testing.T) {
-	c := newTestSite(t, nntp.SwitchingRole, siteOptions{}).switched(false)
+	c := newTestSite(t, siteOptions{}).switched(false)
 	for _, command := range []string{"AUTHINFO USER " + readerUser, "GROUP " + carriedGroup, "LIST", "POST", "ARTICLE 1", "MODE STREAM", "UNKNOWN"} {
 		c.do(command, 483)
 	}
@@ -207,9 +178,12 @@ func TestReaderModeNeedsTLS(t *testing.T) {
 	c.do("QUIT", 205)
 }
 
-// CAPABILITIES in each state of both modes, on both transports, with reader
-// mode on and off (US-02 and US-03).
-func TestSwitchingCapabilities(t *testing.T) {
+// The capability lists of RFC 3977 §5.2 in each state of both modes, on
+// both transports, with reader mode on and off (US-02 and US-03): STARTTLS
+// until TLS is up, AUTHINFO until a login, then the transfer commands in
+// transit mode. Reader mode lists the reader commands once encrypted, and
+// POST once logged in.
+func TestCapabilitiesInEachState(t *testing.T) {
 	readerList := []string{"READER", "HDR", "NEWNEWS", "OVER", "LIST ACTIVE ACTIVE.TIMES COUNTS NEWSGROUPS HEADERS OVERVIEW.FMT MODERATORS MOTD"}
 	beforeLogin := append([]string{"AUTHINFO USER"}, readerList...)
 	type step func(c *client)
@@ -221,7 +195,7 @@ func TestSwitchingCapabilities(t *testing.T) {
 		failedLogin step = func(c *client) { c.login(feedUser, "wrong", 481) }
 	)
 	// Two sites, by whether reader mode is off, keep the test fast.
-	sites := map[bool]*testSite{false: newTestSite(t, nntp.SwitchingRole, siteOptions{}), true: newTestSite(t, nntp.SwitchingRole, siteOptions{})}
+	sites := map[bool]*testSite{false: newTestSite(t, siteOptions{}), true: newTestSite(t, siteOptions{})}
 	sites[true].service.SetReaderMode(false)
 	for _, test := range []struct {
 		name     string
@@ -262,7 +236,7 @@ func TestSwitchingCapabilities(t *testing.T) {
 // not, and keeps the transit sessions. MODE READER then answers 502, until
 // reader mode is on again.
 func TestTurningReaderModeOffEndsReaderSessions(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	feed, waiting := s.feed(), s.dial(true)
 	reader, switched := s.reader(), s.switched(false)
 	s.service.SetReaderMode(false)
@@ -280,7 +254,7 @@ func TestTurningReaderModeOffEndsReaderSessions(t *testing.T) {
 // When a listener closes, its reader-mode sessions end, and its transit
 // sessions keep running.
 func TestClosingAListenerEndsItsReaderSessions(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	change, err := s.service.Prepare(site.NNTPSettings{Enabled: true, StartTLS: "127.0.0.1:0"})
 	if err != nil {
 		t.Fatal(err)
@@ -304,7 +278,7 @@ func TestClosingAListenerEndsItsReaderSessions(t *testing.T) {
 // Both modes take from one session pool: with a limit of 2 and one logged-in
 // session of each, a third connection is refused (US-04).
 func TestModesShareTheSessionLimit(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{sessionLimit: 2})
+	s := newTestSite(t, siteOptions{sessionLimit: 2})
 	s.feed()
 	s.reader()
 	s.dialRefused("Too many connections")
@@ -313,7 +287,7 @@ func TestModesShareTheSessionLimit(t *testing.T) {
 // Both modes count against one per-address limit of sessions that have not
 // logged in.
 func TestModesShareTheLoginLimitPerAddress(t *testing.T) {
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{loginsPerAddress: 2})
+	s := newTestSite(t, siteOptions{loginsPerAddress: 2})
 	s.dial(true)
 	s.switched(true)
 	s.dialRefused("Too many sessions waiting for login from your address")
@@ -323,7 +297,7 @@ func TestModesShareTheLoginLimitPerAddress(t *testing.T) {
 // service, which has no mode yet (US-04).
 func TestLogLinesNameTheMode(t *testing.T) {
 	buf := captureLog(t)
-	s := newTestSite(t, nntp.SwitchingRole, siteOptions{loginsPerAddress: 1})
+	s := newTestSite(t, siteOptions{loginsPerAddress: 1})
 	c := s.dial(true)
 	c.login(readerUser, readerSecret, 481)
 	c.do("MODE READER", 201)

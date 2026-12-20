@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntp"
 	"gonn/internal/postlimit"
 )
 
@@ -23,7 +22,7 @@ func newPostLimitSite(t *testing.T, limits postlimit.Limits) *postLimitSite {
 	t.Helper()
 	s := &postLimitSite{at: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
 	now := func() time.Time { return s.at }
-	s.testSite = newTestSite(t, nntp.ReaderRole, siteOptions{now: now, posts: postlimit.New(now)})
+	s.testSite = newTestSite(t, siteOptions{now: now, posts: postlimit.New(now)})
 	s.settings.PostLimits = limits
 	s.access.Publish(s.settings)
 	return s

@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"gonn/internal/nntp"
 )
 
 // RFC 5537 section 3.6 step 2: an article dated more than 24 hours after
@@ -14,7 +12,7 @@ import (
 // CHECK cannot see the date and wants the article.
 func TestTransitRefusesArticlesDatedMoreThanADayAhead(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
-	s := newTestSite(t, nntp.TransitRole, siteOptions{now: func() time.Time { return now }})
+	s := newTestSite(t, siteOptions{now: func() time.Time { return now }})
 	c := s.feed()
 	dated := func(id string, ahead time.Duration) string {
 		headers, body, _ := strings.Cut(feedArticle(id, carriedGroup, "dated\r\n"), "\r\n\r\n")

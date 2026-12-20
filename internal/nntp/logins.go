@@ -92,19 +92,19 @@ func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal string)
 	}), ""
 }
 
-// refusalLog logs a service's refused connections at INFO, at most once
-// per address per refusalLogInterval:
+// refusalLog logs the service's refused connections at INFO, at most once
+// per address per refusalLogInterval. A refused connection has no mode
+// yet, so the line names the service:
 //
-//	INFO connection refused service=<service> addr=<ip> reason=<reason>
+//	INFO connection refused service=nntp addr=<ip> reason=<reason>
 type refusalLog struct {
-	role Role
 	now  func() time.Time
 	mu   sync.Mutex
 	last map[netip.Addr]time.Time // When each address was last logged.
 }
 
-func newRefusalLog(role Role, now func() time.Time) *refusalLog {
-	return &refusalLog{role: role, now: now, last: make(map[netip.Addr]time.Time)}
+func newRefusalLog(now func() time.Time) *refusalLog {
+	return &refusalLog{now: now, last: make(map[netip.Addr]time.Time)}
 }
 
 // refused logs the refusal of a connection from remote, unless one from
@@ -130,7 +130,7 @@ func (l *refusalLog) refused(remote net.Addr, reason string) {
 	}
 	l.last[addr] = now
 	l.mu.Unlock()
-	slog.Info("connection refused", "service", string(l.role), "addr", addr.String(), "reason", reason)
+	slog.Info("connection refused", "service", serviceName, "addr", addr.String(), "reason", reason)
 }
 
 // admit starts a session for conn, accepted by the listener whose context

@@ -14,7 +14,6 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/moderators"
-	"gonn/internal/nntp"
 	"gonn/internal/postlimit"
 	"gonn/internal/reader"
 	"gonn/internal/submission"
@@ -34,7 +33,7 @@ const (
 // server. The mail's time limit only guards against a hang.
 func newForwardSite(t *testing.T, server *submissiontest.Server, options siteOptions) *testSite {
 	t.Helper()
-	s := newTestSite(t, nntp.ReaderRole, options)
+	s := newTestSite(t, options)
 	if _, err := s.admission.SetGroup([]string{secondGroup, "true", "", "plain"}, true); err != nil {
 		t.Fatal(err)
 	}

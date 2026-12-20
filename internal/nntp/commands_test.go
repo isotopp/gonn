@@ -4,13 +4,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"gonn/internal/nntp"
-	"gonn/internal/nntpwire"
 )
 
 func TestCommandLines(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.dial(false)
 
 	// Commands are case-insensitive.
@@ -50,15 +47,17 @@ func TestCommandLines(t *testing.T) {
 }
 
 // A line that does not fit the session's read buffer ends the session after
-// a 501: the rest of the line cannot be told from a new command.
+// a 501: the rest of the line cannot be told from a new command. Every
+// session has transit's 64 KiB buffer, also in reader mode, where a line
+// of 8 KiB is only too long.
 func TestLineLongerThanTheReadBufferEndsTheSession(t *testing.T) {
-	for _, test := range []struct {
-		role   nntp.Role
-		buffer int
-	}{{nntp.ReaderRole, nntpwire.BufferSize}, {nntp.TransitRole, 64 << 10}} {
-		t.Run(string(test.role), func(t *testing.T) {
-			c := newTestSite(t, test.role, siteOptions{}).dial(true)
-			wait := c.writeAsync("CAPABILITIES " + strings.Repeat("x", test.buffer) + "\r\n")
+	s := newTestSite(t, siteOptions{})
+	for _, m := range modes {
+		t.Run(string(m), func(t *testing.T) {
+			c := s.session(m, encryptedState)
+			c.write("CAPABILITIES " + strings.Repeat("x", 8<<10) + "\r\n")
+			c.expectLine("501 Command too long")
+			wait := c.writeAsync("CAPABILITIES " + strings.Repeat("x", 64<<10) + "\r\n")
 			c.expectLine("501 Command too long")
 			c.expectClosed()
 			_ = wait() // The session stopped reading; the write fails.
@@ -75,7 +74,7 @@ func TestMalformedTakeThisEndsTheSession(t *testing.T) {
 		"plaintext": "TAKETHIS <id@example.net>\r\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := newTestSite(t, nntp.TransitRole, siteOptions{}).dial(false)
+			c := newTestSite(t, siteOptions{}).dial(false)
 			c.write(line)
 			c.expect(map[bool]int{true: 483, false: 501}[name == "plaintext"])
 			c.expectClosed()
@@ -84,7 +83,7 @@ func TestMalformedTakeThisEndsTheSession(t *testing.T) {
 }
 
 func TestStartTLS(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.dial(false)
 	c.do("STARTTLS now", 501)
 	c.startTLS()
@@ -103,7 +102,7 @@ func TestStartTLS(t *testing.T) {
 }
 
 func TestCapabilityKeyword(t *testing.T) {
-	c := newTestSite(t, nntp.TransitRole, siteOptions{}).dial(false)
+	c := newTestSite(t, siteOptions{}).dial(false)
 	for _, keyword := range []string{"AUTHINFO", "abc", "X-1.2", "  READER  "} {
 		c.write("CAPABILITIES " + keyword + "\r\n")
 		c.expect(101)
@@ -115,48 +114,13 @@ func TestCapabilityKeyword(t *testing.T) {
 	}
 }
 
-// The capability lists of RFC 3977 §5.2 in each session state: STARTTLS
-// until TLS is up, AUTHINFO until a login, then the transfer commands of
-// the service. A reader sees the reader commands once encrypted, and POST
-// once logged in.
-func TestCapabilitiesInEachState(t *testing.T) {
-	transit := newTestSite(t, nntp.TransitRole, siteOptions{})
-	reader := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	readerList := []string{"READER", "HDR", "NEWNEWS", "OVER", "LIST ACTIVE ACTIVE.TIMES COUNTS NEWSGROUPS HEADERS OVERVIEW.FMT MODERATORS MOTD"}
-	expect := func(t *testing.T, c *client, want ...string) {
-		t.Helper()
-		if got := c.capabilities(); !slices.Equal(got, append([]string{"VERSION 2"}, want...)) {
-			t.Fatalf("capabilities %q, want VERSION 2 and %q", got, want)
-		}
-	}
-	t.Run("transit", func(t *testing.T) {
-		c := transit.dial(false)
-		expect(t, c, "STARTTLS")
-		c.startTLS()
-		expect(t, c, "AUTHINFO USER")
-		c.login(feedUser, feedSecret, 281)
-		expect(t, c, "IHAVE", "STREAMING")
-	})
-	t.Run("reader", func(t *testing.T) {
-		c := reader.dial(false)
-		expect(t, c, "STARTTLS")
-		c.startTLS()
-		expect(t, c, append([]string{"AUTHINFO USER"}, readerList...)...)
-		c.login(readerUser, readerSecret, 281)
-		expect(t, c, append(readerList, "POST")...)
-	})
-	t.Run("implicit TLS", func(t *testing.T) {
-		expect(t, transit.dial(true), "AUTHINFO USER")
-		expect(t, reader.dial(true), append([]string{"AUTHINFO USER"}, readerList...)...)
-	})
-}
-
-// Before TLS, every command but CAPABILITIES, QUIT and STARTTLS is refused
-// with 483, in both services.
+// Before TLS, every command but CAPABILITIES, HELP, QUIT, STARTTLS and MODE
+// READER is refused with 483, in both modes.
 func TestEncryptionRequired(t *testing.T) {
-	for _, role := range []nntp.Role{nntp.TransitRole, nntp.ReaderRole} {
-		t.Run(string(role), func(t *testing.T) {
-			c := newTestSite(t, role, siteOptions{}).dial(false)
+	s := newTestSite(t, siteOptions{})
+	for _, m := range modes {
+		t.Run(string(m), func(t *testing.T) {
+			c := s.session(m, plainState)
 			for _, command := range []string{
 				"AUTHINFO USER " + feedUser, "AUTHINFO PASS " + feedSecret, "IHAVE <id@example.net>",
 				"CHECK <id@example.net>", "MODE STREAM", "GROUP " + carriedGroup, "LIST",
@@ -164,9 +128,7 @@ func TestEncryptionRequired(t *testing.T) {
 			} {
 				c.do(command, 483)
 			}
-			if role == nntp.ReaderRole { // Transit answers 502 and closes.
-				c.do("MODE READER", 483)
-			}
+			c.exchange("MODE READER", "201 Reader mode, posting prohibited")
 			c.do("QUIT", 205)
 		})
 	}

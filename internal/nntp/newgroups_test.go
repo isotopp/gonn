@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"testing"
 	"time"
-
-	"gonn/internal/nntp"
 )
 
 // The clock and zone of the NEWGROUPS tests: 14 December 2026, in a zone
@@ -29,7 +27,7 @@ var (
 // whose Sender has a display name.
 func newgroupsSite(t *testing.T) *testSite {
 	t.Helper()
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{now: func() time.Time { return newgroupsNow }})
+	s := newTestSite(t, siteOptions{now: func() time.Time { return newgroupsNow }})
 	ctx := context.Background()
 	for _, record := range []struct {
 		group   string
@@ -98,7 +96,7 @@ func TestNewgroups(t *testing.T) {
 // the new year has begun there some hours before it begins here.
 func TestNewgroupsCenturyAtNewYear(t *testing.T) {
 	now := time.Date(2027, 1, 1, 1, 0, 0, 0, time.UTC).In(time.FixedZone("UTC-5", -5*60*60))
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{now: func() time.Time { return now }})
+	s := newTestSite(t, siteOptions{now: func() time.Time { return now }})
 	if err := s.controls.RecordGroupChanges(context.Background(), []string{emptyGroup}, nil, "operator", emptyCreated); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +147,7 @@ func TestListActiveTimes(t *testing.T) {
 // A carried group without a creation time is left out of NEWGROUPS and
 // LIST ACTIVE.TIMES, as RFC 3977 §7.3.2 and §7.6.4 allow.
 func TestGroupsWithoutCreationTimes(t *testing.T) {
-	c := newTestSite(t, nntp.ReaderRole, siteOptions{}).reader()
+	c := newTestSite(t, siteOptions{}).reader()
 	expectLines(t, c.doBlock("NEWGROUPS 19700101 000000 GMT", "231 List of new newsgroups follows"))
 	expectLines(t, c.doBlock("LIST ACTIVE.TIMES", "215 Group creation times follow"))
 }

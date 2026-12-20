@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"gonn/internal/nntp"
 	"gonn/internal/site"
 )
 
@@ -48,7 +47,7 @@ func TestTransitSecondOfferOfARejectedArticle(t *testing.T) {
 		}
 	}
 	large := strings.Repeat("x", maxArticleBytes) + "\r\n"
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.feed()
 	ids := 0
 	for name, test := range map[string]struct {
@@ -97,7 +96,7 @@ func TestTransitSecondOfferOfARejectedArticle(t *testing.T) {
 
 // A transfer that breaks off decides nothing: the article is still wanted.
 func TestTransitBrokenTransferIsNotRemembered(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	const id = "<broken@example.net>"
 	for _, command := range []string{"IHAVE ", "TAKETHIS "} {
 		broken := s.feed()
@@ -123,7 +122,7 @@ func TestTransitBrokenTransferIsNotRemembered(t *testing.T) {
 // holds the ID it decides nothing, and a repeated one finds the entry. Each
 // gets 439, in order.
 func TestTransitOversizedTAKETHISInThePipeline(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	const good, held, large = "<good@example.net>", "<held@example.net>", "<large@example.net>"
 	holder := s.feed()
 	holder.do("IHAVE "+held, 335)

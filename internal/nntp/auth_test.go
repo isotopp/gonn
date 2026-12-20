@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"gonn/internal/loginguard"
-	"gonn/internal/nntp"
 	"gonn/internal/peers"
 	"gonn/internal/reader"
 )
@@ -14,20 +13,14 @@ import (
 // cost no password check.
 func TestAuthInfoStateMachine(t *testing.T) {
 	for _, test := range []struct {
-		name         string
-		role         nntp.Role
+		mode         mode
 		user, secret string
 	}{
-		{"transit", nntp.TransitRole, feedUser, feedSecret},
-		{"reader", nntp.ReaderRole, readerUser, readerSecret},
-		{"transit mode", nntp.SwitchingRole, feedUser, feedSecret},
-		{"reader mode", nntp.SwitchingRole, readerUser, readerSecret},
+		{transitMode, feedUser, feedSecret},
+		{readerMode, readerUser, readerSecret},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			c := newTestSite(t, test.role, siteOptions{}).dial(true)
-			if test.name == "reader mode" {
-				c.do("MODE READER", 201)
-			}
+		t.Run(string(test.mode), func(t *testing.T) {
+			c := newTestSite(t, siteOptions{}).session(test.mode, encryptedState)
 			c.do("AUTHINFO PASS "+test.secret, 482)
 			for _, bad := range []string{"AUTHINFO", "AUTHINFO SASL PLAIN", "AUTHINFO GENERIC x", "AUTHINFO USERS " + test.user} {
 				c.write(bad + "\r\n")
@@ -59,51 +52,52 @@ func TestAuthInfoStateMachine(t *testing.T) {
 // A PASS line may exceed the 512-byte command limit; it is checked as a
 // password, not refused as too long.
 func TestLongPasswordIsChecked(t *testing.T) {
-	c := newTestSite(t, nntp.TransitRole, siteOptions{}).dial(true)
+	c := newTestSite(t, siteOptions{}).dial(true)
 	c.do("AUTHINFO USER "+feedUser, 381)
 	c.do("AUTHINFO PASS "+strings.Repeat("p", 600), 481)
 }
 
 // Three refused logins end the session.
 func TestThirdRefusedLoginEndsTheSession(t *testing.T) {
-	c := newTestSite(t, nntp.TransitRole, siteOptions{}).dial(true)
+	c := newTestSite(t, siteOptions{}).dial(true)
 	c.login(feedUser, "wrong", 481)
 	c.login("unknown-login", feedSecret, 481)
 	c.login(feedUser, " "+feedSecret, 481) // Leading blanks belong to the password.
 	c.expectClosed()
 }
 
-// Each service accepts only its own logins.
-func TestLoginsAreRefusedByTheOtherService(t *testing.T) {
-	transit := newTestSite(t, nntp.TransitRole, siteOptions{}).dial(true)
+// Each mode accepts only its own logins.
+func TestLoginsAreRefusedByTheOtherMode(t *testing.T) {
+	s := newTestSite(t, siteOptions{})
+	transit := s.dial(true)
 	transit.login(readerUser, readerSecret, 481)
-	reader := newTestSite(t, nntp.ReaderRole, siteOptions{}).dial(true)
+	reader := s.switched(true)
 	reader.login(feedUser, feedSecret, 481)
 	reader.login(disabledReader, readerSecret, 481)
 }
 
-func TestReaderLoginsNeedTheReaderService(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	s.sessions.Publish(sessionSettings(false))
-	s.dial(true).login(readerUser, readerSecret, 481)
+// Turning reader mode off ends a reader-mode session that waits for its
+// login.
+func TestReaderLoginsNeedReaderMode(t *testing.T) {
+	s := newTestSite(t, siteOptions{})
+	c := s.switched(true)
+	s.service.SetReaderMode(false)
+	c.expectClosed()
 }
 
-// So do the commands of a session that has logged in.
-func TestReaderSessionEndsWithTheReaderService(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+// And one that has logged in.
+func TestReaderSessionEndsWithReaderMode(t *testing.T) {
+	s := newTestSite(t, siteOptions{})
 	c := s.reader()
-	s.sessions.Publish(sessionSettings(false))
-	c.do("MODE READER", 201)
-	c.do("POST", 480)
+	s.service.SetReaderMode(false)
 	c.expectClosed()
 }
 
 // A reader whose access ends while logged in is refused with 480, and the
 // session ends.
 func TestReaderSessionEndsWhenItsAccessEnds(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	c := s.dial(true)
-	c.login(readerUser, readerSecret, 281)
+	s := newTestSite(t, siteOptions{})
+	c := s.reader()
 	c.do("GROUP "+carriedGroup, 211)
 	settings := s.settings
 	settings.Accounts = reader.Accounts{disabledReader: fixtures.readers[disabledReader]}
@@ -116,7 +110,7 @@ func TestReaderSessionEndsWhenItsAccessEnds(t *testing.T) {
 // A peer whose inbound feed is paused is refused after its password is
 // checked.
 func TestPausedFeedLoginIsRefused(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.flow.Publish(withInbound(t, fixtures.registry, true))
 	c := s.dial(true)
 	c.login(feedUser, feedSecret, 400)
@@ -126,7 +120,7 @@ func TestPausedFeedLoginIsRefused(t *testing.T) {
 // Pausing a peer lets the article in transfer finish, then ends the
 // session.
 func TestPausedFeedFinishesItsTransfer(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.dial(true)
 	c.login(feedUser, feedSecret, 281)
 	const id = "<during-pause@example.net>"
@@ -155,7 +149,7 @@ func withInbound(t *testing.T, registry peers.Registry, paused bool) peers.Regis
 // as with a wrong one.
 func TestLockedOutAddressIsRefused(t *testing.T) {
 	failures := loginguard.New(loginguard.Options{DelayAfter: 1000, LockoutAfter: 2}, nil, nil)
-	s := newTestSite(t, nntp.TransitRole, siteOptions{failures: failures})
+	s := newTestSite(t, siteOptions{failures: failures})
 	c := s.dial(true)
 	c.login(feedUser, "wrong", 481)
 	c.login(feedUser, "wrong", 481)
