@@ -20,16 +20,15 @@ The file `gonn init` writes. Every setting it does not set appears as a commente
 path-identity: gonn
 # Abuse address added to Injection-Info on local posts; empty for none.
 # mail-complaints-to: ""
-transit:
+nntp:
   enabled: true
-  implicit-tls: 127.0.0.1:1564
-  starttls: 127.0.0.1:1118
-  # Most CHECK commands awaiting a reply on each streaming connection to a downstream.
-  # outbound-window: 256
-reader:
-  enabled: false
   implicit-tls: 127.0.0.1:1563
   starttls: 127.0.0.1:1119
+# transit:
+#   # Most CHECK commands awaiting a reply on each streaming connection to a downstream.
+#   outbound-window: 256
+reader:
+  enabled: false
   posts-per-hour: 60
   moderated-posts-per-hour: 10
 web:
@@ -60,14 +59,15 @@ tls:
 paths:
   storage: storage
   peers: peers
+  nnrp: nnrp
   control-socket: run/control.sock
 # concurrency:
 #   # OS threads running Go code (GOMAXPROCS); defaults to the CPU count or the container's CPU limit.
 #   threads:
 #   # Articles being filed at once across all transit sessions; defaults to 8 per thread.
 #   ingest-workers:
-#   # Concurrent NNTP sessions per service.
-#   max-sessions: 128
+#   # Concurrent NNTP sessions, of peers and readers together.
+#   max-sessions: 256
 #   # Most article filings that share one commit.
 #   write-batch: 256
 # sync:
@@ -97,7 +97,7 @@ paths:
 # login:
 #   # How long an NNTP session may take from connecting to logging in; a reload applies to sessions accepted after it.
 #   deadline: 20s
-#   # Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in.
+#   # Concurrent NNTP sessions from one address (IPv6 by /64) that have not logged in.
 #   max-sessions-per-address: 8
 #   # How long a login failure count lasts after its latest failure.
 #   window: 10m
@@ -126,7 +126,7 @@ paths:
 
 ## Keys
 
-Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `transit.enabled`, which is then `false`; the listener addresses `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls`, `reader.starttls`, `web.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use.
+Up to the [runtime settings](#runtime-settings), the Default column gives the value `gonn init` writes. A key left out of the file has the same value, except `nntp.enabled`, which is then `false`; the listener addresses `nntp.implicit-tls`, `nntp.starttls`, `web.address` and `metrics.address`, which are then empty (no listener); and `tls.certificate` and `tls.key`, which are required. `gonn config show --sources` gives the value in use.
 
 ### Site
 
@@ -135,27 +135,27 @@ Up to the [runtime settings](#runtime-settings), the Default column gives the va
 | `path-identity` | Netnews site name | `gonn` | live | This site's name in `Path`, and the domain of generated Message-IDs. Set it to a fully qualified name before exchanging articles. |
 | `mail-complaints-to` | mailbox | none | live | Abuse address added to `Injection-Info` on local posts. Empty removes it. |
 
-### Transit service
+### NNTP listeners
+
+Peers and readers use the same listeners. A session starts in transit mode, for peers, and `MODE READER` switches it to reader mode.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `transit.enabled` | boolean | `true` | live | Accept peer connections. |
-| `transit.implicit-tls` | address | `127.0.0.1:1564` | live | Implicit TLS listener. Empty: none. |
-| `transit.starttls` | address | `127.0.0.1:1118` | live | Mandatory STARTTLS listener. Empty: none. |
+| `nntp.enabled` | boolean | `true` | live | Accept NNTP connections from peers and readers. |
+| `nntp.implicit-tls` | address | `127.0.0.1:1563` | live | Implicit TLS listener. Empty: none. |
+| `nntp.starttls` | address | `127.0.0.1:1119` | live | Mandatory STARTTLS listener. Empty: none. |
 
 When enabled, at least one address is required. `transit.outbound-window` is a [runtime setting](#runtime-settings).
 
-### Reader service
+The keys `transit.enabled`, `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls` and `reader.starttls` are gone. A `site.yaml` that has one is refused, and the message names the `nntp` key that replaces it.
+
+### Reader mode
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `reader.enabled` | boolean | `false` | live | Accept newsreader connections. |
-| `reader.implicit-tls` | address | `127.0.0.1:1563` | live | Implicit TLS listener. Empty: none. |
-| `reader.starttls` | address | `127.0.0.1:1119` | live | Mandatory STARTTLS listener. Empty: none. |
+| `reader.enabled` | boolean | `false` | live | Let `MODE READER` switch an NNTP session to reader mode, for newsreaders. Turning it off ends the sessions in reader mode. |
 | `reader.posts-per-hour` | integer or `0` | `60` | live | Most posts of one account in an hour. `0`: no limit. |
 | `reader.moderated-posts-per-hour` | integer or `0` | `10` | live | Most posts of one account forwarded to moderators in an hour. `0`: no limit. |
-
-When enabled, at least one address is required.
 
 #### Post limits
 
@@ -273,7 +273,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 |---|---|---|---|---|
 | `concurrency.threads` | integer | CPU count | restart | OS threads running Go code (`GOMAXPROCS`). |
 | `concurrency.ingest-workers` | integer | 8 × threads | restart | Articles being filed at once, across all transit sessions. |
-| `concurrency.max-sessions` | integer | `128` | restart | Concurrent NNTP sessions per service. A further connection gets `400 Too many connections` and is closed. |
+| `concurrency.max-sessions` | integer | `256` | restart | Concurrent NNTP sessions, of peers and readers together. A further connection gets `400 Too many connections` and is closed. |
 | `concurrency.write-batch` | integer | `256` | restart | Most article filings that share one commit. |
 | `transit.outbound-window` | integer | `256` | restart | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. |
 | `sync.interval` | duration | `1s` | restart | Time between sync rounds. |
@@ -287,7 +287,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |
 | `controls.checkgroups-max-lines` | integer | `20000` | restart | Most lines in a `checkgroups` body that is listed. |
 | `controls.max-pending-checkgroups-bytes` | size | `64MiB` | restart | Most bytes of group lists stored for all pending `checkgroups` together. |
-| `login.max-sessions-per-address` | integer | `8` | restart | Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in. |
+| `login.max-sessions-per-address` | integer | `8` | restart | Concurrent NNTP sessions from one address (IPv6 by /64) that have not logged in. |
 | `login.window` | duration | `10m` | restart | How long a login failure count lasts after its latest failure. |
 | `login.delay-after` | integer | `5` | restart | Failures of an address or a name after which each further login attempt waits. |
 | `login.max-delay` | duration | `30s` | restart | Longest wait before a login attempt. |

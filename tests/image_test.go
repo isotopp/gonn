@@ -263,8 +263,7 @@ func (s *imageSite) start() {
 	// The last line is the ID; a warning of Podman may come before it.
 	lines := strings.Fields(s.run([]string{"--detach",
 		"--env", "TZ=" + zone.String(),
-		"--env", "GONN_TRANSIT_IMPLICIT_TLS=[::]:1564", "--env", "GONN_TRANSIT_STARTTLS=[::]:1118",
-		"--env", "GONN_READER_IMPLICIT_TLS=[::]:1563", "--env", "GONN_READER_STARTTLS=[::]:1119",
+		"--env", "GONN_NNTP_IMPLICIT_TLS=[::]:1563", "--env", "GONN_NNTP_STARTTLS=[::]:1119",
 		"--env", "GONN_WEB_ADDRESS=[::]:8443",
 		"--publish", "127.0.0.1::1563", "--publish", "127.0.0.1::8443"}))
 	s.container = lines[len(lines)-1]
@@ -307,7 +306,8 @@ func (s *imageSite) certificate() string {
 	return local
 }
 
-// reader connects to the published port and logs in.
+// reader connects to the published port, switches to reader mode and logs
+// in.
 func (s *imageSite) reader() (net.Conn, *bufio.Reader) {
 	s.t.Helper()
 	address := strings.TrimSpace(s.podman("", "port", s.container, "1563"))

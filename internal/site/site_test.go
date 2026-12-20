@@ -160,11 +160,11 @@ func TestValidateRefusesInvalidSettings(t *testing.T) {
 		{func(c *Config) { c.TLS.Key = "" }, "tls.key"},
 		{func(c *Config) { c.Paths.NNRP = "" }, "paths.nnrp"},
 		{func(c *Config) { c.Paths.Control = "" }, "paths.control-socket"},
-		{func(c *Config) { c.Reader.NNTPSettings = NNTPSettings{Enabled: true} }, "reader needs"},
+		{func(c *Config) { c.NNTP = NNTPSettings{Enabled: true} }, "nntp needs"},
 		{func(c *Config) { c.Web = WebSettings{Enabled: true} }, "web.address"},
 		{func(c *Config) { c.Metrics = MetricsSettings{Enabled: true} }, "metrics.address"},
-		{func(c *Config) { c.Transit.StartTLS = "localhost" }, "transit.starttls"},
-		{func(c *Config) { c.Reader.Implicit = "127.0.0.1:nntps" }, "reader.implicit-tls must use a numeric TCP port"},
+		{func(c *Config) { c.NNTP.StartTLS = "localhost" }, "nntp.starttls"},
+		{func(c *Config) { c.NNTP.Implicit = "127.0.0.1:nntps" }, "nntp.implicit-tls must use a numeric TCP port"},
 	} {
 		cfg := defaultConfig()
 		tc.change(&cfg)
@@ -181,9 +181,10 @@ func TestSetChangesOneSetting(t *testing.T) {
 	}{
 		{"path-identity", "news.example.org", func(c Config) bool { return c.PathIdentity == "news.example.org" }},
 		{"mail-complaints-to", "abuse@example.org", func(c Config) bool { return c.MailComplaintsTo == "abuse@example.org" }},
-		{"transit.enabled", "false", func(c Config) bool { return !c.Transit.Enabled }},
-		{"transit.implicit-tls", "127.0.0.1:2563", func(c Config) bool { return c.Transit.Implicit == "127.0.0.1:2563" }},
-		{"reader.starttls", "", func(c Config) bool { return c.Reader.StartTLS == "" }},
+		{"nntp.enabled", "false", func(c Config) bool { return !c.NNTP.Enabled }},
+		{"nntp.implicit-tls", "127.0.0.1:2563", func(c Config) bool { return c.NNTP.Implicit == "127.0.0.1:2563" }},
+		{"nntp.starttls", "", func(c Config) bool { return c.NNTP.StartTLS == "" }},
+		{"reader.enabled", "true", func(c Config) bool { return c.Reader.Enabled }},
 		{"reader.posts-per-hour", "0", func(c Config) bool { return c.Reader.PostsPerHour == 0 }},
 		{"reader.moderated-posts-per-hour", "3", func(c Config) bool { return c.Reader.ModeratedPostsPerHour == 3 }},
 		{"web.enabled", "true", func(c Config) bool { return c.Web.Enabled }},
@@ -204,13 +205,14 @@ func TestSetChangesOneSetting(t *testing.T) {
 		}
 	}
 	for _, bad := range [][2]string{
-		{"transit.enabled", "maybe"},
+		{"nntp.enabled", "maybe"},
 		{"articles.max-bytes", "1KiB"},
 		{"reader.posts-per-hour", "-1"},
 		{"articles.history-window", "90"},
 		{"paths.storage", "elsewhere"},
 		{"articles.unknown", "1"},
-		{"transit", "on"},
+		{"nntp", "on"},
+		{"transit.starttls", "127.0.0.1:1119"},
 	} {
 		cfg := defaultConfig()
 		if err := cfg.Set(bad[0], bad[1]); err == nil {

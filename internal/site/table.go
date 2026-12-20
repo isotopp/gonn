@@ -2,6 +2,7 @@ package site
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"net/mail"
 	"slices"
@@ -121,24 +122,18 @@ var siteTable = []Setting{
 	{Key: "mail-complaints-to", Env: "GONN_MAIL_COMPLAINTS_TO", Kind: String, Reload: true,
 		Description: "Abuse address added to Injection-Info on local posts; empty for none.",
 		place:       func(c *Config) any { return &c.MailComplaintsTo }, check: checkMailbox},
-	{Key: "transit.enabled", Env: "GONN_TRANSIT_ENABLED", Kind: Bool, Default: "true", Reload: true,
-		Description: "Accept peer connections.",
-		place:       func(c *Config) any { return &c.Transit.Enabled }},
-	{Key: "transit.implicit-tls", Env: "GONN_TRANSIT_IMPLICIT_TLS", Kind: Address, Default: "127.0.0.1:1564", Reload: true,
-		Description: "Transit listener with implicit TLS; empty for none.",
-		place:       func(c *Config) any { return &c.Transit.Implicit }},
-	{Key: "transit.starttls", Env: "GONN_TRANSIT_STARTTLS", Kind: Address, Default: "127.0.0.1:1118", Reload: true,
-		Description: "Transit listener with mandatory STARTTLS; empty for none.",
-		place:       func(c *Config) any { return &c.Transit.StartTLS }},
+	{Key: "nntp.enabled", Env: "GONN_NNTP_ENABLED", Kind: Bool, Default: "true", Reload: true,
+		Description: "Accept NNTP connections from peers and readers.",
+		place:       func(c *Config) any { return &c.NNTP.Enabled }},
+	{Key: "nntp.implicit-tls", Env: "GONN_NNTP_IMPLICIT_TLS", Kind: Address, Default: "127.0.0.1:1563", Reload: true,
+		Description: "NNTP listener with implicit TLS, for peers and readers; empty for none.",
+		place:       func(c *Config) any { return &c.NNTP.Implicit }},
+	{Key: "nntp.starttls", Env: "GONN_NNTP_STARTTLS", Kind: Address, Default: "127.0.0.1:1119", Reload: true,
+		Description: "NNTP listener with mandatory STARTTLS, for peers and readers; empty for none.",
+		place:       func(c *Config) any { return &c.NNTP.StartTLS }},
 	{Key: "reader.enabled", Env: "GONN_READER_ENABLED", Kind: Bool, Default: "false", Reload: true,
-		Description: "Accept newsreader connections.",
+		Description: "Let MODE READER switch an NNTP session to reader mode, for newsreaders.",
 		place:       func(c *Config) any { return &c.Reader.Enabled }},
-	{Key: "reader.implicit-tls", Env: "GONN_READER_IMPLICIT_TLS", Kind: Address, Default: "127.0.0.1:1563", Reload: true,
-		Description: "Reader listener with implicit TLS; empty for none.",
-		place:       func(c *Config) any { return &c.Reader.Implicit }},
-	{Key: "reader.starttls", Env: "GONN_READER_STARTTLS", Kind: Address, Default: "127.0.0.1:1119", Reload: true,
-		Description: "Reader listener with mandatory STARTTLS; empty for none.",
-		place:       func(c *Config) any { return &c.Reader.StartTLS }},
 	{Key: "reader.posts-per-hour", Env: "GONN_READER_POSTS_PER_HOUR", Kind: CountOrZero, Default: "60", Reload: true,
 		Description: "Most posts of one reader account in an hour; 0 for no limit.",
 		place:       func(c *Config) any { return &c.Reader.PostsPerHour }},
@@ -227,12 +222,12 @@ var runtimeTable = []Setting{
 		Description: "Articles being filed at once across all transit sessions; defaults to 8 per thread.",
 		place:       func(c *Config) any { return &c.Concurrency.IngestWorkers },
 		field:       func(r *Runtime) any { return &r.IngestWorkers }},
-	{Key: "concurrency.max-sessions", Env: "GONN_MAX_SESSIONS", Kind: Count, Default: "128",
-		Description: "Concurrent NNTP sessions per service.",
+	{Key: "concurrency.max-sessions", Env: "GONN_MAX_SESSIONS", Kind: Count, Default: "256",
+		Description: "Concurrent NNTP sessions, of peers and readers together.",
 		place:       func(c *Config) any { return &c.Concurrency.MaxSessions },
 		field:       func(r *Runtime) any { return &r.MaxSessions }},
 	{Key: "login.max-sessions-per-address", Env: "GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS", Kind: Count, Default: "8",
-		Description: "Concurrent NNTP sessions per service from one address (IPv6 by /64) that have not logged in.",
+		Description: "Concurrent NNTP sessions from one address (IPv6 by /64) that have not logged in.",
 		place:       func(c *Config) any { return &c.Login.MaxSessionsPerAddress },
 		field:       func(r *Runtime) any { return &r.MaxLoginSessionsPerAddress },
 		effective:   func(r Runtime) any { return r.LoginSessionsPerAddress() }},
@@ -664,6 +659,38 @@ func (s Setting) copyPlace(dst, src *Config) {
 	default:
 		panic("site: setting " + s.Key + " has a place of unknown type")
 	}
+}
+
+// removedKeys are the keys of earlier site.yaml formats that no setting
+// has any more, each with the key that replaced it. The listener keys of the
+// transit and reader services became the one NNTP listener pair.
+var removedKeys = map[string]string{
+	"transit.enabled":      "nntp.enabled",
+	"transit.implicit-tls": "nntp.implicit-tls",
+	"transit.starttls":     "nntp.starttls",
+	"reader.implicit-tls":  "nntp.implicit-tls",
+	"reader.starttls":      "nntp.starttls",
+}
+
+// removedKey refuses key if it is one of removedKeys, naming its
+// replacement.
+func removedKey(key string) error {
+	if replacement, ok := removedKeys[key]; ok {
+		return fmt.Errorf("%s is no longer a setting; %s replaces it", key, replacement)
+	}
+	return nil
+}
+
+// refuseRemovedKeys refuses a site.yaml that holds one of removedKeys,
+// naming the first in the order of the keys' names. A migration of an
+// older format would run before it, on the same document.
+func refuseRemovedKeys(keys Keys) error {
+	for _, key := range slices.Sorted(maps.Keys(removedKeys)) {
+		if keys.Has(key) {
+			return removedKey(key)
+		}
+	}
+	return nil
 }
 
 // lookupSetting finds the table entry of key.

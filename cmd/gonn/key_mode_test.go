@@ -30,7 +30,7 @@ func TestCertificateRefreshKeepsTheCertificateWhileTheKeyIsReadable(t *testing.T
 	ticks := make(chan time.Time)
 	stop := startCertificateTestDaemon(t, site, ticks)
 	defer stop()
-	address := transitTestAddress(t, controlTestCommand(t, binary, site, true, "stats"), "transit implicit TLS")
+	address := transitTestAddress(t, controlTestCommand(t, binary, site, true, "stats"), "NNTP implicit TLS")
 	expect := func(want []byte) {
 		t.Helper()
 		conn := dialTransitTest(t, address)

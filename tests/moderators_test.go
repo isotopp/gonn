@@ -50,9 +50,8 @@ func TestModeratorsCommandsAndReload(t *testing.T) {
 	secret := filepath.Join(t.TempDir(), "password")
 	writeFile(t, secret, "fixture-reader\n")
 	command("reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
-	command("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	command("config", "set", "reader.enabled", "true")
-	address := transitTestAddress(t, command("stats"), "reader implicit TLS")
+	address := transitTestAddress(t, command("stats"), "NNTP implicit TLS")
 	path := filepath.Join(siteDir, "nnrp", "moderators")
 
 	// One session sees each change.

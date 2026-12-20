@@ -136,7 +136,6 @@ func checkKeepsArticle(t *testing.T, binary, site string) {
 		return controlTestCommand(t, binary, site, true, args...)
 	}
 	control("group", "add", "local.carried")
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 	password := filepath.Join(t.TempDir(), "password")
 	writeFile(t, password, "fixture-reader\n")
@@ -151,7 +150,7 @@ func checkKeepsArticle(t *testing.T, binary, site string) {
 	stop = func() {}
 	stop = startControlTestDaemon(t, binary, site)
 
-	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 	if lines := browseLines(t, conn, read, "ARTICLE "+id, "220"); !slices.Contains(lines, "kept body") {

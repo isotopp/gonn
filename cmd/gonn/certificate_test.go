@@ -39,7 +39,7 @@ func TestCertificateRotation(t *testing.T) {
 	defer stop()
 
 	status := controlTestCommand(t, binary, site, true, "stats")
-	address := transitTestAddress(t, status, "transit implicit TLS")
+	address := transitTestAddress(t, status, "NNTP implicit TLS")
 	observe := func() [sha256.Size]byte {
 		t.Helper()
 		conn := dialTransitTest(t, address)

@@ -6,12 +6,15 @@ import (
 )
 
 // Set changes the setting name, a key of the settings table that reload
-// applies, such as transit.implicit-tls, to value. It checks that value
+// applies, such as nntp.implicit-tls, to value. It checks that value
 // has the setting's syntax; Validate checks the result. It refuses a key
 // that is not in the table and a key that takes effect only at a restart.
 func (cfg *Config) Set(name, value string) error {
 	setting, ok := lookupSetting(name)
 	if !ok {
+		if err := removedKey(name); err != nil {
+			return err
+		}
 		if strings.HasPrefix(name, "paths.") {
 			return fmt.Errorf("%s takes effect at a restart; edit site.yaml", name)
 		}

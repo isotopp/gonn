@@ -51,17 +51,11 @@ type listeners []listenerChange
 // names; on error, it discards those it already prepared.
 func (s *daemon) prepareListeners(cfg site.Config) (listeners, error) {
 	var prepared listeners
-	transit, err := s.transit.Prepare(cfg.Transit.NNTPSettings)
+	nntpListeners, err := s.nntp.Prepare(cfg.NNTP)
 	if err != nil {
 		return nil, err
 	}
-	prepared = append(prepared, transit)
-	reader, err := s.reader.Prepare(cfg.Reader.NNTPSettings)
-	if err != nil {
-		prepared.discard()
-		return nil, err
-	}
-	prepared = append(prepared, reader)
+	prepared = append(prepared, nntpListeners)
 	https, err := s.management.PrepareHTTPS(cfg.Web)
 	if err != nil {
 		prepared.discard()
@@ -153,7 +147,8 @@ func (c *siteChange) Discard() {
 // activate requires the daemon's mutex. It makes the prepared configuration
 // active: the certificate, the configuration with the mail settings, and
 // admission's article settings (which reschedule expiry when its time
-// changed), then the listeners, warning about an exposed metrics listener.
+// changed), then the listeners, warning about an exposed metrics listener,
+// and reader mode, whose end ends the sessions in it.
 // The caller then publishes the settings outbound delivery and the NNTP
 // sessions read, with publishPeerRegistry or publishSettings.
 func (s *daemon) activate(change *siteChange) {
@@ -166,6 +161,7 @@ func (s *daemon) activate(change *siteChange) {
 	s.admission.PublishArticles(change.cfg.Articles)
 	s.management.SetLoginWait(change.cfg.Web.LoginWait)
 	change.listeners.commit()
+	s.nntp.SetReaderMode(change.cfg.Reader.Enabled)
 	s.warnExposedMetrics()
 }
 
@@ -311,7 +307,7 @@ func (s *daemon) publishSettings() {
 
 // outboundSettings requires the daemon's mutex.
 func (s *daemon) outboundSettings() outbound.Settings {
-	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.Transit.Enabled}
+	return outbound.Settings{Registry: s.peers, TransitEnabled: s.cfg.NNTP.Enabled}
 }
 
 // sessionSettings requires the daemon's mutex.

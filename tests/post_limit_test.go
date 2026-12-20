@@ -25,7 +25,6 @@ func TestPostLimitOfTwoSessions(t *testing.T) {
 	}
 	control("config", "set", "path-identity", "submit.example.net")
 	control("group", "add", "local.carried")
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.posts-per-hour", "2")
 	control("config", "set", "reader.enabled", "true")
 	secret := filepath.Join(t.TempDir(), "password")
@@ -34,7 +33,7 @@ func TestPostLimitOfTwoSessions(t *testing.T) {
 	}
 	control("reader", "add", "reader-fixture", "--groups", "local.carried", "--password-file", secret)
 
-	address := transitTestAddress(t, control("stats"), "reader implicit TLS")
+	address := transitTestAddress(t, control("stats"), "NNTP implicit TLS")
 	first, firstRead := connectReaderFixture(t, site, address, false)
 	defer first.Close()
 	readerFixtureAuth(t, first, firstRead, "reader-fixture", "fixture-reader", 281)

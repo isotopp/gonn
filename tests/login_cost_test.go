@@ -44,9 +44,10 @@ func expectOneHashAndSameReply(t *testing.T, s *syncRoundSite, cases []loginCase
 	}
 }
 
-// nntpFailedLogin connects to an implicit TLS listener, logs in with name
-// and secret, and returns the reply to AUTHINFO PASS.
-func nntpFailedLogin(t *testing.T, s *syncRoundSite, address, name, secret string) string {
+// nntpFailedLogin connects to an implicit TLS listener, switches to reader
+// mode with readerMode, logs in with name and secret, and returns the reply
+// to AUTHINFO PASS.
+func nntpFailedLogin(t *testing.T, s *syncRoundSite, address string, readerMode bool, name, secret string) string {
 	t.Helper()
 	conn, reader, greeting := nntpGreeting(t, s.site, address, true)
 	defer conn.Close()
@@ -55,6 +56,9 @@ func nntpFailedLogin(t *testing.T, s *syncRoundSite, address, name, secret strin
 	}
 	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		t.Fatal(err)
+	}
+	if readerMode {
+		sendNNTPCommand(t, conn, reader, "MODE READER", 201)
 	}
 	sendNNTPCommand(t, conn, reader, "AUTHINFO USER "+name, 381)
 	if _, err := fmt.Fprintf(conn, "AUTHINFO PASS %s\r\n", secret); err != nil {
@@ -91,7 +95,7 @@ func TestReaderLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 		{"disabled name", "disabled-fixture", "fixture-reader"},
 		{"peer name", "feed-login", "fixture-secret"},
 	}, func(name, secret string) string {
-		return nntpFailedLogin(t, s, address, name, secret)
+		return nntpFailedLogin(t, s, address, true, name, secret)
 	})
 }
 
@@ -100,12 +104,12 @@ func TestReaderLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 func TestTransitLoginsCostOneHashWhetherOrNotTheNameExists(t *testing.T) {
 	t.Parallel()
 	s := newLoginFaultSite(t)
-	address := transitTestAddress(t, s.control("stats"), "transit implicit TLS")
+	address := transitTestAddress(t, s.control("stats"), "NNTP implicit TLS")
 	expectOneHashAndSameReply(t, s, []loginCase{
 		{"wrong password", "feed-login", "wrong-password"},
 		{"unknown name", "no-such-peer", "wrong-password"},
 		{"reader name", "reader-fixture", "fixture-reader"},
 	}, func(name, secret string) string {
-		return nntpFailedLogin(t, s, address, name, secret)
+		return nntpFailedLogin(t, s, address, false, name, secret)
 	})
 }

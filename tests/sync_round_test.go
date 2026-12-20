@@ -59,7 +59,6 @@ func newSyncRoundSiteWith(t *testing.T, binary string) *syncRoundSite {
 	configureIHAVEPeer(t, s.binary, s.site)
 	s.control("config", "set", "path-identity", "submit.example.net")
 	s.control("group", "add", "local.carried")
-	s.control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	s.control("config", "set", "reader.enabled", "true")
 	password := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(password, []byte("fixture-reader\n"), 0600); err != nil {
@@ -239,7 +238,7 @@ func (s *syncRoundSite) timedFeedOn(conn net.Conn, reader *bufio.Reader, prefix 
 
 func (s *syncRoundSite) newsreader() (net.Conn, *bufio.Reader) {
 	s.t.Helper()
-	conn, read := connectReaderFixture(s.t, s.site, transitTestAddress(s.t, s.control("stats"), "reader implicit TLS"), false)
+	conn, read := connectReaderFixture(s.t, s.site, transitTestAddress(s.t, s.control("stats"), "NNTP implicit TLS"), false)
 	readerFixtureAuth(s.t, conn, read, "reader-fixture", "fixture-reader", 281)
 	return conn, read
 }

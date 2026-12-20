@@ -11,7 +11,8 @@ import (
 
 // siteYAMLKeys is the variable of each site.yaml key that existed before the
 // settings table, by the naming rule of US-01: GONN_ and the key in upper
-// case, with . and - turned into _.
+// case, with . and - turned into _. The nntp keys replaced the listener keys
+// of the transit and reader services, which were among them.
 // newerSiteKeys are the settings of the site configuration added after
 // the settings table. Their zero value selects the default, so a site.yaml
 // without them keeps it, and init writes them commented out.
@@ -30,12 +31,10 @@ var newerSiteKeys = map[string]string{
 var siteYAMLKeys = map[string]string{
 	"path-identity":                    "GONN_PATH_IDENTITY",
 	"mail-complaints-to":               "GONN_MAIL_COMPLAINTS_TO",
-	"transit.enabled":                  "GONN_TRANSIT_ENABLED",
-	"transit.implicit-tls":             "GONN_TRANSIT_IMPLICIT_TLS",
-	"transit.starttls":                 "GONN_TRANSIT_STARTTLS",
+	"nntp.enabled":                     "GONN_NNTP_ENABLED",
+	"nntp.implicit-tls":                "GONN_NNTP_IMPLICIT_TLS",
+	"nntp.starttls":                    "GONN_NNTP_STARTTLS",
 	"reader.enabled":                   "GONN_READER_ENABLED",
-	"reader.implicit-tls":              "GONN_READER_IMPLICIT_TLS",
-	"reader.starttls":                  "GONN_READER_STARTTLS",
 	"reader.posts-per-hour":            "GONN_READER_POSTS_PER_HOUR",
 	"reader.moderated-posts-per-hour":  "GONN_READER_MODERATED_POSTS_PER_HOUR",
 	"web.enabled":                      "GONN_WEB_ENABLED",
@@ -121,12 +120,10 @@ func TestEverySiteYAMLKeyOutsidePathsIsInTheTable(t *testing.T) {
 var siteKeyValues = map[string][3]string{
 	"path-identity":                    {"one.example", "two.example", "three.example"},
 	"mail-complaints-to":               {"a@example.net", "b@example.net", "c@example.net"},
-	"transit.enabled":                  {"false", "true", "false"},
-	"transit.implicit-tls":             {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
-	"transit.starttls":                 {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"nntp.enabled":                     {"false", "true", "false"},
+	"nntp.implicit-tls":                {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
+	"nntp.starttls":                    {"localhost:1001", "[::1]:1002", "[::1]:1003"},
 	"reader.enabled":                   {"true", "false", "true"},
-	"reader.implicit-tls":              {"127.0.0.1:1001", "127.0.0.1:1002", "127.0.0.1:1003"},
-	"reader.starttls":                  {"localhost:1001", "[::1]:1002", "[::1]:1003"},
 	"reader.posts-per-hour":            {"7", "0", "9"},
 	"reader.moderated-posts-per-hour":  {"7", "0", "9"},
 	"web.enabled":                      {"true", "false", "true"},
@@ -204,9 +201,9 @@ func TestAFlagOrVariableBeatsAnOlderSiteYAMLKey(t *testing.T) {
 
 func TestAnEmptyVariableClearsAnOptionalKey(t *testing.T) {
 	file := configWith(t, "mail-complaints-to", "abuse@example.net")
-	effective, err := Effective(file, nil, lookupFrom(map[string]string{"GONN_MAIL_COMPLAINTS_TO": "", "GONN_READER_STARTTLS": ""}))
-	if err != nil || effective.MailComplaintsTo != "" || effective.Reader.StartTLS != "" {
-		t.Fatalf("empty variables gave %q, %q, %v; want both cleared", effective.MailComplaintsTo, effective.Reader.StartTLS, err)
+	effective, err := Effective(file, nil, lookupFrom(map[string]string{"GONN_MAIL_COMPLAINTS_TO": "", "GONN_NNTP_STARTTLS": ""}))
+	if err != nil || effective.MailComplaintsTo != "" || effective.NNTP.StartTLS != "" {
+		t.Fatalf("empty variables gave %q, %q, %v; want both cleared", effective.MailComplaintsTo, effective.NNTP.StartTLS, err)
 	}
 }
 
@@ -309,14 +306,14 @@ func TestSetRefusesAnInvalidValueNamingTheKey(t *testing.T) {
 		"articles.max-bytes":      `articles.max-bytes must be a positive integer, not "big"`,
 		"articles.history-window": `articles.history-window must be a positive duration such as 2160h, not "30d"`,
 		"reader.enabled":          `reader.enabled must be true or false, not "yes"`,
-		"transit.implicit-tls":    `transit.implicit-tls must be host:port`,
+		"nntp.implicit-tls":       `nntp.implicit-tls must be host:port`,
 	} {
-		value := map[string]string{"articles.max-bytes": "big", "articles.history-window": "30d", "reader.enabled": "yes", "transit.implicit-tls": "invalid"}[key]
+		value := map[string]string{"articles.max-bytes": "big", "articles.history-window": "30d", "reader.enabled": "yes", "nntp.implicit-tls": "invalid"}[key]
 		if err := cfg.Set(key, value); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("Set(%s, %s) = %v; want %q", key, value, err, want)
 		}
 	}
-	if err := cfg.Set("transit.implicit-tls", ""); err != nil || cfg.Transit.Implicit != "" {
-		t.Errorf("Set(transit.implicit-tls, \"\") = %v; want the listener turned off", err)
+	if err := cfg.Set("nntp.implicit-tls", ""); err != nil || cfg.NNTP.Implicit != "" {
+		t.Errorf("Set(nntp.implicit-tls, \"\") = %v; want the listener turned off", err)
 	}
 }

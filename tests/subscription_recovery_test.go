@@ -79,8 +79,6 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 	control(true, "group", "add", "local.old")
 	control(true, "config", "set", "web.address", "127.0.0.1:0")
 	control(true, "config", "set", "web.enabled", "true")
-	control(true, "config", "set", "reader.implicit-tls", "127.0.0.1:0")
-	control(true, "config", "set", "reader.starttls", "127.0.0.1:0")
 	control(true, "config", "set", "reader.enabled", "true")
 	secret := filepath.Join(t.TempDir(), "password")
 	writeSubscriptionFixture(t, secret, "fixture-password\n")
@@ -114,8 +112,8 @@ func TestRejectedReloadKeepsEffectiveSubscriptionFiles(t *testing.T) {
 		change func(*site.Config)
 	}{
 		{"certificate", func(cfg *site.Config) { cfg.TLS.Key = "missing.pem" }},
-		{"transit", func(cfg *site.Config) { cfg.Transit.Implicit = address }},
-		{"reader", func(cfg *site.Config) { cfg.Reader.Implicit = address }},
+		{"nntp-implicit-tls", func(cfg *site.Config) { cfg.NNTP.Implicit = address }},
+		{"nntp-starttls", func(cfg *site.Config) { cfg.NNTP.StartTLS = address }},
 		{"management", func(cfg *site.Config) { cfg.Web.Address = address }},
 	} {
 		t.Run(failure.name, func(t *testing.T) {

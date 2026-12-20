@@ -55,8 +55,8 @@ type Runtime struct {
 	CheckgroupsMaxLines        int
 	MaxPendingCheckgroupsBytes int64
 
-	// MaxLoginSessionsPerAddress bounds the sessions of each NNTP service
-	// from one address, IPv6 by /64, that have not logged in. Zero selects
+	// MaxLoginSessionsPerAddress bounds the NNTP sessions from one
+	// address, IPv6 by /64, that have not logged in. Zero selects
 	// DefaultMaxLoginSessionsPerAddress.
 	MaxLoginSessionsPerAddress int
 
@@ -124,7 +124,8 @@ func (s Runtime) ArticleOptions() articles.Options {
 	return articles.Options{BatchSize: s.WriteBatch, CacheSize: s.ArticleCache}
 }
 
-// SessionLimit is the number of NNTP sessions each service serves at once.
+// SessionLimit is the number of NNTP sessions served at once, of peers and
+// readers together.
 func (s Runtime) SessionLimit() int {
 	if s.MaxSessions <= 0 {
 		return DefaultMaxSessions
@@ -133,7 +134,7 @@ func (s Runtime) SessionLimit() int {
 }
 
 // LoginSessionsPerAddress is the number of sessions from one address, IPv6
-// by /64, that each NNTP service serves at once before they log in.
+// by /64, that the NNTP service serves at once before they log in.
 func (s Runtime) LoginSessionsPerAddress() int {
 	if s.MaxLoginSessionsPerAddress <= 0 {
 		return DefaultMaxLoginSessionsPerAddress

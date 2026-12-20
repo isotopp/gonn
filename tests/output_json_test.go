@@ -40,7 +40,7 @@ func goldenOutput(t *testing.T, name, got string) {
 // listener ports, the uptime, latencies, sync counts and times, and the
 // reference count, which the counting pass fills in later. The article store's
 // size and writes depend on how its log is laid out.
-var volatileStats = regexp.MustCompile(`(?m)^((?:transit|reader) (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage .*articles): .*$`)
+var volatileStats = regexp.MustCompile(`(?m)^(NNTP (?:implicit TLS|STARTTLS)|management HTTPS|metrics HTTP|uptime|.* p50|.* p99|.* syncs|.* sync time|sync rounds|filing busy|filing batches|filing batch items|article store .*|storage .*articles): .*$`)
 
 // maskStats replaces the values of the volatile stats lines with "*".
 func maskStats(stats string) string {
@@ -171,8 +171,7 @@ func TestJSONOutput(t *testing.T) {
 	var stats statsJSON
 	decodeOne(t, output, &stats)
 	listeners := map[string]string{
-		"transit implicit TLS": stats.Listeners.TransitImplicitTLS, "transit STARTTLS": stats.Listeners.TransitStartTLS,
-		"reader implicit TLS": stats.Listeners.ReaderImplicitTLS, "reader STARTTLS": stats.Listeners.ReaderStartTLS,
+		"NNTP implicit TLS": stats.Listeners.NNTPImplicitTLS, "NNTP STARTTLS": stats.Listeners.NNTPStartTLS,
 		"management HTTPS": stats.Listeners.ManagementHTTPS, "metrics HTTP": stats.Listeners.MetricsHTTP,
 	}
 	for label, address := range listeners {
@@ -303,12 +302,10 @@ func TestListJSONOutput(t *testing.T) {
 // rest is decoded into json.RawMessage so unknown fields still fail.
 type statsJSON struct {
 	Listeners struct {
-		TransitImplicitTLS string `json:"transit_implicit_tls"`
-		TransitStartTLS    string `json:"transit_starttls"`
-		ReaderImplicitTLS  string `json:"reader_implicit_tls"`
-		ReaderStartTLS     string `json:"reader_starttls"`
-		ManagementHTTPS    string `json:"management_https"`
-		MetricsHTTP        string `json:"metrics_http"`
+		NNTPImplicitTLS string `json:"nntp_implicit_tls"`
+		NNTPStartTLS    string `json:"nntp_starttls"`
+		ManagementHTTPS string `json:"management_https"`
+		MetricsHTTP     string `json:"metrics_http"`
 	} `json:"listeners"`
 	Started       time.Time `json:"started"`
 	UptimeSeconds int64     `json:"uptime_seconds"`

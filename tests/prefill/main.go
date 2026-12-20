@@ -107,7 +107,7 @@ func makeSite(ctx context.Context, gonn, site string) error {
 		return err
 	}
 	serve := exec.CommandContext(ctx, gonn, "--site", link, "serve")
-	serve.Env = append(os.Environ(), "GONN_TRANSIT_ENABLED=false", "GONN_READER_ENABLED=false",
+	serve.Env = append(os.Environ(), "GONN_NNTP_ENABLED=false", "GONN_READER_ENABLED=false",
 		"GONN_MANAGEMENT_ENABLED=false", "GONN_METRICS_ENABLED=false")
 	var log bytes.Buffer
 	serve.Stderr = &log

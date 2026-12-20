@@ -81,7 +81,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 
 | Field | Meaning |
 |---|---|
-| `listeners` | `transit_implicit_tls`, `transit_starttls`, `reader_implicit_tls`, `reader_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
+| `listeners` | `nntp_implicit_tls`, `nntp_starttls`, `management_https`, `metrics_http`: each listener's address, `""` when it is not configured. |
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
@@ -194,7 +194,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 |---|---|
 | `config show` | Print the effective `site.yaml` settings, with the values serve flags and variables give. Optional keys that are not set are left out. |
 | `config show --sources` | List every setting outside `paths`, one per line, with its value in use and its source: `flag`, `env`, `site.yaml` (the key is in the file, even at its default value) or `default` (no source sets it). After a `reload` the sources follow the reloaded `site.yaml`; the runtime settings keep those of the start. |
-| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones. An empty value turns off a listener address or clears `mail-complaints-to`, and `config set mail.server ''` turns mail off. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
+| `config set <setting> <value>` | Validate, apply, and save one setting ([`site.yaml` reference](site-yaml.md)), keeping the file's comments. `config set --help` lists the keys it takes; it refuses other keys and the restart-only ones, and a removed key such as `transit.starttls` with the key that replaced it, `nntp.starttls`. An empty value turns off a listener address or clears `mail-complaints-to`, and `config set mail.server ''` turns mail off. When a serve flag or variable sets the key, the value is saved to `site.yaml` but the flag's or variable's stays in use, and the output names it. |
 
 ## `gonn group`
 

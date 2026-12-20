@@ -38,7 +38,7 @@ func configCommand(site *string) *cobra.Command {
 			Use:     "set <setting> <value>",
 			Short:   "Validate, save, and activate a site setting",
 			Long:    configSetLong(),
-			Example: "  gonn config set transit.implicit-tls 127.0.0.1:2563",
+			Example: "  gonn config set nntp.implicit-tls 127.0.0.1:2563",
 			Args:    cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return runControlCommand(cmd, *site, control.Request{Action: "config.set", Args: args})
