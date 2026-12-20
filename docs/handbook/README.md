@@ -20,7 +20,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 7. [Newsgroups and control messages](07-groups.md): the catalogue, moderated groups, `newgroup` and `rmgroup` review, and group patterns.
 8. [Adding peers](08-peers.md): inbound and outbound agreements, testing, pausing, purging, and removing a peer.
 9. [Subscriptions and unsubscriptions](09-subscriptions.md): what you send downstream peers, self-service for peers, and what upstreams send you.
-10. [Reader accounts](10-readers.md): the reader service, accounts and group access, the web interface for readers and its sessions, posting and post limits, moderated groups, cancels, and abuse.
+10. [Reader accounts](10-readers.md): reader mode and `MODE READER`, accounts and group access, the web interface for readers and its sessions, posting and post limits, moderated groups, cancels, and abuse.
 
 **Looking after a site**
 

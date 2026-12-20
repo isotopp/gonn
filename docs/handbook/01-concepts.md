@@ -12,18 +12,19 @@ By default all of a site's state lives in one directory, the **site directory**.
 
 ## The services
 
-A running site offers up to four services. Each can be switched on or off, and each listens on addresses you choose.
+A running site offers up to three services. Each can be switched on or off, and each listens on addresses you choose.
 
 | Service | Who uses it | Protocol | Default |
 |---|---|---|---|
-| Transit | Other news servers (peers) | NNTP over TLS: implicit TLS or mandatory STARTTLS | On, loopback only (ports 1564 and 1118) |
-| Reader | People with a newsreader | NNTP over TLS, `AUTHINFO USER/PASS` | Off (ports 1563 and 1119) |
+| NNTP | Other news servers (peers) and people with a newsreader | NNTP over TLS: implicit TLS or mandatory STARTTLS, `AUTHINFO USER/PASS` | On, loopback only (ports 1563 and 1119); reader mode off |
 | Management | Peer administrators, readers through a web interface, anybody who reads this handbook, Prometheus | HTTPS: a welcome page, a web app for peers, JSON interfaces for peers and for readers, the handbooks, `/metrics` | Off (port 8443) |
 | Metrics | Prometheus on a trusted network | Plain HTTP, no authentication | Off (port 9564) |
 
+**Peers and readers share the NNTP service.** Every NNTP session starts in **transit mode**, for peers. A newsreader sends `MODE READER` first, which switches its session to **reader mode**. The mode decides which accounts a login is checked against and which commands work. `reader.enabled` decides whether `MODE READER` switches at all.
+
 Every NNTP and HTTPS service uses the same TLS certificate. gonn never accepts a password over an unencrypted connection.
 
-There is a fifth way in: the **control socket**, a Unix socket inside the site directory. Every administrative command (`gonn stats`, `gonn peer ...`, `gonn reader ...`) talks to the running daemon through it. Only the daemon user can use it.
+There is a fourth way in: the **control socket**, a Unix socket inside the site directory. Every administrative command (`gonn stats`, `gonn peer ...`, `gonn reader ...`) talks to the running daemon through it. Only the daemon user can use it.
 
 ## How an article moves through a site
 
@@ -38,7 +39,7 @@ flowchart LR
     F --> M[(Article store:<br/>history,<br/>article numbers)]
     F --> Q[(Outbound queue,<br/>one per downstream)]
     Q --> D[Delivery] --> P[Downstream peer]
-    M --> N[Reader service] --> RR[Readers]
+    M --> N[Reader mode] --> RR[Readers]
     C --> N
 ```
 
@@ -55,7 +56,7 @@ flowchart LR
 
 A **peer** is another news site. What it sends you and what you send it are two separate **feed agreements**, configured with separate commands and separate credentials:
 
-- **Inbound:** the peer connects to your transit service and offers articles. You give it a login.
+- **Inbound:** the peer connects to your NNTP service and offers articles. You give it a login.
 - **Outbound:** your site connects to the peer and offers articles. The peer gives you a login.
 
 A peer can have one direction, the other, or both. Chapter 8 covers setting them up.

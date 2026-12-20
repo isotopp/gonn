@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="432" height="698" viewBox="0 0 360 582" font-family="system-ui, sans-serif" fill="#1f2933" text-anchor="middle">
   <!-- Drawn by hand after the Mermaid block in 01-concepts.md. This is the digest of its source: -->
-  <!-- sha256:89de8c0eb9568a28fc449e7a62628961df89629d72119c6990c1c50442e8c183 -->
+  <!-- sha256:da06a554aaead29efff2bea662acd53459b41019f6a460072640c3083bdd3282 -->
   <!-- No style elements or attributes: the content security policy forbids them. -->
   <defs>
     <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
@@ -62,7 +62,7 @@
   <path d="M180 408V446" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
   <path d="M296 408V446" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
   <rect x="12" y="448" width="220" height="44" rx="6" fill="#1d4ed8"/>
-  <text x="122" y="475" font-size="16" font-weight="bold" fill="#ffffff">Reader service</text>
+  <text x="122" y="475" font-size="16" font-weight="bold" fill="#ffffff">Reader mode</text>
   <rect x="244" y="448" width="104" height="44" rx="6" fill="#1d4ed8"/>
   <text x="296" y="475" font-size="16" font-weight="bold" fill="#ffffff">Delivery</text>
   <path d="M122 492V526" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>

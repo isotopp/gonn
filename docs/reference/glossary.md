@@ -22,15 +22,17 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Management login**, also *peer-management account*. A dedicated login tied to one peer that can only view and change that peer's subscription, through the API or web app.
 
-**Reader account.** A login for the reader service, with group patterns that decide which groups it can see and post to.
+**Reader account.** A login for reader mode, with group patterns that decide which groups it can see and post to.
 
 **Lockout.** A time, `GONN_LOGIN_LOCKOUT`, during which every login from an address that failed too often is refused. Names are never locked out.
 
 ## Services
 
-**Transit.** The server-to-server service: receiving articles from upstream peers and sending them to downstream peers over NNTP.
+**NNTP service.** The one NNTP service of a site, with one listener for implicit TLS (`nntp.implicit-tls`) and one for STARTTLS (`nntp.starttls`). Peers and newsreaders use the same ports. Each session is in one of two modes.
 
-**Reader service (NNRP).** The service newsreaders use to list groups, browse overview, fetch articles, and post.
+**Transit, transit mode.** The server-to-server service: receiving articles from upstream peers and sending them to downstream peers over NNTP. Every NNTP session starts in transit mode, and a login in it is checked against the peer logins.
+
+**Reader mode (NNRP).** The mode newsreaders use to list groups, browse overview, fetch articles, and post. `MODE READER` switches a session to it, while `reader.enabled` is on, and nothing switches it back. A login in it is checked against the reader accounts.
 
 **Management listener.** The HTTPS service for the peers' subscription app and API, the newsreader, and authenticated `/metrics`. Its settings are `web.*`.
 

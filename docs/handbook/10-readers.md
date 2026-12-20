@@ -1,20 +1,23 @@
 # 10. Reader accounts
 
-The reader service lets people read and post with a newsreader. It is separate from transit: it has its own listeners and its own accounts, and a peer login does not work on it. The same accounts work for the [web interface](#the-web-interface-for-readers), which is off by default. This chapter covers turning both on, managing accounts, what readers can do, moderated groups, and what to send your readers. The readers have a [handbook](../reader/README.md) of their own, which your site serves at `/handbooks/reader/`, without a login.
+People read and post with a newsreader on the same NNTP ports that your peers feed on. A session starts in transit mode, for peers. A newsreader sends `MODE READER`, which switches its session to reader mode, and then logs in with a reader account. The two kinds of account are separate: a peer login does not work in reader mode, and a reader login does not work in transit mode. The same accounts work for the [web interface](#the-web-interface-for-readers), which is off by default. This chapter covers turning both on, managing accounts, what readers can do, moderated groups, and what to send your readers. The readers have a [handbook](../reader/README.md) of their own, which your site serves at `/handbooks/reader/`, without a login.
 
-## Turn on the reader service
+## Turn on reader mode
 
-The reader service is off on a new site. Its default listeners are on loopback: implicit TLS on port 1563 and STARTTLS on port 1119. To serve readers on the standard ports on all addresses:
+Reader mode is off on a new site. Turn it on:
 
 ```sh
-gonn config set --site /var/lib/gonn reader.implicit-tls '[::]:563'
-gonn config set --site /var/lib/gonn reader.starttls '[::]:119'
 gonn config set --site /var/lib/gonn reader.enabled true
 ```
 
-If transit already uses 563 and 119 on the same address, give the reader service other ports or another address; each address and port can belong to only one listener. A common split is transit on its own address, or transit on 563 and readers on another IP address of the same host.
+Readers connect to the NNTP listeners, `nntp.implicit-tls` and `nntp.starttls`. Their defaults are on loopback, port 1563 for implicit TLS and port 1119 for STARTTLS. If peers already reach you on the standard ports, there is nothing more to do. Otherwise open them to the network, as for peers ([chapter 3](03-installing.md#open-the-nntp-service-to-the-network)):
 
-Set an empty address to turn off one mode. Many current newsreaders support implicit TLS; offer STARTTLS too if your readers use older clients.
+```sh
+gonn config set --site /var/lib/gonn nntp.implicit-tls '[::]:563'
+gonn config set --site /var/lib/gonn nntp.starttls '[::]:119'
+```
+
+Set an empty address to turn off one TLS mode, for peers and readers alike. Many current newsreaders support implicit TLS; offer STARTTLS too if your readers use older clients.
 
 Before the first reader posts, check two settings:
 
@@ -23,7 +26,19 @@ Before the first reader posts, check two settings:
 
 Readers use the site's TLS certificate (chapter 4). Use a certificate from a public CA so newsreaders accept it without extra steps.
 
-Turning `reader.enabled` off rejects all reader logins over NNTP and ends open sessions at their next command. It does not concern the web interface.
+Turning `reader.enabled` off ends every session in reader mode at once, and `MODE READER` then gets `502`. Peers' sessions go on. It does not concern the web interface.
+
+### Newsreaders must send `MODE READER`
+
+**A newsreader that doesn't send `MODE READER` can't log in.** Its session stays in transit mode, so gonn checks its login against the peer logins. A correct reader password then gets `481 Authentication rejected`, as a wrong one does. Thunderbird, slrn, tin and Pan send `MODE READER` on their own; gonn lists `MODE-READER` in `CAPABILITIES` to ask for it (RFC 3977 section 3.4.2). A program written for a server that serves only readers may not, and has to send `MODE READER` after the greeting and before `AUTHINFO`. Python's `nntplib`, for example, sends it only with `readermode=True`.
+
+The journal tells the two cases apart. A reader whose newsreader didn't switch shows up as a failed peer login:
+
+```text
+WARN login failed service=transit user=alice addr=192.0.2.7
+```
+
+A wrong reader password says `service=reader`. Once `MODE READER` has switched a session, nothing switches it back. After a peer login, `MODE READER` gets `502 Already logged in as a peer` and closes the connection. While `reader.enabled` is off it gets `502 Transit service only` and closes the connection too.
 
 ## Add accounts
 
@@ -84,7 +99,7 @@ Each account takes a moment, because hashing a password is deliberately slow.
 
 ## What readers can do
 
-The reader service supports what common newsreaders need to browse and post:
+Reader mode supports what common newsreaders need to browse and post:
 
 | Command | Notes |
 |---|---|
@@ -104,7 +119,7 @@ The reader service supports what common newsreaders need to browse and post:
 
 Not supported: `XPAT`, `COMPRESS` and some `LIST` keywords. The [NNTP responses reference](../reference/nntp-responses.md#not-provided) lists them, with what to use instead.
 
-Every command that reads or posts requires TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `GONN_MAX_SESSIONS` (default 128) reader sessions run at once, and at most half of them, and 8 from one address (`GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`), may be waiting to log in. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
+Every command that reads or posts requires TLS and a login. A session must log in within 20 seconds (`login.deadline`) and is closed after three minutes idle. At most `concurrency.max-sessions` (`GONN_MAX_SESSIONS`, default 256) NNTP sessions run at once, readers' and peers' together, and at most half of them, and 8 from one address (`login.max-sessions-per-address`), may be waiting to log in, in either mode. A further connection gets a `400` greeting with the reason and is closed. Repeated failed logins are delayed, and an address that keeps failing is locked out for a while (chapter 15); readers behind one shared address share that lockout.
 
 Readers see an article while its body is in a buffer. When a buffer wraps or expiry runs, the article disappears from counts and listings, usually within ten seconds (chapter 6).
 
@@ -411,7 +426,7 @@ Send the password separately.
 
 - [ ] `path-identity` is a fully qualified name
 - [ ] `mail-complaints-to` set
-- [ ] Reader listeners reachable; certificate from a public CA
+- [ ] `reader.enabled` on, NNTP listeners reachable by readers; certificate from a public CA
 - [ ] Each account has the group patterns it needs (empty means nothing)
 - [ ] For moderated groups: `gonn mail check --to` arrives, and each group has the right address (`gonn moderators address <group>`)
 - [ ] Moderators asked whether they can read wrapped mail

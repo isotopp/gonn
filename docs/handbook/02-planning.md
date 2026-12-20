@@ -11,7 +11,7 @@ Some decisions are hard to change once a site exchanges articles. Make them befo
 | **Transit only** | Both directions | No | Several |
 | **Reader only** | Inbound only | Yes, to read; their posts stay on your site | One upstream |
 
-gonn handles all of these with the same binary; the role decides which listeners you open, how much storage you need, and how many peers you manage. A leaf is the simplest start. A site can grow into a hub later.
+gonn handles all of these with the same binary; the role decides whether you turn on reader mode, how much storage you need, and how many peers you manage. A leaf is the simplest start. A site can grow into a hub later.
 
 ## Names
 
@@ -45,14 +45,13 @@ Plan which listeners face the network:
 
 | Service | Standard ports | gonn defaults | Faces |
 |---|---|---|---|
-| Transit | 563 (TLS), 119 (STARTTLS) | `127.0.0.1:1564`, `127.0.0.1:1118` | Peers |
-| Reader | 563, 119 | `127.0.0.1:1563`, `127.0.0.1:1119` (off) | Readers |
+| NNTP, for peers and readers | 563 (TLS), 119 (STARTTLS) | `127.0.0.1:1563`, `127.0.0.1:1119` | Peers and readers |
 | Management HTTPS | any, e.g. 8443 | `127.0.0.1:8443` (off) | Peers who manage their subscriptions; readers, if you offer the [web interface](10-readers.md#the-web-interface-for-readers); Prometheus |
 | Metrics HTTP | any, e.g. 9564 | `127.0.0.1:9564` (off) | Prometheus only, never the internet |
 
-Transit and reader are separate services and cannot share an address and port. If both should use 563 and 119, give the host two addresses, for example `news.example.net` for readers and `feed.example.net` for transit. Otherwise put one of them on other ports; peers are used to non-standard feed ports.
+**Peers and readers use the same two ports.** A session starts in transit mode, for peers, and a newsreader switches it to reader mode with `MODE READER`, as with INN. So one host name and the standard ports serve both. Readers are off until you turn on `reader.enabled` (chapter 10).
 
-Both NNTP services require TLS. Offer implicit TLS (563) to everyone, and STARTTLS (119) for peers and newsreaders that need it.
+NNTP requires TLS. Offer implicit TLS (563) to everyone, and STARTTLS (119) for peers and newsreaders that need it.
 
 ## Hardware
 
@@ -85,7 +84,7 @@ Linux or macOS. Linux is the production target. Use a filesystem that supports `
 
 ## Policies
 
-Write these down before you open the reader service:
+Write these down before you turn on reader mode:
 
 - who can have an account, and how you hand out passwords;
 - acceptable use, and what you do about abuse (chapter 10);
