@@ -18,7 +18,8 @@ type Settings struct {
 	// must not name.
 	PathIdentity string
 	// ReaderEnabled says whether the reader service is on. Reader logins
-	// and commands are refused when it is not.
+	// and commands are refused when it is not. The switching service
+	// ignores it and goes by its reader mode (Service.SetReaderMode).
 	ReaderEnabled bool
 	// LoginDeadline is how long a session may take from its accept to a
 	// successful login. Zero selects site.DefaultLoginDeadline.
@@ -68,7 +69,7 @@ func (a *Access) authenticateInbound(username, secret string) (peers.FeedIdentit
 // reader service is off, so the time it takes does not tell.
 func (s *Service) loginReader(username, secret string) (reader.Identity, bool) {
 	identity, ok := s.readers.Login(username, secret)
-	if !ok || !s.access.current().ReaderEnabled {
+	if !ok || !s.readerEnabled() {
 		return reader.Identity{}, false
 	}
 	return identity, true
@@ -77,7 +78,7 @@ func (s *Service) loginReader(username, secret string) (reader.Identity, bool) {
 // readerView returns what the session's reader may see now, or false if the
 // login is no longer valid.
 func (s *nntpSession) readerView() (*reader.View, bool) {
-	if !s.service.access.current().ReaderEnabled {
+	if !s.service.readerEnabled() {
 		return nil, false
 	}
 	return s.service.readers.View(s.readerIdentity)

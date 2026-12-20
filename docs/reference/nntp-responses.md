@@ -68,6 +68,22 @@ The log remembers up to 1024 addresses a minute; refusals from further addresses
 
 `ACTIVE`, `ACTIVE.TIMES`, `COUNTS` and `NEWSGROUPS` take a wildmat and list only the groups the account may see. `XHDR` and `XOVER` work too, but have no capability of their own. See also what gonn does [not provide](#not-provided).
 
+## Modes
+
+On the one service for peers and readers, a session starts in transit mode and answers as [transit](#transit) does. `MODE READER` switches it to reader mode, where it answers as the [reader](#reader) service does, and nothing switches it back. The mode decides which accounts a login is checked against, so it is chosen before login.
+
+| Code | Text | When |
+|---|---|---|
+| `201` | `gonn ready` | Greeting |
+| `201` | `Reader mode, posting prohibited` | `MODE READER` in transit mode before login, with or without TLS, while `reader.enabled` is on. The session is now in reader mode, and an `AUTHINFO USER` still waiting for its `PASS` is forgotten. A failed peer login before it does not matter. In reader mode, `MODE READER` answers as on the reader service, also before TLS. |
+| `502` | `Transit service only` | `MODE READER` while `reader.enabled` is off, in any state; the connection closes (RFC 3977 section 5.3.2) |
+| `502` | `Already logged in as a peer` | `MODE READER` after a peer's login; the connection closes (RFC 4643 section 2.2) |
+| `481` | `Authentication rejected` | Also a reader's login in transit mode, and a peer's in reader mode |
+
+In transit mode, `CAPABILITIES` also lists `MODE-READER` before login while `reader.enabled` is on, but not after `STARTTLS` (RFC 4642 section 2.2.2); on an implicit TLS listener it is listed. In reader mode it lists `READER` also before TLS, and never `MODE-READER`, `IHAVE` or `STREAMING` (RFC 3977 section 3.4.2). In reader mode, every command but `CAPABILITIES`, `HELP`, `QUIT`, `STARTTLS` and `MODE READER` answers `483` before TLS, and `STARTTLS` keeps the session in reader mode.
+
+Turning `reader.enabled` off ends the sessions in reader mode; those in transit mode go on. Log lines name the session's mode, `service=transit` or `service=reader`; a refused connection has no mode yet and says `service=nntp`.
+
 ## Transit
 
 | Code | Text | When |

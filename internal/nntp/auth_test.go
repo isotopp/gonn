@@ -14,11 +14,20 @@ import (
 // cost no password check.
 func TestAuthInfoStateMachine(t *testing.T) {
 	for _, test := range []struct {
+		name         string
 		role         nntp.Role
 		user, secret string
-	}{{nntp.TransitRole, feedUser, feedSecret}, {nntp.ReaderRole, readerUser, readerSecret}} {
-		t.Run(string(test.role), func(t *testing.T) {
+	}{
+		{"transit", nntp.TransitRole, feedUser, feedSecret},
+		{"reader", nntp.ReaderRole, readerUser, readerSecret},
+		{"transit mode", nntp.SwitchingRole, feedUser, feedSecret},
+		{"reader mode", nntp.SwitchingRole, readerUser, readerSecret},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			c := newTestSite(t, test.role, siteOptions{}).dial(true)
+			if test.name == "reader mode" {
+				c.do("MODE READER", 201)
+			}
 			c.do("AUTHINFO PASS "+test.secret, 482)
 			for _, bad := range []string{"AUTHINFO", "AUTHINFO SASL PLAIN", "AUTHINFO GENERIC x", "AUTHINFO USERS " + test.user} {
 				c.write(bad + "\r\n")

@@ -87,7 +87,7 @@ func TestOverviewSkipsAnExpiredIndexEntryAfterMessageIDIsFiledElsewhere(t *testi
 		}
 	}
 	session := &nntpSession{
-		ctx: ctx, service: service,
+		ctx: ctx, service: service, mode: ReaderRole,
 		conn: serverConn, encrypted: true, readerGroup: visible,
 		readerIdentity: identity,
 	}

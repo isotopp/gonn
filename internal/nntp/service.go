@@ -25,12 +25,22 @@ const (
 )
 
 // Role is the kind of NNTP service: transit for peers, reader for local
-// readers.
+// readers, or the service that switches between them.
+//
+// TransitRole and ReaderRole are also the modes of a session: a session of
+// the transit or the reader service has that mode for good, one of the
+// switching service starts in transit mode and MODE READER switches it to
+// reader mode.
 type Role string
 
 const (
 	TransitRole Role = "transit"
 	ReaderRole  Role = "reader"
+	// SwitchingRole is the one service for peers and readers of ADR 0001
+	// of the one-nntp-listener epic: a mode-switching server in the sense
+	// of RFC 3977 §3.4.2. Options.ReaderMode and SetReaderMode decide
+	// whether MODE READER switches.
+	SwitchingRole Role = "nntp"
 )
 
 // Transport is how a listener starts TLS.
@@ -92,6 +102,14 @@ type Service struct {
 	workers    sync.WaitGroup
 
 	failures *loginguard.Counter // Failed logins, shared with the other services.
+
+	// readerMode says whether MODE READER switches a session of the
+	// switching service to reader mode. The reader-mode sessions end with
+	// readerSessions, which turning reader mode off cancels.
+	readerMu       sync.Mutex
+	readerMode     bool
+	readerSessions context.Context
+	endReaders     context.CancelFunc
 }
 
 // Options are what a Service needs from the daemon.
@@ -121,6 +139,11 @@ type Options struct {
 	// transit, reader and management. Nil selects a counter of the
 	// service's own with the default thresholds.
 	LoginFailures *loginguard.Counter
+
+	// ReaderMode says whether MODE READER switches a session to reader
+	// mode at first, on the switching service; SetReaderMode changes it.
+	// The other roles take it from Access.
+	ReaderMode bool
 }
 
 // New returns a service with no listeners. Prepare and commit a Change to
@@ -131,6 +154,7 @@ func New(ctx context.Context, options Options) *Service {
 	if failures == nil {
 		failures = loginguard.New(loginguard.DefaultOptions(), nil, nil)
 	}
+	readerSessions, endReaders := context.WithCancel(ctx)
 	return &Service{
 		role:   options.Role,
 		ctx:    ctx,
@@ -153,7 +177,43 @@ func New(ctx context.Context, options Options) *Service {
 		refusalLog: newRefusalLog(options.Role, time.Now),
 		auth:       make(chan struct{}, maxNNTPAuth),
 		ingest:     make(chan struct{}, options.IngestLimit),
+
+		readerMode:     options.ReaderMode,
+		readerSessions: readerSessions,
+		endReaders:     endReaders,
 	}
+}
+
+// SetReaderMode turns reader mode of the switching service on or off.
+// Turning it off ends the sessions in reader mode, and MODE READER then
+// answers 502 and closes, as the transit service does. The transit-mode
+// sessions keep running.
+func (s *Service) SetReaderMode(enabled bool) {
+	s.readerMu.Lock()
+	defer s.readerMu.Unlock()
+	if s.readerMode && !enabled {
+		s.endReaders()
+		s.readerSessions, s.endReaders = context.WithCancel(s.ctx)
+	}
+	s.readerMode = enabled
+}
+
+// readerEnabled says whether readers may log in and read: on the switching
+// service while reader mode is on, on the others while Access says so.
+func (s *Service) readerEnabled() bool {
+	if s.role != SwitchingRole {
+		return s.access.current().ReaderEnabled
+	}
+	_, ok := s.readerModeSessions()
+	return ok
+}
+
+// readerModeSessions returns the context that ends the reader-mode
+// sessions, or false while reader mode is off.
+func (s *Service) readerModeSessions() (context.Context, bool) {
+	s.readerMu.Lock()
+	defer s.readerMu.Unlock()
+	return s.readerSessions, s.readerMode
 }
 
 // Change is a prepared listener change. Commit it or Discard it.
@@ -269,11 +329,6 @@ func (s *Service) accept(endpoint *nntpListener) {
 			}
 			continue
 		}
-		implicit := endpoint.implicit.Load()
-		ctx := s.ctx
-		if s.role == ReaderRole {
-			ctx = endpoint.ctx
-		}
-		s.admit(ctx, conn, implicit)
+		s.admit(endpoint.ctx, conn, endpoint.implicit.Load())
 	}
 }

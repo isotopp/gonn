@@ -148,6 +148,7 @@ func makeFixtures(dir string) error {
 // and a delivery that records what is queued.
 type testSite struct {
 	t         *testing.T
+	role      nntp.Role
 	settings  reader.Settings // What the reader core has at first.
 	access    *reader.Service // The reader core.
 	sessions  *nntp.Access
@@ -175,6 +176,9 @@ type siteOptions struct {
 	posts *postlimit.Counter
 	// state is the admission state; nil selects one that admits posts.
 	state *admissionstate.Tracker
+	// sessionLimit and loginsPerAddress are the service's SessionLimit
+	// and LoginSessionsPerAddress; zero selects 32.
+	sessionLimit, loginsPerAddress int
 }
 
 // maxArticleBytes is the article size limit of the test sites.
@@ -212,7 +216,7 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	limits.MaxBytes = maxArticleBytes
 	delivery := &recordedDelivery{}
 	s := &testSite{
-		t: t, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
+		t: t, role: role, history: history, controls: controls, delivery: delivery, flow: peerflow.New(fixtures.registry),
 		admission: admission.New(admission.Options{
 			Site: dir, History: history, Controls: controls, Storage: manager, Delivery: delivery, Articles: limits, Groups: catalogue,
 			Now: options.now, State: options.state,
@@ -234,11 +238,18 @@ func newTestSite(t *testing.T, role nntp.Role, options siteOptions) *testSite {
 	if failures == nil {
 		failures = loginguard.New(loginguard.Options{DelayAfter: 1000}, nil, nil)
 	}
+	sessionLimit, loginsPerAddress := options.sessionLimit, options.loginsPerAddress
+	if sessionLimit == 0 {
+		sessionLimit = 32
+	}
+	if loginsPerAddress == 0 {
+		loginsPerAddress = 32
+	}
 	s.service = nntp.New(context.Background(), nntp.Options{
 		Role: role, Access: s.sessions, Readers: s.access, Admission: s.admission, Flow: s.flow, History: history, Controls: controls, Storage: manager,
 		Certificate:  func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &fixtures.certificate, nil },
-		SessionLimit: 32, LoginSessionsPerAddress: 32, IngestLimit: 4,
-		LoginFailures: failures,
+		SessionLimit: sessionLimit, LoginSessionsPerAddress: loginsPerAddress, IngestLimit: 4,
+		LoginFailures: failures, ReaderMode: true,
 	})
 	t.Cleanup(s.service.Close)
 	return s
@@ -342,10 +353,11 @@ const sessionWait = 30 * time.Second
 
 // client is the client end of a session over a net.Pipe.
 type client struct {
-	t    *testing.T
-	raw  net.Conn
-	conn net.Conn
-	r    *bufio.Reader
+	t        *testing.T
+	raw      net.Conn
+	conn     net.Conn
+	r        *bufio.Reader
+	greeting string // The session's greeting line.
 }
 
 // dial starts a session and reads its greeting. With implicit set, the
@@ -362,7 +374,7 @@ func (s *testSite) dial(implicit bool) *client {
 	if implicit {
 		c.handshake()
 	}
-	c.expect(201)
+	c.greeting = c.expect(201)
 	return c
 }
 
