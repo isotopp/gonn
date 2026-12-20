@@ -43,7 +43,6 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	configureIHAVEPeer(t, binary, site)
 	control("config", "set", "path-identity", "submit.example.net")
 	control("group", "add", "local.carried")
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 	password := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(password, []byte("fixture-reader\n"), 0600); err != nil {
@@ -55,7 +54,7 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	control("peer", "pause", "down", "outbound")
 
 	const posted = "<reader-before-kill@submit.example.net>"
-	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 	browseResponse(t, conn, read, "POST", "340")
 	sendIHAVEBody(t, conn, read, "From: reader@example.net\r\nSubject: Reader post\r\n"+
@@ -77,7 +76,7 @@ func TestSIGKILLLosesNoAcknowledgedArticle(t *testing.T) {
 	process, stopped = startControlTestProcess(t, binary, site)
 	killAgain := sync.OnceFunc(func() { killDaemon(t, process, stopped) })
 	t.Cleanup(killAgain)
-	conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 	xref := regexp.MustCompile(`^Xref: submit\.example\.net local\.carried:([0-9]+)$`)

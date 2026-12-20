@@ -8,7 +8,7 @@ import (
 )
 
 // Sessions that have not logged in may use at most half of
-// GONN_MAX_SESSIONS on a service, and GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS
+// GONN_MAX_SESSIONS, and GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS
 // from one address (US-02 of the security-review epic). A refused
 // connection gets a 400 greeting with the reason.
 
@@ -24,9 +24,9 @@ func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
 	if n := len(waitLogLines(t, s.log, "max-login-sessions-per-address=3")); n != 1 {
 		t.Fatalf("the runtime settings line does not show the per-address limit:\n%s", strings.Join(s.log.lines(), "\n"))
 	}
-	// The reader's implicit TLS listener is on 127.0.0.1 and its STARTTLS
-	// listener on ::1, so one service has two source addresses.
-	s.control("config", "set", "reader.starttls", "[::1]:0")
+	// The implicit TLS listener is on 127.0.0.1 and the STARTTLS listener
+	// on ::1, so the service has two source addresses.
+	s.control("config", "set", "nntp.starttls", "[::1]:0")
 	s.control("reload")
 	implicit, startTLS := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")
 
@@ -36,12 +36,11 @@ func TestSessionsThatHaveNotLoggedInAreLimitedPerAddress(t *testing.T) {
 	const perAddress = "Too many sessions waiting for login from your address"
 	expectRefused(t, s.site, implicit, true, perAddress)
 
-	// Another address still connects, and the limit is per service.
+	// Another address still connects. Peers count with readers: the limit
+	// is per address, whatever the mode.
 	if _, _, greeting := nntpGreeting(t, s.site, startTLS, false); !strings.HasPrefix(greeting, "201 ") {
 		t.Fatalf("greeting from another address %q; want 201", greeting)
 	}
-	feed, _ := dialIHAVEPeer(t, s.binary, s.site)
-	_ = feed.Close()
 
 	// A session that logs in frees its place.
 	readerFixtureAuth(t, first, firstReader, "reader-fixture", "fixture-reader", 281)

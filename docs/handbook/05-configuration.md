@@ -52,7 +52,7 @@ $ gonn config show --site /var/lib/gonn --sources
 SETTING                                 VALUE           SOURCE
 path-identity                           gonn            site.yaml
 mail-complaints-to                      ""              default
-transit.enabled                         true            site.yaml
+nntp.enabled                            true            site.yaml
 ...
 articles.max-bytes                      200000          env
 ...
@@ -61,7 +61,7 @@ sync.bytes                              67108864        default
 ...
 ```
 
-A key in `site.yaml` counts as `site.yaml` even when it holds the default value; `default` means no source sets it. The value is the one in use, which for a key `site.yaml` omits is not always what `gonn init` writes: without `transit.enabled`, transit is off. After a `reload` the sources follow the reloaded `site.yaml`. The runtime settings keep the values and sources they had at start, since only a restart applies them. The daemon also logs the sources at start and after each `reload`, in a line beside the runtime settings:
+A key in `site.yaml` counts as `site.yaml` even when it holds the default value; `default` means no source sets it. The value is the one in use, which for a key `site.yaml` omits is not always what `gonn init` writes: without `nntp.enabled`, the NNTP listeners are off. After a `reload` the sources follow the reloaded `site.yaml`. The runtime settings keep the values and sources they had at start, since only a restart applies them. The daemon also logs the sources at start and after each `reload`, in a line beside the runtime settings:
 
 ```text
 INFO settings sources path-identity=site.yaml mail-complaints-to=default ... articles.max-bytes=env ... sync.interval=flag sync.bytes=default ...
@@ -117,7 +117,7 @@ Almost everything applies at once or on `reload`. Two kinds of setting need a re
 - **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `metadata`, `controls` and `login` (except `login.deadline`, which `reload` applies), and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
-  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s ...
+  INFO runtime settings threads=8 ingest-workers=64 max-sessions=256 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s ...
   ```
 
   An invalid value stops the daemon at start with an error naming the setting as it was given: the flag, the variable, or the key in `site.yaml`.
@@ -152,8 +152,8 @@ Each service has an `enabled` switch and one or more addresses:
 
 | Service | Keys | Defaults |
 |---|---|---|
-| Transit | `transit.enabled`, `transit.implicit-tls`, `transit.starttls` | on, `127.0.0.1:1564`, `127.0.0.1:1118` |
-| Reader | `reader.enabled`, `reader.implicit-tls`, `reader.starttls` | off, `127.0.0.1:1563`, `127.0.0.1:1119` |
+| NNTP, for peers and readers | `nntp.enabled`, `nntp.implicit-tls`, `nntp.starttls` | on, `127.0.0.1:1563`, `127.0.0.1:1119` |
+| Reader mode | `reader.enabled` | off |
 | Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, none |
 | Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
 

@@ -51,7 +51,7 @@ func TestAPostGoesToTheModeratorAndComesBackApproved(t *testing.T) {
 	defer func() { stop() }()
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	for _, setting := range [][2]string{
-		{"path-identity", "submit.example.net"}, {"reader.implicit-tls", "127.0.0.1:0"}, {"reader.enabled", "true"},
+		{"path-identity", "submit.example.net"}, {"reader.enabled", "true"},
 		{"mail.username", submissiontest.Username}, {"mail.password-file", "mail.password"},
 		{"mail.from", "news@site.example"}, {"mail.ca-file", "mail-ca.pem"}, {"mail.server", server.Address},
 	} {
@@ -65,7 +65,7 @@ func TestAPostGoesToTheModeratorAndComesBackApproved(t *testing.T) {
 	setDownstream(t, binary, site, peer.address, "--tls-ca", peer.ca)
 	subscribeDownstream(t, binary, site)
 
-	address := transitTestAddress(t, control("stats"), "reader implicit TLS")
+	address := transitTestAddress(t, control("stats"), "NNTP implicit TLS")
 	poster, posterRead := connectReaderFixture(t, site, address, false)
 	defer poster.Close()
 	readerFixtureAuth(t, poster, posterRead, "poster", "fixture-reader", 281)

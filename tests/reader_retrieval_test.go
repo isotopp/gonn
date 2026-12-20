@@ -62,9 +62,8 @@ func TestReaderRetrievalUsesFiledGroupAccessAndCurrentArticle(t *testing.T) {
 	}
 	const access = "local.*,!local.private"
 	control("reader", "add", "reader-fixture", "--groups", access, "--password-file", secret)
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
-	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	status := func(command, want string) {
 		t.Helper()

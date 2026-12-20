@@ -9,20 +9,20 @@ The settings come in two groups:
 
 The Change column of each table says how a change of the `site.yaml` key takes effect, as in the [`site.yaml` reference](site-yaml.md#keys): **live** with `gonn config set`, **reload** with `gonn reload`, **restart** only at the next start of `gonn serve`. A variable or flag changes with a restart in every case.
 
-The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_READER_STARTTLS=` turns that listener off.
+The most specific form wins: the flag, then the variable, then `site.yaml`, then the default. A form that is not set does not count, so `site.yaml` holds a site's own values and a variable or flag overrides one for a run. An empty variable is set: `GONN_MAIL_COMPLAINTS_TO=` clears `mail-complaints-to` for the run, and `GONN_NNTP_STARTTLS=` turns that listener off.
 
 `gonn serve` reads the variables and flags once at start. `gonn reload` reads `site.yaml` again, but a setting a variable or flag gives keeps that value: the changed key in `site.yaml` waits for a start without the variable. `gonn config set` of such a key saves it in `site.yaml`, says which variable or flag still sets the value in use, and changes nothing else; a variable's value is never written to `site.yaml`. `gonn config show` prints the effective values, from all sources, and `gonn config show --sources` gives each setting's value with its source: `flag`, `env`, `site.yaml` or `default`. A key `site.yaml` holds counts as `site.yaml` even at its default value; `default` means no source sets it, and the value shown is the one in use. A changed runtime setting applies at the next start: `reload` keeps its running value and names it in its output and in one `WARN reload kept restart-only settings` log line, unless a variable or flag gives it, whose value stays in use anyway.
 
 An invalid value stops the daemon at start with an error naming the setting as it was given, for example `--sync.interval must be a positive duration such as 1s, not "soon"`, `GONN_SYNC_INTERVAL ...` or `sync.interval in site.yaml ...`. `site.yaml` is also checked by `reload`, which refuses a file with an invalid value. The daemon logs the effective runtime settings in its first log line:
 
 ```text
-INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=268435456 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+INFO runtime settings threads=8 ingest-workers=64 max-sessions=256 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=268435456 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 ```
 
 The next line gives the source of every setting, named by its key: `flag`, `env`, `site.yaml` or `default`. The daemon logs it again after each `reload`; the runtime settings keep their sources from the start, since only a restart applies them:
 
 ```text
-INFO settings sources path-identity=site.yaml mail-complaints-to=default transit.enabled=site.yaml ... articles.max-bytes=env ... concurrency.threads=default ... sync.interval=flag sync.bytes=default ...
+INFO settings sources path-identity=site.yaml mail-complaints-to=default nntp.enabled=site.yaml ... articles.max-bytes=env ... concurrency.threads=default ... sync.interval=flag sync.bytes=default ...
 ```
 
 Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
@@ -33,12 +33,10 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 |---|---|---|---|
 | `GONN_PATH_IDENTITY` | `path-identity` | live | This site's name in `Path`, and the domain of generated Message-IDs. |
 | `GONN_MAIL_COMPLAINTS_TO` | `mail-complaints-to` | live | Abuse address added to `Injection-Info` on local posts. Empty for none. |
-| `GONN_TRANSIT_ENABLED` | `transit.enabled` | live | Accept peer connections. |
-| `GONN_TRANSIT_IMPLICIT_TLS` | `transit.implicit-tls` | live | Transit listener with implicit TLS. Empty for none. |
-| `GONN_TRANSIT_STARTTLS` | `transit.starttls` | live | Transit listener with mandatory STARTTLS. Empty for none. |
-| `GONN_READER_ENABLED` | `reader.enabled` | live | Accept newsreader connections. |
-| `GONN_READER_IMPLICIT_TLS` | `reader.implicit-tls` | live | Reader listener with implicit TLS. Empty for none. |
-| `GONN_READER_STARTTLS` | `reader.starttls` | live | Reader listener with mandatory STARTTLS. Empty for none. |
+| `GONN_NNTP_ENABLED` | `nntp.enabled` | live | Accept NNTP connections from peers and readers. |
+| `GONN_NNTP_IMPLICIT_TLS` | `nntp.implicit-tls` | live | NNTP listener with implicit TLS, for peers and readers. Empty for none. |
+| `GONN_NNTP_STARTTLS` | `nntp.starttls` | live | NNTP listener with mandatory STARTTLS, for peers and readers. Empty for none. |
+| `GONN_READER_ENABLED` | `reader.enabled` | live | Let `MODE READER` switch an NNTP session to reader mode, for newsreaders. |
 | `GONN_READER_POSTS_PER_HOUR` | `reader.posts-per-hour` | live | Most posts of one reader account in an hour. `0` for no limit. |
 | `GONN_READER_MODERATED_POSTS_PER_HOUR` | `reader.moderated-posts-per-hour` | live | Most posts of one reader account forwarded to moderators in an hour. `0` for no limit. |
 | `GONN_WEB_ENABLED` | `web.enabled` | live | Serve the web apps, the handbooks and authenticated `/metrics` over HTTPS. |
@@ -79,8 +77,8 @@ The [`site.yaml` reference](site-yaml.md#keys) gives each key's type, default an
 |---|---|---|---|---|
 | `GONN_THREADS` | `concurrency.threads` | restart | CPU count, or the container's CPU limit | OS threads running Go code (`GOMAXPROCS`). Also the base for the default of `GONN_INGEST_WORKERS` and of [`GONN_ARTICLE_CACHE`](#memory-of-the-article-store). |
 | `GONN_INGEST_WORKERS` | `concurrency.ingest-workers` | restart | 8 × `GONN_THREADS` | Articles being filed at once, across all transit sessions. |
-| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `128` | Concurrent NNTP sessions per service: transit and reader each have this many. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
-| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions per service from one address that have not logged in yet. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
+| `GONN_MAX_SESSIONS` | `concurrency.max-sessions` | restart | `256` | Concurrent NNTP sessions, of peers and readers together: one pool for both modes. Sessions that have not logged in yet may use at most half of them (at least one). A further connection gets the greeting `400 Too many connections` and is closed; see [NNTP responses](nntp-responses.md). |
+| `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` | `login.max-sessions-per-address` | restart | `8` | Concurrent NNTP sessions from one address that have not logged in yet, in either mode. IPv6 addresses count by their /64. A further connection from that address gets a `400` greeting and is closed. A session stops counting here, and against the half of `GONN_MAX_SESSIONS`, once it has logged in. |
 | `GONN_WRITE_BATCH` | `concurrency.write-batch` | restart | `256` | Most concurrent article filings that share one commit. |
 | `GONN_OUTBOUND_WINDOW` | `transit.outbound-window` | restart | `256` | Most `CHECK` commands awaiting a reply on each streaming connection to a downstream. A connection carries at most this many articles per round trip, and each holds its article in memory until answered. |
 

@@ -85,9 +85,8 @@ func configureEphemeralTransit(t *testing.T, siteDir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Transit.Implicit = "127.0.0.1:0"
-	cfg.Transit.StartTLS = "127.0.0.1:0"
-	cfg.Reader.StartTLS = "127.0.0.1:0"
+	cfg.NNTP.Implicit = "127.0.0.1:0"
+	cfg.NNTP.StartTLS = "127.0.0.1:0"
 	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
 		t.Fatal(err)
 	}

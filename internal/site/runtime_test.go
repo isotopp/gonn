@@ -19,7 +19,7 @@ func lookupFrom(values map[string]string) func(string) (string, bool) {
 
 func TestRuntimeSettingsFromVariables(t *testing.T) {
 	defaults := Runtime{
-		MaxSessions: 128, WriteBatch: 256, OutboundWindow: 256,
+		MaxSessions: 256, WriteBatch: 256, OutboundWindow: 256,
 		Spool:   spool.Options{SyncInterval: time.Second, SyncBytes: 64 << 20, Reserve: 64 << 20},
 		MinFree: 1 << 30,
 		Login:   loginguard.DefaultOptions(),

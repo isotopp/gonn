@@ -201,10 +201,8 @@ A failed sync is also logged once per store as `sync failed store=<store>`. A bu
 
 ```text
 gonn is running
-transit implicit TLS: 127.0.0.1:1564
-transit STARTTLS: 127.0.0.1:1118
-reader implicit TLS:
-reader STARTTLS:
+NNTP implicit TLS: 127.0.0.1:1563
+NNTP STARTTLS: 127.0.0.1:1119
 management HTTPS:
 metrics HTTP:
 uptime: 7m11s

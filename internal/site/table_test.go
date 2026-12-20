@@ -225,14 +225,15 @@ login:
 `
 
 // writeRuntimeSite writes a site.yaml of a new site with extra appended, and
-// with transit and metrics given as their sections.
+// with the keys of the transit and metrics sections given.
 func writeRuntimeSite(t *testing.T, transit, metrics, extra string) string {
 	t.Helper()
 	dir := t.TempDir()
 	data := `path-identity: gonn
-transit:
+nntp:
     enabled: true
-    implicit-tls: 127.0.0.1:1564
+    implicit-tls: 127.0.0.1:1563
+transit:
 ` + transit + `metrics:
     enabled: false
     address: 127.0.0.1:9564
@@ -336,7 +337,7 @@ func TestTheRuntimeSettingsLogLineKeepsItsNames(t *testing.T) {
 	logger.Info("runtime settings", settings.LogArgs()...)
 	// The line in docs/reference/environment.md, from before the settings
 	// table; the doc must still show it.
-	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=268435456 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
+	want := `level=INFO msg="runtime settings" threads=8 ingest-workers=64 max-sessions=256 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=268435456 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864` + "\n"
 	if line.String() != want {
 		t.Fatalf("log line\n%s\nwant\n%s", line.String(), want)
 	}

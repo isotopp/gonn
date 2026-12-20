@@ -27,10 +27,9 @@ func TestReaderPostStorageWaitDoesNotBlockStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	control("reader", "add", "reader-fixture", "--groups", "local.one", "--password-file", secret)
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 
-	conn, reader := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, reader := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, reader, "reader-fixture", "fixture-reader", 281)
 	// The buffer's first article also writes whose turn it is, which is refused

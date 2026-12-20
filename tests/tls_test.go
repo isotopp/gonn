@@ -22,15 +22,13 @@ type tlsListener struct {
 }
 
 var daemonTLSListeners = []tlsListener{
-	{"transit implicit TLS", false},
-	{"transit STARTTLS", true},
-	{"reader implicit TLS", false},
-	{"reader STARTTLS", true},
+	{"NNTP implicit TLS", false},
+	{"NNTP STARTTLS", true},
 	{"management HTTPS", false},
 }
 
-// startAllTLSListeners starts a daemon with transit, reader and management
-// listening, and returns their addresses by stats label.
+// startAllTLSListeners starts a daemon with both NNTP listeners, reader
+// mode on, and management listening, and returns their addresses by stats label.
 func startAllTLSListeners(t *testing.T) (binary, site string, addresses map[string]string) {
 	t.Helper()
 	binary = buildControlTestBinary(t)
@@ -39,8 +37,6 @@ func startAllTLSListeners(t *testing.T) (binary, site string, addresses map[stri
 	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
 	t.Cleanup(stop)
 	for _, setting := range [][2]string{
-		{"reader.implicit-tls", "127.0.0.1:0"},
-		{"reader.starttls", "127.0.0.1:0"},
 		{"reader.enabled", "true"},
 		{"web.address", "127.0.0.1:0"},
 		{"web.enabled", "true"},

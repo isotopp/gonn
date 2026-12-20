@@ -43,7 +43,8 @@ const (
 type Config struct {
 	PathIdentity     string          `yaml:"path-identity"`
 	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
-	Transit          TransitSettings `yaml:"transit"`
+	NNTP             NNTPSettings    `yaml:"nntp"`
+	Transit          TransitSettings `yaml:"transit,omitempty"`
 	Reader           ReaderSettings  `yaml:"reader"`
 	Web              WebSettings     `yaml:"web"`
 	Metrics          MetricsSettings `yaml:"metrics"`
@@ -65,20 +66,20 @@ type Config struct {
 	Mail MailSettings `yaml:"mail,omitempty"`
 }
 
-// TransitSettings are the transit listeners and the outbound window, a
+// TransitSettings are the settings of transit mode: the outbound window, a
 // runtime setting.
 type TransitSettings struct {
-	NNTPSettings   `yaml:",inline"`
 	OutboundWindow Text `yaml:"outbound-window,omitempty"`
 }
 
-// ReaderSettings are the reader listeners and the post limits of an account
-// that has none of its own. Zero is no limit, so a site.yaml without them
-// is read with their defaults filled in.
+// ReaderSettings are the settings of reader mode: whether MODE READER
+// switches a session to it, and the post limits of an account that has none
+// of its own. Zero is no limit, so a site.yaml without them is read with
+// their defaults filled in.
 type ReaderSettings struct {
-	NNTPSettings          `yaml:",inline"`
-	PostsPerHour          int `yaml:"posts-per-hour"`
-	ModeratedPostsPerHour int `yaml:"moderated-posts-per-hour"`
+	Enabled               bool `yaml:"enabled"`
+	PostsPerHour          int  `yaml:"posts-per-hour"`
+	ModeratedPostsPerHour int  `yaml:"moderated-posts-per-hour"`
 }
 
 // ConcurrencySettings are the runtime settings that size the daemon's
@@ -151,7 +152,8 @@ func (w WebSettings) LoginWaitTime() time.Duration {
 	return DefaultLoginWait
 }
 
-// NNTPSettings are the listeners of the transit or reader NNTP service.
+// NNTPSettings are the listeners of the NNTP service, which peers and
+// readers share.
 type NNTPSettings struct {
 	Enabled  bool   `yaml:"enabled"`
 	Implicit string `yaml:"implicit-tls"`
@@ -230,16 +232,13 @@ type DataPaths struct {
 func defaultConfig() Config {
 	return Config{
 		PathIdentity: "gonn",
-		Transit:      TransitSettings{NNTPSettings: NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"}},
-		Reader: ReaderSettings{
-			NNTPSettings: NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
-			PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour,
-		},
-		Web:      WebSettings{Address: "127.0.0.1:8443", Peers: true},
-		Metrics:  MetricsSettings{Address: "127.0.0.1:9564"},
-		Articles: DefaultArticleSettings(),
-		TLS:      TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:    DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
+		NNTP:         NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
+		Reader:       ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
+		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true},
+		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
+		Articles:     DefaultArticleSettings(),
+		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:        DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
 	}
 }
 
@@ -467,6 +466,14 @@ func ReadKeys(site string) (Config, Keys, error) {
 	if err != nil {
 		return cfg, nil, err
 	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(data, &document); err != nil {
+		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	keys := keysOf(&document)
+	if err := refuseRemovedKeys(keys); err != nil {
+		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	// Read existing site files with the retired withdrawal section. It is
@@ -488,11 +495,7 @@ func ReadKeys(site string) (Config, Keys, error) {
 	if err := cfg.Validate(); err != nil {
 		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
 	}
-	var document yaml.Node
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
-	}
-	return cfg, keysOf(&document), nil
+	return cfg, keys, nil
 }
 
 // Validate reports the first setting that is missing or invalid.
@@ -546,13 +549,8 @@ func (cfg Config) Validate() error {
 			return fmt.Errorf("%s is required", field.name)
 		}
 	}
-	for _, service := range []struct {
-		name string
-		NNTPSettings
-	}{{"transit", cfg.Transit.NNTPSettings}, {"reader", cfg.Reader.NNTPSettings}} {
-		if service.Enabled && service.Implicit == "" && service.StartTLS == "" {
-			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
-		}
+	if cfg.NNTP.Enabled && cfg.NNTP.Implicit == "" && cfg.NNTP.StartTLS == "" {
+		return errors.New("nntp needs an implicit-tls or starttls address")
 	}
 	if cfg.Web.Enabled && cfg.Web.Address == "" {
 		return errors.New("web.address is required when web is enabled")
@@ -561,10 +559,8 @@ func (cfg Config) Validate() error {
 		return errors.New("metrics.address is required when metrics is enabled")
 	}
 	addresses := []struct{ name, value string }{
-		{"transit.implicit-tls", cfg.Transit.Implicit},
-		{"transit.starttls", cfg.Transit.StartTLS},
-		{"reader.implicit-tls", cfg.Reader.Implicit},
-		{"reader.starttls", cfg.Reader.StartTLS},
+		{"nntp.implicit-tls", cfg.NNTP.Implicit},
+		{"nntp.starttls", cfg.NNTP.StartTLS},
 		{"web.address", cfg.Web.Address},
 		{"metrics.address", cfg.Metrics.Address},
 	}

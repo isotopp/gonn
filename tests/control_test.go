@@ -240,8 +240,8 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 	defer stop()
 
 	const updatedAddress = "127.0.0.1:0"
-	controlTestCommand(t, binary, site, true, "config", "set", "transit.implicit-tls", "")
-	controlTestCommand(t, binary, site, true, "config", "set", "transit.implicit-tls", updatedAddress)
+	controlTestCommand(t, binary, site, true, "config", "set", "nntp.implicit-tls", "")
+	controlTestCommand(t, binary, site, true, "config", "set", "nntp.implicit-tls", updatedAddress)
 	active := controlTestCommand(t, binary, site, true, "config", "show")
 	if !strings.Contains(active, updatedAddress) {
 		t.Fatalf("active config didn't reflect the operator update: %q", active)
@@ -255,7 +255,7 @@ func TestLocalControlOperatorConfig(t *testing.T) {
 		t.Fatalf("operator update did not persist the active settings: %s", data)
 	}
 
-	controlTestCommand(t, binary, site, false, "config", "set", "transit.implicit-tls", "invalid")
+	controlTestCommand(t, binary, site, false, "config", "set", "nntp.implicit-tls", "invalid")
 	after, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
@@ -318,7 +318,7 @@ func TestConfigSetKeepsTheCommentedDefaultsOfInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Transit.Implicit, cfg.Transit.StartTLS, cfg.Reader.StartTLS = "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"
+	cfg.NNTP.Implicit, cfg.NNTP.StartTLS = "127.0.0.1:0", "127.0.0.1:0"
 	if err := sitefile.UpdateYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -486,8 +486,8 @@ func daemonEnviron(t testing.TB) []string {
 	return append(os.Environ(), env...)
 }
 
-// initControlTestSite makes site a new site, as gonn init does, with its
-// transit and reader STARTTLS listeners on port 0.
+// initControlTestSite makes site a new site, as gonn init does, with both
+// NNTP listeners on port 0.
 func initControlTestSite(t *testing.T, binary, site string) {
 	t.Helper()
 	if !cloneTemplateSite(t, binary, site) {
@@ -502,9 +502,8 @@ func configureEphemeralTransit(t *testing.T, siteDir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Transit.Implicit = "127.0.0.1:0"
-	cfg.Transit.StartTLS = "127.0.0.1:0"
-	cfg.Reader.StartTLS = "127.0.0.1:0"
+	cfg.NNTP.Implicit = "127.0.0.1:0"
+	cfg.NNTP.StartTLS = "127.0.0.1:0"
 	if err := sitefile.ReplaceYAML(sitefile.Path(siteDir, site.File), cfg); err != nil {
 		t.Fatal(err)
 	}

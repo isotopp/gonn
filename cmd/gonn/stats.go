@@ -21,18 +21,16 @@ type statsReply struct {
 // listenerAddresses holds the address of each listener, empty for one
 // that is not configured.
 type listenerAddresses struct {
-	TransitImplicitTLS string `json:"transit_implicit_tls"`
-	TransitStartTLS    string `json:"transit_starttls"`
-	ReaderImplicitTLS  string `json:"reader_implicit_tls"`
-	ReaderStartTLS     string `json:"reader_starttls"`
-	ManagementHTTPS    string `json:"management_https"`
-	MetricsHTTP        string `json:"metrics_http"`
+	NNTPImplicitTLS string `json:"nntp_implicit_tls"`
+	NNTPStartTLS    string `json:"nntp_starttls"`
+	ManagementHTTPS string `json:"management_https"`
+	MetricsHTTP     string `json:"metrics_http"`
 }
 
 func (s statsReply) Text() string {
 	l := s.Listeners
-	return fmt.Sprintf("gonn is running\ntransit implicit TLS: %s\ntransit STARTTLS: %s\nreader implicit TLS: %s\nreader STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
-		l.TransitImplicitTLS, l.TransitStartTLS, l.ReaderImplicitTLS, l.ReaderStartTLS, l.ManagementHTTPS, l.MetricsHTTP) +
+	return fmt.Sprintf("gonn is running\nNNTP implicit TLS: %s\nNNTP STARTTLS: %s\nmanagement HTTPS: %s\nmetrics HTTP: %s\n",
+		l.NNTPImplicitTLS, l.NNTPStartTLS, l.ManagementHTTPS, l.MetricsHTTP) +
 		s.Counters.Text() + s.Storage.Text()
 }
 
@@ -42,8 +40,7 @@ func (s *daemon) stats(ctx context.Context) statsReply {
 	// because counting can open a peer queue.
 	s.mu.Lock()
 	addresses := listenerAddresses{
-		TransitImplicitTLS: s.transit.Address(nntp.ImplicitTLS), TransitStartTLS: s.transit.Address(nntp.StartTLS),
-		ReaderImplicitTLS: s.reader.Address(nntp.ImplicitTLS), ReaderStartTLS: s.reader.Address(nntp.StartTLS),
+		NNTPImplicitTLS: s.nntp.Address(nntp.ImplicitTLS), NNTPStartTLS: s.nntp.Address(nntp.StartTLS),
 		ManagementHTTPS: s.management.Address(), MetricsHTTP: s.management.MetricsAddress(),
 	}
 	s.mu.Unlock()

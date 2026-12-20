@@ -37,7 +37,7 @@ const (
 // `GONN_THREADS`, but not a value of its own.
 //
 // For a setting of the site configuration Default is the value gonn init
-// writes. For transit.enabled, the four listener addresses,
+// writes. For nntp.enabled, the two listener addresses,
 // web.address, metrics.address and the tls files, a key left out of
 // site.yaml means false, none or an error instead; site-yaml.md says so in
 // prose, which this test does not read.

@@ -22,7 +22,6 @@ func TestGroupDescriptionsInListNewsgroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.command("reader", "add", "reader-fixture", "--groups", "local.*,!local.hidden", "--password-file", secret)
-	s.command("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	s.command("config", "set", "reader.enabled", "true")
 
 	s.command("group", "add", "local.go", "--description", "The Go language, C# not")
@@ -35,7 +34,7 @@ func TestGroupDescriptionsInListNewsgroups(t *testing.T) {
 
 	check := func(want ...string) {
 		t.Helper()
-		conn, read := connectReaderFixture(t, s.site, transitTestAddress(t, s.command("stats"), "reader implicit TLS"), false)
+		conn, read := connectReaderFixture(t, s.site, transitTestAddress(t, s.command("stats"), "NNTP implicit TLS"), false)
 		defer conn.Close()
 		readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 		checkBrowseLines(t, conn, read, "LIST NEWSGROUPS", "215", want...)
@@ -104,7 +103,6 @@ func TestApprovedNewgroupDescriptionsInListNewsgroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.command("reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", secret)
-	s.command("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	s.command("config", "set", "reader.enabled", "true")
 	s.command("group", "add", "local.go", "--description", "The old text")
 
@@ -125,7 +123,7 @@ func TestApprovedNewgroupDescriptionsInListNewsgroups(t *testing.T) {
 
 	check := func() {
 		t.Helper()
-		conn, read := connectReaderFixture(t, s.site, transitTestAddress(t, s.command("stats"), "reader implicit TLS"), false)
+		conn, read := connectReaderFixture(t, s.site, transitTestAddress(t, s.command("stats"), "NNTP implicit TLS"), false)
 		defer conn.Close()
 		readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 		checkBrowseLines(t, conn, read, "LIST NEWSGROUPS", "215",
