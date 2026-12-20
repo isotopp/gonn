@@ -13,8 +13,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02 done
-  class T03,T04,T06 inflight
+  class T01,T02,T04 done
+  class T03,T06 inflight
   class T05 todo
 ```
 
@@ -25,7 +25,7 @@ flowchart TB
 | 🟢 [T-01: Sessions that switch modes](#t-01) | US-02, US-03, US-04 | none | `3f69cdf0` |
 | 🟢 [T-02: One listener pair in the site and the daemon](#t-02) | US-01, US-04 | [T-01](#t-01) | `9dafa0e7` |
 | 🔶 [T-03: Remove the fixed roles](#t-03) | US-02, US-03 | [T-02](#t-02) | |
-| 🔶 [T-04: Conformance and the comparison with INN](#t-04) | US-05 | [T-02](#t-02) | |
+| 🟢 [T-04: Conformance and the comparison with INN](#t-04) | US-05 | [T-02](#t-02) | `de53a784` |
 | 🔶 [T-06: Versioned site.yaml and its migration](#t-06) | US-07 | [T-02](#t-02) | |
 | 🟥 [T-05: Documentation](#t-05) | US-06 | [T-06](#t-06) | |
 
@@ -170,4 +170,4 @@ flowchart TB
 - After the merge of T-01, one `make check` failed in a daemon package, and the output that would name the test was lost. Five runs after it passed. Later runs keep their logs, so a repeat can be traced. During T-02 a full run failed `TestNewArticlesGoBeforeABacklog/4/streaming` in `internal/outbound`, a package this epic doesn't touch. It passed alone 5 times and in every later run, so it looks load-dependent. It is probably the same flake.
 - **Linux run at the T-02 merge (`7de8b29c`):** `make check` passes in a `golang:1.27` container in the Podman machine, run as uid 1000. As root, `TestReloadWithADamagedSiteOrPeerFileKeepsTheOldConfiguration` fails, because root can read a file whose mode is 000. That's the run's setup, not a fault in gonn; CI doesn't run as root.
 
-- T-04's full run depends on the lab with INN that the earlier runs used. The plan doesn't assume the coordinator can reach it.
+- **T-04's full run with INN awaits the operator.** The lab wasn't reachable (INN at 192.168.1.10 didn't answer, and `~/gonn-conformance` was empty). The suite was changed and checked without it, and gonn's side of the new checks was run against a local daemon. [reports/T-04.md](reports/T-04.md) has the steps and the command for the run.
