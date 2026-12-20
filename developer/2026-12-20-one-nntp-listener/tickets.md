@@ -168,5 +168,6 @@ flowchart TB
 ## Notes
 
 - After the merge of T-01, one `make check` failed in a daemon package, and the output that would name the test was lost. Five runs after it passed. Later runs keep their logs, so a repeat can be traced. During T-02 a full run failed `TestNewArticlesGoBeforeABacklog/4/streaming` in `internal/outbound`, a package this epic doesn't touch. It passed alone 5 times and in every later run, so it looks load-dependent. It is probably the same flake.
+- **Linux run at the T-02 merge (`7de8b29c`):** `make check` passes in a `golang:1.27` container in the Podman machine, run as uid 1000. As root, `TestReloadWithADamagedSiteOrPeerFileKeepsTheOldConfiguration` fails, because root can read a file whose mode is 000. That's the run's setup, not a fault in gonn; CI doesn't run as root.
 
 - T-04's full run depends on the lab with INN that the earlier runs used. The plan doesn't assume the coordinator can reach it.
