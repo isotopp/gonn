@@ -275,3 +275,22 @@ func TestRemoveFileSyncsTheDirectory(t *testing.T) {
 	}
 	assertOnlyEntries(t, dir)
 }
+
+// CreateFile writes a new file and never overwrites one that is there.
+func TestCreateFileNeverOverwrites(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "copy")
+	if err := CreateFile(path, []byte("first\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateFile(path, []byte("second\n")); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("second CreateFile = %v; want it to match ErrExist", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "first\n" {
+		t.Fatalf("file holds %q, %v; want the first", data, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("directory holds %v, %v; want only the file", entries, err)
+	}
+}
