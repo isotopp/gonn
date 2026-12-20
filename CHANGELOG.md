@@ -2,18 +2,26 @@
 
 What changed in each release of gonn, newest first, for the people who run a site and the people who use one.
 
-## 2026-12-19: Moderator mail headers
+## v0.6.0 (2026-12-20)
 
-Epic: [moderator mail headers](developer/done/2026-12-19-moderator-mail-headers/) ([demo](developer/done/2026-12-19-moderator-mail-headers/demo.md)).
+Epics: [one NNTP listener pair](developer/done/2026-12-20-one-nntp-listener/) ([demo](developer/done/2026-12-20-one-nntp-listener/demo.md)), [moderator mail headers](developer/done/2026-12-19-moderator-mail-headers/) ([demo](developer/done/2026-12-19-moderator-mail-headers/demo.md)).
 
 ### ⚠️ Action required
 
-- Moderators who get plain mail must make `X-Original-From` the `From` again before they publish a post, or approved posts name your site as their author. Send them the updated [handout](docs/handouts/moderators/approving.md). Wrapped mail, the default, needs nothing.
+1. **Check your NNTP addresses before you upgrade.** Peers and readers now share one listener for implicit TLS and one for STARTTLS. On the first start, gonn migrates `site.yaml` to version 2 and keeps the old file as `site.yaml.v1`. Where transit and reader used different addresses, the reader's address wins. If your peers used the transit ports, or a different host such as a LAN address while readers were on `127.0.0.1`, set `nntp.implicit-tls` and `nntp.starttls` to an address both can reach, and tell your peers their new port. See [the upgrade note](docs/handbook/16-upgrading.md#one-nntp-listener-pair-2026-12-20).
+2. **Change the unit or the container's environment.** `gonn serve` refuses to start while `GONN_TRANSIT_ENABLED`, `GONN_TRANSIT_IMPLICIT_TLS`, `GONN_TRANSIT_STARTTLS`, `GONN_READER_IMPLICIT_TLS` or `GONN_READER_STARTTLS` is set. Use `GONN_NNTP_ENABLED`, `GONN_NNTP_IMPLICIT_TLS` and `GONN_NNTP_STARTTLS`. The [Quadlet example](docs/examples/quadlet/gonn.container) publishes two NNTP ports now. If you set `GONN_MAX_SESSIONS`, double it: it now counts peers and readers together.
+3. **Tell your readers that their newsreader must send `MODE READER`.** Thunderbird, slrn, tin and Pan do so on their own. A newsreader that doesn't gets `481` for a correct password. See [Newsreaders must send `MODE READER`](docs/handbook/10-readers.md#newsreaders-must-send-mode-reader).
+4. Moderators who get plain mail must make `X-Original-From` the `From` again before they publish a post, or approved posts name your site as their author. Send them the updated [handout](docs/handouts/moderators/approving.md). Wrapped mail, the default, needs nothing.
 
 ### Features
 
+- **One pair of NNTP ports for peers and readers,** `nntp.implicit-tls` and `nntp.starttls`, by default `127.0.0.1:1563` and `127.0.0.1:1119`. Every session starts in transit mode, and `MODE READER` switches it to reader mode, as on INN. `reader.enabled` now decides whether `MODE READER` switches. See [chapter 5](docs/handbook/05-configuration.md) and [chapter 10](docs/handbook/10-readers.md).
+- **`site.yaml` has a version.** A file without one is version 1, and gonn migrates it on start, keeping your comments. A version gonn doesn't know is refused. See [`version`](docs/reference/site-yaml.md#version).
+- Peers and readers share one pool of sessions, `concurrency.max-sessions`, now 256 by default, and one limit of sessions per address that haven't logged in. NNTP logins share four password checks at a time.
+- `gonn stats` shows the two NNTP addresses, and its JSON has `nntp_implicit_tls` and `nntp_starttls` instead of the four old fields.
 - Mail to a moderator has `Reply-To` with the poster's address, so the moderator's Reply answers the poster, in both forms.
 - Plain mail to a moderator comes from `mail.from` as `"<poster> via <your path identity>"`, the way a mailing list sends it, so it passes DMARC whatever the poster's domain asks. See [Wrapped or plain mail](docs/handbook/07-groups.md#wrapped-or-plain-mail).
+- The moderators' posting script in the [handout](docs/handouts/moderators/approving.md) sends `MODE READER`.
 
 ## v0.5.1 (2026-12-19)
 
