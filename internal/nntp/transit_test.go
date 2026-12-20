@@ -86,8 +86,10 @@ func TestTransitRefusesMODEREADER(t *testing.T) {
 // IHAVE's replies of RFC 3977 §6.3.2: 335 and 235 for a new article, 435
 // for a known one, 436 while another feed transfers it, 437 for an article
 // admission rejects, and 501 for an invalid Message-ID.
-func TestIHAVEReplies(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+func TestIHAVEReplies(t *testing.T) { eachService(t, transitServices, testIHAVEReplies) }
+
+func testIHAVEReplies(t *testing.T, role nntp.Role) {
+	s := newTestSite(t, role, siteOptions{})
 	c := s.feed()
 	const accepted = "<Accepted@Example.NET>"
 	c.do("IHAVE "+accepted, 335)
@@ -160,8 +162,10 @@ func TestCHECKReplies(t *testing.T) {
 // article, 439 for a known, rejected, oversized or concurrently transferred
 // one, and 501 for an invalid Message-ID, whose article is read and
 // dropped. The replies keep the order of the commands.
-func TestTAKETHISReplies(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+func TestTAKETHISReplies(t *testing.T) { eachService(t, transitServices, testTAKETHISReplies) }
+
+func testTAKETHISReplies(t *testing.T, role nntp.Role) {
+	s := newTestSite(t, role, siteOptions{})
 	const accepted, mismatch, oversized, pending, after = "<Accepted@Example.NET>", "<Mismatch@Example.NET>",
 		"<Oversized@Example.NET>", "<Pending@Example.NET>", "<After@Example.NET>"
 	holder := s.feed()

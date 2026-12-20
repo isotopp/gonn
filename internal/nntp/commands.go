@@ -116,22 +116,30 @@ func commandTable(role Role) []commandEntry {
 
 // command dispatches one command line through the service's table.
 func (s *nntpSession) command(command, args string) (bool, error) {
-	entries := commandTable(s.service.role)
+	entries := commandTable(s.mode)
 	i, found := slices.BinarySearchFunc(entries, command, func(e commandEntry, name string) int { return strings.Compare(e.name, name) })
 	// A refused TAKETHIS ends the session: its article follows, and could
 	// not be told from commands.
 	refuse := func(code int, text string) (bool, error) {
 		return command == "TAKETHIS", s.reply(code, text)
 	}
-	// Transit is not mode-switching and does not advertise READER, so RFC
-	// 3977 §5.3.2 asks for 502 and the end of the session, in any state.
-	if s.service.role == TransitRole && command == "MODE" && strings.EqualFold(strings.Trim(args, " \t"), "READER") {
-		return true, s.reply(502, "Transit service only")
+	if command == "MODE" && strings.EqualFold(strings.Trim(args, " \t"), "READER") {
+		switch s.service.role {
+		case TransitRole:
+			// Transit is not mode-switching and does not advertise
+			// READER, so RFC 3977 §5.3.2 asks for 502 and the end of
+			// the session, in any state.
+			return true, s.reply(502, "Transit service only")
+		case SwitchingRole:
+			// MODE READER needs no TLS on the switching service, in
+			// either mode.
+			return s.switchToReader(args)
+		}
 	}
 	switch {
 	case !s.encrypted && (!found || entries[i].need > needNothing):
 		return refuse(483, "Encryption required")
-	case !found && !s.authenticated() && slices.Contains(loginFirst[s.service.role], command):
+	case !found && !s.authenticated() && slices.Contains(loginFirst[s.mode], command):
 		return refuse(480, "Authentication required")
 	case !found:
 		return refuse(500, "Command unavailable")
@@ -164,7 +172,7 @@ func (s *nntpSession) help(_, args string) (bool, error) {
 	}
 	output := bufio.NewWriter(s.conn)
 	reached := s.reached()
-	for _, entry := range commandTable(s.service.role) {
+	for _, entry := range commandTable(s.mode) {
 		if entry.need > reached || entry.need < reached && slices.Contains(stateSteps, entry.name) {
 			continue
 		}
@@ -206,7 +214,11 @@ func (s *nntpSession) startTLS(_, args string) (bool, error) {
 	if err := s.reply(382, "Continue with TLS negotiation"); err != nil {
 		return true, err
 	}
-	return false, s.secure()
+	if err := s.secure(); err != nil {
+		return false, err
+	}
+	s.startedTLS = true
+	return false, nil
 }
 
 func (s *nntpSession) authInfoCommand(_, args string) (bool, error) {

@@ -133,10 +133,11 @@ func (l *refusalLog) refused(remote net.Addr, reason string) {
 	slog.Info("connection refused", "service", string(l.role), "addr", addr.String(), "reason", reason)
 }
 
-// admit starts a session for conn, or refuses it with a 400 greeting when
+// admit starts a session for conn, accepted by the listener whose context
+// is listener, or refuses it with a 400 greeting when
 // the service has GONN_MAX_SESSIONS sessions, or too many sessions that have
 // not logged in, in all or from conn's address.
-func (s *Service) admit(ctx context.Context, conn net.Conn, implicit bool) {
+func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) {
 	select {
 	case s.sessions <- struct{}{}:
 	default:
@@ -152,7 +153,7 @@ func (s *Service) admit(ctx context.Context, conn net.Conn, implicit bool) {
 	s.workers.Go(func() {
 		defer func() { <-s.sessions }()
 		defer loggedIn()
-		s.serveSession(ctx, conn, implicit, loggedIn)
+		s.serveSession(listener, conn, implicit, loggedIn)
 	})
 }
 

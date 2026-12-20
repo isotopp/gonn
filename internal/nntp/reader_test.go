@@ -10,10 +10,14 @@ import (
 	"gonn/internal/nntp"
 )
 
-// reader is a reader session logged in as the fixture reader.
+// reader is a reader session logged in as the fixture reader, after MODE
+// READER on the switching service.
 func (s *testSite) reader() *client {
 	s.t.Helper()
 	c := s.dial(true)
+	if s.role == nntp.SwitchingRole {
+		c.do("MODE READER", 201)
+	}
 	c.login(readerUser, readerSecret, 281)
 	return c
 }
@@ -53,7 +57,11 @@ func TestReaderCommandsAfterLogin(t *testing.T) {
 // GROUP and LISTGROUP of RFC 3977 §6.1.1 and §6.1.2, over the groups the
 // reader may see.
 func TestReaderGroupSelection(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	eachService(t, readerServices, testReaderGroupSelection)
+}
+
+func testReaderGroupSelection(t *testing.T, role nntp.Role) {
+	s := newTestSite(t, role, siteOptions{})
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	s.file("<two@example.net>", carriedGroup+","+hiddenGroup, "two\r\n")
 	s.file("<three@example.net>", carriedGroup, "three\r\n")
@@ -174,8 +182,10 @@ func TestReaderOverviewEmptyRange(t *testing.T) {
 // ARTICLE, HEAD, BODY and STAT of RFC 3977 §6.2, by Message-ID, by number
 // and by the current article. An article is found only through a group the
 // reader may see, and its Xref lists only those.
-func TestReaderRetrieval(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+func TestReaderRetrieval(t *testing.T) { eachService(t, readerServices, testReaderRetrieval) }
+
+func testReaderRetrieval(t *testing.T, role nntp.Role) {
+	s := newTestSite(t, role, siteOptions{})
 	const one, both, hidden = "<one@example.net>", "<both@example.net>", "<hidden@example.net>"
 	s.file(one, carriedGroup, ".dotted body\r\n")
 	s.file(hidden, hiddenGroup, "hidden\r\n")
@@ -232,9 +242,11 @@ func TestReaderRetrieval(t *testing.T) {
 
 // POST of RFC 3977 §6.3.1: 340, then 240 once the post is filed and synced,
 // or 441.
-func TestReaderPost(t *testing.T) {
+func TestReaderPost(t *testing.T) { eachService(t, readerServices, testReaderPost) }
+
+func testReaderPost(t *testing.T, role nntp.Role) {
 	syncErr := make(chan error, 1)
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{syncNow: func(context.Context) error {
+	s := newTestSite(t, role, siteOptions{syncNow: func(context.Context) error {
 		select {
 		case err := <-syncErr:
 			return err
