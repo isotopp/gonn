@@ -181,11 +181,17 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	defer siteLock.Close()
+	env := site.Lookup(os.LookupEnv)
+	if err := site.RefuseRemovedVariables(env); err != nil {
+		return err
+	}
+	if err := migrateSite(siteDir); err != nil {
+		return err
+	}
 	file, keys, err := site.ReadKeys(siteDir)
 	if err != nil {
 		return err
 	}
-	env := site.Lookup(os.LookupEnv)
 	settings, err := site.RuntimeFrom(file, flags, env)
 	if err != nil {
 		return err
