@@ -203,6 +203,12 @@ func (s *daemon) setConfig(args []string) (string, error) {
 		return "", err
 	}
 	defer change.Discard()
+	// A site.yaml of an older version, put there since the start, is
+	// migrated before the save merges into it, so that the original is
+	// kept and the comments of the removed keys move with them.
+	if err := migrateSite(s.site); err != nil {
+		return "", err
+	}
 	if err := sitefile.UpdateYAML(sitefile.Path(s.site, site.File), file); err != nil {
 		return "", err
 	}

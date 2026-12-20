@@ -34,6 +34,26 @@ func ReplaceFile(path string, data []byte) error {
 	return file.Publish()
 }
 
+// CreateFile publishes data as the complete contents of path, which must
+// not exist yet, through a temporary file in the same directory that is
+// linked into place. If path exists, it is left as it is and the error
+// matches fs.ErrExist.
+func CreateFile(path string, data []byte) error {
+	file, err := stageFile(path, data)
+	if err != nil {
+		return err
+	}
+	defer file.Discard()
+	if err := os.Link(file.temp, path); err != nil {
+		var link *os.LinkError
+		if errors.As(err, &link) {
+			err = link.Err
+		}
+		return &fs.PathError{Op: "create", Path: path, Err: err}
+	}
+	return SyncDirectory(filepath.Dir(path))
+}
+
 // RemoveFile removes path and syncs its directory, so the file does not
 // come back after a power loss. A missing file is not an error.
 func RemoveFile(path string) error {
