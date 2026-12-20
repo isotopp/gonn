@@ -9,7 +9,7 @@ You will:
 3. initialize the site,
 4. run it under systemd,
 5. check it,
-6. open the transit service to the network.
+6. open the NNTP service to the network.
 
 Before you start, decide your site's Netnews name (its Path identity) and the host name peers will connect to. If you plan to use a public TLS certificate, read [chapter 4](04-tls.md) first: it is easiest to pass the certificate to `gonn init`.
 
@@ -174,10 +174,8 @@ If you move the control socket with `paths.control-socket`, its parent directory
 ```console
 $ gonn stats --site /var/lib/gonn
 gonn is running
-transit implicit TLS: 127.0.0.1:1564
-transit STARTTLS: 127.0.0.1:1118
-reader implicit TLS:
-reader STARTTLS:
+NNTP implicit TLS: 127.0.0.1:1563
+NNTP STARTTLS: 127.0.0.1:1119
 management HTTPS:
 metrics HTTP:
 uptime: 2s
@@ -198,22 +196,22 @@ gonn config set --site /var/lib/gonn path-identity news.example.net
 
 Choose it once. Peers record it, and changing it later confuses loop detection on other sites.
 
-## Open the transit service to the network
+## Open the NNTP service to the network
 
-The transit service listens on loopback until you change it. To accept peers from the network on the standard ports:
+The NNTP service listens on loopback until you change it. To accept peers from the network on the standard ports:
 
 ```sh
-gonn config set --site /var/lib/gonn transit.implicit-tls '[::]:563'
-gonn config set --site /var/lib/gonn transit.starttls '[::]:119'
+gonn config set --site /var/lib/gonn nntp.implicit-tls '[::]:563'
+gonn config set --site /var/lib/gonn nntp.starttls '[::]:119'
 ```
 
 The change takes effect at once; there is no need to restart. `[::]` listens on all IPv4 and IPv6 addresses on most systems. Use a specific address to listen on one interface only. Set an address to the empty string to turn that mode off:
 
 ```sh
-gonn config set --site /var/lib/gonn transit.starttls ''
+gonn config set --site /var/lib/gonn nntp.starttls ''
 ```
 
-Peers must use the port that matches their TLS mode: implicit TLS on 563, STARTTLS on 119.
+Peers must use the port that matches their TLS mode: implicit TLS on 563, STARTTLS on 119. Readers use the same two ports once you turn on reader mode ([chapter 10](10-readers.md)).
 
 Then allow the ports through the firewall, for example with nftables:
 
@@ -221,9 +219,9 @@ Then allow the ports through the firewall, for example with nftables:
 nft add rule inet filter input tcp dport { 119, 563 } accept
 ```
 
-You may want to restrict these ports to your peers' addresses. gonn requires every peer to authenticate, but a firewall keeps out connection floods.
+While the site has no readers, you may want to restrict these ports to your peers' addresses. gonn requires every peer to authenticate, but a firewall keeps out connection floods.
 
-Before peers can connect, the site needs a certificate they trust (chapter 4) and a feed agreement for each of them (chapter 8). Leave the reader, management, and metrics services off until you reach their chapters.
+Before peers can connect, the site needs a certificate they trust (chapter 4) and a feed agreement for each of them (chapter 8). Leave reader mode and the management and metrics services off until you reach their chapters.
 
 ## Checklist
 
@@ -233,7 +231,7 @@ Before peers can connect, the site needs a certificate they trust (chapter 4) an
 - [ ] `gonn.service` enabled and running
 - [ ] `gonn stats` answers
 - [ ] `path-identity` set
-- [ ] Transit listeners on the network addresses and firewall open
+- [ ] NNTP listeners on the network addresses and firewall open
 
 ## See also
 

@@ -362,7 +362,8 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 
 | Command or article | gonn | INN | Why |
 |---|---|---|---|
-| Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS on both services, so passwords and articles never cross the network in the clear |
+| Most commands from a peer without TLS | `483` | Runs them; `innd` has no TLS for feeds | gonn needs TLS in both modes, so passwords and articles never cross the network in the clear |
+| A reader's login without `MODE READER` first | `481` | Accepted, when the address is not a peer's in `incoming.conf`: `innd` hands it to `nnrpd` | gonn tells peers from readers by the mode, not by the address, so a session is in transit mode until `MODE READER` ([modes](#modes)). This is by design, not from the comparison. |
 | Greeting | `201` | `200` | Nobody may post or send before login (RFC 3977 section 5.1.2). Clients should go by `CAPABILITIES`; `innfeed` accepts `201`. |
 | `MODE READER` before login | `201` | `200` | As the greeting. After login both answer `200`. |
 | `LIST ACTIVE`, `LIST COUNTS`, `NEWGROUPS`: moderated group without `mail.server` or a moderator address | status `n` | status `m` | `m` says that posts are forwarded to the moderator (RFC 3977 section 7.6.3), which gonn does only once it is [set up](#posts-to-moderated-groups); then it shows `m` too |

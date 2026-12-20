@@ -13,6 +13,7 @@ You have an account on the news server of `<site name>`. With it you read and wr
 | News server | `<host name>` |
 | Port with TLS | `<563>`; choose "SSL/TLS" in your program |
 | Port with STARTTLS | `<119>` |
+| Your program | must send `MODE READER` before it logs in, as Thunderbird, tin, slrn and Pan do on their own. Without it, the right password gets `481`. |
 | Username | `<username>` |
 | Password | sent to you separately |
 | Newsreader in the browser | `<https://news.example.net:8443/readers/>` |

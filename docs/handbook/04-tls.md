@@ -1,6 +1,6 @@
 # 4. TLS certificates
 
-The transit, reader, and management services accept only TLS connections. The plain metrics listener has no TLS and takes no password (chapter 11). gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
+The NNTP and management services accept only TLS connections. The plain metrics listener has no TLS and takes no password (chapter 11). gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
 
 This chapter covers the certificate your site presents. The certificates of the servers your site connects to are part of setting up outbound peers (chapter 8).
 
@@ -11,7 +11,7 @@ This chapter covers the certificate your site presents. The certificates of the 
 | The self-signed `localhost` certificate from `gonn init` | Trying gonn out on one machine. Nobody else can verify it. |
 | A self-signed certificate for your host name | Peers who are willing to pin your certificate as their trust anchor. No public CA involved, but you must send every peer the new certificate before it changes. |
 | A certificate from a private CA | A group of sites that run their own CA. Each peer configures that CA. |
-| A public certificate, for example from Let's Encrypt | Anything on the internet, and always for the reader service. Peers and newsreaders trust it without extra configuration. |
+| A public certificate, for example from Let's Encrypt | Anything on the internet, and always for readers. Peers and newsreaders trust it without extra configuration. |
 
 Use a public certificate unless you have a reason not to. Newsreaders in particular expect one.
 

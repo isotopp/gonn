@@ -122,6 +122,7 @@ def talk(expected, *lines):
     return reply
 
 talk("20")
+talk("20", b"MODE READER")
 talk("381", b"AUTHINFO USER " + USER.encode())
 talk("281", b"AUTHINFO PASS " + getpass.getpass().encode())
 talk("340", b"POST")

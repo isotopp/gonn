@@ -60,7 +60,7 @@ The `run/` directory, or the directory of `paths.control-socket`, has the wrong 
 | `storage rule "..." names buffer "..."; rules name a metabuf or trash` | A rule's `to:` names a buffer. Name its metabuf instead. |
 | `invalid group pattern`, `has invalid group patterns` | A pattern in `nnrp/readers.yaml`, a peer's `allowed.yaml` or `requested.yaml`, or a storage rule. The message names the file or the rule. Valid forms: chapter 7. |
 | `private key does not match public key`, `failed to find any PEM data` | The certificate or key file is wrong or half-written (chapter 4). |
-| `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP service. |
+| `bind ... listener: ... address already in use` | A new listener address is taken by another program, or by the other NNTP listener. |
 | `must be a private regular file` | A peer's `identity.yaml`, `nnrp/readers.yaml`, the TLS key, the metrics token file or the mail password file is readable by group or others. `chmod 0600` it, owned by the daemon user. |
 
 ## The incoming feed stops
@@ -119,9 +119,10 @@ Once the cause is fixed, gonn connects within about two seconds and sends the mo
 | `411 No such newsgroup` | Same as above: hidden or not carried. |
 | The group is listed but empty | Articles have not arrived since the group was added, or the buffer has wrapped past them. Check retention (chapter 12). |
 | `430` for an article listed earlier | It has been overwritten or cancelled since. |
-| `481 Authentication rejected` | Wrong password, account disabled, `reader.enabled` off, or the reader's address is locked out after repeated failures ([Logins are refused or slow](#logins-are-refused-or-slow)). |
+| `481 Authentication rejected` | Wrong password, account disabled, or the reader's address is locked out after repeated failures ([Logins are refused or slow](#logins-are-refused-or-slow)). If the journal logs the failure with `service=transit`, the newsreader did not send `MODE READER` first ([chapter 10](10-readers.md#newsreaders-must-send-mode-reader)). |
+| `502 Transit service only` after `MODE READER` | `reader.enabled` is off. |
 | `480 Authentication required` in the middle of a session | The account was disabled, rotated, or removed. |
-| Connection refused | The reader service is off or on another address: `gonn stats` lists its addresses. |
+| Connection refused | The NNTP listeners are off or on another address: `gonn stats` lists their addresses. |
 
 ## Posts are rejected
 

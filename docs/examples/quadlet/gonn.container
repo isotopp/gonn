@@ -34,20 +34,15 @@ Network=pasta
 
 # Ports: gonn's address in the container, and PublishPort with the port of the
 # host and the port in the container. An address before the first port opens it
-# on that address only. The firewall leads the ports 119 and 563 to one of the
-# services; the chapter has the rules.
+# on that address only. The firewall leads the ports 563 and 119 there; the
+# chapter has the rules.
 
-# Transit: implicit TLS and STARTTLS.
-Environment=GONN_TRANSIT_IMPLICIT_TLS=[::]:1564
-PublishPort=1564:1564
-Environment=GONN_TRANSIT_STARTTLS=[::]:1118
-PublishPort=1118:1118
-
-# Readers: implicit TLS and STARTTLS. Also: gonn config set reader.enabled true
-#Environment=GONN_READER_IMPLICIT_TLS=[::]:1563
-#PublishPort=1563:1563
-#Environment=GONN_READER_STARTTLS=[::]:1119
-#PublishPort=1119:1119
+# NNTP, for peers and readers: implicit TLS and STARTTLS. For readers, also:
+# gonn config set reader.enabled true
+Environment=GONN_NNTP_IMPLICIT_TLS=[::]:1563
+PublishPort=1563:1563
+Environment=GONN_NNTP_STARTTLS=[::]:1119
+PublishPort=1119:1119
 
 # Web apps. Also: gonn config set web.enabled true
 #Environment=GONN_WEB_ADDRESS=[::]:8443
