@@ -4,7 +4,9 @@ package conformance
 
 import (
 	"bufio"
+	"crypto/tls"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -130,5 +132,85 @@ func TestResponseParsing(t *testing.T) {
 		if (err == nil) != tc.ok || response.Code != tc.code || response.Text != tc.text {
 			t.Errorf("parseResponse(%q) = %+v, %v", tc.line, response, err)
 		}
+	}
+}
+
+// StartTLS returns a reply other than 382 without starting TLS, so the
+// session goes on in plain text.
+func TestStartTLSRefused(t *testing.T) {
+	client, received := scriptedServer(t, "502 TLS is already active\r\n")
+	response, err := client.StartTLS(nil)
+	if err != nil || response.Code != 502 {
+		t.Fatalf("StartTLS = %v, %v; want 502 and no error", response, err)
+	}
+	if got := <-received; got != "STARTTLS\r\n" {
+		t.Fatalf("server received %q", got)
+	}
+}
+
+func TestModeReader(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		ok     bool
+	}{
+		{"200 Reader mode, posting permitted\r\n", true},
+		{"201 Reader mode, posting prohibited\r\n", true},
+		{"502 Transit service only\r\n", false},
+	} {
+		client, received := scriptedServer(t, tc.output)
+		err := client.ModeReader()
+		if (err == nil) != tc.ok {
+			t.Errorf("%q: ModeReader = %v", tc.output, err)
+		}
+		if got := <-received; got != "MODE READER\r\n" {
+			t.Errorf("server received %q", got)
+		}
+	}
+}
+
+// DialSTARTTLS starts TLS after the greeting, and the session goes on
+// over it: here with MODE READER, as a reader sends it after STARTTLS.
+func TestDialSTARTTLS(t *testing.T) {
+	setup, err := loadSetup(writeSetupDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate, err := tls.LoadX509KeyPair(filepath.Join(setup.Dir, "site", "tls", "cert.pem"), filepath.Join(setup.Dir, "site", "tls", "key.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	received := make(chan string, 2)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		conn.Write([]byte("201 gonn ready\r\n"))
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		received <- line
+		conn.Write([]byte("382 Continue with TLS negotiation\r\n"))
+		secure := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{certificate}})
+		line, _ = bufio.NewReader(secure).ReadString('\n')
+		received <- line
+		secure.Write([]byte("201 Reader mode, posting prohibited\r\n"))
+	}()
+	client, err := DialSTARTTLS(listener.Addr().String(), setup.GonnTLS, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.Greeting.Code != 201 {
+		t.Errorf("greeting %s", client.Greeting)
+	}
+	if err := client.ModeReader(); err != nil {
+		t.Fatal(err)
+	}
+	if first, second := <-received, <-received; first != "STARTTLS\r\n" || second != "MODE READER\r\n" {
+		t.Fatalf("server received %q, then %q over TLS", first, second)
 	}
 }

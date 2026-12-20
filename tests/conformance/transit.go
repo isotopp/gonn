@@ -194,5 +194,5 @@ func (inn *INN) HistoryArrival(ctx context.Context, messageID string) (arrival, 
 // as the peer gonn-conformance.
 func (s *Setup) INNTransit(t *testing.T) *Client {
 	t.Helper()
-	return s.dial(t, "INN transit", DialTLS, innTransitAddress, s.INNTLS, innPeerUser, s.GonnToINNPassword)
+	return s.dial(t, "INN transit", DialTLS, innTransitAddress, s.INNTLS, false, innPeerUser, s.GonnToINNPassword)
 }
