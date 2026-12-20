@@ -209,7 +209,7 @@ make menu-load ROUNDS=3 PREFILL=/var/tmp/history
 | `outbound <peer> check round trip` far above the network round trip | The downstream is slow to answer | Look at the downstream. If it handles each connection on one thread and `gonn peer status` shows the agreed number open, agree on more connections. |
 | Connections get `400 Too many connections` | `GONN_MAX_SESSIONS` reached | Raise it, or find the client opening many connections. |
 | Connections get `400 Too many sessions waiting for login` (`... from your address`) | Half of `GONN_MAX_SESSIONS` (or `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS` from one address) have connected but not logged in | Find the client that connects without logging in. Raise `GONN_MAX_SESSIONS`, or the per-address limit for many clients behind one address. |
-| Logins answered late, or `400 Authentication temporarily unavailable` | All four password checks of the service were busy; a login waits for one until its login deadline, 20 s after connecting by default (`login.deadline`) | Many logins at once, or someone guessing: look for `login failed` lines (chapter 15). |
+| Logins answered late, or `400 Authentication temporarily unavailable` | All four password checks of the NNTP service, shared by peers and readers, were busy; a login waits for one until its login deadline, 20 s after connecting by default (`login.deadline`) | Many logins at once, or someone guessing: look for `login failed` lines (chapter 15). |
 | `gonn_outbound_waiting` grows for a distant peer whose link is not full | Too few offers outstanding for the round trip | Agree on more connections (`--connections`), which concerns this peer alone, or raise `GONN_OUTBOUND_WINDOW`, which holds for each connection to every peer. |
 | Readers slow while the feed runs | Much of the article store is read from the disk | Raise `GONN_ARTICLE_CACHE` if there is free memory; otherwise a faster disk. |
 | CPU saturated | More work than cores | Raise `GONN_THREADS` if it was set lower than the core count; otherwise more cores. |
@@ -241,7 +241,7 @@ journalctl -u gonn -n 5 | grep 'runtime settings'
 
 **`GONN_ARTICLE_CACHE`** (16 MiB × threads, at least 256 MiB, at most 1 GiB). Memory for what was read from the article store. Offers hardly need it; readers who browse many groups do. Beside it the store uses up to 128 MiB for new entries ([reference](../reference/environment.md#memory-of-the-article-store)).
 
-**`GONN_MAX_SESSIONS`** (128). Sessions per service. Each costs a little memory and a goroutine.
+**`GONN_MAX_SESSIONS`** (256). NNTP sessions, of peers and readers together. Each costs a goroutine and a read buffer of 64 KiB, so 256 sessions take up to 16 MiB.
 
 **`GONN_OUTBOUND_WINDOW`** (256). Offers outstanding on each streaming connection to a downstream. The maximum rate of a connection is about the window divided by the round-trip time; each outstanding article is held in memory. Raise it for distant peers.
 

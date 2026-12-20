@@ -4,8 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"gonn/internal/nntp"
 )
 
 // feed is a transit session logged in as the fixture peer.
@@ -20,7 +18,7 @@ func (s *testSite) feed() *client {
 // does not offer: a client learns nothing before it logs in. The rest are
 // unavailable on transit.
 func TestTransitCommandsBeforeLogin(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.dial(true)
 	for _, command := range []string{
 		"IHAVE <id@example.net>", "CHECK <id@example.net>", "MODE STREAM", "MODE STREAM now", "POST", "ARTICLE 1", "HEAD 1",
@@ -39,7 +37,7 @@ func TestTransitCommandsBeforeLogin(t *testing.T) {
 }
 
 func TestTransitCommandsAfterLogin(t *testing.T) {
-	c := newTestSite(t, nntp.TransitRole, siteOptions{}).feed()
+	c := newTestSite(t, siteOptions{}).feed()
 	c.do("MODE STREAM", 203)
 	c.do("mode stream", 203)
 	c.do("MODE STREAM now", 501)
@@ -51,26 +49,29 @@ func TestTransitCommandsAfterLogin(t *testing.T) {
 	c.expectClosed()
 }
 
-// Transit is not mode-switching and does not advertise READER, so it
-// answers MODE READER with 502 and closes (RFC 3977 §5.3.2), in every
-// session state, and after the replies of the commands before it.
+// While reader mode is off, the service is not mode-switching and does not
+// advertise READER, so it answers MODE READER with 502 and closes (RFC 3977
+// §5.3.2), in every session state, and HELP does not list it. After a peer
+// login, MODE READER answers 502 and closes too (RFC 4643 §2.2), after the
+// replies of the commands before it.
 func TestTransitRefusesMODEREADER(t *testing.T) {
-	const refusal = "502 Transit service only"
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	off := newTestSite(t, siteOptions{})
+	off.service.SetReaderMode(false)
 	for state, name := range sessionStates {
 		t.Run(name, func(t *testing.T) {
-			c := s.session(nntp.TransitRole, state)
+			c := off.session(transitMode, state)
 			for _, line := range c.doBlock("HELP", "100 Help text follows") {
 				if strings.Contains(line, "READER") {
 					t.Errorf("HELP lists %q", line)
 				}
 			}
-			c.exchange("mode  reader ", refusal)
+			c.exchange("mode  reader ", "502 Transit service only")
 			c.expectClosed()
 		})
 	}
 
-	c := s.feed()
+	const refusal = "502 Already logged in as a peer"
+	c := newTestSite(t, siteOptions{}).feed()
 	const taken = "<taken@example.net>"
 	wait := c.writeAsync("CHECK " + taken + "\r\nTAKETHIS " + taken + "\r\n" + wire(feedArticle(taken, carriedGroup, "body\r\n")) +
 		"MODE READER\r\n")
@@ -87,7 +88,7 @@ func TestTransitRefusesMODEREADER(t *testing.T) {
 // for a known one, 436 while another feed transfers it, 437 for an article
 // admission rejects, and 501 for an invalid Message-ID.
 func TestIHAVEReplies(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.feed()
 	const accepted = "<Accepted@Example.NET>"
 	c.do("IHAVE "+accepted, 335)
@@ -137,7 +138,7 @@ func TestIHAVEReplies(t *testing.T) {
 // another feed transfers it, 438 for a known one, 501 for an invalid
 // Message-ID. The replies echo the Message-ID.
 func TestCHECKReplies(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	const known, pending, wanted = "<Known@Example.NET>", "<Pending@Example.NET>", "<Wanted@Example.NET>"
 	s.file(known, carriedGroup, "known\r\n")
 	holder := s.feed()
@@ -161,7 +162,7 @@ func TestCHECKReplies(t *testing.T) {
 // one, and 501 for an invalid Message-ID, whose article is read and
 // dropped. The replies keep the order of the commands.
 func TestTAKETHISReplies(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	const accepted, mismatch, oversized, pending, after = "<Accepted@Example.NET>", "<Mismatch@Example.NET>",
 		"<Oversized@Example.NET>", "<Pending@Example.NET>", "<After@Example.NET>"
 	holder := s.feed()
@@ -206,7 +207,7 @@ func TestTAKETHISReplies(t *testing.T) {
 // (RFC 4644 §2.4), 439 after the article is read (§2.5.2), and 435 (RFC
 // 3977 §6.3.2). Pipelined replies keep their order and the session goes on.
 func TestTransitRefusesMessageIDsNoArticleMayHave(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.feed()
 	const noAt, bare, taken, offered = "<x.y>", "x.y", "<taken@example.net>", "<offered@example.net>"
 	take := func(id string) string {
@@ -237,13 +238,13 @@ func TestTransitRefusesMessageIDsNoArticleMayHave(t *testing.T) {
 	}
 }
 
-// HEAD and STAT of RFC 3977 §6.2.2 and §6.2.4 on transit: by Message-ID as
-// on the reader service, with article number 0, and 430 if unknown. The
+// HEAD and STAT of RFC 3977 §6.2.2 and §6.2.4 in transit mode: by
+// Message-ID as in reader mode, with article number 0, and 430 if unknown. The
 // number and no-argument forms answer 412, since transit has no selected
 // group (§3.4: a missing prerequisite still gives the specific code).
 // Every carried group counts, and CAPABILITIES does not change.
 func TestTransitHEADAndSTAT(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	const one, both = "<one@example.net>", "<both@example.net>"
 	s.file(one, carriedGroup, "one\r\n")
 	s.file(both, hiddenGroup+","+carriedGroup, "both\r\n")
@@ -290,7 +291,7 @@ func TestTransitHEADAndSTAT(t *testing.T) {
 // tail entry does not count (RFC 5537 sections 3.2 and 3.6). CHECK cannot
 // see Path and wants it.
 func TestTransitRefusesArticlesThatNameThisSite(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.feed()
 	naming := func(id, path string) string {
 		return strings.Replace(feedArticle(id, carriedGroup, "loop\r\n"), "Path: upstream.example!not-for-mail", "Path: "+path, 1)
@@ -330,7 +331,7 @@ func TestTransitRefusesArticlesThatNameThisSite(t *testing.T) {
 // 3.2.1): "!!" when its leftmost identity is one of the peer's, else
 // ".MISMATCH." and the peer's first identity.
 func TestTransitStoresTheUpdatedPath(t *testing.T) {
-	s := newTestSite(t, nntp.TransitRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	c := s.feed()
 	const match, mismatch = "<match@example.net>", "<mismatch@example.net>"
 	c.do("IHAVE "+match, 335)

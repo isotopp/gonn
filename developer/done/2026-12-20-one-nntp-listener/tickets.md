@@ -13,27 +13,28 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04,T05,T06 todo
+  class T01,T02,T03,T04,T05,T06 done
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🟥 [T-01: Sessions that switch modes](#t-01) | US-02, US-03, US-04 | none | |
-| 🟥 [T-02: One listener pair in the site and the daemon](#t-02) | US-01, US-04 | [T-01](#t-01) | |
-| 🟥 [T-03: Remove the fixed roles](#t-03) | US-02, US-03 | [T-02](#t-02) | |
-| 🟥 [T-04: Conformance and the comparison with INN](#t-04) | US-05 | [T-02](#t-02) | |
-| 🟥 [T-06: Versioned site.yaml and its migration](#t-06) | US-07 | [T-02](#t-02) | |
-| 🟥 [T-05: Documentation](#t-05) | US-06 | [T-06](#t-06) | |
+| 🟢 [T-01: Sessions that switch modes](#t-01) | US-02, US-03, US-04 | none | `3f69cdf0` |
+| 🟢 [T-02: One listener pair in the site and the daemon](#t-02) | US-01, US-04 | [T-01](#t-01) | `9dafa0e7` |
+| 🟢 [T-03: Remove the fixed roles](#t-03) | US-02, US-03 | [T-02](#t-02) | `395772fe` |
+| 🟢 [T-04: Conformance and the comparison with INN](#t-04) | US-05 | [T-02](#t-02) | `de53a784` |
+| 🟢 [T-06: Versioned site.yaml and its migration](#t-06) | US-07 | [T-02](#t-02) | `ce699d25` |
+| 🟢 [T-05: Documentation](#t-05) | US-06 | [T-06](#t-06) | `e5e8196b` |
 
 ## Integration
 
-- Branch `epic/one-nntp-listener`, started from `main` once this plan is approved. The coordinator records the commit here.
+- Branch `epic/one-nntp-listener`, started from `3bd120bf` (`main` with the approved stories and tickets, 2026-12-20).
 - **Expand, migrate, contract.** T-01 adds the mode-switching service beside the transit and reader roles that the daemon still uses. T-02 moves the site, the daemon and the daemon tests to it in one step. T-03 then removes the old roles. That way every merged result passes `make check`.
 - **T-02 is large because it can't be split safely.** Removing the old listener keys breaks every daemon test in `tests/` that sets `reader.implicit-tls`, about 30 files. Those tests can only pass together with the new keys and the new daemon wiring. Most of the changes are mechanical: a key renamed, plus `MODE READER` in one shared helper.
 - **Shared code:** T-01 and T-03 both change `internal/nntp`, and T-02 depends on T-01's interface, so they run one after the other. After T-02, T-03 (`internal/nntp`), T-04 (`tests/conformance`, behind the `conformance` build tag) and T-06 (`internal/site`, `cmd/gonn`, `tests/`, chapters 05 and 16) touch separate files and can run in parallel. T-05 (prose in `docs/` and `README.md`) waits for T-06, since both change chapter 05 and T-05 has to describe the migration. The reference pages that tests read (`nntp-responses.md`, `cli.md`, the settings table in chapter 05) change with the code that those tests check, in T-01 and T-02, and not in T-05.
 - Each ticket ends with a report in `reports/`, committed on its branch.
+- All tickets merged and verified with `make check` on 2026-12-20. The [code review](code-review.md) found no missing requirement; one duplicated check was removed in `06d18c46`, and the other findings are kept with their reasons. The [demo](demo.md) ran at that revision. The comparison with INN awaits the operator (T-04).
 - **Linux.** Linux runs happen in the Podman machine `podman-machine-default` (now 12 CPUs, 16 GiB). The operator allows it up to half this Mac, 64 GiB of memory, so the coordinator raises its memory before the first Linux run if the run needs more. After T-02 merges, and again at the end, `make check` runs there too, and so does `make image-test`, since T-02 changes the image's variables.
 
 ## Shared definition of done
@@ -165,4 +166,7 @@ flowchart TB
 
 ## Notes
 
-- T-04's full run depends on the lab with INN that the earlier runs used. The plan doesn't assume the coordinator can reach it.
+- After the merge of T-01, one `make check` failed in a daemon package, and the output that would name the test was lost. Five runs after it passed. Later runs keep their logs, so a repeat can be traced. During T-02 a full run failed `TestNewArticlesGoBeforeABacklog/4/streaming` in `internal/outbound`, a package this epic doesn't touch. It passed alone 5 times and in every later run, so it looks load-dependent. It is probably the same flake.
+- **Linux run at the T-02 merge (`7de8b29c`):** `make check` passes in a `golang:1.27` container in the Podman machine, run as uid 1000. As root, `TestReloadWithADamagedSiteOrPeerFileKeepsTheOldConfiguration` fails, because root can read a file whose mode is 000. That's the run's setup, not a fault in gonn; CI doesn't run as root.
+
+- **T-04's full run with INN awaits the operator.** The lab wasn't reachable (INN at 192.168.1.10 didn't answer, and `~/gonn-conformance` was empty). The suite was changed and checked without it, and gonn's side of the new checks was run against a local daemon. [reports/T-04.md](reports/T-04.md) has the steps and the command for the run.

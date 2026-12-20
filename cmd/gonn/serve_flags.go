@@ -19,7 +19,7 @@ func addSettingFlags(serve *cobra.Command) {
 		}
 		serve.Flags().Var(&settingFlag{kind: setting.Kind}, setting.Key, usage)
 		if setting.Kind == site.Bool {
-			// --transit.enabled alone means true, as for any boolean flag.
+			// --nntp.enabled alone means true, as for any boolean flag.
 			serve.Flags().Lookup(setting.Key).NoOptDefVal = "true"
 		}
 	}

@@ -206,7 +206,7 @@ func configureBidirectionalInbound(t *testing.T, binary, site string) {
 func dialPeerFlowInbound(t *testing.T, binary, site string, want int) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	status := controlTestCommand(t, binary, site, true, "stats")
-	raw := dialTransitTest(t, transitTestAddress(t, status, "transit implicit TLS"))
+	raw := dialTransitTest(t, transitTestAddress(t, status, "NNTP implicit TLS"))
 	conn := tls.Client(raw, transitTestCertificate(t, site))
 	if err := conn.Handshake(); err != nil {
 		raw.Close()

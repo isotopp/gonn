@@ -40,12 +40,11 @@ func TestPathIsUpdatedOnAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	control("reader", "add", "reader-fixture", "--groups", "local.*", "--password-file", readerSecret)
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 	setDownstream(t, binary, site, downstream.address, "--tls-ca", downstream.ca)
 	subscribeDownstream(t, binary, site)
 
-	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 	feed, feedReader := dialIHAVEPeer(t, binary, site)

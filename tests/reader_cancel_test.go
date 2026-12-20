@@ -35,7 +35,6 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	control := func(args ...string) string { return controlTestCommand(t, binary, site, true, args...) }
 	control("config", "set", "path-identity", "submit.example.net")
 	control("group", "add", "local.carried")
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 	password := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(password, []byte("fixture-reader\n"), 0600); err != nil {
@@ -46,7 +45,7 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 	}
 	connect := func(name, secret string) (net.Conn, *bufio.Reader) {
 		t.Helper()
-		conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+		conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 		t.Cleanup(func() { conn.Close() })
 		readerFixtureAuth(t, conn, read, name, secret, 281)
 		return conn, read

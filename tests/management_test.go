@@ -145,7 +145,7 @@ func TestHTTPSPeerManagementAuthorization(t *testing.T) {
 
 func assertDedicatedLoginCannotTransit(t *testing.T, site, status string) {
 	t.Helper()
-	raw := dialTransitTest(t, transitTestAddress(t, status, "transit implicit TLS"))
+	raw := dialTransitTest(t, transitTestAddress(t, status, "NNTP implicit TLS"))
 	defer raw.Close()
 	conn := tls.Client(raw, transitTestCertificate(t, site))
 	if err := conn.Handshake(); err != nil {

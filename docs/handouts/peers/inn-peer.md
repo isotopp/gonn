@@ -9,7 +9,7 @@ We run gonn at `ourside.example.com`. gonn exchanges articles with its peers onl
 ```text
 ourside.example.com (gonn)                theirside.example.com (INN)
 ┌─────────────────────┐                   ┌─────────────────────────────────────────────┐
-│ transit :563 ◄──────┼────── TLS ────────┼── stunnel [innfeed-to-gonn] ◄── innfeed     │
+│ nntp :563 ◄─────────┼────── TLS ────────┼── stunnel [innfeed-to-gonn] ◄── innfeed     │
 │                     │                   │     127.0.0.1:10563                         │
 │ outbound ───────────┼────── TLS ────────┼─► stunnel [gonn-to-innd] :563 ──► innd :119 │
 └─────────────────────┘                   └─────────────────────────────────────────────┘
@@ -45,7 +45,7 @@ Our Path identity is `ourside.example.com`; use it as the site name in `newsfeed
    foreground = yes
    pid =
 
-   ; innfeed -> gonn's transit service, with ourside's certificate checked
+   ; innfeed -> gonn's implicit-TLS port, with ourside's certificate checked
    [innfeed-to-gonn]
    client = yes
    accept = 127.0.0.1:10563
@@ -93,7 +93,7 @@ Our Path identity is `ourside.example.com`; use it as the site name in `newsfeed
 
    ```console
    $ printf 'QUIT\r\n' | nc 127.0.0.1 10563
-   201 gonn transit ready
+   201 gonn ready
    205 Connection closing
    ```
 

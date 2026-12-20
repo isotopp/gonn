@@ -26,13 +26,15 @@ import (
 	"time"
 )
 
-// The addresses of inn-setup.md's topology.
+// The addresses of inn-setup.md's topology. gonn serves peers and readers
+// on one listener pair: a session starts in transit mode, and MODE READER
+// switches it to reader mode.
 const (
-	gonnTransitAddress = "192.168.1.30:1564" // implicit TLS
-	gonnReaderAddress  = "127.0.0.1:1563"    // implicit TLS
-	gonnTLSName        = "localhost"
-	innReaderAddress   = "192.168.1.10:1119" // nnrpd, STARTTLS
-	innTLSName         = "server.local"
+	gonnImplicitTLSAddress = "192.168.1.30:1563" // nntp.implicit-tls
+	gonnSTARTTLSAddress    = "192.168.1.30:1119" // nntp.starttls
+	gonnTLSName            = "localhost"
+	innReaderAddress       = "192.168.1.10:1119" // nnrpd, STARTTLS
+	innTLSName             = "server.local"
 
 	harnessUser = "harness" // transit login at gonn
 	compareUser = "compare" // reader login at both sites
@@ -136,31 +138,40 @@ func requireSetup(t *testing.T) *Setup {
 	return sharedSetup
 }
 
-// GonnTransit logs in to gonn's transit listener as the harness peer.
+// GonnTransit logs in to gonn's implicit-TLS listener as the harness peer,
+// in transit mode.
 func (s *Setup) GonnTransit(t *testing.T) *Client {
 	t.Helper()
-	return s.dial(t, "gonn transit", DialTLS, gonnTransitAddress, s.GonnTLS, harnessUser, s.HarnessPassword)
+	return s.dial(t, "gonn transit", DialTLS, gonnImplicitTLSAddress, s.GonnTLS, false, harnessUser, s.HarnessPassword)
 }
 
-// GonnReader logs in to gonn's reader listener as compare.
+// GonnReader switches a session on gonn's implicit-TLS listener to reader
+// mode with MODE READER, and logs in as compare.
 func (s *Setup) GonnReader(t *testing.T) *Client {
 	t.Helper()
-	return s.dial(t, "gonn reader", DialTLS, gonnReaderAddress, s.GonnTLS, compareUser, s.CompareGonnPassword)
+	return s.dial(t, "gonn reader", DialTLS, gonnImplicitTLSAddress, s.GonnTLS, true, compareUser, s.CompareGonnPassword)
 }
 
-// INNReader logs in to INN's nnrpd as compare, after STARTTLS.
+// INNReader logs in to INN's nnrpd as compare, after STARTTLS. nnrpd is a
+// reader server and needs no MODE READER.
 func (s *Setup) INNReader(t *testing.T) *Client {
 	t.Helper()
-	return s.dial(t, "INN reader", DialSTARTTLS, innReaderAddress, s.INNTLS, compareUser, s.CompareINNPassword)
+	return s.dial(t, "INN reader", DialSTARTTLS, innReaderAddress, s.INNTLS, false, compareUser, s.CompareINNPassword)
 }
 
-func (s *Setup) dial(t *testing.T, label string, dial func(string, *tls.Config, time.Duration) (*Client, error), address string, cfg *tls.Config, user, password string) *Client {
+// dial connects, sends MODE READER first if modeReader is set, and logs in.
+func (s *Setup) dial(t *testing.T, label string, dial func(string, *tls.Config, time.Duration) (*Client, error), address string, cfg *tls.Config, modeReader bool, user, password string) *Client {
 	t.Helper()
 	client, err := dial(address, cfg, ioTimeout)
 	if err != nil {
 		t.Fatalf("%s: %v", label, err)
 	}
 	t.Cleanup(func() { client.Close() })
+	if modeReader {
+		if err := client.ModeReader(); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+	}
 	if err := client.Login(user, password); err != nil {
 		t.Fatalf("%s: %v", label, err)
 	}

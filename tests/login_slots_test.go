@@ -52,11 +52,11 @@ func waitHashes(t *testing.T, s *syncRoundSite, n int) int {
 	return got
 }
 
-// readerAddress is the address of the site's reader listener with label,
-// "implicit TLS" or "STARTTLS".
+// readerAddress is the address of the site's NNTP listener with label,
+// "implicit TLS" or "STARTTLS", which readers share with peers.
 func (s *syncRoundSite) readerAddress(label string) string {
 	s.t.Helper()
-	return transitTestAddress(s.t, s.control("stats"), "reader "+label)
+	return transitTestAddress(s.t, s.control("stats"), "NNTP "+label)
 }
 
 // nntpGreeting connects to an implicit TLS listener, or a STARTTLS one in
@@ -95,14 +95,15 @@ func expectRefused(t *testing.T, site, address string, implicit bool, reason str
 	}
 }
 
-// waitingReader connects to the reader's implicit TLS listener and does
-// not log in.
+// waitingReader connects a reader to the implicit TLS listener, switches
+// to reader mode, and does not log in.
 func waitingReader(t *testing.T, s *syncRoundSite) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	conn, reader, greeting := nntpGreeting(t, s.site, s.readerAddress("implicit TLS"), true)
 	if !strings.HasPrefix(greeting, "201 ") {
 		t.Fatalf("greeting %q; want 201", greeting)
 	}
+	sendNNTPCommand(t, conn, reader, "MODE READER", 201)
 	return conn, reader
 }
 

@@ -14,11 +14,11 @@ const (
 	// commit. Small batches keep the writer free for arriving articles.
 	ExpiryBatch = 128
 	// DefaultMaxSessions is the default GONN_MAX_SESSIONS: NNTP sessions
-	// served at once by each service.
-	DefaultMaxSessions = 128
+	// served at once, of peers and readers together.
+	DefaultMaxSessions = 256
 	// DefaultMaxLoginSessionsPerAddress is the default
-	// GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS: sessions that have not logged in
-	// from one address (IPv6 by /64) on each service.
+	// GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS: NNTP sessions that have not
+	// logged in from one address (IPv6 by /64).
 	DefaultMaxLoginSessionsPerAddress = 8
 	// DefaultOutboundWindow is the default GONN_OUTBOUND_WINDOW: at most
 	// this many articles per round trip on each connection to a downstream.

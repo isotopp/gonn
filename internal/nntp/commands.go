@@ -16,7 +16,7 @@ import (
 // lists (RFC 3977 §7.2), so HELP cannot drift from what works. A command a
 // table does not hold answers 500, or 483 before TLS.
 //
-// To add a command, add one line to the table of its service, or to
+// To add a command, add one line to the table of its mode, or to
 // sharedCommands for both: the command word in upper case, its usage line
 // for HELP (RFC 3977 syntax), what the session needs first, and the
 // handler. Commands that take a reader's view of the groups wrap their
@@ -37,11 +37,11 @@ const (
 	needLogin
 )
 
-// commandEntry is one command of a service. The handler reports whether the
+// commandEntry is one command of a mode. The handler reports whether the
 // session ends after it.
 type commandEntry struct {
 	name  string
-	usage string // HELP lines, separated by newlines.
+	usage string // HELP lines, separated by newlines; none if empty.
 	need  need
 	run   func(s *nntpSession, command, args string) (bool, error)
 }
@@ -73,7 +73,9 @@ var readerCommands = []commandEntry{
 	{"LAST", "LAST", needLogin, readerBrowse((*nntpSession).moveArticle)},
 	{"LIST", listUsage(), needLogin, readerBrowse((*nntpSession).listReaderGroups)},
 	{"LISTGROUP", "LISTGROUP [group [range]]", needLogin, readerBrowse((*nntpSession).selectReaderGroup)},
-	{"MODE", "MODE READER", needTLS, (*nntpSession).modeReader},
+	// MODE READER itself is modeReaderCommand. This entry answers the
+	// other MODE lines, 483 before TLS and 501 after.
+	{"MODE", "", needTLS, (*nntpSession).modeReader},
 	{"NEWGROUPS", "NEWGROUPS date time [GMT]", needLogin, readerBrowse((*nntpSession).newgroups)},
 	{"NEWNEWS", "NEWNEWS wildmat date time [GMT]", needLogin, readerBrowse((*nntpSession).newnews)},
 	{"NEXT", "NEXT", needLogin, readerBrowse((*nntpSession).moveArticle)},
@@ -84,54 +86,59 @@ var readerCommands = []commandEntry{
 	{"XOVER", "XOVER [range]", needLogin, readerBrowse((*nntpSession).readerOverview)},
 }
 
-// loginFirst are commands a service does not offer that answer 480 before
+// modeReaderCommand is MODE READER, which command runs before the tables
+// in both modes, before TLS too (switchToReader). HELP lists it where it
+// does not answer 502: in reader mode, and in transit mode before login
+// while reader mode is on.
+var modeReaderCommand = commandEntry{"MODE", "MODE READER", needNothing, nil}
+
+// loginFirst are commands a mode does not offer that answer 480 before
 // login rather than 500, so a client learns nothing about the service
 // before it logs in. After login they answer 500. HELP does not list them.
-var loginFirst = map[Role][]string{
-	TransitRole: {"ARTICLE", "BODY", "GROUP", "HDR", "LAST", "LISTGROUP", "NEWNEWS", "NEXT", "OVER", "POST"},
+var loginFirst = map[sessionMode][]string{
+	transitMode: {"ARTICLE", "BODY", "GROUP", "HDR", "LAST", "LISTGROUP", "NEWNEWS", "NEXT", "OVER", "POST"},
 }
 
 // stateSteps are the commands that take a session to its next state. They
 // answer 502 after that, so HELP lists each only in the state it needs.
 var stateSteps = []string{"AUTHINFO", "STARTTLS"}
 
-// commandSets holds each service's commands, sorted by name. It is filled
+// commandSets holds each mode's commands, sorted by name. It is filled
 // once at start: the handlers refer back to it through HELP.
-var commandSets = map[Role][]commandEntry{}
+var commandSets = map[sessionMode][]commandEntry{}
 
 func init() {
-	for role, own := range map[Role][]commandEntry{TransitRole: transitCommands, ReaderRole: readerCommands} {
+	for mode, own := range map[sessionMode][]commandEntry{transitMode: transitCommands, readerMode: readerCommands} {
 		entries := slices.Concat(sharedCommands, own)
 		slices.SortFunc(entries, func(a, b commandEntry) int { return strings.Compare(a.name, b.name) })
 		if len(slices.CompactFunc(slices.Clone(entries), func(a, b commandEntry) bool { return a.name == b.name })) != len(entries) {
 			panic("nntp: a command is in a table twice")
 		}
-		commandSets[role] = entries
+		commandSets[mode] = entries
 	}
 }
 
-func commandTable(role Role) []commandEntry {
-	return commandSets[role]
+func commandTable(mode sessionMode) []commandEntry {
+	return commandSets[mode]
 }
 
-// command dispatches one command line through the service's table.
+// command dispatches one command line through the table of the session's
+// mode.
 func (s *nntpSession) command(command, args string) (bool, error) {
-	entries := commandTable(s.service.role)
+	entries := commandTable(s.mode)
 	i, found := slices.BinarySearchFunc(entries, command, func(e commandEntry, name string) int { return strings.Compare(e.name, name) })
 	// A refused TAKETHIS ends the session: its article follows, and could
 	// not be told from commands.
 	refuse := func(code int, text string) (bool, error) {
 		return command == "TAKETHIS", s.reply(code, text)
 	}
-	// Transit is not mode-switching and does not advertise READER, so RFC
-	// 3977 §5.3.2 asks for 502 and the end of the session, in any state.
-	if s.service.role == TransitRole && command == "MODE" && strings.EqualFold(strings.Trim(args, " \t"), "READER") {
-		return true, s.reply(502, "Transit service only")
+	if command == modeReaderCommand.name && strings.EqualFold(strings.Trim(args, " \t"), "READER") {
+		return s.switchToReader(args)
 	}
 	switch {
 	case !s.encrypted && (!found || entries[i].need > needNothing):
 		return refuse(483, "Encryption required")
-	case !found && !s.authenticated() && slices.Contains(loginFirst[s.service.role], command):
+	case !found && !s.authenticated() && slices.Contains(loginFirst[s.mode], command):
 		return refuse(480, "Authentication required")
 	case !found:
 		return refuse(500, "Command unavailable")
@@ -164,8 +171,13 @@ func (s *nntpSession) help(_, args string) (bool, error) {
 	}
 	output := bufio.NewWriter(s.conn)
 	reached := s.reached()
-	for _, entry := range commandTable(s.service.role) {
-		if entry.need > reached || entry.need < reached && slices.Contains(stateSteps, entry.name) {
+	for _, entry := range commandTable(s.mode) {
+		if entry.name == modeReaderCommand.name && s.offersModeReader() {
+			if _, err := fmt.Fprintf(output, "  %s\r\n", modeReaderCommand.usage); err != nil {
+				return true, err
+			}
+		}
+		if entry.usage == "" || entry.need > reached || entry.need < reached && slices.Contains(stateSteps, entry.name) {
 			continue
 		}
 		for line := range strings.SplitSeq(entry.usage, "\n") {
@@ -175,6 +187,12 @@ func (s *nntpSession) help(_, args string) (bool, error) {
 		}
 	}
 	return false, finishReaderBlock(output)
+}
+
+// offersModeReader reports whether MODE READER works now, rather than
+// answering 502 and closing.
+func (s *nntpSession) offersModeReader() bool {
+	return s.mode == readerMode || !s.authenticated() && s.service.readerEnabled()
 }
 
 func (s *nntpSession) capabilitiesCommand(_, args string) (bool, error) {
@@ -206,7 +224,11 @@ func (s *nntpSession) startTLS(_, args string) (bool, error) {
 	if err := s.reply(382, "Continue with TLS negotiation"); err != nil {
 		return true, err
 	}
-	return false, s.secure()
+	if err := s.secure(); err != nil {
+		return false, err
+	}
+	s.startedTLS = true
+	return false, nil
 }
 
 func (s *nntpSession) authInfoCommand(_, args string) (bool, error) {
@@ -240,8 +262,8 @@ func (s *nntpSession) takeThis(_, args string) (bool, error) {
 	return s.pipelineTake(args)
 }
 
-// transitArticle answers HEAD and STAT by Message-ID on transit, as the
-// reader service does, over every carried group. Transit has no selected
+// transitArticle answers HEAD and STAT by Message-ID in transit mode, as
+// reader mode does, over every carried group. Transit has no selected
 // group, so the number forms answer 412.
 func (s *nntpSession) transitArticle(command, args string) (bool, error) {
 	deadline := time.Now().Add(readerBrowseTimeout)

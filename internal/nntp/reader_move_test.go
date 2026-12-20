@@ -7,14 +7,13 @@ import (
 
 	"gonn/internal/admission"
 	"gonn/internal/counters"
-	"gonn/internal/nntp"
 )
 
 // DATE of RFC 3977 §7.1 answers 111 with the time of the clock arrival
 // times are taken from, in UTC.
 func TestReaderDATE(t *testing.T) {
 	clock := time.Date(2026, 3, 4, 5, 6, 7, 890, time.FixedZone("CET", 3600))
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{now: func() time.Time { return clock }})
+	s := newTestSite(t, siteOptions{now: func() time.Time { return clock }})
 	c := s.reader()
 	c.exchange("DATE", "111 20260304040607")
 	c.exchange("date", "111 20260304040607")
@@ -38,7 +37,7 @@ func (s *testSite) fileSuperseding(id, target, newsgroups string) {
 // NEXT and LAST of RFC 3977 §6.1.3 and §6.1.4 move the current article to
 // the next higher or lower existing article of the selected group.
 func TestReaderNEXTAndLAST(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	const one, two, three, four = "<one@example.net>", "<two@example.net>", "<three@example.net>", "<four@example.net>"
 	s.file(one, carriedGroup, "one\r\n")
 	s.file(two, carriedGroup, "two\r\n")
@@ -101,7 +100,7 @@ func TestReaderNEXTAndLAST(t *testing.T) {
 // NEXT and LAST see only the selected group: an article in a group the
 // reader may not see is not reached through it.
 func TestReaderNEXTStaysInVisibleGroup(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.file("<hidden@example.net>", hiddenGroup, "hidden\r\n")
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	c := s.reader()

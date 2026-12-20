@@ -4,15 +4,14 @@ import (
 	"testing"
 
 	"gonn/internal/moderators"
-	"gonn/internal/nntp"
 )
 
 // LIST MODERATORS of RFC 6048 §2.4: 215 with the list without its
 // comments, an empty block for an empty list, 503 without one, 501 with
 // an argument. Like the other reader commands it needs a login.
 func TestReaderLISTMODERATORS(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	before := s.dial(true)
+	s := newTestSite(t, siteOptions{})
+	before := s.switched(true)
 	before.do("LIST MODERATORS", 480)
 
 	c := s.reader()

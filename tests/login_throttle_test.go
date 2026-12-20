@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"bufio"
 	"fmt"
 	"net"
 	"net/http"
@@ -71,11 +72,31 @@ func (a loginAttempt) hashes(t *testing.T, want int) int {
 	return a.log.count(hashStarted) - a.hashesBefore
 }
 
-// timedNNTPLogin logs in with name and secret on an NNTP listener, implicit
-// TLS or STARTTLS, and times the reply to AUTHINFO PASS.
+// timedNNTPLogin logs in as a reader with name and secret on an NNTP
+// listener, implicit TLS or STARTTLS, after MODE READER, and times the reply
+// to AUTHINFO PASS.
 func timedNNTPLogin(t *testing.T, s *syncRoundSite, address string, startTLS bool, name, secret string) loginAttempt {
 	t.Helper()
 	conn, reader := connectReaderFixture(t, s.site, address, startTLS)
+	return timedLogin(t, s, conn, reader, name, secret)
+}
+
+// timedPeerLogin logs in as a peer, in transit mode, with name and secret
+// on the implicit TLS listener at address, and times the reply to AUTHINFO
+// PASS.
+func timedPeerLogin(t *testing.T, s *syncRoundSite, address, name, secret string) loginAttempt {
+	t.Helper()
+	conn, reader, greeting := nntpGreeting(t, s.site, address, true)
+	if !strings.HasPrefix(greeting, "201 ") {
+		t.Fatalf("greeting %q; want 201", greeting)
+	}
+	return timedLogin(t, s, conn, reader, name, secret)
+}
+
+// timedLogin sends name and secret on conn and times the reply to AUTHINFO
+// PASS. It closes conn.
+func timedLogin(t *testing.T, s *syncRoundSite, conn net.Conn, reader *bufio.Reader, name, secret string) loginAttempt {
+	t.Helper()
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(daemonGuard())); err != nil {
 		t.Fatal(err)
@@ -179,29 +200,30 @@ func TestRepeatedFailuresFromOneAddressAreDelayedThenLockedOut(t *testing.T) {
 	if n := len(waitLogLines(t, s.log, want)); n != 1 {
 		t.Fatalf("the runtime settings line does not show the login settings %q:\n%s", want, strings.Join(s.log.lines(), "\n"))
 	}
-	// The reader's STARTTLS listener is on ::1, a second source address.
-	s.control("config", "set", "reader.starttls", "[::1]:0")
+	// The STARTTLS listener is on ::1, a second source address. Peers and
+	// readers use the implicit TLS one on 127.0.0.1.
+	s.control("config", "set", "nntp.starttls", "[::1]:0")
 	s.control("reload")
-	transit := transitTestAddress(t, s.control("stats"), "transit implicit TLS")
-	reader, otherAddress := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")
+	transit, otherAddress := s.readerAddress("implicit TLS"), s.readerAddress("STARTTLS")
+	reader := transit
 	management := managementClient(t, s)
 
 	// Each attempt uses a new name, so only the address's count delays it.
-	// Transit, reader and management count together.
-	expectRejected(t, "failure 1, transit", timedNNTPLogin(t, s, transit, false, "guess-1", "wrong"), "481 ", 0)
-	expectRejected(t, "failure 2, transit", timedNNTPLogin(t, s, transit, false, "guess-2", "wrong"), "481 ", 0)
+	// Transit mode, reader mode and management count together.
+	expectRejected(t, "failure 1, transit", timedPeerLogin(t, s, transit, "guess-1", "wrong"), "481 ", 0)
+	expectRejected(t, "failure 2, transit", timedPeerLogin(t, s, transit, "guess-2", "wrong"), "481 ", 0)
 	expectRejected(t, "failure 3, reader", timedNNTPLogin(t, s, reader, false, "guess-3", "wrong"), "481 ", time.Second)
 	expectRejected(t, "failure 4, reader", timedNNTPLogin(t, s, reader, false, "guess-4", "wrong"), "481 ", 2*time.Second)
 	expectRejected(t, "failure 5, management", management("guess-5", "wrong"), "401 ", 2*time.Second)
 	lockedAt := time.Now()
 
-	// The address is locked out on every service, even with the right
+	// The address is locked out in every mode and on management, even with the right
 	// password, without a password check.
 	if n := len(waitLogLines(t, s.log, loginLockoutStart+" addr=127.0.0.1")); n != 1 {
 		t.Fatalf("%d lockout start lines for 127.0.0.1; want 1:\n%s", n, strings.Join(s.log.lines(), "\n"))
 	}
 	expectRefusedWithoutHash(t, "locked out, reader", timedNNTPLogin(t, s, reader, false, "reader-fixture", "fixture-reader"), "481 ")
-	expectRefusedWithoutHash(t, "locked out, transit", timedNNTPLogin(t, s, transit, false, "feed-login", "fixture-secret"), "481 ")
+	expectRefusedWithoutHash(t, "locked out, transit", timedPeerLogin(t, s, transit, "feed-login", "fixture-secret"), "481 ")
 	locked := management("feed-login", "fixture-secret")
 	expectRefusedWithoutHash(t, "locked out, management", locked, "429 ")
 	if seconds, err := strconv.Atoi(locked.retryAfter); err != nil || seconds < 1 {
@@ -249,7 +271,7 @@ func TestFailuresForOneNameFromSeveralAddressesAreDelayedButNeverRefused(t *test
 	skipWithoutIPv6Loopback(t)
 	setLoginThrottleSettings(t)
 	s := newLoginFaultSite(t)
-	s.control("config", "set", "reader.starttls", "[::1]:0")
+	s.control("config", "set", "nntp.starttls", "[::1]:0")
 	s.control("reload")
 	addresses := []struct {
 		address  string

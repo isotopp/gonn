@@ -37,9 +37,9 @@ func TestASiteKeyInSiteYAMLComesFromSiteYAMLEvenAtItsDefault(t *testing.T) {
 		{Key: "reader.enabled", Value: "false", Source: FromSiteYAML},
 		{Key: "tls.certificate", Value: "c.pem", Source: FromSiteYAML},
 		{Key: "articles.crosspost-limit", Value: "5", Source: FromDefault},
-		// The table's default for transit.enabled is what init writes,
+		// The table's default for nntp.enabled is what init writes,
 		// true; a site.yaml without the key runs with false.
-		{Key: "transit.enabled", Value: "false", Source: FromDefault},
+		{Key: "nntp.enabled", Value: "false", Source: FromDefault},
 		{Key: "mail-complaints-to", Value: "", Source: FromDefault},
 	} {
 		if got := originOf(t, origins, want.Key); got != want {
@@ -142,7 +142,7 @@ func TestKeysOfASavedConfigAreTheKeysTheFileThenHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"articles.crosspost-limit", "transit.enabled", "path-identity", "sync.interval"} {
+	for _, key := range []string{"articles.crosspost-limit", "nntp.enabled", "path-identity", "sync.interval"} {
 		if !keys.Has(key) {
 			t.Errorf("KeysOf lacks %s: %v", key, keys)
 		}

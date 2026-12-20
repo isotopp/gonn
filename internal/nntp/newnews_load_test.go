@@ -14,7 +14,6 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/articles"
 	"gonn/internal/counters"
-	"gonn/internal/nntp"
 	"gonn/internal/spool"
 )
 
@@ -30,7 +29,7 @@ func TestNewnewsLoad(t *testing.T) {
 	if rows <= 0 {
 		t.Skip("set GONN_LOAD_HISTORY to the number of rows to measure NEWNEWS")
 	}
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	now := time.Now()
 	const span = 30 * 24 * time.Hour
 	began := time.Now()

@@ -3,7 +3,6 @@ package nntp_test
 import (
 	"testing"
 
-	"gonn/internal/nntp"
 	"gonn/internal/reader"
 )
 
@@ -11,8 +10,8 @@ import (
 // lines, an empty block for an empty message, 503 without one, 501 with
 // an argument. Like the other reader commands it needs a login.
 func TestReaderLISTMOTD(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
-	before := s.dial(true)
+	s := newTestSite(t, siteOptions{})
+	before := s.switched(true)
 	before.do("LIST MOTD", 480)
 
 	c := s.reader()

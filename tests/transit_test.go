@@ -30,8 +30,8 @@ func TestTransitTLSAuthentication(t *testing.T) {
 	}
 	controlTestCommand(t, binary, site, true, "peer", "inbound", "set", "incoming", "feed-login", "--password-file", secret)
 	status := controlTestCommand(t, binary, site, true, "stats")
-	implicit := transitTestAddress(t, status, "transit implicit TLS")
-	startTLS := transitTestAddress(t, status, "transit STARTTLS")
+	implicit := transitTestAddress(t, status, "NNTP implicit TLS")
+	startTLS := transitTestAddress(t, status, "NNTP STARTTLS")
 	if implicit == startTLS {
 		t.Fatalf("both transports share a listening address %q", implicit)
 	}
@@ -164,7 +164,7 @@ func TestTransitListenerReload(t *testing.T) {
 	}
 	implicitPort, startTLSPort, occupied := reserve(), reserve(), reserve()
 	implicit, startTLS := implicitPort.Addr().String(), startTLSPort.Addr().String()
-	cfg.Transit.Implicit, cfg.Transit.StartTLS = implicit, startTLS
+	cfg.NNTP.Implicit, cfg.NNTP.StartTLS = implicit, startTLS
 	config := sitefile.Path(siteDir, site.File)
 	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestTransitListenerReload(t *testing.T) {
 		}
 	}
 
-	cfg.Transit.Implicit, cfg.Transit.StartTLS = startTLS, occupied.Addr().String()
+	cfg.NNTP.Implicit, cfg.NNTP.StartTLS = startTLS, occupied.Addr().String()
 	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestTransitListenerReload(t *testing.T) {
 	expectImplicit(implicit)
 	expectStartTLS(startTLS)
 
-	cfg.Transit.StartTLS = implicit
+	cfg.NNTP.StartTLS = implicit
 	if err := sitefile.ReplaceYAML(config, cfg); err != nil {
 		t.Fatal(err)
 	}

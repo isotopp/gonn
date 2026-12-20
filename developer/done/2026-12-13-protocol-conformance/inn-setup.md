@@ -31,18 +31,21 @@ Rebuild `~/gonn-conformance/bin/gonn` with `go build -o ~/gonn-conformance/bin/g
 ```text
  Mac 192.168.1.30                         server.local 192.168.1.10 (INN 2.8.0 prerelease)
  ┌──────────────────────────┐             ┌────────────────────────────────────────────┐
- │ gonn transit TLS :1564 ◄─┼──── TLS ────┼─ stunnel [inn-to-gonn] 127.0.0.1:2119 ◄── innfeed
- │                          │             │                                            │
+ │ gonn NNTP TLS :1563 ◄────┼──── TLS ────┼─ stunnel [inn-to-gonn] 127.0.0.1:2119 ◄── innfeed
+ │ gonn NNTP STARTTLS :1119 │             │                                            │
+ │   (both for peers and    │             │                                            │
+ │   readers; the harness   │             │                                            │
+ │   dials both)            │             │                                            │
  │ gonn outbound ───────────┼──── TLS ────┼► stunnel [gonn-to-inn] :1563 ──► innd :1119│
  │                          │             │   (connects from 127.0.0.1)                │
- │ gonn reader 127.0.0.1:1563             │                                            │
  │ harness ─────────────────┼─ STARTTLS ──┼► :1119 from .30 ──► nnrpd                  │
  └──────────────────────────┘             └────────────────────────────────────────────┘
 ```
 
 - **gonn runs on the Mac**, so it can be rebuilt and restarted without touching the server.
 - **stunnel runs on the server, as kris.** gonn speaks NNTP only over TLS (finding C6); `innd` and `innfeed` have none. `innd` 2.8 has no TLS for feeds: its TLS strings come from the shared configuration code, and only `nnrpd` offers `STARTTLS`.
-- **Peer and reader traffic come from different addresses.** `innd` picks the peer by source address. gonn's feed arrives from `127.0.0.1` through stunnel; the harness's reader sessions arrive from `192.168.1.30`, which is not a peer, so `innd` hands them to `nnrpd`. Nothing else connects to `innd` from `127.0.0.1`, since `innd` listens only on `192.168.1.10`.
+- **gonn has one listener pair for peers and readers** (since the one-nntp-listener epic, 2026-12-20): `nntp.implicit-tls` on `192.168.1.30:1563` and `nntp.starttls` on `192.168.1.30:1119`. Every session starts in transit mode; innfeed and the harness's peer sessions log in there, and the harness's reader sessions send `MODE READER` first. The harness reaches both listeners on the Mac's LAN address, and INN reaches the implicit-TLS one through its stunnel.
+- **Peer and reader traffic come from different addresses at INN.** `innd` picks the peer by source address. gonn's feed arrives from `127.0.0.1` through stunnel; the harness's reader sessions arrive from `192.168.1.30`, which is not a peer, so `innd` hands them to `nnrpd`. Nothing else connects to `innd` from `127.0.0.1`, since `innd` listens only on `192.168.1.10`.
 - **Names follow each other's Path identity** (finding C4): gonn's peer for INN is `server.home.koehntopp.de` (INN's `pathhost`), and INN's newsfeeds entry for gonn is `gonn-conformance.test` (gonn's `path-identity`).
 
 ## Values
@@ -80,8 +83,8 @@ A copy of `etc/`, `db/`, `bin/start.sh` and `bin/stop.sh` as they were is in `~/
 SITE=~/gonn-conformance/site
 g() { ~/gonn-conformance/bin/gonn --site "$SITE" "$@"; }
 gonn init --site "$SITE"
-# site.yaml: path-identity gonn-conformance.test,
-#            transit.implicit-tls 192.168.1.30:1564, reader.enabled true
+# site.yaml: path-identity gonn-conformance.test, reader.enabled true,
+#            nntp.implicit-tls 192.168.1.30:1563, nntp.starttls 192.168.1.30:1119
 for group in local.admin local.blocked local.one local.test local.two; do g group add "$group"; done
 g group add local.moderated --moderated
 P=server.home.koehntopp.de
@@ -102,7 +105,30 @@ g reader limit compare --posts 0 --moderated-posts 0
 
 A harness run also gives this gonn a mail server inside the harness and INN's own moderators list, and takes both away at its end. It needs `bin/gonn` in the directory. No mail leaves either machine.
 
-The Mac's application firewall is off, so no prompt appears for port 1564.
+The Mac's application firewall is off, so no prompt appears for ports 1563 and 1119.
+
+## Moving to one listener pair (2026-12-20)
+
+Until the one-nntp-listener epic, gonn had a transit listener on `192.168.1.30:1564` and a reader listener on `127.0.0.1:1563`. A gonn built from that epic refuses `transit.enabled`, `transit.implicit-tls`, `transit.starttls`, `reader.implicit-tls` and `reader.starttls` in `site.yaml`, naming the key that replaces each. Once `site.yaml` has a format version, gonn migrates the old keys itself, but where the transit and reader addresses differ, as here, the reader's address wins, and that is `127.0.0.1`, which INN can't reach. So set the addresses by hand. Once, before the first run of the new suite:
+
+1. On the Mac, stop gonn, and in `~/gonn-conformance/site/site.yaml` replace the `transit` listener keys and the `reader` listener keys with
+
+   ```yaml
+   nntp:
+     enabled: true
+     implicit-tls: 192.168.1.30:1563
+     starttls: 192.168.1.30:1119
+   ```
+
+   Keep `reader.enabled: true`, and keep `transit.outbound-window` if it is set. Rebuild `bin/gonn` and start it; `g stats` shows `NNTP implicit TLS: 192.168.1.30:1563` and `NNTP STARTTLS: 192.168.1.30:1119`.
+2. On the server, in `~/inn/etc/stunnel.conf`, change the `connect` of `[inn-to-gonn]` from `192.168.1.30:1564` to `192.168.1.30:1563`, and restart the tunnels with `bin/tunnel.sh stop` and `bin/tunnel.sh start`. Nothing else on the server changes: gonn's outbound feed, `incoming.conf`, `innfeed.conf` and `readers.conf` stay as they are.
+3. Check both directions with the smoke checks:
+
+   ```sh
+   GONN_CONFORMANCE_DIR=$HOME/gonn-conformance go test -tags conformance -run 'TestSmoke' ./tests/conformance/...
+   ```
+
+   `TestSmokeINNToGonn` fails if innfeed can't reach gonn's new port; `log/stunnel.log` on the server then names the address it tried.
 
 ## Smoke check
 

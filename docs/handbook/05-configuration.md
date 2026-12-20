@@ -34,7 +34,7 @@ $ gonn config set --site /var/lib/gonn articles.history-window 30d
 gonn: articles.history-window must be a positive duration such as 2160h, not "30d"
 ```
 
-Changes take effect at once. A listener change opens the new address before closing the old one, so a failure leaves the old listener in place. Peer sessions that arrived on a closed address carry on until they end. Reader sessions on a closed address are disconnected.
+Changes take effect at once. A listener change opens the new address before closing the old one, so a failure leaves the old listener in place. Sessions in transit mode that arrived on a closed address carry on until they end. Sessions in reader mode on a closed address are disconnected.
 
 To see what is in effect:
 
@@ -52,7 +52,7 @@ $ gonn config show --site /var/lib/gonn --sources
 SETTING                                 VALUE           SOURCE
 path-identity                           gonn            site.yaml
 mail-complaints-to                      ""              default
-transit.enabled                         true            site.yaml
+nntp.enabled                            true            site.yaml
 ...
 articles.max-bytes                      200000          env
 ...
@@ -61,7 +61,7 @@ sync.bytes                              67108864        default
 ...
 ```
 
-A key in `site.yaml` counts as `site.yaml` even when it holds the default value; `default` means no source sets it. The value is the one in use, which for a key `site.yaml` omits is not always what `gonn init` writes: without `transit.enabled`, transit is off. After a `reload` the sources follow the reloaded `site.yaml`. The runtime settings keep the values and sources they had at start, since only a restart applies them. The daemon also logs the sources at start and after each `reload`, in a line beside the runtime settings:
+A key in `site.yaml` counts as `site.yaml` even when it holds the default value; `default` means no source sets it. The value is the one in use, which for a key `site.yaml` omits is not always what `gonn init` writes: without `nntp.enabled`, the NNTP listeners are off. After a `reload` the sources follow the reloaded `site.yaml`. The runtime settings keep the values and sources they had at start, since only a restart applies them. The daemon also logs the sources at start and after each `reload`, in a line beside the runtime settings:
 
 ```text
 INFO settings sources path-identity=site.yaml mail-complaints-to=default ... articles.max-bytes=env ... sync.interval=flag sync.bytes=default ...
@@ -99,6 +99,7 @@ Fix the file and run `reload` again. Until you do, the file on disk and the runn
 Things to know about hand edits:
 
 - **Unknown keys are errors.** A misspelled key is reported, not ignored.
+- **Leave `version` at the top of `site.yaml` as it is.** It is the format of the file, `2` for this gonn, not a setting, and gonn writes it on every save. A file without it is an older format, version 1, which `gonn serve` migrates on start and keeps as `site.yaml.v1` ([chapter 16](16-upgrading.md#what-happens-on-start)).
 - **gonn saves the files again, but keeps your notes.** The next `config set`, `storage`, `group`, `reader`, or `peer` command saves the file it changes from the daemon's settings. It changes only the values that differ and keeps your comments (above, beside and below a key) and the order of keys. Entries in a list keep their comments by `name` (groups, buffers, metabufs, rules) or `username` (reader logins), so adding one does not move another's notes. A value the command changes, a rotated password's verifier for instance, replaces the old one. Every save writes two-space indentation, list dashes indented under their key; a file indented otherwise is re-indented on its first save, with its comments. Blank lines between keys are dropped. Comments you add to `storage-proposed.yaml` stay until `storage sync`, which keeps those of `storage.yaml` instead. `peers/<peer>/effective.yaml` is generated and rewritten whole.
 - **Buffers and metabufs cannot be changed by hand.** `reload` applies changes to storage *rules* in `storage.yaml`, but rejects changes to the buffers with `buffer changes require storage commands` and to metabuf membership with `metabuf changes require storage sync`. Use the commands in chapter 6.
 - **Edit while the daemon runs, or while it is stopped, but finish before the next command.** If a command saves a file between your edit and your `reload`, your edit is overwritten.
@@ -117,7 +118,7 @@ Almost everything applies at once or on `reload`. Two kinds of setting need a re
 - **Runtime settings**: the sections `concurrency`, `sync`, `disk`, `metadata`, `controls` and `login` (except `login.deadline`, which `reload` applies), and `transit.outbound-window` and `metrics.storage-interval`, whether set in `site.yaml`, as a `GONN_*` variable or as a `serve` flag. They are read once at start; a `reload` does not apply them. The daemon logs the values it uses:
 
   ```text
-  INFO runtime settings threads=8 ingest-workers=64 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s ...
+  INFO runtime settings threads=8 ingest-workers=64 max-sessions=256 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s ...
   ```
 
   An invalid value stops the daemon at start with an error naming the setting as it was given: the flag, the variable, or the key in `site.yaml`.
@@ -138,7 +139,7 @@ gonn config set --site /var/lib/gonn path-identity news.example.net
 
 It is also used to generate Message-IDs for reader posts that lack one.
 
-`mail-complaints-to` is an optional abuse address added to the `Injection-Info` header of posts made by your readers. Set it if you run a reader service:
+`mail-complaints-to` is an optional abuse address added to the `Injection-Info` header of posts made by your readers. Set it if you have readers:
 
 ```sh
 gonn config set --site /var/lib/gonn mail-complaints-to abuse@example.net
@@ -152,18 +153,20 @@ Each service has an `enabled` switch and one or more addresses:
 
 | Service | Keys | Defaults |
 |---|---|---|
-| Transit | `transit.enabled`, `transit.implicit-tls`, `transit.starttls` | on, `127.0.0.1:1564`, `127.0.0.1:1118` |
-| Reader | `reader.enabled`, `reader.implicit-tls`, `reader.starttls` | off, `127.0.0.1:1563`, `127.0.0.1:1119` |
+| NNTP, for peers and readers | `nntp.enabled`, `nntp.implicit-tls`, `nntp.starttls` | on, `127.0.0.1:1563`, `127.0.0.1:1119` |
+| Reader mode | `reader.enabled` | off |
 | Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, none |
 | Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
 
-The transit and reader services can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
+The NNTP service can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
+
+**Peers and readers share the two NNTP listeners.** Every session starts in transit mode, for peers. `MODE READER` switches it to reader mode while `reader.enabled` is on; while it is off, `MODE READER` gets `502` and the connection closes. Turning `reader.enabled` off ends the sessions in reader mode and leaves the peers' sessions running. The session limits, `concurrency.max-sessions`, `login.max-sessions-per-address`, `login.deadline` and the lockout keys under `login`, count the sessions of both modes together. The settings of one mode keep its prefix: `transit.outbound-window` for peers, `reader.posts-per-hour` and `reader.moderated-posts-per-hour` for readers.
 
 The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, a newsreader in the browser. An app that is off answers `404`. Each app has its version in its path, such as `/peers/v1/`. `/peers/` and `/readers/` lead to the current one, so give people those addresses.
 
 `/` is a welcome page that offers the apps that are on, and the handbooks. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`, the [handbook for peers](../peer/README.md) at `/handbooks/peer/`, and the [handbook for readers](../reader/README.md) at `/handbooks/reader/`. They are the same on every site and show nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep them from the public all the same.
 
-The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). If you run transit and reader on the same host, they need different ports or different addresses.
+The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). Peers and readers use the same ports, so a site needs only these two.
 
 ### Behind a reverse proxy
 

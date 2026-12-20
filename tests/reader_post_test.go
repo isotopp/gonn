@@ -44,9 +44,8 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	}
 	const permission = "local.*,!local.hidden"
 	control("reader", "add", "reader-fixture", "--groups", permission, "--password-file", secret)
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
-	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	// POST's replies before and after the login are tested in
 	// internal/nntp; the moderated flag set here is listed as "n".
@@ -193,7 +192,7 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 	control("reader", "enable", "reader-fixture")
 	// The connection does not come back with the account.
 	browseResponse(t, conn, read, "GROUP local.one", "480")
-	conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 	control("storage", "rule", "set", "discard-local-four", "--groups", "local.four", "--to", "trash", "--before", "default")
@@ -339,8 +338,8 @@ func TestReaderPOSTInjectsOneCrosspostAndRejectsWholeInvalidSubmissions(t *testi
 			t.Skipf("IPv6 loopback unavailable: %v", err)
 		}
 		listener.Close()
-		control("config", "set", "reader.implicit-tls", "[::1]:0")
-		conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+		control("config", "set", "nntp.implicit-tls", "[::1]:0")
+		conn, read = connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 		defer conn.Close()
 		readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 		checkAddress("::1", "<IPv6Trace@example.net>")

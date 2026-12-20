@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"bufio"
+	"net"
 	"strings"
 	"testing"
 )
@@ -18,6 +20,9 @@ func TestFullServerGreetsWith400OnEveryListener(t *testing.T) {
 	s := newSyncRoundSite(t)
 	const full = "Too many connections"
 	stats := s.control("stats")
+	// Peers and readers share the listeners and the session limit.
+	implicit := transitTestAddress(t, stats, "NNTP implicit TLS")
+	startTLS := transitTestAddress(t, stats, "NNTP STARTTLS")
 
 	for _, service := range []struct {
 		name  string
@@ -31,7 +36,16 @@ func TestFullServerGreetsWith400OnEveryListener(t *testing.T) {
 			}
 		}},
 		{"reader", func(t *testing.T) func() {
-			conn, reader := waitingReader(t, s)
+			// The probe that found the peer's slot free may hold it a
+			// moment longer.
+			var conn net.Conn
+			var reader *bufio.Reader
+			waitUntil(t, "a session for the reader", func() (bool, any) {
+				c, r, greeting := nntpGreeting(t, s.site, implicit, true)
+				conn, reader = c, r
+				return strings.HasPrefix(greeting, "201 "), greeting
+			})
+			sendNNTPCommand(t, conn, reader, "MODE READER", 201)
 			readerFixtureAuth(t, conn, reader, "reader-fixture", "fixture-reader", 281)
 			return func() {
 				sendNNTPCommand(t, conn, reader, "STAT <absent@example.net>", 430)
@@ -39,8 +53,6 @@ func TestFullServerGreetsWith400OnEveryListener(t *testing.T) {
 			}
 		}},
 	} {
-		implicit := transitTestAddress(t, stats, service.name+" implicit TLS")
-		startTLS := transitTestAddress(t, stats, service.name+" STARTTLS")
 		finish := service.login(t)
 
 		// Each refusal is greeted, and refusing does not take the slot of
@@ -54,23 +66,21 @@ func TestFullServerGreetsWith400OnEveryListener(t *testing.T) {
 		// Once the first session ends, its slot is free again; refused
 		// connections did not keep it.
 		waitUntil(t, service.name+" slot free", func() (bool, any) {
-			_, _, greeting := nntpGreeting(t, s.site, startTLS, false)
+			conn, _, greeting := nntpGreeting(t, s.site, startTLS, false)
+			_ = conn.Close()
 			return strings.HasPrefix(greeting, "201 "), greeting
 		})
 	}
 
-	// Four refusals per service from 127.0.0.1 within a minute: one line
-	// each.
-	for _, service := range []string{"transit", "reader"} {
-		want := "service=" + service + " addr=127.0.0.1"
-		var got []string
-		for _, line := range waitLogLines(t, s.log, "connection refused") {
-			if strings.Contains(line, want) {
-				got = append(got, line)
-			}
+	// Eight refusals from 127.0.0.1 within a minute, before any mode:
+	// one line.
+	var got []string
+	for _, line := range waitLogLines(t, s.log, "connection refused") {
+		if strings.Contains(line, "addr=127.0.0.1") {
+			got = append(got, line)
 		}
-		if len(got) != 1 || !strings.Contains(got[0], "INFO") || !strings.Contains(got[0], `reason="Too many connections"`) {
-			t.Fatalf("refusal log lines for %s: %q; want one INFO line with the reason", service, got)
-		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "INFO") || !strings.Contains(got[0], "service=nntp") || !strings.Contains(got[0], `reason="Too many connections"`) {
+		t.Fatalf("refusal log lines: %q; want one INFO line with service=nntp and the reason", got)
 	}
 }

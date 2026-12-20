@@ -24,7 +24,6 @@ func TestNewgroupsAndActiveTimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.command("reader", "add", "reader-fixture", "--groups", "local.*,!local.hidden", "--password-file", secret)
-	s.command("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	s.command("config", "set", "reader.enabled", "true")
 
 	before := timed(func() { s.command("group", "add", "local.before") })
@@ -41,7 +40,7 @@ func TestNewgroupsAndActiveTimes(t *testing.T) {
 	local := "NEWGROUPS " + cutoff.Local().Format("060102 150405")
 	check := func() {
 		t.Helper()
-		conn, read := connectReaderFixture(t, s.site, transitTestAddress(t, s.command("stats"), "reader implicit TLS"), false)
+		conn, read := connectReaderFixture(t, s.site, transitTestAddress(t, s.command("stats"), "NNTP implicit TLS"), false)
 		defer conn.Close()
 		readerFixtureAuth(t, conn, read, "reader-fixture", "fixture-reader", 281)
 		checkBrowseLines(t, conn, read, gmt, "231", "local.after 0 1 y")

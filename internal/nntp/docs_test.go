@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"gonn/internal/doctable"
-	"gonn/internal/nntp"
 )
 
 // The reference doc that TestTheReferenceDocDescribesEveryCapability checks
@@ -17,18 +16,20 @@ const responsesDoc = "../../docs/reference/nntp-responses.md"
 
 // What the test reads of nntp-responses.md, in tables only (see doctable):
 //
-//   - the table with the columns "Capability", "Transit", "Reader" and
-//     "Meaning". The first code span of Capability is the CAPABILITIES
-//     line, without the keywords for LIST. Transit and Reader say when the
-//     service advertises it, in the words of docStates.
+//   - the table with the columns "Capability", "Transit mode", "Reader
+//     mode" and "Meaning". The first code span of Capability is the
+//     CAPABILITIES line, without the keywords for LIST. The mode columns
+//     say when a session in that mode advertises it, in the words of
+//     docStates. A session in transit mode after STARTTLS is not checked.
 //   - the table with the columns "`LIST` keyword" and "Gives". The first
 //     code span of the first column is the keyword.
 
-// docStates are the session states that a cell of the Transit and Reader
-// columns stands for.
+// docStates are the session states that a cell of the mode columns stands
+// for.
 var docStates = map[string][]sessionState{
 	"never":        nil,
 	"always":       {plainState, encryptedState, loggedInState},
+	"until login":  {plainState, encryptedState},
 	"before TLS":   {plainState},
 	"before login": {encryptedState},
 	"after TLS":    {encryptedState, loggedInState},
@@ -72,20 +73,20 @@ func docDescriptions(t *testing.T, key, description string) (map[string]doctable
 }
 
 // nntp-responses.md describes exactly the capabilities and LIST keywords
-// that CAPABILITIES (RFC 3977 §5.2) gives, on each service and in each
-// session state. The list comes from the replies of running sessions.
+// that CAPABILITIES (RFC 3977 §5.2) gives, in each mode and session
+// state. The list comes from the replies of running sessions.
 func TestTheReferenceDocDescribesEveryCapability(t *testing.T) {
 	capabilities, table := docDescriptions(t, "Capability", "Meaning")
 	keywords, _ := docDescriptions(t, "`LIST` keyword", "Gives")
-	for role, column := range map[nntp.Role]string{nntp.TransitRole: "Transit", nntp.ReaderRole: "Reader"} {
+	for m, column := range map[mode]string{transitMode: "Transit mode", readerMode: "Reader mode"} {
 		index := table.Column(column)
 		if index < 0 {
 			t.Fatalf("%s: the capability table has no %s column", responsesDoc, column)
 		}
 		for state, name := range sessionStates {
-			t.Run(string(role)+" "+name, func(t *testing.T) {
+			t.Run(string(m)+" "+name, func(t *testing.T) {
 				var advertised []string
-				for _, line := range newTestSite(t, role, siteOptions{}).session(role, state).capabilities() {
+				for _, line := range newTestSite(t, siteOptions{}).session(m, state).capabilities() {
 					if label, arguments, _ := strings.Cut(line, " "); label == "LIST" {
 						line = label
 						got := strings.Fields(arguments)

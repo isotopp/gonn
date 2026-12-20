@@ -43,7 +43,8 @@ const (
 type Config struct {
 	PathIdentity     string          `yaml:"path-identity"`
 	MailComplaintsTo string          `yaml:"mail-complaints-to,omitempty"`
-	Transit          TransitSettings `yaml:"transit"`
+	NNTP             NNTPSettings    `yaml:"nntp"`
+	Transit          TransitSettings `yaml:"transit,omitempty"`
 	Reader           ReaderSettings  `yaml:"reader"`
 	Web              WebSettings     `yaml:"web"`
 	Metrics          MetricsSettings `yaml:"metrics"`
@@ -65,20 +66,20 @@ type Config struct {
 	Mail MailSettings `yaml:"mail,omitempty"`
 }
 
-// TransitSettings are the transit listeners and the outbound window, a
+// TransitSettings are the settings of transit mode: the outbound window, a
 // runtime setting.
 type TransitSettings struct {
-	NNTPSettings   `yaml:",inline"`
 	OutboundWindow Text `yaml:"outbound-window,omitempty"`
 }
 
-// ReaderSettings are the reader listeners and the post limits of an account
-// that has none of its own. Zero is no limit, so a site.yaml without them
-// is read with their defaults filled in.
+// ReaderSettings are the settings of reader mode: whether MODE READER
+// switches a session to it, and the post limits of an account that has none
+// of its own. Zero is no limit, so a site.yaml without them is read with
+// their defaults filled in.
 type ReaderSettings struct {
-	NNTPSettings          `yaml:",inline"`
-	PostsPerHour          int `yaml:"posts-per-hour"`
-	ModeratedPostsPerHour int `yaml:"moderated-posts-per-hour"`
+	Enabled               bool `yaml:"enabled"`
+	PostsPerHour          int  `yaml:"posts-per-hour"`
+	ModeratedPostsPerHour int  `yaml:"moderated-posts-per-hour"`
 }
 
 // ConcurrencySettings are the runtime settings that size the daemon's
@@ -151,7 +152,8 @@ func (w WebSettings) LoginWaitTime() time.Duration {
 	return DefaultLoginWait
 }
 
-// NNTPSettings are the listeners of the transit or reader NNTP service.
+// NNTPSettings are the listeners of the NNTP service, which peers and
+// readers share.
 type NNTPSettings struct {
 	Enabled  bool   `yaml:"enabled"`
 	Implicit string `yaml:"implicit-tls"`
@@ -230,16 +232,13 @@ type DataPaths struct {
 func defaultConfig() Config {
 	return Config{
 		PathIdentity: "gonn",
-		Transit:      TransitSettings{NNTPSettings: NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1564", StartTLS: "127.0.0.1:1118"}},
-		Reader: ReaderSettings{
-			NNTPSettings: NNTPSettings{Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
-			PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour,
-		},
-		Web:      WebSettings{Address: "127.0.0.1:8443", Peers: true},
-		Metrics:  MetricsSettings{Address: "127.0.0.1:9564"},
-		Articles: DefaultArticleSettings(),
-		TLS:      TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
-		Paths:    DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
+		NNTP:         NNTPSettings{Enabled: true, Implicit: "127.0.0.1:1563", StartTLS: "127.0.0.1:1119"},
+		Reader:       ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
+		Web:          WebSettings{Address: "127.0.0.1:8443", Peers: true},
+		Metrics:      MetricsSettings{Address: "127.0.0.1:9564"},
+		Articles:     DefaultArticleSettings(),
+		TLS:          TLSSettings{Certificate: "tls/cert.pem", Key: "tls/key.pem"},
+		Paths:        DataPaths{Storage: "storage", Peers: "peers", NNRP: "nnrp", Control: DefaultControlPath},
 	}
 }
 
@@ -455,44 +454,103 @@ func Read(site string) (Config, error) {
 }
 
 // ReadKeys is Read, and also returns the keys site.yaml holds, so that a
-// key set to its default can be told from one the file omits.
+// key set to its default can be told from one the file omits. A file of an
+// older version is read as if it had been migrated (Migrate), and is not
+// written; the keys are those of the migrated file.
 func ReadKeys(site string) (Config, Keys, error) {
-	cfg := Config{
+	file, err := readSiteFile(site)
+	return file.cfg, file.keys, err
+}
+
+// siteFile is site.yaml as read, migrated in memory to CurrentVersion.
+type siteFile struct {
+	name string
+	cfg  Config
+	keys Keys
+	// original is the file as read, and data the migrated file, the same
+	// when from is CurrentVersion.
+	original, data []byte
+	from           int
+	changes        []string
+}
+
+// readSiteFile reads site.yaml in the directory site, migrates it in
+// memory and decodes and validates the result.
+func readSiteFile(site string) (siteFile, error) {
+	file, document, err := loadSiteFile(site)
+	if err != nil {
+		return file, err
+	}
+	return file, file.decode(document)
+}
+
+// loadSiteFile reads site.yaml in the directory site and migrates it in
+// memory, without decoding the result.
+func loadSiteFile(site string) (siteFile, *yaml.Node, error) {
+	file := siteFile{name: sitefile.Path(site, File), cfg: Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
 		Web:    WebSettings{Peers: true},
-	}
-	filename := sitefile.Path(site, File)
+	}}
+	filename := file.name
 	data, err := os.ReadFile(filename)
 	if err != nil {
-		return cfg, nil, err
+		return file, nil, err
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	// Read existing site files with the retired withdrawal section. It is
-	// omitted when the active configuration is saved.
-	onDisk := struct {
-		*Config          `yaml:",inline"`
-		LegacyWithdrawal yaml.Node `yaml:"withdrawal"`
-	}{Config: &cfg}
-	if err := dec.Decode(&onDisk); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	file.original, file.data = data, data
+	// The migration works on the first document; a second is refused
+	// before it, since the migrated file would hold only the first.
+	documents := yaml.NewDecoder(bytes.NewReader(data))
+	var document yaml.Node
+	if err := documents.Decode(&document); err != nil && !errors.Is(err, io.EOF) {
+		return file, nil, fmt.Errorf("%s: %w", filename, err)
 	}
-	var extra any
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+	var second yaml.Node
+	if err := documents.Decode(&second); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("expected one YAML document")
 		}
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+		return file, nil, fmt.Errorf("%s: %w", filename, err)
 	}
-	if err := cfg.Validate(); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	if file.from, file.changes, err = migrateDocument(&document); err != nil {
+		return file, nil, fmt.Errorf("%s: %w", filename, err)
 	}
-	var document yaml.Node
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	if file.from < CurrentVersion {
+		if file.data, err = sitefile.MarshalYAML(&document); err != nil {
+			return file, nil, fmt.Errorf("%s: %w", filename, err)
+		}
 	}
-	return cfg, keysOf(&document), nil
+	return file, &document, nil
+}
+
+// decode decodes and validates the migrated document of the file.
+func (file *siteFile) decode(document *yaml.Node) error {
+	filename := file.name
+	keys := keysOf(document)
+	// A current file with a removed key is refused; the migration of an
+	// older one has replaced them.
+	if err := refuseRemovedKeys(keys); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(file.data))
+	dec.KnownFields(true)
+	// Read existing site files with the retired withdrawal section. It is
+	// omitted when the active configuration is saved. The version was
+	// checked by the migration.
+	onDisk := struct {
+		Version          int `yaml:"version"`
+		*Config          `yaml:",inline"`
+		LegacyWithdrawal yaml.Node `yaml:"withdrawal"`
+	}{Config: &file.cfg}
+	// loadSiteFile has refused a second document.
+	if err := dec.Decode(&onDisk); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+	if err := file.cfg.Validate(); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+	file.keys = keys
+	return nil
 }
 
 // Validate reports the first setting that is missing or invalid.
@@ -546,13 +604,8 @@ func (cfg Config) Validate() error {
 			return fmt.Errorf("%s is required", field.name)
 		}
 	}
-	for _, service := range []struct {
-		name string
-		NNTPSettings
-	}{{"transit", cfg.Transit.NNTPSettings}, {"reader", cfg.Reader.NNTPSettings}} {
-		if service.Enabled && service.Implicit == "" && service.StartTLS == "" {
-			return fmt.Errorf("%s needs an implicit-tls or starttls address", service.name)
-		}
+	if cfg.NNTP.Enabled && cfg.NNTP.Implicit == "" && cfg.NNTP.StartTLS == "" {
+		return errors.New("nntp needs an implicit-tls or starttls address")
 	}
 	if cfg.Web.Enabled && cfg.Web.Address == "" {
 		return errors.New("web.address is required when web is enabled")
@@ -561,10 +614,8 @@ func (cfg Config) Validate() error {
 		return errors.New("metrics.address is required when metrics is enabled")
 	}
 	addresses := []struct{ name, value string }{
-		{"transit.implicit-tls", cfg.Transit.Implicit},
-		{"transit.starttls", cfg.Transit.StartTLS},
-		{"reader.implicit-tls", cfg.Reader.Implicit},
-		{"reader.starttls", cfg.Reader.StartTLS},
+		{"nntp.implicit-tls", cfg.NNTP.Implicit},
+		{"nntp.starttls", cfg.NNTP.StartTLS},
 		{"web.address", cfg.Web.Address},
 		{"metrics.address", cfg.Metrics.Address},
 	}

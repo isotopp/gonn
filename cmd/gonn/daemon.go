@@ -156,10 +156,11 @@ type daemon struct {
 	storage  *storage.Manager
 	// state is the admission state, which gonn storage check fails when
 	// it finds the metadata database or the article store damaged.
-	state      *admissionstate.Tracker
-	admission  *admission.Service
-	transit    *nntp.Service
-	reader     *nntp.Service
+	state     *admissionstate.Tracker
+	admission *admission.Service
+	// nntp serves peers and readers on one listener pair: a session
+	// starts in transit mode, and MODE READER switches it to reader mode.
+	nntp       *nntp.Service
 	access     *nntp.Access
 	readerCore *reader.Service
 	outbound   *outbound.Service
@@ -180,11 +181,17 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		return err
 	}
 	defer siteLock.Close()
+	env := site.Lookup(os.LookupEnv)
+	if err := site.RefuseRemovedVariables(env); err != nil {
+		return err
+	}
+	if err := migrateSite(siteDir); err != nil {
+		return err
+	}
 	file, keys, err := site.ReadKeys(siteDir)
 	if err != nil {
 		return err
 	}
-	env := site.Lookup(os.LookupEnv)
 	settings, err := site.RuntimeFrom(file, flags, env)
 	if err != nil {
 		return err
@@ -363,10 +370,8 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
 	defer stopLoginSweep()
-	server.transit = server.newNNTPService(ctx, nntp.TransitRole)
-	defer server.transit.Close()
-	server.reader = server.newNNTPService(ctx, nntp.ReaderRole)
-	defer server.reader.Close()
+	server.nntp = server.newNNTPService(ctx)
+	defer server.nntp.Close()
 	server.management = management.New(management.Options{
 		Site: siteDir, Certificate: server.currentCertificate, Locked: server.managementLocked, Started: server.started,
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
@@ -447,9 +452,12 @@ func openControlStore(ctx context.Context, siteDir string, cfg site.Config, opti
 	return metadata.OpenWithOptions(ctx, filepath.Join(sitefile.Path(siteDir, cfg.Paths.Storage), metadata.Filename), options)
 }
 
-func (s *daemon) newNNTPService(ctx context.Context, role nntp.Role) *nntp.Service {
+// newNNTPService requires the daemon's mutex, or runs before the daemon
+// serves. Reader mode starts as reader.enabled says, and publishSettings
+// changes it.
+func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 	return nntp.New(ctx, nntp.Options{
-		Role: role, Certificate: s.currentCertificate, Access: s.access, Readers: s.readerCore, Admission: s.admission,
+		ReaderMode: s.cfg.Reader.Enabled, Certificate: s.currentCertificate, Access: s.access, Readers: s.readerCore, Admission: s.admission,
 		Flow: s.flow, History: s.articles, Controls: s.controls, Storage: s.storage,
 		SessionLimit: s.runtime.SessionLimit(), LoginSessionsPerAddress: s.runtime.LoginSessionsPerAddress(),
 		IngestLimit:   s.runtime.IngestLimit(),

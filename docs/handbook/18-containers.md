@@ -75,22 +75,20 @@ On Red Hat's systems and their relatives, `semanage` is in the package `policyco
 
 ### The firewall and the standard ports
 
-An ordinary user may not open ports below 1024, so a container without root cannot publish 119 and 563. Let it publish high ports, and let the firewall lead the standard ports there. The example uses these:
+An ordinary user may not open ports below 1024, so a container without root cannot publish 119 and 563. Let it publish high ports, and let the firewall lead the standard ports there. Peers and readers use the same two NNTP ports. The example uses these:
 
 | Service | Port of the host | Clients connect to |
 |---|---|---|
-| Readers, implicit TLS | 1563 | 563 |
-| Readers, STARTTLS | 1119 | 119 |
-| Transit, implicit TLS | 1564 | 1564 |
-| Transit, STARTTLS | 1118 | 1118 |
+| NNTP, implicit TLS | 1563 | 563 |
+| NNTP, STARTTLS | 1119 | 119 |
 | Web apps | 8443 | 8443 |
 
-Newsreaders expect the standard ports, while peers are used to others. If your site has no readers, lead 563 to 1564 and 119 to 1118 instead. Open only the ports of services you offer. If you change a rule later, remove the old one first.
+Open only the ports of services you offer. If you change a rule later, remove the old one first. A site upgraded from separate ports for peers and readers may need the old peer ports redirected for a while, until its peers have moved to 563 and 119 ([chapter 16](16-upgrading.md#one-nntp-listener-pair-2026-12-20)).
 
 **With firewalld:**
 
 ```sh
-firewall-cmd --permanent --add-port=1564/tcp --add-port=1118/tcp --add-port=8443/tcp
+firewall-cmd --permanent --add-port=8443/tcp
 firewall-cmd --permanent --add-forward-port=port=563:proto=tcp:toport=1563
 firewall-cmd --permanent --add-forward-port=port=119:proto=tcp:toport=1119
 firewall-cmd --permanent --add-rich-rule='rule family="ipv6" forward-port port="563" protocol="tcp" to-port="1563"'
@@ -115,12 +113,12 @@ table inet gonn {
 }
 ```
 
-The first two lines remove an older version, so you can load the file again after a change. It covers IPv4 and IPv6, and only connections to the server itself. Load it, and accept the connections where you filter them. The chain in this example is that of [chapter 3](03-installing.md#open-the-transit-service-to-the-network):
+The first two lines remove an older version, so you can load the file again after a change. It covers IPv4 and IPv6, and only connections to the server itself. Load it, and accept the connections where you filter them. The chain in this example is that of [chapter 3](03-installing.md#open-the-nntp-service-to-the-network):
 
 ```sh
 nft -f /etc/nftables-gonn.nft
 nft add rule inet filter input ct status dnat tcp dport '{ 1119, 1563 }' accept
-nft add rule inet filter input tcp dport '{ 1118, 1564, 8443 }' accept
+nft add rule inet filter input tcp dport 8443 accept
 ```
 
 The filter sees the new port, not 119 or 563. `ct status dnat` accepts only redirected connections. To keep all this after a restart of the server, add `include "/etc/nftables-gonn.nft"` and the two filter rules to the file that the service `nftables` loads: `/etc/nftables.conf` on Debian and Ubuntu, `/etc/sysconfig/nftables.conf` on Red Hat's systems.
@@ -226,28 +224,28 @@ In a container nobody can reach a listener on `127.0.0.1`. So each listener need
 
 | Service | Variable | `PublishPort` |
 |---|---|---|
-| Transit, implicit TLS | `GONN_TRANSIT_IMPLICIT_TLS=[::]:1564` | `1564:1564` |
-| Transit, STARTTLS | `GONN_TRANSIT_STARTTLS=[::]:1118` | `1118:1118` |
-| Readers, implicit TLS | `GONN_READER_IMPLICIT_TLS=[::]:1563` | `1563:1563` |
-| Readers, STARTTLS | `GONN_READER_STARTTLS=[::]:1119` | `1119:1119` |
+| NNTP, implicit TLS | `GONN_NNTP_IMPLICIT_TLS=[::]:1563` | `1563:1563` |
+| NNTP, STARTTLS | `GONN_NNTP_STARTTLS=[::]:1119` | `1119:1119` |
 | Web apps | `GONN_WEB_ADDRESS=[::]:8443` | `8443:8443` |
 | Metrics | `GONN_METRICS_ADDRESS=[::]:9564` | `127.0.0.1:9564:9564` |
 
-The first number is the port of the host, the second the port in the container. If a port of the host is taken, change only the first number, and the [firewall](#the-firewall-and-the-standard-ports) with it. The file has the lines for transit; those for the other services are comments. Remove the `#` before both lines of each listener you need, restart, and [turn the service on](#run-gonns-commands).
+The first number is the port of the host, the second the port in the container. If a port of the host is taken, change only the first number, and the [firewall](#the-firewall-and-the-standard-ports) with it. The file has the lines for NNTP, which peers and readers share; those for the other services are comments. Remove the `#` before both lines of each listener you need, restart, and [turn the service on](#run-gonns-commands). Readers need no lines of their own, only `reader.enabled`.
 
-Without an address, a port is open on all IPv4 and IPv6 addresses of the host. With one, it is open only there: `192.0.2.10:1564:1564`. An IPv6 address goes in brackets.
+Without an address, a port is open on all IPv4 and IPv6 addresses of the host. With one, it is open only there: `192.0.2.10:1563:1563`. An IPv6 address goes in brackets.
 
 The plain metrics listener has no password. The example publishes it to the host itself, for a Prometheus there. gonn warns `plain metrics listener is not on loopback` all the same, because it only sees the container.
 
-**To turn a listener off,** remove its `PublishPort` line and set its variable to nothing, for example `Environment=GONN_TRANSIT_STARTTLS=`.
+**To turn a listener off,** remove its `PublishPort` line and set its variable to nothing, for example `Environment=GONN_NNTP_STARTTLS=`.
+
+**A unit from before the shared listeners stops gonn.** It sets variables for separate peer and reader listeners, which gonn no longer reads. `gonn serve` refuses to start while one of them is set, and names the variable that replaces it. Replace the four lines with the two above ([chapter 16](16-upgrading.md#one-nntp-listener-pair-2026-12-20)).
 
 ### What belongs in the unit, and what in `site.yaml`
 
 A variable in the unit beats `site.yaml`. `gonn config set` then still saves the value, and says that the variable holds:
 
 ```console
-$ gonn config set transit.starttls '[::]:1234'
-updated transit.starttls in site.yaml; GONN_TRANSIT_STARTTLS still sets the value in use
+$ gonn config set nntp.starttls '[::]:1234'
+updated nntp.starttls in site.yaml; GONN_NNTP_STARTTLS still sets the value in use
 ```
 
 So keep in the unit only what belongs to the container: the addresses of the listeners, beside their ports, and `TZ`. Keep everything else in `site.yaml`, where `gonn config set` and `gonn reload` change it without a restart.
@@ -292,8 +290,8 @@ $ podman ps --format '{{.Names}} {{.Status}}'
 gonn Up 2 minutes (healthy)
 $ gonn stats
 gonn is running
-transit implicit TLS: [::]:1564
-transit STARTTLS: [::]:1118
+NNTP implicit TLS: [::]:1563
+NNTP STARTTLS: [::]:1119
 ...
 admission: running
 ```
@@ -301,16 +299,16 @@ admission: running
 `gonn stats` shows the ports in the container. Now check from **another** machine that the port is open and that gonn sees the right address. Connect, log in with a wrong name and password, and leave:
 
 ```console
-$ openssl s_client -quiet -crlf -connect news.example.net:1564
+$ openssl s_client -quiet -crlf -connect news.example.net:563
 ...
-201 gonn transit ready
+201 gonn ready
 AUTHINFO USER nobody
 381 Password required
 AUTHINFO PASS wrong
 481 Authentication rejected
 ```
 
-With readers turned on, do the same at port 563, which tries the redirect too. The log must have the address of that machine:
+Port 563 tries the redirect too. The log must have the address of that machine:
 
 ```console
 $ journalctl --user -u gonn | grep 'login failed'

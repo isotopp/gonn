@@ -37,9 +37,9 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	controlTestCommand(t, binary, siteDir, true, "reader", "disable", "disabled-fixture")
 
 	status := controlTestCommand(t, binary, siteDir, true, "stats")
-	if !strings.Contains(status, "reader implicit TLS: \n") || !strings.Contains(status, "reader STARTTLS: \n") {
-		t.Fatalf("reader listeners should be disabled by default: %q", status)
-	}
+	implicit := transitTestAddress(t, status, "NNTP implicit TLS")
+	startTLS := transitTestAddress(t, status, "NNTP STARTTLS")
+	expectNoReaderMode(t, siteDir, implicit)
 	upstream, upstreamReader := dialIHAVEPeer(t, binary, siteDir)
 	defer upstream.Close()
 	before := "<transit-reader-off@example.net>"
@@ -48,13 +48,8 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	set := func(key, value string) {
 		controlTestCommand(t, binary, siteDir, true, "config", "set", key, value)
 	}
-	set("reader.implicit-tls", "127.0.0.1:0")
-	set("reader.starttls", "127.0.0.1:0")
 	set("reader.enabled", "true")
 	controlTestCommand(t, binary, siteDir, true, "reload")
-	status = controlTestCommand(t, binary, siteDir, true, "stats")
-	implicit := transitTestAddress(t, status, "reader implicit TLS")
-	startTLS := transitTestAddress(t, status, "reader STARTTLS")
 
 	readerConn, reader := connectReaderFixture(t, siteDir, implicit, false)
 	defer readerConn.Close()
@@ -84,12 +79,11 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	refused, refusedReader := connectReaderFixture(t, siteDir, implicit, false)
 	readerFixtureAuth(t, refused, refusedReader, "management-fixture", "fixture-reader", 481)
 	refused.Close()
-	// Prebind a conflicting reader listener and verify that the failed update
-	// keeps the previous reader sockets and the transit service.
-	transit := transitTestAddress(t, status, "transit implicit TLS")
-	controlTestCommand(t, binary, siteDir, false, "config", "set", "reader.implicit-tls", transit)
+	// A listener moved onto the other one's address is refused, and the
+	// failed update keeps the listeners as they were.
+	controlTestCommand(t, binary, siteDir, false, "config", "set", "nntp.starttls", implicit)
 	if updated := controlTestCommand(t, binary, siteDir, true, "stats"); statsListeners(updated) != statsListeners(status) {
-		t.Fatalf("failed reader rebind changed listeners: %q", updated)
+		t.Fatalf("failed rebind changed listeners: %q", updated)
 	}
 	upgrade, upgradeReader := connectReaderFixture(t, siteDir, startTLS, true)
 	defer upgrade.Close()
@@ -99,15 +93,8 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	controlTestCommand(t, binary, siteDir, true, "reader", "enable", "reader-fixture")
 
 	set("reader.enabled", "false")
-	if _, err := upgradeReader.ReadByte(); err == nil {
-		t.Fatal("reader connection stayed usable after the service was disabled")
-	} else if failure, ok := err.(net.Error); ok && failure.Timeout() {
-		t.Fatal("reader connection was not closed after the service was disabled")
-	}
-	if conn, err := net.DialTimeout("tcp", implicit, daemonGuard()); err == nil {
-		conn.Close()
-		t.Fatal("reader listener stayed open after disable")
-	}
+	expectClosed(t, upgradeReader, "reader connection after reader mode was turned off")
+	expectNoReaderMode(t, siteDir, implicit)
 	after := "<transit-reader-disabled@example.net>"
 	offerArticle(t, upstream, upstreamReader, after, ihaveArticle(after, "local.carried", time.Now(), "", "fixture\r\n"), 235)
 
@@ -154,7 +141,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 		t.Fatal("saved reader group policy did not match allowed and excluded groups")
 	}
 	restarted := controlTestCommand(t, binary, siteDir, true, "stats")
-	conn, buf := connectReaderFixture(t, siteDir, transitTestAddress(t, restarted, "reader implicit TLS"), false)
+	conn, buf := connectReaderFixture(t, siteDir, transitTestAddress(t, restarted, "NNTP implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-reader", 481)
 	readerFixtureAuth(t, conn, buf, "reader-fixture", "fixture-rotated", 281)
@@ -210,7 +197,7 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 	sendNNTPCommand(t, transitConn, transitReader, "CHECK "+owned, 438)
 	sendNNTPCommand(t, transitConn, transitReader, "IHAVE "+owned, 435)
 
-	replacementConn, replacementReader := connectReaderFixture(t, siteDir, transitTestAddress(t, restarted, "reader implicit TLS"), false)
+	replacementConn, replacementReader := connectReaderFixture(t, siteDir, transitTestAddress(t, restarted, "NNTP implicit TLS"), false)
 	defer replacementConn.Close()
 	readerFixtureAuth(t, replacementConn, replacementReader, "reader-fixture", "fixture-rotated", 281)
 	browseResponse(t, replacementConn, replacementReader, "POST", "340")
@@ -222,12 +209,41 @@ func TestReaderServiceCredentialsAndLifecycle(t *testing.T) {
 
 }
 
+// connectReaderFixture connects a newsreader to the NNTP listener at
+// address, with implicit TLS or, with upgrade, by STARTTLS, and switches
+// the session to reader mode with MODE READER, before STARTTLS as RFC 4642
+// asks. The session has not logged in.
+// expectNoReaderMode connects to the implicit TLS listener at address and
+// checks that MODE READER is refused while reader.enabled is off, and the
+// connection closed.
+func expectNoReaderMode(t *testing.T, site, address string) {
+	t.Helper()
+	conn, reader, greeting := nntpGreeting(t, site, address, true)
+	if greeting != "201 gonn ready\r\n" {
+		t.Fatalf("greeting %q; want 201 gonn ready", greeting)
+	}
+	sendNNTPCommand(t, conn, reader, "MODE READER", 502)
+	expectClosed(t, reader, "connection after MODE READER got 502")
+}
+
+// expectClosed checks that gonn closes the connection of reader, rather
+// than leaving it open until the read times out.
+func expectClosed(t *testing.T, reader *bufio.Reader, what string) {
+	t.Helper()
+	if line, err := reader.ReadString('\n'); err == nil {
+		t.Fatalf("%s stayed open and sent %q", what, line)
+	} else if failure, ok := err.(net.Error); ok && failure.Timeout() {
+		t.Fatalf("%s was not closed", what)
+	}
+}
+
 func connectReaderFixture(t *testing.T, site, address string, upgrade bool) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	raw := dialTransitTest(t, address)
 	if upgrade {
 		reader := bufio.NewReader(raw)
 		expectNNTPResponse(t, reader, 201)
+		sendNNTPCommand(t, raw, reader, "MODE READER", 201)
 		sendNNTPCommand(t, raw, reader, "AUTHINFO USER reader-fixture", 483)
 		sendNNTPCommand(t, raw, reader, "STARTTLS", 382)
 	}
@@ -239,6 +255,7 @@ func connectReaderFixture(t *testing.T, site, address string, upgrade bool) (net
 	reader := bufio.NewReader(conn)
 	if !upgrade {
 		expectNNTPResponse(t, reader, 201)
+		sendNNTPCommand(t, conn, reader, "MODE READER", 201)
 	}
 	return conn, reader
 }

@@ -28,7 +28,7 @@ type authSite struct {
 func authSites(setup *Setup) []authSite {
 	return []authSite{
 		{"INN", DialSTARTTLS, innReaderAddress, setup.INNTLS, setup.CompareINNPassword},
-		{"gonn", DialTLS, gonnReaderAddress, setup.GonnTLS, setup.CompareGonnPassword},
+		{"gonn", DialTLS, gonnImplicitTLSAddress, setup.GonnTLS, setup.CompareGonnPassword},
 	}
 }
 
@@ -132,7 +132,12 @@ func TestAuthentication(t *testing.T) {
 			command(first, "AUTHINFO USER "+compareUser),
 			command(first, "AUTHINFO PASS "+wrong),
 		}
+		// The first session's MODE READER switched gonn's to reader mode;
+		// the second switches before it logs in, as readers do.
 		second := site.connect(t)
+		if err := second.ModeReader(); err != nil {
+			t.Fatalf("%s reader: %v", site.name, err)
+		}
 		got = append(got,
 			command(second, "AUTHINFO USER "+compareUser),
 			command(second, "AUTHINFO PASS "+site.password))

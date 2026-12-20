@@ -73,6 +73,7 @@ git diff --stat <running revision>..<new revision> -- '*.go' README.md docs/
 The new version may:
 
 - **Refuse a store it cannot use.** The stores hold the version of their format. If gonn cannot use one, it does not start, changes nothing, and says why. See the notes below.
+- **Migrate `site.yaml`.** The file has a format version in its top-level key `version`; a file without one is version 1. The version describes the file's format, not gonn's release, and changes only when keys move. On start, `gonn serve` brings an older file to the current version step by step, writes the result, and keeps the original next to it as `site.yaml.v1` (for version 1). If that copy is already there, gonn never overwrites it. Your comments and the order of the keys stay; a removed key's comments move to the key that replaces it. The journal has one `site.yaml migrated` line per change, key by key, and one that names the copy. `gonn config set` does the same if it finds an older file; `gonn reload` reads one as if it had been migrated and writes nothing. If a step can't decide something, gonn does not start, changes nothing, and says what you have to choose. A file with a version this gonn doesn't know, such as one a newer gonn wrote, is refused with the version in the message.
 - **Rewrite `nnrp/readers.yaml`** to add account identities to accounts that lack them.
 - **Drop retired settings.** For example, gonn ignores the old `withdrawal` section of `site.yaml` and leaves it out the next time it saves the file.
 - **Discard work an older version left that the new one no longer uses.** For example, the upgrade that changed cancel handling discarded queued withdrawals and held replacements.
@@ -80,6 +81,32 @@ The new version may:
 Read the commit log for anything else.
 
 ## Notes for particular upgrades
+
+### One NNTP listener pair (2026-12-20)
+
+Peers and readers now share one listener for implicit TLS and one for STARTTLS: a session starts in transit mode, and `MODE READER` switches it to reader mode ([chapter 5](05-configuration.md)). `site.yaml` becomes version 2, and gonn migrates it on the first start:
+
+| Version 1 | Version 2 |
+|---|---|
+| `transit.implicit-tls`, `reader.implicit-tls` | `nntp.implicit-tls`: the one that is set. If both are set and differ, the reader's address, and the journal names the transit address that is no longer used. |
+| `transit.starttls`, `reader.starttls` | `nntp.starttls`, by the same rule |
+| `transit.enabled` | `nntp.enabled`: on if `transit.enabled` or `reader.enabled` is on, since readers need the listeners too |
+| `concurrency.max-sessions` | Twice the old value, since there used to be one pool per service. Unset stays unset. |
+
+Readers keep their address because there are many of them, and a peer is told about a new port in one message. If your peers used the transit ports, tell them the new ones before you upgrade, or put the old ports on a firewall redirect until they have moved.
+
+**Check the four addresses before you upgrade.** `gonn stats` on the old binary lists them. If transit and reader listened on different hosts, not only on different ports, the one listener pair gets the reader's host, and peers may no longer reach it. A common case is readers on `127.0.0.1`, behind stunnel or a proxy, and peers on a public or LAN address. The journal names the transit address that is no longer used. Decide on one address that both peers and readers can reach, often `[::]`, and set it after the first start:
+
+```sh
+gonn config set --site /var/lib/gonn nntp.implicit-tls '[::]:563'
+gonn config set --site /var/lib/gonn nntp.starttls '[::]:119'
+```
+
+**Readers must now send `MODE READER`.** Every session starts in transit mode. Thunderbird, slrn, tin and Pan send `MODE READER` on their own; Python's `nntplib` only with `readermode=True`. A newsreader that doesn't gets `481` for a correct password, and the journal logs `login failed` with `service=transit` ([chapter 10](10-readers.md#newsreaders-must-send-mode-reader)).
+
+**Variables can't be migrated.** `gonn serve` refuses to start while `GONN_TRANSIT_ENABLED`, `GONN_TRANSIT_IMPLICIT_TLS`, `GONN_TRANSIT_STARTTLS`, `GONN_READER_IMPLICIT_TLS` or `GONN_READER_STARTTLS` is set, and names the variable that replaces it: `GONN_NNTP_ENABLED`, `GONN_NNTP_IMPLICIT_TLS` or `GONN_NNTP_STARTTLS`. Change the unit or the container's environment before the restart. `GONN_MAX_SESSIONS` is not doubled; it now counts peers and readers together, so double it yourself if you set it.
+
+A commented-out `max-sessions` in a `site.yaml` that `gonn init` wrote shows the old default of 128 and the old description; the new default is 256.
 
 ### The article store (2026-12-17)
 
@@ -181,6 +208,8 @@ To go back after a schema upgrade:
 4. Start gonn.
 
 Articles accepted while the new version ran are still in the buffers, but the restored stores do not know them. Readers cannot see them, and peers may offer them again; they are accepted as new. Reader posts made since the backup lose their ownership.
+
+**`site.yaml` goes back too.** An older binary refuses a key it doesn't know, `version` included, so a site whose file was migrated needs the original: after step 1, `mv /var/lib/gonn/site.yaml.v1 /var/lib/gonn/site.yaml`. Changes made since the upgrade, such as with `gonn config set`, are lost with it; make them again in the restored file. Remove the old variables from the environment again, if you replaced them. Without the copy, remove `version` and write the old keys back by hand, with the table of the upgrade's note read from right to left.
 
 If the upgrade did not change the schema, the old binary starts on the same stores, and step 2 is not needed. Try starting the old binary first; it refuses cleanly if it cannot use one of them.
 

@@ -58,7 +58,6 @@ func (f *ringFixture) enableDownstreamAndReader() {
 		f.t.Fatal(err)
 	}
 	controlTestCommand(f.t, f.binary, f.site, true, "reader", "add", "reader-fixture", "--groups", "*", "--password-file", secret)
-	controlTestCommand(f.t, f.binary, f.site, true, "config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	controlTestCommand(f.t, f.binary, f.site, true, "config", "set", "reader.enabled", "true")
 }
 
@@ -66,7 +65,7 @@ func (f *ringFixture) enableDownstreamAndReader() {
 func (f *ringFixture) newsreader() (net.Conn, *bufio.Reader) {
 	f.t.Helper()
 	status := controlTestCommand(f.t, f.binary, f.site, true, "stats")
-	conn, reader := connectReaderFixture(f.t, f.site, transitTestAddress(f.t, status, "reader implicit TLS"), false)
+	conn, reader := connectReaderFixture(f.t, f.site, transitTestAddress(f.t, status, "NNTP implicit TLS"), false)
 	readerFixtureAuth(f.t, conn, reader, "reader-fixture", "fixture-reader", 281)
 	return conn, reader
 }

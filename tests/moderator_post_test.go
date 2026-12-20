@@ -28,11 +28,10 @@ func TestModeratorPostsApprovedArticles(t *testing.T) {
 	if list := control("reader", "list"); list != "mod\tenabled\tlocal.*\tmoderates=local.other\n" {
 		t.Fatalf("reader list = %q", list)
 	}
-	control("config", "set", "reader.implicit-tls", "127.0.0.1:0")
 	control("config", "set", "reader.enabled", "true")
 	setDownstream(t, binary, site, peer.address, "--tls-ca", peer.ca)
 	subscribeDownstream(t, binary, site)
-	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "reader implicit TLS"), false)
+	conn, read := connectReaderFixture(t, site, transitTestAddress(t, control("stats"), "NNTP implicit TLS"), false)
 	defer conn.Close()
 	readerFixtureAuth(t, conn, read, "mod", "fixture-reader", 281)
 

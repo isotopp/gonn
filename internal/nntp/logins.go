@@ -92,19 +92,19 @@ func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal string)
 	}), ""
 }
 
-// refusalLog logs a service's refused connections at INFO, at most once
-// per address per refusalLogInterval:
+// refusalLog logs the service's refused connections at INFO, at most once
+// per address per refusalLogInterval. A refused connection has no mode
+// yet, so the line names the service:
 //
-//	INFO connection refused service=<service> addr=<ip> reason=<reason>
+//	INFO connection refused service=nntp addr=<ip> reason=<reason>
 type refusalLog struct {
-	role Role
 	now  func() time.Time
 	mu   sync.Mutex
 	last map[netip.Addr]time.Time // When each address was last logged.
 }
 
-func newRefusalLog(role Role, now func() time.Time) *refusalLog {
-	return &refusalLog{role: role, now: now, last: make(map[netip.Addr]time.Time)}
+func newRefusalLog(now func() time.Time) *refusalLog {
+	return &refusalLog{now: now, last: make(map[netip.Addr]time.Time)}
 }
 
 // refused logs the refusal of a connection from remote, unless one from
@@ -130,13 +130,14 @@ func (l *refusalLog) refused(remote net.Addr, reason string) {
 	}
 	l.last[addr] = now
 	l.mu.Unlock()
-	slog.Info("connection refused", "service", string(l.role), "addr", addr.String(), "reason", reason)
+	slog.Info("connection refused", "service", serviceName, "addr", addr.String(), "reason", reason)
 }
 
-// admit starts a session for conn, or refuses it with a 400 greeting when
+// admit starts a session for conn, accepted by the listener whose context
+// is listener, or refuses it with a 400 greeting when
 // the service has GONN_MAX_SESSIONS sessions, or too many sessions that have
 // not logged in, in all or from conn's address.
-func (s *Service) admit(ctx context.Context, conn net.Conn, implicit bool) {
+func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) {
 	select {
 	case s.sessions <- struct{}{}:
 	default:
@@ -152,7 +153,7 @@ func (s *Service) admit(ctx context.Context, conn net.Conn, implicit bool) {
 	s.workers.Go(func() {
 		defer func() { <-s.sessions }()
 		defer loggedIn()
-		s.serveSession(ctx, conn, implicit, loggedIn)
+		s.serveSession(listener, conn, implicit, loggedIn)
 	})
 }
 

@@ -35,7 +35,7 @@ Agree on the following with the other site's administrator. [The peering request
 On ourside, before the first recipe:
 
 1. `path-identity` is `ourside.example.com`, your fully qualified Netnews name ([chapter 3](03-installing.md#set-the-sites-name)). The placeholder `gonn` must not reach other sites.
-2. The transit service listens on `[::]:563`, and the firewall lets the peer in ([chapter 3](03-installing.md#open-the-transit-service-to-the-network)). Only needed if the peer connects to you.
+2. The NNTP service listens on `[::]:563`, and the firewall lets the peer in ([chapter 3](03-installing.md#open-the-nntp-service-to-the-network)). Readers use the same port, so nothing changes here when you add them. Only needed if the peer connects to you.
 3. The certificate is from a public CA and valid for `ourside.example.com` ([chapter 4](04-tls.md#lets-encrypt-with-certbot)).
 4. The groups you want to exchange are in your catalogue (chapter 7). The recipes use `comp.*` and `sci.*`, and `local.test` for a test article.
 
@@ -207,7 +207,7 @@ Both recipes need this once.
    foreground = yes
    pid =
 
-   ; innfeed -> gonn's transit service, with ourside's certificate checked
+   ; innfeed -> gonn's implicit-TLS port, with ourside's certificate checked
    [innfeed-to-gonn]
    client = yes
    accept = 127.0.0.1:10563
@@ -257,7 +257,7 @@ Both recipes need this once.
 
    ```console
    $ printf 'QUIT\r\n' | nc 127.0.0.1 10563
-   201 gonn transit ready
+   201 gonn ready
    205 Connection closing
    ```
 
@@ -383,15 +383,15 @@ gonn peer outbound set --site /var/lib/gonn theirside.example.com --connections 
 
 gonn always uses TLS for outbound feeds and verifies the peer's certificate before it sends the password. There is no plain-text mode. The outbound password is stored in plain text in the peer's `identity.yaml`, because gonn must send it. The file and its directory are readable only by the daemon user.
 
-### What the transit service expects of a peer
+### What gonn expects of a peer
 
-gonn's transit service requires TLS, also on the STARTTLS port: a peer that sends commands before `STARTTLS` gets `483 Encryption required`. After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds (`login.deadline`). Three failed logins close the connection.
+A peer's session stays in transit mode: it never sends `MODE READER`. gonn's NNTP service requires TLS, also on the STARTTLS port: a peer that sends commands before `STARTTLS` gets `483 Encryption required`. After TLS, the peer must log in with `AUTHINFO USER` and `AUTHINFO PASS` within 20 seconds (`login.deadline`). Three failed logins close the connection.
 
-Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). The transit service offers no reading commands; a peer that tries `GROUP` gets `500 Command unavailable`, and one that tries `MODE READER` gets `502 Transit service only` and is disconnected. An idle session is closed after three minutes.
+Once logged in, the peer can use `IHAVE` or streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`). Transit mode offers no reading commands; a logged-in peer that tries `GROUP` gets `500 Command unavailable`. `MODE READER` after a peer login gets `502 Already logged in as a peer`, and the connection closes. An idle session is closed after three minutes.
 
 **A malformed `TAKETHIS` command ends the session.** The article follows the command at once, so when gonn cannot read the command line, for example because it is too long, it would take the lines of the article for commands. It answers `501` and closes the connection. A `TAKETHIS` before TLS or before login ends the session too ([details](../reference/nntp-responses.md#refused-takethis-commands)).
 
-A peer login works on the transit service, and on the management service to manage the peer's own subscription ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)). A reader login works only on the reader service.
+A peer login works in transit mode, and on the management service to manage the peer's own subscription ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)). A reader login works only in reader mode, after `MODE READER`; in transit mode it gets `481`.
 
 ### What the inbound counters mean
 

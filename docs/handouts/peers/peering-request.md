@@ -12,7 +12,7 @@ We would like to exchange Usenet articles with your site. This page describes ou
 |---|---|
 | Site | `<site name>`, run by `<organisation>` |
 | Path identity | `<path identity>`, the name we add to `Path` |
-| News software | gonn, an NNTP transit server |
+| News software | gonn, an NNTP server for peers and readers |
 | Technical contact | `<name, email, phone>` |
 | Abuse contact | `<abuse address>` |
 | Groups we carry | `<hierarchies, e.g. comp.*, sci.*, de.*>` |
@@ -32,6 +32,7 @@ You connect to our server and offer articles.
 | Certificate | `<issued by a public CA / our CA certificate is attached>` |
 | Login | `AUTHINFO USER` and `AUTHINFO PASS`. We will send the username and password separately. |
 | Protocols | Streaming (`MODE STREAM`, `CHECK`, `TAKETHIS`) or `IHAVE` |
+| `MODE READER` | Do not send it. Our newsreaders use the same ports and send it; after it, your login is checked against our readers' accounts and fails. |
 
 Please send us only the groups we carry: `<patterns>`. We can reject articles with no carried group only after they have been transferred once, so sending them wastes bandwidth on both sides.
 

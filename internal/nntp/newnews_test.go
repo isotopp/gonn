@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"gonn/internal/articles"
-	"gonn/internal/nntp"
 )
 
 const newnewsReply = "230 List of new articles follows"
@@ -18,7 +17,7 @@ const newnewsReply = "230 List of new articles follows"
 func newnewsSite(t *testing.T) (s *testSite, arrive func(at time.Time, id, newsgroups string)) {
 	t.Helper()
 	clock := newgroupsNow
-	s = newTestSite(t, nntp.ReaderRole, siteOptions{now: func() time.Time { return clock }})
+	s = newTestSite(t, siteOptions{now: func() time.Time { return clock }})
 	return s, func(at time.Time, id, newsgroups string) {
 		t.Helper()
 		clock = at
@@ -81,7 +80,7 @@ func TestNewnews(t *testing.T) {
 // NEWNEWS with arguments RFC 3977 §7.4.1 does not allow answers 501
 // (§3.2.1), and leaves the session usable.
 func TestNewnewsInvalidArguments(t *testing.T) {
-	c := newTestSite(t, nntp.ReaderRole, siteOptions{}).reader()
+	c := newTestSite(t, siteOptions{}).reader()
 	for _, test := range []struct{ args, want string }{
 		{"", "501 Invalid wildmat"},
 		{"!local.* 20261201 000000", "501 Invalid wildmat"},
@@ -152,7 +151,7 @@ func TestNewnewsListsOnlyRetrievableArticles(t *testing.T) {
 // While a client reads its long list slowly, articles are filed and synced,
 // and other readers find them.
 func TestNewnewsToASlowClientHoldsNothingUp(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	ctx := context.Background()
 	const listed = 120 // More than a write buffer of Message-IDs.
 	id := func(i int) string { return fmt.Sprintf("<%s-%d@example.net>", strings.Repeat("long", 10), i) }

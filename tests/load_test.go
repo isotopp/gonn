@@ -146,7 +146,7 @@ func relayLoad(t *testing.T, articles int, beside webLoad) loadResult {
 	addLoadGroups(t, binary, relay)
 	prepareLoadStorage(t, binary, relay)
 
-	address := transitTestAddress(t, controlTestCommand(t, binary, relay, true, "stats"), "transit implicit TLS")
+	address := transitTestAddress(t, controlTestCommand(t, binary, relay, true, "stats"), "NNTP implicit TLS")
 	if rtt := loadSetting(t, "GONN_LOAD_RTT", 0); rtt > 0 {
 		address = startDelayProxy(t, address, time.Duration(rtt)*time.Millisecond/2)
 	}

@@ -9,10 +9,8 @@ A news site fails quietly. A peer stops feeding you, a downstream stops acceptin
 ```console
 $ gonn stats --site /var/lib/gonn
 gonn is running
-transit implicit TLS: [::]:563
-transit STARTTLS: [::]:119
-reader implicit TLS:
-reader STARTTLS:
+NNTP implicit TLS: [::]:563
+NNTP STARTTLS: [::]:119
 management HTTPS: [::]:8443
 metrics HTTP: 127.0.0.1:9564
 uptime: 26h3m12s
@@ -60,7 +58,7 @@ The dots stand for lines left out here: the reader posts ([below](#posts-to-mode
 
 Read it from the top:
 
-- **Listeners.** An empty address means that service is off.
+- **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
 - **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) explains each state.
 - **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero. It counts articles that were sent and could not be filed, not offers that gonn put off while admission was stopped, so watch `admission:` as well.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
@@ -252,7 +250,7 @@ promtool test rules alerts_test.yml
 
 ## External checks
 
-Check each public listener from outside, the way peers and readers see it. The [blackbox exporter](https://github.com/prometheus/blackbox_exporter) module in [`examples/prometheus/blackbox.yml`](../examples/prometheus/blackbox.yml) opens a TLS connection, verifies the certificate, and expects gonn's `201` greeting. Probe the transit and reader implicit-TLS ports. It also yields `probe_ssl_earliest_cert_expiry` for the certificate alert.
+Check each public listener from outside, the way peers and readers see it. The [blackbox exporter](https://github.com/prometheus/blackbox_exporter) module in [`examples/prometheus/blackbox.yml`](../examples/prometheus/blackbox.yml) opens a TLS connection, verifies the certificate, and expects gonn's `201` greeting. Probe the NNTP implicit-TLS port, which peers and readers share. It also yields `probe_ssl_earliest_cert_expiry` for the certificate alert.
 
 By hand:
 
@@ -261,7 +259,7 @@ openssl s_client -connect news.example.net:563 -servername news.example.net -ver
 openssl s_client -connect news.example.net:119 -starttls nntp -verify_return_error </dev/null
 ```
 
-The first prints `201 gonn transit ready` (or `reader`) after the certificate check.
+The first prints `201 gonn ready` after the certificate check.
 
 ## Logs
 
@@ -274,7 +272,7 @@ journalctl -u gonn --since today
 At startup gonn logs its runtime settings, where each setting comes from ([chapter 5](05-configuration.md#changing-settings-on-a-running-site)), the check of the [metadata database](13-backup-and-recovery.md#a-damaged-metadata-database) and the [article store](13-backup-and-recovery.md#a-damaged-article-store), and `gonn ready`:
 
 ```text
-2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=128 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=301989888 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
+2026/12/14 15:12:09 INFO runtime settings threads=18 ingest-workers=144 max-sessions=256 max-login-sessions-per-address=8 write-batch=256 outbound-window=256 sync-interval=1s sync-bytes=67108864 spool-reserve=67108864 storage-metrics-interval=1m0s min-free=1073741824 metadata-check-at-start=true article-cache=301989888 login-window=10m0s login-delay-after=5 login-max-delay=30s login-lockout-after=20 login-lockout=15m0s max-pending-controls=10000 checkgroups-max-bytes=1048576 checkgroups-max-lines=20000 max-pending-checkgroups-bytes=67108864
 2026/12/14 15:12:09 INFO settings sources path-identity=site.yaml mail-complaints-to=default ...
 2026/12/14 15:12:11 INFO metadata database checked took=0s
 2026/12/14 15:12:11 INFO article store checked took=65ms

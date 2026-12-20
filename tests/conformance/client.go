@@ -60,9 +60,8 @@ func DialTLS(address string, cfg *tls.Config, timeout time.Duration) (*Client, e
 	return client, nil
 }
 
-// DialSTARTTLS connects in plain text, reads the greeting, and starts TLS
-// with STARTTLS (RFC 4642) before anything else is sent.
-func DialSTARTTLS(address string, cfg *tls.Config, timeout time.Duration) (*Client, error) {
+// DialPlain connects without TLS and reads the greeting.
+func DialPlain(address string, timeout time.Duration) (*Client, error) {
 	conn, err := net.DialTimeout("tcp", address, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("connect %s: %w", address, err)
@@ -72,22 +71,52 @@ func DialSTARTTLS(address string, cfg *tls.Config, timeout time.Duration) (*Clie
 		conn.Close()
 		return nil, fmt.Errorf("greeting from %s: %w", address, err)
 	}
-	response, err := client.Command("STARTTLS")
+	return client, nil
+}
+
+// DialSTARTTLS connects in plain text, reads the greeting, and starts TLS
+// with STARTTLS (RFC 4642) before anything else is sent.
+func DialSTARTTLS(address string, cfg *tls.Config, timeout time.Duration) (*Client, error) {
+	client, err := DialPlain(address, timeout)
+	if err != nil {
+		return nil, err
+	}
+	response, err := client.StartTLS(cfg)
 	if err == nil && response.Code != 382 {
 		err = fmt.Errorf("STARTTLS: %s", response)
 	}
 	if err != nil {
-		conn.Close()
-		return nil, err
+		client.conn.Close()
+		return nil, fmt.Errorf("%s: %w", address, err)
 	}
-	secure := tls.Client(conn, cfg)
-	secure.SetDeadline(time.Now().Add(timeout))
-	if err := secure.Handshake(); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("STARTTLS handshake with %s: %w", address, err)
-	}
-	client.conn, client.reader = secure, bufio.NewReaderSize(secure, nntpwire.BufferSize)
 	return client, nil
+}
+
+// StartTLS sends STARTTLS and, after 382, does the TLS handshake (RFC 4642
+// section 2.2). Any other reply is returned without an error, and the
+// session goes on in plain text.
+func (c *Client) StartTLS(cfg *tls.Config) (Response, error) {
+	response, err := c.Command("STARTTLS")
+	if err != nil || response.Code != 382 {
+		return response, err
+	}
+	secure := tls.Client(c.conn, cfg)
+	secure.SetDeadline(time.Now().Add(c.timeout))
+	if err := secure.Handshake(); err != nil {
+		return response, fmt.Errorf("STARTTLS handshake: %w", err)
+	}
+	c.conn, c.reader = secure, bufio.NewReaderSize(secure, nntpwire.BufferSize)
+	return response, nil
+}
+
+// ModeReader sends MODE READER (RFC 3977 section 5.3), and fails unless
+// the reply is 200 or 201.
+func (c *Client) ModeReader() error {
+	response, err := c.Command("MODE READER")
+	if err == nil && response.Code != 200 && response.Code != 201 {
+		err = fmt.Errorf("MODE READER: %s", response)
+	}
+	return err
 }
 
 // Close sends QUIT, without waiting long for its reply, and closes the

@@ -6,20 +6,18 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"gonn/internal/nntp"
 )
 
-// reader is a reader session logged in as the fixture reader.
+// reader is a session in reader mode, logged in as the fixture reader.
 func (s *testSite) reader() *client {
 	s.t.Helper()
-	c := s.dial(true)
+	c := s.switched(true)
 	c.login(readerUser, readerSecret, 281)
 	return c
 }
 
 func TestReaderCommandsBeforeLogin(t *testing.T) {
-	c := newTestSite(t, nntp.ReaderRole, siteOptions{}).dial(true)
+	c := newTestSite(t, siteOptions{}).switched(true)
 	c.do("MODE READER", 201)
 	c.do("mode reader", 201)
 	for _, command := range []string{"MODE", "MODE STREAM", "MODE READER now"} {
@@ -44,7 +42,7 @@ func TestReaderCommandsBeforeLogin(t *testing.T) {
 }
 
 func TestReaderCommandsAfterLogin(t *testing.T) {
-	c := newTestSite(t, nntp.ReaderRole, siteOptions{}).reader()
+	c := newTestSite(t, siteOptions{}).reader()
 	c.do("MODE READER", 200)
 	c.do("IHAVE <id@example.net>", 500)
 	c.do("MODE STREAM", 501)
@@ -53,7 +51,7 @@ func TestReaderCommandsAfterLogin(t *testing.T) {
 // GROUP and LISTGROUP of RFC 3977 §6.1.1 and §6.1.2, over the groups the
 // reader may see.
 func TestReaderGroupSelection(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	s.file("<two@example.net>", carriedGroup+","+hiddenGroup, "two\r\n")
 	s.file("<three@example.net>", carriedGroup, "three\r\n")
@@ -87,7 +85,7 @@ func TestReaderGroupSelection(t *testing.T) {
 // LIST ACTIVE, NEWSGROUPS and OVERVIEW.FMT of RFC 3977 §7.6 and RFC 6048,
 // over the groups the reader may see.
 func TestReaderList(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	s.file("<two@example.net>", carriedGroup, "two\r\n")
 	c := s.reader()
@@ -117,7 +115,7 @@ func TestReaderList(t *testing.T) {
 
 // OVER of RFC 3977 §8.3, by range and by the current article.
 func TestReaderOverview(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	s.file("<two@example.net>", carriedGroup, "two\r\nlines\r\n")
 	c := s.reader()
@@ -153,7 +151,7 @@ func TestReaderOverview(t *testing.T) {
 // An empty range or a number not in the group: OVER answers 423 (RFC 3977
 // §8.3.2), XOVER answers 420 (RFC 2980 §2.8), as XHDR does.
 func TestReaderOverviewEmptyRange(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	s.file("<one@example.net>", carriedGroup, "one\r\n")
 	c := s.reader()
 	c.do("GROUP "+carriedGroup, 211)
@@ -175,7 +173,7 @@ func TestReaderOverviewEmptyRange(t *testing.T) {
 // and by the current article. An article is found only through a group the
 // reader may see, and its Xref lists only those.
 func TestReaderRetrieval(t *testing.T) {
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{})
+	s := newTestSite(t, siteOptions{})
 	const one, both, hidden = "<one@example.net>", "<both@example.net>", "<hidden@example.net>"
 	s.file(one, carriedGroup, ".dotted body\r\n")
 	s.file(hidden, hiddenGroup, "hidden\r\n")
@@ -234,7 +232,7 @@ func TestReaderRetrieval(t *testing.T) {
 // or 441.
 func TestReaderPost(t *testing.T) {
 	syncErr := make(chan error, 1)
-	s := newTestSite(t, nntp.ReaderRole, siteOptions{syncNow: func(context.Context) error {
+	s := newTestSite(t, siteOptions{syncNow: func(context.Context) error {
 		select {
 		case err := <-syncErr:
 			return err
