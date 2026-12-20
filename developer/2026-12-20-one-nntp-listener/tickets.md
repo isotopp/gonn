@@ -13,16 +13,17 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01 inflight
-  class T02,T03,T04,T05,T06 todo
+  class T01 done
+  class T02 inflight
+  class T03,T04,T05,T06 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🔶 [T-01: Sessions that switch modes](#t-01) | US-02, US-03, US-04 | none | |
-| 🟥 [T-02: One listener pair in the site and the daemon](#t-02) | US-01, US-04 | [T-01](#t-01) | |
+| 🟢 [T-01: Sessions that switch modes](#t-01) | US-02, US-03, US-04 | none | `3f69cdf0` |
+| 🔶 [T-02: One listener pair in the site and the daemon](#t-02) | US-01, US-04 | [T-01](#t-01) | |
 | 🟥 [T-03: Remove the fixed roles](#t-03) | US-02, US-03 | [T-02](#t-02) | |
 | 🟥 [T-04: Conformance and the comparison with INN](#t-04) | US-05 | [T-02](#t-02) | |
 | 🟥 [T-06: Versioned site.yaml and its migration](#t-06) | US-07 | [T-02](#t-02) | |
@@ -165,5 +166,7 @@ flowchart TB
 - `tests/`: a daemon starts on a version 1 file with four listener keys and comes up on the expected two ports, and the site holds the version 2 file and `site.yaml.v1`. With `GONN_READER_IMPLICIT_TLS` set, the start fails with the message naming `GONN_NNTP_IMPLICIT_TLS`.
 
 ## Notes
+
+- After the merge of T-01, one `make check` failed in a daemon package, and the output that would name the test was lost. Five runs after it passed. Later runs keep their logs, so a repeat can be traced.
 
 - T-04's full run depends on the lab with INN that the earlier runs used. The plan doesn't assume the coordinator can reach it.
