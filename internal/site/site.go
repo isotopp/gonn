@@ -454,48 +454,109 @@ func Read(site string) (Config, error) {
 }
 
 // ReadKeys is Read, and also returns the keys site.yaml holds, so that a
-// key set to its default can be told from one the file omits.
+// key set to its default can be told from one the file omits. A file of an
+// older version is read as if it had been migrated (Migrate), and is not
+// written; the keys are those of the migrated file.
 func ReadKeys(site string) (Config, Keys, error) {
-	cfg := Config{
+	file, err := readSiteFile(site)
+	return file.cfg, file.keys, err
+}
+
+// siteFile is site.yaml as read, migrated in memory to CurrentVersion.
+type siteFile struct {
+	name string
+	cfg  Config
+	keys Keys
+	// original is the file as read, and data the migrated file, the same
+	// when from is CurrentVersion.
+	original, data []byte
+	from           int
+	changes        []string
+}
+
+// readSiteFile reads site.yaml in the directory site, migrates it in
+// memory and decodes and validates the result.
+func readSiteFile(site string) (siteFile, error) {
+	file, document, err := loadSiteFile(site)
+	if err != nil {
+		return file, err
+	}
+	return file, file.decode(document)
+}
+
+// loadSiteFile reads site.yaml in the directory site and migrates it in
+// memory, without decoding the result.
+func loadSiteFile(site string) (siteFile, *yaml.Node, error) {
+	file := siteFile{name: sitefile.Path(site, File), cfg: Config{
 		PathIdentity: "gonn", Articles: DefaultArticleSettings(),
 		Reader: ReaderSettings{PostsPerHour: DefaultPostsPerHour, ModeratedPostsPerHour: DefaultModeratedPostsPerHour},
 		Web:    WebSettings{Peers: true},
-	}
-	filename := sitefile.Path(site, File)
+	}}
+	filename := file.name
 	data, err := os.ReadFile(filename)
 	if err != nil {
-		return cfg, nil, err
+		return file, nil, err
 	}
+	file.original, file.data = data, data
+	// The migration works on the first document; a second is refused
+	// before it, since the migrated file would hold only the first.
+	documents := yaml.NewDecoder(bytes.NewReader(data))
 	var document yaml.Node
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	if err := documents.Decode(&document); err != nil && !errors.Is(err, io.EOF) {
+		return file, nil, fmt.Errorf("%s: %w", filename, err)
 	}
-	keys := keysOf(&document)
+	var second yaml.Node
+	if err := documents.Decode(&second); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("expected one YAML document")
+		}
+		return file, nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if file.from, file.changes, err = migrateDocument(&document); err != nil {
+		return file, nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	if file.from < CurrentVersion {
+		if file.data, err = sitefile.MarshalYAML(&document); err != nil {
+			return file, nil, fmt.Errorf("%s: %w", filename, err)
+		}
+	}
+	return file, &document, nil
+}
+
+// decode decodes and validates the migrated document of the file.
+func (file *siteFile) decode(document *yaml.Node) error {
+	filename := file.name
+	keys := keysOf(document)
+	// A current file with a removed key is refused; the migration of an
+	// older one has replaced them.
 	if err := refuseRemovedKeys(keys); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+		return fmt.Errorf("%s: %w", filename, err)
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec := yaml.NewDecoder(bytes.NewReader(file.data))
 	dec.KnownFields(true)
 	// Read existing site files with the retired withdrawal section. It is
-	// omitted when the active configuration is saved.
+	// omitted when the active configuration is saved. The version was
+	// checked by the migration.
 	onDisk := struct {
+		Version          int `yaml:"version"`
 		*Config          `yaml:",inline"`
 		LegacyWithdrawal yaml.Node `yaml:"withdrawal"`
-	}{Config: &cfg}
+	}{Config: &file.cfg}
 	if err := dec.Decode(&onDisk); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+		return fmt.Errorf("%s: %w", filename, err)
 	}
 	var extra any
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("expected one YAML document")
 		}
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+		return fmt.Errorf("%s: %w", filename, err)
 	}
-	if err := cfg.Validate(); err != nil {
-		return cfg, nil, fmt.Errorf("%s: %w", filename, err)
+	if err := file.cfg.Validate(); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
 	}
-	return cfg, keys, nil
+	file.keys = keys
+	return nil
 }
 
 // Validate reports the first setting that is missing or invalid.

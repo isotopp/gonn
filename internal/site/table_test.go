@@ -229,7 +229,8 @@ login:
 func writeRuntimeSite(t *testing.T, transit, metrics, extra string) string {
 	t.Helper()
 	dir := t.TempDir()
-	data := `path-identity: gonn
+	data := `version: 2
+path-identity: gonn
 nntp:
     enabled: true
     implicit-tls: 127.0.0.1:1563
