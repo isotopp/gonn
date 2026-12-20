@@ -13,9 +13,8 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T03,T04 done
-  class T06 inflight
-  class T05 todo
+  class T01,T02,T03,T04,T06 done
+  class T05 inflight
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -26,8 +25,8 @@ flowchart TB
 | 🟢 [T-02: One listener pair in the site and the daemon](#t-02) | US-01, US-04 | [T-01](#t-01) | `9dafa0e7` |
 | 🟢 [T-03: Remove the fixed roles](#t-03) | US-02, US-03 | [T-02](#t-02) | `395772fe` |
 | 🟢 [T-04: Conformance and the comparison with INN](#t-04) | US-05 | [T-02](#t-02) | `de53a784` |
-| 🔶 [T-06: Versioned site.yaml and its migration](#t-06) | US-07 | [T-02](#t-02) | |
-| 🟥 [T-05: Documentation](#t-05) | US-06 | [T-06](#t-06) | |
+| 🟢 [T-06: Versioned site.yaml and its migration](#t-06) | US-07 | [T-02](#t-02) | `ce699d25` |
+| 🔶 [T-05: Documentation](#t-05) | US-06 | [T-06](#t-06) | |
 
 ## Integration
 
