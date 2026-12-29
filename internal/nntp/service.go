@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -87,6 +88,7 @@ type Service struct {
 	access     *Access
 	readers    *reader.Service
 	flow       *peerflow.Flow
+	legacyPeer func(netip.Addr) (peer string, found bool)
 	history    ArticleStore
 	controls   *metadata.Store
 	storage    *storage.Manager
@@ -125,7 +127,11 @@ type Options struct {
 	Readers   *reader.Service
 	Admission *admission.Service
 	Flow      *peerflow.Flow
-	History   ArticleStore
+	// LegacyPeer returns the legacy peer that an address belongs to. It must
+	// not wait or take a lock, and must know a registry before Flow does. Nil
+	// stands for a site without legacy peers.
+	LegacyPeer func(netip.Addr) (peer string, found bool)
+	History    ArticleStore
 	// Controls keeps the creation times of the groups.
 	Controls *metadata.Store
 	Storage  *storage.Manager
@@ -167,6 +173,7 @@ func New(ctx context.Context, options Options) *Service {
 		access:     options.Access,
 		readers:    options.Readers,
 		flow:       options.Flow,
+		legacyPeer: options.LegacyPeer,
 		history:    options.History,
 		controls:   options.Controls,
 		storage:    options.Storage,

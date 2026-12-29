@@ -136,7 +136,8 @@ func (l *refusalLog) refused(remote net.Addr, reason string) {
 // admit starts a session for conn, accepted by the listener whose context
 // is listener, or refuses it with a 400 greeting when
 // the service has GONN_MAX_SESSIONS sessions, or too many sessions that have
-// not logged in, in all or from conn's address.
+// not logged in, in all or from conn's address. A session of a legacy peer does
+// not wait for a login, so it is not one of those.
 func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) {
 	select {
 	case s.sessions <- struct{}{}:
@@ -144,16 +145,19 @@ func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) 
 		s.refuse(conn, implicit, refusedSessions)
 		return
 	}
-	loggedIn, refusal := s.logins.admit(conn.RemoteAddr())
-	if refusal != "" {
-		<-s.sessions
-		s.refuse(conn, implicit, refusal)
-		return
+	loggedIn := func() {}
+	legacy := s.legacyFeed(conn, implicit)
+	if legacy.peer == "" {
+		var refusal string
+		if loggedIn, refusal = s.logins.admit(conn.RemoteAddr()); refusal != "" {
+			<-s.sessions
+			s.refuse(conn, implicit, refusal)
+			return
+		}
 	}
 	s.workers.Go(func() {
 		defer func() { <-s.sessions }()
-		defer loggedIn()
-		s.serveSession(listener, conn, implicit, loggedIn)
+		s.serveSession(listener, conn, implicit, legacy, loggedIn)
 	})
 }
 
