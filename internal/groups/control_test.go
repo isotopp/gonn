@@ -17,10 +17,11 @@ func TestControlGroupsOfACatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	all := compile(t, "*")
 	var names []string
-	for _, group := range catalogue.ReadableEntries() {
+	for _, group := range catalogue.ReadableEntries(all) {
 		names = append(names, group.Name)
-		if found, ok := catalogue.Readable(group.Name); !ok || found != group {
+		if found, ok := catalogue.Readable(all, group.Name); !ok || found != group {
 			t.Errorf("%s is listed as %+v and found as %+v, %t", group.Name, group, found, ok)
 		}
 	}
@@ -28,16 +29,16 @@ func TestControlGroupsOfACatalogue(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("readable groups %q; want %q", names, want)
 	}
-	if got, _ := catalogue.Readable("control.cancel"); got != (groups.Group{Name: "control.cancel", Description: "Ours"}) {
+	if got, _ := catalogue.Readable(all, "control.cancel"); got != (groups.Group{Name: "control.cancel", Description: "Ours"}) {
 		t.Errorf("the control group of an entry is %+v", got)
 	}
 	if _, found := catalogue.Lookup("control.newgroup"); found || len(catalogue.Entries()) != 4 {
 		t.Errorf("the catalogue has groups that groups.yaml does not name: %+v", catalogue.Entries())
 	}
-	if got := (groups.Catalogue{}).ReadableEntries(); len(got) != 4 || got[0].Description == "" {
+	if got := (groups.Catalogue{}).ReadableEntries(all); len(got) != 4 || got[0].Description == "" {
 		t.Errorf("control groups of an empty catalogue: %+v", got)
 	}
-	if _, found := (groups.Catalogue{}).Readable("control.sendsys"); found {
+	if _, found := (groups.Catalogue{}).Readable(all, "control.sendsys"); found {
 		t.Error("control.sendsys is there")
 	}
 }

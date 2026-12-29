@@ -245,8 +245,8 @@ func (s *nntpSession) listCounts(ctx context.Context, view *reader.View, args st
 
 // groupStatus is a group's status field in LIST ACTIVE (RFC 3977 §7.6.3):
 // y, m for a moderated group whose posts this site can forward, or n for
-// any other moderated group and the control groups, to which readers cannot
-// post.
+// any other moderated group, the control groups and junk, to which readers
+// cannot post.
 func groupStatus(group reader.Group) string {
 	switch group.Posting() {
 	case reader.PostingOpen:

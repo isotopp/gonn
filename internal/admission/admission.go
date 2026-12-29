@@ -118,6 +118,9 @@ type Service struct {
 	// first deferred for a failed check, by Message-ID. mu guards both.
 	uncheckedWarned time.Time
 	checkFailed     map[string]time.Time
+	// junkWarned is when an article that the junk buffer did not take was last
+	// logged; mu guards it.
+	junkWarned time.Time
 
 	// checks bounds the checks of signatures.
 	checks checkQueue
@@ -519,7 +522,11 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	var checked *checkedControl
 	if len(carried) == 0 {
 		var decided decision
-		if checked, decided = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage); checked == nil {
+		checked, decided = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
+		if errors.Is(decided.err, errNoCarriedGroup) {
+			return a.fileUnknown(ctx, transfer, parsed, raw, active)
+		}
+		if checked == nil {
 			return decided
 		}
 		// The check may have taken a while. The article arrives now, so that
@@ -577,6 +584,8 @@ type Article struct {
 	// the article was filed. checkApart is Transfer.Apart.
 	checked    *checkedControl
 	checkApart func(check func())
+	// junk is set for an article in groups.Junk (fileUnknown).
+	junk bool
 }
 
 // Committed is the outcome of Commit: the disposition, and the article's body,
@@ -584,6 +593,8 @@ type Article struct {
 type Committed struct {
 	Result counters.TransferDisposition
 	body   *articles.BodyMetadata
+	// unstored is set if the buffer did not take the article.
+	unstored bool
 }
 
 // Commit writes the spool body and metadata. The buffer gate is released
@@ -612,10 +623,10 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 			token, release, err = a.storage.Store(ctx, active.Storage, incoming.Destination, incoming.Raw, protected)
 		}
 		if errors.Is(err, spool.ErrRecordDoesNotFit) {
-			return Committed{Result: counters.TransferRejected}, err
+			return Committed{Result: counters.TransferRejected, unstored: true}, err
 		}
 		if err != nil {
-			return Committed{Result: counters.TransferDeferred}, err
+			return Committed{Result: counters.TransferDeferred, unstored: true}, err
 		}
 		defer release()
 		entry.Body = &articles.BodyMetadata{Token: token, Newsgroups: parsed.Newsgroups, FiledGroups: incoming.Filed}
@@ -638,9 +649,12 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 				return err
 			}
 		}
-		return applyWithdrawal(filing, active.Storage, parsed)
+		return applyWithdrawal(filing, active.Storage, parsed, incoming.junk)
 	})
 	result, err := filingResult(recorded)
+	if result == counters.TransferAccepted && incoming.junk {
+		result = counters.TransferJunked
+	}
 	return Committed{Result: result, body: entry.Body}, err
 }
 

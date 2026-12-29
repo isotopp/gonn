@@ -234,6 +234,10 @@ func (s *daemon) handle(ctx context.Context, req control.Request) (string, error
 		defer s.publishSessionSettings()
 	}
 	switch req.Action {
+	case "storage.sync", "storage.buffer.retire":
+		defer s.warnJunkOff() // They can take its buffer away.
+	}
+	switch req.Action {
 	case "operator.expire":
 		if len(req.Args) != 0 {
 			return "", errors.New("expire takes no arguments")

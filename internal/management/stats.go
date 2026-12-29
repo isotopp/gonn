@@ -63,6 +63,8 @@ type ArticleCounts struct {
 	Refused       int64 `json:"refused"`
 	Rejected      int64 `json:"rejected"`
 	Deferred      int64 `json:"deferred"`
+	// Junk counts the articles for unknown groups in the group junk.
+	Junk int64 `json:"junk"`
 }
 
 // OffersDeferred counts the offers of peers that were put off, by reason.
@@ -213,7 +215,7 @@ func countersOf(c counters.Snapshot, now time.Time) Counters {
 		Admission:     Admission{State: c.Admission.State.String(), Reason: c.Admission.Reason, Failed: []FailedStore{}},
 		Articles: ArticleCounts{
 			Accepted: c.Accepted, AcceptedBytes: c.AcceptedBytes,
-			Refused: c.Refused, Rejected: c.Rejected, Deferred: c.Deferred,
+			Refused: c.Refused, Rejected: c.Rejected, Deferred: c.Deferred, Junk: c.Junked,
 		},
 		Offers: OffersDeferred{
 			InTransfer:       c.OffersDeferred[counters.OfferInTransfer],
@@ -338,8 +340,8 @@ func (c Counters) Text() string {
 	percentiles := func(name string, l Latency) { out.WriteString(l.text(name)) }
 	fmt.Fprintf(&out, "uptime: %s\n", time.Duration(c.UptimeSeconds)*time.Second)
 	fmt.Fprintf(&out, "admission: %s\n", c.Admission.text())
-	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\n",
-		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred)
+	fmt.Fprintf(&out, "articles accepted: %d\narticles accepted bytes: %d\narticles refused: %d\narticles rejected: %d\narticles deferred: %d\narticles junk: %d\n",
+		c.Articles.Accepted, c.Articles.AcceptedBytes, c.Articles.Refused, c.Articles.Rejected, c.Articles.Deferred, c.Articles.Junk)
 	fmt.Fprintf(&out, "offers deferred in transfer: %d\noffers deferred admission stopped: %d\noffers deferred store error: %d\n",
 		c.Offers.InTransfer, c.Offers.AdmissionStopped, c.Offers.StoreError)
 	for _, command := range c.Transit.each() {

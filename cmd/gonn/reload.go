@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"gonn/internal/controlkeys"
+	"gonn/internal/groups"
 	"gonn/internal/management"
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
@@ -183,6 +184,19 @@ func (s *daemon) warnExposedMetrics() {
 	slog.Warn("plain metrics listener is not on loopback; it serves peer names and traffic without authentication", "address", bound)
 }
 
+const junkSetting = "articles.junk"
+
+// warnJunkOff logs that the group junk is switched on without effect, and that a
+// site carries a group of that name.
+func (s *daemon) warnJunkOff() {
+	state := s.admission.State()
+	if err := state.JunkOff(); err != nil && state.Articles.Junk {
+		slog.Warn("articles for unknown groups are rejected although "+junkSetting+" is true", "reason", err)
+	} else if _, carried := state.Groups.Lookup(groups.Junk); carried {
+		slog.Info("the site carries a group called junk, so it cannot have the group junk for unknown groups; remove it to use " + junkSetting)
+	}
+}
+
 // setConfig changes one setting in the configuration as site.yaml holds
 // it: prepare, write site.yaml keeping the operator's comments, commit.
 // When a flag or variable gives the setting, the saved value waits behind
@@ -194,6 +208,13 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	file := s.file
 	if err := file.Set(args[0], args[1]); err != nil {
 		return "", err
+	}
+	if args[0] == junkSetting && file.Articles.Junk {
+		state := s.admission.State()
+		state.Articles.Junk = true
+		if err := state.JunkOff(); err != nil {
+			return "", fmt.Errorf("the group junk cannot be switched on: %w", err)
+		}
 	}
 	// The save writes every key file holds, so they are the file's keys
 	// from then on.
@@ -295,6 +316,7 @@ func (s *daemon) reload() (string, error) {
 	groupsReload.Commit()
 	s.renewControlChecks() // After the groups lock is free, which it takes.
 	s.publishPeerRegistry(registry)
+	s.warnJunkOff()
 	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	if len(change.kept) == 0 {
@@ -341,7 +363,7 @@ func (s *daemon) sessionSettings() nntp.Settings {
 // admission.
 func (s *daemon) readerSettings() reader.Settings {
 	return reader.Settings{
-		Accounts: s.readers, Catalogue: s.admission.Groups(),
+		Accounts: s.readers, Catalogue: s.admission.Groups(), Junk: s.cfg.Articles.Junk,
 		PathIdentity: s.cfg.PathIdentity, ComplaintsTo: s.cfg.MailComplaintsTo,
 		Motd: s.motd, Moderators: s.moderators, Mail: s.mail,
 		PostLimits: postlimit.Limits{Posts: s.cfg.Reader.PostsPerHour, Moderated: s.cfg.Reader.ModeratedPostsPerHour},

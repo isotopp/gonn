@@ -41,7 +41,7 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 | `gonn_start_time_seconds` | gauge | | Daemon start time, Unix seconds |
 | `gonn_admission_state` | gauge | `state` | One series for each admission state, `running`, `disk_full`, `low_space` and `failed`; the current one is 1, the others 0. See [Admission state](#admission-state) |
 | `gonn_store_failed` | gauge | `store` | 1 for each store that failed permanently since the start (`articles`, `metadata`, `cycbuff:<name>`, `queue:<peer>`); absent for the others |
-| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred` |
+| `gonn_articles_total` | counter | `decision` | Transit articles by decision: `accepted`, `refused`, `rejected`, `deferred`, `junk` |
 | `gonn_offers_deferred_total` | counter | `reason` | Offers of peers that gonn put off: `in_transfer`, `admission_stopped`, `store_error`. See [Deferred offers](#deferred-offers) |
 | `gonn_accepted_bytes_total` | counter | | Bytes of accepted transit articles |
 | `gonn_transit_reply_duration_seconds` | histogram | `command` | Time to answer `ihave`, `check` and `takethis` from transit peers; see [Latency histograms](#latency-histograms) |
@@ -100,7 +100,8 @@ The check uses the address the listener is bound to: `localhost` that resolves t
 |---|---|---|
 | `accepted` | `235`, `239` | Stored |
 | `refused` | `435`, `438`, some `437` and `439` | Already known, [rejected before](nntp-responses.md#rejected-articles), or offered with a [Message-ID no article may have](nntp-responses.md#message-ids), counted when the offer is declined; or transferred with a `Path` that already names this site ([Path](nntp-responses.md#path)) |
-| `rejected` | `437`, `439` | Transferred but not taken: no carried group, too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
+| `junk` | `235`, `239` | Stored in [the group `junk`](nntp-responses.md#articles-for-unknown-groups) only, and not passed on, because it names no carried group. `accepted` and `gonn_accepted_bytes_total` do not include it. |
+| `rejected` | `437`, `439` | Transferred but not taken: no carried group (unless it is `junk`), too old, dated more than 24 hours ahead, not [approved](nntp-responses.md#approval) for a moderated group, a [malformed](nntp-responses.md#malformed-headers) header, a Message-ID mismatch, too large for the buffer, over `articles.max-bytes`, or badly framed. An article of the last two kinds counts here, and only here, also if its `TAKETHIS` names a Message-ID that gonn knows or would defer. Most rejected articles are offered [only once](nntp-responses.md#rejected-articles): later offers count as `refused`. |
 | `deferred` | `436` after the transfer, `400` to `TAKETHIS` | Transferred but not taken now; the sender should retry. A storage error, a failed commit, or a control message whose [signature cannot be checked now](nntp-responses.md#control-messages-for-groups-not-carried). Offers that gonn puts off are counted [on their own](#deferred-offers). |
 
 A transferred article counts at most once.

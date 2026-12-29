@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 
+	"gonn/internal/admission"
 	"gonn/internal/article"
 	"gonn/internal/articles"
 	"gonn/internal/groups"
@@ -45,13 +46,26 @@ func (s *Service) View(identity Identity) (*View, bool) {
 	if !ok {
 		return nil, false
 	}
+	if s.keepsJunk(settings) {
+		settings.Catalogue = settings.Catalogue.WithJunk()
+	}
 	return &View{service: s, settings: settings, policy: account.policy, accountID: account.AccountID}, true
+}
+
+// keepsJunk reports whether admission files articles in groups.Junk now.
+func (s *Service) keepsJunk(settings Settings) bool {
+	if !settings.Junk {
+		return false
+	}
+	state := admission.State{Groups: settings.Catalogue, Storage: s.storage.Active()}
+	state.Articles.Junk = true
+	return state.JunkOff() == nil
 }
 
 var everyGroup, _ = groups.Compile("*")
 
 // FullView returns the view of every carried group and control group, for the feeds. It
-// belongs to no account.
+// is without groups.Junk, and belongs to no account.
 func (s *Service) FullView() *View {
 	return &View{service: s, settings: s.current(), policy: everyGroup}
 }
@@ -65,8 +79,8 @@ func (v *View) Moderators() moderators.List { return v.settings.Moderators }
 // Groups yields the visible groups, sorted by name.
 func (v *View) Groups() iter.Seq[Group] {
 	return func(yield func(Group) bool) {
-		for _, group := range v.settings.Catalogue.ReadableEntries() {
-			if v.policy.Match(group.Name) && !yield(Group{Group: group, view: v}) {
+		for _, group := range v.settings.Catalogue.ReadableEntries(v.policy) {
+			if !yield(Group{Group: group, view: v}) {
 				return
 			}
 		}
@@ -76,8 +90,8 @@ func (v *View) Groups() iter.Seq[Group] {
 // Group returns a group, or false if it is not carried or not visible,
 // which are not told apart.
 func (v *View) Group(name string) (Group, bool) {
-	group, carried := v.settings.Catalogue.Readable(name)
-	if !carried || !v.policy.Match(name) {
+	group, visible := v.settings.Catalogue.Readable(v.policy, name)
+	if !visible {
 		return Group{}, false
 	}
 	return Group{Group: group, view: v}, true
@@ -100,13 +114,13 @@ const (
 	PostingModerated
 	// PostingClosed groups are moderated, and the site cannot forward
 	// posts to their moderators, so that only the moderators can post
-	// there. The control groups are closed too, to everybody.
+	// there. The control groups and groups.Junk are closed too, to everybody.
 	PostingClosed
 )
 
 // Posting returns the group's posting status.
 func (g Group) Posting() Posting {
-	if groups.IsControlGroup(g.Name) {
+	if _, carried := g.view.settings.Catalogue.Lookup(g.Name); !carried || groups.IsControlGroup(g.Name) {
 		return PostingClosed
 	}
 	if !g.Moderated {

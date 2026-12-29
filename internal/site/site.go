@@ -172,6 +172,9 @@ type ArticleSettings struct {
 	ExpireAt              string        `yaml:"expire-at"`
 	CrosspostLimit        int           `yaml:"crosspost-limit"`
 	OwnerWithdrawalWindow time.Duration `yaml:"owner-withdrawal-window"`
+	// Junk files articles that name no carried group in the group junk. It has
+	// no effect without a metabuf for that (storage.Snapshot.JunkOff).
+	Junk bool `yaml:"junk"`
 }
 
 // DefaultArticleSettings returns the article settings a site has when

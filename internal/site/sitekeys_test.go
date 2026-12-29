@@ -52,6 +52,7 @@ var siteYAMLKeys = map[string]string{
 	"articles.expire-at":               "GONN_ARTICLES_EXPIRE_AT",
 	"articles.crosspost-limit":         "GONN_ARTICLES_CROSSPOST_LIMIT",
 	"articles.owner-withdrawal-window": "GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW",
+	"articles.junk":                    "GONN_ARTICLES_JUNK",
 	"tls.certificate":                  "GONN_TLS_CERTIFICATE",
 	"tls.key":                          "GONN_TLS_KEY",
 }
@@ -145,6 +146,7 @@ var siteKeyValues = map[string][3]string{
 	"articles.expire-at":               {"01:00", "02:00", "03:00"},
 	"articles.crosspost-limit":         {"7", "8", "9"},
 	"articles.owner-withdrawal-window": {"1h0m0s", "2h0m0s", "3h0m0s"},
+	"articles.junk":                    {"true", "false", "true"},
 	"tls.certificate":                  {"one.pem", "two.pem", "three.pem"},
 	"tls.key":                          {"one.key", "two.key", "three.key"},
 	"login.deadline":                   {"5s", "10s", "15s"},

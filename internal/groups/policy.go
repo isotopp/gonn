@@ -115,6 +115,13 @@ func (p Policy) MatchAny(names []string) bool {
 	return false
 }
 
+// names reports whether a pattern is name itself and does not exclude it.
+func (p Policy) names(name string) bool {
+	return slices.ContainsFunc(p.patterns, func(candidate pattern) bool {
+		return candidate.name == name && !candidate.descendants && !candidate.deny
+	})
+}
+
 // mentions reports whether a pattern other than "*" selects or excludes name.
 func (p Policy) mentions(name string) bool {
 	return slices.ContainsFunc(p.patterns, func(candidate pattern) bool {

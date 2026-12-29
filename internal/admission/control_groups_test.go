@@ -98,15 +98,21 @@ func TestCancelInItsControlGroupWorks(t *testing.T) {
 	}
 }
 
+// makeBuffer makes a cycbuff for a site in dir, which newTransferSiteIn opens.
+func makeBuffer(t *testing.T, dir, name string, size int64) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "storage"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := spool.Create(filepath.Join(dir, "storage", name+".cycbuff"), size); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The operator can give the cancels a buffer of their own.
 func TestCancelsInABufferOfTheirOwn(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "storage"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := spool.Create(filepath.Join(dir, "storage", "cancels.cycbuff"), 1<<20); err != nil {
-		t.Fatal(err)
-	}
+	makeBuffer(t, dir, "cancels", 1<<20)
 	const config = "buffers:\n  - {name: default, size: 1MiB}\n  - {name: cancels, size: 1MiB}\n" +
 		"metabufs:\n  - {name: default, members: [default]}\n  - {name: cancels, members: [cancels]}\n" +
 		"rules:\n  - {name: cancels, groups: control.cancel, to: cancels}\n  - {name: default, groups: '*', to: default}\n"
