@@ -298,6 +298,8 @@ The list holds at most `GONN_MAX_PENDING_CONTROLS` entries, 10,000 by default. A
 - **A `newgroup` for a new group is listed only** if its hierarchy is one you carry, and another for a hierarchy you do not carry can go. Otherwise what waits stays. So a flood does not push out what came before it.
 - If there is nothing that can go, no message for a new group or scope is listed.
 
+A `newgroup` or `rmgroup` for a name of more than 497 bytes is never listed.
+
 An article is treated the same, whether its message is listed or not. gonn logs at most one warning a minute:
 
 ```text
@@ -563,7 +565,7 @@ Return takes the default, which is in brackets. Each answer takes effect at once
 | `c` | The group is created. If a `newgroup` waits for it, its moderation and description count, and it leaves the review list | `gonn group unknown create alt.fan.tea` |
 | `a` | The same for all proposals in the hierarchy. gonn shows the names and asks once | `gonn group unknown create --like alt.fan.tea` |
 | `j` | The group goes on the [junk list](#the-junk-list). A `newgroup` that waits for it is dismissed | `gonn group unknown junk odd.group` |
-| `h` | The same for the whole hierarchy | `gonn group unknown junk --hierarchy odd.group` |
+| `h` | The same for the whole hierarchy. If that is not the default, gonn first says how many proposals it covers, and asks | `gonn group unknown junk --hierarchy odd.group` |
 | `l` | Nothing. The group comes up the next time | |
 
 **Read a default before you take it.** Anybody can send articles and `newgroup` messages for an invented group, and two addresses are enough for a proposal. Look at the authors, the peers and the last article.
@@ -598,7 +600,7 @@ removed odd
 removed odd.*
 ```
 
-`odd.*` does not match a group that is called just `odd`, so `h` puts both on the list. A group that you take off can become a proposal again, with articles that arrive from then on. The list is in the file [`junk-groups.txt`](../reference/site-directory.md#the-junk-list).
+`odd.*` does not match a group that is called just `odd`, so `h` puts both on the list. A group that you take off can become a proposal again, with articles that arrive from then on. The list is in the file [`junk-groups.txt`](../reference/site-directory.md#the-junk-list). You can also edit it by hand and run `gonn reload`; that dismisses the `newgroup` messages that wait too.
 
 **The junk list does not save the transfer.** Peers still send the articles. Only a change of the subscription at the peer does: [chapter 9](09-subscriptions.md#tell-the-upstream-what-you-do-not-want) says how.
 

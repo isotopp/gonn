@@ -29,6 +29,8 @@ Small, kept on the list without a date:
   - A `newgroup` keeps its place in a full review list if its hierarchy comes to be carried later ([T-05](2026-12-29-unknown-groups/reports/T-05.md#not-covered)).
   - A test for a metadata write that fails after the group file or the junk list was saved ([T-06](2026-12-29-unknown-groups/reports/T-06.md#not-covered)).
   - The exclusions for peers are tested against a model of the rules of INN, not against a real INN ([T-04](2026-12-29-unknown-groups/reports/T-04.md)).
+  - Writing `groups.yaml` holds the groups lock, and so the filing of articles: about 0.5 s with 50,000 groups. `group add` always did ([review](2026-12-29-unknown-groups/code-review.md)).
+  - `gonn stats` and `/metrics` wait for a `reload` that runs. They did before.
   - Spam counts like any article. The spam filter decides whether that stays so.
 
 ## Backlog
