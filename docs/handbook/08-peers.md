@@ -489,7 +489,7 @@ gonn peer resume --site /var/lib/gonn theirside.example.com
 - **Inbound pause**: open sessions finish the transfers in progress and close. New logins get `400 Inbound feed temporarily unavailable`. Peers treat this as temporary and retry later.
 - **Outbound pause**: gonn stops sending after transfers in progress finish. New articles are still queued, so nothing is lost while the pause lasts less than the queue window.
 
-The pause state is saved in `identity.yaml` and survives a restart. It belongs to the agreement: it stays when you change the agreement, for example its password, and ends when you [remove it](#removing-a-peer). A direction without an agreement cannot be paused; `peer pause` accepts it, but has no effect on it.
+The pause state is saved in `identity.yaml` and survives a restart. It belongs to the agreement: it stays when you change the agreement, for example its password, and ends when you [remove it](#removing-a-peer). A direction without an agreement cannot be paused, and `peer pause` says so.
 
 ### Discarding queued articles
 

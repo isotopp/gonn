@@ -459,3 +459,25 @@ func TestPublishFencesConcurrentTransfers(t *testing.T) {
 		t.Fatalf("still in transfer: %v", inFlight)
 	}
 }
+
+func TestPauseNeedsAnAgreement(t *testing.T) {
+	flow := peerflow.New(registry(t, peer("sink", false, true), peer("idle", false, false)))
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"sink", "inbound"}, `peer "sink" has no inbound agreement to pause`},
+		{[]string{"idle", "outbound"}, `peer "idle" has no outbound agreement to pause`},
+		{[]string{"idle"}, `peer "idle" has no agreement to pause`},
+	} {
+		if _, err := flow.Pause(tc.args, true); err == nil || err.Error() != tc.want {
+			t.Errorf("Pause(%q) = %v, want %q", tc.args, err, tc.want)
+		}
+		if _, err := flow.Pause(tc.args, false); err != nil {
+			t.Errorf("resume %q = %v, want no error", tc.args, err)
+		}
+	}
+	if _, err := flow.Pause([]string{"sink"}, true); err != nil {
+		t.Errorf("Pause with one agreement: %v", err)
+	}
+}
