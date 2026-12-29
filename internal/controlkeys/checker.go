@@ -10,6 +10,8 @@ import (
 	"gonn/internal/pgpcontrol"
 )
 
+var errSwitchedOff = errors.New("the check of signatures is switched off")
+
 // Checker checks control messages with the program and the keys of a site. It
 // may be used from many goroutines. After a change of the keys or of the
 // program, make a new one.
@@ -55,7 +57,7 @@ func (v Verdict) Genuine() bool {
 // is missing or no GnuPG 1.4.
 func (c Checker) Ready(ctx context.Context) (version string, err error) {
 	if c.Program.Path == "" {
-		return "", errors.New("the check of signatures is switched off")
+		return "", errSwitchedOff
 	}
 	on := false
 	for _, key := range c.Keys.keys {
@@ -72,6 +74,21 @@ func (c Checker) Ready(ctx context.Context) (version string, err error) {
 // takes the names from the same article.
 func (c Checker) Check(ctx context.Context, article []byte, names Names) Verdict {
 	return c.Keys.judge(c.Program.Check(ctx, filepath.Join(c.Site, KeyringFile), article), names)
+}
+
+// Again judges the names once more by the keys that c has, for a message that
+// an earlier Checker found to have a good signature. The keys may have changed
+// since. It does not run the program. Any other verdict stays as it is.
+func (c Checker) Again(verdict Verdict, names Names) Verdict {
+	if verdict.Outcome != pgpcontrol.Good {
+		return verdict
+	}
+	if c.Program.Path == "" {
+		return Verdict{Result: pgpcontrol.Result{Reason: errSwitchedOff.Error()}}
+	}
+	result := verdict.Result
+	result.Reason = ""
+	return c.Keys.judge(result, names)
 }
 
 // judge compares the key of a result with names.

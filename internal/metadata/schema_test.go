@@ -140,7 +140,7 @@ func TestANewDatabaseHoldsOnlyTheControlTables(t *testing.T) {
 		"SELECT group_concat(name, ' ') FROM (SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name)").Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
-	if want := "applied_checkgroups group_creations pending_controls"; tables != want {
+	if want := "applied_checkgroups applied_group_controls group_creations pending_controls"; tables != want {
 		t.Errorf("tables %q; want %q", tables, want)
 	}
 }

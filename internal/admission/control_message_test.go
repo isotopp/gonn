@@ -20,6 +20,7 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/metadata"
+	"gonn/internal/site"
 )
 
 // reviewSite is an admission service over a site directory and its stores,
@@ -75,6 +76,7 @@ func (s *reviewSite) start(limit int) {
 	}
 	s.service = admission.New(admission.Options{
 		Site: s.dir, History: s.history, Controls: s.controls, Groups: catalogue, MaxPendingControls: limit, Now: s.clock,
+		Articles:    site.ArticleSettings{HistoryWindow: 240 * time.Hour},
 		Checkgroups: s.checkgroups, MaxPendingCheckgroupsBytes: s.checkgroupsCap,
 	})
 }

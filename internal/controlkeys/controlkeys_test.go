@@ -477,6 +477,46 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// A message that was genuine is judged by the keys of the checker that is asked
+// again, without the program.
+func TestAgain(t *testing.T) {
+	t.Parallel()
+	site, set := newSite(t)
+	off, _, err := set.SetEnabled(site, deKey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrow, _, err := set.SetPattern(site, deKey, "de.comp.*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := Names{Groups: []string{"de.test"}}
+	signed := time.Unix(1781760789, 0)
+	first := set.judge(pgpcontrol.Result{Outcome: pgpcontrol.Good, Fingerprint: deKey, SignedAt: signed}, names)
+	program := pgpcontrol.Program{Path: "/nowhere/gpg1"}
+	for _, test := range []struct {
+		checker Checker
+		verdict Verdict
+		want    State
+	}{
+		{Checker{Program: program, Keys: set}, first, GoodSignature},
+		{Checker{Program: program, Keys: off}, first, KeySwitchedOff},
+		{Checker{Program: program, Keys: narrow}, first, WrongHierarchy},
+		{Checker{Program: program}, first, UnknownKey},
+		{Checker{Keys: set}, first, CannotBeChecked},
+		{Checker{Program: program, Keys: set}, off.judge(first.Result, names), GoodSignature},
+		{Checker{Program: program, Keys: set}, Verdict{Result: pgpcontrol.Result{Outcome: pgpcontrol.Bad}}, BadSignature},
+	} {
+		got := test.checker.Again(test.verdict, names)
+		if got.State() != test.want || (got.Reason == "") != (test.want == GoodSignature || test.want == BadSignature) {
+			t.Errorf("%q, reason %q; want %q", got.State(), got.Reason, test.want)
+		}
+		if got.Outcome == pgpcontrol.Good && !got.SignedAt.Equal(signed) {
+			t.Errorf("%q: signed at %s", got.State(), got.SignedAt)
+		}
+	}
+}
+
 func TestReady(t *testing.T) {
 	t.Parallel()
 	site, set := newSite(t)

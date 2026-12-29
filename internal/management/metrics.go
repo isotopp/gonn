@@ -143,6 +143,9 @@ func prometheusText(c counters.Snapshot) string {
 	for i, state := range controlkeys.States {
 		fmt.Fprintf(&out, "gonn_control_messages_checked_total{state=%q} %d\n", state.Label(), c.ControlChecks.States[i])
 	}
+	metric("gonn_control_messages_genuine_total", "counter", "Genuine group control messages that were applied, or not applied because a newer one was.")
+	fmt.Fprintf(&out, "gonn_control_messages_genuine_total{result=\"applied\"} %d\n", c.ControlChecks.Applied)
+	fmt.Fprintf(&out, "gonn_control_messages_genuine_total{result=\"older\"} %d\n", c.ControlChecks.Older)
 	web := c.WebReader
 	metric("gonn_web_reader_requests_total", "counter", "Requests of the web newsreader, by call and result.")
 	for _, call := range web.Calls {

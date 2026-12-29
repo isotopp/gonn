@@ -66,9 +66,9 @@ func (a *Service) readCheckgroups(parsed article.Parsed, raw []byte) (metadata.P
 		names.Groups = append(names.Groups, group.Name)
 	}
 	return metadata.PendingControl{
-		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID, Sender: controlSender(parsed),
+		Kind: "checkgroups", Scope: message.Scope.String(), MessageID: parsed.MessageID, Sender: controlSender(parsed), Posted: parsed.PostedAt,
 		Checkgroups: &metadata.PendingCheckgroups{
-			Serial: message.Serial, Posted: parsed.PostedAt, Skipped: message.Skipped, Groups: message.Groups,
+			Serial: message.Serial, Skipped: message.Skipped, Groups: message.Groups,
 		},
 	}, names, true
 }
@@ -144,7 +144,7 @@ func (a *Service) CheckgroupsScript(ctx context.Context, args []string, binary s
 	}
 	catalogue := a.Groups()
 	return checkgroups.Script(checkgroups.ScriptInput{
-		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: cg.Posted,
+		Site: site, Binary: binary, MessageID: control.MessageID, Scope: scope, Serial: cg.Serial, Date: control.Posted,
 		Sender: control.Sender, Signature: listedSignature(control.Signature).String(), Skipped: cg.Skipped, New: checkgroups.NewCarriedSet(catalogue).NewHierarchies(scope),
 		Changes: checkgroups.Changes(catalogue, scope, cg.Groups),
 	}), nil

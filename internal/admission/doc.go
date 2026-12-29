@@ -6,8 +6,8 @@
 // settings and the carried catalogue, adds the site and a Path diagnostic
 // to Path (RFC 5537 section 3.2.1), stores it and records it in history
 // (applying a cancel or supersedes it carries), queues it for delivery,
-// and keeps newgroup, rmgroup and checkgroups control messages for the
-// operator's review. Once the reader session has checked the reader, it
+// applies genuine newgroup, rmgroup and checkgroups control messages, and
+// keeps the others for the operator's review. Once the reader session has checked the reader, it
 // checks a reader's post (CheckPost) and files it (FilePost), or leaves it
 // to the session to mail it to a moderator. It also runs the daily expiry,
 // on demand (Expire) and on the schedule of the article settings
@@ -55,7 +55,8 @@
 // The metadata store keeps when each carried group was added and by
 // whom. Each change of the catalogue records it after the group file is
 // saved: the creator operator for a command, a group apply and a groups
-// reload, and the Sender, else the From, of an approved newgroup. A
+// reload, and the Sender, else the From, of an approved newgroup and of a
+// genuine control message. A
 // reload keeps the times of the groups that stay. The group file stays
 // the catalogue: a failed write is logged, and TimeCarriedGroups at the
 // next start times a group without a row with the creator gonn.
@@ -68,9 +69,28 @@
 // need not name the control groups, and no command or control message changes
 // them.
 //
+// # Genuine control messages
+//
+// A message that is genuine by the keys (controlkeys.Verdict.Genuine) takes
+// effect at once (applyGenuine), with the code of an approval by hand or of
+// group apply. The keys are asked again under the groups lock, which
+// PublishControlChecks takes too, so a key that was switched off has no effect
+// once the command has its answer.
+//
+// The metadata store remembers when the last message applied for each group,
+// and for each scope, was signed. A message is applied only if it was signed
+// later than the last one that decided about its groups, so the order of
+// arrival does not matter, and a replay changes nothing; genuineChange has the
+// rules. An approval by hand sets the same memory if the message had a good
+// signature. Other commands do not: they are no message of the hierarchy.
+//
+// The group file is written first, and then the memory. If the first fails,
+// nothing has changed, and the message becomes pending. If the second fails,
+// that is logged, and history alone holds back a replay.
+//
 // # Pending control messages
 //
-// The signature of a message that would be listed is checked first, in the
+// The signature of a message is checked first, in the
 // filing path before the reply, so that the message is on the list, or has been
 // logged as forged, once the peer has its answer. A check takes a few
 // milliseconds, and at most the time limit of the program; the session waits,

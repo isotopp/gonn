@@ -66,7 +66,9 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Control article.** An article that asks sites to act, such as `newgroup`, `rmgroup`, or `cancel`.
 
-**Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
+**Pending control.** A `newgroup`, `rmgroup` or `checkgroups` control article from a feed, waiting in `metadata.sqlite` for the operator's review: it has no good signature, or could not be applied. At most one is pending per command and group, or per scope for `checkgroups`; a newer one replaces it.
+
+**Genuine message.** A `newgroup`, `rmgroup` or `checkgroups` with a good signature by a key of the site that is on and good for its groups. It takes effect without a review.
 
 **Checkgroups script.** The shell script that `gonn group control checkgroups` prints for a pending `checkgroups`. Run as edited, it brings the carried groups inside the message's scope in line with the message.
 
@@ -120,7 +122,7 @@ Terms used in the operators handbook and in gonn's commands and messages.
 
 **Article store.** The directory `storage/articles.pebble`: history, article numbers, post ownership, where each article is stored, and the current member of each metabuf.
 
-**Metadata database.** `storage/metadata.sqlite`: pending controls, applied checkgroups, and the creation times of groups.
+**Metadata database.** `storage/metadata.sqlite`: pending controls, the last applied control messages, and the creation times of groups.
 
 **History.** The record of Message-IDs the site does not want again: of the articles it accepted, and of those it [rejected](nntp-responses.md#rejected-articles). An entry can outlive the article's body; that of a rejected article never has one.
 

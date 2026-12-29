@@ -21,13 +21,16 @@ const (
 )
 
 // addSignatures brings a file from version 15 to 16. The entries that it has
-// were never checked, which the defaults say.
+// were never checked, and nobody knows when an applied message was signed,
+// which the defaults say.
 const addSignatures = `
 ALTER TABLE pending_controls ADD COLUMN signature TEXT NOT NULL DEFAULT '';
 ALTER TABLE pending_controls ADD COLUMN signature_rank INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE pending_controls ADD COLUMN signature_key TEXT NOT NULL DEFAULT '';
 ALTER TABLE pending_controls ADD COLUMN signature_reason TEXT NOT NULL DEFAULT '';
-`
+ALTER TABLE pending_controls ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE applied_checkgroups ADD COLUMN signed INTEGER NOT NULL DEFAULT 0;
+` + appliedGroupControls
 
 // schema is the whole database.
 //
@@ -38,7 +41,7 @@ ALTER TABLE pending_controls ADD COLUMN signature_reason TEXT NOT NULL DEFAULT '
 // description is the one a newgroup brings, empty without one. The other
 // columns are what a checkgroups proposes: serial is its serial number in
 // decimal digits, as many as it has (RFC 5537 section 5.2.3), or NULL without
-// one. posted is the article's Date in Unix nanoseconds. groups is NULL for
+// one. groups is NULL for
 // other kinds; for a checkgroups it lists one group per line, its name
 // followed by " moderated" for a moderated group, and by a TAB and the
 // description if it has one. groups_size is the length of groups in bytes, so
@@ -48,16 +51,21 @@ ALTER TABLE pending_controls ADD COLUMN signature_reason TEXT NOT NULL DEFAULT '
 // entry that was not checked. signature_rank is its worth: a control never
 // replaces one with a higher rank. signature_key is the fingerprint of the
 // key, if the signature is good, and signature_reason what else the operator
-// should know.
+// should know. signed is when such a message was signed, as GnuPG found it.
+//
+// posted is the article's Date. All times are in Unix nanoseconds, and 0 if
+// they are not known.
 //
 // group_creations has the creation time and creator of each carried group,
 // for NEWGROUPS and LIST ACTIVE.TIMES (RFC 3977 sections 7.3 and 7.6.4).
 // created is in Unix nanoseconds. The group file remains the catalogue; the
 // daemon reconciles this table with it at start.
 //
-// applied_checkgroups has the serial of the last checkgroups the operator
-// applied for each scope (RFC 5537 section 5.2.3). Both columns are written
-// as in pending_controls.
+// applied_checkgroups has the serial of the last checkgroups applied for each
+// scope (RFC 5537 section 5.2.3), and when the newest one was signed. serial
+// is empty and signed 0 if there was none. applied_group_controls has when the
+// newest newgroup or rmgroup applied for a group was signed. So a message that
+// is sent again changes nothing.
 const schema = `
 CREATE TABLE pending_controls (
 	id          INTEGER PRIMARY KEY,
@@ -77,6 +85,7 @@ CREATE TABLE pending_controls (
 	signature_rank   INTEGER NOT NULL DEFAULT 0,
 	signature_key    TEXT NOT NULL DEFAULT '',
 	signature_reason TEXT NOT NULL DEFAULT '',
+	signed           INTEGER NOT NULL DEFAULT 0,
 	UNIQUE (kind, scope)
 );
 CREATE INDEX pending_controls_by_received ON pending_controls (received, id);
@@ -89,7 +98,15 @@ CREATE TABLE group_creations (
 
 CREATE TABLE applied_checkgroups (
 	scope  TEXT PRIMARY KEY COLLATE BINARY,
-	serial TEXT NOT NULL
+	serial TEXT NOT NULL,
+	signed INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+` + appliedGroupControls
+
+const appliedGroupControls = `
+CREATE TABLE applied_group_controls (
+	name   TEXT PRIMARY KEY COLLATE BINARY,
+	signed INTEGER NOT NULL
 ) WITHOUT ROWID;
 `
 

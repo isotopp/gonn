@@ -371,30 +371,70 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 }
 
 // rememberGroupControl runs only after ordinary admission has succeeded.
-// A control that would change the catalogue has its signature checked and
-// becomes pending, while the list has room, in place of a pending control of
-// the same command for the same group or scope, unless that one has a better
-// signature. One with a bad signature is logged and not listed. A write
-// error leaves acceptance and downstream relay intact, and is logged.
+// A genuine message takes effect at once. Any other that would change the
+// catalogue becomes pending. A write error leaves acceptance and downstream
+// relay intact, and is logged. All of this goes on when the session ends: the
+// article is already filed, and will not come again.
+func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
+	ctx = context.WithoutCancel(ctx)
+	if checked, ok := a.checkGroupControl(ctx, parsed, raw); ok {
+		a.takeGroupControl(ctx, checked)
+	}
+}
+
+// checkedControl is a group control message with what the check of its
+// signature found.
+type checkedControl struct {
+	control metadata.PendingControl
+	names   controlkeys.Names
+	verdict controlkeys.Verdict
+	// checked is false if there was nothing to check it with.
+	checked bool
+}
+
+// genuine reports whether the message had a good signature that counts, when
+// it was checked.
+func (c checkedControl) genuine() bool {
+	return c.checked && c.verdict.Genuine()
+}
+
+// checkGroupControl reads the group control message of an article and checks
+// its signature. It changes nothing, so the article need not be filed yet. ok
+// is false if the article is no such message, or one that has no effect: an
+// unsigned one that would change nothing, or a checkgroups with an old serial.
+// A signed one that would change nothing is checked all the same, since older
+// ones must not take effect after it.
 //
 // The check runs without a lock, since it takes as long as the program does.
-// So whether the control still matters is asked again afterwards. All of this
-// goes on when the session ends: the article is already filed, and will not
-// come again.
-func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
+func (a *Service) checkGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) (checked checkedControl, ok bool) {
 	control, names, ok := a.readGroupControl(parsed, raw)
 	if !ok {
-		return
+		return checkedControl{}, false
 	}
-	ctx = context.WithoutCancel(ctx)
 	a.groupsMu.Lock()
 	matters := a.matters(ctx, control)
 	a.groupsMu.Unlock()
-	if !matters {
-		return
+	if !matters && (control.Checkgroups != nil || parsed.Headers.Get("X-PGP-Sig") == "") {
+		return checkedControl{}, false
 	}
-	verdict, checked := a.checkControl(ctx, raw, names)
-	if checked {
+	checked = checkedControl{control: control, names: names}
+	checked.verdict, checked.checked = a.checkControl(ctx, raw, names)
+	return checked, true
+}
+
+// takeGroupControl applies a message that is genuine by the keys as they are
+// now, and else makes it pending if it still matters. One with a bad signature
+// is logged and not listed. A genuine one that cannot be applied becomes
+// pending with the reason.
+func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) {
+	control := checked.control
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	if checked.checked {
+		verdict := checked.verdict
+		if verdict.Genuine() {
+			verdict = a.checkAgain(verdict, checked.names)
+		}
 		state := verdict.State()
 		if state == controlkeys.BadSignature {
 			slog.Warn("group control message with a bad signature, not listed", "message-id", control.MessageID,
@@ -402,15 +442,31 @@ func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parse
 			return
 		}
 		control.Signature = metadata.Signature{State: string(state), Rank: state.Rank(), Key: verdict.Fingerprint, Reason: verdict.Reason}
+		control.Signed = verdict.SignedAt
 		if state == controlkeys.Unsigned {
 			control.Signature.Reason = "" // It would say the same again.
 		}
+		if verdict.Genuine() {
+			err := a.applyGenuine(ctx, control, func(group string) bool {
+				return a.checkAgain(verdict, controlkeys.Names{Groups: []string{group}}).Covers
+			})
+			if err == nil {
+				return
+			}
+			slog.Warn("genuine group control message not applied, left for review", "message-id", control.MessageID,
+				"command", control.Kind, scopeKey(control), control.Scope, "key", verdict.Fingerprint, "reason", err)
+			control.Signature.Reason = fmt.Sprintf("key %s, but not applied: %s", verdict.Fingerprint, oneLine(err))
+		}
 	}
-	a.groupsMu.Lock()
-	defer a.groupsMu.Unlock()
 	if a.matters(ctx, control) {
 		a.putPendingControl(ctx, control)
 	}
+}
+
+// oneLine is the text of an error without line ends and TABs, for the review
+// list.
+func oneLine(err error) string {
+	return strings.Join(strings.Fields(err.Error()), " ")
 }
 
 // readGroupControl reads the group control message of an article as an entry
@@ -431,7 +487,7 @@ func (a *Service) readGroupControl(parsed article.Parsed, raw []byte) (metadata.
 	}
 	return metadata.PendingControl{
 		Kind: message.Command, Scope: message.Group, MessageID: message.MessageID, Moderated: message.Moderated,
-		Description: description, Sender: controlSender(parsed),
+		Description: description, Sender: controlSender(parsed), Posted: parsed.PostedAt,
 	}, controlkeys.Names{Groups: []string{message.Group}}, true
 }
 
@@ -509,15 +565,14 @@ func writeGroups(site string, catalogue groups.Catalogue) error {
 }
 
 // ControlList is the reply of group control list: the pending controls,
-// oldest first, and the serials of the checkgroups applied.
+// oldest first, and what is remembered of the checkgroups applied.
 type ControlList struct {
 	// Count is the number pending, of which a limit may leave some out of
 	// Pending, and Limit the most that may be pending.
 	Count   int             `json:"pending_count"`
 	Limit   int             `json:"pending_limit"`
 	Pending []ListedControl `json:"pending"`
-	// Applied holds the serial of the last checkgroups applied for each
-	// scope, by scope.
+	// Applied holds the last checkgroups applied for each scope, by scope.
 	Applied []ListedSerial `json:"applied_checkgroups"`
 }
 
@@ -564,10 +619,33 @@ func (s ListedSignature) String() string {
 	}
 }
 
-// ListedSerial is the serial of the last checkgroups applied for a scope.
+// ListedSerial is the last checkgroups applied for a scope: its serial, empty
+// without one, and when it was signed, nil if that is not known.
 type ListedSerial struct {
-	Scope  string `json:"scope"`
-	Serial string `json:"serial"`
+	Scope  string     `json:"scope"`
+	Serial string     `json:"serial"`
+	Signed *time.Time `json:"signed,omitempty"`
+}
+
+func listedSerial(applied metadata.AppliedCheckgroups) ListedSerial {
+	listed := ListedSerial{Scope: applied.Scope, Serial: applied.Serial}
+	if !applied.Signed.IsZero() {
+		signed := applied.Signed.UTC().Truncate(time.Second)
+		listed.Signed = &signed
+	}
+	return listed
+}
+
+// String is the scope with the serial and the time that there are.
+func (l ListedSerial) String() string {
+	text := l.Scope
+	if l.Serial != "" {
+		text += " #" + l.Serial
+	}
+	if l.Signed != nil {
+		text += " signed " + l.Signed.Format(time.RFC3339)
+	}
+	return text
 }
 
 // Text lists the pending controls, one per line, after a line with their
@@ -600,7 +678,7 @@ func (l ControlList) Text() string {
 		output.WriteByte('\n')
 	}
 	for _, applied := range l.Applied {
-		fmt.Fprintf(&output, "applied checkgroups %s #%s\n", applied.Scope, applied.Serial)
+		fmt.Fprintf(&output, "applied checkgroups %s\n", applied)
 	}
 	return output.String()
 }
@@ -651,14 +729,14 @@ func (a *Service) ListControls(ctx context.Context, args []string) (ControlList,
 		list.Pending = append(list.Pending, listed)
 	}
 	for _, entry := range applied {
-		list.Applied = append(list.Applied, ListedSerial{Scope: entry.Scope, Serial: entry.Serial})
+		list.Applied = append(list.Applied, listedSerial(entry))
 	}
 	return list, nil
 }
 
 // RecordAppliedCheckgroups dismisses the pending checkgroups args names as
-// applied, and records its serial, so an older one for its scope is not
-// listed later. It changes no group: the checkgroups script, whose last
+// applied, and records its serial and when it was signed, so an older one for
+// its scope is not listed or applied later. It changes no group: the checkgroups script, whose last
 // command calls this, did so with group apply.
 func (a *Service) RecordAppliedCheckgroups(ctx context.Context, args []string) (string, error) {
 	if len(args) != 1 {
@@ -677,17 +755,15 @@ func (a *Service) RecordAppliedCheckgroups(ctx context.Context, args []string) (
 	if control.Checkgroups == nil {
 		return "", fmt.Errorf("%s is a %s, not a checkgroups; approve it without --applied", id, control.Kind)
 	}
-	_, err = a.controls.ApplyPendingCheckgroups(ctx, id)
-	a.state.ControlWrite(err)
-	if err != nil {
+	if err := a.recordAppliedControl(ctx, control, []string{id}); err != nil {
 		return "", err
 	}
 	return id + "\n", nil
 }
 
-// ForgetAppliedCheckgroups forgets the applied serial of the scope args
-// name, as one argument or several, so a checkgroups for it with any
-// serial is listed again. It changes no group and no pending entry.
+// ForgetAppliedCheckgroups forgets the last checkgroups applied for the scope
+// args name, as one argument or several, so one with any serial is listed
+// again, and a genuine one signed at any time is applied. It changes no group and no pending entry.
 func (a *Service) ForgetAppliedCheckgroups(ctx context.Context, args []string) (string, error) {
 	scope, err := checkgroups.ParseScope(strings.Join(args, " "))
 	if err != nil {
@@ -695,21 +771,22 @@ func (a *Service) ForgetAppliedCheckgroups(ctx context.Context, args []string) (
 	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
-	serial, err := a.controls.ForgetAppliedCheckgroups(ctx, scope.String())
+	forgotten, found, err := a.controls.ForgetAppliedCheckgroups(ctx, scope.String())
 	a.state.ControlWrite(err)
 	if err != nil {
 		return "", err
 	}
-	if serial == "" {
+	if !found {
 		return "", fmt.Errorf("no applied checkgroups serial for %s; gonn group control list shows the recorded ones", scope)
 	}
-	return fmt.Sprintf("forgot checkgroups %s #%s\n", scope, serial), nil
+	return fmt.Sprintf("forgot checkgroups %s\n", listedSerial(forgotten)), nil
 }
 
 // ReviewControl approves or ignores the pending control message args
 // names. Approving applies it to the catalogue; either way it is no longer
 // pending. Approving a checkgroups is refused: its script applies it, and
-// then calls RecordAppliedCheckgroups. The catalogue is saved first, so an
+// then calls RecordAppliedCheckgroups. An approval of a message with a good
+// signature counts as the last one applied for its group. The catalogue is saved first, so an
 // approval that fails to remove the entry leaves it pending, to be approved
 // again with the same effect.
 func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool) (string, error) {
@@ -732,50 +809,22 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 		if err := checkChangeable(control.Scope); err != nil {
 			return "", err
 		}
-		catalogue := a.groups
-		_, carried := catalogue.Lookup(control.Scope)
-		var added, removed []string
-		switch control.Kind {
-		case "newgroup":
-			// The newgroup's description replaces the group's (RFC 5537
-			// §5.2.1); without one, a carried group keeps its own. It
-			// also keeps its submission form while it is moderated.
-			current, _ := catalogue.Lookup(control.Scope)
-			group := current.WithModeration(control.Moderated)
-			group.Name = control.Scope
-			if control.Description != "" {
-				group.Description = control.Description
-			}
-			next, err := catalogue.WithGroup(group)
-			if err != nil {
-				return "", err
-			}
-			catalogue = next
-			// A newgroup for a carried group only changes its moderation
-			// and description.
-			if !carried {
-				added = []string{control.Scope}
-			}
-		case "rmgroup":
-			catalogue = catalogue.WithoutGroup(control.Scope)
-			if carried {
-				removed = []string{control.Scope}
-			}
-		case "checkgroups":
+		if control.Checkgroups != nil {
 			return "", fmt.Errorf("approving a checkgroups changes no group; print its script with "+
 				"gonn group control checkgroups %s, review it and run it", id)
-		default:
-			return "", fmt.Errorf("cannot approve a pending %s control message", control.Kind)
 		}
-		if err := a.saveGroups(catalogue); err != nil {
+		change, err := controlChange(a.groups, control)
+		if err != nil {
 			return "", err
 		}
-		creator := control.Sender
-		if creator == "" {
-			// Pending since before the sender was kept.
-			creator = metadata.CreatorGonn
+		if err := a.saveGroups(change.next); err != nil {
+			return "", err
 		}
-		a.recordGroupChanges(added, removed, creator)
+		a.recordGroupChanges(change.added, change.removed, controlCreator(control))
+		if err := a.recordAppliedControl(ctx, control, []string{id}); err != nil {
+			return "", err
+		}
+		return id + "\n", nil
 	}
 	_, err = a.controls.DeletePendingControl(ctx, id)
 	a.state.ControlWrite(err)
