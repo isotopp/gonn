@@ -185,7 +185,7 @@ A session works only here, and not for NNTP. A request with two cookies of this 
 |---|---|
 | `version` | Stands for these groups in this order. `PUT /subscriptions` needs it. |
 | `description` | Empty for a group without one. Bytes that are not UTF-8 become `U+FFFD`. |
-| `posting` | `open`: posts appear directly. `moderated`: gonn mails them to the moderators. `closed`: the group is moderated and gonn cannot mail posts, so only the moderators can post. |
+| `posting` | `open`: posts appear directly. `moderated`: gonn mails them to the moderators. `closed`: the group is moderated and gonn cannot mail posts, so only the moderators can post; or it is a [control group](../handbook/07-groups.md#the-control-groups), where nobody can. |
 | `unread` | How many article numbers of the group are not marked read. Numbers of articles that were cancelled count too, so it can be too high. It is never zero when something is unread. |
 
 With `all=1` the answer has every group the account may see, by name, with `subscribed` in place of `unread`, and no version:
@@ -293,7 +293,7 @@ and each article
 | `why` | Why it is selected or hidden, if the user did not mark it himself. `{"rule": 12}` names the rule. `{"answersOwn": true}` means that it [answers a post of the user](#replies-to-the-users-own-posts); it can have both. |
 | `hidden` | `true` for an article that a rule hides. Only with `show=hidden`; left out otherwise. |
 
-Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. The cancel of an article is an article in the group too, with the subject `cmsg cancel` and the Message-ID, and is in the menu like any other. Subjects are cut at 200 characters and names at 80, with `…` as the last one. Asking changes nothing.
+Threads follow `References`, and articles without them join by subject (RFC 5256). Articles that were cancelled, have expired or cannot be read are left out, also if that happens while the menu is made. The cancel of an article is an article too, with the subject `cmsg cancel` and the Message-ID, but it is in the group `control.cancel` and not in the menu of the article's group. Subjects are cut at 200 characters and names at 80, with `…` as the last one. Asking changes nothing.
 
 | Option | Meaning |
 |---|---|
@@ -597,7 +597,7 @@ gonn keeps a note of each post for 30 days in the user's database. After that, o
 {"messageId": "<lraeopevyfu5ximbuhghkmbudmo46lvx@news.example>"}
 ```
 
-Posts a cancel for an article that the account posted here, over the web or NNTP. The cancel is an ordinary control article in the groups of the original, with its `From` and the key to its `Cancel-Lock`, so that other sites accept it too. The reply is `204`. It counts for the limits per hour. Sent again, it gets the same reply, and there is still only one cancel.
+Posts a cancel for an article that the account posted here, over the web or NNTP. The cancel is an ordinary control article that names the groups of the original and is filed in `control.cancel`, with its `From` and the key to its `Cancel-Lock`, so that other sites accept it too. The reply is `204`. It counts for the limits per hour. Sent again, it gets the same reply, and there is still only one cancel.
 
 Besides `post_refused`, `post_limit` and `unavailable`, as for a post:
 

@@ -228,9 +228,9 @@ func (s *countingStmt) QueryContext(ctx context.Context, args []driver.NamedValu
 }
 
 func checkgroupsControl(scope, id, serial string, posted time.Time, received time.Time) PendingControl {
-	return PendingControl{Kind: "checkgroups", Scope: scope, MessageID: id, Received: received, Sender: "admin@example.net",
+	return PendingControl{Kind: "checkgroups", Scope: scope, MessageID: id, Received: received, Posted: posted, Sender: "admin@example.net",
 		Checkgroups: &PendingCheckgroups{
-			Serial: serial, Posted: posted, Skipped: 2,
+			Serial: serial, Skipped: 2,
 			Groups: []groups.Group{{Name: scope + ".a"}, {Name: scope + ".b", Moderated: true}},
 		}}
 }

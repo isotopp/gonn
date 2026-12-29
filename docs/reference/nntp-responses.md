@@ -101,7 +101,7 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `335` | `Send article` | `IHAVE` for an unknown article |
 | `435` | `Article not wanted` | `IHAVE` for a Message-ID in history: gonn has the article, had it, or [rejected it](#rejected-articles) |
 | `435` | `<message-id> Article not wanted` | `IHAVE` with a [Message-ID no article may have](#message-ids) |
-| `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed |
+| `436` | `Article transfer deferred` | `IHAVE` while the same article is in transfer from another peer, while admission is stopped ([admission state](metrics.md#admission-state)), or after the transfer when it could not be filed or its [signature](#control-messages-for-groups-not-carried) could not be checked now |
 | `235` | `Article transferred` | Stored |
 | `437` | `Article rejected: <reason>` | Not stored: `Path already names this site` (see [Path](#path)), `article has no carried newsgroup`, `article is older than the posting cutoff`, `article date is more than 24 hours in the future` (see [Dates](#dates)), `no Approved header for moderated group <name>` (see [Approval](#approval)), `article exceeds the size limit`, `article does not fit in buffer: length <n>`, `invalid article framing`, a missing, repeated or [malformed](#malformed-headers) header, or `article Message-ID differs from offer` |
 | `238` | `<message-id>` | `CHECK`: send it |
@@ -109,7 +109,7 @@ Turning `reader.enabled` off ends the sessions in reader mode; those in transit 
 | `431` | `<message-id>` | `CHECK`: in transfer from another peer, admission is stopped ([admission state](metrics.md#admission-state)), or history lookup failed; try later |
 | `239` | `<message-id>` | `TAKETHIS`: stored |
 | `439` | `<message-id>` | `TAKETHIS`: not stored (already known, a [Message-ID no article may have](#message-ids), its `Path` already names this site, rejected for a `437` reason such as a [malformed header](#malformed-headers) or a [date](#dates) more than 24 hours ahead, not [approved](#approval) for a moderated group, or in transfer from another peer at that moment) |
-| `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error; the connection closes and the peer retries |
+| `400` | `Article transfer temporarily unavailable` | `TAKETHIS` while admission is stopped ([admission state](metrics.md#admission-state)), or whose article could not be filed because of a local error, or whose [signature](#control-messages-for-groups-not-carried) could not be checked now; the connection closes and the peer retries |
 
 Before login, `MODE STREAM` and the reader commands transit does not offer (`ARTICLE`, `BODY`, `GROUP`, `HDR`, `LAST`, `LISTGROUP`, `NEWNEWS`, `NEXT`, `OVER`, `POST`) get `480`, so a client learns nothing before it logs in; after login they and other commands get `500`. Transit's `CAPABILITIES` does not list `HEAD` and `STAT`: every server has them.
 
@@ -119,7 +119,7 @@ An offer has only the Message-ID, so gonn can judge an article only after it has
 
 | Rejected because | In history |
 |---|---|
-| No carried group | yes |
+| No carried group, and no [genuine control message](#control-messages-for-groups-not-carried) | yes |
 | Not [approved](#approval) for a moderated group | yes |
 | Too old, or [dated](#dates) more than 24 hours ahead | yes |
 | Larger than `articles.max-bytes`, or than every active buffer of the metabuf it would go to | yes |
@@ -133,6 +133,23 @@ An offer has only the Message-ID, so gonn can judge an article only after it has
 If several of these apply, one "no" is enough to keep the Message-ID out. A transfer that breaks off and one that gonn defers (`436`, `400`) are not entered either, and neither is a [reader's post](#reader) that is refused or mailed to a moderator. If the entry cannot be written, the peer gets the rejection all the same, gonn logs `rejected article not entered in history`, and the [admission state](metrics.md#admission-state) changes as after any failed commit.
 
 Because of this, a group you add does not get the articles that were rejected before you carried it, and an approved copy of an article that came without approval is refused.
+
+### Control messages for groups not carried
+
+An article that names no carried group is accepted if it is a `newgroup`, `rmgroup` or `checkgroups` with a [good signature](cli.md#signatures). gonn files it in the control group of its command, [applies it](cli.md#genuine-messages) and passes it on. Any other is rejected as before, with `437 Article rejected: article has no carried newsgroup` or `439`, so a signature that is bad or of an unknown key makes no difference to the peer.
+
+| Signature | `IHAVE` | `TAKETHIS` | In history |
+|---|---|---|---|
+| Good, by a key that is on and good for all the groups | `235` | `239` | yes, with the article |
+| None, bad, or by another key; or gonn [cannot check signatures](metrics.md#control-messages) | `437` | `439` | yes |
+| Not checked, because ten other messages are being checked or wait for that | `436` | `400`, and the connection closes | no |
+| Not checked, because gonn stops | `436` | `400`, and the connection closes | no |
+| GnuPG cannot be started | `436` | `400`, and the connection closes | no |
+| The same, five minutes or more after the first time | `437` | `439` | yes |
+| GnuPG took more than 3 seconds or was killed | `436` | `400`, and the connection closes | no |
+| The same, for the second time | `437` | `439` | yes |
+
+`CHECK` cannot see any of this and answers `238`; while the message is being checked it answers `431`. gonn runs GnuPG only for an article that passes all other checks, only if a key that is on is good for the groups, and only if the site has the key that signed it. At most two run at a time. Meanwhile other sessions go on. In a streaming session, the later replies wait for the one to the message, since replies keep their order, and its control messages are checked one after the other.
 
 ### Refused `TAKETHIS` commands
 
@@ -243,9 +260,11 @@ The whole list must reach the client within 30 seconds, as for the other command
 
 `LIST MODERATORS` gives the [moderators list](site-directory.md#the-moderators-list) that the operator set with `gonn moderators set` or in the file `nnrp/moderators`, without comments and blank lines. Each line is a wildmat, a colon and an address template; the first line that matches a group counts. The terms of a wildmat go from general to specific, because the last matching one counts (RFC 3977 section 4.2), so they may be in another order than in the file. An empty list is a `215` with no lines; without a list the answer is `503`, and with any argument `501`.
 
-`LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup`; and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
+`LIST ACTIVE.TIMES [wildmat]` gives, for each group the account may see, its name, its creation time in seconds since 1970, and its creator, separated by single spaces. The creator is `operator` for a group added by command, `group apply`, a checkgroups script or a reload; the address of the `Sender`, else the `From`, of an approved `newgroup` and of a [genuine control message](cli.md#genuine-messages); and `gonn` for a group carried before creation times were recorded, or added to `groups.yaml` while the daemon was stopped. Both commands leave out a group without a creation time.
 
 `LIST COUNTS [wildmat]` (RFC 6048 §2.2) gives, for each group the account may see, its name, its high and low water marks and its article count as `GROUP` reports them, and its `LIST ACTIVE` status, separated by single spaces. An empty group has a low water mark one above its high water mark and a count of `0`.
+
+The four [control groups](../handbook/07-groups.md#the-control-groups) are in these lists for an account whose pattern selects them, with status `n`. `LIST ACTIVE.TIMES` and `NEWGROUPS` leave them out. `NEWNEWS` lists cancels and group control messages under them, and not under the groups they name.
 
 ### Patterns of `XPAT`
 
@@ -395,6 +414,7 @@ Where gonn's replies differ from those of INN 2.8.0 (prerelease), from a compari
 | `TAKETHIS` whose article has another Message-ID | `439`, stores nothing | `239`, stores it under the article's own ID | The history must agree with what was offered |
 | Article whose [`Path`](#path) names the receiving site | `437`, `439` | Accepts it | It has been here before |
 | Article whose `Path` ends in an entry with a dot, such as `!host.example` | `437 Article rejected: invalid Path tail`, `439` | Accepts it | RFC 5536 section 3.1.5 allows no dot in the tail entry |
+| Cancels for a peer whose pattern is `control.cancel` | None: a pattern selects by the groups an article names | All cancels | A peer gets the cancels for the groups it takes, without a pattern for them. INN's side is from its manual (`innd`), not from the comparison. |
 
 INN also lists the commands and `LIST` keywords under [Not provided](#not-provided) in its `CAPABILITIES` or `HELP`, except `OVER` by Message-ID and `AUTHINFO SASL`, which were not compared.
 

@@ -92,7 +92,7 @@ func TestUnrecordedCheckgroupsSerial(t *testing.T) {
 				t.Fatalf("list = %q, want %q", got, want)
 			}
 			s.acceptCheckgroups("<nine@example.net>", "checkgroups comp #9", day, "comp.lang.go\tGo\r\n")
-			if !strings.Contains(s.list(), "<nine@example.net>\tcheckgroups comp #9\n") {
+			if !strings.Contains(s.list(), "<nine@example.net>\tcheckgroups comp #9\tnot checked\n") {
 				t.Fatalf("not listed: %q", s.list())
 			}
 		})
@@ -114,7 +114,7 @@ func TestControlListData(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, want := list.Text(), "pending: 2 of at most 100, listing the oldest 1\n"+
-		"<news@example.net>\tcheckgroups news #3 (new to this site: news)\napplied checkgroups comp #10\n"; got != want {
+		"<news@example.net>\tcheckgroups news #3 (new to this site: news)\tnot checked\napplied checkgroups comp #10\n"; got != want {
 		t.Errorf("text = %q, want %q", got, want)
 	}
 	if list, err = s.service.ListControls(t.Context(), nil); err != nil {
@@ -125,8 +125,8 @@ func TestControlListData(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"pending_count":2,"pending_limit":100,"pending":[` +
-		`{"message_id":"\u003cnews@example.net\u003e","command":"checkgroups","scope":"news","moderated":false,"serial":"3","new_hierarchies":["news"]},` +
-		`{"message_id":"\u003cng@example.net\u003e","command":"newgroup","scope":"comp.new","moderated":true}],` +
+		`{"message_id":"\u003cnews@example.net\u003e","command":"checkgroups","scope":"news","moderated":false,"serial":"3","new_hierarchies":["news"],"signature":{"state":"not checked"}},` +
+		`{"message_id":"\u003cng@example.net\u003e","command":"newgroup","scope":"comp.new","moderated":true,"signature":{"state":"not checked"}}],` +
 		`"applied_checkgroups":[{"scope":"comp","serial":"10"}]}`
 	if string(encoded) != want {
 		t.Errorf("JSON = %s\nwant %s", encoded, want)

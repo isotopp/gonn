@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"gonn/internal/article"
+	"gonn/internal/controlkeys"
 	"gonn/internal/moderators"
 	"gonn/internal/sitefile"
 	"gonn/internal/spool"
@@ -112,9 +113,12 @@ type MetadataSettings struct {
 	ArticleCache Text `yaml:"article-cache,omitempty"`
 }
 
-// ControlSettings are the runtime settings that bound the control messages
-// pending review.
+// ControlSettings are the program that checks the signatures of control
+// messages, and the runtime settings that bound those pending review.
 type ControlSettings struct {
+	// GPG is a setting of the site configuration, which reload applies;
+	// Program returns the value in use.
+	GPG                        Text `yaml:"gpg,omitempty"`
 	MaxPending                 Text `yaml:"max-pending,omitempty"`
 	CheckgroupsMaxBytes        Text `yaml:"checkgroups-max-bytes,omitempty"`
 	CheckgroupsMaxLines        Text `yaml:"checkgroups-max-lines,omitempty"`
@@ -256,7 +260,8 @@ func defaultConfig() Config {
 // Init creates a site in the directory site: the TLS certificate, unless
 // cert and key name existing files, the storage directory with a default
 // cycbuff, the peers and nnrp directories, the moderators list of INN's
-// sample, and site.yaml last, which shows the settings it leaves out as
+// sample, the keys that sign the control messages of the Big 8 and of de.*,
+// and site.yaml last, which shows the settings it leaves out as
 // commented-out defaults. The storage directory is storage, which counts
 // from the current directory and may exist if it is empty, or "storage" in
 // the site if that is "". Init fails if the site already exists, and
@@ -369,6 +374,17 @@ func Init(site, storage, cert, key string) (err error) {
 	}
 	// Removed with the nnrp directory if init fails.
 	if err := sitefile.ReplaceFile(sitefile.Path(site, filepath.Join(cfg.Paths.NNRP, moderators.File)), []byte(moderators.Default)); err != nil {
+		return err
+	}
+
+	for _, name := range []string{controlkeys.KeyringFile, controlkeys.SettingsFile} {
+		file := sitefile.Path(site, name)
+		if _, err := os.Lstat(file); err == nil {
+			return fmt.Errorf("%s is there already", file)
+		}
+		created = append(created, file)
+	}
+	if _, _, err := (controlkeys.Set{}).InstallDefaults(site); err != nil {
 		return err
 	}
 
@@ -599,6 +615,11 @@ func (cfg Config) Validate() error {
 	}
 	if err := cfg.Mail.validate(); err != nil {
 		return err
+	}
+	if cfg.Controls.GPG != "" {
+		if err := checkGPG("controls.gpg", string(cfg.Controls.GPG)); err != nil {
+			return err
+		}
 	}
 	if err := cfg.validateRuntime(); err != nil {
 		return err

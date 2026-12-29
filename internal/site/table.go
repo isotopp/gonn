@@ -88,7 +88,7 @@ type Setting struct {
 	Reload bool
 
 	// place is the setting's field in Config: a *Text for a runtime
-	// setting, else a typed field, an *int for a count, a *time.Duration
+	// setting and controls.gpg, else a typed field, an *int for a count, a *time.Duration
 	// for a duration, a *bool for a boolean and a *string for a string or
 	// an address.
 	place func(*Config) any
@@ -215,6 +215,9 @@ var siteTable = []Setting{
 	{Key: "mail.ca-file", Env: "GONN_MAIL_CA_FILE", Kind: String, Reload: true,
 		Description: "PEM certificates to trust for the mail server in place of the system's; empty for the system's.",
 		place:       func(c *Config) any { return &c.Mail.CAFile }},
+	{Key: "controls.gpg", Env: "GONN_CONTROLS_GPG", Kind: String, Default: defaultGPG, Reload: true,
+		Description: "GnuPG 1.4, which checks the signatures of control messages, as a name in PATH or a path; off to check none.",
+		place:       func(c *Config) any { return &c.Controls.GPG }, check: checkGPG},
 }
 
 // runtimeTable lists the runtime settings, in the order of the
@@ -721,8 +724,8 @@ func (cfg *Config) validateRuntime() error {
 	return nil
 }
 
-// Text is a runtime setting's value as site.yaml holds it, before the
-// settings table parses it. Empty means not set.
+// Text is a setting's value as site.yaml holds it, before the settings table
+// parses it. Empty means not set.
 type Text string
 
 // UnmarshalYAML takes any single value.

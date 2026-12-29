@@ -14,7 +14,7 @@ import (
 
 var (
 	// ErrPostProhibited refuses a post to a group that the site does not
-	// carry or that the account may not use.
+	// carry or that the account may not use, or to a control group.
 	ErrPostProhibited = errors.New("posting is prohibited in one or more destinations")
 
 	errReaderWithdrawalNotOwned = errors.New("target has no active ownership for this account")
@@ -54,6 +54,7 @@ type CheckedPost struct {
 
 	request     Post
 	arrived     time.Time
+	filed       []string
 	destination string
 }
 
@@ -82,7 +83,7 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 	var moderated []groups.Group
 	for _, name := range parsed.Newsgroups {
 		group, carried := active.Groups.Lookup(name)
-		if !carried || !request.Policy.Match(name) {
+		if !carried || groups.IsControlGroup(name) || !request.Policy.Match(name) {
 			return CheckedPost{}, counters.TransferRejected, ErrPostProhibited
 		}
 		if group.Moderated {
@@ -93,14 +94,14 @@ func (a *Service) CheckPost(ctx context.Context, request Post) (CheckedPost, cou
 	if err != nil {
 		return CheckedPost{}, counters.TransferRejected, err
 	}
-	destination, found := groups.SelectStorageDestination(active.Storage.Rules, parsed.Newsgroups)
+	filed, destination, found := place(active.Storage.Rules, parsed, parsed.Newsgroups)
 	if !found {
 		return CheckedPost{}, counters.TransferDeferred, errors.New("article storage has no matching rule")
 	}
 	if destination == "trash" {
 		return CheckedPost{}, counters.TransferRejected, errors.New("post has no retaining storage destination")
 	}
-	checked := CheckedPost{Proto: proto, request: request, arrived: arrived, destination: destination}
+	checked := CheckedPost{Proto: proto, request: request, arrived: arrived, filed: filed, destination: destination}
 	if !needsApproval {
 		return checked, counters.TransferWanted, nil
 	}
@@ -164,7 +165,7 @@ func (a *Service) FilePost(ctx context.Context, post CheckedPost) (Article, Comm
 	}
 	defer release()
 	incoming := Article{
-		Parsed: parsed, Raw: injected.Raw, Arrived: arrived, Filed: parsed.Newsgroups, Destination: post.destination,
+		Parsed: parsed, Raw: injected.Raw, Arrived: arrived, Filed: post.filed, Destination: post.destination,
 		withdrawal: withdrawal,
 		ownership: &articles.PostOwnership{
 			AccountID: request.AccountID, Key: injected.Key,

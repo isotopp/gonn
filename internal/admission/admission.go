@@ -85,6 +85,15 @@ type Options struct {
 	// expiry consult and filing commits update. New makes one when it is
 	// nil.
 	State *admissionstate.Tracker
+	// Stop is closed when the daemon begins to stop. Control messages that
+	// wait for the check of their signature then give up, so that they do not
+	// hold up the end of the sessions. Nil never closes.
+	Stop <-chan struct{}
+	// GroupsChanged, if set, is called after a genuine control message has
+	// changed the catalogue. Whoever keeps a copy then reads it again. It runs
+	// under the groups lock, so it must neither wait nor call the Service. The
+	// commands do not call it: their callers know of the change.
+	GroupsChanged func()
 }
 
 // Service files articles: it checks offers against history, stores
@@ -104,6 +113,16 @@ type Service struct {
 	// unapprovedLogged is when an unapproved article from each peer was
 	// last logged at INFO; mu guards it.
 	unapprovedLogged map[string]time.Time
+	// uncheckedWarned is when a control message that could not be checked was
+	// last logged. checkFailed is when a message without a carried group was
+	// first deferred for a failed check, by Message-ID. mu guards both.
+	uncheckedWarned time.Time
+	checkFailed     map[string]time.Time
+
+	// checks bounds the checks of signatures.
+	checks checkQueue
+	// groupsChanged is Options.GroupsChanged.
+	groupsChanged func()
 
 	// groupsMu guards the catalogue, and is held while the group file or a
 	// pending control message is written and through a groups reload.
@@ -120,9 +139,12 @@ type Service struct {
 	fullWarned          time.Time
 	sizeWarned          time.Time
 
-	// settingsMu guards the published article settings.
+	// settingsMu guards the settings that the daemon publishes.
 	settingsMu sync.Mutex
 	articles   site.ArticleSettings
+	// controlChecks is how group control messages are checked, also guarded by
+	// settingsMu.
+	controlChecks ControlChecks
 	// expiryChanged wakes the expiry scheduler when PublishArticles
 	// changes the time of the daily run.
 	expiryChanged chan struct{}
@@ -160,9 +182,10 @@ func New(options Options) *Service {
 	}
 	return &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
-		pending:  make(map[string]struct{}),
+		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
 		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
+		controlChecks: ControlChecks{Err: errNoControlChecker},
 		expiryChanged: make(chan struct{}, 1),
 		now:           now,
 	}
@@ -183,10 +206,12 @@ func (a *Service) PublishArticles(settings site.ArticleSettings) {
 	}
 }
 
-// Counters returns the inbound transfer counters and the admission state.
+// Counters returns the inbound transfer counters, the admission state, and
+// whether group control messages can be checked.
 func (a *Service) Counters() counters.Snapshot {
 	snapshot := a.inbound.Snapshot()
 	snapshot.Admission = a.state.Snapshot()
+	a.currentControlChecks().describe(&snapshot.ControlChecks)
 	return snapshot
 }
 
@@ -335,6 +360,10 @@ type Transfer struct {
 	Identities []string
 	// PathIdentity is the site's own.
 	PathIdentity string
+	// Apart, if set, runs the check of a control message's signature. That can
+	// take seconds, so the session gives back what others wait for until check
+	// returns, and runs one check at a time.
+	Apart func(check func())
 }
 
 // errPathNamesSite refuses an article that has passed through this site.
@@ -471,11 +500,11 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		return rejected(errDateInFuture)
 	}
 
-	var filed []string
+	var carried []string
 	moderated := ""
 	for _, name := range parsed.Newsgroups {
-		if group, carried := active.Groups.Lookup(name); carried {
-			filed = append(filed, name)
+		if group, found := active.Groups.Lookup(name); found {
+			carried = append(carried, name)
 			if group.Moderated && moderated == "" {
 				moderated = name
 			}
@@ -487,10 +516,17 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 			"group", moderated, "message-id", id, "peer", transfer.Peer)
 		return rejected(fmt.Errorf("no Approved header for moderated group %s", moderated))
 	}
-	if len(filed) == 0 {
-		return rejected(errors.New("article has no carried newsgroup"))
+	var checked *checkedControl
+	if len(carried) == 0 {
+		var decided decision
+		if checked, decided = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage); checked == nil {
+			return decided
+		}
+		// The check may have taken a while. The article arrives now, so that
+		// it comes after those that were filed meanwhile.
+		active, arrived = a.State(), a.now()
 	}
-	destination, found := groups.SelectStorageDestination(active.Storage.Rules, parsed.Newsgroups)
+	filed, destination, found := place(active.Storage.Rules, parsed, carried)
 	if !found {
 		return deferred(errors.New("article storage has no matching rule"))
 	}
@@ -499,7 +535,8 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 		return deferred(err)
 	}
 
-	incoming := Article{Source: transfer.Peer, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination}
+	incoming := Article{Source: transfer.Peer, Parsed: parsed, Raw: raw, Arrived: arrived, Filed: filed, Destination: destination,
+		checked: checked, checkApart: transfer.Apart}
 	committed, err := a.Commit(ctx, active, incoming)
 	a.Finish(ctx, incoming, committed)
 	if errors.Is(err, spool.ErrRecordDoesNotFit) {
@@ -524,8 +561,8 @@ func validateArticle(cfg site.ArticleSettings, size int, posted, arrived time.Ti
 }
 
 // Article is an article admission files: the transfer's source peer, the
-// article, when it arrived, the carried groups it is filed in, and its
-// storage destination. A reader post also carries its ownership and the
+// article, when it arrived, the groups it is filed in, and its storage
+// destination. A reader post also carries its ownership and the
 // withdrawal it requests.
 type Article struct {
 	Source      string
@@ -536,6 +573,10 @@ type Article struct {
 	Destination string
 	ownership   *articles.PostOwnership
 	withdrawal  *readerWithdrawal
+	// checked is the control message in the article, if it was checked before
+	// the article was filed. checkApart is Transfer.Apart.
+	checked    *checkedControl
+	checkApart func(check func())
 }
 
 // Committed is the outcome of Commit: the disposition, and the article's body,
@@ -604,7 +645,8 @@ func (a *Service) Commit(ctx context.Context, active State, incoming Article) (C
 }
 
 // Finish queues an accepted, retained article for delivery and remembers
-// it when it is a group control message.
+// it when it is a group control message. That can take as long as a check of
+// its signature, which peers that get the article do not wait for.
 func (a *Service) Finish(ctx context.Context, incoming Article, committed Committed) {
 	if committed.Result != counters.TransferAccepted {
 		return
@@ -615,7 +657,7 @@ func (a *Service) Finish(ctx context.Context, incoming Article, committed Commit
 		// offer and each body, so a withdrawn article is dropped there.
 		a.delivery.Enqueue(incoming.Source, incoming.Parsed, committed.body.Token, incoming.Arrived)
 	}
-	a.rememberGroupControl(ctx, incoming.Parsed, incoming.Raw)
+	a.rememberGroupControl(ctx, incoming)
 }
 
 func filingResult(err error) (counters.TransferDisposition, error) {

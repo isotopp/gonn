@@ -1,0 +1,69 @@
+Path: news.eyrie.org!nntp-feed.chiark.greenend.org.uk!ewrotcd!news.szaf.org!angband.ancalagon.de!usenet
+From: moderator@dana.de
+Sender: moderator@dana.de
+X-Sender: thomas.hochstein@dana.de
+Reply-To: moderator@dana.de
+Newsgroups: de.admin.news.announce,de.comp.hardware.massenspeicher
+Followup-To: de.admin.news.groups
+Subject: cmsg newgroup de.comp.hardware.massenspeicher
+Control: newgroup de.comp.hardware.massenspeicher
+Approved: moderator@dana.de
+Message-ID: <newgroup-de.comp.hardware.massenspeicher-20260618@dana.de>
+References: <RfD-1-de.comp.hardware.laufwerke-reorg-16.04.2026.1@dana.de> <RfD-2-de.comp.hardware.laufwerke-reorg-27.04.2026.1@dana.de> <CfV-1-de.comp.hardware.laufwerke-reorg-10.05.2026.1@dana.de> <CfV-2-de.comp.hardware.laufwerke-reorg-23.05.2026.1@dana.de> <Result-de.comp.hardware.laufwerke-reorg-09.06.2026.1@dana.de>
+Date: Thu, 18 Jun 2026 07:31:23 +0200
+Injection-Date: Thu, 18 Jun 2026 07:31:23 +0200
+Lines: 40
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+X-Info: https://dana.de/
+	ftp://ftp.isc.org/pub/pgpcontrol/README.html
+	ftp://ftp.isc.org/pub/pgpcontrol/README
+X-PGP-Key: 0xD3033C99
+X-PGP-Sig: v1.4.23 Subject,Control,Message-ID,Date,Injection-Date,From,Sender,Newsgroups,Followup-To,Approved
+	iQCVAwUBajODFXU26rXTAzyZAQFebAQAr3r2k8mL8FbneHrdg6D7dZ4Wrrw4H/23
+	n6Gfi+JypOYyyEULBWS/AXlk60sLY1hT1iRzgsC28ebAAW3IWGT42eAGghABRW3C
+	NjdREYZGnXWs+Ka3mlzwbZGw8Dq5ck+8sk0p7etXkvF7S8a5ahgaczgjtL+VJu32
+	Yu0/RiTxLFU=
+	=fmBC
+
+de.comp.hardware.massenspeicher is an unmoderated newsgroup.
+It has passed its CfV on 2026-06-09 with 27:10 votes.
+
+For your newsgroups file:
+de.comp.hardware.massenspeicher	Massenspeicher.
+
+
+Status
+======
+unmoderiert
+
+
+Charta
+======
+Diese Gruppe befasst sich mit allen Themen, die Massenspeicher
+einschließlich hardwarenaher Software unterhalb des
+Betriebssystems (Bios, Firmware, etc.) betreffen, bspw.
+Festplatten (HDD), Solid-State-Disks (SSD), CD-, DVD- und
+Bandlaufwerke u.a.
+
+Zur besseren Übersichtlichkeit können Tags wie [SSD] oder
+[Brenner] verwendet werden.
+
+
+       Ergebnisse de.comp.hardware.laufwerke.* (Reorganisation)
+       ========================================================
+
+Es wurden 40 gueltige Stimmen abgegeben.
+
+ Ja  Nein : 2/3? >=15? : ang.? : Abstimmungsgegenstand
+---- ---- : ---- ----- : ----- : ---------------------------------------
+  37    1 :  Ja   Ja   :  Ja   : Loeschung von d.c.h.laufwerke.brenner
+  37    1 :  Ja   Ja   :  Ja   : Loeschung von d.c.h.laufwerke.cd+dvd
+  31    5 :  Ja   Ja   :  Ja   : Loeschung von
+          :            :       : d.c.h.laufwerke.festplatten
+  27   10 :  Ja   Ja   :  Ja   : Umbenennung von d.c.h.laufwerke.misc in
+          :            :       : d.c.h.massenspeicher
+
+   0 ungueltige Stimmen
+

@@ -12,6 +12,7 @@ import (
 
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
+	"gonn/internal/controlkeys"
 	"gonn/internal/latency"
 	"gonn/internal/postlimit"
 	"gonn/internal/spool"
@@ -102,6 +103,40 @@ type Inbound struct {
 	// those that could not be, by submission.Steps.
 	forwarded     atomic.Int64
 	forwardFailed [len(submission.Steps)]atomic.Int64
+	// controlChecks counts the checked group control messages, by
+	// controlkeys.States.
+	controlChecks [len(controlkeys.States)]atomic.Int64
+	// controlsApplied counts the genuine ones that took effect, and
+	// controlsOlder those that came after a newer one.
+	controlsApplied, controlsOlder atomic.Int64
+	// controlsQueueFull counts the group control messages that were not
+	// checked, because too many others waited for that.
+	controlsQueueFull atomic.Int64
+}
+
+// ControlQueueFull counts a group control message that was not checked, because
+// too many others waited for that.
+func (c *Inbound) ControlQueueFull() {
+	c.controlsQueueFull.Add(1)
+}
+
+// ControlApplied counts a genuine group control message that took effect.
+func (c *Inbound) ControlApplied() {
+	c.controlsApplied.Add(1)
+}
+
+// ControlOlder counts a genuine group control message that was not applied,
+// because it is not newer than the last one.
+func (c *Inbound) ControlOlder() {
+	c.controlsOlder.Add(1)
+}
+
+// ControlChecked counts a group control message whose signature was checked,
+// by the state found.
+func (c *Inbound) ControlChecked(state controlkeys.State) {
+	if i := slices.Index(controlkeys.States[:], state); i >= 0 {
+		c.controlChecks[i].Add(1)
+	}
 }
 
 // OfferDeferred counts an offer of a peer that was put off for reason.
@@ -172,6 +207,11 @@ func (c *Inbound) Snapshot() Snapshot {
 	}
 	for i := range s.ForwardFailed {
 		s.ForwardFailed[i] = c.forwardFailed[i].Load()
+	}
+	s.ControlChecks.Applied, s.ControlChecks.Older = c.controlsApplied.Load(), c.controlsOlder.Load()
+	s.ControlChecks.QueueFull = c.controlsQueueFull.Load()
+	for i := range s.ControlChecks.States {
+		s.ControlChecks.States[i] = c.controlChecks[i].Load()
 	}
 	for kind := range postlimit.Kinds {
 		s.PostsOverLimit[kind] = c.postsOverLimit[kind].Load()
@@ -278,6 +318,9 @@ type Snapshot struct {
 	// ForwardFailed those that could not be, indexed as submission.Steps.
 	Forwarded     int64
 	ForwardFailed [len(submission.Steps)]int64
+	// ControlChecks says whether the signatures of group control messages can
+	// be checked, and counts the messages checked.
+	ControlChecks ControlChecks
 	Filings       articles.FilingStats
 	Spools        []Spool
 	Peers         []Peer
@@ -296,6 +339,24 @@ type Snapshot struct {
 	ArticleStore articles.DiskStats
 	// Admission is the admission state, with the stores that failed.
 	Admission admissionstate.Snapshot
+}
+
+// ControlChecks is the state of the check of group control messages.
+type ControlChecks struct {
+	// Ready reports whether a message can be found genuine. Then GnuPG is the
+	// version of the program, and otherwise Reason says why not.
+	Ready  bool
+	GnuPG  string
+	Reason string
+	// States counts the checked messages by what was found, indexed as
+	// controlkeys.States.
+	States [len(controlkeys.States)]int64
+	// Applied counts the genuine messages that took effect, and Older those
+	// that did not, because they are not newer than the last one applied.
+	Applied, Older int64
+	// QueueFull counts the messages that were not checked, because too many
+	// others waited for that.
+	QueueFull int64
 }
 
 // Database is one database's sync statistics: Database is "articles",

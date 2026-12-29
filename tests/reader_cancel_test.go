@@ -41,7 +41,7 @@ func TestReaderWithdrawsOwnedPosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"owner", "other"} {
-		control("reader", "add", name, "--groups", "local.carried", "--password-file", password)
+		control("reader", "add", name, "--groups", "local.carried,control.cancel", "--password-file", password)
 	}
 	connect := func(name, secret string) (net.Conn, *bufio.Reader) {
 		t.Helper()

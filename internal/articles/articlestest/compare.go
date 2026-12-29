@@ -437,7 +437,8 @@ func (r *run) chooseID(arrived time.Time) string {
 }
 
 // body returns the metadata of a body in a random buffer and one to three
-// groups, at least one of which the site carries.
+// groups, at least one of which the site carries. Now and then it is filed
+// in a group that it does not name, as a control message is.
 func (r *run) body() *BodyMetadata {
 	// Bodies are written side by side, so they are not filed strictly in
 	// the order of their positions.
@@ -452,6 +453,9 @@ func (r *run) body() *BodyMetadata {
 		}
 	}
 	r.rng.Shuffle(len(body.Newsgroups), reflect.Swapper(body.Newsgroups))
+	if r.step%8 == 0 { // No random number, which would change what the seeds of the tests find.
+		body.FiledGroups = []string{groupNames[r.step/8%len(groupNames)]}
+	}
 	return body
 }
 
@@ -466,7 +470,7 @@ func (r *run) spoil(article *Article) {
 	case 1:
 		body.FiledGroups = nil
 	case 2:
-		body.FiledGroups = append(body.FiledGroups, "not.in.newsgroups")
+		body.FiledGroups = append(body.FiledGroups, body.FiledGroups[0])
 	case 3:
 		body.Newsgroups = append(body.Newsgroups, body.Newsgroups[0])
 	}

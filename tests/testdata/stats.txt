@@ -32,6 +32,17 @@ reader posts forward failed login: 0
 reader posts forward failed sender: 0
 reader posts forward failed recipient: 0
 reader posts forward failed message: 0
+control message check: *
+control messages good signature: 0
+control messages key switched off: 0
+control messages wrong hierarchy: 0
+control messages unknown key: 0
+control messages cannot be checked: 0
+control messages unsigned: 0
+control messages bad signature: 0
+genuine control messages applied: 0
+genuine control messages older than the last one applied: 0
+control messages not checked, queue full: 0
 web reader requests ok: 0
 web reader requests refused: 0
 web reader requests failed: 0

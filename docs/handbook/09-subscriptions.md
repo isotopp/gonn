@@ -58,6 +58,15 @@ gonn peer resume --site /var/lib/gonn downstream.example.com outbound
 
 The purge removes everything waiting, including articles that still match. That is usually acceptable for a peer that is keeping up, because its queue is short.
 
+### Control messages
+
+A peer gets cancels and the messages that create and remove groups by the groups they name, like any article. gonn files them in [control groups](07-groups.md#the-control-groups), but these do not count here:
+
+- A peer that takes `comp.*` gets the `newgroup` for `comp.lang.go`, also if you carried no group in `comp.*` before, provided the message is genuine. A peer that takes only `comp.lang.c` does not.
+- A pattern such as `control.*` or `control.cancel` selects nothing.
+
+That is different for a program that **fetches** articles with a reader account and `NEWNEWS`: it needs the control groups ([chapter 10](10-readers.md#fetching-new-articles-with-a-program)).
+
 ### Unsubscribing a peer
 
 | To stop sending | Do this |
@@ -126,7 +135,7 @@ gonn: peer subscriptions in /var/lib/gonn/peers/downstream.example.com: allowed 
 
 ### Your catalogue is the filter
 
-gonn accepts an article only if at least one of its newsgroups is in your catalogue ([chapter 7](07-groups.md)). Removing a group from the catalogue stops accepting it at once; adding a group starts accepting it with the next new article.
+gonn accepts an article only if at least one of its newsgroups is in your catalogue ([chapter 7](07-groups.md)). The one exception is a [signed control message](07-groups.md#signed-messages-take-effect-at-once). Removing a group from the catalogue stops accepting it at once; adding a group starts accepting it with the next new article.
 
 But the check happens after the article has been transferred. gonn cannot tell from a Message-ID which groups an article is in, so an upstream that sends groups you do not carry costs you bandwidth for every article, and gets `437 Article rejected: article has no carried newsgroup` for each.
 
@@ -135,6 +144,8 @@ You pay for each article once. gonn enters the Message-ID of a rejected article 
 This also means that **a group you add later does not get the articles rejected before**, for as long as history remembers them. Add a group before you ask for it, not after its articles have started to arrive.
 
 So ask your upstream to send only what you carry.
+
+**But ask for whole hierarchies where you follow one.** Most hierarchies announce a new group in that group alone. If your upstream sends you `comp.*`, the `newgroup` for a new group in `comp.*` comes too, and creates the group here. If it sends a list of single groups, that message never reaches you, and neither does the new group. The same holds for a gonn and an INN upstream.
 
 ### Asking an upstream to change your feed
 

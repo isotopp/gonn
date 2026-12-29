@@ -90,6 +90,8 @@ paths:
 #   # Memory for the tables of the article store; defaults to 16 MiB per thread, at least 256 MiB and at most 1 GiB.
 #   article-cache:
 # controls:
+#   # GnuPG 1.4, which checks the signatures of control messages, as a name in PATH or a path; off to check none.
+#   gpg: gpg1
 #   # Most newgroup, rmgroup and checkgroups control messages pending review.
 #   max-pending: 10000
 #   # Largest checkgroups body that is listed.
@@ -305,6 +307,7 @@ These keys tune the daemon. `gonn init` writes them commented out, with their de
 | `metadata.check-at-start` | boolean | `true` | restart | Check both stores for damage at start: every page of `metadata.sqlite` (`PRAGMA quick_check`) and every block of `articles.pebble`. A damaged store stops the start. The check reads all the files, so it takes longer as they grow ([details](environment.md#checking-the-stores-at-start)). |
 | `metadata.article-cache` | size | 16 MiB × threads, 256 MiB to 1 GiB | restart | Memory for the tables of the article store ([details](environment.md#memory-of-the-article-store)). |
 | `metrics.storage-interval` | duration | `1m` | restart | How often the article count of each buffer in `gonn stats` is refreshed. |
+| `controls.gpg` | program | `gpg1` | live | GnuPG 1.4, which checks the signatures of control messages with the [keys](site-directory.md#the-keys-of-control-messages). A name is looked up in `PATH`; a relative path counts from the site directory. `off` checks none; an empty value is refused. gonn also starts without the program. |
 | `controls.max-pending` | integer | `10000` | restart | Most control messages pending review. |
 | `controls.checkgroups-max-bytes` | size | `1MiB` | restart | Largest `checkgroups` body that is listed. |
 | `controls.checkgroups-max-lines` | integer | `20000` | restart | Most lines in a `checkgroups` body that is listed. |

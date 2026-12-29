@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
+	"gonn/internal/pgpcontrol"
 )
 
 // askingPaths are the commands that ask before they delete or discard
@@ -22,6 +25,8 @@ import (
 // shows up in review.
 var askingPaths = []string{
 	"gonn group apply",
+	"gonn group control key import",
+	"gonn group control key remove",
 	"gonn group remove",
 	"gonn peer inbound remove",
 	"gonn peer outbound remove",
@@ -52,6 +57,8 @@ func TestCommandsThatAsk(t *testing.T) {
 		t.Errorf("commands with --yes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(askingPaths, "\n"))
 	}
 }
+
+const big8KeyFile = "../../internal/controlkeys/keys/big8.asc"
 
 // fakeTerminal answers a prompt with answer and records what it was asked
 // and whether the controlling terminal was asked for.
@@ -107,6 +114,10 @@ func recordingControl(t *testing.T, site string) func() []string {
 					resp.Data = json.RawMessage(`{"name":"down","inbound":null,` +
 						`"outbound":{"address":"127.0.0.1:1","username":"d","paused":false,"connections":4},` +
 						`"outbound_queue_waiting":12,"outbound_in_flight":1}`)
+				case "controlkey.list":
+					resp.Output = ""
+					resp.Data = json.RawMessage(`{"keys":[{"fingerprint":"5BB05288BF55194F667DC2AE16262825","key_id":"7536EAB5D3033C99",` +
+						`"type":"RSA 1024","created":"1996-05-18T00:00:00Z","user_ids":["de.admin"],"pattern":"de.*","enabled":true}]}`)
 				case "search.status":
 					resp.Output = ""
 					resp.Data = json.RawMessage(`{"enabled":true,"state":"following","rows":5000}`)
@@ -137,6 +148,15 @@ func recordingControl(t *testing.T, site string) func() []string {
 // asking.
 func TestConfirmation(t *testing.T) {
 	const applyBatch = "add local.new\nremove local.old # gone\nmoderate local.mod true\n  remove   local.older\n"
+	big8, err := os.ReadFile(big8KeyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := pgpcontrol.ParseKeyFile(big8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	importBig8 := "controlkey.import " + base64.StdEncoding.EncodeToString(key.Data) + " comp.*"
 	for _, tc := range []struct {
 		name     string
 		args     []string
@@ -206,6 +226,20 @@ func TestConfirmation(t *testing.T) {
 			"", false, 0, []string{"peer.remove down"}},
 		{"group apply, no terminal", []string{"group", "apply"}, applyBatch, "-",
 			"", false, 0, []string{"group.apply " + applyBatch}},
+		{"key remove, yes", []string{"group", "control", "key", "remove", "16262825"}, "", "y\n",
+			"Remove key 5BB05288BF55194F667DC2AE16262825 (de.admin) for de.*, on", false, 0,
+			[]string{"controlkey.list", "controlkey.remove 16262825"}},
+		{"key remove, no", []string{"group", "control", "key", "remove", "16262825"}, "", "n\n",
+			"Remove key 5BB05288BF55194F667DC2AE16262825", false, 1, []string{"controlkey.list"}},
+		{"key import, no", []string{"group", "control", "key", "import", big8KeyFile, "--pattern", "comp.*"}, "", "n\n",
+			"Fingerprint: 8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7\nType:        RSA 4096, created 2021-03-14\n" +
+				"User IDs:    news.announce.newgroups\nLet this key sign control messages for comp.*", false, 1, []string{"controlkey.list"}},
+		{"key import from standard input, yes", []string{"group", "control", "key", "import", "-", "--pattern", "comp.*"}, string(big8), "y\n",
+			"Let this key sign control messages for comp.*", true, 0, []string{"controlkey.list", importBig8}},
+		{"key import --yes", []string{"group", "control", "key", "import", big8KeyFile, "--pattern", "comp.*", "--yes"}, "", "n\n",
+			"", false, 0, []string{importBig8}},
+		{"key import, no terminal", []string{"group", "control", "key", "import", "-", "--pattern", "comp.*"}, string(big8), "-",
+			"", false, 0, []string{importBig8}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			site := shortControlTestDir(t)
@@ -239,5 +273,34 @@ func TestConfirmation(t *testing.T) {
 				t.Errorf("sent %q, want %q", a, tc.actions)
 			}
 		})
+	}
+}
+
+// What is wrong with a key is said before anything is asked.
+func TestKeyImportIsRefusedBeforeTheQuestion(t *testing.T) {
+	const deKeyFile = "../../internal/controlkeys/keys/de.asc"
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+		sent []string
+	}{
+		{[]string{big8KeyFile}, 2, "--pattern is required", nil},
+		{[]string{big8KeyFile, "--pattern", ""}, 1, "selects no group", nil},
+		{[]string{big8KeyFile, "--pattern", "*"}, 1, "all groups", nil},
+		{[]string{"confirm_test.go", "--pattern", "de.*"}, 1, "confirm_test.go: ", nil},
+		{[]string{"-", "--pattern", "de.*"}, 1, "standard input: ", nil},
+		{[]string{deKeyFile, "--pattern", "de.comp.*"}, 1, "there already: 5BB05288BF55194F667DC2AE16262825 (de.admin) for de.*, on", []string{"controlkey.list"}},
+	} {
+		site := shortControlTestDir(t)
+		actions := recordingControl(t, site)
+		terminal := &fakeTerminal{answer: "y\n"}
+		root := command()
+		root.SetIn(strings.NewReader(""))
+		var stderr bytes.Buffer
+		code := run(withTerminal(context.Background(), terminal.open), root, append([]string{"--site", site, "group", "control", "key", "import"}, tc.args...), &stderr)
+		if code != tc.code || !strings.Contains(stderr.String(), tc.want) || terminal.asked.Len() != 0 || !slices.Equal(actions(), tc.sent) {
+			t.Errorf("import %q: exit %d, %q, asked %q, sent %q", tc.args, code, stderr.String(), terminal.asked.String(), actions())
+		}
 	}
 }

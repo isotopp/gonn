@@ -17,7 +17,7 @@ Chapters 1 to 8 take you in order from nothing to a site that exchanges articles
 **Running a site**
 
 6. [Setting up storage](06-storage.md): sizing buffers, storage rules, replacing buffers, and durability.
-7. [Newsgroups and control messages](07-groups.md): the catalogue, moderated groups, `newgroup` and `rmgroup` review, and group patterns.
+7. [Newsgroups and control messages](07-groups.md): the catalogue, moderated groups, signed control messages and their keys, the review of the others, and group patterns.
 8. [Adding peers](08-peers.md): inbound and outbound agreements, testing, pausing, purging, and removing a peer.
 9. [Subscriptions and unsubscriptions](09-subscriptions.md): what you send downstream peers, self-service for peers, and what upstreams send you.
 10. [Reader accounts](10-readers.md): reader mode and `MODE READER`, accounts and group access, the web interface for readers and its sessions, posting and post limits, moderated groups, cancels, and abuse.

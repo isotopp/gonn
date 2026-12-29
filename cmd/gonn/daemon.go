@@ -18,6 +18,7 @@ import (
 	"gonn/internal/admissionstate"
 	"gonn/internal/articles"
 	"gonn/internal/control"
+	"gonn/internal/controlkeys"
 	"gonn/internal/disksync"
 	"gonn/internal/faults"
 	"gonn/internal/handbooks"
@@ -49,13 +50,13 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators and mail, and the order of the steps that change them. It is
-// held by reload, config set, the motd, moderators, peer, peer user,
-// subscription and reader account commands, the management callbacks
-// (managementLocked) and the certificate refresh, by stats while it reads
-// the listener addresses, and by mail check while it reads mail. Every listener call (Prepare,
-// Commit, Discard and Address of the NNTP and management services) runs
-// under it once the daemon serves, since those must not run concurrently;
+// moderators, controlKeys, checks and mail, and the order of the steps that
+// change them. It is held by reload, config set, the motd, moderators, control key,
+// peer, peer user, subscription and reader account commands, the management
+// callbacks (managementLocked) and the certificate refresh, by stats while it
+// reads the listener addresses, and by mail check while it reads mail. Every
+// listener call (Prepare, Commit, Discard and Address of the NNTP and
+// management services) runs under it once the daemon serves, since those must not run concurrently;
 // startup makes the same calls before any other goroutine runs, without it.
 // The subsystems own and lock the rest themselves, so the storage
 // commands, the group and control message commands, expiry, peer status
@@ -150,6 +151,15 @@ type daemon struct {
 	motd reader.Motd
 	// moderators is the moderators list, from the file moderators.
 	moderators moderators.List
+	// controlKeys are the keys that sign group control messages, with the
+	// groups each is good for.
+	controlKeys controlkeys.Set
+	// groupsChanged says that a genuine control message has changed the
+	// catalogue. Admission never takes the mutex, so the readers' settings are
+	// published in a goroutine, a moment after the peer has its answer.
+	groupsChanged wakeup
+	// checks is how the signatures of control messages are checked.
+	checks controlChecks
 	// mail are the settings for submitting mail, from cfg and the files it
 	// names. submitter runs the submissions of mail check and of the
 	// reader service, without the mutex.
@@ -248,6 +258,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err != nil {
 		return err
 	}
+	controlKeys, err := controlkeys.Load(siteDir)
+	if err != nil {
+		return err
+	}
 	hooks := faults.Open(siteDir)
 	hashWithFaults(hooks)
 	// What stops the start when gonn is told to stop is no failure, unless
@@ -341,7 +355,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
 		StreamWindow: settings.StreamWindow(), Flow: server.flow, History: history, Storage: storageManager,
@@ -365,7 +379,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
+		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
 	})
+	server.renewControlChecks()
+	server.askGnuPG(ctx)
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
 	server.users = userdb.Open(filepath.Join(storageDir, usersDir))
@@ -382,9 +399,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, Articles: history, Storage: storageManager,
 		SyncNow: postSync(server.rounds), Submitter: server.submitter, Headers: server.headers,
 	}, server.readerSettings())
+	defer server.groupsChanged.each(ctx, server.publishSessionSettings)()
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
-	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
-	defer stopLoginSweep()
+	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
+	defer every(ctx, controlCheckRetry, func() { server.retryControlChecks(ctx) })()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
 	server.management = management.New(management.Options{
@@ -491,26 +509,59 @@ func (s *daemon) newNNTPService(ctx context.Context) *nntp.Service {
 }
 
 // loginSweepInterval is how often the daemon sweeps its login failure
-// counter.
+// counter, so the end of a lockout is logged even if its address does not come
+// back, and expired counts are freed.
 const loginSweepInterval = time.Minute
 
-// sweepLoginFailures sweeps the login failure counter every
-// loginSweepInterval until ctx ends or the returned function is called, so
-// the end of a lockout is logged even if its address does not come back,
-// and expired counts are freed.
-func sweepLoginFailures(ctx context.Context, counter *loginguard.Counter) (stop func()) {
+// every calls do at each interval until ctx ends or the returned function is
+// called, which waits for a call that runs.
+func every(ctx context.Context, interval time.Duration, do func()) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(loginSweepInterval)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				counter.Sweep()
+				do()
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// wakeup wakes one goroutine. Signals that come while it works wake it once.
+type wakeup chan struct{}
+
+func newWakeup() wakeup { return make(wakeup, 1) }
+
+func (w wakeup) signal() {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+}
+
+// each runs do after each signal, until ctx ends or stop is called, which waits
+// for it.
+func (w wakeup) each(ctx context.Context, do func()) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-w:
+				do()
 			}
 		}
 	}()

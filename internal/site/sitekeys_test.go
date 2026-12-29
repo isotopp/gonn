@@ -26,6 +26,7 @@ var newerSiteKeys = map[string]string{
 	"mail.from":           "GONN_MAIL_FROM",
 	"mail.timeout":        "GONN_MAIL_TIMEOUT",
 	"mail.ca-file":        "GONN_MAIL_CA_FILE",
+	"controls.gpg":        "GONN_CONTROLS_GPG",
 }
 
 var siteYAMLKeys = map[string]string{
@@ -153,6 +154,7 @@ var siteKeyValues = map[string][3]string{
 	"mail.from":                        {"a@example.net", "b@example.net", "c@example.net"},
 	"mail.timeout":                     {"5s", "10s", "15s"},
 	"mail.ca-file":                     {"one.pem", "two.pem", "three.pem"},
+	"controls.gpg":                     {"gpg", "off", "/opt/gpg"},
 }
 
 // shownValue is key's value in cfg as config show prints it.

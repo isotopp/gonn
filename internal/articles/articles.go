@@ -23,8 +23,10 @@ type History struct {
 }
 
 // BodyMetadata identifies a spool record and the groups associated with it.
-// Newsgroups is the full parsed set and FiledGroups is the locally filed subset.
-// The token may have become stale since filing.
+// Newsgroups is the full parsed set. FiledGroups are the local groups in which
+// the article gets a number: the carried ones of Newsgroups, or for a control
+// message its control group, which Newsgroups need not name. The token may
+// have become stale since filing.
 type BodyMetadata struct {
 	Token       spool.Token
 	Newsgroups  []string

@@ -70,6 +70,7 @@ Read it from the top:
 - **Spool.** Sync time divided by syncs is the cost of one flush. Here about 4 ms; the p99 shows how slow the slow ones are.
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
+- **Control messages.** `control message check` should be `ready` ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). The lines after it count [what gonn found](../reference/metrics.md#control-messages).
 - **Web interface.** The lines that start with `web reader` count its requests ([below](#the-web-interface-for-readers)).
 
 Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
@@ -230,6 +231,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Downstream round trip | `histogram_quantile(0.5, sum by (peer, command, le) (rate(gonn_outbound_round_trip_seconds_bucket[5m])))` | Near the network round trip to the peer |
 | Posts that did not reach a moderator | `sum by (step) (increase(gonn_posts_forward_failed_total[1h]))` | Zero |
 | Posts over a limit | `sum by (limit) (increase(gonn_posts_over_limit_total[1h]))` | Zero or a few |
+| Check of control messages | `gonn_control_check_ready` | 1, unless you switched it off |
+| Control messages not checked | `increase(gonn_control_messages_queue_full_total[1h])` | Zero; otherwise somebody sends very many, or GnuPG hangs |
 | Web interface errors | `sum by (call) (increase(gonn_web_reader_requests_total{result="failed"}[1h]))` | Zero |
 | Web interface over a limit | `sum by (limit) (increase(gonn_web_reader_over_limit_total[1h]))` | Zero or a few |
 | Refused web logins | `increase(gonn_web_reader_requests_total{call="POST /session",result="refused"}[1h])` | A few; many mean that somebody guesses passwords, or a proxy that is not [trusted](05-configuration.md#behind-a-reverse-proxy) |
@@ -259,6 +262,7 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | `GonnArticlesNotQueued` | Accepted articles were not queued for a peer in the last 15 minutes | Disk full or failing, or the queue's files cannot be opened ([chapter 17](17-troubleshooting.md#a-queue-does-not-take-articles)) |
 | `GonnPeerRefusesEverything` | A peer refuses every offer for two hours | Peer has another feed for everything you send |
 | `GonnModeratorMailFailing` | A post could not be mailed to a moderator in the last hour | Mail server down, password changed, no address for a group (chapter 17) |
+| `GonnControlChecksOff` | gonn cannot check signatures of control messages for an hour. Remove the rule if you set `controls.gpg` to `off`. | GnuPG 1.4 missing, or no key switched on ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)) |
 | `GonnWebReaderFailing` | The web interface answered a reader with an error of the server in the last hour | Damaged user database, disk full or failing (chapter 17) |
 | `GonnSearchBehind` | The header file has been more than 10 minutes behind the feed for 15 minutes, and is not being made for the first time | Disk too full or failing; a feed at full speed for long ([chapter 17](17-troubleshooting.md#searches-fail-or-find-too-little)) |
 | `GonnCertificateExpiring` | Certificate expires within 14 days | Renewal hook not running (chapter 4) |
@@ -308,7 +312,7 @@ At startup gonn logs its runtime settings, where each setting comes from ([chapt
 gonn ready
 ```
 
-After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages not listed, and each post mailed to a moderator. Messages worth an alert or a look:
+After that, most lines are warnings or errors about something that went wrong. The `INFO` lines report changes of state, the daily expiry run, refused connections, unapproved articles, control messages that took effect or were not listed, and each post mailed to a moderator. Messages worth an alert or a look:
 
 | Message | Meaning |
 |---|---|
@@ -349,6 +353,13 @@ After that, most lines are warnings or errors about something that went wrong. T
 | `login lockout started`, `login lockout ended` | An address was locked out after repeated failed logins, and when that ended (chapter 15). |
 | `connection refused` | A connection got a `400` greeting because the service was full (`Too many connections`) or too many sessions had not logged in, with the service, the address and the reason. At most one line per address per minute and service. |
 | `plain metrics listener is not on loopback` | `metrics.address` exposes the unauthenticated metrics listener; logged at start, on `reload` and on `config set`. |
+| `signatures of control messages are not checked` | gonn cannot find any control message genuine, for the reason given. Logged at the start and when it changes ([reference](../reference/metrics.md#control-messages)). |
+| `genuine group control message applied` | A signed message changed your catalogue; the line lists the groups. As a warning, with `it removed many groups`: look whether that is right ([chapter 7](07-groups.md#signed-messages-take-effect-at-once)). |
+| `genuine group control message not applied, left for review` | It waits for you, for the reason given ([chapter 7](07-groups.md#the-review-list)). |
+| `genuine group control message not applied, a newer one was` | An old message came again. Nothing to do. |
+| `group control message signed with a key past its expiry date` | It took effect all the same. Look for a new key ([chapter 7](07-groups.md#the-keys)). |
+| `signatures of control messages cannot be checked at the moment` | Too many came at once, or GnuPG failed ([reference](../reference/metrics.md#control-messages)). |
+| `group control message with a bad signature, not listed` | A forged or damaged control message. Nothing to do. |
 | `pending control list full`, `pending checkgroups exceed their size cap` | New control messages are not being listed for review, at most once a minute (chapter 7). |
 | `management listener stopped` | The HTTPS listener failed. |
 | `http: TLS handshake error from ...` | A client spoke plain HTTP or bad TLS to the management listener. Usually harmless. |

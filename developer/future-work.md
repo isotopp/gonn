@@ -28,12 +28,11 @@ Small, kept on the list without a date:
 
 Larger, each an epic or more:
 
-- **PGP support.** Probably three epics, on one vendored OpenPGP library and a store for keys:
+- **PGP support.** Probably two epics, on one vendored OpenPGP library:
   - sign the articles readers post here;
-  - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here;
-  - verify signed control messages (`X-PGP-Sig`, as INN's `pgpverify` does); one that checks out skips the approval queue.
+  - verify signed articles in general, optional; PGP Moose signatures on approved articles may belong here.
 
-  Questions: where keys come from and who trusts them; which signature formats are still in use (some hierarchies signed with old MD5-based keys, which current GnuPG rejects); which library is pure Go and maintained.
+  The signatures of control messages are checked since 2026-12-29, with GnuPG 1.4 as a program and a store for public keys. Questions: where the keys of other signers come from and who trusts them; which signature formats are in use; which library is pure Go and maintained.
 - **Review: failure and operations.** Disk full, a corrupt SQLite file, and restore: does the code do what the handbook says?
 - **Review: privacy and retention.** What logs, reader accounts and posting identities keep, and for how long.
 - **Registration of readers.** Nobody reads without an account (2026-12-16), but people could create one themselves in the web app. Questions: who may, how an operator approves or limits it, and how to keep out abuse.
