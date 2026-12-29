@@ -26,3 +26,13 @@ The two of `de.*` with a vote end with an empty line that belongs to the message
 |---|---|---|---|
 | `big8.asc` | RSA 4096 of 2021, `news.announce.newgroups` | `8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7` | <https://ftp.isc.org/pub/pgpcontrol/PGPKEYS> |
 | `de.asc` | RSA 1024 of 1996, `de.admin.news.announce`, `<moderator@dana.de>`, in the format of PGP 2 | `5BB05288BF55194F667DC2AE16262825` | <https://www.dana.de/pgp/dana.txt> |
+
+## Made for the tests
+
+`made/` has signatures by keys that were made on 2026-12-29 with GnuPG 1.4.23 and thrown away. The articles have LF line ends too. Each key ended three seconds after it was made, but the one of `revoked.gpg`, which has no end.
+
+| Article | Signed by | Keyrings |
+|---|---|---|
+| `primary.article` | A primary key | `expired.gpg`: the key alone. `expired-revoked.gpg`: with its revocation |
+| `subkey.article` | A subkey | `subkey-expired.gpg`: the key and the subkey. `subkey-expired-revoked.gpg`: with a revocation of the subkey |
+| `lasting.article` | Another primary key | `revoked.gpg`: with its revocation |

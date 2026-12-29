@@ -34,6 +34,7 @@ type signature struct {
 	version string
 	headers []string // the names of the signed headers, in their order
 	armor   []byte   // the signature as an armored file
+	keyID   string   // the long ID of the key that the signature names
 }
 
 // field is a header of an article: its value as pgpverify keeps it, with a
@@ -49,26 +50,11 @@ type field struct {
 
 // signedMessage rebuilds the text that was signed from an article with CRLF
 // line ends and without dot-stuffing, as INN's pgpverify does, and returns it
-// with the armored signature. All errors but errUnsigned and errNotCovered
-// mean that the article is not as its signer made it.
+// with the armored signature. All errors but errUnsigned, errNotCovered and
+// errOtherAlgorithm mean that the article is not as its signer made it.
 func signedMessage(raw []byte) (text, armor []byte, err error) {
-	head, body, found := bytes.Cut(raw, []byte("\r\n\r\n"))
-	if !found {
-		return nil, nil, errors.New("no empty line after the headers")
-	}
-	fields := readFields(string(head))
-	header := fields["x-pgp-sig"]
-	switch {
-	case header.count == 0:
-		return nil, nil, errUnsigned
-	case header.count > 1:
-		return nil, nil, errors.New("more than one X-PGP-Sig header")
-	}
-	sig, err := parseSignature(header.value)
+	sig, fields, body, err := readSigned(raw)
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := checkCovered(sig.headers, fields); err != nil {
 		return nil, nil, err
 	}
 
@@ -82,6 +68,35 @@ func signedMessage(raw []byte) (text, armor []byte, err error) {
 	message.WriteByte('\n')
 	message.Write(bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n")))
 	return trimLines(message.Bytes()), sig.armor, nil
+}
+
+// readSigned reads the signature, the headers and the body of an article, and
+// checks all that shows without the program.
+func readSigned(raw []byte) (sig signature, fields map[string]field, body []byte, err error) {
+	head, body, found := bytes.Cut(raw, []byte("\r\n\r\n"))
+	if !found {
+		return sig, nil, nil, errors.New("no empty line after the headers")
+	}
+	fields = readFields(string(head))
+	header := fields["x-pgp-sig"]
+	switch {
+	case header.count == 0:
+		return sig, nil, nil, errUnsigned
+	case header.count > 1:
+		return sig, nil, nil, errors.New("more than one X-PGP-Sig header")
+	}
+	if sig, err = parseSignature(header.value); err != nil {
+		return sig, nil, nil, err
+	}
+	return sig, fields, body, checkCovered(sig.headers, fields)
+}
+
+// Signs reports whether the signature of an article is for the header name
+// too, as X-PGP-Sig says. It does not check the signature.
+func Signs(article []byte, name string) bool {
+	head, _, _ := bytes.Cut(article, []byte("\r\n\r\n"))
+	parts := strings.Fields(readFields(string(head))["x-pgp-sig"].value)
+	return len(parts) > 1 && slices.ContainsFunc(strings.Split(parts[1], ","), func(signed string) bool { return strings.EqualFold(signed, name) })
 }
 
 // readFields reads the headers of an article by their names in lower case.
@@ -113,7 +128,8 @@ func readFields(head string) map[string]field {
 // parseSignature reads the value of X-PGP-Sig: the version of the program that
 // signed, the names of the signed headers with commas between them, and the
 // signature in lines of base64, the last of which is its checksum. The value
-// is from a stranger, and only what passes here gets into the armor.
+// is from a stranger, and only what passes here gets into the armor and to the
+// program.
 func parseSignature(value string) (signature, error) {
 	if len(value) > maxSignatureHeader {
 		return signature{}, errors.New("the X-PGP-Sig header is too long")
@@ -147,12 +163,20 @@ func parseSignature(value string) (signature, error) {
 			return signature{}, errors.New("the signature in X-PGP-Sig has a line of a wrong length")
 		}
 	}
-	if _, err := base64.StdEncoding.DecodeString(strings.Join(lines, "")); err != nil {
+	packet, err := base64.StdEncoding.DecodeString(strings.Join(lines, ""))
+	if err != nil {
 		return signature{}, errors.New("the signature in X-PGP-Sig is not base64")
 	}
 	sum, found := strings.CutPrefix(checksum, "=")
-	if decoded, err := base64.StdEncoding.DecodeString(sum); !found || err != nil || len(decoded) != 3 {
+	decoded, err := base64.StdEncoding.DecodeString(sum)
+	switch {
+	case !found || err != nil || len(decoded) != 3:
 		return signature{}, errors.New("the signature in X-PGP-Sig has no checksum")
+	case !bytes.Equal(decoded, crc24(packet)):
+		return signature{}, errors.New("the signature in X-PGP-Sig is damaged: the checksum is wrong")
+	}
+	if sig.keyID, err = readSignaturePacket(packet); err != nil {
+		return sig, err
 	}
 	sig.armor = fmt.Appendf(nil, "-----BEGIN PGP SIGNATURE-----\nVersion: %s\n\n%s\n%s\n-----END PGP SIGNATURE-----\n",
 		sig.version, strings.Join(lines, "\n"), checksum)

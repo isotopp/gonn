@@ -70,11 +70,40 @@ type Result struct {
 	// Reason explains an outcome other than Good, for the log and the
 	// operator: one line of printable ASCII.
 	Reason string
-	// Temporary is set for an Unchecked if the program did not run to its end
-	// or the keyring could not be opened, so that the same check may well
-	// succeed later. What the article or the answer of the program shows is
-	// never temporary.
+	// Temporary is set for an Unchecked if the cause is on this side, whatever
+	// the article: the program cannot be started, the keyring cannot be opened,
+	// or the context ended. The same check may well succeed later.
 	Temporary bool
+	// Unfinished is set for an Unchecked if the program started and did not run
+	// to its end: it took too long or was killed. That may be a busy machine, or
+	// the article, and the two look the same.
+	Unfinished bool
+}
+
+// Look says what an article shows of its signature without the program. If
+// that settles the matter, final is true, and result is what Check would find.
+// Else keyID is the long ID of the key that made the signature, if it is
+// genuine.
+func Look(article []byte) (keyID string, result Result, final bool) {
+	sig, _, _, err := readSigned(article)
+	if err != nil {
+		return "", refused(err), true
+	}
+	return sig.keyID, Result{}, false
+}
+
+// refused is the result for an article with the error err of signedMessage.
+func refused(err error) Result {
+	outcome := Bad
+	switch {
+	case errors.Is(err, errUnsigned):
+		outcome = Unsigned
+	case errors.Is(err, errNotCovered):
+		outcome = Unchecked
+	case errors.Is(err, errOtherAlgorithm):
+		outcome = UnknownKey
+	}
+	return Result{Outcome: outcome, Reason: err.Error()}
 }
 
 // Check checks the signature of an article, given with CRLF line ends and
@@ -82,13 +111,8 @@ type Result struct {
 // reads that file and writes none. When ctx ends, the result is Unchecked.
 func (p Program) Check(ctx context.Context, keyring string, article []byte) Result {
 	text, armor, err := signedMessage(article)
-	switch {
-	case errors.Is(err, errUnsigned):
-		return Result{Outcome: Unsigned, Reason: err.Error()}
-	case errors.Is(err, errNotCovered):
-		return Result{Outcome: Unchecked, Reason: err.Error()}
-	case err != nil:
-		return Result{Outcome: Bad, Reason: err.Error()}
+	if err != nil {
+		return refused(err)
 	}
 	// gpg looks up a name without a slash in its home directory. It would
 	// create a missing keyring, and answer that it does not know the key.
@@ -101,28 +125,49 @@ func (p Program) Check(ctx context.Context, keyring string, article []byte) Resu
 	}
 	_ = file.Close()
 
-	answer, err := p.run(ctx, noHome, text, armor,
-		"--no-default-keyring", "--keyring", keyring, "--secret-keyring", os.DevNull,
-		"--trust-model", "always", "--enable-special-filenames", "--verify", "--", "-&3", "-")
+	// One limit for all runs of this check.
+	ctx, cancel := p.limited(ctx)
+	defer cancel()
+	answer, err := p.run(ctx, noHome, text, armor, append(withKeyring(keyring),
+		"--enable-special-filenames", "--verify", "--", "-&3", "-")...)
 	if err != nil {
 		return failed(err)
 	}
-	return judge(answer)
+	result, signer := judge(answer)
+	if !result.KeyExpired {
+		return result
+	}
+	// GnuPG 1.4 says of a key only that it is past its date, also if it is
+	// revoked. Its list of keys says revoked first.
+	states, err := p.KeyStates(ctx, keyring, signer)
+	if err != nil {
+		return failed(err)
+	}
+	switch state, listed := states[signer]; {
+	case !listed:
+		return Result{Outcome: Unchecked, Reason: "the program does not list the key " + signer + ", which is past its date"}
+	case state.Revoked:
+		return Result{Outcome: Bad, Reason: "the key is revoked"}
+	}
+	return result
 }
 
 // failed is the result of a check that got no answer, because of err.
 func failed(err error) Result {
-	lasting := errors.Is(err, errNoProgram) || errors.Is(err, errTooMuchOutput)
-	return Result{Outcome: Unchecked, Reason: printable(err.Error()), Temporary: !lasting}
+	unfinished := errors.Is(err, errTooSlow) || errors.Is(err, errDied)
+	lasting := errors.Is(err, errNoProgram) || errors.Is(err, errTooMuchOutput) || errors.Is(err, errNoList)
+	return Result{Outcome: Unchecked, Reason: printable(err.Error()), Temporary: !unfinished && !lasting, Unfinished: unfinished}
 }
 
 // judge reads the answer to --verify. GnuPG ends with exit code 0 and a
 // VALIDSIG for a revoked key too; only REVKEYSIG in place of GOODSIG shows it.
-// EXPKEYSIG in its place means a good signature by a key past its date. That
-// counts as good: the operator decides which keys to use, and not their dates.
+// EXPKEYSIG in its place means a good signature by a key past its date, which
+// may be revoked too: the caller finds that out. A key that is only past its
+// date counts as good: the operator decides which keys to use, and not their
+// dates.
 // GOODSIG itself has just the short ID and a user ID that anyone can put into a
-// key.
-func judge(a answer) Result {
+// key. signer is the fingerprint of the key or subkey that made a good signature.
+func judge(a answer) (result Result, signer string) {
 	found := map[string][][]string{}
 	for line := range strings.Lines(a.status) {
 		if words := strings.Fields(line); len(words) > 1 && words[0] == "[GNUPG:]" {
@@ -131,28 +176,28 @@ func judge(a answer) Result {
 	}
 	switch {
 	case found["BADSIG"] != nil:
-		return Result{Outcome: Bad, Reason: "the signature does not fit the article"}
+		return Result{Outcome: Bad, Reason: "the signature does not fit the article"}, ""
 	case found["REVKEYSIG"] != nil:
-		return Result{Outcome: Bad, Reason: "the key is revoked"}
+		return Result{Outcome: Bad, Reason: "the key is revoked"}, ""
 	case found["EXPSIG"] != nil:
-		return Result{Outcome: Bad, Reason: "the signature is past its date"}
+		return Result{Outcome: Bad, Reason: "the signature is past its date"}, ""
 	case found["NODATA"] != nil:
-		return Result{Outcome: Bad, Reason: "X-PGP-Sig has no signature that can be read"}
+		return Result{Outcome: Bad, Reason: "X-PGP-Sig has no signature that can be read"}, ""
 	case found["NO_PUBKEY"] != nil:
 		// The answer is the same if the keyring is damaged.
 		if strings.Contains(a.stderr, "keydb_search failed") {
-			return Result{Outcome: Unchecked, Reason: "the keyring is damaged"}
+			return Result{Outcome: Unchecked, Reason: "the keyring is damaged"}, ""
 		}
-		return Result{Outcome: UnknownKey, Reason: printable("no key " + strings.Join(found["NO_PUBKEY"][0], " "))}
+		return Result{Outcome: UnknownKey, Reason: printable("no key " + strings.Join(found["NO_PUBKEY"][0], " "))}, ""
 	}
 	if a.exitCode == 0 && len(found["GOODSIG"])+len(found["EXPKEYSIG"]) == 1 && len(found["VALIDSIG"]) == 1 && found["ERRSIG"] == nil {
-		if fingerprint, signedAt, ok := readValidSig(found["VALIDSIG"][0]); ok {
-			return Result{Outcome: Good, Fingerprint: fingerprint, SignedAt: signedAt, KeyExpired: found["EXPKEYSIG"] != nil}
+		if signer, fingerprint, signedAt, ok := readValidSig(found["VALIDSIG"][0]); ok {
+			return Result{Outcome: Good, Fingerprint: fingerprint, SignedAt: signedAt, KeyExpired: found["EXPKEYSIG"] != nil}, signer
 		}
 	}
 	said, _, _ := strings.Cut(strings.TrimSpace(a.stderr), "\n")
 	return Result{Outcome: Unchecked,
-		Reason: printable(fmt.Sprintf("the answer of the program is not understood, exit code %d: %s", a.exitCode, said))}
+		Reason: printable(fmt.Sprintf("the answer of the program is not understood, exit code %d: %s", a.exitCode, said))}, ""
 }
 
 // readValidSig reads the arguments of VALIDSIG: the fingerprint of the key that
@@ -160,18 +205,22 @@ func judge(a answer) Result {
 // and the fingerprint of the primary key. That one names the key in a list of
 // keys, also when a subkey signed. The classes 00 and 01 are those for a
 // document; others do not sign a text.
-func readValidSig(args []string) (fingerprint string, signedAt time.Time, ok bool) {
+func readValidSig(args []string) (signer, fingerprint string, signedAt time.Time, ok bool) {
 	if len(args) != 10 || args[8] != "00" && args[8] != "01" {
-		return "", time.Time{}, false
+		return "", "", time.Time{}, false
 	}
 	seconds, err := strconv.ParseInt(args[2], 10, 64)
-	fingerprint = args[9]
-	// A key in the format of PGP 2 has a fingerprint of 32 digits.
-	if err != nil || seconds <= 0 || len(fingerprint) != 32 && len(fingerprint) != 40 ||
-		strings.Trim(fingerprint, "0123456789ABCDEF") != "" {
-		return "", time.Time{}, false
+	signer, fingerprint = args[0], args[9]
+	if err != nil || seconds <= 0 || !isFingerprint(signer) || !isFingerprint(fingerprint) {
+		return "", "", time.Time{}, false
 	}
-	return fingerprint, time.Unix(seconds, 0).UTC(), true
+	return signer, fingerprint, time.Unix(seconds, 0).UTC(), true
+}
+
+// isFingerprint reports whether s is a fingerprint. That of a key in the format
+// of PGP 2 has 32 digits.
+func isFingerprint(s string) bool {
+	return (len(s) == 32 || len(s) == 40) && strings.Trim(s, "0123456789ABCDEF") == ""
 }
 
 // printable makes a short line of printable ASCII from words that may be from

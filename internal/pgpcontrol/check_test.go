@@ -18,9 +18,12 @@ const (
 	deKey   = "5BB05288BF55194F667DC2AE16262825"
 	big8Key = "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
 
-	goodSig  = "[GNUPG:] GOODSIG 7536EAB5D3033C99 <moderator@dana.de>\n"
-	validSig = "[GNUPG:] VALIDSIG " + deKey + " 2026-06-18 1781760789 0 3 0 1 1 01 " + deKey + "\n"
-	noPubkey = "[GNUPG:] ERRSIG C25D3AD3B88DA9C1 1 8 01 1696968002 9\n[GNUPG:] NO_PUBKEY C25D3AD3B88DA9C1\n"
+	goodSig   = "[GNUPG:] GOODSIG 7536EAB5D3033C99 <moderator@dana.de>\n"
+	validSig  = "[GNUPG:] VALIDSIG " + deKey + " 2026-06-18 1781760789 0 3 0 1 1 01 " + deKey + "\n"
+	expKeySig = "[GNUPG:] EXPKEYSIG 7536EAB5D3033C99 x\n"
+	// expiredKey is what GnuPG lists of a key that is past its date.
+	expiredKey = "pub:e:1024:1:7536EAB5D3033C99:832377600:1000000000:::::sc:\nfpr:::::::::" + deKey + ":\n"
+	noPubkey   = "[GNUPG:] ERRSIG C25D3AD3B88DA9C1 1 8 01 1696968002 9\n[GNUPG:] NO_PUBKEY C25D3AD3B88DA9C1\n"
 )
 
 // TestMain makes the test binary a stand-in for gpg when it is run like one.
@@ -34,7 +37,7 @@ func TestMain(m *testing.M) {
 // standIn does what the files in its directory say: it writes stdout and
 // stderr, and ends with the length of the file exit as its exit code. With a
 // file hang or flood it does that instead, and with record it first writes
-// down what it was given.
+// down what it was given. It answers a question for keys with the file list.
 func standIn(dir string) int {
 	read := func(name string) []byte {
 		data, _ := os.ReadFile(filepath.Join(dir, name))
@@ -57,6 +60,10 @@ func standIn(dir string) int {
 			"args": []byte(strings.Join(os.Args[1:], "\n")), "env": []byte(strings.Join(os.Environ(), "\n"))} {
 			_ = os.WriteFile(filepath.Join(dir, name), data, 0o600)
 		}
+	}
+	if slices.Contains(os.Args, "--list-keys") {
+		_, _ = os.Stdout.Write(read("list"))
+		return 0
 	}
 	_, _ = os.Stdout.Write(read("stdout"))
 	_, _ = os.Stderr.Write(read("stderr"))
@@ -110,6 +117,8 @@ func TestOutcomes(t *testing.T) {
 		// GnuPG 1.4.23 ends with 0 and VALIDSIG for a revoked and an expired key.
 		{"revoked key", "[GNUPG:] REVKEYSIG 7536EAB5D3033C99 x\n" + validSig, "", 0, Bad, "revoked"},
 		{"expired key", "[GNUPG:] EXPKEYSIG 7536EAB5D3033C99 x\n" + validSig, "", 0, Good, ""},
+		{"expired key that is revoked", expKeySig + validSig, "", 0, Bad, "the key is revoked"},
+		{"expired key that is not listed", expKeySig + validSig, "", 0, Unchecked, "does not list the key"},
 		{"expired key, altered article", "[GNUPG:] KEYEXPIRED 1640991600\n[GNUPG:] BADSIG 7536EAB5D3033C99 x\n", "", 1, Bad, "does not fit"},
 		{"expired key and a second signature", "[GNUPG:] EXPKEYSIG 7536EAB5D3033C99 x\n" + validSig + goodSig + validSig, "", 0, Unchecked, "not understood"},
 		{"expired signature", "[GNUPG:] EXPSIG 7536EAB5D3033C99 x\n" + validSig, "", 1, Bad, "signature is past its date"},
@@ -126,7 +135,8 @@ func TestOutcomes(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			program, _ := newStandIn(t, map[string]string{"stdout": test.stdout, "stderr": test.stderr,
+			list := map[string]string{"expired key": expiredKey, "expired key that is revoked": strings.Replace(expiredKey, ":e:", ":r:", 1)}
+			program, _ := newStandIn(t, map[string]string{"stdout": test.stdout, "stderr": test.stderr, "list": list[test.name],
 				"exit": strings.Repeat("x", test.exitCode)})
 			got := program.Check(t.Context(), keyring, article(t, "de-newgroup"))
 			if got.Outcome != test.want || !strings.Contains(got.Reason, test.reason) || (got.Reason == "") != (test.want == Good) || got.Temporary {
@@ -175,7 +185,7 @@ func TestProgramIsStopped(t *testing.T) {
 	program, dir := newStandIn(t, map[string]string{"hang": "x"})
 	limited := program
 	limited.TimeLimit = 50 * time.Millisecond
-	if got := limited.Check(t.Context(), keyring, article(t, "de-newgroup")); got.Outcome != Unchecked || !strings.Contains(got.Reason, "longer than 50ms") || !got.Temporary {
+	if got := limited.Check(t.Context(), keyring, article(t, "de-newgroup")); got.Outcome != Unchecked || !strings.Contains(got.Reason, "longer than 50ms") || got.Temporary || !got.Unfinished {
 		t.Errorf("after the time limit: %+v", got)
 	}
 
@@ -191,7 +201,7 @@ func TestProgramIsStopped(t *testing.T) {
 			time.Sleep(time.Millisecond)
 		}
 	}()
-	if got := program.Check(ctx, keyring, article(t, "de-newgroup")); got.Outcome != Unchecked || got.Reason != context.Canceled.Error() {
+	if got := program.Check(ctx, keyring, article(t, "de-newgroup")); got.Outcome != Unchecked || got.Reason != context.Canceled.Error() || !got.Temporary || got.Unfinished {
 		t.Errorf("after the end of the context: %+v", got)
 	}
 	pid, err := os.ReadFile(filepath.Join(dir, "pid"))
@@ -223,7 +233,7 @@ func TestProgramCannotRun(t *testing.T) {
 		{"no program set", Program{}, keyring, "no program is set", true},
 		{"missing keyring", good, filepath.Join(t.TempDir(), "keys.gpg"), "no such file", false},
 	} {
-		if got := test.program.Check(t.Context(), test.keyring, signed); got.Outcome != Unchecked || !strings.Contains(got.Reason, test.want) || got.Temporary == test.lasting {
+		if got := test.program.Check(t.Context(), test.keyring, signed); got.Outcome != Unchecked || !strings.Contains(got.Reason, test.want) || got.Temporary == test.lasting || got.Unfinished {
 			t.Errorf("%s: %+v, want %q, lasting %v", test.name, got, test.want, test.lasting)
 		}
 	}
