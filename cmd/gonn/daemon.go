@@ -21,6 +21,7 @@ import (
 	"gonn/internal/disksync"
 	"gonn/internal/faults"
 	"gonn/internal/handbooks"
+	"gonn/internal/headerfollow"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
@@ -106,6 +107,10 @@ import (
 // Submitting mail, for a reader's post or for mail check, holds none of
 // these locks.
 //
+// The follower of the header file (headerfollow) runs in its own goroutine. It
+// reads the article store and the buffers as a reader does, and nobody waits for
+// it. Its own lock is held only for a moment.
+//
 // The sync round (sync_round.go) runs in its own goroutine and takes no
 // lock of its own that others wait for. It reads its groups through
 // storage.Manager.Active, which takes no lock, and outbound.Service.OpenQueues,
@@ -167,6 +172,9 @@ type daemon struct {
 	management *management.Service
 	flow       *peerflow.Flow
 	rounds     *syncround.Runner
+
+	// headers keeps the header file, which searches read.
+	headers *headerfollow.Follower
 
 	// logins counts failed logins for transit, reader and management.
 	logins *loginguard.Counter
@@ -367,6 +375,12 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, Articles: history, Storage: storageManager,
 		SyncNow: postSync(server.rounds), Submitter: server.submitter,
 	}, server.readerSettings())
+	// It begins before anything is filed, and ends before the stores close.
+	server.headers = headerfollow.Start(ctx, headerfollow.Options{
+		Dir: filepath.Join(storageDir, headerfollow.Dirname), Enabled: cfg.Search.Enabled,
+		Articles: history, Read: storageManager.ReadArticle, Paused: func() string { return lacksSpace(state) },
+	})
+	defer server.headers.Stop()
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	stopLoginSweep := sweepLoginFailures(ctx, server.logins)
 	defer stopLoginSweep()
@@ -399,6 +413,15 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	fmt.Fprintln(out, "gonn ready")
 	defer history.StopWaiting() // If serve has ended by itself.
 	return server.serve(ctx)
+}
+
+// lacksSpace returns why gonn takes no articles, if that is for lack of space.
+func lacksSpace(state *admissionstate.Tracker) string {
+	snapshot := state.Snapshot()
+	if snapshot.State == admissionstate.DiskFull || snapshot.State == admissionstate.LowSpace {
+		return snapshot.Reason
+	}
+	return ""
 }
 
 // openArticleStore opens storage/articles.pebble, which holds the history and

@@ -41,6 +41,8 @@ web:
   # login-wait: 20s
   # Reverse proxies whose X-Forwarded-For gives the client's address, as addresses and networks separated by commas; empty for none.
   # trusted-proxies: ""
+search:
+  enabled: true
 metrics:
   # File holding the bearer token for /metrics on the management listener; empty for none.
   # token-file: ""
@@ -211,6 +213,12 @@ Name only addresses where nothing but the proxy runs. With a proxy on gonn's own
 
 The client's address counts for [failed logins](environment.md#login-failures) of readers and peers, is in their log lines, and is in the `Injection-Info` of posts.
 
+### Search
+
+| Key | Type | Default | Change | Meaning |
+|---|---|---|---|---|
+| `search.enabled` | boolean | `true` | live | Keep a file of all subjects and authors in [`storage/headers/`](site-directory.md#files), for searches. gonn writes it beside its other work, a second or so after each article is filed. `false` deletes it; when it is turned on again, gonn makes it from the stored articles. |
+
 ### Metrics
 
 | Key | Type | Default | Change | Meaning |
@@ -330,7 +338,7 @@ A missing token file is not refused; the endpoint answers `503` until it exists.
 
 | Key | Type | Default | Change | Meaning |
 |---|---|---|---|---|
-| `paths.storage` | path | `storage`, or the path from `gonn init --storage` | restart | Directory for all data: the buffers, the article store (`articles.pebble`), `metadata.sqlite`, the peers' queues (`queues/`) and the web readers' databases (`users/`). |
+| `paths.storage` | path | `storage`, or the path from `gonn init --storage` | restart | Directory for all data: the buffers, the article store (`articles.pebble`), `metadata.sqlite`, the peers' queues (`queues/`), the header file for searches (`headers/`) and the web readers' databases (`users/`). |
 | `paths.peers` | path | `peers` | restart | Directory with one subdirectory per peer, for its settings. |
 | `paths.nnrp` | path | `nnrp` | restart | Directory for readers: accounts, message of the day, moderators list. |
 | `paths.control-socket` | path | `run/control.sock` | restart | Control socket. Its directory must be owned by the daemon user and private to it. |
