@@ -164,12 +164,14 @@ func TestTheHeaderFileFollowsTheArticleStore(t *testing.T) {
 	// A rebuild makes a new file with the same articles.
 	s.control("search", "rebuild")
 	waitLogLines(t, s.log, "the header file is made again, as asked")
-	const complete = "the header file is complete"
-	if line := waitLogged(t, s.log, complete, 2)[1]; !strings.Contains(line, fmt.Sprintf(" added=%d ", headerFileArticles)) {
-		t.Fatalf("the rebuild did not begin with an empty file: %s", line)
+	if line := waitLogLines(t, s.log, "the new header file is complete")[0]; !strings.Contains(line, fmt.Sprintf(" rows=%d ", headerFileArticles)) {
+		t.Fatalf("the new file lacks articles: %s", line)
+	}
+	if files, err := filepath.Glob(s.headerDir() + "*"); err != nil || len(files) != 1 {
+		t.Fatalf("after the rebuild there are %v, %v", files, err)
 	}
 	if status := s.waitSearch("following"); !status.Enabled || !status.Complete || status.Rows != headerFileArticles ||
-		status.SizeBytes == 0 || status.LagSeconds == nil || *status.LagSeconds != 0 {
+		status.SizeBytes == 0 || status.LagSeconds == nil || *status.LagSeconds != 0 || status.Rebuild != nil {
 		t.Fatalf("after the rebuild the status is %+v", status)
 	}
 	s.control("config", "set", "metrics.address", "127.0.0.1:0")
@@ -183,7 +185,7 @@ func TestTheHeaderFileFollowsTheArticleStore(t *testing.T) {
 	s.control("search", "disable", "--yes")
 	gone()
 	s.control("search", "enable")
-	waitLogged(t, s.log, complete, 3)
+	waitLogged(t, s.log, "the header file is complete", 2)
 }
 
 // waitSearch waits until gonn search status shows a state, and returns the status.
@@ -227,4 +229,14 @@ func TestTheHeaderFileWaitsWhileSpaceIsLow(t *testing.T) {
 	waitLogLines(t, s.log, "the header file waits for space")
 	setFaults(t, s.site, "space articles "+plentySpace)
 	waitLogLines(t, s.log, "the header file goes on")
+
+	// Enough to take articles, but not for a second file as well.
+	setFaults(t, s.site, "space articles 1100000000")
+	waitUntil(t, "a rebuild to be refused", func() (bool, any) {
+		output := controlTestCommand(t, s.binary, s.site, false, "search", "rebuild")
+		return strings.Contains(output, "there is no room for a second header file: it needs 128 MiB") && strings.Contains(output, "gonn search disable"), output
+	})
+	if state := statsLine(t, s.control("stats"), "admission"); state != "running" {
+		t.Fatalf("the admission state is %s", state)
+	}
 }

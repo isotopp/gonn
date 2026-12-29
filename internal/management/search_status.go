@@ -34,8 +34,21 @@ type SearchStatus struct {
 	DamagedBlocks   int `json:"damaged_blocks"`
 	MissingSegments int `json:"missing_segments"`
 
+	// Rebuild is null unless a new file is being made. All values above are those
+	// of the file in use.
+	Rebuild *SearchRebuild `json:"rebuild"`
+
 	Searches SearchCounts `json:"searches"`
 	Threads  SearchCounts `json:"threads"`
+}
+
+// SearchRebuild is how far a new header file is, which is made beside the one in
+// use. BehindArticles is what it still has to look at.
+type SearchRebuild struct {
+	Started        time.Time `json:"started"`
+	Rows           int       `json:"rows"`
+	SizeBytes      int64     `json:"size_bytes"`
+	BehindArticles int64     `json:"behind_articles"`
 }
 
 // SearchCounts counts searches or thread lookups by result. Duration is the time of
@@ -63,6 +76,9 @@ func SearchStatusOf(stats headerfollow.Stats, err error) SearchStatus {
 		return &at
 	}
 	out.OldestArrived, out.NewestArrived = arrived(stats.File.Oldest), arrived(stats.File.Newest)
+	if r := stats.Rebuild; r != nil {
+		out.Rebuild = &SearchRebuild{Started: r.Began.UTC(), Rows: r.Rows, SizeBytes: r.Bytes, BehindArticles: r.Behind}
+	}
 	switch {
 	case err != nil:
 		out.BehindArticlesError, out.LagSecondsError = err.Error(), err.Error()
@@ -114,6 +130,12 @@ func (s SearchStatus) Text() string {
 		lag = by.Round(unit).String()
 	}
 	fmt.Fprintf(&out, "behind articles: %s\nlag: %s\ndamaged blocks: %d\nmissing segments: %d\n", behind, lag, s.DamagedBlocks, s.MissingSegments)
+	if r := s.Rebuild; r != nil {
+		fmt.Fprintf(&out, "rebuild: running\nrebuild started: %s\nrebuild rows: %d\nrebuild size bytes: %d\nrebuild behind articles: %d\n",
+			r.Started.Format(time.RFC3339), r.Rows, r.SizeBytes, r.BehindArticles)
+	} else {
+		out.WriteString("rebuild: none\n")
+	}
 	for _, asked := range []struct {
 		plural, one string
 		counts      SearchCounts
@@ -162,6 +184,14 @@ func searchSeries(stats headerfollow.Stats, err error) string {
 	gauge("gonn_search_lag_seconds", "Time since the first article arrived that the header file does not have yet, or 0.", stats.Lag.Seconds(), known)
 	gauge("gonn_search_damaged_blocks", "Blocks of the header file that could not be read. Searches find nothing in them.", file.DamagedBlocks, true)
 	gauge("gonn_search_missing_segments", "Segments of the header file that are gone between others.", file.MissingSegments, true)
+	rebuild, running := stats.Rebuild, 1
+	if rebuild == nil {
+		rebuild, running = &headerfollow.Rebuild{}, 0
+	}
+	gauge("gonn_search_rebuild_running", "1 while a new header file is made beside the one in use, else 0.", running, true)
+	gauge("gonn_search_rebuild_rows", "Rows of the new header file.", rebuild.Rows, running == 1)
+	gauge("gonn_search_rebuild_size_bytes", "Length of the new header file.", rebuild.Bytes, running == 1)
+	gauge("gonn_search_rebuild_behind_articles", "Articles that the new header file has yet to look at, rejected ones included.", rebuild.Behind, running == 1)
 	kinds := []struct {
 		name  string
 		asked headerfollow.Questions

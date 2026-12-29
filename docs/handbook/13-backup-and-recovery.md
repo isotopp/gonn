@@ -30,7 +30,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | `storage/metadata.sqlite` | Group creation times, pending control messages, applied `checkgroups` serials | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
-| `storage/headers/` | The file that searches read | No; gonn makes it again from the articles |
+| `storage/headers/`, `storage/headers.new/` | The file that searches read | No; gonn makes it again from the articles |
 | `storage/*.cycbuff` | Article bodies | Your decision (below) |
 
 Also keep copies of files outside the site directory: the systemd unit and drop-ins, firewall rules, TLS hook scripts, and Prometheus configuration.

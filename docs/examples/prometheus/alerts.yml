@@ -161,7 +161,8 @@ groups:
           summary: "gonn on {{ $labels.instance }} failed to answer web readers"
           description: "Look for 'user database failed', 'reader request failed', 'local post' and 'post not sent to the moderator' in the log."
 
-      # During a rebuild the lag is the age of the article that gonn has reached.
+      # This is about the file in use. Only in the state rebuilding there is no
+      # complete one yet, and the lag is the age of the article gonn has reached.
       - alert: GonnSearchBehind
         expr: |
           gonn_search_lag_seconds > 600
