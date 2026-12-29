@@ -57,8 +57,8 @@ func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed 
 		return nil, reject
 	}
 	// A stranger's mistakes are not worth a line in the log.
-	_, names, ok := a.readGroupControl(slog.New(slog.DiscardHandler), parsed, raw)
-	if !ok || !checks.Checker.CanCover(names) {
+	checked, ok := a.readCoveredControl(slog.New(slog.DiscardHandler), parsed, raw)
+	if !ok || !checks.Checker.CanCover(checked.names) {
 		return nil, reject
 	}
 	destination, found := groups.SelectControlDestination(active.Rules, group, parsed.Newsgroups)
@@ -66,7 +66,7 @@ func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed 
 		return nil, reject
 	}
 
-	verdict, err := a.checkControl(ctx, transfer.Apart, parsed, raw, names)
+	verdict, err := a.checkControl(ctx, transfer.Apart, parsed, raw, checked.names)
 	switch {
 	case errors.Is(err, errNoControlChecker):
 		return nil, reject
@@ -81,8 +81,9 @@ func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed 
 		return nil, reject
 	}
 	// Once more, for the log: a genuine message may have mistakes too.
-	control, names, _ := a.readGroupControl(slog.Default(), parsed, raw)
-	return &checkedControl{control: control, names: names, verdict: verdict, checked: true}, decision{}
+	checked, _ = a.readCoveredControl(slog.Default(), parsed, raw)
+	checked.verdict, checked.checked = verdict, true
+	return &checked, decision{}
 }
 
 // retryCheck reports whether a message whose check failed is to be sent again:
