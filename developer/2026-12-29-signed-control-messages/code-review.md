@@ -17,6 +17,7 @@ The whole epic, from `9f81537a`, reviewed on 2026-12-29 after `main` was merged 
 | F9 | Standards | GnuPG was asked while the daemon's mutex was held, and at each `config set`. | It is asked without the mutex, and only if the program or the keys may have changed. |
 | F10 | Standards | `doc.go`, the metrics and the CLI reference did not fit the code in places. | Corrected. |
 | F11 | Standards | Several places wrote the same fields to the log. | One function does. |
+| F12 | Spec | Readers did not see a group that a genuine message made or removed until the next command or reload. Found by the demo. | The daemon publishes the groups after each such change. `TestReadersSeeWhatGenuineMessagesChange` fails without it. |
 
 ## Kept
 
@@ -34,4 +35,19 @@ The whole epic, from `9f81537a`, reviewed on 2026-12-29 after `main` was merged 
 - A stranger who names a real key ID costs one run of GnuPG, about 3 ms.
 - No input was found that still makes GnuPG slow. That was a search, and no proof.
 
-`make check` passes with the real GnuPG 1.4.23 on the merged result, `d21b9cb3`.
+`make check` passes with the real GnuPG 1.4.23 on the merged result, `74dac424`.
+
+## Load and memory
+
+`tests/load-compare.sh` on 2026-12-29, three runs of each by turns on a machine at least 90 % idle, `0eae273f` (main) against `98ac9456` (this branch with main merged in). Medians: ingest 79,865 against 80,066 articles/s, with 10 million entries of history 81,029 against 80,887, relayed 40,409 against 39,648, accepted while relaying 57,037 against 54,711, CPU time while relaying 13.8 s against 14.0 s, articles of 64 KB 8,266 against 8,379.
+
+**A flood of forged messages does not make memory grow without end.** Measured on Linux in the container image (4 CPUs), with GnuPG 1.4.23 and one session of ordinary articles beside the flood, 7 s for each round:
+
+| Round | Ordinary articles | Checked and rejected | Deferred | Resident | Live Go heap |
+|---|---|---|---|---|---|
+| 4 flooding sessions | 23,008 | 9,362 | 0 | 307 MB | 148 MB |
+| 20 | 7,554 | 6,257 | 61,618 | 319 MB | 150 MB |
+| 20 | 7,863 | 6,468 | 61,539 | 328 MB | 150 MB |
+| none, afterwards | 30,255 | 0 | 0 | 337 MB | 147 MB |
+
+Resident memory had short peaks, up to 874 MB in this run. They are not from the check: a run in which gonn rejected the messages for their age, without GnuPG, had one of 944 MB.
