@@ -85,6 +85,7 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 | `started`, `uptime_seconds` | When the daemon started, and for how many whole seconds it has run. |
 | `admission` | `state` (`running`, `disk_full`, `low_space`, `failed`), `reason` (`""` while running), and `failed`: a list of `{"store", "error"}`. |
 | `articles` | `accepted`, `accepted_bytes`, `refused`, `rejected`, `deferred`. |
+| `offers_deferred` | `in_transfer`, `admission_stopped`, `store_error`: [offers of peers put off](metrics.md#deferred-offers), by reason. |
 | `transit_replies` | By command: the transit reply times. |
 | `reader_posts` | Latency of reader posts. |
 | `posts_over_limit` | `posts`, `moderated`: reader posts refused by each [post limit](site-yaml.md#post-limits). |

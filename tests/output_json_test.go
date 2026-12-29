@@ -315,6 +315,7 @@ type statsJSON struct {
 		Failed []json.RawMessage `json:"failed"`
 	} `json:"admission"`
 	Articles      json.RawMessage `json:"articles"`
+	Offers        json.RawMessage `json:"offers_deferred"`
 	Transit       json.RawMessage `json:"transit_replies"`
 	ReaderPosts   json.RawMessage `json:"reader_posts"`
 	OverLimit     json.RawMessage `json:"posts_over_limit"`
