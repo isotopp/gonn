@@ -1,10 +1,12 @@
 package readerapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,6 +29,7 @@ type shelf struct {
 	t     testing.TB
 	index *articles.Store
 	spool *spool.Buffer
+	path  string // of spool
 	// reading, when set, runs before an article is looked up.
 	reading func(messageID string)
 }
@@ -37,6 +40,7 @@ func newShelf(t testing.TB, size int64) (*shelf, *storage.Manager) {
 	s := &shelf{t: t, index: articlestest.Open(t, dir, articles.Options{})}
 	var err error
 	path := filepath.Join(dir, "default.cycbuff")
+	s.path = path
 	if err := spool.Create(path, size); err != nil {
 		t.Fatal(err)
 	}
@@ -79,6 +83,23 @@ func (s *shelf) store(raw string) spool.Token {
 		s.t.Fatal(err)
 	}
 	return token
+}
+
+// breakFrom makes the disk fail for the article with a text, and for all that
+// were stored after it.
+func (s *shelf) breakFrom(text string) {
+	s.t.Helper()
+	raw, err := os.ReadFile(s.path)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	at := bytes.Index(raw, []byte(text))
+	if at < 0 {
+		s.t.Fatalf("%q is not stored", text)
+	}
+	if err := os.Truncate(s.path, int64(at)); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 // record gives a stored article its numbers in the groups.

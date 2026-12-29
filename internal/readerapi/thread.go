@@ -225,7 +225,7 @@ func (s *service) readAbove(ctx context.Context, view *reader.View, article *fou
 		}
 		t.above = append(t.above, next...)
 		var err error
-		found, err = s.reading.readFound(ctx, len(next), func(ctx context.Context, i int) (reader.Article, error) {
+		found, err = s.readFound(ctx, len(next), nil, func(ctx context.Context, i int) (reader.Article, error) {
 			return view.Article(ctx, next[i])
 		})
 		if err != nil {
@@ -299,7 +299,7 @@ func (s *service) readNearby(ctx context.Context, view *reader.View, t *wholeThr
 	if err != nil {
 		return err
 	}
-	found, err := s.reading.readFound(ctx, len(entries), func(ctx context.Context, i int) (reader.Article, error) {
+	found, err := s.readFound(ctx, len(entries), nil, func(ctx context.Context, i int) (reader.Article, error) {
 		return group.Read(ctx, entries[i])
 	})
 	for _, article := range found {

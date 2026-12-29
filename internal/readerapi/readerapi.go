@@ -59,6 +59,7 @@ package readerapi
 
 import (
 	"net/http"
+	"sync/atomic"
 
 	"gonn/internal/counters"
 	"gonn/internal/reader"
@@ -105,6 +106,10 @@ type service struct {
 	web     *counters.WebReader
 	// unrouted counts the requests that reach no call.
 	unrouted *counters.WebCall
+
+	// unreadableLogged is when an article that a search left out was last
+	// logged, in Unix nanoseconds.
+	unreadableLogged atomic.Int64
 
 	stopping <-chan struct{}
 	posting  attempts

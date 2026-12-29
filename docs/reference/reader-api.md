@@ -374,7 +374,7 @@ All options may be left out, or be empty except for `count` and `page`, but one 
 | `next` | The option `page` for the next page. `null` after the last one. It means nothing to a client, and works only for this account. |
 | `onlyGroup` | Only [without the header file](#without-the-header-file) |
 
-**Only `next` tells whether there is more.** Articles that were cancelled, have expired or cannot be read are left out, and others take their place. If gonn meets thousands of those, a page can have fewer hits than `count`, or none, and still a `next`. Articles that arrive between two pages do not move the hits of the next one. A new search shows them.
+**Only `next` tells whether there is more.** Articles that were cancelled, have expired or cannot be read are left out, and others take their place. Only if gonn can read none of many is the answer `500` `internal`. If gonn meets thousands of those, a page can have fewer hits than `count`, or none, and still a `next`. Articles that arrive between two pages do not move the hits of the next one. A new search shows them.
 
 Groups that the account may not see are in no hit. A pattern that covers only such groups gets the same empty answer as one that covers none.
 

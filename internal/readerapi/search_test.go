@@ -73,9 +73,17 @@ type searcher struct {
 // searchSpool is the size of the buffer.
 const searchSpool = 1 << 20
 
+// testSearch runs a test in parallel with the others, and testSearchAlone one
+// that needs the log.
 func testSearch(t *testing.T, run func(*testing.T, *searcher)) {
 	t.Helper()
-	test(t, func(t *testing.T, a *api) {
+	t.Parallel()
+	testSearchAlone(t, run)
+}
+
+func testSearchAlone(t *testing.T, run func(*testing.T, *searcher)) {
+	t.Helper()
+	testAlone(t, func(t *testing.T, a *api) {
 		time.Sleep(time.Until(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)))
 		s, manager := newShelf(t, searchSpool)
 		defer s.close()
@@ -369,6 +377,62 @@ func TestSearchLooksUpItsHits(t *testing.T) {
 			t.Errorf("after the buffer wrapped: %s", got)
 		}
 	})
+}
+
+// An article that the disk does not give is left out of a page and of a thread.
+// The log names one of them, and not each at each search.
+func TestSearchLeavesOutWhatCannotBeRead(t *testing.T) {
+	log := logged(t)
+	testSearchAlone(t, func(t *testing.T, s *searcher) {
+		s.article("<a@x>", "local.talk", "tea", "")
+		s.article("<b@x>", "local.talk", "tea", "<a@x>")
+		s.article("<bad1@x>", "local.talk", "tea", "<a@x>")
+		s.article("<bad2@x>", "local.talk", "tea", "<a@x>")
+		s.settle()
+		s.breakFrom("Message-ID: <bad1@x>")
+		s.withAndWithoutFile(func(name string) {
+			if got := s.pages("subject", "tea", "groups", "local.talk", "count", "1"); got != "b | a" {
+				t.Errorf("%s: %s", name, got)
+			}
+			if got := s.thread(1); got.outline() != "a .b" {
+				t.Errorf("%s: the thread is %s", name, got.outline())
+			}
+		})
+		lines := func() int { return strings.Count(log.String(), "level=WARN") }
+		if lines() != 1 || !strings.Contains(log.String(), "<bad") {
+			t.Errorf("the log has %s", log)
+		}
+		time.Sleep(time.Hour)
+		s.search("subject", "tea")
+		if lines() != 2 {
+			t.Errorf("an hour later the log has %s", log)
+		}
+	})
+}
+
+// If nothing can be read, an answer without hits would be a lie.
+func TestSearchFailsWithTheStore(t *testing.T) {
+	for name, fail := range map[string]func(*searcher){
+		"the disk fails": func(s *searcher) { s.breakFrom("Message-ID: <0@x>") },
+		"the buffer is closed": func(s *searcher) {
+			s.cancel("<1@x>", "<2@x>", "<3@x>", "<4@x>", "<5@x>", "<6@x>", "<7@x>", "<8@x>", "<9@x>", "<10@x>", "<11@x>")
+			_ = s.spool.Close()
+		},
+		"the article store is closed": func(s *searcher) { _ = s.index.Close(context.Background()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			testSearch(t, func(t *testing.T, s *searcher) {
+				for i := range 12 {
+					s.article(fmt.Sprintf("<%d@x>", i), "local.talk", "tea", "")
+				}
+				s.settle()
+				fail(s)
+				s.withAndWithoutFile(func(string) {
+					s.expect(500, "internal", "GET", searchPath("subject", "tea", "groups", "local.talk"), "", s.cookie)
+				})
+			})
+		})
+	}
 }
 
 // If very many hits have gone, a page ends before it is full, and the next one
