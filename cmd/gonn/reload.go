@@ -10,6 +10,7 @@ import (
 
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
+	"gonn/internal/junklist"
 	"gonn/internal/management"
 	"gonn/internal/moderators"
 	"gonn/internal/nntp"
@@ -250,8 +251,8 @@ func (s *daemon) setConfig(args []string) (string, error) {
 
 // reload requires the daemon's mutex. It reads the site's configuration,
 // group file, reader accounts, message of the day, moderators list,
-// control message keys, storage rules and peers again, and activates them all or, on any error,
-// none. A restart-only setting that site.yaml changes keeps its running
+// control message keys, junk list, storage rules and peers again, and activates
+// them all or, on any error, none. A restart-only setting that site.yaml changes keeps its running
 // value; the output and one log line name each.
 func (s *daemon) reload() (string, error) {
 	cfg, keys, err := site.ReadKeys(s.site)
@@ -281,6 +282,10 @@ func (s *daemon) reload() (string, error) {
 		return "", err
 	}
 	controlKeys, err := controlkeys.Load(s.site)
+	if err != nil {
+		return "", err
+	}
+	junkList, err := junklist.Load(s.site)
 	if err != nil {
 		return "", err
 	}
@@ -314,6 +319,8 @@ func (s *daemon) reload() (string, error) {
 	// (admission.State), so with the new groups it also gets the new rules.
 	storageReload.Commit()
 	groupsReload.Commit()
+	s.junkList = junkList
+	s.admission.PublishJunkList(junkList)
 	s.renewControlChecks() // After the groups lock is free, which it takes.
 	s.publishPeerRegistry(registry)
 	s.warnJunkOff()

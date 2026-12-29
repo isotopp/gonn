@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"gonn/internal/control"
 	"gonn/internal/groups"
+	"gonn/internal/junklist"
 	"gonn/internal/site"
 	"gonn/internal/sitefile"
 )
@@ -22,7 +24,7 @@ type junkPlan struct {
 
 func groupJunkCommand(site *string) *cobra.Command {
 	junk := &cobra.Command{Use: "junk", Short: "Keep articles for groups that the site does not carry"}
-	junk.AddCommand(junkEnableCommand(site), &cobra.Command{
+	junk.AddCommand(junkAddCommand(site), junkRemoveCommand(site), junkListCommand(site), junkEnableCommand(site), &cobra.Command{
 		Use:   "disable",
 		Short: "Reject articles for unknown groups, and keep the buffer",
 		Long: `Set articles.junk to false, so that articles that name no carried group are
@@ -159,4 +161,189 @@ func (s *daemon) disableJunk(ctx context.Context, args []string) (string, error)
 			"  gonn storage buffer retire %[1]s\n  gonn storage buffer drain %[1]s\n  gonn storage buffer remove %[1]s\n", buffer.Name, buffer.Size)
 	}
 	return out, nil
+}
+
+func junkAddCommand(site *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "add <pattern>...",
+		Short: "Decide against unknown groups, by name or by hierarchy",
+		Long: `Add group patterns to the junk list, such as alt.example or alt.example.*.
+An article that names only groups on the list is rejected, also with junk on,
+and gonn does not propose the groups. A pattern with ! is an exception, such as
+'!alt.example.good'; the pattern with the most components counts.
+
+The list never affects a group that the site carries, and "group add" creates a
+group in spite of it. It is kept in junk-groups.txt in the site directory.`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, control.Request{Action: "group.junk.add", Args: args})
+		},
+	}
+}
+
+func junkRemoveCommand(site *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove <pattern>...",
+		Short: "Take patterns off the junk list",
+		Long: `Take patterns off the junk list, as "group junk list" shows them. Articles
+that arrive from then on count again for the groups that they covered.`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runControlCommand(cmd, *site, control.Request{Action: "group.junk.remove", Args: args})
+		},
+	}
+}
+
+// junkPatterns and junkSubscription are the two forms of the junk list. The
+// daemon sends both together, as a junkList.
+type (
+	junkPatterns struct {
+		Patterns []string `json:"patterns"`
+	}
+	junkSubscription struct {
+		Subscription string `json:"subscription"`
+	}
+	junkList struct {
+		junkPatterns
+		junkSubscription
+	}
+)
+
+func (l junkPatterns) Text() string {
+	if len(l.Patterns) == 0 {
+		return "the junk list is empty\n"
+	}
+	return strings.Join(l.Patterns, "\n") + "\n"
+}
+
+func (l junkSubscription) Text() string {
+	if l.Subscription == "" {
+		return ""
+	}
+	return l.Subscription + "\n"
+}
+
+func junkListCommand(site *string) *cobra.Command {
+	var subscription bool
+	list := withJSONOutput(&cobra.Command{
+		Use:   "list",
+		Short: "List the patterns of the junk list",
+		Long: `List the patterns of the junk list, one per line.
+
+With --as-subscription, print it on one line as exclusions, for the end of the
+subscription that a peer has for this site: only that saves the transfer. The
+line works in a gonn (peer subscription) and in the newsfeeds file of INN.
+Groups that the site carries although the list has them are named at the end,
+so that the peer still sends them.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			request := control.Request{Action: "group.junk.list"}
+			if subscription {
+				return runStructuredCommand[junkSubscription](cmd, *site, request)
+			}
+			return runStructuredCommand[junkPatterns](cmd, *site, request)
+		},
+	})
+	list.Flags().BoolVar(&subscription, "as-subscription", false, "print exclusions for the subscription at a peer")
+	return list
+}
+
+func (s *daemon) listJunk(args []string) (junkList, error) {
+	if len(args) != 0 {
+		return junkList{}, errors.New("list takes no arguments")
+	}
+	s.mu.Lock()
+	list := s.junkList
+	s.mu.Unlock()
+	patterns := list.Patterns()
+	if patterns == nil {
+		patterns = []string{} // JSON has a list in any case.
+	}
+	return junkList{junkPatterns{patterns}, junkSubscription{list.Subscription(s.carriedGroups())}}, nil
+}
+
+// carriedGroups returns the names of the groups that the site carries.
+func (s *daemon) carriedGroups() []string {
+	var names []string
+	for _, group := range s.admission.Groups().Entries() {
+		names = append(names, group.Name)
+	}
+	return names
+}
+
+// saveJunkList requires the daemon's mutex. It writes a changed junk list and
+// puts it to use, and returns how many counted groups it has. A file that
+// somebody changed since gonn read it is left alone.
+func (s *daemon) saveJunkList(next junklist.List) (removed int, err error) {
+	file, err := junklist.Load(s.site)
+	if err != nil {
+		return 0, err
+	}
+	if !file.SameText(s.junkList) {
+		return 0, fmt.Errorf("%s was changed by hand; run gonn reload first", junklist.File)
+	}
+	if err := next.Save(s.site); err != nil {
+		return 0, err
+	}
+	s.junkList = next
+	return s.admission.PublishJunkList(next), nil
+}
+
+// addJunk requires the daemon's mutex. It adds all patterns or none, and says
+// what they cover.
+func (s *daemon) addJunk(args []string) (string, error) {
+	patterns, err := junklist.Split(args)
+	if err != nil {
+		return "", err
+	}
+	next, added, err := s.junkList.Add(patterns)
+	if err != nil {
+		return "", err
+	}
+	if len(added) == 0 {
+		return "nothing to add, the junk list has that already\n", nil
+	}
+	covered, _, err := junklist.List{}.Add(added)
+	if err != nil {
+		return "", err
+	}
+	removed, err := s.saveJunkList(next)
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for _, pattern := range added {
+		fmt.Fprintf(&out, "added %s\n", pattern)
+	}
+	if slices.Contains(added, "*") {
+		out.WriteString("* covers every group that the site does not carry; without exceptions, gonn proposes no group any more\n")
+	}
+	if removed > 0 {
+		fmt.Fprintf(&out, "unknown groups no longer counted: %d\n", removed)
+	}
+	carried := slices.DeleteFunc(s.carriedGroups(), func(name string) bool { return !covered.Match(name) })
+	if len(carried) > 0 {
+		fmt.Fprintf(&out, "carried groups that match and stay as they are: %d, such as %s\n", len(carried), carried[0])
+	}
+	return out.String(), nil
+}
+
+// removeJunk requires the daemon's mutex. It removes all patterns or none.
+func (s *daemon) removeJunk(args []string) (string, error) {
+	patterns, err := junklist.Split(args)
+	if err != nil {
+		return "", err
+	}
+	next, err := s.junkList.Remove(patterns)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.saveJunkList(next); err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for _, pattern := range patterns {
+		fmt.Fprintf(&out, "removed %s\n", pattern)
+	}
+	return out.String(), nil
 }

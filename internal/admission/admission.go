@@ -15,6 +15,7 @@ import (
 	"gonn/internal/checkgroups"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/junklist"
 	"gonn/internal/metadata"
 	"gonn/internal/nntpwire"
 	"gonn/internal/postlimit"
@@ -155,6 +156,8 @@ type Service struct {
 	// settingsMu guards the settings that the daemon publishes.
 	settingsMu sync.Mutex
 	articles   site.ArticleSettings
+	// junkList is what PublishJunkList got, also guarded by settingsMu.
+	junkList junklist.List
 	// controlChecks is how group control messages are checked, also guarded by
 	// settingsMu.
 	controlChecks ControlChecks
@@ -343,10 +346,11 @@ func (a *Service) offer(ctx context.Context, id string, reserve bool) (counters.
 }
 
 // State is what an article is filed under: the article settings, the
-// carried catalogue and the active storage.
+// carried catalogue, the junk list and the active storage.
 type State struct {
 	Articles site.ArticleSettings
 	Groups   groups.Catalogue
+	JunkList junklist.List
 	Storage  storage.Snapshot
 }
 
@@ -357,7 +361,7 @@ type State struct {
 func (a *Service) State() State {
 	a.groupsMu.Lock()
 	a.settingsMu.Lock()
-	state := State{Articles: a.articles, Groups: a.groups}
+	state := State{Articles: a.articles, Groups: a.groups, JunkList: a.junkList}
 	a.settingsMu.Unlock()
 	a.groupsMu.Unlock()
 	state.Storage = a.storage.Active()

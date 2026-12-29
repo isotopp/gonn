@@ -469,6 +469,7 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 	control := checked.control
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
+	genuine := false
 	if checked.checked {
 		verdict := checked.verdict
 		if verdict.Genuine() {
@@ -485,7 +486,7 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 		if state == controlkeys.Unsigned {
 			control.Signature.Reason = "" // It would say the same again.
 		}
-		if verdict.Genuine() {
+		if genuine = verdict.Genuine(); genuine {
 			if verdict.KeyExpired {
 				slog.Warn("group control message signed with a key past its expiry date, which is used all the same",
 					"message-id", control.MessageID, describeControl(control), "key", verdict.Fingerprint)
@@ -500,6 +501,12 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 				describeControl(control), "key", verdict.Fingerprint, "reason", err)
 			control.Signature.Reason = fmt.Sprintf("key %s, but not applied: %s", verdict.Fingerprint, oneLine(err))
 		}
+	}
+	// The article was filed because it names a carried group too. The operator
+	// decided against the group already, and only a genuine message counts more.
+	if !genuine && decidedAgainst(a.currentJunkList(), a.groups, control.Kind, control.Scope) {
+		slog.Debug("newgroup for a group on the junk list, not listed", "message-id", control.MessageID, describeControl(control))
+		return
 	}
 	if a.matters(ctx, control) {
 		a.putPendingControl(ctx, control)

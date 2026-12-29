@@ -23,6 +23,7 @@ import (
 	"gonn/internal/faults"
 	"gonn/internal/handbooks"
 	"gonn/internal/headerfollow"
+	"gonn/internal/junklist"
 	"gonn/internal/loginguard"
 	"gonn/internal/management"
 	"gonn/internal/metadata"
@@ -156,6 +157,9 @@ type daemon struct {
 	// controlKeys are the keys that sign group control messages, with the
 	// groups each is good for.
 	controlKeys controlkeys.Set
+	// junkList has the groups that the operator decided against. Admission has
+	// a copy.
+	junkList junklist.List
 	// groupsChanged says that a genuine control message has changed the
 	// catalogue. Admission never takes the mutex, so the readers' settings are
 	// published in a goroutine, a moment after the peer has its answer.
@@ -267,6 +271,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	if err != nil {
 		return err
 	}
+	junkList, err := junklist.Load(siteDir)
+	if err != nil {
+		return err
+	}
 	hooks := faults.Open(siteDir)
 	hashWithFaults(hooks)
 	// What stops the start when gonn is told to stop is no failure, unless
@@ -360,7 +368,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		_, err := history.State()
 		return err
 	})
-	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
+	server := &daemon{groupsChanged: newWakeup(), socket: socket, site: siteDir, flags: flags, env: env, file: file, cfg: cfg, keys: keys, runtimeSources: runtimeSources, peers: registry, flow: peerflow.New(registry), readers: readers, motd: motd, moderators: moderatorsList, controlKeys: controlKeys, junkList: junkList, mail: mail, submitter: submission.New(), articles: history, controls: controls, storage: storageManager, state: state, runtime: settings, started: time.Now()}
 	server.storageRoom = func() (int64, error) { return roomFor(hooks, storageDir, settings.MinFree) }
 	server.outbound = outbound.New(outbound.Options{
 		Site: siteDir, QueueRoot: filepath.Join(storageDir, outbound.QueueDir), QueueOptions: queueWithFaults(hooks),
@@ -396,6 +404,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
 		Unknown: unknown,
 	})
+	server.admission.PublishJunkList(junkList)
 	// The last time is after the sessions have ended, and before the final
 	// sync round.
 	saveUnknown := func() { server.admission.SaveUnknownGroups(context.WithoutCancel(ctx)) }

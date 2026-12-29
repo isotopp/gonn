@@ -60,6 +60,7 @@ var layers = []layer{
 		"internal/handbooks",
 		"internal/headerfile",
 		"internal/headerfollow",
+		"internal/junklist",
 		"internal/latency",
 		"internal/loginguard",
 		"internal/metadata",

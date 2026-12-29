@@ -14,8 +14,10 @@ import (
 	"gonn/internal/admission"
 	"gonn/internal/articles"
 	"gonn/internal/articles/articlestest"
+	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
+	"gonn/internal/junklist"
 	"gonn/internal/storage"
 	"gonn/internal/unknowngroups"
 )
@@ -370,4 +372,108 @@ func (f failingFiling) Record(ctx context.Context, article articles.Article, app
 		return errors.New("the store takes nothing")
 	}
 	return f.ArticleStore.Record(ctx, article, apply)
+}
+
+// junkListOf gives a site a junk list.
+func (s *transferSite) junkListOf(patterns ...string) int {
+	s.t.Helper()
+	list, err := junklist.Parse([]byte(strings.Join(patterns, "\n")))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return s.service.PublishJunkList(list)
+}
+
+// What names only groups on the junk list is rejected and not counted. If it
+// names others too, it is kept and counts for those. A pattern that is taken off
+// lets its groups come back.
+func TestTheJunkList(t *testing.T) {
+	var counted func() string
+	s := newJunkSite(t, junkRules, func(o *admission.Options) { counted = countUnknown(t, o) })
+	const junked, rejected = counters.TransferJunked, counters.TransferRejected
+	s.send("alt.spam.a,alt.other", "<0@x.example>", "", junked, "junk")
+	if got := s.junkListOf("alt.spam.*", "sci.odd", "local.*"); got != 1 || counted() != "alt.other:1" {
+		t.Errorf("the list took %d groups out, left are %q", got, counted())
+	}
+	s.send("alt.spam.a", "<1@x.example>", "", rejected)
+	if known, _ := articlestest.Lookup(t, s.history, "<1@x.example>"); !known {
+		t.Error("a rejected article is not in history")
+	}
+	s.send("alt.spam.a,sci.odd,alt.spam.b.c", "<2@x.example>", "", rejected)
+	s.send("alt.spam.a,alt.other,sci.odd", "<3@x.example>", "", junked, "junk")
+	s.send("alt.spam", "<4@x.example>", "", junked, "junk")
+	if got := counted(); got != "alt.other:2 alt.spam:1" {
+		t.Errorf("counted %q", got)
+	}
+	// The list has the carried group too, and does not affect it.
+	s.send(transferGroup, "<5@x.example>", "", counters.TransferAccepted, transferGroup)
+	s.send(transferGroup+",alt.spam.a", "<6@x.example>", "", counters.TransferAccepted, transferGroup)
+
+	if got := s.junkListOf("sci.odd"); got != 0 {
+		t.Errorf("a shorter list took %d groups out", got)
+	}
+	s.send("alt.spam.a", "<7@x.example>", "", junked, "junk")
+	if got := counted(); got != "alt.other:2 alt.spam:1 alt.spam.a:1" {
+		t.Errorf("counted %q after the release", got)
+	}
+
+	// The operator can create a group on the list.
+	if _, err := s.service.SetGroup([]string{"sci.odd", "false"}, true); err != nil {
+		t.Fatal(err)
+	}
+	s.send("sci.odd", "<8@x.example>", "", counters.TransferAccepted, "sci.odd")
+}
+
+// Without junk, the list keeps groups out of the counts.
+func TestTheJunkListWithoutJunk(t *testing.T) {
+	var counted func() string
+	s := newJunkSite(t, junkRules, func(o *admission.Options) {
+		o.Articles.Junk = false
+		counted = countUnknown(t, o)
+	})
+	s.junkListOf("alt.*", "!alt.good.*")
+	s.send("alt.a", "<1@x.example>", "", counters.TransferRejected)
+	s.send("alt.a,alt.good.b", "<2@x.example>", "", counters.TransferRejected)
+	if got := counted(); got != "alt.good.b:1" {
+		t.Errorf("counted %q", got)
+	}
+}
+
+// A newgroup for a group on the list is rejected, whatever unknown groups its
+// article names. If it names a carried one, it is filed there and not listed for
+// review. A genuine one creates the group.
+func TestNewgroupsAndTheJunkList(t *testing.T) {
+	s := newJunkSite(t, junkRules)
+	s.junkListOf("comp.*")
+	newgroup := func(id, newsgroups, group string, want counters.TransferDisposition, filed ...string) {
+		t.Helper()
+		s.send(newsgroups, id, "Control: newgroup "+group+"\r\n"+signatureHeader, want, filed...)
+	}
+	listed := func(want int) {
+		t.Helper()
+		if list, err := s.service.ListControls(t.Context(), nil); err != nil || list.Count != want {
+			t.Errorf("%d messages wait for review, %v; want %d", list.Count, err, want)
+		}
+	}
+	const rejected, accepted = counters.TransferRejected, counters.TransferAccepted
+	s.send("comp.new", "<1@x.example>", "Control: newgroup comp.new\r\n", rejected)
+	s.send("alt.other", "<2@x.example>", "Control: newgroup comp.new\r\n", rejected)
+	s.send(transferGroup, "<3@x.example>", "Control: newgroup comp.new\r\n", accepted, "control.newgroup")
+	checker := &gateChecker{}
+	s.checkedBy(checker)
+	for i, verdict := range []controlkeys.Verdict{forged, unknown, keyOff, otherKey, unchecked} {
+		checker.verdict = verdict
+		newgroup(fmt.Sprintf("<bad%d@x.example>", i), "comp.new", "comp.new", rejected)
+		newgroup(fmt.Sprintf("<carried%d@x.example>", i), transferGroup, "comp.new", accepted, "control.newgroup")
+	}
+	listed(0)
+	s.send(transferGroup, "<4@x.example>", "Control: newgroup alt.new\r\n", accepted, "control.newgroup")
+	listed(1)
+
+	checker.verdict = s.signedNow()
+	newgroup("<good@x.example>", "comp.new", "comp.new", accepted, "control.newgroup")
+	s.send("comp.new", "<5@x.example>", "", accepted, "comp.new")
+	// The group is carried now, so a message about it is listed as any other.
+	s.send("comp.new", "<6@x.example>", "Control: newgroup comp.new moderated\r\n", accepted, "control.newgroup")
+	listed(2)
 }

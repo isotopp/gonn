@@ -166,6 +166,9 @@ func (s *daemon) handleStructured(ctx context.Context, req control.Request) (dat
 	case "group.junk.plan":
 		plan, err := s.planJunk(req.Args)
 		return plan, true, err
+	case "group.junk.list":
+		list, err := s.listJunk(req.Args)
+		return list, true, err
 	case "controlmsg.list":
 		list, err := s.admission.ListControls(ctx, req.Args)
 		return list, true, err
@@ -341,6 +344,10 @@ func (s *daemon) handleLocked(req control.Request) (string, error) {
 		return s.moderatorsAction(req.Action, req.Args)
 	case "controlkey.import", "controlkey.pattern", "controlkey.enable", "controlkey.disable", "controlkey.remove", "controlkey.defaults":
 		return s.controlKeyAction(req.Action, req.Args)
+	case "group.junk.add":
+		return s.addJunk(req.Args)
+	case "group.junk.remove":
+		return s.removeJunk(req.Args)
 	case "motd.show", "motd.set", "motd.clear":
 		return s.motdAction(req.Action, req.Args)
 	case "user.add", "user.rotate", "user.groups", "user.moderates", "user.limit", "user.enable", "user.disable", "user.remove":
