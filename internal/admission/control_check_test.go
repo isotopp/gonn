@@ -46,6 +46,8 @@ func (c *fakeChecker) Again(verdict controlkeys.Verdict, names controlkeys.Names
 	return verdict
 }
 
+func (*fakeChecker) CanCover(controlkeys.Names) bool { return true }
+
 const checkedKey = "8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7"
 
 // The verdicts of the stand-in, one for each state.
@@ -247,6 +249,8 @@ func (contextChecker) Check(ctx context.Context, _ []byte, _ controlkeys.Names) 
 func (contextChecker) Again(verdict controlkeys.Verdict, _ controlkeys.Names) controlkeys.Verdict {
 	return verdict
 }
+
+func (contextChecker) CanCover(controlkeys.Names) bool { return true }
 
 // A checkgroups script says what the signature is before the change lines.
 func TestCheckgroupsScriptNamesTheSignature(t *testing.T) {
