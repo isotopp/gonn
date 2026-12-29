@@ -52,7 +52,7 @@ Each starts with a note to the operator. Fill in the values in angle brackets be
 | [Metrics](reference/metrics.md) | The lines of `gonn stats`, the Prometheus series, the admission state |
 | [NNTP responses](reference/nntp-responses.md) | The replies gonn sends and why, and the differences from INN |
 | [Management API](reference/management-api.md) | All paths of the HTTPS listener, and the interface for peers |
-| [Reader API](reference/reader-api.md) | The HTTPS calls for readers, which a web newsreader will use |
+| [Reader API](reference/reader-api.md) | The HTTPS calls for readers, which the web newsreader uses |
 | [Glossary](reference/glossary.md) | The terms these pages use |
 
 ## Examples
