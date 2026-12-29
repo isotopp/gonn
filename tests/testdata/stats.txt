@@ -10,6 +10,7 @@ articles accepted bytes: 0
 articles refused: 0
 articles rejected: 0
 articles deferred: 0
+articles junk: 0
 offers deferred in transfer: 0
 offers deferred admission stopped: 0
 offers deferred store error: 0

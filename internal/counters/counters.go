@@ -28,6 +28,9 @@ const (
 	TransferDeferred
 	TransferRejected
 	TransferAccepted
+	// TransferJunked is an article for unknown groups, which is kept in the group
+	// junk and nowhere else. The peer gets the reply to an accepted one.
+	TransferJunked
 )
 
 // DeliveryResult is a downstream's reply to an offered article.
@@ -89,6 +92,9 @@ func (d OfferDeferral) String() string {
 type Inbound struct {
 	accepted, rejected, deferred atomic.Int64
 	acceptedBytes                atomic.Int64
+	// junked counts the articles filed in the group junk. accepted does not
+	// include them.
+	junked atomic.Int64
 	// refused counts offers declined because the article is already known
 	// or no article may have the Message-ID, and transfers refused because their Path already names the site.
 	refused atomic.Int64
@@ -182,6 +188,8 @@ func (c *Inbound) Record(disposition TransferDisposition, size int) {
 	case TransferAccepted:
 		c.accepted.Add(1)
 		c.acceptedBytes.Add(int64(size))
+	case TransferJunked:
+		c.junked.Add(1)
 	case TransferRefused:
 		c.refused.Add(1)
 	case TransferRejected:
@@ -196,7 +204,7 @@ func (c *Inbound) Record(disposition TransferDisposition, size int) {
 func (c *Inbound) Snapshot() Snapshot {
 	s := Snapshot{
 		Accepted: c.accepted.Load(), Refused: c.refused.Load(), Rejected: c.rejected.Load(),
-		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(),
+		Deferred: c.deferred.Load(), AcceptedBytes: c.acceptedBytes.Load(), Junked: c.junked.Load(),
 		ReaderPosts: c.posts.Snapshot(), Forwarded: c.forwarded.Load(),
 	}
 	for _, command := range Commands {
@@ -302,6 +310,8 @@ type Snapshot struct {
 	Started                               time.Time
 	Accepted, Refused, Rejected, Deferred int64
 	AcceptedBytes                         int64
+	// Junked counts the articles for unknown groups that are in the group junk.
+	Junked int64
 	// OffersDeferred counts the offers of peers that were put off, indexed
 	// by OfferDeferral.
 	OffersDeferred [offerDeferrals]int64

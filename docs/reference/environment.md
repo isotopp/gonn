@@ -55,6 +55,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_ARTICLES_EXPIRE_AT` | `articles.expire-at` | live | Daily expiry time, server-local, as `HH:MM`. |
 | `GONN_ARTICLES_CROSSPOST_LIMIT` | `articles.crosspost-limit` | live | Most distinct groups in a reader post. |
 | `GONN_ARTICLES_OWNER_WITHDRAWAL_WINDOW` | `articles.owner-withdrawal-window` | live | How long a reader can cancel or supersede their own post. |
+| `GONN_ARTICLES_JUNK` | `articles.junk` | live | Keep articles of peers that name no carried group in the group `junk`. |
 | `GONN_TLS_CERTIFICATE` | `tls.certificate` | reload | PEM certificate chain, leaf first. |
 | `GONN_TLS_KEY` | `tls.key` | reload | PEM private key matching the certificate. |
 | `GONN_LOGIN_DEADLINE` | `login.deadline` | live | How long an NNTP session may take from connecting to logging in. Applies to sessions accepted after a change. |

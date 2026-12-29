@@ -18,11 +18,13 @@ type Group struct {
 }
 
 // Catalogue is an immutable snapshot of the site's carried groups, as
-// groups.yaml names them. The control groups, which every site has, are only
-// in what Readable and ReadableEntries return. The zero Catalogue represents
+// groups.yaml names them. The control groups, which every site has, and Junk are
+// only in what Readable and ReadableEntries return. The zero Catalogue represents
 // a site with no carried groups.
 type Catalogue struct {
 	groups map[string]Group
+	// junk is set by WithJunk. A changed copy of the catalogue is without it.
+	junk bool
 }
 
 func NewCatalogue(entries []Group) (Catalogue, error) {

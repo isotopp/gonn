@@ -70,6 +70,13 @@
 // need not name the control groups, and no command or control message changes
 // them.
 //
+// # Articles for unknown groups
+//
+// If State.JunkOff has no objection, an article that names no carried group is
+// filed in groups.Junk (fileUnknown), in a metabuf of its own, after all other
+// checks. For the rest of the site it counts as rejected: it is not relayed, and
+// its Control or Supersedes has an effect only on articles in junk.
+//
 // # Genuine control messages
 //
 // A message that is genuine by the keys (controlkeys.Verdict.Genuine) takes
@@ -101,7 +108,7 @@
 // A newgroup usually names only the group that it creates. So an article that
 // names no carried group, but is a signed group control message, is checked
 // before it is decided on (checkUncarried). If it is genuine it is filed as any
-// other, and Finish applies it without a second check. If not, it is rejected as
+// other, and Finish applies it without a second check. If not, it is treated as
 // every article without a carried group is.
 //
 // # Checking signatures

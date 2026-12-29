@@ -57,6 +57,7 @@ articles:
   expire-at: "03:14"
   crosspost-limit: 5
   owner-withdrawal-window: 720h0m0s
+  junk: false
 tls:
   certificate: tls/cert.pem
   key: tls/key.pem
@@ -242,8 +243,9 @@ The client's address counts for [failed logins](environment.md#login-failures) o
 | `articles.expire-at` | `HH:MM` | `03:14` | live | Daily expiry time, server-local. |
 | `articles.crosspost-limit` | integer | `5` | live | Most distinct groups in a reader post. |
 | `articles.owner-withdrawal-window` | duration | `720h` | live | How long a reader can cancel or supersede their own post. Applies to posts made after the change. |
+| `articles.junk` | boolean | `false` | live | Keep articles of peers that name no carried group in [the group `junk`](nntp-responses.md#articles-for-unknown-groups), instead of rejecting them. It needs a metabuf `junk` with an active buffer, which no storage rule uses, and the site must not carry a group called `junk`. Otherwise `config set` refuses `true`, and the articles are rejected with a warning in the log at the start and at a reload. |
 
-All values must be positive.
+All numbers and durations must be positive.
 
 ### TLS
 

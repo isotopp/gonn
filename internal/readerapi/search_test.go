@@ -15,12 +15,14 @@ import (
 	"testing/synctest"
 	"time"
 
+	"gonn/internal/admission"
 	"gonn/internal/groups"
 	"gonn/internal/headerfile"
 	"gonn/internal/headerfollow"
 	"gonn/internal/reader"
 	"gonn/internal/readerapi"
 	"gonn/internal/searchlimit"
+	"gonn/internal/site"
 	"gonn/internal/storage"
 	"gonn/internal/userdb"
 )
@@ -95,7 +97,10 @@ func testSearchAlone(t *testing.T, run func(*testing.T, *searcher)) {
 			Paused: func() string { return "" }, Count: func() (int64, int64, bool) { return 0, 0, false },
 		})}
 		defer file.Stop()
-		a.core = reader.New(reader.Options{Articles: s, Storage: manager, Headers: file}, a.settings)
+		a.core = reader.New(reader.Options{
+			Admission: admission.New(admission.Options{History: s.index, Storage: manager, Articles: site.DefaultArticleSettings()}),
+			Articles:  s, Storage: manager, Headers: file,
+		}, a.settings)
 		a.carry(groups.Group{Name: "local.talk"}, groups.Group{Name: "local.other"}, groups.Group{Name: "other.hidden"})
 		server := httptest.NewTestServer(t, withPatience(readerapi.New(readerapi.Options{Readers: a.core, Users: a.users, Logins: a.logins})))
 		defer server.Close()

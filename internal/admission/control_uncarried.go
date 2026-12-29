@@ -30,8 +30,8 @@ const (
 )
 
 // checkUncarried decides on an article that names no carried group. All are
-// rejected but a group control message that is genuine, which is returned: most
-// hierarchies announce a new group in that group alone. The article has passed
+// rejected with errNoCarriedGroup, which leaves them to fileUnknown, but a group
+// control message that is genuine, which is returned: most hierarchies announce a new group in that group alone. The article has passed
 // every check that does not depend on its groups, and its Message-ID is
 // reserved, so a message is checked once however many peers offer it.
 //
@@ -47,7 +47,7 @@ const (
 // the fault of a busy machine, but also of the message. If gonn knows that it
 // can check nothing, the article is rejected.
 func (a *Service) checkUncarried(ctx context.Context, transfer Transfer, parsed article.Parsed, raw []byte, active storage.Snapshot) (*checkedControl, decision) {
-	reject := rejected(errors.New("article has no carried newsgroup"))
+	reject := rejected(errNoCarriedGroup)
 	group, isControl := groups.ControlGroup(controlCommand(parsed))
 	if !isControl || !signed(parsed) {
 		return nil, reject

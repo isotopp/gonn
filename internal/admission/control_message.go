@@ -143,6 +143,9 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 	a.groupsMu.Lock()
 	catalogue, pending, err := ReadGroups(a.site)
 	if err == nil {
+		err = checkJunkNotAdded(a.groups, catalogue)
+	}
+	if err == nil {
 		err = movePendingControls(context.Background(), a.site, a.controls, catalogue, pending, a.now())
 	}
 	if err != nil {
@@ -150,6 +153,17 @@ func (a *Service) PrepareGroupsReload() (*GroupsReload, error) {
 		return nil, err
 	}
 	return &GroupsReload{service: a, groups: catalogue}, nil
+}
+
+// checkJunkNotAdded refuses a group file that adds a group called junk by hand.
+// What strangers sent for unknown groups would then be in an ordinary group, for
+// everybody to see.
+func checkJunkNotAdded(current, next groups.Catalogue) error {
+	_, had := current.Lookup(groups.Junk)
+	if _, has := next.Lookup(groups.Junk); has && !had {
+		return fmt.Errorf("groups.yaml: %w", checkAddable(groups.Junk))
+	}
+	return nil
 }
 
 // Commit publishes the reloaded catalogue, records the creation of the
@@ -256,6 +270,16 @@ func (a *Service) ListGroups() GroupList {
 	return list
 }
 
+// checkAddable refuses a command that would add a group with a reserved name. A
+// site that carries a group called junk from before may still change and remove
+// it.
+func checkAddable(name string) error {
+	if name == groups.Junk {
+		return errors.New("junk is the group for articles that name no carried group; it cannot be added")
+	}
+	return checkChangeable(name)
+}
+
 // checkChangeable refuses a command that would change a control group.
 func checkChangeable(name string) error {
 	if groups.IsControlGroup(name) {
@@ -283,7 +307,11 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 		return "", errors.New("expected a group name, a moderation state and an optional submission form")
 	}
 	name := args[0]
-	if err := checkChangeable(name); err != nil {
+	check := checkChangeable
+	if create {
+		check = checkAddable
+	}
+	if err := check(name); err != nil {
 		return "", err
 	}
 	a.groupsMu.Lock()
@@ -487,13 +515,13 @@ func oneLine(err error) string {
 // readGroupControl reads the group control message of an article as an entry
 // for the review list, with the names that a key must be good for. It takes no
 // lock. What it cannot use goes to log. A newgroup has the description that
-// newgroupDescription finds. A newgroup or rmgroup for a control group is none.
+// newgroupDescription finds. A newgroup or rmgroup for a reserved name is none.
 func (a *Service) readGroupControl(log *slog.Logger, parsed article.Parsed, raw []byte) (metadata.PendingControl, controlkeys.Names, bool) {
 	if isCheckgroups(parsed) {
 		return a.readCheckgroups(log, parsed, raw)
 	}
 	message, ok := groupControlFromArticle(parsed)
-	if !ok || groups.IsControlGroup(message.Group) {
+	if !ok || groups.IsReserved(message.Group) {
 		return metadata.PendingControl{}, controlkeys.Names{}, false
 	}
 	description := ""
@@ -869,8 +897,12 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	}
 
 	if approve {
-		// An older gonn listed controls for the control groups too.
-		if err := checkChangeable(control.Scope); err != nil {
+		// An older gonn listed controls for reserved names too.
+		check := checkChangeable
+		if control.Kind == "newgroup" {
+			check = checkAddable
+		}
+		if err := check(control.Scope); err != nil {
 			return "", err
 		}
 		if control.Checkgroups != nil {

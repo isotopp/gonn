@@ -34,7 +34,7 @@ func (s *nntpSession) ihave(args string) error {
 		s.service.admission.RecordReply(counters.CommandIHAVE, read)
 	}
 	switch disposition {
-	case counters.TransferAccepted:
+	case counters.TransferAccepted, counters.TransferJunked:
 		return s.reply(235, "Article transferred")
 	case counters.TransferRejected, counters.TransferRefused:
 		// Refused: the article's Path already names this site.

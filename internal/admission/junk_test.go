@@ -1,0 +1,285 @@
+package admission_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"gonn/internal/admission"
+	"gonn/internal/articles"
+	"gonn/internal/articles/articlestest"
+	"gonn/internal/counters"
+	"gonn/internal/groups"
+	"gonn/internal/storage"
+)
+
+// junkSite is a transferSite with a metabuf junk of 128 KiB.
+type junkSite struct {
+	*transferSite
+	offered *offers
+	storage *storage.Manager
+	dir     string
+}
+
+const junkRules = "  - {name: default, groups: '*', to: default}\n"
+
+// newJunkSite makes a site with these storage rules, and junk switched on.
+func newJunkSite(t *testing.T, rules string, change ...func(*admission.Options)) *junkSite {
+	t.Helper()
+	dir := t.TempDir()
+	makeBuffer(t, dir, "junk", 128<<10)
+	config := "buffers:\n  - {name: default, size: 1MiB}\n  - {name: junk, size: 128KiB}\nrules:\n" + rules
+	if err := os.WriteFile(filepath.Join(dir, "storage.yaml"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &junkSite{offered: &offers{}, dir: dir}
+	change = append([]func(*admission.Options){func(o *admission.Options) {
+		o.Articles.Junk = true
+		s.storage = o.Storage
+	}}, change...)
+	s.transferSite = newTransferSiteWith(t, dir, articles.Options{}, s.offered, change...)
+	return s
+}
+
+// send files an article and checks what becomes of it.
+func (s *junkSite) send(newsgroups, id, headers string, want counters.TransferDisposition, filed ...string) {
+	s.t.Helper()
+	if got, err := s.fileIn(newsgroups, id, s.date("Date", 0)+headers); got != want {
+		s.t.Errorf("%s %q: %v, %v; want %v", newsgroups, headers, got, err, want)
+	}
+	if got := s.filedIn(id); !slices.Equal(got, filed) {
+		s.t.Errorf("%s %q is filed in %q; want %q", newsgroups, headers, got, filed)
+	}
+}
+
+// What names no carried group goes to junk, and nowhere else: no peer is offered
+// it, and a control message has no effect.
+func TestUnknownGroupsGoToJunk(t *testing.T) {
+	s := newJunkSite(t, "  - {name: none, groups: 'alt.*,junk', to: trash}\n"+junkRules)
+	const junked, accepted = counters.TransferJunked, counters.TransferAccepted
+	s.send("alt.unknown", "<1@x.example>", "", junked, "junk")
+	s.send("alt.unknown,sci.unknown", "<2@x.example>", "Approved: a@example.net\r\n", junked, "junk")
+	s.send("junk", "<3@x.example>", "", junked, "junk")
+	s.send("control.cancel", "<4@x.example>", "Control: cancel <none@x.example>\r\n", junked, "junk")
+	s.send("alt.new", "<5@x.example>", "Control: newgroup alt.new\r\n", junked, "junk")
+	s.send("alt.new", "<6@x.example>", "Control: rmgroup "+transferGroup+"\r\n", junked, "junk")
+	if len(s.offered.newsgroups) != 0 {
+		t.Errorf("peers were offered %q", s.offered.newsgroups)
+	}
+	s.send("sci.unknown,"+transferGroup, "<7@x.example>", "", accepted, transferGroup)
+	if len(s.offered.newsgroups) != 1 {
+		t.Errorf("peers were offered %q; want the article for a carried group", s.offered.newsgroups)
+	}
+	if list, err := s.service.ListControls(t.Context(), nil); err != nil || list.Count != 0 {
+		t.Errorf("messages wait for review: %+v, %v", list, err)
+	}
+	if got := s.service.Counters(); got.Junked != 6 || got.Accepted != 1 || got.Rejected != 0 {
+		t.Errorf("%d in junk, %d accepted, %d rejected; want 6, 1 and 0", got.Junked, got.Accepted, got.Rejected)
+	}
+	if got, _, _ := s.service.OfferTransfer(t.Context(), "<1@x.example>", false); got != counters.TransferRefused {
+		t.Errorf("a second offer: %v", got)
+	}
+}
+
+// Every other check comes first.
+func TestJunkTakesOnlyWhatHasNoOtherFault(t *testing.T) {
+	s := newJunkSite(t, junkRules, func(o *admission.Options) { o.Articles.MaxBytes = 2000 })
+	for i, c := range []struct {
+		change func(raw string) string
+		want   counters.TransferDisposition
+	}{
+		{func(raw string) string { return raw }, counters.TransferJunked},
+		{func(raw string) string { return strings.Replace(raw, "Subject:", "X-Subject:", 1) }, counters.TransferRejected},
+		{func(raw string) string { return strings.Replace(raw, "upstream.example!", "news.example!", 1) }, counters.TransferRefused},
+		{func(raw string) string { return raw + strings.Repeat("x", 2000) }, counters.TransferRejected},
+		{func(raw string) string {
+			return strings.Replace(raw, s.date("Date", 0), s.date("Date", 25*time.Hour), 1)
+		}, counters.TransferRejected},
+		{func(raw string) string {
+			return strings.Replace(raw, s.date("Date", 0), s.date("Date", -91*24*time.Hour), 1)
+		}, counters.TransferRejected},
+	} {
+		id := fmt.Sprintf("<fault%d@x.example>", i)
+		if got, err := s.fileRaw(id, c.change(transferArticle("alt.unknown", id, s.date("Date", 0)))); got != c.want {
+			t.Errorf("%d: %v, %v; want %v", i, got, err, c.want)
+		}
+	}
+}
+
+// Without the setting, or a place of its own, there is no junk.
+func TestNoJunk(t *testing.T) {
+	carry := func(o *admission.Options) {
+		var err error
+		if o.Groups, err = o.Groups.WithGroup(groups.Group{Name: groups.Junk}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, site := range map[string]*junkSite{
+		"off":         newJunkSite(t, junkRules, func(o *admission.Options) { o.Articles.Junk = false }),
+		"a rule":      newJunkSite(t, "  - {name: rest, groups: 'local.*', to: junk}\n"+junkRules),
+		"carried":     newJunkSite(t, junkRules, carry),
+		"no metabuf":  {transferSite: newTransferSiteWith(t, t.TempDir(), articles.Options{}, &offers{}, func(o *admission.Options) { o.Articles.Junk = true })},
+		"carried off": newJunkSite(t, junkRules, carry, func(o *admission.Options) { o.Articles.Junk = false }),
+	} {
+		if site.service.State().JunkOff() == nil {
+			t.Errorf("%s: junk is on", name)
+		}
+		got, err := site.fileIn("alt.unknown", "<no@x.example>", site.date("Date", 0))
+		if got != counters.TransferRejected || err == nil || err.Error() != "article has no carried newsgroup" {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
+		if strings.HasPrefix(name, "carried") {
+			if got, err := site.fileIn("junk", "<ordinary@x.example>", site.date("Date", 0)); got != counters.TransferAccepted {
+				t.Errorf("%s: an article for the group: %v, %v", name, got, err)
+			}
+		}
+	}
+}
+
+// The setting applies from the next article on.
+func TestJunkIsSwitchedWhileTheSiteRuns(t *testing.T) {
+	s := newJunkSite(t, junkRules)
+	settings := s.service.State().Articles
+	for i, on := range []bool{false, true, false} {
+		settings.Junk = on
+		s.service.PublishArticles(settings)
+		want, filed := counters.TransferRejected, []string(nil)
+		if on {
+			want, filed = counters.TransferJunked, []string{"junk"}
+		}
+		s.send("alt.unknown", fmt.Sprintf("<switch%d@x.example>", i), "", want, filed...)
+	}
+}
+
+// A cancel or Supersedes for unknown groups alone works on what is in junk, and
+// on nothing else. One for a carried group works on both.
+func TestWithdrawalsAndJunk(t *testing.T) {
+	s := newJunkSite(t, junkRules)
+	const junked, accepted = counters.TransferJunked, counters.TransferAccepted
+	gone := func(id string, want bool) {
+		t.Helper()
+		if got := s.filedIn(id) == nil; got != want {
+			t.Errorf("%s is gone: %t; want %t", id, got, want)
+		}
+	}
+	for _, c := range []struct {
+		name, header string
+		filed        string // Where one for a carried group is filed.
+	}{{"cancel", "Control: cancel ", "control.cancel"}, {"supersedes", "Supersedes: ", transferGroup}} {
+		id := func(part string) string { return "<" + c.name + "-" + part + "@x.example>" }
+		s.send(transferGroup, id("carried"), "", accepted, transferGroup)
+		for _, part := range []string{"one", "two", "locked"} {
+			lock := ""
+			if part == "locked" {
+				lock = "Cancel-Lock: sha256:RrKLp7YCQc9T8HmgSbxwIDlnCDWsgy1awqtiDuhedRo=\r\n"
+			}
+			s.send("alt.unknown", id(part), lock, junked, "junk")
+		}
+		s.send("alt.unknown", id("a"), c.header+id("carried")+"\r\n", junked, "junk")
+		gone(id("carried"), false)
+		s.send("alt.unknown", id("b"), c.header+id("one")+"\r\n", junked, "junk")
+		gone(id("one"), true)
+		s.send(transferGroup, id("c"), c.header+id("two")+"\r\n", accepted, c.filed)
+		gone(id("two"), true)
+		s.send("alt.unknown", id("d"), c.header+id("locked")+"\r\n", junked, "junk")
+		gone(id("locked"), false)
+	}
+}
+
+// A junk buffer that wraps loses its own oldest articles, and no others.
+func TestJunkWrapsAlone(t *testing.T) {
+	s := newJunkSite(t, junkRules)
+	const carried = "<carried@x.example>"
+	s.send(transferGroup, carried, "", counters.TransferAccepted, transferGroup)
+	id := func(i int) string { return fmt.Sprintf("<wrap%d@x.example>", i) }
+	body := strings.Repeat(strings.Repeat("x", 70)+"\r\n", 140)
+	const count = 200 // About 2 MB, twice as much as the other buffer has.
+	for i := range count {
+		if got, err := s.fileRaw(id(i), transferArticle("alt.unknown", id(i), s.date("Date", 0))+body); got != counters.TransferJunked {
+			t.Fatalf("article %d: %v, %v", i, got, err)
+		}
+	}
+	for id, want := range map[string]bool{carried: true, id(0): false, id(count - 1): true} {
+		_, found := articlestest.Lookup(t, s.history, id)
+		if found == nil {
+			t.Fatalf("%s is not in the index", id)
+		}
+		if raw, err := s.storage.ReadArticle(found.Token); err != nil || (raw != nil) != want {
+			t.Errorf("%s is there: %t, %v; want %t", id, raw != nil, err, want)
+		}
+	}
+}
+
+// What the buffer cannot take is rejected as without junk, and never deferred.
+func TestJunkThatTakesNothing(t *testing.T) {
+	s := newJunkSite(t, junkRules, func(o *admission.Options) { o.Articles.MaxBytes = 1 << 20 })
+	refused := func(id, body string) {
+		t.Helper()
+		got, err := s.fileRaw(id, transferArticle("alt.unknown", id, s.date("Date", 0))+body)
+		if got != counters.TransferRejected || err == nil || err.Error() != "article has no carried newsgroup" {
+			t.Errorf("%s: %v, %v", id, got, err)
+		}
+		if known, _ := articlestest.Lookup(t, s.history, id); !known {
+			t.Errorf("%s is not in history", id)
+		}
+	}
+	refused("<large@x.example>", strings.Repeat(strings.Repeat("x", 70)+"\r\n", 3000))
+	s.send("alt.unknown", "<small@x.example>", "", counters.TransferJunked, "junk")
+	// A buffer that is closed fails as one on a broken disk does.
+	if err := s.storage.Active().Buffers["junk"].Close(); err != nil {
+		t.Fatal(err)
+	}
+	refused("<closed@x.example>", "")
+	if _, err := s.storage.RetireBuffer(t.Context(), []string{"junk"}); err != nil {
+		t.Fatal(err)
+	}
+	refused("<retired@x.example>", "")
+	s.send(transferGroup, "<carried@x.example>", "", counters.TransferAccepted, transferGroup)
+}
+
+// Nothing adds a group called junk. A site that has one keeps it until the
+// operator removes it.
+func TestTheNameJunkIsReserved(t *testing.T) {
+	s := newJunkSite(t, junkRules)
+	if _, err := s.service.SetGroup([]string{"junk", "false"}, true); err == nil {
+		t.Error("group add junk")
+	}
+	if _, err := s.service.ApplyGroups([]string{"add junk\n"}); err == nil {
+		t.Error("group apply adds junk")
+	}
+	s.send(transferGroup, "<newgroup@x.example>", "Control: newgroup junk\r\n", counters.TransferAccepted, "control.newgroup")
+	if list, err := s.service.ListControls(t.Context(), nil); err != nil || list.Count != 0 {
+		t.Errorf("a newgroup for junk waits for review: %+v, %v", list, err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "groups.yaml"), []byte("groups:\n  - {name: junk, moderated: false}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if reload, err := s.service.PrepareGroupsReload(); err == nil || !strings.Contains(err.Error(), "junk") {
+		t.Errorf("a reload adds junk: %v", err)
+		reload.Discard()
+	}
+
+	old := newJunkSite(t, junkRules, func(o *admission.Options) {
+		var err error
+		if o.Groups, err = o.Groups.WithGroup(groups.Group{Name: groups.Junk}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	old.send(transferGroup, "<rmgroup@x.example>", "Control: rmgroup junk\r\n", counters.TransferAccepted, "control.rmgroup")
+	if list, err := old.service.ListControls(t.Context(), nil); err != nil || list.Count != 0 {
+		t.Errorf("an rmgroup for junk waits for review: %+v, %v", list, err)
+	}
+	if _, err := old.service.DescribeGroup([]string{"junk", "Ours"}); err != nil {
+		t.Error(err)
+	}
+	if _, err := old.service.RemoveGroup([]string{"junk"}); err != nil {
+		t.Error(err)
+	}
+	if err := old.service.State().JunkOff(); err != nil {
+		t.Errorf("junk after the group was removed: %v", err)
+	}
+}

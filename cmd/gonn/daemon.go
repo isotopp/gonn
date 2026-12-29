@@ -381,6 +381,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
 		Stop: ctx.Done(), GroupsChanged: server.groupsChanged.signal,
 	})
+	server.warnJunkOff()
 	server.renewControlChecks()
 	server.askGnuPG(ctx)
 	server.certificate.Store(&certificate)

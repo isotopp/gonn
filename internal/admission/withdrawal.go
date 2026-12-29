@@ -28,8 +28,10 @@ func withdrawalTarget(incoming article.Parsed) string {
 }
 
 // applyWithdrawal evaluates local withdrawal within the incoming article's
-// filing transaction. A target with unavailable headers cannot be withdrawn.
-func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming article.Parsed) error {
+// filing transaction. A target with unavailable headers cannot be withdrawn. An
+// incoming article in junk withdraws only what is in junk too: for the rest of
+// the site it counts as rejected.
+func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming article.Parsed, junk bool) error {
 	id := withdrawalTarget(incoming)
 	if !article.ValidMessageID(id) || id == incoming.MessageID {
 		return nil
@@ -41,9 +43,12 @@ func applyWithdrawal(filing articles.Filing, active storage.Snapshot, incoming a
 	if err != nil {
 		return err
 	}
-	for _, buffer := range active.Buffers {
+	for name, buffer := range active.Buffers {
 		if buffer.ID() != token.BufferID {
 			continue
+		}
+		if junk && !active.OnlyJunk(name) {
+			return nil
 		}
 		raw, err := buffer.Read(token)
 		if errors.Is(err, spool.ErrUnavailable) {

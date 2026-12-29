@@ -47,7 +47,11 @@ func newShelf(t testing.TB, size int64) (*shelf, *storage.Manager) {
 	if s.spool, err = spool.Open(path); err != nil {
 		t.Fatal(err)
 	}
-	return s, storage.Fixed(storage.Configuration{}, map[string]*spool.Buffer{"default": s.spool}, s.index)
+	// The buffer counts as that of junk, for the tests that switch that on.
+	config := storage.Configuration{
+		Buffers: []storage.BufferSettings{{Name: "default"}}, Metabufs: []storage.MetabufSettings{{Name: groups.Junk, Members: []string{"default"}}},
+	}
+	return s, storage.Fixed(config, map[string]*spool.Buffer{"default": s.spool}, s.index)
 }
 
 func (s *shelf) close() {
