@@ -29,7 +29,8 @@ ReadOnlyTmpfs=false
 Environment=TZ=Europe/Berlin
 
 # gonn sees the addresses of its clients with pasta, and needs them to limit
-# logins. A network made with `podman network create` hides them.
+# logins and to know legacy peers. A network made with `podman network create`
+# hides them.
 Network=pasta
 
 # Ports: gonn's address in the container, and PublishPort with the port of the

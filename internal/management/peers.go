@@ -75,9 +75,14 @@ func ReadPeer(path string) (peers.Peer, error) {
 	defer f.Close()
 	decoder := yaml.NewDecoder(f)
 	decoder.KnownFields(true)
-	if err := decoder.Decode(&peer); errors.Is(err, peers.ErrConnections) {
+	err = decoder.Decode(&peer)
+	if errors.Is(err, peers.ErrConnections) {
 		return peer, fmt.Errorf("%s: %w", path, peers.ErrConnections)
-	} else if err != nil {
+	}
+	if source, ok := errors.AsType[*peers.LegacySourceError](err); ok {
+		return peer, fmt.Errorf("%s: %w", path, source)
+	}
+	if err != nil {
 		// YAML errors may contain scalar contents, including passwords.
 		return peer, fmt.Errorf("%s contains invalid peer identity YAML", path)
 	}
@@ -98,7 +103,10 @@ type PeerList struct {
 // PeerDirections is a peer's configured feed directions; a direction
 // without an agreement is null. It holds no password or verifier.
 type PeerDirections struct {
-	Name     string             `json:"name"`
+	Name string `json:"name"`
+	// Legacy says that the feeds run without TLS and a login, and that the
+	// peer is known by its address.
+	Legacy   bool               `json:"legacy"`
 	Inbound  *InboundDirection  `json:"inbound"`
 	Outbound *OutboundDirection `json:"outbound"`
 	// PathIdentities are the identities the loop check looks for in Path:
@@ -108,14 +116,19 @@ type PeerDirections struct {
 
 // InboundDirection is the agreement under which the peer feeds this site.
 type InboundDirection struct {
-	Username string `json:"username"`
-	Paused   bool   `json:"paused"`
+	// Username is left out for a legacy peer, and From for any other.
+	Username string `json:"username,omitempty"`
+	// From is where a legacy peer connects from: host names, addresses and
+	// networks.
+	From   []string `json:"from,omitempty"`
+	Paused bool     `json:"paused"`
 }
 
 // OutboundDirection is the agreement under which this site feeds the peer.
 type OutboundDirection struct {
-	Address  string `json:"address"`
-	Username string `json:"username"`
+	Address string `json:"address"`
+	// Username is left out for a legacy peer.
+	Username string `json:"username,omitempty"`
 	Paused   bool   `json:"paused"`
 	// Connections is the largest number of connections to open.
 	Connections int `json:"connections"`
@@ -132,7 +145,7 @@ func ListPeers(registry peers.Registry) PeerList {
 
 // DirectionsOf is the peer's feed directions.
 func DirectionsOf(peer peers.Peer) PeerDirections {
-	directions := PeerDirections{Name: peer.Name, PathIdentities: peer.Identities()}
+	directions := PeerDirections{Name: peer.Name, Legacy: peer.Legacy != nil, PathIdentities: peer.Identities()}
 	if peer.Inbound != nil {
 		directions.Inbound = &InboundDirection{Username: peer.Inbound.Username, Paused: peer.InboundPaused}
 	}
@@ -140,10 +153,21 @@ func DirectionsOf(peer peers.Peer) PeerDirections {
 		directions.Outbound = &OutboundDirection{Address: peer.Outbound.Address, Username: peer.Outbound.Username,
 			Paused: peer.OutboundPaused, Connections: peer.Outbound.ConnectionLimit()}
 	}
+	if peer.HasLegacyInbound() {
+		directions.Inbound = &InboundDirection{Paused: peer.InboundPaused}
+		for _, source := range peer.Legacy.From {
+			directions.Inbound.From = append(directions.Inbound.From, source.String())
+		}
+	}
+	if peer.HasLegacyOutbound() {
+		directions.Outbound = &OutboundDirection{Address: peer.Legacy.Outbound.Address(),
+			Paused: peer.OutboundPaused, Connections: peer.Legacy.Outbound.ConnectionLimit()}
+	}
 	return directions
 }
 
-// Text lists the peers and their directions, one per line.
+// Text lists the peers and their directions, one per line. A legacy peer has
+// a mark before the directions, and where it connects from after them.
 func (l PeerList) Text() string {
 	var output strings.Builder
 	for _, peer := range l.Peers {
@@ -155,6 +179,12 @@ func (l PeerList) Text() string {
 			directions = "inbound"
 		case peer.Outbound != nil:
 			directions = "outbound"
+		}
+		if peer.Legacy {
+			directions = "legacy," + directions
+			if peer.Inbound != nil {
+				directions += "\t" + strings.Join(peer.Inbound.From, ",")
+			}
 		}
 		fmt.Fprintf(&output, "%s\t%s\n", peer.Name, directions)
 	}
@@ -177,10 +207,18 @@ type PeerStatus struct {
 func (s PeerStatus) Text() string {
 	inbound, outbound, connections := "disabled", "disabled", ""
 	if s.Inbound != nil {
-		inbound = fmt.Sprintf("%s (%s)", directionState(s.Inbound.Paused), s.Inbound.Username)
+		who := s.Inbound.Username
+		if s.Legacy {
+			who = "legacy, from " + strings.Join(s.Inbound.From, ", ")
+		}
+		inbound = fmt.Sprintf("%s (%s)", directionState(s.Inbound.Paused), who)
 	}
 	if s.Outbound != nil {
-		outbound = fmt.Sprintf("%s (%s as %s)", directionState(s.Outbound.Paused), s.Outbound.Address, s.Outbound.Username)
+		how := "as " + s.Outbound.Username
+		if s.Legacy {
+			how = "legacy"
+		}
+		outbound = fmt.Sprintf("%s (%s %s)", directionState(s.Outbound.Paused), s.Outbound.Address, how)
 		connections = fmt.Sprintf("outbound connections: %d open, at most %d\n", s.OutboundOpenConnections, s.Outbound.Connections)
 	}
 	return fmt.Sprintf("%s\npath identities: %s\ninbound: %s\noutbound: %s\n%soutbound queue: %d waiting\noutbound in flight: %d\n",
@@ -195,7 +233,7 @@ func directionState(paused bool) string {
 }
 
 // pathIdentitySetting is the name of the setting, in the args of the
-// inbound and outbound set actions, that gives one Path identity.
+// inbound, outbound and legacy set actions, that gives one Path identity.
 const pathIdentitySetting = "path-identity"
 
 // InboundPeer returns the peer args name with the inbound agreement args
@@ -208,6 +246,9 @@ func InboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	}
 	peer, _ := registry.Lookup(args[0])
 	peer.Name = args[0]
+	if err := refuseLogin(peer); err != nil {
+		return peers.Peer{}, err
+	}
 	var identities []string
 	for i := 3; i < len(args); i += 2 {
 		if args[i] != pathIdentitySetting {
@@ -261,6 +302,9 @@ func OutboundPeer(registry peers.Registry, args []string) (peers.Peer, error) {
 	}
 	peer, _ := registry.Lookup(args[0])
 	peer.Name = args[0]
+	if err := refuseLogin(peer); err != nil {
+		return peers.Peer{}, err
+	}
 	keep := args[1] == "" && args[2] == "" && args[3] == ""
 	if peer.Outbound == nil {
 		if keep {
@@ -307,8 +351,14 @@ func PeerWithoutDirection(registry peers.Registry, args []string, inbound bool) 
 		return peers.Peer{}, fmt.Errorf("unknown peer %q", args[0])
 	}
 	if inbound {
+		if peer.HasLegacyInbound() {
+			return peers.Peer{}, fmt.Errorf("the inbound feed of peer %q is legacy; remove it with %s", peer.Name, removals(peer.Name, "legacy ", true, false))
+		}
 		peer.Inbound = nil
 	} else {
+		if peer.HasLegacyOutbound() {
+			return peers.Peer{}, fmt.Errorf("the outbound feed of peer %q is legacy; remove it with %s", peer.Name, removals(peer.Name, "legacy ", false, true))
+		}
 		peer.Outbound = nil
 	}
 	return peer, nil

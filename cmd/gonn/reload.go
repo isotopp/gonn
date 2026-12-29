@@ -295,6 +295,7 @@ func (s *daemon) reload() (string, error) {
 	groupsReload.Commit()
 	s.renewControlChecks() // After the groups lock is free, which it takes.
 	s.publishPeerRegistry(registry)
+	s.addresses.Refresh()
 	s.removeDroppedUserDatabases(before)
 	logSources(site.SiteSources(s.cfg, s.keys, s.flags, s.env), s.runtimeSources)
 	if len(change.kept) == 0 {
@@ -308,9 +309,12 @@ func (s *daemon) reload() (string, error) {
 // publishPeerRegistry requires the daemon's mutex. It makes next the
 // active registry: the peer flow fences the links of peers that next
 // pauses or removes, and outbound delivery and the NNTP sessions read the
-// registry, with the rest of their settings, from then on.
+// registry, with the rest of their settings, from then on. The addresses of
+// the legacy peers come first, so that who is attached after the flow has the
+// registry can ask again and gets the new answer.
 func (s *daemon) publishPeerRegistry(next peers.Registry) {
 	s.peers = next
+	s.addresses.Publish(next)
 	s.flow.Publish(next)
 	s.publishSettings()
 }

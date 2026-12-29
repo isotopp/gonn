@@ -18,6 +18,9 @@ type Peer struct {
 	Name     string    `yaml:"-"`
 	Inbound  *Inbound  `yaml:"inbound,omitempty"`
 	Outbound *Outbound `yaml:"outbound,omitempty"`
+	// Legacy is set for a peer that is known by its address. It then has
+	// neither of the two above; see HasInbound and HasOutbound.
+	Legacy *Legacy `yaml:"legacy,omitempty"`
 	// InboundPaused and OutboundPaused belong to the agreements above. A
 	// Registry clears the pause of a direction that has no agreement.
 	InboundPaused   bool             `yaml:"inbound-paused,omitempty"`
@@ -36,6 +39,42 @@ func (p Peer) Identities() []string {
 		return []string{p.Name}
 	}
 	return slices.Clone(p.PathIdentities)
+}
+
+// HasInbound reports whether the peer has an agreement to feed this site,
+// with a login or as a legacy peer.
+func (p Peer) HasInbound() bool {
+	return p.Inbound != nil || p.HasLegacyInbound()
+}
+
+// HasLegacyInbound reports whether the peer may feed this site from its
+// addresses, without TLS and a login.
+func (p Peer) HasLegacyInbound() bool {
+	return p.Legacy != nil && len(p.Legacy.From) > 0
+}
+
+// HasOutbound reports whether this site has an agreement to feed the peer,
+// with a login or as a legacy peer.
+func (p Peer) HasOutbound() bool {
+	return p.Outbound != nil || p.HasLegacyOutbound()
+}
+
+// HasLegacyOutbound reports whether this site feeds the peer without TLS and a
+// login.
+func (p Peer) HasLegacyOutbound() bool {
+	return p.Legacy != nil && p.Legacy.Outbound != nil
+}
+
+// QueueRetention returns how long articles wait for the peer. Without an
+// outbound agreement, the default window holds.
+func (p Peer) QueueRetention() time.Duration {
+	switch {
+	case p.Outbound != nil:
+		return p.Outbound.QueueRetention()
+	case p.HasLegacyOutbound():
+		return p.Legacy.Outbound.QueueRetention()
+	}
+	return DefaultQueueWindow
 }
 
 type Inbound struct {
@@ -87,20 +126,24 @@ const (
 	OutboundStartTLS   = "starttls"
 )
 
-func (o Outbound) QueueRetention() time.Duration {
-	if o.QueueWindow == 0 {
+func (o Outbound) QueueRetention() time.Duration { return queueRetention(o.QueueWindow) }
+
+func queueRetention(window time.Duration) time.Duration {
+	if window == 0 {
 		return DefaultQueueWindow
 	}
-	return o.QueueWindow
+	return window
 }
 
 // ConnectionLimit returns the largest number of connections to open to the
 // peer at a time.
-func (o Outbound) ConnectionLimit() int {
-	if o.Connections == 0 {
+func (o Outbound) ConnectionLimit() int { return connectionLimit(o.Connections) }
+
+func connectionLimit(connections Connections) int {
+	if connections == 0 {
 		return DefaultConnections
 	}
-	return int(o.Connections)
+	return int(connections)
 }
 
 // Connections is the number of connections an outbound agreement names, 1
@@ -136,10 +179,10 @@ type Registry struct {
 }
 
 // NewRegistry returns a registry of the entries, or an error when one is
-// invalid or a name is used twice. Every registry is made here, so this is
-// where a pause ends with its agreement: a direction without one is not
-// paused in the registry, whatever its entry says, and starts unpaused when
-// it is set up again.
+// invalid, a name is used twice, or two legacy peers have an address in
+// common. Every registry is made here, so this is where a pause ends with its
+// agreement: a direction without one is not paused in the registry, whatever
+// its entry says, and starts unpaused when it is set up again.
 func NewRegistry(entries []Peer) (Registry, error) {
 	registry := Registry{
 		peers:      make(map[string]Peer, len(entries)),
@@ -168,11 +211,37 @@ func NewRegistry(entries []Peer) (Registry, error) {
 				return Registry{}, err
 			}
 		}
-		peer.InboundPaused = peer.InboundPaused && peer.Inbound != nil
-		peer.OutboundPaused = peer.OutboundPaused && peer.Outbound != nil
+		if err := registry.checkLegacySources(peer); err != nil {
+			return Registry{}, err
+		}
+		peer.InboundPaused = peer.InboundPaused && peer.HasInbound()
+		peer.OutboundPaused = peer.OutboundPaused && peer.HasOutbound()
 		registry.peers[peer.Name] = peer.clone()
 	}
 	return registry, nil
+}
+
+// checkLegacySources refuses a peer with a legacy source that overlaps one of
+// a peer already in the registry. Names that lead to the same address are not
+// seen here, as that needs the DNS.
+func (r Registry) checkLegacySources(peer Peer) error {
+	if peer.Legacy == nil {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.peers)) {
+		other := r.peers[name].Legacy
+		if other == nil {
+			continue
+		}
+		for _, source := range peer.Legacy.From {
+			for _, used := range other.From {
+				if source.overlaps(used) {
+					return fmt.Errorf("legacy source %q of peer %q overlaps %q of peer %q", source, peer.Name, used, name)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (r Registry) addManagementCredential(peer, username, verifier string) error {
@@ -245,6 +314,7 @@ func (p Peer) clone() Peer {
 		copy := *p.Outbound
 		p.Outbound = &copy
 	}
+	p.Legacy = p.Legacy.clone()
 	p.ManagementUsers = slices.Clone(p.ManagementUsers)
 	p.PathIdentities = slices.Clone(p.PathIdentities)
 	return p
@@ -284,11 +354,8 @@ func validate(p Peer) error {
 		if strings.ContainsAny(out.TLSName, " \t\r\n\x00") {
 			return errors.New("invalid outbound TLS server name")
 		}
-		if out.QueueWindow < 0 {
-			return errors.New("outbound queue-window must be positive")
-		}
-		if out.Connections < 0 || out.Connections > MaxConnections {
-			return ErrConnections
+		if err := validateQueue(out.QueueWindow, out.Connections); err != nil {
+			return err
 		}
 		if !password.ValidUsername(out.Username) {
 			return errors.New("invalid outbound username")
@@ -303,6 +370,16 @@ func validate(p Peer) error {
 		if err := password.ValidateSecret(out.Password); err != nil {
 			return err
 		}
+	}
+	return validateLegacy(p)
+}
+
+func validateQueue(window time.Duration, connections Connections) error {
+	if window < 0 {
+		return errors.New("outbound queue-window must be positive")
+	}
+	if connections < 0 || connections > MaxConnections {
+		return ErrConnections
 	}
 	return nil
 }

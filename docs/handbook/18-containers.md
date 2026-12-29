@@ -213,7 +213,7 @@ There is nothing to enable. The section `[Install]` in the file makes the servic
 What the unit does:
 
 - **Mounts the two directories**, and makes the rest read-only.
-- **Uses the network `pasta`**, with which gonn sees the addresses of its clients. The [login limits](15-security.md#logins) count by address. With a network made by `podman network create`, or with `slirp4netns`, all clients have the same address, and one who guesses passwords locks out the others.
+- **Uses the network `pasta`**, with which gonn sees the addresses of its clients. The [login limits](15-security.md#logins) count by address. With a network made by `podman network create`, or with `slirp4netns`, all clients have the same address, and one who guesses passwords locks out the others. A [legacy peer](#legacy-peers-and-the-network) cannot be used there at all.
 - **Checks gonn's health** once a minute with `gonn stats`. `podman ps` shows `healthy` or `unhealthy`, and `starting` for up to a minute after a start. Nothing else happens, so watch the site as in [chapter 11](11-monitoring.md). During the first five minutes a failed check does not count, because gonn [checks its article store](13-backup-and-recovery.md#crash-recovery) before it answers.
 - **Waits up to 60 seconds on stop**, for the reason in [chapter 3](03-installing.md#run-under-systemd). Podman alone would kill gonn after 10 seconds. `TimeoutStopSec` is longer than that, so that systemd does not interrupt Podman.
 - **Starts gonn again after a crash.** After `podman stop gonn` it stays down, so use `systemctl --user stop`, `start` and `restart`.
@@ -238,6 +238,32 @@ The plain metrics listener has no password. The example publishes it to the host
 **To turn a listener off,** remove its `PublishPort` line and set its variable to nothing, for example `Environment=GONN_NNTP_STARTTLS=`.
 
 **A unit from before the shared listeners stops gonn.** It sets variables for separate peer and reader listeners, which gonn no longer reads. `gonn serve` refuses to start while one of them is set, and names the variable that replaces it. Replace the four lines with the two above ([chapter 16](16-upgrading.md#one-nntp-listener-pair-2026-12-20)).
+
+### Legacy peers and the network
+
+gonn knows a [legacy peer](08-peers.md#legacy-peers) by its address, so the address must reach the container unchanged:
+
+| Network of the container | gonn sees |
+|---|---|
+| `pasta`, as in the example | The address of the client |
+| One made with `podman network create`, or `slirp4netns` | The same address for all clients. **Use no legacy peers.** |
+| Anything else, or a proxy or load balancer before port 119 | Unknown: check it |
+
+**Never enter an address that all clients share**, such as one that Podman uses inside. Everybody who reaches port 119 could then feed you without a login.
+
+Before you enter a peer, see which address gonn has for another machine, as [below](#check-the-site): log in with a wrong password, and read `addr=` in the line `login failed`. For port 119, use:
+
+```sh
+openssl s_client -quiet -crlf -connect news.example.net:119 -starttls nntp
+```
+
+Compare with a second machine: the two lines must differ. Once the peer is entered, [the check in recipe E](08-peers.md#recipe-e-inn-feeds-ourside-without-tls) shows whether gonn knows it. In the other direction, theirside must enter the address with which your server connects to it. Its log shows that address if you are not sure.
+
+If the firewall redirects port 119 to 1119, its filter sees 1119. To let in only the peer:
+
+```sh
+nft add rule inet filter input ct status dnat ip saddr <the peer's address> tcp dport 1119 accept
+```
 
 ### What belongs in the unit, and what in `site.yaml`
 
@@ -440,6 +466,7 @@ You can edit the files in `/etc/gonn/site` on the host as `gonn`. Run `gonn relo
 | `cannot make storage directory …: … does not exist; its filesystem may not be mounted` | A wrong path after `--storage`. |
 | `mkdir /var/spool/news/gonn: read-only file system` | `gonn init` without the volume for `/var/spool/news`. |
 | `lsetxattr(label=...) /var/spool/news: operation not permitted` | With SELinux: the file system is not mounted, so the directory belongs to root. |
+| A legacy peer gets `483 Encryption required` | gonn sees it with [another address](#legacy-peers-and-the-network) than you entered. |
 | Clients connect, but the connection closes at once | The listener is still on `127.0.0.1` in the container, or the service is off. `gonn stats` shows both. |
 | `gonn config set` changes nothing | A variable in the unit [sets the value](#what-belongs-in-the-unit-and-what-in-siteyaml). |
 | `journalctl --user` finds no files | The journal is not [kept on disk](#the-log-on-disk), or gonn was not restarted since. |

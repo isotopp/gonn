@@ -221,7 +221,7 @@ Then allow the ports through the firewall, for example with nftables:
 nft add rule inet filter input tcp dport { 119, 563 } accept
 ```
 
-While the site has no readers, you may want to restrict these ports to your peers' addresses. gonn requires every peer to authenticate, but a firewall keeps out connection floods.
+While the site has no readers, you may want to restrict these ports to your peers' addresses. gonn requires a login from every peer but a [legacy one](08-peers.md#legacy-peers), and a firewall also keeps out connection floods.
 
 Before peers can connect, the site needs a certificate they trust (chapter 4) and a feed agreement for each of them (chapter 8). Leave reader mode and the management and metrics services off until you reach their chapters.
 

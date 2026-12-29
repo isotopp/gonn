@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -87,17 +88,20 @@ type Service struct {
 	access     *Access
 	readers    *reader.Service
 	flow       *peerflow.Flow
+	legacyPeer func(netip.Addr) (peer string, found bool)
 	history    ArticleStore
 	controls   *metadata.Store
 	storage    *storage.Manager
 	bindings   map[nntpListenerKey]activeNNTPListener
 	sessions   chan struct{}
 	logins     *waitingLogins // Sessions that have not logged in.
-	refusals   chan struct{}  // Refused connections being greeted.
-	refusalLog *refusalLog
-	auth       chan struct{}
-	ingest     chan struct{} // Limits concurrent article filings.
-	searches   *searchlimit.Limit
+	// legacySessions are those that a legacy peer's address let in.
+	legacySessions *legacySessions
+	refusals       chan struct{} // Refused connections being greeted.
+	refusalLog     *refusalLog
+	auth           chan struct{}
+	ingest         chan struct{} // Limits concurrent article filings.
+	searches       *searchlimit.Limit
 	// searchReading has a place for each goroutine that reads articles at this
 	// moment for any XPAT command. The places leave half of the processors to
 	// everything else.
@@ -125,14 +129,19 @@ type Options struct {
 	Readers   *reader.Service
 	Admission *admission.Service
 	Flow      *peerflow.Flow
-	History   ArticleStore
+	// LegacyPeer returns the legacy peer that an address belongs to. It must
+	// not wait or take a lock, and must know a registry before Flow does. Nil
+	// stands for a site without legacy peers.
+	LegacyPeer func(netip.Addr) (peer string, found bool)
+	History    ArticleStore
 	// Controls keeps the creation times of the groups.
 	Controls *metadata.Store
 	Storage  *storage.Manager
 	// SessionLimit bounds the open sessions, IngestLimit the concurrent
 	// article filings. Sessions that have not logged in may use half of
 	// SessionLimit, and LoginSessionsPerAddress of them may come from one
-	// address, IPv6 grouped by /64.
+	// address, IPv6 grouped by /64. Each legacy peer may use a quarter of
+	// SessionLimit.
 	SessionLimit            int
 	LoginSessionsPerAddress int
 	IngestLimit             int
@@ -163,21 +172,23 @@ func New(ctx context.Context, options Options) *Service {
 			MinVersion:     tls.VersionTLS12,
 			GetCertificate: options.Certificate,
 		},
-		admission:  options.Admission,
-		access:     options.Access,
-		readers:    options.Readers,
-		flow:       options.Flow,
-		history:    options.History,
-		controls:   options.Controls,
-		storage:    options.Storage,
-		sessions:   make(chan struct{}, options.SessionLimit),
-		logins:     newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
-		failures:   failures,
-		refusals:   make(chan struct{}, maxRefusals),
-		refusalLog: newRefusalLog(time.Now),
-		auth:       make(chan struct{}, maxNNTPAuth),
-		ingest:     make(chan struct{}, options.IngestLimit),
-		searches:   options.Readers.Searches(),
+		admission:      options.Admission,
+		access:         options.Access,
+		readers:        options.Readers,
+		flow:           options.Flow,
+		legacyPeer:     options.LegacyPeer,
+		history:        options.History,
+		controls:       options.Controls,
+		storage:        options.Storage,
+		sessions:       make(chan struct{}, options.SessionLimit),
+		logins:         newWaitingLogins(options.SessionLimit, options.LoginSessionsPerAddress),
+		legacySessions: newLegacySessions(options.SessionLimit),
+		failures:       failures,
+		refusals:       make(chan struct{}, maxRefusals),
+		refusalLog:     newRefusalLog(time.Now),
+		auth:           make(chan struct{}, maxNNTPAuth),
+		ingest:         make(chan struct{}, options.IngestLimit),
+		searches:       options.Readers.Searches(),
 
 		searchReading: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)),
 

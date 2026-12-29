@@ -36,6 +36,7 @@ const (
 	refusedSessions        = "Too many connections"
 	refusedWaiting         = "Too many sessions waiting for login"
 	refusedWaitingFromAddr = "Too many sessions waiting for login from your address"
+	refusedLegacy          = "Too many connections of this peer"
 )
 
 // remoteAddr is the IP address of a connection's remote end, or the zero
@@ -92,6 +93,38 @@ func (w *waitingLogins) admit(remote net.Addr) (loggedIn func(), refusal string)
 	}), ""
 }
 
+// legacySessions counts the open sessions of each legacy peer, which its
+// address alone lets in, and bounds them for each peer. So no peer can take
+// all the sessions of the service.
+type legacySessions struct {
+	mu     sync.Mutex
+	byPeer map[string]int
+	limit  int
+}
+
+func newLegacySessions(sessionLimit int) *legacySessions {
+	return &legacySessions{byPeer: make(map[string]int), limit: max(1, sessionLimit/4)}
+}
+
+// admit counts a new session of the peer. It returns the function that stops
+// counting it, which may be called more than once, or the reason the session
+// is refused.
+func (l *legacySessions) admit(peer string) (leave func(), refusal string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.byPeer[peer] >= l.limit {
+		return nil, refusedLegacy
+	}
+	l.byPeer[peer]++
+	return sync.OnceFunc(func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.byPeer[peer]--; l.byPeer[peer] == 0 {
+			delete(l.byPeer, peer)
+		}
+	}), ""
+}
+
 // refusalLog logs the service's refused connections at INFO, at most once
 // per address per refusalLogInterval. A refused connection has no mode
 // yet, so the line names the service:
@@ -136,7 +169,9 @@ func (l *refusalLog) refused(remote net.Addr, reason string) {
 // admit starts a session for conn, accepted by the listener whose context
 // is listener, or refuses it with a 400 greeting when
 // the service has GONN_MAX_SESSIONS sessions, or too many sessions that have
-// not logged in, in all or from conn's address.
+// not logged in, in all or from conn's address. A session of a legacy peer that
+// may feed does not wait for a login, so it is not one of those. All sessions
+// of a legacy peer together have a limit of their own.
 func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) {
 	select {
 	case s.sessions <- struct{}{}:
@@ -144,16 +179,28 @@ func (s *Service) admit(listener context.Context, conn net.Conn, implicit bool) 
 		s.refuse(conn, implicit, refusedSessions)
 		return
 	}
-	loggedIn, refusal := s.logins.admit(conn.RemoteAddr())
+	legacy := s.attachLegacy(conn, implicit)
+	loggedIn, leavePeer, refusal := func() {}, func() {}, ""
+	if legacy.link == nil {
+		loggedIn, refusal = s.logins.admit(conn.RemoteAddr())
+	}
+	if refusal == "" && legacy.peer != "" {
+		if leavePeer, refusal = s.legacySessions.admit(legacy.peer); refusal != "" {
+			loggedIn()
+		}
+	}
 	if refusal != "" {
+		if legacy.link != nil {
+			s.flow.DetachInbound(legacy.link)
+		}
 		<-s.sessions
 		s.refuse(conn, implicit, refusal)
 		return
 	}
+	legacy.leave = leavePeer
 	s.workers.Go(func() {
 		defer func() { <-s.sessions }()
-		defer loggedIn()
-		s.serveSession(listener, conn, implicit, loggedIn)
+		s.serveSession(listener, conn, implicit, legacy, loggedIn)
 	})
 }
 

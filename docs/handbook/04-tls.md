@@ -1,6 +1,6 @@
 # 4. TLS certificates
 
-The NNTP and management services accept only TLS connections. The plain metrics listener has no TLS and takes no password (chapter 11). gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
+The NNTP and management services need TLS. The one exception are the feeds of [legacy peers](08-peers.md#legacy-peers), which have no password. The plain metrics listener has no TLS and takes no password (chapter 11). gonn never accepts a password over an unencrypted connection. One certificate and key serve all three services.
 
 This chapter covers the certificate your site presents. The certificates of the servers your site connects to are part of setting up outbound peers (chapter 8).
 

@@ -57,3 +57,32 @@ func TestPeerOutboundSetRefusesAnIncompleteChange(t *testing.T) {
 		}
 	}
 }
+
+// The legacy set commands send what they are given, and ask for no password.
+func TestPeerLegacySetSendsWhatItIsGiven(t *testing.T) {
+	site := shortControlTestDir(t)
+	requests := fakeControlSocket(t, site)
+	for _, c := range []struct{ args, want []string }{
+		{[]string{"inbound", "set", "inn", "news.example.com", "192.0.2.0/28"},
+			[]string{"inn", "from", "news.example.com", "from", "192.0.2.0/28"}},
+		{[]string{"inbound", "set", "inn", "192.0.2.1", "--path-identity", "a.example", "--path-identity", "b.example"},
+			[]string{"inn", "from", "192.0.2.1", "path-identity", "a.example", "path-identity", "b.example"}},
+		{[]string{"outbound", "set", "inn", "news.example.com:433", "--connections", "8"},
+			[]string{"inn", "address", "news.example.com:433", "connections", "8"}},
+		{[]string{"outbound", "set", "inn", "--path-identity", ""}, []string{"inn", "path-identity", ""}},
+	} {
+		data, _ := runSample(t, site, requests, append([]string{"peer", "legacy"}, c.args...))
+		var req control.Request
+		if err := json.Unmarshal(data, &req); err != nil {
+			t.Fatal(err)
+		}
+		if req.Action != "peer.legacy."+c.args[0]+".set" || !slices.Equal(req.Args, c.want) {
+			t.Errorf("%q sent %s %q; want %q", c.args, req.Action, req.Args, c.want)
+		}
+	}
+	for _, args := range [][]string{{"inbound", "set", "inn"}, {"outbound", "set", "inn"}, {"outbound", "set", "inn", "a", "b"}} {
+		if code, _, stderr := runGonn(t, site, append([]string{"peer", "legacy"}, args...)...); code == 0 || stderr == "" {
+			t.Errorf("%q: exit %d, %q; want an error", args, code, stderr)
+		}
+	}
+}

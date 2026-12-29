@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -17,8 +16,8 @@ const (
 	maxCapabilityResponseSize = 64 << 10
 )
 
-// streaming negotiates after authentication. A legacy peer may probe
-// STREAMING through MODE STREAM when CAPABILITIES is unavailable.
+// streaming negotiates once the session is open, after the login if there
+// is one. A peer without CAPABILITIES is asked with MODE STREAM.
 func (c *outboundClient) streaming() (bool, error) {
 	if err := c.conn.SetDeadline(time.Now().Add(outboundLoginTimeout)); err != nil {
 		return false, err
@@ -47,10 +46,10 @@ func (c *outboundClient) streaming() (bool, error) {
 		case 500, 501, 502:
 			return false, nil
 		default:
-			return false, fmt.Errorf("unexpected downstream MODE STREAM response (status %d)", code)
+			return false, &statusError{"unexpected downstream MODE STREAM response", code}
 		}
 	default:
-		return false, fmt.Errorf("unexpected downstream CAPABILITIES response (status %d)", code)
+		return false, &statusError{"unexpected downstream CAPABILITIES response", code}
 	}
 }
 

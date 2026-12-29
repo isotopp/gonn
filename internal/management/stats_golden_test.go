@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -140,6 +141,7 @@ func TestCountersJSON(t *testing.T) {
 			Syncs    int64  `json:"syncs"`
 		} `json:"databases"`
 		ArticleStore map[string]int64 `json:"article_store"`
+		LegacyPeers  []map[string]any `json:"legacy_peers"`
 		Outbound     []struct {
 			Name         string                           `json:"name"`
 			Accepted     int64                            `json:"accepted"`
@@ -188,6 +190,12 @@ func TestCountersJSON(t *testing.T) {
 	case !maps.Equal(got.ArticleStore, map[string]int64{"size_bytes": 5_000_000, "log_written_bytes": 300,
 		"flush_written_bytes": 200, "compaction_written_bytes": 1000, "compaction_debt_bytes": 70}):
 		t.Errorf("article store %v", got.ArticleStore)
+	case !reflect.DeepEqual(got.LegacyPeers, []map[string]any{
+		{"name": "both.example", "from": []any{"news.example.org", "192.0.2.0/28"}, "outbound": "news.example.org:119"},
+		{"name": "sender.example", "from": []any{"192.0.2.17"}, "outbound": ""},
+		{"name": "taker.example", "from": []any{}, "outbound": "[2001:db8::1]:8119"},
+	}):
+		t.Errorf("legacy peers %v", got.LegacyPeers)
 	case len(got.Outbound) != 2 || *got.Outbound[0].Waiting != 5 || got.Outbound[1].Waiting != nil ||
 		got.Outbound[1].WaitingError != "open queue:\nlocked" || got.Outbound[1].RoundTrips["ihave"].Count != 1 ||
 		got.Outbound[0].Open == nil || *got.Outbound[0].Open != 3 || got.Outbound[1].Open == nil || *got.Outbound[1].Open != 0:

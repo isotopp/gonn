@@ -33,9 +33,5 @@ func (s *Service) ExpireQueues(now time.Time) (int, error) {
 
 // queueCutoff returns the time that is the peer's queue window before now.
 func queueCutoff(peer peers.Peer, now time.Time) time.Time {
-	var agreement peers.Outbound // Without one, the default window holds.
-	if peer.Outbound != nil {
-		agreement = *peer.Outbound
-	}
-	return now.Add(-agreement.QueueRetention())
+	return now.Add(-peer.QueueRetention())
 }

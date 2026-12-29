@@ -108,13 +108,13 @@ func (s *Service) registered(name string) bool {
 // attach registers the named peer's delivery worker while transit is
 // enabled. It reads the settings and attaches under the Service's lock, as
 // one step, so a worker cannot attach after transit was disabled.
-func (s *Service) attach(ctx context.Context, name string) *peerflow.OutboundLink {
+func (s *Service) attach(ctx context.Context, name string, kind peerflow.Kind) *peerflow.OutboundLink {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.settings.TransitEnabled {
 		return nil
 	}
-	return s.flow.AttachOutbound(ctx, name)
+	return s.flow.AttachOutbound(ctx, name, kind)
 }
 
 // OpenQueue is one peer's open queue.
@@ -140,7 +140,7 @@ func (s *Service) PeerCounters(name string) counters.Peer {
 }
 
 // OpenConnections is the number of connections open to the named peer that
-// are logged in. It is 0 for a peer without a delivery worker.
+// are logged in, or for a legacy peer that have had its greeting. It is 0 for a peer without a delivery worker.
 func (s *Service) OpenConnections(name string) int {
 	return s.stats.ForPeer(name).Connections()
 }
