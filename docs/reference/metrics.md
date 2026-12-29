@@ -120,7 +120,7 @@ A transferred article counts at most once.
 | `admission_stopped` | `431`, `436`, `400` | gonn takes no articles: the [admission state](#admission-state) is not `running` |
 | `store_error` | `431`, `436`, `400` | The article store could not say whether gonn has the article. Should be zero. |
 
-`TAKETHIS` sends the article together with the offer. If gonn puts the offer off, it does not look at the article, and counts the offer here and nothing in `gonn_articles_total`. An article that is too large or badly framed is `rejected` instead.
+`TAKETHIS` sends the article together with the offer. If gonn puts the offer off, it does not look at the article, and counts the offer here and nothing in `gonn_articles_total`. An article that is too large or badly framed is `rejected` instead. A `TAKETHIS` without a valid Message-ID gets `501` and is counted nowhere.
 
 ### Control messages
 

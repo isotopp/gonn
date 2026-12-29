@@ -66,7 +66,7 @@ These fields mean the same in every message:
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `admission state changed` | `INFO`, `WARN`, `ERROR` | `state`, `reason`, `from`, `store`, `error` | gonn stopped taking articles, or takes them again. `INFO`: it takes them again. `WARN`: the disk is too full (`disk_full`, `low_space`). `ERROR`: a store failed (`failed`), and only a restart ends that. See [chapter 17](../handbook/17-troubleshooting.md#admission-paused-or-stopped). |
+| `admission state changed` | `INFO`, `WARN`, `ERROR` | `state`, `reason`, `from`, `store`, `error` | gonn stopped taking articles, or takes them again. `INFO`: it takes them again. `WARN`: the disk is too full (`disk_full`, `low_space`), or, if the reason says so, too many files are open. Then raise the limit (`LimitNOFILE`). `ERROR`: a store failed (`failed`), and only a restart ends that. See [chapter 17](../handbook/17-troubleshooting.md#admission-paused-or-stopped). |
 | `free space unknown` | `WARN` | `store`, `path`, `error` | The free space of this store's filesystem cannot be read, so a full disk does not pause gonn in time. Logged once until it works again ([chapter 17](../handbook/17-troubleshooting.md#admission-paused-or-stopped)). |
 | `sync failed` | `ERROR` | `store`, `error` | This store could not be written to disk, and takes nothing more until a restart. Check the disk and the kernel log, then restart gonn ([chapter 17](../handbook/17-troubleshooting.md#admission-paused-or-stopped)). Logged once for each store. |
 | `sync waits for space` | `WARN` | `store`, `error` | The disk is full. Nothing is lost, but reader posts are refused meanwhile. Free some space; each round tries again. |
@@ -97,7 +97,7 @@ These fields mean the same in every message:
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `article transfer deferred` | `WARN`, `DEBUG` | `message-id`, `error` | An article that came with `IHAVE` could not be filed, for the reason given. The peer sends it again. Correct the cause ([chapter 17](../handbook/17-troubleshooting.md#articles-arrive-but-are-not-accepted)). |
-| `streaming article transfer deferred` | `WARN`, `DEBUG` | `message-id`, `error` | The same with `TAKETHIS`. gonn also closes the connection. |
+| `streaming article transfer deferred` | `WARN`, `DEBUG` | `message-id`, `error` | The same with `TAKETHIS`. gonn also closes the connection. With `the offer was put off`, gonn did not look at the article: see the `admission:` line and `offers deferred` in `gonn stats`. |
 | `streaming article transfer failed` | `WARN` | `message-id`, `error` | A `TAKETHIS` ended without a decision. This should not happen; report it. |
 | `article rejected: no Approved header for moderated group` | `INFO`, `DEBUG` | `group`, `message-id`, `peer` | A peer sent an unapproved article for a moderated group. At most one line for each peer in a minute. If one peer sends many, tell its administrator ([chapter 17](../handbook/17-troubleshooting.md#articles-arrive-but-are-not-accepted)). |
 | `rejected article not entered in history` | `WARN` | `message-id`, `error` | gonn rejected the article but could not note that, so peers will send it again. Look at the `admission:` line of `gonn stats`, and at the disk. |
@@ -129,7 +129,7 @@ These fields mean the same in every message:
 | `outbound queue has lines that cannot be read, they are skipped` | `WARN` | `file`, `offset` | A part of the file is damaged; `offset` is the place of the first bad line. The peer does not get those articles from here. Check the disk. |
 | `open outbound queue` | `WARN` | `peer`, `error` | At the start, the queue could not be opened. gonn tries again when it needs it. Correct what the error names, often an owner or a mode. |
 | `look for outbound queues` | `WARN` | `error` | At the start, the directory of the queues could not be read. Correct its owner and mode ([site directory](site-directory.md#ownership-and-modes)), and restart gonn. |
-| `outbound queue without a peer, it is kept` | `WARN` | `peer`, `directory` | There is a queue but no peer of that name, for example after an incomplete restore. Set up the peer again, or delete the directory while gonn is stopped ([the queue](peer-files.md#the-queue)). |
+| `outbound queue without a peer, it is kept` | `WARN` | `peer`, `directory` | There is a queue but no peer of that name, for example after an incomplete restore. To keep the articles, put the files of the peer back into `peers/<peer>/` from the backup, and run `gonn reload`. **Setting the peer up with a command deletes the queue.** If you do not need it, delete the directory while gonn is stopped ([the queue](peer-files.md#the-queue)). |
 | `deleted the queue left by an earlier peer` | `INFO` | `peer`, `directory` | You added a peer under a name that an earlier one had, so its old queue went. Nothing to do. |
 | `cannot forward retained article` | `WARN` | `message-id`, `error` | The stored article has a malformed header, so gonn does not send it. Nothing to do. |
 
@@ -138,7 +138,7 @@ These fields mean the same in every message:
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
 | `legacy peer: its feeds run without TLS and login` | `WARN` | `peer`, `inbound-from`, `outbound` | A reminder at each start, for each [legacy peer](../handbook/08-peers.md#legacy-peers). Nothing to do if you made it one. |
-| `lookup of a legacy peer's host failed, its last addresses hold for a day` | `WARN` | `peer`, `host`, `addresses`, `error` | The DNS did not answer for this host, or not fully. After a day without an answer, the peer cannot feed you. Look the name up by hand, and ask the peer. |
+| `lookup of a legacy peer's host failed, its last addresses hold for a day` | `WARN` | `peer`, `host`, `addresses`, `error` | The DNS did not answer for this host, or not fully. After a day without an answer, the peer cannot feed you. If `addresses` is empty, it cannot now. Look the name up by hand, and ask the peer. |
 | `lookup of a legacy peer's host works again` | `INFO` | `peer`, `host` | The end of that. Nothing to do. |
 | `a legacy peer's host has new addresses` | `INFO` | `peer`, `host`, `addresses` | These addresses may feed you as that peer from now on. Also comes after you entered the host. If the change surprises you, ask the peer. |
 | `a legacy peer's host has no address any more` | `WARN` | `peer`, `host` | The peer cannot feed you. Ask it for its new host, or enter addresses ([chapter 8](../handbook/08-peers.md#host-names-addresses-and-networks)). |
@@ -160,9 +160,9 @@ These fields mean the same in every message:
 | `genuine group control message applied` | `INFO` | `command`, `group`, `scope`, `changes`, `added`, `changed`, `removed`, `no-longer-pending`, `message-id`, `key` | A signed message changed your groups as listed, or nothing (`changes=none`). Nothing to do. |
 | `genuine group control message applied, it removed many groups` | `WARN` | `command`, `group`, `scope`, `changes`, `added`, `changed`, `removed`, `no-longer-pending`, `message-id`, `key` | Look whether that is right. If not, add the groups again soon ([chapter 7](../handbook/07-groups.md#signed-messages-take-effect-at-once)). |
 | `genuine group control message not applied, a newer one was` | `INFO` | `message-id`, `command`, `group`, `scope`, `signed`, `key` | An old message came again. Nothing to do. |
-| `genuine group control message not applied, left for review` | `WARN` | `message-id`, `command`, `group`, `scope`, `key`, `reason` | It is on the [review list](../handbook/07-groups.md#the-review-list). Decide on it. |
+| `genuine group control message not applied, left for review` | `WARN` | `message-id`, `command`, `group`, `scope`, `key`, `reason` | It is on the [review list](../handbook/07-groups.md#the-review-list). Read the reason, then decide. **If it names `groups.yaml`, run `gonn reload` first:** approving a message writes the file, and your edits would be lost. |
 | `group control message signed with a key past its expiry date, which is used all the same` | `WARN` | `message-id`, `command`, `group`, `scope`, `key` | The signature counts as good. Look for a new [key](../handbook/07-groups.md#the-keys) of the hierarchy. |
-| `group control message with a bad signature, not listed` | `WARN` | `message-id`, `command`, `group`, `scope`, `reason` | Forged or damaged. Nothing to do. |
+| `group control message with a bad signature, not listed` | `WARN` | `message-id`, `command`, `group`, `scope`, `reason` | Forged or damaged. Nothing to do, unless the reason is `the key is revoked`: then the hierarchy has a new key, and you have to [import it](../handbook/07-groups.md#the-keys). |
 | `group control message not listed, one with a better signature waits` | `INFO`, `DEBUG` | `message-id`, `command`, `group`, `scope`, `signature` | A message for the same group is on the review list already, and is more to be trusted. Nothing to do. |
 | `pending control list full, control messages are not listed` | `WARN` | `limit`, `message-id`, `command`, `group`, `scope` | The review list has `limit` messages. Decide on some, or ignore them all ([chapter 7](../handbook/07-groups.md#the-review-list)). At most one line in a minute, together with the next message. |
 | `pending control list full, a newgroup for a group that is not carried went for a control message` | `WARN` | `limit`, `message-id`, `command`, `group`, `scope` | The list is full, and the message in the line took the place of a less important one. As above. |
@@ -176,7 +176,7 @@ These fields mean the same in every message:
 | `checkgroups descriptions not used` | `INFO` | `message-id`, `scope`, `count`, `reason` | `count` descriptions break the [rules](cli.md#group-descriptions). The rest of the message counts. Nothing to do. |
 | `newgroup description not used` | `INFO` | `message-id`, `group`, `reason` | The `newgroup` counts, without its description. You can [set one](cli.md#group-descriptions) yourself. |
 | `newgroup MIME body not read` | `INFO` | `message-id`, `group`, `error` | The body is malformed. The `newgroup` counts, with a description only if its text has the usual line. Nothing to do. |
-| `record group creation times` | `WARN` | `error` | The groups are created or removed, but `metadata.sqlite` did not take their creation times. The next start gives each group without one the time of that start, for `NEWGROUPS` and `LIST ACTIVE.TIMES`. Look at the disk. |
+| `record group creation times` | `WARN` | `error` | `metadata.sqlite` did not take the creation times of groups. The groups themselves are as they should be. The next start gives each group without one the time of that start, for `NEWGROUPS` and `LIST ACTIVE.TIMES`. Look at the disk. |
 
 ## Unknown groups
 
@@ -186,7 +186,7 @@ These fields mean the same in every message:
 | `the site carries a group called junk, so it cannot have the group junk for unknown groups; remove it to use articles.junk` | `INFO` | | You carry an ordinary group `junk`. Nothing to do, unless you want [the special one](../handbook/07-groups.md#the-group-junk). |
 | `article for unknown groups rejected, the junk buffer did not take it` | `WARN` | `message-id`, `error` | For example, the article is larger than the buffer, or the buffer has failed. At most one line in a minute. Look at the error. |
 | `read the counts of unknown groups, new ones are not saved until a restart` | `WARN` | `error` | At the start, `metadata.sqlite` did not give the [list of unknown groups](cli.md#unknown-groups). gonn counts from zero and forgets it at the stop. Look at the disk, then restart gonn. |
-| `write the counts of unknown groups` | `WARN` | `error` | The list is not saved. gonn keeps it in memory and tries again every minute. Look at the disk. Logged once until it works again. |
+| `write the counts of unknown groups` | `WARN` | `error` | The list is not saved. gonn keeps it in memory and tries again every minute. Look at the disk. If `admission state changed` with `failed` comes too, gonn tries no more, and you have to restart it. Logged once until it works again. |
 | `the counts of unknown groups are written again` | `INFO` | | The end of that. Nothing to do. |
 | `remove the pending newgroups of groups that were created` | `WARN` | `error` | You created groups from the list, and their `newgroup` messages may still be on the review list. Ignore those messages. Look at the disk. |
 | `remove the pending newgroups of groups that are carried now` | `WARN` | `error` | The same for groups added in another way. |
@@ -198,7 +198,7 @@ gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `login failed` | `WARN` | `service`, `user`, `addr` | A wrong name or password, or a login from an address that is locked out. A few are normal. With many, see [chapter 17](../handbook/17-troubleshooting.md#logins-are-refused-or-slow). |
+| `login failed` | `WARN` | `service`, `user`, `addr` | A wrong name or password, or a login from an address that is locked out. With `service=transit` and a reader's name, the password may be right: the newsreader did not send [`MODE READER`](../handbook/10-readers.md#newsreaders-must-send-mode-reader). A few are normal. With many, see [chapter 17](../handbook/17-troubleshooting.md#logins-are-refused-or-slow). |
 | `login lockout started` | `WARN` | `addr`, `until` | Too many failed logins from this address. All its logins are refused until then, also right ones. If it is one of your users, find the program with the wrong password. |
 | `login lockout ended` | `INFO` | `addr` | The end of that. Nothing to do. |
 | `connection refused` | `INFO` | `service`, `addr`, `reason` | gonn refused a connection, since too many are open or have not logged in. The other side usually got the reason too. At most one line for each address and service in a minute. If it happens to peers or readers you know, see [the limits](environment.md#concurrency). |
@@ -207,7 +207,7 @@ gonn does not log successful logins. [Chapter 15](../handbook/15-security.md#the
 
 | Message | Level | Fields | Meaning, and what to do |
 |---|---|---|---|
-| `user database failed` | `ERROR` | `account`, `file`, `error` | This reader's database cannot be used; other readers are not affected. At most one line for each account in a minute. [Repair it](../handbook/13-backup-and-recovery.md#a-damaged-user-database). |
+| `user database failed` | `ERROR` | `account`, `file`, `error` | This reader's database gave an error; other readers are not affected. At most one line for each account in a minute. Read the error first: if the disk is full, free some space, and the data is whole. Only if the file is damaged, [repair it](../handbook/13-backup-and-recovery.md#a-damaged-user-database). |
 | `reader request failed` | `ERROR` | `call`, `error` | A [call](reader-api.md#calls) failed for another reason, and the reader saw an error. Look at the error; often it is the disk. |
 | `removed the user database of a missing account` | `INFO` | `account` | At the start, gonn deleted the database of an account that is not in `nnrp/readers.yaml`. If you did not remove the account, restore both files. |
 | `remove the user databases of missing accounts` | `WARN` | `error` | That failed for the files in the error. The next start tries again. Correct their owner or mode. |

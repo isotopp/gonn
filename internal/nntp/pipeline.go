@@ -219,7 +219,7 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 			}
 			disposition, release, pending := admission.OfferTransfer(ctx, id, true)
 			if disposition != counters.TransferWanted {
-				return disposition, pending, nil
+				return disposition, pending, errOfferPutOff
 			}
 			defer release()
 			disposition, err := admission.File(ctx, transfer, id, raw)
@@ -232,6 +232,10 @@ func (s *nntpSession) pipelineTake(args string) (bool, error) {
 	}()
 	return false, nil
 }
+
+// errOfferPutOff is the logged cause when gonn defers a TAKETHIS without looking
+// at the article.
+var errOfferPutOff = errors.New("the offer was put off")
 
 func takeReply(id string, transfer func() (counters.TransferDisposition, bool, error)) nntpReply {
 	disposition, pending, err := transfer()
