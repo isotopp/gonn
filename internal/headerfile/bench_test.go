@@ -53,6 +53,10 @@ func BenchmarkSearch(b *testing.B) {
 			{"author and subject", Query{Subject: []string{"tomaten"}, Author: []string{"juergen395"}, Limit: 50}, 50},
 			{"all in one group", Query{Subject: []string{"garten"}, Group: benchSmallGroup, Limit: math.MaxInt}, 1},
 			{"none in one group", Query{Subject: []string{"zebrafink"}, Group: benchSmallGroup, Limit: 50}, -1},
+			{"none, all groups shown", Query{Subject: []string{"zebrafink"}, Group: benchHides(benchGroups + 1), Limit: 50}, -1},
+			{"none, one row in ten hidden", Query{Subject: []string{"zebrafink"}, Group: benchHides(175), Limit: 50}, -1},
+			{"none, half of the rows hidden", Query{Subject: []string{"zebrafink"}, Group: benchHides(20), Limit: 50}, -1},
+			{"none, frequent in hidden rows", Query{Subject: []string{"garten"}, Author: []string{"zebra"}, Group: benchHides(20), Limit: 50}, -1},
 			{"none in no group", Query{Subject: []string{"garten"}, Group: func([]byte) bool { return false }, Limit: 50}, -1},
 			{"replies", Query{Parent: corpus.id(root), Limit: math.MaxInt}, 1},
 			{"the article", Query{MessageID: corpus.id(root), Limit: 2}, 1},
@@ -74,6 +78,47 @@ func BenchmarkSearch(b *testing.B) {
 				benchTimes(b, times)
 			})
 		}
+	}
+}
+
+// BenchmarkHiddenWord searches for a word that is in the subject of each tenth
+// article, which are all in a group that the search does not cover, and for one
+// of the same length that is nowhere. The two must take the same time, or else
+// it tells what hidden articles are about.
+func BenchmarkHiddenWord(b *testing.B) {
+	const rows = 400_000
+	file, err := Open(b.TempDir(), Options{})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer file.Close()
+	for i := range rows {
+		row := Row{
+			ID: int64(i) + 1, Arrived: time.Unix(1_790_000_000, 0), Posted: time.Unix(1_790_000_000, 0), MessageID: fmt.Sprint(i),
+			Subject: "Re: What did you read this week?", Name: "Anna", Address: "anna@example.net", Groups: []Group{{"shown", int64(i)}},
+		}
+		if i%10 == 0 {
+			row.Subject, row.Groups[0].Name = "Re: Where does the merger stand?", "hidden"
+		}
+		if err := file.Append(row); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ name, word string }{{"in hidden articles", "merger"}, {"nowhere", "mergel"}} {
+		b.Run(c.name, func(b *testing.B) {
+			var times []time.Duration
+			for b.Loop() {
+				began := time.Now()
+				hits, err := file.Search(b.Context(), Query{
+					Subject: []string{c.word}, Group: func(name []byte) bool { return string(name) == "shown" }, Limit: 50,
+				})
+				times = append(times, time.Since(began))
+				if err != nil || len(hits) > 0 {
+					b.Fatalf("%d hits, %v", len(hits), err)
+				}
+			}
+			benchTimes(b, times)
+		})
 	}
 }
 
@@ -217,6 +262,16 @@ func benchGroup(group int32) string {
 var benchSmallGroupName = benchGroup(benchGroups - 1)
 
 func benchSmallGroup(name []byte) bool { return string(name) == benchSmallGroupName }
+
+// benchHides hides the groups from this number on. Of the rows, a share of
+// 1 - log(first)/log(benchGroups) is in one of them.
+func benchHides(first int) func(name []byte) bool {
+	return func(name []byte) bool {
+		_, digits, _ := strings.Cut(string(name), "-")
+		number, _ := strconv.Atoi(digits)
+		return number < first
+	}
+}
 
 func (c *benchCorpus) root(i int) int { return int(c.roots[i]) }
 

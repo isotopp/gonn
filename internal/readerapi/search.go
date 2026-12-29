@@ -9,10 +9,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -45,6 +47,9 @@ const (
 	// searchTime is how long gonn goes on for a page that is not full. What it
 	// has begun by then comes to its end.
 	searchTime = 10 * time.Second
+	// allUnreadable is how many articles read at a time must be unreadable,
+	// and none readable, for gonn to blame the storage and not the articles.
+	allUnreadable = 10
 )
 
 var (
@@ -146,11 +151,14 @@ func (s *service) getSearch(c *call, _ none) (searchAnswer, error) {
 // beginSearch waits until the account may search, as XPAT does. The caller calls
 // end after the search.
 func (s *service) beginSearch(c *call) (end func(), err error) {
-	end, err = s.readers.Searches().Begin(c.Context(), c.Identity.AccountID())
+	search, err := s.readers.Searches().Begin(c.Context(), searchlimit.Web, c.Identity.AccountID())
 	if errors.Is(err, searchlimit.ErrTooMany) {
 		return nil, errSearchesBusy
 	}
-	return end, err
+	if err != nil {
+		return nil, err
+	}
+	return search.End, nil
 }
 
 // searchOptions are the options in the query of a search.
@@ -392,28 +400,51 @@ func (s *service) searchHeaders(c *call, options searchOptions, covered map[stri
 	}
 }
 
-// lookUp reads the articles of hits. One that has gone is nil.
+// lookUp reads the articles of hits. One that has gone or cannot be read is nil.
 func (s *service) lookUp(ctx context.Context, view *reader.View, hits []headerfile.Hit) ([]*foundArticle, error) {
-	return s.reading.readFound(ctx, len(hits), func(ctx context.Context, i int) (reader.Article, error) {
+	return s.readFound(ctx, len(hits), nil, func(ctx context.Context, i int) (reader.Article, error) {
 		return view.Hit(ctx, hits[i])
 	})
 }
 
-// readFound calls read for 0 to n-1, as inParallel does, and returns what it
-// read. An article that has gone is nil.
-func (w menuWork) readFound(ctx context.Context, n int, read func(ctx context.Context, i int) (reader.Article, error)) ([]*foundArticle, error) {
+// readFound calls read for 0 to n-1, as inParallel does, and returns those of
+// the articles that match. Without matches all do. One that has gone or that the
+// disk does not give is nil. But if at least allUnreadable are of the second
+// kind and none can be read, the storage is broken, and that is the error.
+func (s *service) readFound(ctx context.Context, n int, matches func(reader.Article) bool, read func(ctx context.Context, i int) (reader.Article, error)) ([]*foundArticle, error) {
 	found := make([]*foundArticle, n)
-	err := w.inParallel(ctx, n, func(ctx context.Context, i int) error {
+	var readable, unreadable atomic.Int64
+	var failure atomic.Pointer[error]
+	err := s.reading.inParallel(ctx, n, func(ctx context.Context, i int) error {
 		article, err := read(ctx, i)
-		if errors.Is(err, reader.ErrNoArticle) {
+		switch {
+		case errors.Is(err, reader.ErrNoArticle):
 			return nil
+		case errors.Is(err, reader.ErrUnreadable):
+			unreadable.Add(1)
+			failure.CompareAndSwap(nil, &err)
+			return nil
+		case err != nil:
+			return err
 		}
-		if err == nil {
+		readable.Add(1)
+		if matches == nil || matches(article) {
 			found[i] = newFoundArticle(article)
 		}
-		return err
+		return nil
 	})
-	return found, err
+	if err != nil || unreadable.Load() == 0 {
+		return found, err
+	}
+	if readable.Load() == 0 && unreadable.Load() >= allUnreadable {
+		return nil, *failure.Load()
+	}
+	// Each search finds the same ones again.
+	now, last := time.Now().UnixNano(), s.unreadableLogged.Load()
+	if now-last >= int64(time.Hour) && s.unreadableLogged.CompareAndSwap(last, now) {
+		slog.Warn("a search or a thread leaves out an article that cannot be read; others are not logged for an hour", "error", *failure.Load())
+	}
+	return found, nil
 }
 
 // searchGroup makes a page without the header file, from the articles of one
@@ -445,17 +476,8 @@ func (s *service) searchGroup(ctx context.Context, group reader.Group, options s
 		if err != nil {
 			return page, err
 		}
-		found := make([]*foundArticle, len(entries))
-		err = s.reading.inParallel(ctx, len(entries), func(ctx context.Context, i int) error {
-			article, err := group.Read(ctx, entries[i])
-			if errors.Is(err, reader.ErrNoArticle) {
-				return nil
-			}
-			if err == nil && matches(searchRow(article)) {
-				found[i] = newFoundArticle(article)
-			}
-			return err
-		})
+		found, err := s.readFound(ctx, len(entries), func(article reader.Article) bool { return matches(searchRow(article)) },
+			func(ctx context.Context, i int) (reader.Article, error) { return group.Read(ctx, entries[i]) })
 		if err != nil {
 			return page, err
 		}

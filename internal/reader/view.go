@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 
@@ -19,6 +21,10 @@ import (
 // ErrNoArticle is the error for an article that is not there, or that the
 // view does not show.
 var ErrNoArticle = errors.New("no such article")
+
+// ErrUnreadable is the error for an article that should be there, but that the
+// disk does not give. Others may be readable.
+var ErrUnreadable = errors.New("article cannot be read")
 
 // View is what one account may see, under the settings of one moment. Get a
 // new one for each request. All groups and articles are reached through it,
@@ -233,6 +239,9 @@ func (v *View) read(ctx context.Context, messageID string, shown func(visible []
 		return Article{}, ErrNoArticle
 	}
 	raw, err := v.service.storage.ReadArticle(token)
+	if err != nil && !errors.Is(err, os.ErrClosed) { // Closed is the whole buffer.
+		err = fmt.Errorf("%w: %s: %w", ErrUnreadable, messageID, err)
+	}
 	if err != nil {
 		return Article{}, err
 	}

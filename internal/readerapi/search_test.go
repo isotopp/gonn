@@ -36,6 +36,8 @@ type headers struct {
 	asking func(ctx context.Context) error
 	forged func([]headerfile.Hit) []headerfile.Hit
 	asked  int
+	// slow is how long a question about a thread takes.
+	slow time.Duration
 }
 
 func (h *headers) Complete() bool { return !h.off.Load() && h.Follower.Complete() }
@@ -52,6 +54,7 @@ func (h *headers) Search(ctx context.Context, query headerfile.Query) ([]headerf
 
 func (h *headers) Thread(ctx context.Context, ids []string, limit int) ([]headerfile.Hit, error) {
 	h.asked++
+	time.Sleep(h.slow)
 	return h.forge(h.Follower.Thread(ctx, ids, limit))
 }
 
@@ -73,9 +76,17 @@ type searcher struct {
 // searchSpool is the size of the buffer.
 const searchSpool = 1 << 20
 
+// testSearch runs a test in parallel with the others, and testSearchAlone one
+// that needs the log.
 func testSearch(t *testing.T, run func(*testing.T, *searcher)) {
 	t.Helper()
-	test(t, func(t *testing.T, a *api) {
+	t.Parallel()
+	testSearchAlone(t, run)
+}
+
+func testSearchAlone(t *testing.T, run func(*testing.T, *searcher)) {
+	t.Helper()
+	testAlone(t, func(t *testing.T, a *api) {
 		time.Sleep(time.Until(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)))
 		s, manager := newShelf(t, searchSpool)
 		defer s.close()
@@ -371,6 +382,62 @@ func TestSearchLooksUpItsHits(t *testing.T) {
 	})
 }
 
+// An article that the disk does not give is left out of a page and of a thread.
+// The log names one of them, and not each at each search.
+func TestSearchLeavesOutWhatCannotBeRead(t *testing.T) {
+	log := logged(t)
+	testSearchAlone(t, func(t *testing.T, s *searcher) {
+		s.article("<a@x>", "local.talk", "tea", "")
+		s.article("<b@x>", "local.talk", "tea", "<a@x>")
+		s.article("<bad1@x>", "local.talk", "tea", "<a@x>")
+		s.article("<bad2@x>", "local.talk", "tea", "<a@x>")
+		s.settle()
+		s.breakFrom("Message-ID: <bad1@x>")
+		s.withAndWithoutFile(func(name string) {
+			if got := s.pages("subject", "tea", "groups", "local.talk", "count", "1"); got != "b | a" {
+				t.Errorf("%s: %s", name, got)
+			}
+			if got := s.thread(1); got.outline() != "a .b" {
+				t.Errorf("%s: the thread is %s", name, got.outline())
+			}
+		})
+		lines := func() int { return strings.Count(log.String(), "level=WARN") }
+		if lines() != 1 || !strings.Contains(log.String(), "<bad") {
+			t.Errorf("the log has %s", log)
+		}
+		time.Sleep(time.Hour)
+		s.search("subject", "tea")
+		if lines() != 2 {
+			t.Errorf("an hour later the log has %s", log)
+		}
+	})
+}
+
+// If nothing can be read, an answer without hits would be a lie.
+func TestSearchFailsWithTheStore(t *testing.T) {
+	for name, fail := range map[string]func(*searcher){
+		"the disk fails": func(s *searcher) { s.breakFrom("Message-ID: <0@x>") },
+		"the buffer is closed": func(s *searcher) {
+			s.cancel("<1@x>", "<2@x>", "<3@x>", "<4@x>", "<5@x>", "<6@x>", "<7@x>", "<8@x>", "<9@x>", "<10@x>", "<11@x>")
+			_ = s.spool.Close()
+		},
+		"the article store is closed": func(s *searcher) { _ = s.index.Close(context.Background()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			testSearch(t, func(t *testing.T, s *searcher) {
+				for i := range 12 {
+					s.article(fmt.Sprintf("<%d@x>", i), "local.talk", "tea", "")
+				}
+				s.settle()
+				fail(s)
+				s.withAndWithoutFile(func(string) {
+					s.expect(500, "internal", "GET", searchPath("subject", "tea", "groups", "local.talk"), "", s.cookie)
+				})
+			})
+		})
+	}
+}
+
 // If very many hits have gone, a page ends before it is full, and the next one
 // goes on there.
 func TestSearchEndsAtItsLimit(t *testing.T) {
@@ -551,7 +618,7 @@ func TestSearchesWait(t *testing.T) {
 		s.article("<a@x>", "local.talk", "tea", "")
 		s.settle()
 		limit := s.core.Searches()
-		end, err := limit.Begin(t.Context(), accountID)
+		other, err := limit.Begin(t.Context(), searchlimit.XPAT, accountID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -565,7 +632,7 @@ func TestSearchesWait(t *testing.T) {
 		if waited := time.Since(began); waited != 2*searchlimit.Wait {
 			t.Errorf("two searches gave up after %v", waited)
 		}
-		time.AfterFunc(5*time.Second, end)
+		time.AfterFunc(5*time.Second, other.End)
 		if got := s.search("subject", "tea"); got.ids() != "a" {
 			t.Errorf("after waiting: %+v", got)
 		}
@@ -746,6 +813,33 @@ func TestThreadThatArrivedBackwards(t *testing.T) {
 				}
 			}
 		})
+	})
+}
+
+// However many articles in a row arrived before the one that they answer, all
+// are found. If that takes too long, the answer says that there may be more.
+func TestLongThreadThatArrivedBackwards(t *testing.T) {
+	testSearch(t, func(t *testing.T, s *searcher) {
+		const last = 7
+		var want []string
+		for i := last; i >= 0; i-- {
+			above := ""
+			if i > 0 {
+				above = fmt.Sprintf("<%d@x>", i-1)
+			}
+			s.at(i, fmt.Sprintf("<%d@x>", i), "local.talk", above)
+			want = append([]string{strings.Repeat(".", i) + fmt.Sprint(i)}, want...)
+		}
+		s.settle()
+		s.withAndWithoutFile(func(name string) {
+			if got := s.thread(last + 1); got.outline() != strings.Join(want, " ") || got.More {
+				t.Errorf("%s: %s, more %v", name, got.outline(), got.More)
+			}
+		})
+		s.headers.slow = 4 * time.Second
+		if got := s.thread(last + 1); got.outline() != strings.Join(want[:4], " ") || !got.More {
+			t.Errorf("a slow file: %s, more %v", got.outline(), got.More)
+		}
 	})
 }
 

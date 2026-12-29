@@ -374,7 +374,7 @@ All options may be left out, or be empty except for `count` and `page`, but one 
 | `next` | The option `page` for the next page. `null` after the last one. It means nothing to a client, and works only for this account. |
 | `onlyGroup` | Only [without the header file](#without-the-header-file) |
 
-**Only `next` tells whether there is more.** Articles that were cancelled, have expired or cannot be read are left out, and others take their place. If gonn meets thousands of those, a page can have fewer hits than `count`, or none, and still a `next`. Articles that arrive between two pages do not move the hits of the next one. A new search shows them.
+**Only `next` tells whether there is more.** Articles that were cancelled, have expired or cannot be read are left out, and others take their place. Only if gonn can read none of many is the answer `500` `internal`. If gonn meets thousands of those, a page can have fewer hits than `count`, or none, and still a `next`. Articles that arrive between two pages do not move the hits of the next one. A new search shows them.
 
 Groups that the account may not see are in no hit. A pattern that covers only such groups gets the same empty answer as one that covers none.
 
@@ -414,7 +414,7 @@ Such an answer has the field `onlyGroup` with the name of the group. The hits ar
 | `group`, `number` | Of each article, as a thread can go over several groups: the group of the path if the article is there too, or else another one, if possible one that the user subscribes to |
 | `messageId` | The article's Message-ID |
 | `state` | `unread`, `selected`, `later` or `read`, as the user marked it in `group`. Rules do not count here, and hide nothing. |
-| `more` | `true` if the thread has more than 1,000 articles. Then the answer has the article itself, those above it, and those nearest to them. |
+| `more` | `true` if the thread has more than 1,000 articles, or if gonn stopped looking for more after about 10 seconds, or at 5,000 articles. Then the answer has the article itself, those above it, and those nearest to them. Only a long thread whose articles nearly all arrived before the one that they answer takes so long. |
 | `onlyGroup` | Only [without the header file](#without-the-header-file). The answers below were then looked for only in this group, among the 5,000 numbers around the article. |
 
 The articles above are those that `References` names, or `In-Reply-To` without it, and what these name in turn. Below come all answers to any of them, and the answers to those. An answer to an article that is not here is found only if the article asked for, or one above it, names the missing one. Unlike in a menu, a common subject alone joins nothing. An article in no group that the account may see counts as one that is not here.

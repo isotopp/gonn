@@ -60,12 +60,12 @@ func TestXPATPattern(t *testing.T) {
 	} {
 		pattern := parseXPATPattern(test.pattern)
 		for _, text := range test.matches {
-			if !pattern.match(text) {
+			if !pattern.match(t.Context(), text) {
 				t.Errorf("%q does not match %q", test.pattern, text)
 			}
 		}
 		for _, text := range test.unmatched {
-			if pattern.match(text) {
+			if pattern.match(t.Context(), text) {
 				t.Errorf("%q matches %q", test.pattern, text)
 			}
 		}
@@ -77,7 +77,7 @@ func TestXPATPattern(t *testing.T) {
 func TestXPATPatternIsNotExponential(t *testing.T) {
 	text := strings.Repeat("a", 10_000)
 	done := make(chan bool, 1)
-	go func() { done <- parseXPATPattern(strings.Repeat("*a", 200) + "*b").match(text) }()
+	go func() { done <- parseXPATPattern(strings.Repeat("*a", 200)+"*b").match(t.Context(), text) }()
 	select {
 	case matched := <-done:
 		if matched {
@@ -97,7 +97,7 @@ func FuzzXPATPattern(f *testing.F) {
 		f.Add(seed[0], seed[1])
 	}
 	f.Fuzz(func(t *testing.T, pattern, text string) {
-		got := parseXPATPattern(pattern).match(text)
+		got := parseXPATPattern(pattern).match(t.Context(), text)
 		// The recursive one takes too long for more, and knows only UTF-8.
 		if len(pattern) > 12 || len(text) > 12 || !utf8.ValidString(pattern) || !utf8.ValidString(text) {
 			return
