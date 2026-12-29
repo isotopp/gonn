@@ -16,8 +16,8 @@ import (
 // checked against.
 type Settings struct {
 	Accounts Accounts
-	// Catalogue is the carried catalogue. A reader sees the groups in it
-	// that the reader's policy allows.
+	// Catalogue is the carried catalogue. A reader sees the groups in it,
+	// and the control groups, that the reader's policy allows.
 	Catalogue groups.Catalogue
 	// PathIdentity names the site in Xref and in the Path of a post.
 	PathIdentity string
