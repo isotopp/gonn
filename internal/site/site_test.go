@@ -190,6 +190,7 @@ func TestSetChangesOneSetting(t *testing.T) {
 		{"web.enabled", "true", func(c Config) bool { return c.Web.Enabled }},
 		{"web.address", "127.0.0.1:9443", func(c Config) bool { return c.Web.Address == "127.0.0.1:9443" }},
 		{"web.peers", "false", func(c Config) bool { return !c.Web.Peers }},
+		{"web.show-version", "false", func(c Config) bool { return !c.Web.ShowVersion }},
 		{"web.readers", "true", func(c Config) bool { return c.Web.Readers }},
 		{"metrics.token-file", "metrics.token", func(c Config) bool { return c.Metrics.TokenFile == "metrics.token" }},
 		{"tls.key", "other.pem", func(c Config) bool { return c.TLS.Key == "other.pem" }},

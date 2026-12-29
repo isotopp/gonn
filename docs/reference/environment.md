@@ -43,6 +43,7 @@ Commands other than `gonn serve` ignore these variables, except `GONN_SITE`.
 | `GONN_WEB_ADDRESS` | `web.address` | live | Management HTTPS listener. |
 | `GONN_WEB_PEERS` | `web.peers` | live | Offer the peers' subscription app and API at `/peers/`. |
 | `GONN_WEB_READERS` | `web.readers` | live | Offer the newsreader at `/readers/`. |
+| `GONN_WEB_SHOW_VERSION` | `web.show-version` | live | Show the version of gonn on the welcome page at `/`, which needs no login. |
 | `GONN_WEB_LOGIN_WAIT` | `web.login-wait` | live | How long a web login waits for a password check slot before it gets `503`. |
 | `GONN_WEB_TRUSTED_PROXIES` | `web.trusted-proxies` | live | Reverse proxies whose `X-Forwarded-For` header gives the client's address, as addresses and networks separated by commas. Empty for none. |
 | `GONN_METRICS_TOKEN_FILE` | `metrics.token-file` | live | File holding the bearer token for `/metrics` on the management listener. |

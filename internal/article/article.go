@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/articletext"
 	"gonn/internal/groups"
 )
 
@@ -44,19 +45,21 @@ func (p Parsed) PathNames(identities []string) bool {
 }
 
 // Approved reports whether the article has an Approved header with a
-// mailbox list (RFC 5536 section 3.2.1).
+// mailbox list (RFC 5536 section 3.2.1). As in From, names may be in raw bytes.
 func (p Parsed) Approved() bool {
-	return ValidMailboxList(p.Headers.Get("Approved"))
+	return ValidMailboxList(strings.ToValidUTF8(p.Headers.Get("Approved"), "?"))
 }
 
-// Parse verifies the mandatory Netnews fields and extracts their values.
+// Parse verifies the mandatory Netnews fields and extracts their values. Names
+// in From may be in raw bytes of a legacy character set, which RFC 5536 section
+// 2.2 does not allow, but old newsreaders write; a post may not (CompletePost).
 // Its error is a *ParseError.
 func Parse(raw []byte) (Parsed, error) {
 	headers, _, err := readHeaders(raw)
 	if err != nil {
 		return Parsed{}, parseError(raw, err)
 	}
-	parsed, err := parseHeaders(headers)
+	parsed, err := parseHeaders(headers, articletext.ParseRawAddresses)
 	if err != nil {
 		return Parsed{}, parseError(raw, err)
 	}
@@ -93,7 +96,8 @@ func readHeaders(raw []byte) (textproto.MIMEHeader, int, error) {
 	return headers, end, nil
 }
 
-func parseHeaders(headers textproto.MIMEHeader) (Parsed, error) {
+// parseHeaders reads From with parseFrom.
+func parseHeaders(headers textproto.MIMEHeader, parseFrom func(string) ([]*mail.Address, error)) (Parsed, error) {
 	for _, field := range []string{"Date", "From", "Message-Id", "Newsgroups", "Path", "Subject"} {
 		if len(headers.Values(field)) != 1 {
 			return Parsed{}, fmt.Errorf("expected one %s header", field)
@@ -109,7 +113,7 @@ func parseHeaders(headers textproto.MIMEHeader) (Parsed, error) {
 	if !ValidMessageID(id) {
 		return Parsed{}, errors.New("invalid Message-ID header")
 	}
-	if _, err := mail.ParseAddressList(headers.Get("From")); err != nil {
+	if _, err := parseFrom(headers.Get("From")); err != nil {
 		return Parsed{}, errors.New("invalid From header")
 	}
 	postedAt, err := mail.ParseDate(headers.Get("Date"))
@@ -135,7 +139,7 @@ func parseHeaders(headers textproto.MIMEHeader) (Parsed, error) {
 
 // ValidMailboxList reports whether value is a mailbox-list, the content of
 // Approved (RFC 5536 section 3.2.1). It takes out the comments first, since
-// mail.ParseAddressList refuses one in front of an address. That function
+// net/mail refuses one in front of an address. That function
 // also takes RFC 5322 groups ("name: a@b, c@d;"), which a mailbox-list does
 // not have: in a valid address list, a semicolon outside quoted strings and
 // domain literals ends a group.
@@ -174,7 +178,7 @@ func ValidMailboxList(value string) bool {
 		}
 		plain = append(plain, c)
 	}
-	_, err := mail.ParseAddressList(string(plain))
+	_, err := articletext.ParseAddresses(string(plain))
 	return comments == 0 && err == nil
 }
 

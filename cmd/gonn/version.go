@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"runtime"
@@ -17,6 +18,9 @@ var version string
 // none: -X main.commit=... The container image is built that way.
 var commit string
 
+// releaseName is version, or devel without one.
+func releaseName() string { return cmp.Or(version, "devel") }
+
 func versionCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
@@ -24,7 +28,7 @@ func versionCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			info, _ := debug.ReadBuildInfo()
-			return printVersion(cmd.OutOrStdout(), version, commit, info)
+			return printVersion(cmd.OutOrStdout(), releaseName(), commit, info)
 		},
 	}
 }
@@ -33,9 +37,6 @@ func versionCommand() *cobra.Command {
 // line. The commit comes from the build info that go build records from
 // the repository, else it is givenCommit; it is "unknown" without either.
 func printVersion(w io.Writer, release, givenCommit string, info *debug.BuildInfo) error {
-	if release == "" {
-		release = "devel"
-	}
 	built, modified := givenCommit, false
 	if info != nil {
 		for _, setting := range info.Settings {

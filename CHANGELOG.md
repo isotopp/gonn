@@ -4,7 +4,7 @@ What changed in each release of gonn, newest first, for the people who run a sit
 
 ## 2026-12-29: Signed control messages
 
-Epic: [signed control messages](developer/2026-12-29-signed-control-messages/).
+Epic: [signed control messages](developer/2026-12-29-signed-control-messages/) ([demo](developer/2026-12-29-signed-control-messages/demo.md)).
 
 ### Security
 
@@ -27,6 +27,18 @@ Epic: [signed control messages](developer/2026-12-29-signed-control-messages/).
 - **`gonn group control key`** lists, imports, limits, switches and removes keys.
 - **Cancels and group control messages have groups of their own:** `control.cancel`, `control.newgroup`, `control.rmgroup` and `control.checkgroups`. They no longer appear in the groups they name, and you can [store them apart](docs/handbook/06-storage.md#control-messages). Peers get what they got before. Accounts that may read `*` see the four groups.
 - `gonn stats` and the metrics count the checks and say whether GnuPG works. See [Metrics](docs/reference/metrics.md).
+
+## 2026-12-29: The version on the welcome page
+
+### Features
+
+- **The welcome page of the web listener shows the version of gonn.** The page needs no login, so everybody who reaches it can read the version. To hide it, set `web.show-version` to `false`, or use `GONN_WEB_SHOW_VERSION` or `--web.show-version`. See [the web service](docs/reference/site-yaml.md#web-service).
+
+## 2026-12-29: Names in legacy character sets
+
+### Features
+
+- **gonn no longer rejects articles for the character set of a name.** Until now it refused every article and post with a name in `From` that was encoded in another character set than UTF-8, ISO-8859-1 and US-ASCII, such as ISO-8859-15 or Windows-1252. The same held for `Approved` in moderated groups. Peers' articles with such names in raw bytes are now taken too. What was rejected is remembered and does not come again. See [Malformed headers](docs/reference/nntp-responses.md#malformed-headers).
 
 ## 2026-12-29: Loose ends, part one
 

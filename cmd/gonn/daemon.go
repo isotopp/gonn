@@ -395,6 +395,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Admission: server.admission, History: history, Controls: controls, Storage: storageManager, Outbound: server.outbound,
 		SyncRounds: server.rounds, LoginFailures: server.logins, Readers: server.readerCore, Users: server.users,
 		PeersApp: web.Peers, ReadersApp: web.Readers, Handbooks: handbooks.Published,
+		Version: releaseName(),
 	})
 	server.management.SetLoginWait(cfg.Web.LoginWait)
 	listeners, err := server.prepareListeners(cfg)

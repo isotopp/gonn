@@ -156,7 +156,7 @@ Each service has an `enabled` switch and one or more addresses:
 |---|---|---|
 | NNTP, for peers and readers | `nntp.enabled`, `nntp.implicit-tls`, `nntp.starttls` | on, `127.0.0.1:1563`, `127.0.0.1:1119` |
 | Reader mode | `reader.enabled` | off |
-| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, none |
+| Management | `web.enabled`, `web.address`, `web.peers`, `web.readers`, `web.show-version`, `web.trusted-proxies` | off, `127.0.0.1:8443`, on, off, on, none |
 | Metrics | `metrics.enabled`, `metrics.address`, `metrics.token-file` | off, `127.0.0.1:9564`, none |
 
 The NNTP service can listen in both TLS modes at once. Set one address to the empty string to offer only the other. An enabled service needs at least one address.
@@ -165,7 +165,7 @@ The NNTP service can listen in both TLS modes at once. Set one address to the em
 
 The management listener has a switch for each of its web apps. `web.peers` offers the peers' subscription app at `/peers/` ([chapter 9](09-subscriptions.md#letting-the-peer-manage-its-own-request)), and `web.readers` the [web interface for readers](10-readers.md#the-web-interface-for-readers) at `/readers/`, a newsreader in the browser. An app that is off answers `404`. Each app has its version in its path, such as `/peers/v1/`. `/peers/` and `/readers/` lead to the current one, so give people those addresses.
 
-`/` is a welcome page that offers the apps that are on, and the handbooks. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`, the [handbook for peers](../peer/README.md) at `/handbooks/peer/`, and the [handbook for readers](../reader/README.md) at `/handbooks/reader/`. They are the same on every site and show nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep them from the public all the same.
+`/` is a welcome page that offers the apps that are on, and the handbooks. At its end it shows the version of gonn; `gonn config set web.show-version false` takes that away. **The handbooks need no login and have no switch:** whoever reaches the listener can read this documentation at `/handbooks/operator/`, the [handbook for peers](../peer/README.md) at `/handbooks/peer/`, and the [handbook for readers](../reader/README.md) at `/handbooks/reader/`. They are the same on every site and show nothing of yours. [Chapter 15](15-security.md#network-exposure) says how to keep them from the public all the same.
 
 The conventional NNTP ports are 563 for implicit TLS and 119 for STARTTLS. On Linux, ports below 1024 need `CAP_NET_BIND_SERVICE` (chapter 3). Peers and readers use the same ports, so a site needs only these two.
 

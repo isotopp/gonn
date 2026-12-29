@@ -85,6 +85,8 @@ type Options struct {
 	// Handbooks are the books at /handbooks/. Their pages are made when the
 	// listener opens for the first time.
 	Handbooks []handbooks.Handbook
+	// Version is the release of gonn, for the welcome page.
+	Version string
 }
 
 // Daemon is the daemon state the management handlers read and change. It
@@ -134,6 +136,8 @@ type Service struct {
 	peersApp, readersApp web.App
 	// handbooks are for the page at /.
 	handbooks []handbooks.Handbook
+	// version is for the welcome page.
+	version string
 	// handbookPages makes the pages of the handbooks at its first call, and
 	// returns the same ones after that.
 	handbookPages func() (map[string]handbooks.File, error)
@@ -166,7 +170,7 @@ func New(options Options) *Service {
 		verify:     verify,
 		users:      options.Users,
 		peersApp:   options.PeersApp, readersApp: options.ReadersApp,
-		handbooks: options.Handbooks,
+		handbooks: options.Handbooks, version: options.Version,
 		handbookPages: sync.OnceValues(func() (map[string]handbooks.File, error) {
 			return handbooks.Render(options.Handbooks, stylesheet)
 		}),
