@@ -75,7 +75,7 @@ The feeds of a [legacy peer](08-peers.md#legacy-peers) have neither TLS nor a lo
 - **Anybody who sends from the address can feed you**: other users of that host, others behind its NAT, a later owner of the address, and for a host name whoever controls the DNS. An answer from a forged DNS also counts. Prefer fixed addresses, and small networks to large ones.
 - **Such a feed can do no more than a peer with a login**: offer articles. They go through the same checks. A group control message takes effect by itself only with a good signature, as from every peer. An `Approved` header is as easy to forge as from any peer.
 - **Never by address or without TLS**: readers, the web, and every password. From the address of a legacy peer, `AUTHINFO` without TLS gets `483`, as from any other. gonn sends no login to a legacy peer, also when it asks for one.
-- **Its sessions do not count among those waiting for a login**, and the limit for one address does not hold them back. Only `GONN_MAX_SESSIONS` does.
+- **Its sessions do not count among those waiting for a login**, and the limit for one address does not hold them back, unless you have paused the peer. Instead, all sessions of one legacy peer together may take a quarter of `GONN_MAX_SESSIONS`, so it cannot shut out the others.
 
 Give such a peer no group that is not public. Let only its address through the firewall to port 119, if the port serves nobody else. `gonn peer list` shows which peers are legacy, and gonn warns of each at the start.
 
@@ -95,6 +95,7 @@ Logins in transit mode, in reader mode and on management are defended in the sam
 | Limit | Default | A further connection gets |
 |---|---|---|
 | All sessions | `GONN_MAX_SESSIONS`, 256 | `400 Too many connections` |
+| Sessions of one [legacy peer](#legacy-peers) before TLS | a quarter of `GONN_MAX_SESSIONS`, 64 | `400 Too many connections of this peer` |
 | Sessions that have not logged in | half of `GONN_MAX_SESSIONS` | `400 Too many sessions waiting for login` |
 | Sessions that have not logged in, from one address (IPv6: one /64) | `GONN_MAX_LOGIN_SESSIONS_PER_ADDRESS`, 8 | `400 Too many sessions waiting for login from your address` |
 

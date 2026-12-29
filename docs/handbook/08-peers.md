@@ -498,7 +498,7 @@ The second name is the host to connect to. Another port than 119 goes after it, 
 | Entry | Example | Limits |
 |---|---|---|
 | Host name | `news.example.org` | gonn takes all its IPv4 and IPv6 addresses. Not `localhost`. |
-| Address | `192.0.2.25`, `2001:db8:25::25` | Not a loopback address |
+| Address | `192.0.2.25`, `2001:db8:25::25` | Not a loopback, link-local, multicast or broadcast address |
 | Network | `192.0.2.0/28`, `2001:db8:25::/64` | Written with its first address. At most a /24 for IPv4 and a /64 for IPv6 |
 
 `peer legacy inbound set` replaces the whole list, so give all entries each time. Two legacy peers cannot have the same address: gonn refuses an entry that overlaps another peer's.
@@ -507,7 +507,8 @@ The second name is the host to connect to. Another port than 119 goes after it, 
 
 - gonn looks a name up when you enter it, at the start, on `gonn reload`, and every 15 minutes. So after a move it can take 15 minutes until gonn knows the new address; `gonn reload` is faster.
 - If the lookup fails, the last answer holds for a day. After that the name stands for no address, and the peer cannot feed you until the DNS works again.
-- If the names of two legacy peers lead to the same address, it belongs to neither of them, and gonn logs `legacy peers share an address`.
+- If the names of two legacy peers lead to the same address, it belongs to neither of them, and gonn logs `legacy peers share an address`. If one of them has the address as an address or network, it keeps it, and the name of the other does not get it.
+- An answer with more than 32 IPv4 or 32 IPv6 addresses counts as a failed lookup.
 - gonn never asks which name belongs to an address, so reverse DNS does not matter.
 
 gonn connects to the address that the DNS gives at that moment. INN does not follow a change at once. If your address changes, theirside must load `incoming.conf` again, and flush innfeed.
@@ -543,6 +544,7 @@ theirside to ourside:
 | No connection to port 119 | `nntp.starttls` is still on loopback, or a firewall is in the way |
 | `483 Encryption required` | gonn does not know the address. theirside connects from another one than you entered, perhaps from its IPv6 address; the DNS has not answered yet; or something hides the address. Look for `lookup of a legacy peer's host failed` and `legacy peers share an address` in gonn's log. Also: innfeed sends a login. Take it out of `innfeed.conf`. |
 | `400 Inbound feed temporarily unavailable` | You have paused the peer |
+| `400 Too many connections of this peer` | It has a quarter of `GONN_MAX_SESSIONS` open, 64 of 256 |
 | Nothing is wrong any more, and still nothing comes | innfeed waits longer after each failure: half a minute at first, then twice as long each time, up to an hour (`max-reconnect-time` in `innfeed.conf`). It keeps the articles meanwhile. `ctlinnd flush innfeed!` starts a new one, which tries at once. |
 
 ourside to theirside: the articles wait in the queue, and gonn tries again every two seconds. `outbound connection failed` in its log has the reason:
