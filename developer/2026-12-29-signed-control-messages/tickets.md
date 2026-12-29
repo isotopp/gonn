@@ -20,17 +20,17 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T04 done
-  class T01 inflight
-  class T02,T03,T05,T06,T07,T08 todo
+  class T01,T04 done
+  class T02 inflight
+  class T03,T05,T06,T07,T08 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
 
 | Ticket | Stories | Prerequisites | Merge commit |
 |---|---|---|---|
-| 🔶 [T-01: GnuPG 1.4 in the image](#t-01) | US-05 | none | |
-| 🟥 [T-02: Check a signature](#t-02) | US-01 | [T-01](#t-01) | |
+| 🟢 [T-01: GnuPG 1.4 in the image](#t-01) | US-05 | none | `31aaf527` |
+| 🔶 [T-02: Check a signature](#t-02) | US-01 | [T-01](#t-01) | |
 | 🟥 [T-03: Keys and their patterns](#t-03) | US-04, US-05 | [T-02](#t-02) | |
 | 🟢 [T-04: Control groups](#t-04) | US-03 | none | `3f8bb235` |
 | 🟥 [T-05: The review list knows signatures](#t-05) | US-01 | [T-02](#t-02), [T-03](#t-03) | |
