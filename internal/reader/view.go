@@ -54,12 +54,7 @@ func (s *Service) View(identity Identity) (*View, bool) {
 
 // keepsJunk reports whether admission files articles in groups.Junk now.
 func (s *Service) keepsJunk(settings Settings) bool {
-	if !settings.Junk {
-		return false
-	}
-	state := admission.State{Groups: settings.Catalogue, Storage: s.storage.Active()}
-	state.Articles.Junk = true
-	return state.JunkOff() == nil
+	return settings.Junk && admission.NoRoomForJunk(settings.Catalogue, s.storage.Active()) == nil
 }
 
 var everyGroup, _ = groups.Compile("*")

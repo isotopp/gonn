@@ -59,6 +59,30 @@ func (s *proposalSite) offer(newsgroups, headers string) string {
 	return id
 }
 
+// told sends a newgroup for local.told with a description that is not safe to
+// show.
+func (s *proposalSite) told() {
+	s.t.Helper()
+	body := strings.Replace(transferArticle("local.told", "<told@y.example>", s.date("Date", 0)+"Control: newgroup local.told moderated\r\n"),
+		"body\r\n", "For your newsgroups file:\r\nlocal.told\tTold \u202e\u009b2J (Moderated)\r\n", 1)
+	if got, err := s.fileRaw("<told@y.example>", body); got != counters.TransferJunked {
+		s.t.Fatalf("%v, %v", got, err)
+	}
+}
+
+func (s *proposalSite) withDefaultKeys() {
+	s.t.Helper()
+	dir := s.t.TempDir()
+	keys, err := controlkeys.Load(dir)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if keys, _, err = keys.InstallDefaults(dir); err != nil {
+		s.t.Fatal(err)
+	}
+	s.service.PublishControlChecks(admission.ControlChecks{Checker: s.checker, Keys: keys})
+}
+
 // articles sends three articles of two authors.
 func (s *proposalSite) articles(group, headers string) {
 	s.t.Helper()
@@ -110,23 +134,11 @@ func (s *proposalSite) pending() string {
 
 func TestListUnknownGroups(t *testing.T) {
 	s := newProposalSite(t)
-	dir := t.TempDir()
-	keys, err := controlkeys.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if keys, _, err = keys.InstallDefaults(dir); err != nil {
-		t.Fatal(err)
-	}
-	s.service.PublishControlChecks(admission.ControlChecks{Checker: s.checker, Keys: keys})
+	s.withDefaultKeys()
 	s.articles("local.new", "Approved: x@example.net\r\n")
 	s.articles("rec.new", "")
 	s.offer("local.once", "")
-	body := strings.Replace(transferArticle("local.told", "<told@y.example>", s.date("Date", 0)+"Control: newgroup local.told moderated\r\n"),
-		"body\r\n", "For your newsgroups file:\r\nlocal.told\tTold \u202e\u009b2J (Moderated)\r\n", 1)
-	if got, err := s.fileRaw("<told@y.example>", body); got != counters.TransferJunked {
-		t.Fatalf("%v, %v", got, err)
-	}
+	s.told()
 
 	list := s.list(true)
 	if list.Proposals != 3 || len(list.Groups) != 4 {
@@ -235,6 +247,34 @@ func TestACarriedGroupIsNoProposal(t *testing.T) {
 				t.Errorf("still counted: %+v", rows)
 			}
 		})
+	}
+}
+
+// The statistics must not wait for a reload or a write, which hold the groups lock.
+func TestProposalsAreCountedDuringAReload(t *testing.T) {
+	s := newProposalSite(t)
+	s.articles("local.new", "")
+	s.newgroup("local.other")
+	reload, err := s.service.PrepareGroupsReload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reload.Discard()
+	counted := make(chan int, 1)
+	go func() {
+		count, err := s.service.CountProposals(t.Context())
+		if err != nil {
+			count = -1
+		}
+		counted <- count
+	}()
+	select {
+	case count := <-counted:
+		if count != 2 {
+			t.Errorf("%d proposals are counted; want 2", count)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the count waits for the reload")
 	}
 }
 

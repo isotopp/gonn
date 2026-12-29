@@ -2,13 +2,14 @@ package admission_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"gonn/internal/admission"
-	"gonn/internal/controlkeys"
 	"gonn/internal/counters"
 	"gonn/internal/groups"
 )
@@ -46,29 +47,12 @@ func (s *proposalSite) wantNothingChanged(file, proposed string) {
 	}
 }
 
-func (s *proposalSite) withDefaultKeys() {
-	s.t.Helper()
-	dir := s.t.TempDir()
-	keys, err := controlkeys.Load(dir)
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	if keys, _, err = keys.InstallDefaults(dir); err != nil {
-		s.t.Fatal(err)
-	}
-	s.service.PublishControlChecks(admission.ControlChecks{Checker: s.checker, Keys: keys})
-}
-
 func TestCreateUnknownGroups(t *testing.T) {
 	s := newProposalSite(t)
 	s.articles("local.plain", "")
 	s.offer("local.once", "")
 	s.articles("local.told", "")
-	body := strings.Replace(transferArticle("local.told", "<told@y.example>", s.date("Date", 0)+"Control: newgroup local.told moderated\r\n"),
-		"body\r\n", "For your newsgroups file:\r\nlocal.told\tTold \u202e\u009b2J (Moderated)\r\n", 1)
-	if got, err := s.fileRaw("<told@y.example>", body); got != counters.TransferJunked {
-		t.Fatalf("%v, %v", got, err)
-	}
+	s.told()
 	s.newgroup("local.open")
 	s.newgroup("local.waits")
 	s.checker.verdict = keyOff
@@ -109,7 +93,7 @@ func TestCreateUnknownGroupsRefuses(t *testing.T) {
 		"local.approved":   "say --moderated or --moderated=false",
 		"local.good maybe": "want moderated or unmoderated",
 		"local..x":         "invalid newsgroup name",
-		"junk":             "",
+		"junk":             "junk is the group for articles that name no carried group; it cannot be added",
 	} {
 		got, err := s.create("local.good unmoderated", arg)
 		if arg == "local.good maybe" {
@@ -212,6 +196,71 @@ func TestCreateGroupsLike(t *testing.T) {
 	}
 	if got := s.pending(); got != "" {
 		t.Errorf("on the review list are %q", got)
+	}
+}
+
+// The groups are chosen without the lock that every article takes. What changes
+// between that and the creation is a change since the question all the same.
+func TestCreateSeesWhatChangesMeanwhile(t *testing.T) {
+	carry := func(s *proposalSite) {
+		if _, err := s.service.SetGroup([]string{"odd.a", "false"}, true); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		change func(s *proposalSite)
+		// like and named say whether --like and create refuse, if they had a question.
+		like, named bool
+		// without is what CreateGroupsLike prints if it had none.
+		without string
+	}{
+		"nothing":           {func(*proposalSite) {}, false, false, "created odd.a\ncreated odd.b, moderated\n"},
+		"more articles":     {func(s *proposalSite) { s.articles("odd.a", "") }, false, false, "created odd.a\ncreated odd.b, moderated\n"},
+		"carried":           {carry, true, true, ""},
+		"on the junk list":  {func(s *proposalSite) { s.junkListOf("odd.b") }, true, true, "created odd.a\n"},
+		"a newgroup":        {func(s *proposalSite) { s.newgroup("odd.b") }, true, true, "created odd.a\ncreated odd.b\n"},
+		"a new proposal":    {func(s *proposalSite) { s.newgroup("odd.c") }, true, false, "created odd.a\ncreated odd.b, moderated\ncreated odd.c\n"},
+		"an open article":   {func(s *proposalSite) { s.offer("odd.b", "") }, true, true, "created odd.a\ncreated odd.b\n"},
+		"another hierarchy": {func(s *proposalSite) { s.newgroup("odder.c") }, false, false, "created odd.a\ncreated odd.b, moderated\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			site := func() (*proposalSite, string, func()) {
+				s := newProposalSite(t)
+				s.articles("odd.a", "")
+				s.articles("odd.b", "Approved: x@example.net\r\n")
+				list, err := s.service.GroupsLike(t.Context(), "odd.a")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return s, admission.ChoiceOf(list.Groups), sync.OnceFunc(func() { tc.change(s) })
+			}
+			check := func(command string, s *proposalSite, refuses bool, out string, err error) {
+				t.Helper()
+				if (err != nil) != refuses {
+					t.Errorf("%s printed %q, %v; want a refusal: %v", command, out, err, refuses)
+				}
+				if _, carried := s.service.Groups().Lookup("odd.b"); carried == refuses {
+					t.Errorf("%s: odd.b is carried: %v", command, carried)
+				}
+			}
+			s, shown, change := site()
+			out, err := s.service.CreateGroupsLikeWhile(t.Context(), []string{shown, "odd.a"}, change)
+			check("--like", s, tc.like, out, err)
+			s, shown, change = site()
+			out, err = s.service.CreateUnknownGroupsWhile(t.Context(), []string{shown, "odd.a", "odd.b moderated"}, change)
+			check("create", s, tc.named, out, err)
+			s, _, change = site()
+			if out, err := s.service.CreateGroupsLikeWhile(t.Context(), []string{"", "odd.a"}, change); out != tc.without || (err != nil) != (tc.without == "") {
+				t.Errorf("without a question: %q, %v; want %q", out, err, tc.without)
+			}
+		})
+	}
+	s := newProposalSite(t)
+	s.articles("odd.a", "")
+	next := 0
+	out, err := s.service.CreateGroupsLikeWhile(t.Context(), []string{"", "odd.a"}, func() { next++; s.newgroup(fmt.Sprintf("odd.n%d", next)) })
+	if !errors.Is(err, admission.ErrChoiceChanged) || next > 10 {
+		t.Errorf("with a change each time: %q, %v after %d", out, err, next)
 	}
 }
 

@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"gonn/internal/groups"
-	"gonn/internal/junklist"
 	"gonn/internal/metadata"
 	"gonn/internal/proposals"
 )
@@ -45,7 +44,7 @@ type UnknownAnswer struct {
 
 // LookUpUnknownGroup returns what gonn knows of a group now.
 func (a *Service) LookUpUnknownGroup(ctx context.Context, name string) (UnknownAnswer, error) {
-	view, err := a.viewUnknown(ctx, a.published)
+	view, err := a.viewUnknown(ctx)
 	if err != nil {
 		return UnknownAnswer{}, err
 	}
@@ -58,7 +57,7 @@ func (a *Service) LookUpUnknownGroup(ctx context.Context, name string) (UnknownA
 
 // GroupsLike returns the groups that CreateGroupsLike would create for name.
 func (a *Service) GroupsLike(ctx context.Context, name string) (UnknownGroups, error) {
-	view, err := a.viewUnknown(ctx, a.published)
+	view, err := a.viewUnknown(ctx)
 	if err != nil {
 		return UnknownGroups{}, err
 	}
@@ -88,10 +87,14 @@ func (v unknownView) like(name string) (UnknownGroups, error) {
 	return list, nil
 }
 
-// locked is the catalogue and the junk list for viewUnknown, for a caller that
-// holds groupsMu.
-func (a *Service) locked() (groups.Catalogue, junklist.List) {
-	return a.groups, a.currentJunkList()
+// choice is what a command wants to create.
+type choice struct {
+	groups    []UnknownGroup
+	moderated map[string]bool
+	// hierarchy is set if the groups are to be all proposals in it.
+	hierarchy string
+	// settled names the groups that need not be created.
+	settled string
 }
 
 // CreateUnknownGroups creates groups that gonn knows of, all or none. args are the
@@ -101,99 +104,177 @@ func (a *Service) locked() (groups.Catalogue, junklist.List) {
 // approved, the operator has to say it. A group that is carried meanwhile is named
 // and left as it is. Its newgroup is resolved with each group.
 func (a *Service) CreateUnknownGroups(ctx context.Context, args []string) (string, error) {
+	return a.create(ctx, func(view unknownView) (choice, error) { return view.chooseNamed(args) })
+}
+
+func (v unknownView) chooseNamed(args []string) (choice, error) {
 	if len(args) < 2 {
-		return "", errors.New("expected at least one group")
+		return choice{}, errors.New("expected at least one group")
 	}
-	a.groupsMu.Lock()
-	defer a.groupsMu.Unlock()
-	view, err := a.viewUnknown(ctx, a.locked)
-	if err != nil {
-		return "", err
-	}
-	var text strings.Builder
-	var chosen []UnknownGroup
-	moderated := map[string]bool{}
+	var settled strings.Builder
+	chosen := choice{moderated: map[string]bool{}}
 	named := map[string]bool{}
 	for _, arg := range args[1:] {
 		name, state, stated := strings.Cut(arg, " ")
 		if stated && state != "moderated" && state != "unmoderated" {
-			return "", fmt.Errorf("%q: want moderated or unmoderated after the name", arg)
+			return choice{}, fmt.Errorf("%q: want moderated or unmoderated after the name", arg)
 		}
 		if named[name] {
 			continue
 		}
 		named[name] = true
 		if !groups.ValidName(name) {
-			return "", fmt.Errorf("invalid newsgroup name %q", name)
+			return choice{}, fmt.Errorf("invalid newsgroup name %q", name)
 		}
 		if err := checkAddable(name); err != nil {
-			return "", err
+			return choice{}, err
 		}
-		group, err := view.group(name)
+		group, err := v.group(name)
 		switch {
 		case errors.Is(err, proposals.ErrCarried):
-			fmt.Fprintf(&text, "%s: %v already\n", name, err)
+			fmt.Fprintf(&settled, "%s: %v already\n", name, err)
 			continue
 		case errors.Is(err, proposals.ErrJunkList), errors.Is(err, errNeverSeen):
-			return "", fmt.Errorf("%s: %w; create it with gonn group add; nothing was created", name, err)
+			return choice{}, fmt.Errorf("%s: %w; create it with gonn group add; nothing was created", name, err)
 		case err != nil:
-			return "", err
+			return choice{}, err
 		}
-		moderated[name] = group.Moderated
+		chosen.moderated[name] = group.Moderated
 		if stated {
-			moderated[name] = state == "moderated"
+			chosen.moderated[name] = state == "moderated"
 		} else if group.MaybeModerated {
-			return "", fmt.Errorf("%s: all articles are approved, so the group may be moderated; say --moderated or --moderated=false; nothing was created", name)
+			return choice{}, fmt.Errorf("%s: all articles are approved, so the group may be moderated; say --moderated or --moderated=false; nothing was created", name)
 		}
-		chosen = append(chosen, group)
+		chosen.groups = append(chosen.groups, group)
 	}
-	if len(chosen) == 0 {
-		return text.String(), nil
+	if len(chosen.groups) > 0 && args[0] != "" && args[0] != ChoiceOf(chosen.groups) {
+		return choice{}, ErrChoiceChanged
 	}
-	if args[0] != "" && args[0] != ChoiceOf(chosen) {
-		return "", ErrChoiceChanged
-	}
-	created, err := a.createChosen(ctx, view, chosen, moderated)
-	return text.String() + created, err
+	chosen.settled = settled.String()
+	return chosen, nil
 }
 
 // CreateGroupsLike creates the groups of GroupsLike, all or none. args are their
 // ChoiceOf, or "" without a question, and the name. A group with nothing but
 // approved articles is moderated, as the question said.
 func (a *Service) CreateGroupsLike(ctx context.Context, args []string) (string, error) {
-	if len(args) != 2 {
-		return "", errors.New("expected one group")
-	}
-	a.groupsMu.Lock()
-	defer a.groupsMu.Unlock()
-	view, err := a.viewUnknown(ctx, a.locked)
-	if err != nil {
-		return "", err
-	}
-	list, err := view.like(args[1])
-	if err != nil {
-		return "", err
-	}
-	if args[0] != "" && args[0] != ChoiceOf(list.Groups) {
-		return "", ErrChoiceChanged
-	}
-	moderated := map[string]bool{}
-	for _, group := range list.Groups {
-		moderated[group.Name] = group.Moderated || group.MaybeModerated
-	}
-	return a.createChosen(ctx, view, list.Groups, moderated)
+	return a.create(ctx, func(view unknownView) (choice, error) { return view.chooseLike(args) })
 }
 
-// createChosen writes the group file once with all the groups. After that they
-// are created, and a newgroup that cannot be resolved is only named. The caller
-// holds groupsMu.
-func (a *Service) createChosen(ctx context.Context, view unknownView, chosen []UnknownGroup, moderated map[string]bool) (string, error) {
+func (v unknownView) chooseLike(args []string) (choice, error) {
+	if len(args) != 2 {
+		return choice{}, errors.New("expected one group")
+	}
+	list, err := v.like(args[1])
+	if err != nil {
+		return choice{}, err
+	}
+	if args[0] != "" && args[0] != ChoiceOf(list.Groups) {
+		return choice{}, ErrChoiceChanged
+	}
+	chosen := choice{groups: list.Groups, moderated: map[string]bool{}, hierarchy: proposals.Hierarchy(args[1])}
+	for _, group := range list.Groups {
+		chosen.moderated[group.Name] = group.Moderated || group.MaybeModerated
+	}
+	return chosen, nil
+}
+
+// createTries is how often create chooses again.
+const createTries = 5
+
+// create creates what choose finds in a view of the unknown groups. Every article
+// takes groupsMu, so the view, which takes long, is made without it. Under the
+// lock only the chosen groups are looked at again. If one has changed meanwhile,
+// everything starts anew, so that choose compares what is new with what the
+// operator was shown.
+func (a *Service) create(ctx context.Context, choose func(unknownView) (choice, error)) (string, error) {
+	for range createTries {
+		view, err := a.viewUnknown(ctx)
+		if err != nil {
+			return "", err
+		}
+		chosen, err := choose(view)
+		if err != nil {
+			return "", err
+		}
+		if len(chosen.groups) == 0 {
+			return chosen.settled, nil
+		}
+		created, err := a.createChosen(ctx, view, chosen)
+		if !errors.Is(err, ErrChoiceChanged) {
+			return chosen.settled + created, err
+		}
+	}
+	return "", ErrChoiceChanged
+}
+
+// checkChosen returns ErrChoiceChanged if something that a choice depends on is no
+// longer as in the view that it was made from. The caller holds groupsMu, so that
+// only the counts can change after that.
+func (a *Service) checkChosen(ctx context.Context, chosen choice) error {
+	names := make([]string, len(chosen.groups))
+	for i, group := range chosen.groups {
+		names[i] = group.Name
+	}
+	waiting, err := a.controls.PendingNewgroupsFor(ctx, names)
+	if err != nil {
+		return err
+	}
+	ids := make(map[string]string, len(waiting))
+	for _, control := range waiting {
+		ids[control.Scope] = control.MessageID
+	}
+	junk, keys := a.currentJunkList(), a.currentControlChecks().Keys
+	for _, group := range chosen.groups {
+		id := ""
+		if group.Newgroup != nil {
+			id = group.Newgroup.MessageID
+		}
+		_, key := keys.PatternFor(group.Name)
+		if proposals.Undecided(a.groups, junk, group.Name) != nil || key != group.Key || ids[group.Name] != id {
+			return ErrChoiceChanged
+		}
+		if group.MaybeModerated {
+			if articles, approved := a.unknown.Counts(group.Name); approved < articles {
+				return ErrChoiceChanged
+			}
+		}
+	}
+	if chosen.hierarchy == "" {
+		return nil
+	}
+	proposed, err := a.proposed(ctx)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		delete(proposed, name)
+	}
+	for name := range proposed {
+		if proposals.Hierarchy(name) == chosen.hierarchy {
+			if _, key := keys.PatternFor(name); !key {
+				return ErrChoiceChanged
+			}
+		}
+	}
+	return nil
+}
+
+// createChosen writes the group file once with all the groups, or returns the error
+// of checkChosen. After that they are created, and a newgroup that cannot be
+// resolved is only named.
+func (a *Service) createChosen(ctx context.Context, view unknownView, chosen choice) (string, error) {
+	a.groupsMu.Lock()
+	defer a.groupsMu.Unlock()
+	if err := a.checkChosen(ctx, chosen); err != nil {
+		return "", err
+	}
 	entries := a.groups.Entries()
 	var text strings.Builder
 	var names []string
 	var resolved []metadata.PendingControl
-	for _, group := range chosen {
-		created := groups.Group{Name: group.Name, Moderated: moderated[group.Name]}
+	for _, group := range chosen.groups {
+		created := groups.Group{Name: group.Name, Moderated: chosen.moderated[group.Name]}
 		// Cleaning can leave a text that is no description.
 		if group.Newgroup != nil && groups.CheckDescription(group.Newgroup.Description) == nil {
 			created.Description = group.Newgroup.Description

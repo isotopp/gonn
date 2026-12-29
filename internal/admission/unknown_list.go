@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"gonn/internal/articletext"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
-	"gonn/internal/junklist"
 	"gonn/internal/metadata"
 	"gonn/internal/proposals"
 	"gonn/internal/unknowngroups"
@@ -130,10 +130,10 @@ type unknownView struct {
 	site    *proposals.Site
 }
 
-// viewUnknown reads the counts and the newgroups that wait. active returns the
-// catalogue and the junk list. It is called last, so that a group that is decided
-// on meanwhile is left out.
-func (a *Service) viewUnknown(ctx context.Context, active func() (groups.Catalogue, junklist.List)) (unknownView, error) {
+// viewUnknown reads the counts and the newgroups that wait. The catalogue and the
+// junk list come last, so that a group that is decided on meanwhile is left out.
+// With many groups it takes some tenths of a second, so the caller holds no lock.
+func (a *Service) viewUnknown(ctx context.Context) (unknownView, error) {
 	view := unknownView{rows: map[string]unknowngroups.Group{}, waiting: map[string]metadata.PendingControl{}}
 	if a.unknown != nil {
 		for _, group := range a.unknown.Groups() {
@@ -154,16 +154,9 @@ func (a *Service) viewUnknown(ctx context.Context, active func() (groups.Catalog
 			view.rows[control.Scope] = row
 		}
 	}
-	carried, junk := active()
-	view.site = proposals.NewSite(carried, junk, a.currentControlChecks().Keys.PatternFor)
-	return view, nil
-}
-
-// published is the catalogue and the junk list for viewUnknown, for a caller
-// without a lock.
-func (a *Service) published() (groups.Catalogue, junklist.List) {
 	active := a.State()
-	return active.Groups, active.JunkList
+	view.site = proposals.NewSite(active.Groups, active.JunkList, a.currentControlChecks().Keys.PatternFor)
+	return view, nil
 }
 
 // errNeverSeen is the error for a group that is in no article and no newgroup.
@@ -190,7 +183,7 @@ func (v unknownView) group(name string) (UnknownGroup, error) {
 		group.Proposal = true
 		group.Newgroup = &WaitingNewgroup{
 			MessageID: control.MessageID, Received: control.Received.UTC().Truncate(time.Second), Moderated: control.Moderated,
-			Description: unknowngroups.OneLine(control.Description, groups.MaxDescriptionBytes), Signature: listedSignature(control.Signature),
+			Description: articletext.SafeLine(control.Description, groups.MaxDescriptionBytes), Signature: listedSignature(control.Signature),
 		}
 	}
 	return group, nil
@@ -201,7 +194,7 @@ func (v unknownView) group(name string) (UnknownGroup, error) {
 // changed by hand, can leave a group in the counts that is decided on. So the
 // groups are looked at again here. What strangers wrote is safe on a terminal.
 func (a *Service) ListUnknownGroups(ctx context.Context, all bool) (UnknownGroups, error) {
-	view, err := a.viewUnknown(ctx, a.published)
+	view, err := a.viewUnknown(ctx)
 	if err != nil {
 		return UnknownGroups{}, err
 	}
@@ -242,27 +235,36 @@ func unknownGroup(row unknowngroups.Group, proposal proposals.Proposal) UnknownG
 	return group
 }
 
-// CountProposals returns the number of groups that ListUnknownGroups proposes.
+// CountProposals returns the number of groups that ListUnknownGroups proposes. It
+// never waits for groupsMu, which is held through a reload: the statistics need
+// it.
 func (a *Service) CountProposals(ctx context.Context) (int, error) {
+	proposed, err := a.proposed(ctx)
+	return len(proposed), err
+}
+
+// proposed returns the names of the groups that are proposals. It does not take
+// groupsMu, so its caller may hold it or not.
+func (a *Service) proposed(ctx context.Context) (map[string]struct{}, error) {
 	var names []string
 	if a.controls != nil {
 		var err error
 		if names, err = a.controls.PendingNewgroupNames(ctx); err != nil {
-			return 0, err
+			return nil, err
 		}
 		names = slices.DeleteFunc(names, groups.IsReserved)
 	}
 	if a.unknown != nil {
 		names = append(names, a.unknown.Proposals()...)
 	}
-	active := a.State()
+	carried, junk := *a.carried.Load(), a.currentJunkList()
 	proposed := make(map[string]struct{}, len(names))
 	for _, name := range names {
-		if proposals.Undecided(active.Groups, active.JunkList, name) == nil {
+		if proposals.Undecided(carried, junk, name) == nil {
 			proposed[name] = struct{}{}
 		}
 	}
-	return len(proposed), nil
+	return proposed, nil
 }
 
 // Text has a line with the number of proposals, and then the groups.

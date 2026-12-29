@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"gonn/internal/admission"
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
 	"gonn/internal/junklist"
@@ -212,8 +213,7 @@ func (s *daemon) setConfig(args []string) (string, error) {
 	}
 	if args[0] == junkSetting && file.Articles.Junk {
 		state := s.admission.State()
-		state.Articles.Junk = true
-		if err := state.JunkOff(); err != nil {
+		if err := admission.NoRoomForJunk(state.Groups, state.Storage); err != nil {
 			return "", fmt.Errorf("the group junk cannot be switched on: %w", err)
 		}
 	}

@@ -119,14 +119,14 @@ type Service struct {
 	// unapprovedLogged is when an unapproved article from each peer was
 	// last logged at INFO; mu guards it.
 	unapprovedLogged map[string]time.Time
-	// uncheckedWarned is when a control message that could not be checked was
-	// last logged. checkFailed is when a message without a carried group was
-	// first deferred for a failed check, by Message-ID. mu guards both.
-	uncheckedWarned time.Time
-	checkFailed     map[string]time.Time
-	// junkWarned is when an article that the junk buffer did not take was last
-	// logged; mu guards it.
-	junkWarned time.Time
+	// checkFailed is when a message without a carried group was first deferred
+	// for a failed check, by Message-ID; mu guards it.
+	checkFailed map[string]time.Time
+
+	// These bound the warnings that strangers can cause: a control message that
+	// could not be checked, an article that the junk buffer did not take, a full
+	// list of pending controls, and its full size cap for checkgroups.
+	uncheckedWarned, junkWarned, fullWarned, sizeWarned everyMinute
 
 	// unknown is Options.Unknown, which has a lock of its own. unknownFailed
 	// says that the last SaveUnknownGroups failed.
@@ -142,18 +142,17 @@ type Service struct {
 	// pending control message is written and through a groups reload.
 	groupsMu sync.Mutex
 	groups   groups.Catalogue
+	// carried is a copy of groups for CountProposals, which must not wait for
+	// groupsMu.
+	carried atomic.Pointer[groups.Catalogue]
 	// hierarchies are those of groups, or nil until yields needs them.
 	hierarchies map[string]struct{}
 	// maxPending limits the pending control messages, checkgroupsLimits
 	// the body of a checkgroups listed, and maxCheckgroupsBytes the group
-	// lists of all pending checkgroups. fullWarned is when a full list was
-	// last logged, and sizeWarned when the checkgroups size cap was;
-	// groupsMu guards both.
+	// lists of all pending checkgroups.
 	maxPending          int
 	checkgroupsLimits   checkgroups.Limits
 	maxCheckgroupsBytes int64
-	fullWarned          time.Time
-	sizeWarned          time.Time
 
 	// settingsMu guards the settings that the daemon publishes.
 	settingsMu sync.Mutex
@@ -202,16 +201,18 @@ func New(options Options) *Service {
 		// The group file may have been changed while the daemon was stopped.
 		options.Unknown.Remove(groupNames(options.Groups)...)
 	}
-	return &Service{
+	service := &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
 		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop), groupsChanged: options.GroupsChanged,
 		unknown:  options.Unknown,
-		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
+		articles: options.Articles, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},
 		expiryChanged: make(chan struct{}, 1),
 		now:           now,
 	}
+	service.useGroups(options.Groups)
+	return service
 }
 
 // PublishArticles replaces the article settings admission files under
@@ -542,14 +543,14 @@ func (a *Service) fileArticle(ctx context.Context, transfer Transfer, id string,
 	}
 	var checked *checkedControl
 	if len(carried) == 0 {
-		var decided decision
-		checked, decided = a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
-		if errors.Is(decided.err, errNoCarriedGroup) {
-			return a.fileUnknown(ctx, transfer, parsed, raw, active, checked)
+		found := a.checkUncarried(ctx, transfer, parsed, raw, active.Storage)
+		if found.later != nil {
+			return deferred(found.later)
 		}
-		if checked == nil {
-			return decided
+		if found.genuine == nil {
+			return a.fileUnknown(ctx, transfer, parsed, raw, active, found.newgroup)
 		}
+		checked = found.genuine
 		// The check may have taken a while. The article arrives now, so that
 		// it comes after those that were filed meanwhile.
 		active, arrived = a.State(), a.now()

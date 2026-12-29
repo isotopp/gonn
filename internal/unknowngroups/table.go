@@ -23,8 +23,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"gonn/internal/article"
 	"gonn/internal/articletext"
@@ -163,7 +161,7 @@ func (t *Table) Count(parsed article.Parsed, peer string) {
 		authors[i] = t.hash(name, author)
 	}
 	approved := parsed.Approved()
-	subject := OneLine(articletext.DecodeField("Subject", cut(parsed.Headers.Get("Subject"), maxRawSubject)), maxSubject)
+	subject := articletext.SafeLine(articletext.DecodeField("Subject", cut(parsed.Headers.Get("Subject"), maxRawSubject)), maxSubject)
 	id := strings.Clone(parsed.MessageID)
 	now := t.now()
 
@@ -218,10 +216,21 @@ func (t *Table) Groups() []Group {
 			Name: group.Name, Articles: group.Articles, Approved: group.Approved, Authors: len(group.Authors),
 			First: group.First, Last: group.Last, Peers: slices.Clone(group.Peers),
 			// Again, since it can come from the database.
-			Subject: OneLine(group.Subject, maxSubject), MessageID: group.MessageID, Proposal: proposals[group.Name],
+			Subject: articletext.SafeLine(group.Subject, maxSubject), MessageID: group.MessageID, Proposal: proposals[group.Name],
 		}
 	}
 	return list
+}
+
+// Counts returns how many articles named a group, and how many of them had an
+// Approved header.
+func (t *Table) Counts(name string) (articles, approved int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if group, known := t.groups[name]; known {
+		return group.Articles, group.Approved
+	}
+	return 0, 0
 }
 
 // Proposals returns the names of the groups that are proposals, in no order.
@@ -372,25 +381,6 @@ func address(from string) string {
 
 func cut(text string, size int) []byte {
 	return []byte(text[:min(len(text), size)])
-}
-
-// OneLine returns text of a stranger as one line that is safe to show on a
-// terminal, with at most size bytes.
-func OneLine(text string, size int) string {
-	var clean strings.Builder
-	for _, r := range text { // A broken character comes as U+FFFD.
-		switch {
-		case unicode.IsSpace(r), r == '\u2028', r == '\u2029':
-			r = ' '
-		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
-			continue
-		}
-		if clean.Len()+utf8.RuneLen(r) > size {
-			break
-		}
-		clean.WriteRune(r)
-	}
-	return strings.TrimSpace(clean.String())
 }
 
 // order is a heap of groups. Those with the fewest articles come first, and of
