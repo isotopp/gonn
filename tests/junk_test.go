@@ -201,3 +201,83 @@ func TestUnknownGroupsAreCountedOverARestart(t *testing.T) {
 		t.Errorf("stored %+v, %v", list, err)
 	}
 }
+
+// The junk list works from the command to the answer of the peer, over a change
+// by hand, a damaged file and a restart.
+func TestGroupJunkListCommands(t *testing.T) {
+	t.Parallel()
+	binary := buildControlTestBinary(t)
+	site := shortControlTestDir(t)
+	initControlTestSite(t, binary, site)
+	stop := sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	t.Cleanup(func() { stop() })
+	configureIHAVEPeer(t, binary, site)
+	gonn := func(want string, args ...string) {
+		t.Helper()
+		if got := controlTestCommand(t, binary, site, true, args...); got != want {
+			t.Errorf("gonn %q printed\n%swant\n%s", args, got, want)
+		}
+	}
+	refused := func(want string, args ...string) {
+		t.Helper()
+		if got := controlTestCommand(t, binary, site, false, args...); !strings.Contains(got, want) {
+			t.Errorf("gonn %q printed %q; want %q", args, got, want)
+		}
+	}
+	controlTestCommand(t, binary, site, true, "storage", "buffer", "add", "junk", "--size", "1MiB")
+	controlTestCommand(t, binary, site, true, "storage", "sync")
+	controlTestCommand(t, binary, site, true, "config", "set", "articles.junk", "true")
+	controlTestCommand(t, binary, site, true, "group", "add", "alt.spam.carried")
+	in, reader := dialIHAVEPeer(t, binary, site)
+	defer func() { in.Close() }()
+	number := 0
+	offer := func(newsgroups string, code int) {
+		t.Helper()
+		number++
+		id := fmt.Sprintf("<%d@example.net>", number)
+		offerArticle(t, in, reader, id, ihaveArticle(id, newsgroups, time.Now(), "", "fixture\r\n"), code)
+	}
+
+	gonn("the junk list is empty\n", "group", "junk", "list")
+	gonn("", "group", "junk", "list", "--as-subscription")
+	offer("alt.spam.a", 235)
+	gonn("added alt.spam.*\nadded sci.odd\nunknown groups no longer counted: 1\ncarried groups that match and stay as they are: 1, such as alt.spam.carried\n",
+		"group", "junk", "add", "alt.spam.*,sci.odd")
+	offer("alt.spam.a", 437)
+	offer("alt.spam.a,alt.other", 235)
+	offer("alt.spam.carried", 235)
+	gonn("nothing to add, the junk list has that already\n", "group", "junk", "add", "sci.odd")
+	gonn("alt.spam.*\nsci.odd\n", "group", "junk", "list")
+	gonn("{\n  \"patterns\": [\n    \"alt.spam.*\",\n    \"sci.odd\"\n  ]\n}\n", "group", "junk", "list", "--output", "json")
+	gonn("!alt.spam.*,!sci.odd,alt.spam.carried\n", "group", "junk", "list", "--as-subscription")
+	gonn("{\n  \"subscription\": \"!alt.spam.*,!sci.odd,alt.spam.carried\"\n}\n", "group", "junk", "list", "--as-subscription", "--output", "json")
+	refused("invalid group pattern", "group", "junk", "add", "alt.fine", "alt..x")
+	refused("not on the junk list", "group", "junk", "remove", "sci.odd", "alt.fine")
+
+	path := filepath.Join(site, "junk-groups.txt")
+	writeFile(t, path, "# mine\nalt.spam.*\nmisc.x\n")
+	refused("changed by hand; run gonn reload first", "group", "junk", "add", "alt.fine")
+	writeFile(t, path, "alt..x\n")
+	refused("line 1 of the junk list", "reload")
+	offer("sci.odd", 437) // The old list stays in use.
+	writeFile(t, path, "# mine\nalt.spam.*\nmisc.x\n")
+	gonn("reloaded site configuration\n", "reload")
+	offer("sci.odd", 235)
+	offer("misc.x", 437)
+	gonn("removed misc.x\n", "group", "junk", "remove", "misc.x")
+	offer("misc.x", 235)
+	if data, err := os.ReadFile(path); err != nil || string(data) != "# mine\nalt.spam.*\n" {
+		t.Errorf("file %q, %v", data, err)
+	}
+	stop()
+
+	stop = sync.OnceFunc(startControlTestDaemon(t, binary, site))
+	in.Close()
+	in, reader = dialIHAVEPeer(t, binary, site)
+	offer("alt.spam.a", 437)
+	gonn("added *\n* covers every group that the site does not carry; without exceptions, gonn proposes no group any more\n"+
+		"unknown groups no longer counted: 3\ncarried groups that match and stay as they are: 1, such as alt.spam.carried\n", "group", "junk", "add", "*")
+	offer("news.any", 437)
+	controlTestCommand(t, binary, site, true, "group", "add", "news.any")
+	offer("news.any", 235)
+}

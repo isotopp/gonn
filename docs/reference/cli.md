@@ -11,7 +11,7 @@ gonn [command] [--site <dir>] [--output text|json]
 | Flag | Default | Meaning |
 |---|---|---|
 | `--site <dir>` | `$GONN_SITE`, else `.` | The site directory. Every command takes it. |
-| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group control list` and `group control key list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
+| `--output text\|json` | `text` | The form of the output. `json` works for `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group control list` and `group control key list`; see [JSON output](#json-output). Every other command refuses it with exit 2 before it does anything. |
 
 The site directory comes from `--site`, else the `GONN_SITE` environment variable, else the current directory. An empty `GONN_SITE` counts as unset.
 
@@ -48,7 +48,7 @@ gonn: not confirmed; nothing changed
 
 ### JSON output
 
-With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group control list` and `group control key list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
+With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`, `search status`, `reader list`, `group list`, `group junk list`, `group control list` and `group control key list` print one JSON document, indented, on standard output. The daemon sends the same data for both forms and `gonn` prints the text or the JSON from it, so the two cannot disagree. Field names are in snake case. Counts and sizes are numbers (sizes in bytes), durations are numbers of seconds, and points in time are RFC 3339 strings. A value that could not be read is `null`, with the error in a string field of the same name ending in `_error`; that field is left out when there is no error. A `gonn` facing a daemon started from an older binary fails with exit 1 and `the running site sent no data for <command>; it runs an older gonn than this one, so restart it with this binary`.
 
 `gonn peer list --output json`:
 
@@ -160,6 +160,8 @@ With `--output json`, `stats`, `peer list`, `peer status`, `storage buffer list`
 
 `readers` is sorted by username; `groups` is the account's group patterns and `moderates` those of the moderated groups it may approve posts for, as `nnrp/readers.yaml` has them. `posts_per_hour` and `moderated_posts_per_hour` are the account's own [post limits](site-yaml.md#post-limits), 0 for none; each is left out when the site's applies. No verifier, account ID or password appears.
 
+`gonn group junk list --output json` is `{"patterns": [...]}` in the order of the file, and with `--as-subscription` it is `{"subscription": "..."}`.
+
 `gonn group list --output json`:
 
 ```json
@@ -216,7 +218,7 @@ Group patterns use the syntax in [chapter 7](../handbook/07-groups.md#group-patt
 | `gonn serve [--<key> <value>]...` | Run the daemon in the foreground. Prints `gonn ready` when listening; logs to standard error. Stops cleanly on SIGTERM or SIGINT. Every [`site.yaml`](site-yaml.md) key outside `paths` has a flag named like the key, such as `--sync.interval 500ms` or `--articles.max-bytes 1048576`, which beats its variable and `site.yaml`, also after `reload` ([environment variables](environment.md)). A boolean flag alone means `true`. On start it [migrates](site-yaml.md#version) an older `site.yaml` and keeps the original as `site.yaml.v1`, and it refuses to start while a variable of a removed key, such as `GONN_READER_IMPLICIT_TLS`, is set. |
 | `gonn stats [--output json]` | Listener addresses and counters ([metrics reference](metrics.md)). |
 | `gonn version` | Print the [version](../handbook/16-upgrading.md#version-numbers) (from the git tags when built with `make build`, else `devel`), the commit, and the Go version. Needs no site or running daemon. |
-| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
+| `gonn reload` | Re-read `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/motd.txt`, `nnrp/moderators`, `control-keys.yaml`, `control-keys.gpg`, `junk-groups.txt`, `storage.yaml` rules, peer files, the certificate, and the `mail.password-file` and `mail.ca-file`; apply all or nothing. A `pending:` list in `groups.yaml` moves to `metadata.sqlite`, as at start. A [runtime setting](site-yaml.md#runtime-settings) that `site.yaml` changes keeps its running value; the output and one `WARN reload kept restart-only settings until the next start` log line name each such key. A changed `paths` key fails the reload. A key a serve flag or variable gives is not named, since that value stays in use. An older `site.yaml` is read as if it had been [migrated](site-yaml.md#version), and not written. |
 
 ## `gonn config`
 
@@ -250,6 +252,9 @@ Carried groups and pending group control messages. See [chapter 7](../handbook/0
 | `group control key disable <key>` | Switch a key off, but keep it. |
 | `group control key remove <key> [--yes]` | Remove a key. Asks first on a terminal. |
 | `group control key defaults` | Install the keys of the Big 8 and of `de.*` that are not there, switched on, as `init` does. A key that is there keeps its patterns and state. |
+| `group junk add <pattern>...` | Put group patterns on [the junk list](#the-junk-list). |
+| `group junk remove <pattern>...` | Take patterns off the junk list. |
+| `group junk list [--as-subscription] [--output json]` | List the patterns, one per line, or print them as [exclusions for a subscription](#the-junk-list). |
 | `group junk enable [--size <size>] [--yes]` | Set `articles.junk` to `true`, and first make a buffer if [`junk`](#the-group-junk) has none. Says how much space that takes and asks first on a terminal. |
 | `group junk disable` | Set `articles.junk` to `false`. Keeps the buffer, and prints the commands that delete it. |
 
@@ -286,6 +291,38 @@ kept buffer junk of 256 MiB; to delete it and its articles:
 ```
 
 If a serve flag or variable sets `articles.junk`, both commands change only `site.yaml`, and the output names the flag or variable, as with `config set`. `enable` still makes the buffer.
+
+### The junk list
+
+The junk list has the unknown groups that you decided against, as [group patterns](../handbook/07-groups.md#group-patterns):
+
+- An article whose groups are all on the list is rejected, as with `junk` off. gonn does not count it for its groups, and does not propose them.
+- If an article also names an unknown group that is not on the list, it goes to `junk`, and counts for that group only.
+- A `newgroup` for a group on the list is rejected, or, if the article also names a carried group, filed but not listed for review. A [genuine](#genuine-messages) one creates the group.
+- The list never affects a group that the site carries. `group add` creates a group in spite of the list.
+
+```console
+$ gonn group junk add 'alt.example.*' sci.odd
+added alt.example.*
+added sci.odd
+unknown groups no longer counted: 12
+carried groups that match and stay as they are: 1, such as alt.example.good
+```
+
+`add` and `remove` take one or more patterns, also with commas between them, and do all or nothing. A pattern with `!` is an exception, such as `'!alt.example.fine'`. The pattern with the most components counts. `*` covers every group that the site does not carry. Articles that are in `junk` already stay there until the buffer wraps.
+
+`remove` takes the patterns as `list` shows them. Articles that arrive from then on count again for the groups.
+
+The list does not save the transfer: the peer still sends the articles. Only its subscription does. `list --as-subscription` prints what to put at the end of that:
+
+```console
+$ gonn group junk list --as-subscription
+!alt.example.*,!sci.odd,alt.example.good
+```
+
+The line works in `gonn peer subscription` at a peer that runs gonn, and in the `newsfeeds` file of INN. Carried groups that match are named at the end, or the peer would stop sending them. So are exceptions. Leave out those that you do not want from this peer.
+
+The list is in [`junk-groups.txt`](site-directory.md#the-junk-list). If somebody changed the file since gonn read it, `add` and `remove` change nothing and ask for a `gonn reload`.
 
 ### Submission form
 

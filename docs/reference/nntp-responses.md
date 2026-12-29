@@ -119,7 +119,7 @@ An offer has only the Message-ID, so gonn can judge an article only after it has
 
 | Rejected because | In history |
 |---|---|
-| No carried group, and no [genuine control message](#control-messages-for-groups-not-carried), while [`junk`](#articles-for-unknown-groups) is off or cannot take the article | yes |
+| No carried group, and no [genuine control message](#control-messages-for-groups-not-carried), while [`junk`](#articles-for-unknown-groups) is off or cannot take the article, or the [junk list](cli.md#the-junk-list) has its groups | yes |
 | Not [approved](#approval) for a moderated group | yes |
 | Too old, or [dated](#dates) more than 24 hours ahead | yes |
 | Larger than `articles.max-bytes`, or than every active buffer of the metabuf it would go to | yes |
@@ -143,6 +143,7 @@ With [`articles.junk`](site-yaml.md#articles) on, an article that names no carri
 - A `newgroup`, `rmgroup` or `checkgroups` in `junk` changes nothing and is not listed for review. A cancel or `Supersedes` there works only on articles in `junk`.
 - An account sees `junk` only if its pattern names it: `*,junk`, but not `*`. Nobody can post there.
 - If the buffer cannot take the article, it is rejected as with `junk` off.
+- If [the junk list](cli.md#the-junk-list) has all groups of the article, or the group of a `newgroup`, the article is rejected as with `junk` off.
 
 An article that also names a carried group is filed there, and not in `junk`.
 
