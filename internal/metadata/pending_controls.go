@@ -186,10 +186,17 @@ func pendingControlArgs(control PendingControl, limit, maxCheckgroupsBytes int64
 // one with a serial, otherwise a later Date).
 // Without one, it is stored only while fewer than limit entries are
 // pending, or if makeRoom finds an entry that yields more. A checkgroups is stored only while the group lists of all
-// pending checkgroups stay within maxCheckgroupsBytes. It is one
-// statement, whatever the number pending: an indexed upsert, whose limit
-// checks count the entries and sum their list sizes.
+// pending checkgroups stay within maxCheckgroupsBytes. In most cases it is one
+// indexed upsert, whose limit checks count the entries and sum their list sizes.
+// Reads find out why nothing was stored, and only makeRoom takes a transaction.
+// A newgroup or rmgroup that a full list has no room for costs one read and no
+// write, since strangers can send any number of them.
 func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, limit int, maxCheckgroupsBytes int64) (PendingResult, error) {
+	if control.Checkgroups == nil {
+		if full, err := s.fullFor(ctx, control, limit); err != nil || full {
+			return PendingFull, err
+		}
+	}
 	args := pendingControlArgs(control, int64(limit), maxCheckgroupsBytes)
 	result, err := s.db.ExecContext(ctx, putPendingControl, args...)
 	if err != nil {
@@ -232,6 +239,18 @@ func (s *Store) PutPendingControl(ctx context.Context, control PendingControl, l
 		return PendingMadeRoom, err
 	}
 	return PendingFull, nil
+}
+
+// fullFor reports whether the list is full and has no entry that control could
+// replace, nor one that yields to it.
+func (s *Store) fullFor(ctx context.Context, control PendingControl, limit int) (full bool, err error) {
+	err = s.db.QueryRowContext(ctx, `
+SELECT (SELECT count(*) FROM pending_controls) >= ?1
+	AND NOT EXISTS (SELECT 1 FROM pending_controls WHERE yields > ?2)
+	AND NOT EXISTS (SELECT 1 FROM pending_controls WHERE kind = ?3 AND scope = ?4)
+	AND NOT EXISTS (SELECT 1 FROM pending_controls WHERE message_id = ?5)`,
+		limit, control.Yields, control.Kind, control.Scope, control.MessageID).Scan(&full)
+	return full, err
 }
 
 // makeRoom stores the control that args are for in a full list. It removes the
@@ -314,6 +333,16 @@ func (s *Store) PendingControls(ctx context.Context, limit int) ([]PendingContro
 // PendingNewgroups lists the pending controls that are a newgroup.
 func (s *Store) PendingNewgroups(ctx context.Context) ([]PendingControl, error) {
 	return s.pendingControls(ctx, "WHERE kind = 'newgroup'")
+}
+
+// PendingNewgroupsFor lists the pending controls that are a newgroup for one of
+// the groups.
+func (s *Store) PendingNewgroupsFor(ctx context.Context, groups []string) ([]PendingControl, error) {
+	names, err := jsonNames(groups)
+	if err != nil {
+		return nil, err
+	}
+	return s.pendingControls(ctx, "WHERE kind = 'newgroup' AND scope IN (SELECT value FROM json_each(?))", names)
 }
 
 func (s *Store) pendingControls(ctx context.Context, which string, args ...any) ([]PendingControl, error) {
