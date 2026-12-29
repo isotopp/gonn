@@ -55,11 +55,11 @@ func (s *Service) Start(ctx context.Context) func() {
 // outboundBackoff holds something back until a deadline, unless the
 // agreement changes first.
 type outboundBackoff struct {
-	agreement peers.Outbound
+	agreement agreement
 	deadline  time.Time
 }
 
-func (b *outboundBackoff) holds(agreement peers.Outbound, at time.Time) bool {
+func (b *outboundBackoff) holds(agreement agreement, at time.Time) bool {
 	return b.agreement == agreement && at.Before(b.deadline)
 }
 
@@ -74,7 +74,7 @@ type furtherBackoff struct {
 }
 
 // holds reports whether to open none beside the connections there are.
-func (b *furtherBackoff) holds(agreement peers.Outbound, connections int, at time.Time) bool {
+func (b *furtherBackoff) holds(agreement agreement, connections int, at time.Time) bool {
 	return b.broken.holds(agreement, at) || connections >= b.open && b.refused.holds(agreement, at)
 }
 
@@ -153,15 +153,14 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 		}
 		at := now()
 		for _, peer := range registry.Entries() {
-			// A legacy peer has no Outbound: its queue waits, as nothing can
-			// deliver to it yet.
-			if peer.Outbound == nil || peer.OutboundPaused || active[peer.Name] {
+			agreement := agreementOf(peer)
+			if agreement == nil || peer.OutboundPaused || active[peer.Name] {
 				continue
 			}
-			if backoff := backoffs[peer.Name]; backoff.holds(*peer.Outbound, at) {
+			if backoff := backoffs[peer.Name]; backoff.holds(agreement, at) {
 				continue
 			}
-			link := s.attach(ctx, peer.Name)
+			link := s.attach(ctx, peer.Name, kindOf(agreement))
 			if link == nil {
 				continue
 			}
@@ -175,7 +174,7 @@ func (s *Service) Run(ctx context.Context, now func() time.Time, ticks <-chan ti
 				result := completion{name: peer.Name}
 				if err := s.deliverPeer(link, peer, now, wait); err != nil && link.Context().Err() == nil {
 					slog.Debug("outbound delivery attempt deferred", "peer", peer.Name, "error", err)
-					result.backoff = outboundBackoff{agreement: *peer.Outbound, deadline: now().Add(outboundRetryDelay)}
+					result.backoff = outboundBackoff{agreement: agreement, deadline: now().Add(outboundRetryDelay)}
 				}
 				s.flow.DetachOutbound(peer.Name, link)
 				select {
@@ -217,7 +216,7 @@ func (s *Service) isCurrent(peer peers.Peer) bool {
 	settings := s.current()
 	current, found := settings.Registry.Lookup(peer.Name)
 	return found && settings.TransitEnabled &&
-		current.Outbound != nil && !current.OutboundPaused && *current.Outbound == *peer.Outbound
+		!current.OutboundPaused && agreementOf(current) == agreementOf(peer)
 }
 
 // An attempt delivers one batch, and gives every entry of it back to the queue,
@@ -242,7 +241,7 @@ type outboundAttempt struct {
 func (s *Service) newAttempt(link *peerflow.OutboundLink, peer peers.Peer, batch deliveryBatch, now func() time.Time) *outboundAttempt {
 	a := &outboundAttempt{
 		server: s, link: link, queue: batch.queue,
-		now: now, window: peer.Outbound.QueueRetention(),
+		now: now, window: peer.QueueRetention(),
 		counters:  s.stats.ForPeer(peer.Name),
 		untouched: make(map[int64]peerqueue.Entry, len(batch.entries)),
 		retry:     make(map[int64]peerqueue.Entry),
@@ -280,10 +279,10 @@ func (a *outboundAttempt) finish() {
 	a.queue.Defer(slices.Collect(maps.Values(a.retry)), a.now().Add(outboundRetryDelay))
 }
 
-// negotiateOutbound dials the downstream, logs in and settles whether the
-// session streams.
-func negotiateOutbound(ctx context.Context, site string, agreement peers.Outbound) (*outboundClient, bool, error) {
-	client, err := dialOutbound(ctx, site, agreement)
+// negotiateOutbound opens a session with the downstream and settles whether
+// it streams.
+func negotiateOutbound(ctx context.Context, site string, agreement agreement) (*outboundClient, bool, error) {
+	client, err := openSession(ctx, site, agreement)
 	if err != nil {
 		return nil, false, err
 	}
@@ -363,6 +362,15 @@ func (a *outboundAttempt) retryLater(entry peerqueue.Entry, unanswered bool) {
 	delete(a.untouched, entry.Sequence)
 	entry.Alone = unanswered
 	a.retry[entry.Sequence] = entry
+}
+
+// clearSuspicion has what waits for another try offered with others again: the
+// downstream refused the feed, so no article of it broke the session.
+func (a *outboundAttempt) clearSuspicion() {
+	for sequence, entry := range a.retry {
+		entry.Alone = false
+		a.retry[sequence] = entry
+	}
 }
 
 // settle takes an entry out of the queue for good.
@@ -460,6 +468,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 				return fmt.Errorf("uncorrelated downstream CHECK response (status %d)", reply.code)
 			}
 			delete(checks, reply.id)
+			client.answered = true
 			a.counters.RoundTrip(counters.CommandCHECK, reply.at.Sub(o.sent))
 			switch reply.code {
 			case 431:
@@ -502,7 +511,7 @@ func (a *outboundAttempt) deliverStreamingBatch(ctx context.Context, client *out
 			a.settle(entry)
 			a.finishTransfer(entry.Sequence)
 		default:
-			return fmt.Errorf("unexpected downstream streaming response (status %d)", reply.code)
+			return &statusError{"unexpected downstream streaming response", reply.code}
 		}
 		return nil
 	}

@@ -559,6 +559,7 @@ The feeds of a legacy peer run without TLS and without a login, in both directio
 - The peer connects from host names, addresses or networks. A network is at most a /24 for IPv4 and a /64 for IPv6, and is written with its first address. Loopback and unspecified addresses and `localhost` are refused.
 - An address belongs to one peer. An entry that overlaps one of another legacy peer is refused.
 - A peer has either logins for its feeds or legacy feeds. The commands refuse to mix them, and name the command that removes what is in the way. `peer inbound remove` and `peer outbound remove` do not remove a legacy feed. Without legacy feeds, a peer is no longer legacy.
+- gonn never sends a login to a legacy peer, and ignores an offer of `STARTTLS`. If the peer asks for a login (`480`) or TLS (`483`), or takes no feed from your address (`502`), gonn logs `outbound connection failed` with that reason, keeps the articles in the queue and tries again.
 - A legacy peer can have management logins (`peer user`). They need HTTPS and a password as for any peer, and cannot feed.
 
 ## `gonn reader`
