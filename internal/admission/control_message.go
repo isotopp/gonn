@@ -252,6 +252,14 @@ func (a *Service) ListGroups() GroupList {
 	return list
 }
 
+// checkChangeable refuses a command that would change a control group.
+func checkChangeable(name string) error {
+	if groups.IsControlGroup(name) {
+		return fmt.Errorf("%s is a control group, which every site has; it cannot be added, changed or removed", name)
+	}
+	return nil
+}
+
 // SetGroup carries the group args name with the moderation state args
 // give, as the group add (create) and group moderate commands. A group
 // add may give a description as a third argument and a submission form as
@@ -270,9 +278,12 @@ func (a *Service) SetGroup(args []string, create bool) (string, error) {
 		}
 		return "", errors.New("expected a group name, a moderation state and an optional submission form")
 	}
+	name := args[0]
+	if err := checkChangeable(name); err != nil {
+		return "", err
+	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
-	name := args[0]
 	catalogue := a.groups
 	current, found := catalogue.Lookup(name)
 	if create && found {
@@ -316,6 +327,9 @@ func (a *Service) DescribeGroup(args []string) (string, error) {
 	if len(args) != 2 {
 		return "", errors.New("expected a group name and a description")
 	}
+	if err := checkChangeable(args[0]); err != nil {
+		return "", err
+	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
 	group, found := a.groups.Lookup(args[0])
@@ -339,9 +353,12 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected a group name")
 	}
+	name := args[0]
+	if err := checkChangeable(name); err != nil {
+		return "", err
+	}
 	a.groupsMu.Lock()
 	defer a.groupsMu.Unlock()
-	name := args[0]
 	if _, found := a.groups.Lookup(name); !found {
 		return "", fmt.Errorf("group %q is not carried", name)
 	}
@@ -357,16 +374,17 @@ func (a *Service) RemoveGroup(args []string) (string, error) {
 // a pending control of the same command for the same group, while the
 // list has room. A newgroup changes the catalogue when the group is not
 // carried, or its moderation or its description differs; it is stored
-// with the description newgroupDescription finds. A checkgroups becomes
-// pending for its scope, as rememberCheckgroups decides. A write error
-// leaves acceptance and downstream relay intact, and is logged.
+// with the description newgroupDescription finds. A newgroup or rmgroup for
+// a control group is never pending. A checkgroups becomes pending for its
+// scope, as rememberCheckgroups decides. A write error leaves acceptance
+// and downstream relay intact, and is logged.
 func (a *Service) rememberGroupControl(ctx context.Context, parsed article.Parsed, raw []byte) {
 	if isCheckgroups(parsed) {
 		a.rememberCheckgroups(ctx, parsed, raw)
 		return
 	}
 	message, ok := groupControlFromArticle(parsed)
-	if !ok {
+	if !ok || groups.IsControlGroup(message.Group) {
 		return
 	}
 	description := ""
@@ -621,6 +639,10 @@ func (a *Service) ReviewControl(ctx context.Context, args []string, approve bool
 	}
 
 	if approve {
+		// An older gonn listed controls for the control groups too.
+		if err := checkChangeable(control.Scope); err != nil {
+			return "", err
+		}
 		catalogue := a.groups
 		_, carried := catalogue.Lookup(control.Scope)
 		var added, removed []string

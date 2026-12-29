@@ -115,6 +115,13 @@ func (p Policy) MatchAny(names []string) bool {
 	return false
 }
 
+// mentions reports whether a pattern other than "*" selects or excludes name.
+func (p Policy) mentions(name string) bool {
+	return slices.ContainsFunc(p.patterns, func(candidate pattern) bool {
+		return candidate.specificity > 0 && candidate.matches(name)
+	})
+}
+
 // StorageRule applies one group policy to the whole crosspost.
 type StorageRule struct {
 	Groups      Policy
@@ -129,4 +136,24 @@ func SelectStorageDestination(rules []StorageRule, names []string) (string, bool
 		}
 	}
 	return "", false
+}
+
+// SelectControlDestination is SelectStorageDestination for a control message
+// that is filed in controlGroup instead of the groups it names. A rule with a
+// pattern for the control group, such as control.cancel or control.*, takes
+// or excludes the message by that pattern. Any other rule goes by names, also
+// one with the pattern "*". So rules that do not mention control groups store
+// a control message where they store other articles in the same groups. If no
+// rule takes the message that way, names alone decide.
+func SelectControlDestination(rules []StorageRule, controlGroup string, names []string) (string, bool) {
+	for _, rule := range rules {
+		filed := names
+		if rule.Groups.mentions(controlGroup) {
+			filed = []string{controlGroup}
+		}
+		if rule.Groups.MatchAny(filed) {
+			return rule.Destination, true
+		}
+	}
+	return SelectStorageDestination(rules, names)
 }
