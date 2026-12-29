@@ -2,6 +2,7 @@ package admission
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -11,6 +12,7 @@ import (
 
 	"gonn/internal/controlkeys"
 	"gonn/internal/groups"
+	"gonn/internal/junklist"
 	"gonn/internal/metadata"
 	"gonn/internal/proposals"
 	"gonn/internal/unknowngroups"
@@ -121,64 +123,105 @@ type WaitingNewgroup struct {
 	Signature   ListedSignature `json:"signature"`
 }
 
+// unknownView is what gonn knows of the unknown groups at one moment.
+type unknownView struct {
+	rows    map[string]unknowngroups.Group
+	waiting map[string]metadata.PendingControl
+	site    *proposals.Site
+}
+
+// viewUnknown reads the counts and the newgroups that wait. active returns the
+// catalogue and the junk list. It is called last, so that a group that is decided
+// on meanwhile is left out.
+func (a *Service) viewUnknown(ctx context.Context, active func() (groups.Catalogue, junklist.List)) (unknownView, error) {
+	view := unknownView{rows: map[string]unknowngroups.Group{}, waiting: map[string]metadata.PendingControl{}}
+	if a.unknown != nil {
+		for _, group := range a.unknown.Groups() {
+			view.rows[group.Name] = group
+		}
+	}
+	pending, err := a.controls.PendingNewgroups(ctx)
+	if err != nil {
+		return unknownView{}, err
+	}
+	for _, control := range pending {
+		if groups.IsReserved(control.Scope) {
+			continue
+		}
+		view.waiting[control.Scope] = control
+		if row, seen := view.rows[control.Scope]; !seen {
+			row.Name = control.Scope
+			view.rows[control.Scope] = row
+		}
+	}
+	carried, junk := active()
+	view.site = proposals.NewSite(carried, junk, a.currentControlChecks().Keys.PatternFor)
+	return view, nil
+}
+
+// published is the catalogue and the junk list for viewUnknown, for a caller
+// without a lock.
+func (a *Service) published() (groups.Catalogue, junklist.List) {
+	active := a.State()
+	return active.Groups, active.JunkList
+}
+
+// errNeverSeen is the error for a group that is in no article and no newgroup.
+var errNeverSeen = errors.New("gonn knows of no article and no newgroup for the group")
+
+// group returns one group with its proposal. The error is proposals.ErrCarried,
+// proposals.ErrJunkList or errNeverSeen.
+func (v unknownView) group(name string) (UnknownGroup, error) {
+	row, seen := v.rows[name]
+	control, waits := v.waiting[name]
+	var newgroup *proposals.Newgroup
+	if waits {
+		newgroup = &proposals.Newgroup{Moderated: control.Moderated, Good: controlkeys.State(control.Signature.State) == controlkeys.GoodSignature}
+	}
+	proposal, err := v.site.Propose(name, row, newgroup)
+	if err != nil {
+		return UnknownGroup{}, err
+	}
+	if !seen {
+		return UnknownGroup{}, errNeverSeen
+	}
+	group := unknownGroup(row, proposal)
+	if waits {
+		group.Proposal = true
+		group.Newgroup = &WaitingNewgroup{
+			MessageID: control.MessageID, Received: control.Received.UTC().Truncate(time.Second), Moderated: control.Moderated,
+			Description: unknowngroups.OneLine(control.Description, groups.MaxDescriptionBytes), Signature: listedSignature(control.Signature),
+		}
+	}
+	return group, nil
+}
+
 // ListUnknownGroups lists the groups that gonn proposes, by name, or with all
 // every one that it knows of. The articles of the last seconds, or a file that was
 // changed by hand, can leave a group in the counts that is decided on. So the
 // groups are looked at again here. What strangers wrote is safe on a terminal.
 func (a *Service) ListUnknownGroups(ctx context.Context, all bool) (UnknownGroups, error) {
-	rows := map[string]unknowngroups.Group{}
-	if a.unknown != nil {
-		for _, group := range a.unknown.Groups() {
-			rows[group.Name] = group
-		}
-	}
-	pending, err := a.controls.PendingNewgroups(ctx)
+	view, err := a.viewUnknown(ctx, a.published)
 	if err != nil {
 		return UnknownGroups{}, err
 	}
-	waiting := make(map[string]metadata.PendingControl, len(pending))
-	for _, control := range pending {
-		if groups.IsReserved(control.Scope) {
-			continue
-		}
-		waiting[control.Scope] = control
-		if row, seen := rows[control.Scope]; !seen {
-			row.Name = control.Scope
-			rows[control.Scope] = row
-		}
-	}
-	// Last, so that a group that came to be carried meanwhile is left out.
-	active := a.State()
-	site := proposals.NewSite(active.Groups, active.JunkList, a.currentControlChecks().Keys.PatternFor)
 	list := UnknownGroups{Groups: []UnknownGroup{}}
-	for _, name := range slices.Sorted(maps.Keys(rows)) {
-		row := rows[name]
-		control, waits := waiting[name]
-		if !waits && !row.Proposal && !all {
+	for _, name := range slices.Sorted(maps.Keys(view.rows)) {
+		if _, waits := view.waiting[name]; !waits && !view.rows[name].Proposal && !all {
 			continue
 		}
-		var newgroup *proposals.Newgroup
-		if waits {
-			newgroup = &proposals.Newgroup{Moderated: control.Moderated, Good: controlkeys.State(control.Signature.State) == controlkeys.GoodSignature}
+		if group, err := view.group(name); err == nil {
+			list.add(group)
 		}
-		proposal, err := site.Propose(name, row, newgroup)
-		if err != nil {
-			continue
-		}
-		group := unknownGroup(row, proposal)
-		if waits {
-			group.Proposal = true
-			group.Newgroup = &WaitingNewgroup{
-				MessageID: control.MessageID, Received: control.Received.UTC().Truncate(time.Second), Moderated: control.Moderated,
-				Description: unknowngroups.OneLine(control.Description, groups.MaxDescriptionBytes), Signature: listedSignature(control.Signature),
-			}
-		}
-		if group.Proposal {
-			list.Proposals++
-		}
-		list.Groups = append(list.Groups, group)
 	}
 	return list, nil
+}
+
+func (l *UnknownGroups) add(group UnknownGroup) {
+	if group.Proposal {
+		l.Proposals++
+	}
+	l.Groups = append(l.Groups, group)
 }
 
 func unknownGroup(row unknowngroups.Group, proposal proposals.Proposal) UnknownGroup {
@@ -222,47 +265,53 @@ func (a *Service) CountProposals(ctx context.Context) (int, error) {
 	return len(proposed), nil
 }
 
-// Text has a line with the number of proposals, and for each group its name and
-// some lines about it.
+// Text has a line with the number of proposals, and then the groups.
 func (l UnknownGroups) Text() string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "proposals: %d\n", l.Proposals)
 	for _, group := range l.Groups {
-		out.WriteString(group.Name)
-		if !group.Proposal {
-			out.WriteString(" (no proposal yet)")
-		}
-		decision := string(group.Default)
-		if group.Default == proposals.JunkHierarchy {
-			decision = "junk all of " + group.Hierarchy
-		}
-		fmt.Fprintf(&out, "\n  default: %s, since %s\n", decision, group.Reason)
-		if group.Key && group.Similar != "" {
-			fmt.Fprintf(&out, "  similar: %s, which the site carries\n", group.Similar)
-		}
-		if newgroup := group.Newgroup; newgroup != nil {
-			state := "unmoderated"
-			if newgroup.Moderated {
-				state = "moderated"
-			}
-			fmt.Fprintf(&out, "  newgroup: %s %s, %s\n", newgroup.MessageID, state, newgroup.Signature)
-			if newgroup.Description != "" {
-				fmt.Fprintf(&out, "  description: %s\n", newgroup.Description)
-			}
-		}
-		if group.Articles == 0 {
-			continue
-		}
-		more := ""
-		if group.ManyAuthors {
-			more = " or more"
-		}
-		fmt.Fprintf(&out, "  articles: %d, approved: %d, authors: %d%s\n", group.Articles, group.Approved, group.Authors, more)
-		if group.MaybeModerated {
-			out.WriteString("  moderation: the group may be moderated, since all articles are approved\n")
-		}
-		fmt.Fprintf(&out, "  first: %s, last: %s\n  peers: %s\n  last article: %s %s\n", group.First.Format(time.RFC3339),
-			group.Last.Format(time.RFC3339), strings.Join(group.Peers, ", "), group.MessageID, group.Subject)
+		out.WriteString(group.Text())
 	}
+	return out.String()
+}
+
+// Text has the name and some lines about the group.
+func (g UnknownGroup) Text() string {
+	var out strings.Builder
+	out.WriteString(g.Name)
+	if !g.Proposal {
+		out.WriteString(" (no proposal yet)")
+	}
+	decision := string(g.Default)
+	if g.Default == proposals.JunkHierarchy {
+		decision = "junk all of " + g.Hierarchy
+	}
+	fmt.Fprintf(&out, "\n  default: %s, since %s\n", decision, g.Reason)
+	if g.Key && g.Similar != "" {
+		fmt.Fprintf(&out, "  similar: %s, which the site carries\n", g.Similar)
+	}
+	if newgroup := g.Newgroup; newgroup != nil {
+		state := "unmoderated"
+		if newgroup.Moderated {
+			state = "moderated"
+		}
+		fmt.Fprintf(&out, "  newgroup: %s %s, %s\n", newgroup.MessageID, state, newgroup.Signature)
+		if newgroup.Description != "" {
+			fmt.Fprintf(&out, "  description: %s\n", newgroup.Description)
+		}
+	}
+	if g.Articles == 0 {
+		return out.String()
+	}
+	more := ""
+	if g.ManyAuthors {
+		more = " or more"
+	}
+	fmt.Fprintf(&out, "  articles: %d, approved: %d, authors: %d%s\n", g.Articles, g.Approved, g.Authors, more)
+	if g.MaybeModerated {
+		out.WriteString("  moderation: the group may be moderated, since all articles are approved\n")
+	}
+	fmt.Fprintf(&out, "  first: %s, last: %s\n  peers: %s\n  last article: %s %s\n", g.First.Format(time.RFC3339),
+		g.Last.Format(time.RFC3339), strings.Join(g.Peers, ", "), g.MessageID, g.Subject)
 	return out.String()
 }

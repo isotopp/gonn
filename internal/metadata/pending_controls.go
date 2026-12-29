@@ -396,6 +396,16 @@ func (s *Store) PendingControl(ctx context.Context, id string) (PendingControl, 
 	return control, true, nil
 }
 
+// DeletePendingControls removes the pending controls with the Message-IDs.
+func (s *Store) DeletePendingControls(ctx context.Context, ids []string) error {
+	list, err := jsonNames(ids)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, "DELETE FROM pending_controls WHERE message_id IN (SELECT value FROM json_each(?))", list)
+	return err
+}
+
 // DeletePendingControl removes the pending control with the Message-ID id,
 // and reports whether there was one.
 func (s *Store) DeletePendingControl(ctx context.Context, id string) (bool, error) {
