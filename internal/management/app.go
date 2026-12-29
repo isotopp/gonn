@@ -33,6 +33,8 @@ const stylesheet = "/style.css"
 type welcome struct {
 	Apps      site.WebSettings
 	Handbooks []handbooks.Handbook
+	// Version is empty if the page does not show it.
+	Version string
 }
 
 var startPage = template.Must(template.ParseFS(web.Start, "index.html"))
@@ -42,7 +44,11 @@ var startPage = template.Must(template.ParseFS(web.Start, "index.html"))
 // no routes, so each of its paths answers 404.
 func (s *Service) newWebMux(cfg site.WebSettings) (*http.ServeMux, error) {
 	var start bytes.Buffer
-	if err := startPage.Execute(&start, welcome{cfg, s.handbooks}); err != nil {
+	page := welcome{Apps: cfg, Handbooks: s.handbooks}
+	if cfg.ShowVersion {
+		page.Version = s.version
+	}
+	if err := startPage.Execute(&start, page); err != nil {
 		return nil, err
 	}
 	pages, err := s.handbookPages()

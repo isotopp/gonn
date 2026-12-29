@@ -34,5 +34,10 @@
         {{- end}}
       </ul>
     </main>
+    {{- if .Version}}
+    <footer>
+      <p>gonn {{.Version}}</p>
+    </footer>
+    {{- end}}
   </body>
 </html>
