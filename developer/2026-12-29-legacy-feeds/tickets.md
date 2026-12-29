@@ -16,9 +16,9 @@ flowchart TB
   classDef done fill:#2da44e,stroke:#116329,color:#ffffff,stroke-width:1px
   classDef inflight fill:#f5b942,stroke:#7d4e00,color:#000000,stroke-width:4px
   classDef todo fill:#cf222e,stroke:#82071e,color:#ffffff,stroke-width:2px,stroke-dasharray:6 4
-  class T01,T02,T04 done
-  class T03 inflight
-  class T05,T06 todo
+  class T01,T02,T03,T04 done
+  class T05 inflight
+  class T06 todo
 ```
 
 🟢 done · 🔶 in flight · 🟥 not done
@@ -27,9 +27,9 @@ flowchart TB
 |---|---|---|---|
 | 🟢 [T-01: A legacy peer](#t-01) | US-01 | none | `9fd87282` |
 | 🟢 [T-02: Who has this address](#t-02) | US-03 | [T-01](#t-01) | `337a0851` |
-| 🔶 [T-03: Incoming legacy feed](#t-03) | US-02 | [T-02](#t-02) | |
+| 🟢 [T-03: Incoming legacy feed](#t-03) | US-02 | [T-02](#t-02) | `d2d603ae` |
 | 🟢 [T-04: Outgoing legacy feed](#t-04) | US-04 | [T-01](#t-01) | `714d8684` |
-| 🟥 [T-05: Numbers, warnings and a real INN](#t-05) | US-01, US-02, US-04 | [T-03](#t-03), [T-04](#t-04) | |
+| 🔶 [T-05: Numbers, warnings and a real INN](#t-05) | US-01, US-02, US-04 | [T-03](#t-03), [T-04](#t-04) | |
 | 🟥 [T-06: Documentation](#t-06) | US-05 | [T-05](#t-05) | |
 
 Status: approved by the operator on 2026-12-29. The stories are in [`user-stories.md`](user-stories.md).
