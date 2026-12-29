@@ -15,9 +15,11 @@ import (
 )
 
 type Peer struct {
-	Name            string           `yaml:"-"`
-	Inbound         *Inbound         `yaml:"inbound,omitempty"`
-	Outbound        *Outbound        `yaml:"outbound,omitempty"`
+	Name     string    `yaml:"-"`
+	Inbound  *Inbound  `yaml:"inbound,omitempty"`
+	Outbound *Outbound `yaml:"outbound,omitempty"`
+	// InboundPaused and OutboundPaused belong to the agreements above. A
+	// Registry clears the pause of a direction that has no agreement.
 	InboundPaused   bool             `yaml:"inbound-paused,omitempty"`
 	OutboundPaused  bool             `yaml:"outbound-paused,omitempty"`
 	ManagementUsers []ManagementUser `yaml:"management-users,omitempty"`
@@ -133,6 +135,11 @@ type Registry struct {
 	management map[string]ManagementCredential
 }
 
+// NewRegistry returns a registry of the entries, or an error when one is
+// invalid or a name is used twice. Every registry is made here, so this is
+// where a pause ends with its agreement: a direction without one is not
+// paused in the registry, whatever its entry says, and starts unpaused when
+// it is set up again.
 func NewRegistry(entries []Peer) (Registry, error) {
 	registry := Registry{
 		peers:      make(map[string]Peer, len(entries)),
@@ -161,6 +168,8 @@ func NewRegistry(entries []Peer) (Registry, error) {
 				return Registry{}, err
 			}
 		}
+		peer.InboundPaused = peer.InboundPaused && peer.Inbound != nil
+		peer.OutboundPaused = peer.OutboundPaused && peer.Outbound != nil
 		registry.peers[peer.Name] = peer.clone()
 	}
 	return registry, nil
