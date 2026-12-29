@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -393,6 +395,9 @@ func (a *Service) rememberGroupControl(ctx context.Context, incoming Article) {
 type checkedControl struct {
 	control metadata.PendingControl
 	names   controlkeys.Names
+	// doubt, if set, is why the message must wait for review even if it is
+	// genuine.
+	doubt   error
 	verdict controlkeys.Verdict
 	// checked is false if there was nothing to check it with.
 	checked bool
@@ -410,21 +415,22 @@ type checkedControl struct {
 // checked: the article is filed already and will not come again.
 func (a *Service) checkGroupControl(ctx context.Context, incoming Article) (checked checkedControl, ok bool) {
 	parsed, raw := incoming.Parsed, incoming.Raw
-	control, names, ok := a.readGroupControl(slog.Default(), parsed, raw)
+	checked, ok = a.readCoveredControl(slog.Default(), parsed, raw)
 	if !ok {
 		return checkedControl{}, false
 	}
 	a.groupsMu.Lock()
-	matters := a.matters(ctx, control)
+	matters := a.matters(ctx, checked.control)
 	a.groupsMu.Unlock()
-	if !matters && (control.Checkgroups != nil || !signed(parsed)) {
+	if !matters && (checked.control.Checkgroups != nil || !signed(parsed)) {
 		return checkedControl{}, false
 	}
-	verdict, err := a.checkControl(ctx, incoming.checkApart, parsed, raw, names)
+	verdict, err := a.checkControl(ctx, incoming.checkApart, parsed, raw, checked.names)
 	if err != nil && !errors.Is(err, errNoControlChecker) {
 		verdict, err = controlkeys.Verdict{Result: pgpcontrol.Result{Reason: err.Error()}}, nil
 	}
-	return checkedControl{control: control, names: names, verdict: verdict, checked: err == nil}, true
+	checked.verdict, checked.checked = verdict, err == nil
+	return checked, true
 }
 
 // takeGroupControl applies a message that is genuine by the keys as they are
@@ -443,7 +449,7 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 		state := verdict.State()
 		if state == controlkeys.BadSignature {
 			slog.Warn("group control message with a bad signature, not listed", "message-id", control.MessageID,
-				"command", control.Kind, scopeKey(control), control.Scope, "reason", verdict.Reason)
+				describeControl(control), "reason", verdict.Reason)
 			return
 		}
 		control.Signature = metadata.Signature{State: string(state), Rank: state.Rank(), Key: verdict.Fingerprint, Reason: verdict.Reason}
@@ -454,16 +460,16 @@ func (a *Service) takeGroupControl(ctx context.Context, checked checkedControl) 
 		if verdict.Genuine() {
 			if verdict.KeyExpired {
 				slog.Warn("group control message signed with a key past its expiry date, which is used all the same",
-					"message-id", control.MessageID, "command", control.Kind, scopeKey(control), control.Scope, "key", verdict.Fingerprint)
+					"message-id", control.MessageID, describeControl(control), "key", verdict.Fingerprint)
 			}
-			err := a.applyGenuine(ctx, control, func(group string) bool {
+			err := a.applyGenuine(ctx, control, checked.doubt, func(group string) bool {
 				return a.checkAgain(verdict, controlkeys.Names{Groups: []string{group}}).Covers
 			})
 			if err == nil {
 				return
 			}
 			slog.Warn("genuine group control message not applied, left for review", "message-id", control.MessageID,
-				"command", control.Kind, scopeKey(control), control.Scope, "key", verdict.Fingerprint, "reason", err)
+				describeControl(control), "key", verdict.Fingerprint, "reason", err)
 			control.Signature.Reason = fmt.Sprintf("key %s, but not applied: %s", verdict.Fingerprint, oneLine(err))
 		}
 	}
@@ -500,15 +506,62 @@ func (a *Service) readGroupControl(log *slog.Logger, parsed article.Parsed, raw 
 	}, controlkeys.Names{Groups: []string{message.Group}}, true
 }
 
+// readCoveredControl reads a control message as readGroupControl does, and
+// finds out whether a stranger can change what it says. Content-Type and
+// Content-Transfer-Encoding decide how the body is read, but the
+// administrations do not sign them. So a signed message is read a second time
+// without those of the two that its signature leaves out. If that gives
+// something else, there is a doubt. A charset or 8bit makes no difference, nor
+// does a type that says only what the body shows.
+//
+// A message that can be read only without them is taken as read so.
+func (a *Service) readCoveredControl(log *slog.Logger, parsed article.Parsed, raw []byte) (checkedControl, bool) {
+	covered := parsed
+	covered.Headers = maps.Clone(parsed.Headers)
+	var open []string
+	for _, name := range []string{"Content-Type", "Content-Transfer-Encoding"} {
+		if signed(parsed) && len(parsed.Headers.Values(name)) > 0 && !pgpcontrol.Signs(raw, name) {
+			covered.Headers.Del(name)
+			open = append(open, name)
+		}
+	}
+	var doubt error
+	if len(open) > 0 {
+		silent := slog.New(slog.DiscardHandler)
+		as, _, readable := a.readGroupControl(silent, parsed, raw)
+		without, _, coveredReadable := a.readGroupControl(silent, covered, raw)
+		if readable != coveredReadable || !sameEffect(as, without) {
+			doubt = fmt.Errorf("the signature leaves out %s, and without that the body says something else", strings.Join(open, " and "))
+		}
+		if !readable {
+			parsed = covered
+		}
+	}
+	control, names, ok := a.readGroupControl(log, parsed, raw)
+	return checkedControl{control: control, names: names, doubt: doubt}, ok
+}
+
+// sameEffect reports whether two readings of a message ask for the same.
+func sameEffect(a, b metadata.PendingControl) bool {
+	if (a.Checkgroups == nil) != (b.Checkgroups == nil) || a.Scope != b.Scope || a.Description != b.Description {
+		return false
+	}
+	return a.Checkgroups == nil || slices.Equal(a.Checkgroups.Groups, b.Checkgroups.Groups)
+}
+
 // matters reports whether a control is of interest to the operator. A
 // newgroup is when the group is not carried, or its moderation or its
 // description differs, and an rmgroup when the group is carried. A checkgroups
-// is unless it is older than the one applied, even when it would change
-// nothing, so the operator sees each one; its script then holds no change
-// lines. The caller holds groupsMu.
+// is unless it is known to be older than the one applied, even when it would
+// change nothing, so the operator sees each one; its script then holds no
+// change lines. The caller holds groupsMu.
 func (a *Service) matters(ctx context.Context, control metadata.PendingControl) bool {
 	if control.Checkgroups != nil {
-		return !a.olderThanApplied(ctx, control)
+		older, err := a.olderThanApplied(ctx, control)
+		if err != nil {
+			slog.Warn("a checkgroups may be older than the applied one", "message-id", control.MessageID, "error", err)
+		}
+		return !older
 	}
 	current, carried := a.groups.Lookup(control.Scope)
 	if control.Kind == "rmgroup" {
@@ -518,12 +571,14 @@ func (a *Service) matters(ctx context.Context, control metadata.PendingControl) 
 		control.Description != "" && control.Description != current.Description
 }
 
-// scopeKey names what a control applies to in the log.
-func scopeKey(control metadata.PendingControl) string {
+// describeControl is the command of a control and what it applies to, for the
+// log: a group without a name is written as its two attributes.
+func describeControl(control metadata.PendingControl) slog.Attr {
+	key := "group"
 	if control.Checkgroups != nil {
-		return "scope"
+		key = "scope"
 	}
-	return "group"
+	return slog.Group("", "command", control.Kind, key, control.Scope)
 }
 
 // putPendingControl stores a pending control, received now, and logs a
@@ -547,15 +602,15 @@ func (a *Service) putPendingControl(ctx context.Context, control metadata.Pendin
 	switch {
 	case result == metadata.PendingOutranked:
 		slog.Info("group control message not listed, one with a better signature waits", "message-id", control.MessageID,
-			"command", control.Kind, scopeKey(control), control.Scope, "signature", controlkeys.State(control.Signature.State))
+			describeControl(control), "signature", controlkeys.State(control.Signature.State))
 	case result == metadata.PendingFull && (a.fullWarned.IsZero() || now.Sub(a.fullWarned) >= time.Minute):
 		a.fullWarned = now
 		slog.Warn("pending control list full, control messages are not listed", "limit", a.maxPending,
-			"message-id", control.MessageID, "command", control.Kind, scopeKey(control), control.Scope)
+			"message-id", control.MessageID, describeControl(control))
 	case result == metadata.PendingSizeFull && (a.sizeWarned.IsZero() || now.Sub(a.sizeWarned) >= time.Minute):
 		a.sizeWarned = now
 		slog.Warn("pending checkgroups exceed their size cap, checkgroups are not listed",
-			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, scopeKey(control), control.Scope)
+			"cap-bytes", a.maxCheckgroupsBytes, "message-id", control.MessageID, "scope", control.Scope)
 	}
 }
 

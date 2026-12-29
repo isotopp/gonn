@@ -1,0 +1,13 @@
+Subject: cmsg newgroup example.test
+Control: newgroup example.test
+Message-ID: <subkey@example.net>
+Date: Tue, 29 Dec 2026 12:00:00 +0000
+From: admin@example.net
+X-PGP-Sig: GnuPG Subject,Control,Message-ID,Date,From
+	iJwEAAECAAYFAms0D5UACgkQqiRSAJB8Dqbj9QP+Lx1g5jpz1rnMa1jMVJiVmtOc
+	D15+iV5Pl1LdfA4RYPJbOq/uevipMwWWqlc4mwnSbNo2CIPvYQ96mFGjMr3jp++t
+	gEnLKSccq5SD58m/nsaUsWEoclYNzW7kyDtF/OfqxnjYhJ/YicLgS3PMtiZUfs1S
+	QIXQk0Jfn3WhgLwFqjo=
+	=2xoh
+
+A test.

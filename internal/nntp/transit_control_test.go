@@ -55,6 +55,8 @@ func (g *controlGate) Again(verdict controlkeys.Verdict, _ controlkeys.Names) co
 	return verdict
 }
 
+func (g *controlGate) Look([]byte) (controlkeys.Verdict, bool) { return controlkeys.Verdict{}, false }
+
 func (g *controlGate) CanCover(controlkeys.Names) bool { return true }
 
 // checked has the site check control messages.

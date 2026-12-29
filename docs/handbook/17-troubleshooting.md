@@ -116,7 +116,9 @@ A rejected message does not come again after you have fixed the cause. Add the g
 
 **A group is gone, or came back.** The log line `genuine group control message applied` names the message and the groups. Add the group again, and its articles are back, if you do it [soon enough](07-groups.md#what-removing-a-group-does). To prevent it next time, [change the pattern of the key](07-groups.md#carry-only-a-part-of-a-hierarchy).
 
-**A signed message waits as `cannot be checked`.** The reason follows. If GnuPG was missing, install it; gonn does not check the message again, so approve it yourself or ignore it. If too many messages came at once, look in the log for who sends them.
+**A signed message waits as `cannot be checked`.** The reason follows. If GnuPG was missing, install it; gonn does not check the message again, so approve it yourself or ignore it. The same goes for `gonn stopped before the check`. If too many messages came at once, look in the log for who sends them.
+
+**A message waits because `the signature leaves out` a header.** The message says something else with that header than without it, and anyone on the way can have written it. The list shows the reading with the header. Compare it with the article, and approve the message only if both say what you want.
 
 **`not applied, left for review` because of `groups.yaml`.** Run `gonn reload`, which loads your edits or says what is wrong with them. Then approve the message, or run its script.
 
@@ -128,7 +130,7 @@ A rejected message does not come again after you have fixed the cause. Add the g
 | `unsigned` | Normal |
 | `unknown key` | A hierarchy you have no key for, [a new key](07-groups.md#the-keys), or a forger |
 | `key switched off`, `wrong hierarchy` | What you set for the key |
-| `bad signature` | Forged or damaged messages, or a revoked key. If all from one hierarchy fail, look at its key. |
+| `bad signature` | Forged or damaged messages, or a revoked key. If all from one hierarchy fail, look at its key: `gonn group control key list` ends its line with `revoked` if it is. |
 | `cannot be checked`, `not checked, queue full` | GnuPG fails or is too slow, or very many messages came. The log has the reason. |
 
 ## A downstream does not receive articles

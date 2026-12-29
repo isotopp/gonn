@@ -81,10 +81,10 @@ var errNotNewer = errors.New("not newer than the last one applied")
 // applyGenuine applies a genuine message as an approval by hand or the
 // checkgroups script does, remembers when it was signed, and drops the pending
 // controls that it overtakes. A message that is not newer than the last one is
-// logged and has no effect. selects says which groups the key is good for. An
-// error means that nothing changed, and that the
-// operator should look at the message. The caller holds groupsMu.
-func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingControl, selects func(group string) bool) error {
+// logged and has no effect. A doubt keeps any other from being applied. selects
+// says which groups the key is good for. An error means that nothing changed,
+// and that the operator should look at the message. The caller holds groupsMu.
+func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingControl, doubt error, selects func(group string) bool) error {
 	if ahead := a.now().Add(maxDateAhead); control.Signed.After(ahead) {
 		// It would hold back every message until then.
 		return fmt.Errorf("it was signed at %s, which is more than 24 hours ahead", control.Signed.UTC().Format(time.RFC3339))
@@ -92,11 +92,11 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 	if !a.state.WritesStores() {
 		return errors.New(a.state.Snapshot().Reason)
 	}
-	change, err := a.genuineChange(ctx, control, selects)
+	change, err := a.genuineChange(ctx, control, doubt, selects)
 	if errors.Is(err, errNotNewer) {
 		a.inbound.ControlOlder()
 		slog.Info("genuine group control message not applied, a newer one was", "message-id", control.MessageID,
-			"command", control.Kind, scopeKey(control), control.Scope, "signed", control.Signed.UTC().Format(time.RFC3339),
+			describeControl(control), "signed", control.Signed.UTC().Format(time.RFC3339),
 			"key", control.Signature.Key)
 		return nil
 	}
@@ -116,6 +116,7 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 	overtaken := a.overtakenControls(ctx, control)
 	if err := a.recordAppliedControl(ctx, control, overtaken); err != nil {
 		slog.Warn("remember an applied group control message", "message-id", control.MessageID, "error", err)
+		overtaken = nil // They wait as before.
 	}
 	a.inbound.ControlApplied()
 	logApplied(control, change, before, overtaken)
@@ -131,7 +132,7 @@ func (a *Service) applyGenuine(ctx context.Context, control metadata.PendingCont
 // else was applied that was signed at the same time or later, and a group that
 // selects does not name: a key for de.* may bring the scope de in line, but a
 // group that is called just de is not its own.
-func (a *Service) genuineChange(ctx context.Context, control metadata.PendingControl, selects func(group string) bool) (catalogueChange, error) {
+func (a *Service) genuineChange(ctx context.Context, control metadata.PendingControl, doubt error, selects func(group string) bool) (catalogueChange, error) {
 	newer, err := a.appliedNotBefore(ctx, control.Signed)
 	if err != nil {
 		return catalogueChange{}, err
@@ -140,14 +141,23 @@ func (a *Service) genuineChange(ctx context.Context, control metadata.PendingCon
 	if cg == nil && newer.has(control.Scope) || cg != nil && newer.scopes[control.Scope] {
 		return catalogueChange{}, errNotNewer
 	}
-	if cg != nil && a.olderThanApplied(ctx, control) {
-		return catalogueChange{}, errNotNewer
+	if cg != nil {
+		older, err := a.olderThanApplied(ctx, control)
+		if err != nil {
+			return catalogueChange{}, err
+		}
+		if older {
+			return catalogueChange{}, errNotNewer
+		}
 	}
 	// The article's own date need not be signed, so an old message can come
 	// with a new one when the history has forgotten it.
 	if window := a.historyWindow(); control.Signed.Before(a.now().Add(-window)) {
 		return catalogueChange{}, fmt.Errorf("it was signed at %s, longer ago than articles.history-window",
 			control.Signed.UTC().Format(time.RFC3339))
+	}
+	if doubt != nil {
+		return catalogueChange{}, doubt
 	}
 	if cg == nil {
 		return controlChange(a.groups, control)
@@ -303,7 +313,7 @@ func (a *Service) recordAppliedControl(ctx context.Context, control metadata.Pen
 // logApplied writes the one line of a genuine message that was applied to the
 // catalogue before.
 func logApplied(control metadata.PendingControl, change catalogueChange, before groups.Catalogue, overtaken []string) {
-	args := []any{"command", control.Kind, scopeKey(control), control.Scope}
+	args := []any{describeControl(control)}
 	changed := change.changed()
 	if len(change.added)+len(changed)+len(change.removed) == 0 {
 		args = append(args, "changes", "none")

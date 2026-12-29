@@ -38,6 +38,9 @@ type Key struct {
 	// ID is the long key ID, the last 16 digits of the fingerprint. A key in
 	// the format of PGP 2 has one of its own.
 	ID string
+	// SubkeyIDs are the long key IDs of the subkeys, which may sign too. That
+	// the key has signed them is not checked.
+	SubkeyIDs []string
 	// Type is the algorithm and size, such as "RSA 4096". It matters most for
 	// a key in the format of PGP 2: anyone can make another one with the same
 	// fingerprint, but not of the same size.
@@ -170,6 +173,13 @@ const (
 	tagAttribute    = 17
 )
 
+// The algorithms that GnuPG 1.4 checks signatures with (RFC 4880 §9.1).
+const (
+	algorithmRSA     = 1
+	algorithmRSASign = 3
+	algorithmDSA     = 17
+)
+
 // ParseKeyring reads the public keys in a keyring that is not armored. It
 // drops what GnuPG notes there about trust, and photos with their signatures.
 // Anything else that does not belong to a public key is refused.
@@ -214,6 +224,9 @@ func ParseKeyring(data []byte) ([]Key, error) {
 				return nil, fmt.Errorf("key %s has a user ID of %d bytes", key.Fingerprint, len(body))
 			}
 			key.UserIDs = append(key.UserIDs, printableName(body))
+		}
+		if tag == tagPublicSubkey {
+			key.SubkeyIDs = append(key.SubkeyIDs, subkeyID(body))
 		}
 		key.Data = append(key.Data, packet...)
 	}
@@ -277,11 +290,6 @@ func nextPacket(data []byte) (tag int, body []byte, size int, err error) {
 
 // parsePublicKey reads the contents of a public key packet (RFC 4880 §5.5.2).
 func parsePublicKey(body []byte) (Key, error) {
-	const (
-		rsa     = 1
-		rsaSign = 3
-		dsa     = 17
-	)
 	if len(body) < 6 {
 		return Key{}, errCutShort
 	}
@@ -300,8 +308,8 @@ func parsePublicKey(body []byte) (Key, error) {
 	algorithm := rest[0]
 	name, count := "RSA", 2
 	switch {
-	case algorithm == rsa || algorithm == rsaSign:
-	case algorithm == dsa && version == 4:
+	case algorithm == algorithmRSA || algorithm == algorithmRSASign:
+	case algorithm == algorithmDSA && version == 4:
 		name, count = "DSA", 4
 	default:
 		return Key{}, fmt.Errorf("it has a key with algorithm %d; GnuPG 1.4 checks the signatures of RSA and DSA keys only", algorithm)
@@ -315,10 +323,7 @@ func parsePublicKey(body []byte) (Key, error) {
 		Created: time.Unix(int64(created), 0).UTC(),
 	}
 	if version == 4 {
-		hash := sha1.New()
-		hash.Write([]byte{0x99, byte(len(body) >> 8), byte(len(body))})
-		hash.Write(body)
-		key.Fingerprint = fmt.Sprintf("%X", hash.Sum(nil))
+		key.Fingerprint = fingerprint4(body)
 		key.ID = key.Fingerprint[24:]
 		return key, nil
 	}
@@ -329,6 +334,29 @@ func parsePublicKey(body []byte) (Key, error) {
 	key.Fingerprint = fmt.Sprintf("%X", md5.Sum(bytes.Join(numbers, nil)))
 	key.ID = fmt.Sprintf("%X", modulus[len(modulus)-8:])
 	return key, nil
+}
+
+// fingerprint4 is the fingerprint of a key or subkey of version 4 (RFC 4880
+// §12.2).
+func fingerprint4(body []byte) string {
+	hash := sha1.New()
+	hash.Write([]byte{0x99, byte(len(body) >> 8), byte(len(body))})
+	hash.Write(body)
+	return fmt.Sprintf("%X", hash.Sum(nil))
+}
+
+// subkeyID returns the key ID of a subkey. One of version 4 has an ID whatever
+// its algorithm; many are for encryption. Any other that gonn cannot read has
+// none: GnuPG 1.4 cannot check with it either.
+func subkeyID(body []byte) string {
+	if len(body) > 0 && body[0] == 4 {
+		return fingerprint4(body)[24:]
+	}
+	key, err := parsePublicKey(body)
+	if err != nil {
+		return ""
+	}
+	return key.ID
 }
 
 // readNumbers reads the count numbers that data consists of (RFC 4880 §3.2).

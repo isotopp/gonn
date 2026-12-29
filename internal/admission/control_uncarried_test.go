@@ -33,18 +33,12 @@ type gateChecker struct {
 	now, most, checked int
 }
 
-func (c *gateChecker) Check(_ context.Context, article []byte, _ controlkeys.Names) controlkeys.Verdict {
-	signed := strings.Contains(string(article), "\r\nX-PGP-Sig: ")
+func (c *gateChecker) Check(context.Context, []byte, controlkeys.Names) controlkeys.Verdict {
 	c.mu.Lock()
 	c.checked++
-	if signed {
-		c.now++
-		c.most = max(c.most, c.now)
-	}
+	c.now++
+	c.most = max(c.most, c.now)
 	c.mu.Unlock()
-	if !signed {
-		return unsigned
-	}
 	if c.gate != nil {
 		c.running <- "running"
 		<-c.gate
@@ -53,6 +47,10 @@ func (c *gateChecker) Check(_ context.Context, article []byte, _ controlkeys.Nam
 	c.now--
 	c.mu.Unlock()
 	return c.verdict
+}
+
+func (*gateChecker) Look(article []byte) (controlkeys.Verdict, bool) {
+	return unsigned, !strings.Contains(string(article), "\r\nX-PGP-Sig: ")
 }
 
 func (c *gateChecker) Again(verdict controlkeys.Verdict, _ controlkeys.Names) controlkeys.Verdict {
@@ -221,42 +219,101 @@ func TestCheapChecksComeBeforeTheProgram(t *testing.T) {
 	}
 }
 
-// A check that failed for a reason that may pass defers the message, for an
-// hour. Then it is rejected for good. The log has one line a minute.
-func TestFailedChecksDeferForAnHour(t *testing.T) {
+// A check that cannot run defers the message, for five minutes. One that does
+// not get to its end defers it once, since the message may be the reason: a
+// stranger must not cut off peers with it again and again. Then it is rejected
+// for good. The log has one line a minute.
+func TestFailedChecksDefer(t *testing.T) {
 	logged := captureLog(t)
 	s := newTransferSite(t)
-	slow := controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "the program took longer than 3s", Temporary: true}}
-	checker := &gateChecker{verdict: slow}
+	missing := controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "no such file", Temporary: true}}
+	slow := controlkeys.Verdict{Result: pgpcontrol.Result{Reason: "the program took longer than 3s", Unfinished: true}}
+	checker := &gateChecker{}
 	s.checkedBy(checker)
-	const id, later = "<slow@example.net>", "<later@example.net>"
 	message := s.control("newgroup comp.new")
-	try := func(id string, want counters.TransferDisposition, reason string) {
+	try := func(id string, verdict controlkeys.Verdict, want counters.TransferDisposition) {
 		t.Helper()
+		reason := verdict.Reason
+		if want == counters.TransferRejected {
+			reason = notCarried
+		}
+		checker.verdict = verdict
 		if got, err := s.fileIn("comp.new", id, message); got != want || err == nil || !strings.Contains(err.Error(), reason) {
 			t.Fatalf("%s: %v, %v; want %v for %q", id, got, err, want, reason)
 		}
+		offer := counters.TransferWanted
+		if want == counters.TransferRejected {
+			offer = counters.TransferRefused
+		}
+		if got := s.offer(id); got != offer {
+			t.Fatalf("next offer of %s = %v, want %v", id, got, offer)
+		}
 	}
-	try(id, counters.TransferDeferred, "longer than 3s")
-	try(id, counters.TransferDeferred, "longer than 3s")
-	if got := s.offer(id); got != counters.TransferWanted {
-		t.Fatalf("next offer = %v, want wanted", got)
-	}
+	const missed, slowly, later = "<missed@example.net>", "<slow@example.net>", "<later@example.net>"
+	try(missed, missing, counters.TransferDeferred)
+	try(missed, missing, counters.TransferDeferred)
+	try(slowly, slow, counters.TransferDeferred)
+	try(slowly, slow, counters.TransferRejected)
 	if got := logged.count("signatures of control messages cannot be checked at the moment"); got != 1 {
 		t.Errorf("%d warnings, want one:\n%s", got, logged.data.String())
 	}
-	s.now = s.now.Add(59 * time.Minute)
-	try(id, counters.TransferDeferred, "longer than 3s")
-	try(later, counters.TransferDeferred, "longer than 3s")
-	s.now = s.now.Add(time.Minute)
-	try(id, counters.TransferRejected, notCarried)
-	if got := s.offer(id); got != counters.TransferRefused {
-		t.Fatalf("offer after an hour = %v, want refused", got)
-	}
+	s.now = s.now.Add(5*time.Minute - time.Second)
+	try(missed, missing, counters.TransferDeferred)
+	try(later, slow, counters.TransferDeferred)
+	s.now = s.now.Add(time.Second)
+	try(missed, missing, counters.TransferRejected)
 	// The program works again: the other one is not lost.
 	checker.verdict = s.signedNow()
 	if got, err := s.fileIn("comp.new", later, message); got != counters.TransferAccepted {
 		t.Fatalf("%v, %v; want accepted", got, err)
+	}
+}
+
+// When the daemon stops, the messages that wait for their check end at once,
+// also behind a program that hangs. They stay on the review list. Those for
+// groups that nobody carries come again.
+func TestChecksThatWaitEndWithTheDaemon(t *testing.T) {
+	stop := make(chan struct{})
+	s := newTransferSiteWith(t, t.TempDir(), articles.Options{}, discardDelivery{}, func(options *admission.Options) { options.Stop = stop })
+	checker := &gateChecker{verdict: s.signedNow(), running: make(chan string, 2), gate: make(chan struct{})}
+	s.checkedBy(checker)
+	results := make(chan counters.TransferDisposition, 10)
+	send := func(i int) {
+		id, command := fmt.Sprintf("<%d@example.net>", i), fmt.Sprintf("newgroup comp.g%d", i)
+		got, _ := s.file(id, s.control(command))
+		results <- got
+	}
+	go send(0)
+	go send(1)
+	<-checker.running
+	<-checker.running
+	for i := 2; i < 6; i++ {
+		go send(i)
+	}
+	close(stop)
+	for i := 6; i < 10; i++ { // Not a free turn, but the stop decides.
+		go send(i)
+	}
+	for range 8 {
+		if got := <-results; got != counters.TransferAccepted {
+			t.Errorf("a waiting message: %v, want accepted", got)
+		}
+	}
+	if got, err := s.fileIn("comp.new", "<again@example.net>", s.control("newgroup comp.new")); got != counters.TransferDeferred {
+		t.Errorf("%v, %v; want deferred", got, err)
+	}
+	close(checker.gate)
+	<-results
+	<-results
+	if got, err := s.file("<late@example.net>", s.control("newgroup comp.late")); got != counters.TransferAccepted {
+		t.Errorf("%v, %v; want accepted", got, err)
+	}
+	list, err := s.service.ListControls(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(list.Text(), "\tcannot be checked: gonn stopped before the check\n"); got != 9 || list.Count != 9 || checker.checks() != 2 {
+		t.Errorf("%d checks, list:\n%s", checker.checks(), list.Text())
 	}
 }
 

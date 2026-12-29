@@ -237,7 +237,7 @@ $ gonn group control key list --site /var/lib/gonn | cut -f1-5
 8E181BEF0BE638962C1A5C98FAFE7B550C18C8B7	on	comp.*,humanities.*,misc.*,news.*,rec.*,sci.*,soc.*,talk.*	RSA 4096	2021-03-14
 ```
 
-The fields are the fingerprint, the state, the groups the key is good for, its type and its date. The sixth field, cut off here, has the user IDs. They prove nothing: whoever makes a key writes them.
+The fields are the fingerprint, the state, the groups the key is good for, its type and its date. The sixth field, cut off here, has the user IDs. They prove nothing: whoever makes a key writes them. A seventh field says `revoked` or `expired`, and is there only for such a key.
 
 **Compare the fingerprint** with the one the hierarchy publishes, and the type and size too: for a key as old as that of `de.*`, somebody can make another one with the same fingerprint, but of another size. INN's sample [`control.ctl`](https://github.com/InterNetNews/inn/blob/main/samples/control.ctl) has the fingerprints of many hierarchies, among them these two.
 
@@ -266,7 +266,7 @@ Each takes effect with the next message. `defaults` brings back a key you remove
 
 - **An unknown key** signed a message that waits as `unknown key`, with the ID of the key. It may be a forger's, or a hierarchy may have a new key. Ask its administration, not the message.
 - **A key past its expiry date** still counts: what is in the set and on is used. gonn logs the warning `group control message signed with a key past its expiry date`. Look whether the hierarchy has published a new one.
-- **A revoked key** does not count: its owner has withdrawn it, and gonn treats its messages like forged ones. gonn does not look for revocations: when you hear of one, switch the key off.
+- **A revoked key** does not count: its owner has withdrawn it, and gonn treats its messages like forged ones. That holds also if it is past its expiry date. gonn knows only of a revocation that is in the key you imported, and does not look for others: when you hear of one, switch the key off.
 
 **When a hierarchy changes its key,** import the new one with the pattern of the old, check that a message signed with it takes effect, and switch the old one off. To replace a key by a newer copy with the same fingerprint, remove it first. Messages that were rejected before you had the key do not come again; add their groups by hand, or wait for the next `checkgroups`.
 
@@ -317,7 +317,7 @@ The first line counts the entries; `--limit <n>` lists only the oldest `n`. The 
 | `unknown key` | You do not have the key | See [the keys](#the-keys) |
 | `key switched off` | The signature is good, but you switched the key off | Approve or ignore it |
 | `wrong hierarchy` | The signature is good, but the key's pattern does not select all the groups. For a `checkgroups` it must select the whole scope. | Usually the result of a [narrowed pattern](#carry-only-a-part-of-a-hierarchy) |
-| `cannot be checked` | GnuPG is missing or failed, too many messages came at once, or the signature leaves out `Message-ID` or `Date`. The reason follows. | See [chapter 17](17-troubleshooting.md#control-messages-do-not-do-what-you-expect) |
+| `cannot be checked` | GnuPG is missing or failed, too many messages came at once, gonn stopped before the check, or the signature leaves out `Message-ID` or `Date`. The reason follows. | See [chapter 17](17-troubleshooting.md#control-messages-do-not-do-what-you-expect) |
 | `good signature: … but not applied` | The message is genuine, but gonn leaves it to you, for one of the reasons below | Approve or ignore it; for a `checkgroups`, run its script |
 | `not checked` | It was listed by a gonn that did not check signatures | Check it by other means |
 
@@ -326,7 +326,9 @@ A genuine message waits
 - if it was signed longer ago than `articles.history-window`, though its article has a newer date. The Big 8 do not sign the date by which gonn judges an article's age, so anybody could send their old messages again;
 - if it was signed more than 24 hours ahead. It would hold back every other message until then;
 - if `groups.yaml` has changes that you have not loaded with `gonn reload`, or cannot be read or written. So load your edits soon;
-- if it is a `checkgroups` without a single valid group, which would remove the whole hierarchy.
+- if it is a `checkgroups` without a single valid group, which would remove the whole hierarchy;
+- if the signature leaves out `Content-Type` or `Content-Transfer-Encoding`, and the message says something else without that header. Somebody may have added or changed it on the way. Read the article before you approve it;
+- if gonn cannot read in `metadata.sqlite` which `checkgroups` it applied last.
 
 gonn does not try such a message again: it stays until you approve or ignore it, or a newer one takes effect.
 

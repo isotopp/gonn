@@ -289,6 +289,25 @@ type Info struct {
 	UserIDs     []string  `json:"user_ids"`
 	Pattern     string    `json:"pattern"`
 	Enabled     bool      `json:"enabled"`
+	// Validity is "revoked" or "expired", as far as GnuPG was asked, else empty.
+	// A revoked key does not count; an expired one does.
+	Validity string `json:"validity,omitempty"`
+}
+
+// KeyStates is what GnuPG says of the keys, by fingerprint.
+type KeyStates map[string]pgpcontrol.KeyState
+
+// validity is Info.Validity of a key at the time now.
+func (s KeyStates) validity(fingerprint string, now time.Time) string {
+	state := s[fingerprint]
+	switch {
+	case state.Revoked:
+		return "revoked"
+	case !state.Expires.IsZero() && state.Expires.Before(now):
+		return "expired"
+	default:
+		return ""
+	}
 }
 
 func (k Key) info() Info {
@@ -317,7 +336,7 @@ type List struct {
 	Keys []Info `json:"keys"`
 }
 
-// List returns the keys to show.
+// List returns the keys to show, without their validity.
 func (s Set) List() List {
 	list := List{Keys: []Info{}}
 	for _, key := range s.sorted() {
@@ -326,16 +345,30 @@ func (s Set) List() List {
 	return list
 }
 
+// At fills in the validity of each key at the time now, by what states says.
+func (l List) At(now time.Time, states KeyStates) List {
+	keys := slices.Clone(l.Keys)
+	for i := range keys {
+		keys[i].Validity = states.validity(keys[i].Fingerprint, now)
+	}
+	return List{Keys: keys}
+}
+
 // Text is the list with one key per line: fingerprint, on or off, pattern,
-// type, date and user IDs, separated by tabs.
+// type, date and user IDs, separated by tabs, and one field more for a key that
+// is revoked or expired.
 func (l List) Text() string {
 	if len(l.Keys) == 0 {
 		return "no keys; gonn group control key defaults installs those of the Big 8 and of de.*\n"
 	}
 	var out strings.Builder
 	for _, key := range l.Keys {
-		fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%s\t%s\n", key.Fingerprint, key.state(), key.Pattern, key.Type,
+		fmt.Fprintf(&out, "%s\t%s\t%s\t%s\t%s\t%s", key.Fingerprint, key.state(), key.Pattern, key.Type,
 			key.Created.Format(time.DateOnly), strings.Join(key.UserIDs, ", "))
+		if key.Validity != "" {
+			out.WriteString("\t" + key.Validity)
+		}
+		out.WriteByte('\n')
 	}
 	return out.String()
 }

@@ -17,6 +17,9 @@ import (
 // reasonable time by itself, since the reply to the peer waits for it, and is
 // called from many goroutines.
 type ControlChecker interface {
+	// Look checks as far as that goes without the program. If final is false,
+	// Check must say more. It takes no time.
+	Look(article []byte) (verdict controlkeys.Verdict, final bool)
 	Check(ctx context.Context, article []byte, names controlkeys.Names) controlkeys.Verdict
 	// Again judges a good signature that was found before by the keys of this
 	// checker. It takes no time.
@@ -71,21 +74,26 @@ const (
 	checksWaiting = 8
 )
 
-// errChecksBusy is the error for a message that finds the queue full.
-var errChecksBusy = errors.New("too many control messages wait for the check of their signature")
+var (
+	// errChecksBusy is the error for a message that finds the queue full.
+	errChecksBusy = errors.New("too many control messages wait for the check of their signature")
+	// errChecksStop is the error for one that waits when the daemon stops.
+	errChecksStop = errors.New("gonn stopped before the check")
+)
 
 // checkQueue bounds the checks of signatures.
 type checkQueue struct {
-	places chan struct{} // Held by the checks that run or wait.
-	turns  chan struct{} // Held by those that run.
+	places chan struct{}   // Held by the checks that run or wait.
+	turns  chan struct{}   // Held by those that run.
+	stop   <-chan struct{} // Closed when the daemon stops.
 }
 
-func newCheckQueue() checkQueue {
-	return checkQueue{places: make(chan struct{}, checksAtOnce+checksWaiting), turns: make(chan struct{}, checksAtOnce)}
+func newCheckQueue(stop <-chan struct{}) checkQueue {
+	return checkQueue{places: make(chan struct{}, checksAtOnce+checksWaiting), turns: make(chan struct{}, checksAtOnce), stop: stop}
 }
 
 // enter waits for a turn, and returns what ends it. It fails at once if the
-// queue is full, and if ctx ends before the turn begins.
+// queue is full, and if ctx ends or the daemon stops before the turn begins.
 func (q checkQueue) enter(ctx context.Context) (leave func(), err error) {
 	select {
 	case q.places <- struct{}{}:
@@ -97,54 +105,61 @@ func (q checkQueue) enter(ctx context.Context) (leave func(), err error) {
 	case <-ctx.Done():
 		<-q.places
 		return nil, ctx.Err()
+	case <-q.stop:
+		<-q.places
+		return nil, errChecksStop
 	}
 	leave = func() { <-q.turns; <-q.places }
-	if err := ctx.Err(); err != nil {
-		leave()
-		return nil, err
+	// A free turn may have been taken although there was a reason not to.
+	select {
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-q.stop:
+		err = errChecksStop
+	default:
+		return leave, nil
 	}
-	return leave, nil
+	leave()
+	return nil, err
 }
 
-// signed reports whether an article has a signature to check. Without one, a
-// check does not run the program.
+// signed reports whether an article has a signature to check.
 func signed(parsed article.Parsed) bool {
 	return parsed.Headers.Get("X-PGP-Sig") != ""
 }
 
 // checkControl checks the signature of a group control message that is about
-// names, and counts what it finds. All checks go through here. One of a signed
-// message runs inside apart (Transfer.Apart) and waits for its turn. The error
-// is errNoControlChecker, errChecksBusy or that of ctx, which ends the wait but
-// not a check that runs: that has a time limit of its own. The caller holds no lock, as
-// this can take several times that limit.
-func (a *Service) checkControl(ctx context.Context, apart func(check func()), parsed article.Parsed, raw []byte, names controlkeys.Names) (verdict controlkeys.Verdict, err error) {
+// names, and counts what it finds. All checks go through here. One that needs
+// the program runs inside apart (Transfer.Apart) and waits for its turn. The
+// error is errNoControlChecker, errChecksBusy, errChecksStop or that of ctx.
+// The last two end the wait but not a check that runs: that has a time limit of
+// its own. The caller holds no lock, as this can take several times that limit.
+func (a *Service) checkControl(ctx context.Context, apart func(check func()), parsed article.Parsed, raw []byte, names controlkeys.Names) (controlkeys.Verdict, error) {
 	checker := a.currentControlChecks().Checker
 	if checker == nil {
 		return controlkeys.Verdict{}, errNoControlChecker
 	}
-	check := func() { verdict = checker.Check(context.WithoutCancel(ctx), raw, names) }
-	if !signed(parsed) {
-		check()
-	} else {
+	verdict, final := checker.Look(raw)
+	if !final {
 		if apart == nil {
 			apart = func(check func()) { check() }
 		}
+		var err error
 		apart(func() {
 			var leave func()
 			if leave, err = a.checks.enter(ctx); err != nil {
 				return
 			}
 			defer leave()
-			check()
+			verdict = checker.Check(context.WithoutCancel(ctx), raw, names)
 		})
-	}
-	if errors.Is(err, errChecksBusy) {
-		a.inbound.ControlQueueFull()
-		a.warnUnchecked(parsed.MessageID, err.Error())
-	}
-	if err != nil {
-		return controlkeys.Verdict{}, err
+		if errors.Is(err, errChecksBusy) {
+			a.inbound.ControlQueueFull()
+			a.warnUnchecked(parsed.MessageID, err.Error())
+		}
+		if err != nil {
+			return controlkeys.Verdict{}, err
+		}
 	}
 	a.inbound.ControlChecked(verdict.State())
 	return verdict, nil

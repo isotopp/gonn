@@ -49,9 +49,8 @@ import (
 // # The daemon's mutex
 //
 // mu guards what the daemon owns: cfg, file, peers, readers, motd,
-// moderators, controlKeys, controlCheckAnswer, controlChecksReady and mail, and
-// the order of the steps that change
-// them. It is held by reload, config set, the motd, moderators, control key,
+// moderators, controlKeys, checks and mail, and the order of the steps that
+// change them. It is held by reload, config set, the motd, moderators, control key,
 // peer, peer user, subscription and reader account commands, the management
 // callbacks (managementLocked) and the certificate refresh, by stats while it
 // reads the listener addresses, and by mail check while it reads mail. Every
@@ -150,10 +149,8 @@ type daemon struct {
 	// controlKeys are the keys that sign group control messages, with the
 	// groups each is good for.
 	controlKeys controlkeys.Set
-	// controlCheckAnswer is what renewControlChecks last logged.
-	controlCheckAnswer string
-	// controlChecksReady is whether GnuPG worked then.
-	controlChecksReady bool
+	// checks is how the signatures of control messages are checked.
+	checks controlChecks
 	// mail are the settings for submitting mail, from cfg and the files it
 	// names. submitter runs the submissions of mail check and of the
 	// reader service, without the mutex.
@@ -370,8 +367,10 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 		Site: siteDir, History: history, Controls: controls, Storage: storageManager, Delivery: server.outbound,
 		Articles: cfg.Articles, Groups: catalogue, MaxPendingControls: settings.PendingControlLimit(), State: state,
 		Checkgroups: checkgroupsLimits, MaxPendingCheckgroupsBytes: settings.PendingCheckgroupsLimit(),
+		Stop: ctx.Done(),
 	})
 	server.renewControlChecks()
+	server.askGnuPG(ctx)
 	server.certificate.Store(&certificate)
 	server.access = nntp.NewAccess(server.sessionSettings())
 	server.users = userdb.Open(filepath.Join(storageDir, usersDir))
@@ -383,7 +382,7 @@ func serveSiteWithCertificateChecks(ctx context.Context, siteDir string, flags s
 	}, server.readerSettings())
 	server.logins = loginguard.New(settings.Login, time.Now, loginguard.LogEvent)
 	defer every(ctx, loginSweepInterval, server.logins.Sweep)()
-	defer every(ctx, controlCheckRetry, server.retryControlChecks)()
+	defer every(ctx, controlCheckRetry, func() { server.retryControlChecks(ctx) })()
 	server.nntp = server.newNNTPService(ctx)
 	defer server.nntp.Close()
 	server.management = management.New(management.Options{

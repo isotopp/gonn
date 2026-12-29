@@ -74,24 +74,23 @@ func (a *Service) readCheckgroups(log *slog.Logger, parsed article.Parsed, raw [
 }
 
 // olderThanApplied reports whether a checkgroups is older than the last one
-// applied for its scope, by its serial or for want of one, and logs it. It
-// also reports true if that cannot be found out. The caller holds groupsMu.
-func (a *Service) olderThanApplied(ctx context.Context, control metadata.PendingControl) bool {
+// applied for its scope, by its serial or for want of one, and logs it. The
+// caller holds groupsMu.
+func (a *Service) olderThanApplied(ctx context.Context, control metadata.PendingControl) (bool, error) {
 	applied, err := a.controls.AppliedCheckgroupsSerial(ctx, control.Scope)
 	if err != nil {
-		slog.Warn("read the applied checkgroups serial, checkgroups not listed", "message-id", control.MessageID, "error", err)
-		return true
+		return false, fmt.Errorf("read the serial of the applied checkgroups: %w", err)
 	}
 	serial := control.Checkgroups.Serial
 	if !checkgroups.OlderSerial(serial, applied) {
-		return false
+		return false, nil
 	}
 	if serial == "" {
 		serial = "none"
 	}
 	slog.Info("checkgroups older than the applied one, not listed", "message-id", control.MessageID,
 		"scope", control.Scope, "serial", serial, "applied-serial", applied)
-	return true
+	return true, nil
 }
 
 func logUnreadCheckgroups(log *slog.Logger, id string, reason error) {

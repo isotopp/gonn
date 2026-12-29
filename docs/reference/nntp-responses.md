@@ -143,10 +143,13 @@ An article that names no carried group is accepted if it is a `newgroup`, `rmgro
 | Good, by a key that is on and good for all the groups | `235` | `239` | yes, with the article |
 | None, bad, or by another key; or gonn [cannot check signatures](metrics.md#control-messages) | `437` | `439` | yes |
 | Not checked, because ten other messages are being checked or wait for that | `436` | `400`, and the connection closes | no |
-| GnuPG failed or took more than 3 seconds | `436` | `400`, and the connection closes | no |
-| The same, an hour or more after the first time | `437` | `439` | yes |
+| Not checked, because gonn stops | `436` | `400`, and the connection closes | no |
+| GnuPG cannot be started | `436` | `400`, and the connection closes | no |
+| The same, five minutes or more after the first time | `437` | `439` | yes |
+| GnuPG took more than 3 seconds or was killed | `436` | `400`, and the connection closes | no |
+| The same, for the second time | `437` | `439` | yes |
 
-`CHECK` cannot see any of this and answers `238`; while the message is being checked it answers `431`. gonn runs GnuPG only for an article that passes all other checks, and only if a key that is on is good for the groups. At most two run at a time. Meanwhile other sessions go on. In a streaming session, the later replies wait for the one to the message, since replies keep their order, and its control messages are checked one after the other.
+`CHECK` cannot see any of this and answers `238`; while the message is being checked it answers `431`. gonn runs GnuPG only for an article that passes all other checks, only if a key that is on is good for the groups, and only if the site has the key that signed it. At most two run at a time. Meanwhile other sessions go on. In a streaming session, the later replies wait for the one to the message, since replies keep their order, and its control messages are checked one after the other.
 
 ### Refused `TAKETHIS` commands
 

@@ -85,6 +85,10 @@ type Options struct {
 	// expiry consult and filing commits update. New makes one when it is
 	// nil.
 	State *admissionstate.Tracker
+	// Stop is closed when the daemon begins to stop. Control messages that
+	// wait for the check of their signature then give up, so that they do not
+	// hold up the end of the sessions. Nil never closes.
+	Stop <-chan struct{}
 }
 
 // Service files articles: it checks offers against history, stores
@@ -105,8 +109,8 @@ type Service struct {
 	// last logged at INFO; mu guards it.
 	unapprovedLogged map[string]time.Time
 	// uncheckedWarned is when a control message that could not be checked was
-	// last logged. checkFailed is when the check of a message without a carried
-	// group first failed, by Message-ID. mu guards both.
+	// last logged. checkFailed is when a message without a carried group was
+	// first deferred for a failed check, by Message-ID. mu guards both.
 	uncheckedWarned time.Time
 	checkFailed     map[string]time.Time
 
@@ -171,7 +175,7 @@ func New(options Options) *Service {
 	}
 	return &Service{
 		site: options.Site, history: options.History, controls: options.Controls, storage: options.Storage, delivery: options.Delivery, state: state,
-		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(),
+		pending: make(map[string]struct{}), checkFailed: make(map[string]time.Time), checks: newCheckQueue(options.Stop),
 		articles: options.Articles, groups: options.Groups, maxPending: maxPending,
 		checkgroupsLimits: options.Checkgroups, maxCheckgroupsBytes: maxCheckgroupsBytes,
 		controlChecks: ControlChecks{Err: errNoControlChecker},

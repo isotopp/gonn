@@ -47,7 +47,7 @@ const small = "Subject: \t cmsg \r\n\tnewgroup a.b  \r\n" +
 	"Message-ID: <1@a>\r\n" +
 	"Date: Thu, 18 Jun 2026 07:31:23 +0200\r\n" +
 	"X-Other: 1\r\nX-Other: 2\r\n" +
-	"X-PGP-Sig: 2.6.3 Subject,Control,Message-ID,Date,Sender\r\n\tiQCV\r\n\t=fmBC\r\n" +
+	"X-PGP-Sig: 2.6.3 Subject,Control,Message-ID,Date,Sender\r\n\tiBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\t=ybqn\r\n" +
 	"\r\n" +
 	"- one \t\r\n.two\r\n\r\nthree \r\n \r\n"
 
@@ -71,13 +71,13 @@ func TestSignedTextFollowsPgpverify(t *testing.T) {
 }
 
 func TestHostileSignatureHeaders(t *testing.T) {
-	const list, sig = "Subject,Control,Message-ID,Date,Sender", "iQCV\r\n\t=fmBC"
+	const list, sig = "Subject,Control,Message-ID,Date,Sender", "iBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\t=ybqn"
 	line := strings.Repeat("A", armorLine)
 	for _, test := range []struct{ name, old, new, want string }{
 		{"no signature", "X-PGP-Sig:", "X-Sig:", "no X-PGP-Sig"},
 		{"two signatures", "X-Other: 1", "x-pgp-sig: 1", "more than one X-PGP-Sig"},
 		{"no value", "2.6.3 " + list + "\r\n\t" + sig, "", "incomplete"},
-		{"no base64", sig, "=fmBC", "incomplete"},
+		{"no base64", sig, "=ybqn", "incomplete"},
 		{"too long", sig, strings.Repeat(line+"\r\n\t", 130) + sig, "too long"},
 		{"control character in the version", "2.6.3", "2.6\x1b3", "version"},
 		{"long version", "2.6.3", strings.Repeat("2", maxToken+1), "version"},
@@ -86,13 +86,14 @@ func TestHostileSignatureHeaders(t *testing.T) {
 		{"colon in a name", list, list + ",X:Y", "malformed header name"},
 		{"name that is not ASCII", list, list + ",Ü", "malformed header name"},
 		{"name twice", list, list + ",control", "names the header control twice"},
-		{"short line before the last", sig, "iQCV\r\n\t" + sig, "wrong length"},
+		{"short line before the last", sig, "iBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\t" + sig, "wrong length"},
 		{"long line", sig, line + sig, "wrong length"},
-		{"not base64", sig, "iQ-V\r\n\t=fmBC", "not base64"},
-		{"end of the armor", sig, "-----END\r\n\t=fmBC", "not base64"},
+		{"not base64", sig, "iQ-V\r\n\t=ybqn", "not base64"},
+		{"end of the armor", sig, "-----END\r\n\t=ybqn", "not base64"},
 		{"padding in the middle", sig, line[:63] + "=\r\n\t" + sig, "not base64"},
-		{"no checksum", sig, "iQCV\r\n\tiQCV", "no checksum"},
-		{"long checksum", sig, "iQCV\r\n\t=fmBCfmBC", "no checksum"},
+		{"no checksum", sig, "iBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\tiBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/", "no checksum"},
+		{"long checksum", sig, "iBYDBQFqM4MVdTbqtdMDPJkBAetoAAj/\r\n\t=ybqnybqn", "no checksum"},
+		{"wrong checksum", "=ybqn", "=AAAA", "checksum is wrong"},
 		{"signed header twice", "X-Other: 1", "Subject: other", "Subject occurs more than once"},
 		{"signed header twice in another case", "X-Other: 1", "CONTROL: rmgroup a.b", "Control occurs more than once"},
 		{"header without a blank", "control: ", "control:", "Control is malformed"},

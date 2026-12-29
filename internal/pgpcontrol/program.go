@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +27,9 @@ const (
 var (
 	errNoProgram     = errors.New("no program is set")
 	errTooMuchOutput = errors.New("the program wrote too much")
+	errTooSlow       = errors.New("the program took longer")
+	errDied          = errors.New("the program failed")
+	errNoList        = errors.New("the program cannot list the keys")
 )
 
 // Program is a GnuPG 1.4. Later versions refuse the key of de.*, which is in
@@ -43,6 +48,21 @@ type answer struct {
 	exitCode int
 }
 
+// limited returns ctx with the time limit of the program.
+func (p Program) limited(ctx context.Context) (context.Context, context.CancelFunc) {
+	limit := p.TimeLimit
+	if limit <= 0 {
+		limit = DefaultTimeLimit
+	}
+	return context.WithTimeoutCause(ctx, limit, fmt.Errorf("%w than %s", errTooSlow, limit))
+}
+
+// withKeyring returns the options to use the keys in a file as they are, and no
+// others.
+func withKeyring(path string) []string {
+	return []string{"--no-default-keyring", "--keyring", path, "--secret-keyring", os.DevNull, "--trust-model", "always"}
+}
+
 // run runs the program with args and waits until it is gone. The program gets
 // stdin on its standard input and extra on descriptor 3, which gpg reads as
 // the file "-&3" after --enable-special-filenames. It gets no variables of
@@ -54,11 +74,7 @@ func (p Program) run(ctx context.Context, home string, stdin, extra []byte, args
 	if p.Path == "" {
 		return answer{}, errNoProgram
 	}
-	limit := p.TimeLimit
-	if limit <= 0 {
-		limit = DefaultTimeLimit
-	}
-	ctx, cancel := context.WithTimeoutCause(ctx, limit, fmt.Errorf("the program took longer than %s", limit))
+	ctx, cancel := p.limited(ctx)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, p.Path, append([]string{"--homedir", home, "--no-options", "--batch", "--no-tty",
@@ -95,7 +111,7 @@ func (p Program) run(ctx context.Context, home string, stdin, extra []byte, args
 	case err != nil && ctx.Err() != nil:
 		return answer{}, context.Cause(ctx)
 	case err != nil && (!errors.As(err, &exit) || !exit.Exited()):
-		return answer{}, fmt.Errorf("the program failed: %w", err)
+		return answer{}, fmt.Errorf("%w: %w", errDied, err)
 	}
 	return answer{status: stdout.kept.String(), stderr: stderr.kept.String(), exitCode: cmd.ProcessState.ExitCode()}, nil
 }
@@ -134,4 +150,61 @@ func (p Program) Version(ctx context.Context) (string, error) {
 		return "", errors.New(printable(p.Path + " is GnuPG " + version + ", and only GnuPG 1.4 can check all signatures"))
 	}
 	return printable(version), nil
+}
+
+// KeyState is what GnuPG says of a key or subkey.
+type KeyState struct {
+	// Revoked is whether its owner has withdrawn it, or the primary key of a
+	// subkey. GnuPG has checked the revocation: a forged one does not count.
+	Revoked bool
+	// Expires is when the key ends or ended, zero if it does not.
+	Expires time.Time
+}
+
+// KeyStates asks the program about the keys and subkeys in the file keyring, by
+// fingerprint: all, or only the keys with the fingerprints given.
+func (p Program) KeyStates(ctx context.Context, keyring string, fingerprints ...string) (map[string]KeyState, error) {
+	keyring, err := filepath.Abs(keyring)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := p.run(ctx, noHome, nil, nil, append(append(withKeyring(keyring), "--with-colons", "--fixed-list-mode",
+		"--fast-list-mode", "--fingerprint", "--fingerprint", "--list-keys", "--"), fingerprints...)...)
+	if err != nil {
+		return nil, err
+	}
+	if answer.exitCode != 0 {
+		said, _, _ := strings.Cut(strings.TrimSpace(answer.stderr), "\n")
+		return nil, fmt.Errorf("%w: %s", errNoList, printable(said))
+	}
+	return readKeyStates(answer.status), nil
+}
+
+// readKeyStates reads a list of keys (doc/DETAILS of GnuPG): a line pub or sub
+// with the state in the second field and the end in the seventh, and after it a
+// line fpr with the fingerprint in the tenth. The state is r for a revoked key,
+// also if it is past its date.
+func readKeyStates(list string) map[string]KeyState {
+	states := map[string]KeyState{}
+	var state KeyState
+	revoked := false // The primary key.
+	for line := range strings.Lines(list) {
+		fields := strings.Split(line, ":")
+		if len(fields) < 10 {
+			continue // A line of --status-fd, or about trust.
+		}
+		switch fields[0] {
+		case "pub", "sub":
+			if fields[0] == "pub" {
+				revoked = fields[1] == "r"
+			}
+			state = KeyState{Revoked: revoked || fields[1] == "r"}
+			if seconds, err := strconv.ParseInt(fields[6], 10, 64); err == nil {
+				state.Expires = time.Unix(seconds, 0).UTC()
+			}
+		case "fpr":
+			states[fields[9]] = state
+		}
+	}
+	return states
 }
