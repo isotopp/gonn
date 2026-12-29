@@ -27,7 +27,7 @@ By default everything a gonn site needs is in one directory, given to every comm
 │   │   ├── renewed                  0600  when gonn last made it again to give space back
 │   │   └── repaired                 0600  when gonn last made it again because it was damaged
 │   ├── headers.new/                 0700  the next header file, while gonn makes it again
-│   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups
+│   ├── metadata.sqlite              0600  pending and applied controls, creation times of groups, counts of unknown groups
 │   ├── metadata.sqlite-wal          0600  SQLite write-ahead log
 │   ├── metadata.sqlite-shm          0600  SQLite shared memory
 │   ├── queues/                      0700  queues of the peers, once needed
@@ -91,7 +91,7 @@ gonn writes every YAML file with two-space indentation and keeps the comments an
 Until schema version 14, `metadata.sqlite` also held the history, numbers and owners of the articles. They are in `articles.pebble` now, and gonn cannot convert them. It refuses to start on such a file, changes nothing, and lists what to delete:
 
 ```text
-gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite" is from an older gonn: it has schema version 14, and this gonn needs 15
+gonn: metadata database "/var/lib/gonn/storage/metadata.sqlite" is from an older gonn: it has schema version 14, and this gonn needs at least 15
 The history, articles and article numbers in it cannot be used. gonn did not start, and nothing was changed.
 To start with an empty history, delete these files and start gonn again:
   /var/lib/gonn/storage/metadata.sqlite
@@ -210,7 +210,7 @@ The certificate from `init` is world-readable (`0644`); it is public anyway. If 
 | Each buffer | Its configured capacity, allocated up front |
 | `articles.pebble` | About 42 MB for each million articles of which only history is left, and up to 100 MB for each million whose bodies are in the buffers ([measurements](../handbook/14-performance.md#size-of-the-article-store)). Rejected articles count too. Its logs and the tables it is rewriting take some hundred MB more at times |
 | `storage/headers/` | About 130 MB for each million articles. Space comes back by the 64 MiB, as the oldest articles are overwritten. An old article in a buffer that never wraps keeps all that came after it. So if the file has more than twice as many rows as there are articles, and at least 500,000 too many, gonn makes it again, at most once in 24 hours. While the file is made again there are two; [gonn needs room for both](cli.md#a-second-header-file). If it lacks that and makes the file again only to be smaller, it deletes the old one first, provided that the new one then fits |
-| `metadata.sqlite` | Grows with the groups and the pending control messages; small |
+| `metadata.sqlite` | Grows with the groups, the pending control messages and at most 10,000 unknown groups; small |
 | `storage/queues/<peer>/` | Grows with the waiting articles; space comes back by the [segment](peer-files.md#the-queue), when all of it is done |
 | `storage/users/*.sqlite` | Usually well below a megabyte for each web reader |
 | Everything else | Kilobytes |

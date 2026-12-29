@@ -64,7 +64,7 @@ Read it from the top:
 
 - **Listeners.** An empty address means that listener is off. Peers and readers share the two NNTP listeners.
 - **Admission.** `running` is normal. Anything else means that gonn defers articles and posts; [chapter 17](17-troubleshooting.md#admission-paused-or-stopped) explains each state.
-- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `deferred` should be zero. It counts articles that were sent and could not be filed.
+- **Articles.** `accepted` should rise steadily. `refused` (already known) is often larger than `accepted` with several upstreams; that is normal. `rejected` should be small. `junk` counts articles that name only [unknown groups](07-groups.md#unknown-groups); they are not in `accepted`. `deferred` should be zero. It counts articles that were sent and could not be filed.
 - **Deferred offers.** `in transfer` counts offers of an article that another peer was sending just then; that is normal with several upstreams. `admission stopped` rises while `admission:` is not `running`. `store error` should be zero: the article store could not be read.
 - **Filing.** `filing busy` against `uptime` shows how hard the writer works. Here 31 minutes in 26 hours is about 2 %. Near 100 % the writer is the bottleneck (chapter 14).
 - **Latency.** The `p50` and `p99` lines are the median and the slowest percent since start, estimated from histogram buckets. `transit ... reply` is how long upstream peers wait for an answer once they have sent an article (or a `CHECK`); it grows when the writer or the disk falls behind. A `takethis` p99 far above its p50 points at slow syncs or a busy writer: compare `filing batch` and `spool ... sync`.
@@ -72,6 +72,7 @@ Read it from the top:
 - **Outbound.** For each downstream, `waiting` should stay small. A growing `waiting` with a still `accepted` means the peer is not taking articles. The round trips are the network distance plus the downstream's own reply time; here about 24 ms. A streaming peer shows `none` for `ihave`, an `IHAVE` peer for `check` and `takethis`. `open connections` is the number open now; the other lines are sums over all connections to the peer.
 - **Reader posts.** The lines that start with `reader` count posts over a [post limit](10-readers.md#post-limits) and posts mailed to moderators ([below](#posts-to-moderators)).
 - **Control messages.** `control message check` should be `ready` ([chapter 5](05-configuration.md#gnupg-for-signed-control-messages)). The lines after it count [what gonn found](../reference/metrics.md#control-messages).
+- **Unknown groups.** `group proposals` is the number of groups that wait for [your decision](07-groups.md#from-the-list-to-the-decision). Look at them once a week.
 - **Web interface.** The lines that start with `web reader` count its requests ([below](#the-web-interface-for-readers)).
 
 Reader posts are not included in the `articles` lines, except that one with a known Message-ID counts as `refused`; they are counted in `filing batch items`. See the [metrics reference](../reference/metrics.md) for every line.
@@ -210,6 +211,8 @@ The counters reset when gonn restarts. Prometheus's `rate()` and `increase()` ha
 | Incoming feed | `rate(gonn_articles_total{decision="accepted"}[5m])` | Steady, follows the daily pattern |
 | Duplicates offered | `rate(gonn_articles_total{decision="refused"}[5m])` | Any level; grows with the number of upstreams |
 | Unwanted transfers | `rate(gonn_articles_total{decision="rejected"}[1h])` | Small next to accepted |
+| Articles for unknown groups | `rate(gonn_articles_total{decision="junk"}[1h])` | Small next to accepted; otherwise the upstream sends groups you do not carry ([chapter 9](09-subscriptions.md#tell-the-upstream-what-you-do-not-want)) |
+| Proposed groups | `gonn_group_proposals` | A few; a sudden rise means that somebody invents groups |
 | Admission stopped | `gonn_admission_state{state="running"}` | 1 |
 | Problems filing | `rate(gonn_articles_total{decision="deferred"}[5m])` | Zero |
 | Offers put off | `rate(gonn_offers_deferred_total{reason!="in_transfer"}[5m])` | Zero; `admission_stopped` goes with `gonn_admission_state`, `store_error` means the article store cannot be read |
@@ -279,6 +282,8 @@ The thresholds are starting points. A small site with a quiet feed needs longer 
 promtool check rules alerts.yml
 promtool test rules alerts_test.yml
 ```
+
+**There is no alert for proposed groups,** since nothing breaks while they wait. Look at `gonn_group_proposals` in your weekly review instead. An upstream that sends mostly groups you do not carry no longer fires `GonnMostlyRejected` if `junk` is on: watch `decision="junk"` for that.
 
 `GonnOutboundStuck` matters most: it fires for every reason a peer gets nothing. If gonn cannot connect or log in, the log says why (`outbound connection failed`). See chapter 8.
 

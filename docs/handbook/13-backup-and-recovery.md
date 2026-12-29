@@ -17,7 +17,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | `nnrp/readers.yaml` | Reader accounts and password verifiers | Yes; contains secrets |
 | `nnrp/moderators`, `nnrp/motd.txt` | Addresses for posts to moderated groups, message of the day, if set | Yes |
 | Your mail password file | Password for the mail server in plain text | Yes; a secret. While `mail.server` is set, gonn does not start without it |
-| `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules, if you have changed storage | Yes |
+| `storage.yaml`, `storage-proposed.yaml` | Buffers, metabufs, and rules | Yes |
 | `peers/*/identity.yaml` | Peer logins; outbound passwords in plain text | Yes; contains secrets |
 | `peers/*/allowed.yaml`, `requested.yaml`, `effective.yaml` | Subscriptions | Yes |
 | `tls/` or wherever `tls.certificate` and `tls.key` point | Certificate and key | Yes, unless your ACME client can reissue at once |
@@ -29,7 +29,7 @@ The site directory has the settings, and the storage directory (`paths.storage`)
 | Path | What | Back up? |
 |---|---|---|
 | `storage/articles.pebble` | The article store: history, article numbers, where each article is, post ownership, each metabuf's current member and ring horizon | Worth it, also without the buffers: it saves their articles when only the store is damaged ([below](#a-damaged-article-store)). Needs a [snapshot or a stop](#the-article-store-after-a-brief-stop) |
-| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last | Yes; it is small |
+| `storage/metadata.sqlite` | Group creation times, pending control messages, which control messages were applied last, counts of unknown groups | Yes; it is small |
 | `storage/users/*.sqlite` | One database for each web reader: groups, read articles, rules, the Message-IDs of their posts, settings, sessions, notes of posts | Yes, with [its own command](#the-readers-databases-while-running); shows what each person reads |
 | `storage/queues/` | Queued deliveries, one directory for each peer | Optional; without them, peers miss what was waiting for them ([below](#the-peers-queues-while-running)) |
 | `storage/headers/`, `storage/headers.new/` | The [header file](12-maintenance.md#the-header-file-for-searches) that searches read | No; gonn makes it again from the articles ([below](#the-header-file-after-a-restore)) |
@@ -306,7 +306,7 @@ Up to ten lines with the damaged places follow. A running daemon finds damage wh
 2. Copy your latest backup of the database to `storage/metadata.sqlite`, owned by `gonn`, mode `0600`. Without a backup, leave the file out: gonn creates an empty one.
 3. Start gonn.
 
-No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review are gone, and gonn no longer knows which were applied last, so an old genuine message within `articles.history-window` could take effect again. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
+No article is lost, whether you have a backup or not. With an empty database, the control messages waiting for review and the counts of unknown groups are gone, and gonn no longer knows which were applied last, so an old genuine message within `articles.history-window` could take effect again. All groups count as created at this start, by `gonn`, so `NEWGROUPS` reports them all as new to newsreaders.
 
 ### If one of the two is missing
 
@@ -369,6 +369,7 @@ Use this after losing the disk when you did not keep the buffers.
 4. Fix ownership: `chown -R gonn:gonn /var/lib/gonn`.
 5. Start gonn. It creates an empty article store, and `metadata.sqlite` if you did not restore it.
 6. Recreate your metabufs, buffers, and storage rules with the storage commands (chapter 6), and retire the 1 GiB `default` buffer ([Replacing the initial 1 GiB buffer](06-storage.md#replacing-the-initial-1-gib-buffer)).
+7. If `junk` was on, run `gonn group junk enable`, which makes its buffer. Until then the log has the warning `articles for unknown groups are rejected although articles.junk is true`.
 
 Everything else is back: groups, accounts, peers, subscriptions. History is empty, so peers' next offers are accepted. Reader post ownership is lost: readers cannot cancel posts made before the restore. Web readers start empty and choose their groups again. Article numbers restart at 1, so newsreaders should reset their read markers for the site.
 

@@ -395,7 +395,7 @@ A peer login works in transit mode, and on the management service to manage the 
 
 ### What the inbound counters mean
 
-`articles accepted` in `gonn stats` rises as a feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, usually because no group is carried, or because the article is too old or malformed. Articles over `articles.max-bytes` are rejected too, but not counted. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
+`articles accepted` in `gonn stats` rises as a feed runs. A high `articles refused` count is normal at first: the peer offers articles you already have from other feeds. Articles whose `Path` already names your Path identity are refused too: they have been here before. `articles rejected` counts articles gonn will not take at all, because it is too old or malformed, or because no group is carried and [`junk`](07-groups.md#unknown-groups) is off or its junk list has the groups. `articles junk` counts those in `junk`. Articles over `articles.max-bytes` are rejected too, but not counted. A rejected article is transferred only once: gonn [remembers its Message-ID](09-subscriptions.md#your-catalogue-is-the-filter), and later offers count as `refused`. See chapter 17 if most articles are rejected.
 
 ### What gonn does with an outbound feed
 

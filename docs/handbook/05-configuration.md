@@ -10,6 +10,7 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `storage.yaml` | Buffers, metabufs, and storage rules | `gonn storage ...` (chapter 6) |
 | `storage-proposed.yaml` | Staged storage changes, waiting for `gonn storage sync` | `gonn storage ...` |
 | `groups.yaml` | Carried groups. Control messages waiting for review are in `metadata.sqlite`. | `gonn group ...` (chapter 7) |
+| `junk-groups.txt` | The unknown groups that you decided against | `gonn group unknown ...`, `gonn group junk ...` ([chapter 7](07-groups.md#the-junk-list)) |
 | `control-keys.yaml`, `control-keys.gpg` | The keys that sign control messages, and their groups | `gonn group control key ...` ([chapter 7](07-groups.md#the-keys)) |
 | `nnrp/readers.yaml` | Reader accounts, their group patterns and limits, password verifiers | `gonn reader ...` (chapter 10) |
 | `nnrp/moderators` | The mail addresses for posts to moderated groups | `gonn moderators ...` (chapter 10) |
@@ -18,7 +19,7 @@ This chapter explains where gonn keeps its configuration, how to change it on a 
 | `peers/<peer>/allowed.yaml`, `requested.yaml`, `effective.yaml` | A peer's subscription | `gonn peer subscription ...` (chapter 9) |
 | Environment variables `GONN_*` and `serve` flags | Any `site.yaml` setting outside `paths`, for one run; they beat `site.yaml` | The service manager; read at start |
 
-`init` writes only `site.yaml`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers, no peers, and one storage rule that sends everything to the `default` buffer.
+`init` writes `site.yaml`, `storage.yaml`, the keys and `nnrp/moderators`. The other files appear the first time you make a change that needs them. Until then gonn uses built-in defaults: no carried groups, no readers and no peers.
 
 ## Changing settings on a running site
 
@@ -88,7 +89,7 @@ gonn reload --site /var/lib/gonn
 
 With systemd, `systemctl reload gonn` does the same.
 
-`reload` reads `site.yaml`, `groups.yaml`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
+`reload` reads `site.yaml`, `groups.yaml`, `junk-groups.txt`, `nnrp/readers.yaml`, `nnrp/moderators`, `nnrp/motd.txt`, `storage.yaml`, every peer's files, the TLS certificate, and the mail password. It checks all of them before applying any. If anything is wrong, it reports the error and the daemon carries on with the settings it had:
 
 ```console
 $ gonn reload --site /var/lib/gonn
@@ -326,7 +327,7 @@ Tracking the configuration in git makes changes reviewable and reversible. Not e
 
 | Safe to commit | Do not commit |
 |---|---|
-| `site.yaml`, `storage.yaml`, `groups.yaml`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
+| `site.yaml`, `storage.yaml`, `groups.yaml`, `junk-groups.txt`, `nnrp/moderators`, `nnrp/motd.txt` | `nnrp/readers.yaml` (password verifiers) |
 | `peers/*/allowed.yaml`, `requested.yaml` | `peers/*/identity.yaml` (outbound passwords in clear, inbound verifiers) |
 | | `tls/key.pem`, the metrics token file, the mail password file |
 | | `storage/` (data, not configuration; it also shows what people read) |

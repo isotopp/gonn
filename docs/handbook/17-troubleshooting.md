@@ -84,7 +84,7 @@ Compare `articles accepted`, `refused`, `rejected`, and `deferred`.
 
 | Reason | Fix |
 |---|---|
-| `article has no carried newsgroup` | Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. For control messages, see [below](#control-messages-do-not-do-what-you-expect). |
+| `article has no carried newsgroup` | [`junk`](07-groups.md#the-group-junk) is off, or the junk list has the groups. Add the groups to the catalogue (chapter 7), or ask the upstream to send only what you carry (chapter 9). A new site carries nothing. For control messages, see [below](#control-messages-do-not-do-what-you-expect). |
 | `no Approved header for moderated group <name>` | You carry the group as moderated, and the article has no approval. If one peer sends many, tell its administrator that the site lets unapproved articles through. If the group is not moderated any more, run `gonn group moderate <name> false`. gonn logs one of these per peer per minute, with the group and the Message-ID. |
 | `article is older than the posting cutoff` | The article is older than `articles.history-window`. Usually a backlog; nothing to do. |
 | `article date is more than 24 hours in the future` | Its `Injection-Date`, or `Date` without it, is more than a day ahead of your clock. If many articles are rejected, check your server's clock at once: what a wrong clock rejects stays refused after you correct it. Otherwise the clock where the article was posted is wrong; nothing to do. |
@@ -110,7 +110,7 @@ journalctl -u gonn --since '1 week ago' | grep 'group control message'
 1. `control message check: not ready` gives its reason: [install GnuPG 1.4](05-configuration.md#gnupg-for-signed-control-messages), or switch a key on.
 2. The message is on the review list: it [waits](07-groups.md#the-review-list), for the reason in the third field.
 3. The log says `a newer one was`: a newer message for the group or its hierarchy had taken effect before, and says otherwise.
-4. There is no trace of it. Then it did not arrive, or gonn rejected it, because it names no carried group and was not genuine. gonn does not log that. Look whether you have a key for the hierarchy, whether it is on, and whether its pattern selects the group. If so, ask your upstream whether [it sends you](09-subscriptions.md#asking-an-upstream-to-change-your-feed) control messages for groups you do not carry yet.
+4. There is no trace of it. Then it did not arrive, its signature was bad, the review list was full, or your [junk list](07-groups.md#the-junk-list) has the group. An `rmgroup` or `checkgroups` that is not genuine and names no carried group is not listed either. Look whether you have a key for the hierarchy, whether it is on, and whether its pattern selects the group. If so, ask your upstream whether [it sends you](09-subscriptions.md#asking-an-upstream-to-change-your-feed) control messages for groups you do not carry yet.
 
 A rejected message does not come again after you have fixed the cause. Add the group with `gonn group add`, or wait for the next `checkgroups`.
 
@@ -132,6 +132,24 @@ A rejected message does not come again after you have fixed the cause. Add the g
 | `key switched off`, `wrong hierarchy` | What you set for the key |
 | `bad signature` | Forged or damaged messages, or a revoked key. If all from one hierarchy fail, look at its key: `gonn group control key list` ends its line with `revoked` if it is. |
 | `cannot be checked`, `not checked, queue full` | GnuPG fails or is too slow, or very many messages came. The log has the reason. |
+
+## Unknown groups
+
+**Articles are missing from a new group.** They came before you created it. They stay in `junk`, or were rejected, and do not come again ([chapter 7](07-groups.md#from-the-list-to-the-decision)).
+
+**`gonn group unknown list` does not show a group that peers send.** See whether it is there with `--all`: a group needs 3 articles of 2 authors, or a `newgroup`. Otherwise you carry it already, or `gonn group junk list` has it. Only articles that name no carried group at all count.
+
+**`WARN articles for unknown groups are rejected although articles.junk is true`.** The log line has the reason:
+
+| Reason | Fix |
+|---|---|
+| `article storage has no metabuf junk with an active buffer` | `gonn group junk enable` makes the buffer, for example after a [restore](13-backup-and-recovery.md#configuration-only-onto-a-fresh-site) without `storage.yaml` |
+| `storage rule "…" uses the metabuf junk, …` | Send that rule to another metabuf |
+| `the site carries a group called junk` | Take the group out: `gonn group remove junk` |
+
+**`articles junk` rises fast.** An upstream sends much that you do not carry. Decide on the groups, and [send it your exclusions](09-subscriptions.md#tell-the-upstream-what-you-do-not-want).
+
+**The junk list cannot be changed: `changed by hand; run gonn reload first`.** Somebody edited `junk-groups.txt`. `gonn reload` loads the file or says which line is wrong.
 
 ## A downstream does not receive articles
 

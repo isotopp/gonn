@@ -56,7 +56,7 @@ Commands that change accounts print nothing on success.
 
 **Without `--groups`, the account sees nothing.** The login succeeds, but every group is hidden and every post is refused. Use `'*'` for full access.
 
-`'*'` also shows the four [control groups](07-groups.md#the-control-groups), such as `control.cancel`, with status `n`: nobody can post there. To hide them, add `!control.*`:
+`'*'` also shows the four [control groups](07-groups.md#the-control-groups), such as `control.cancel`, with status `n`: nobody can post there. It does not show [`junk`](07-groups.md#the-group-junk), which an account sees only if its pattern names it. To hide the control groups, add `!control.*`:
 
 ```sh
 gonn reader groups --site /var/lib/gonn alice '*,!control.*'
