@@ -69,12 +69,15 @@ A name on this page stays. A test fails when one is gone from the app, and when 
 | `#filter`, `.filter`, `.filter-label`, `#found`, `.found`, `.first-visit` | The search for groups |
 | `#menu`, `.menu`, `.menu-space`, `.menu-ruler`, `.menu-empty` | The menu of a group, the place for it, what measures the rows, and an empty menu |
 | `.menu-view`, `.find`, `#find`, `.find-field`, `.find-count` | The menu with the search above it, and the parts of the search |
+| `.search`, `.search-words`, `.search-limits`, `.search-part`, `.search-label`, `.search-field`, `.search-all`, `.search-fold`, `.search-hint`, `.search-error`, `#search-error`, `#search-hint`, `#search-groups-hint`, `#search-names` | The form of the search over all groups: the line with the subject, the line with the other fields, a field with its label, the button that empties the groups, and the one that folds the fields in a narrow window |
+| `#search-status`, `.search-status`, `#search-problem`, `.search-problem` | How much was found, and why nothing came |
+| `#hits`, `#whole-thread`, `.hits`, `.hit`, `.hit-open`, `.hit-groups`, `.whole-title` | What was found, and the whole thread of a hit with its subject. The rows are a `.thread` with `.hit`, and an `.article-row`, with the parts and states of these. |
 | `.thread` | A row of the menu. It has `.is-selected`, `.is-partly-selected`, `.is-by-rule` if only rules selected it, `.is-hidden` if a rule hides it, `.is-read`, `.is-later` and `.is-current`, and for a screen reader `aria-selected` and `aria-expanded`. |
 | `.thread-state`, `.thread-label`, `.thread-mark`, `.thread-title`, `.thread-open`, `.thread-sign`, `.thread-subject`, `.thread-show`, `.thread-author`, `.thread-count`, `.thread-age`, `.thread-more`, `.symbol` | The parts of a row |
 | `.article-row`, `.article-row-title`, `.article-row-author`, `.article-row-lines`, `.article-row-thread` | A row for one article of an open thread, with the states of `.thread`, and its parts. The title has `is-depth-0` to `is-depth-6` for the place in the thread. |
 | `.popup-button`, `#popup`, `.popup`, `.popup-items`, `.popup-item` | The button at the end of a row, and the menu that it opens |
 | `#article`, `.article`, `.article-header`, `#article-title`, `.article-title`, `.article-by`, `.article-author`, `.article-date`, `.article-groups` | An article and its heading. It has `.is-fixed-width` if the reader wants that typeface. |
-| `.article-actions`, `.article-answers`, `.article-older`, `.article-source`, `.article-keep`, `.article-charset` | What can be done with it |
+| `.article-actions`, `.article-answers`, `.article-thread`, `.article-older`, `.article-source`, `.article-keep`, `.article-charset` | What can be done with it |
 | `.article-body`, `.article-text`, `.article-note`, `.article-link`, `.article-link-host` | Its text, notes of the app, links, and the real host of a link that hides it |
 | `.article-quotes`, `.article-quote`, `.article-fold` | A quotation with its levels `.is-level-1` to `.is-level-3`, and the button that opens a long one |
 | `.article-signature`, `.article-inner`, `.article-inner-title` | The signature, and an article inside the article |

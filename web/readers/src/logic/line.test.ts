@@ -43,6 +43,12 @@ describe("a busy server", () => {
   });
 });
 
+it("a request that the app gave up tells nothing about the connection, and is not sent again", async () => {
+  const { api, calls, events } = line({ search: async () => { throw refusal("replaced", 499); } });
+  await expect(api.search({ subject: "a" })).rejects.toMatchObject({ code: "replaced" });
+  expect([calls.search.mock.calls.length, events.reached.mock.calls.length, events.missed.mock.calls.length]).toEqual([1, 0, 0]);
+});
+
 it("a long Retry-After is told at once, and a post is tried twice at most", async () => {
   const { api, calls, slept } = line();
   calls.groups.mockRejectedValue(refusal("unavailable", 503, 60));

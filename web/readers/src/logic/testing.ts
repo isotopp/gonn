@@ -8,8 +8,10 @@ import groups from "../../../../internal/readerapi/testdata/groups.json";
 import menu from "../../../../internal/readerapi/testdata/menu.json";
 import rules from "../../../../internal/readerapi/testdata/rules.json";
 import session from "../../../../internal/readerapi/testdata/session.json";
+import search from "../../../../internal/readerapi/testdata/search.json";
+import thread from "../../../../internal/readerapi/testdata/thread.json";
 import settings from "../../../../internal/readerapi/testdata/settings.json";
-import { ApiError, type Api, type Article, type ArticleState, type GroupList, type KnownGroup, type MarksRequest, type Menu, type MenuArticle, type Range, type Rule } from "./api";
+import { ApiError, type Api, type Article, type ArticleState, type GroupList, type KnownGroup, type MarksRequest, type Menu, type MenuArticle, type Range, type Rule, type SearchAnswer, type ThreadAnswer } from "./api";
 import { App } from "./app";
 import type { KeyPress } from "./keys";
 import { rangesOf } from "./marks";
@@ -33,6 +35,8 @@ export function fakeApi(replace: Partial<Api> = {}) {
     articleById: async () => article as unknown as Article,
     marks: async (marks: MarksRequest) => ({ groups: [{ name: marks.group, unread: 0 }] }),
     later: async () => ({ articles: [], more: false }),
+    search: async () => search as SearchAnswer,
+    thread: async () => thread as ThreadAnswer,
     rules: async () => rules.rules as Rule[],
     addRule: async (rule) => ({ ...rule, id: 9 }),
     changeRule: async (id, rule) => ({ ...rule, id }),
@@ -67,10 +71,20 @@ export function testApp(replace: Partial<Api> = {}, hash = "", drafts = memory()
   const address = {
     hash,
     state: null as unknown,
+    /** The entries below the present one. */
+    below: [] as { hash: string; state: unknown }[],
     read: () => address.hash,
     write: (next: string) => {
+      address.below.push({ hash: address.hash, state: address.state });
+      address.replace(next);
+    },
+    replace: (next: string) => {
       address.hash = next;
       address.state = null;
+    },
+    back: () => {
+      Object.assign(address, address.below.pop());
+      app.addressChanged();
     },
     remember: (state: unknown) => void (address.state = state),
     recall: () => address.state,
@@ -87,7 +101,7 @@ export function testApp(replace: Partial<Api> = {}, hash = "", drafts = memory()
     line: vi.fn(),
   };
   const message = { held: false };
-  const app = new App({ api, address, page, open, mail, drafts, onMessage: () => message.held, sleep: async () => undefined });
+  const app: App = new App({ api, address, page, open, mail, drafts, onMessage: () => message.held, sleep: async () => undefined });
   return { app, api, address, page, open, mail, message };
 }
 
