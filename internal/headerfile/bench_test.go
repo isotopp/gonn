@@ -1,11 +1,8 @@
 package headerfile
 
 import (
-	"bufio"
 	"encoding/base64"
-	"errors"
 	"fmt"
-	"io"
 	"math"
 	"math/rand/v2"
 	"mime"
@@ -15,8 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,13 +21,12 @@ import (
 //
 //	go test -mod=vendor -run '^$' -bench Search -benchtime 20x ./internal/headerfile
 //
-// GONN_BENCH_ROWS is a list of file sizes in rows, and GONN_BENCH_READERS one
-// of numbers of goroutines. With GONN_BENCH_COLD=1 the file is dropped from
-// the system's file cache before each search. Files of 5 million rows take
-// about 0.7 GB; GONN_BENCH_DIR names a directory in which they are kept for
-// the next run:
+// GONN_BENCH_ROWS is a list of file sizes in rows. With GONN_BENCH_COLD=1 the
+// file is dropped from the system's file cache before each search. Files of 5
+// million rows take about 0.7 GB; GONN_BENCH_DIR names a directory in which they
+// are kept for the next run:
 //
-//	GONN_BENCH_ROWS=1000000,5000000 GONN_BENCH_READERS=1,4,8 GONN_BENCH_DIR=/var/tmp/bench \
+//	GONN_BENCH_ROWS=1000000,5000000 GONN_BENCH_DIR=/var/tmp/bench \
 //	go test -mod=vendor -run '^$' -bench Search -benchtime 20x ./internal/headerfile
 //
 // B/op is all that a search allocates, its buffers included. load is the
@@ -46,55 +40,68 @@ func BenchmarkSearch(b *testing.B) {
 		thread := fmt.Sprintf("(%d)", root)
 		for _, c := range []struct {
 			name  string
-			limit int
-			find  func(b *block, limit int, found []int) []int
+			query Query
 			// found is the least number of hits, or -1 for none.
 			found int
 		}{
-			{"rare", 50, searchFor(Query{Subject: []string{thread}}), 1},
-			{"none", 50, searchFor(Query{Subject: []string{"zebrafink"}}), -1},
-			{"none, much alike", 50, searchFor(Query{Subject: []string{"fahrplan im nachsten jahrhundert"}}), -1},
-			{"none, author and subject", 50, searchFor(Query{Subject: []string{"garten"}, Author: []string{"zebra"}}), -1},
-			{"frequent", 50, searchFor(Query{Subject: []string{"garten"}}), 50},
-			{"author and subject", 50, searchFor(Query{Subject: []string{"tomaten"}, Author: []string{"juergen395"}}), 50},
-			{"all in one group", math.MaxInt, searchFor(Query{Subject: []string{"garten"}, Group: benchSmallGroup}), 1},
-			{"none in one group", 50, searchFor(Query{Subject: []string{"zebrafink"}, Group: benchSmallGroup}), -1},
-			{"replies", math.MaxInt, repliesTo(corpus.id(root)), 1},
+			{"rare", Query{Subject: []string{thread}, Limit: 50}, 1},
+			{"none", Query{Subject: []string{"zebrafink"}, Limit: 50}, -1},
+			{"none, much alike", Query{Subject: []string{"fahrplan im nachsten jahrhundert"}, Limit: 50}, -1},
+			{"none, author and subject", Query{Subject: []string{"garten"}, Author: []string{"zebra"}, Limit: 50}, -1},
+			{"frequent", Query{Subject: []string{"garten"}, Limit: 50}, 50},
+			{"frequent, from the middle", Query{Subject: []string{"garten"}, Limit: 50, Before: int64(rows / 2)}, 50},
+			{"author and subject", Query{Subject: []string{"tomaten"}, Author: []string{"juergen395"}, Limit: 50}, 50},
+			{"all in one group", Query{Subject: []string{"garten"}, Group: benchSmallGroup, Limit: math.MaxInt}, 1},
+			{"none in one group", Query{Subject: []string{"zebrafink"}, Group: benchSmallGroup, Limit: 50}, -1},
+			{"none in no group", Query{Subject: []string{"garten"}, Group: func([]byte) bool { return false }, Limit: 50}, -1},
+			{"replies", Query{Parent: corpus.id(root), Limit: math.MaxInt}, 1},
+			{"the article", Query{MessageID: corpus.id(root), Limit: 2}, 1},
 		} {
-			for _, readers := range benchNumbers(b, "GONN_BENCH_READERS", "4") {
-				b.Run(fmt.Sprintf("rows=%d/%s/readers=%d", rows, c.name, readers), func(b *testing.B) {
-					var times []time.Duration
-					b.ReportAllocs()
-					for b.Loop() {
-						if os.Getenv("GONN_BENCH_COLD") != "" {
-							b.StopTimer()
-							if err := dropFileCache(file.Name()); err != nil {
-								b.Fatal(err)
-							}
-							b.StartTimer()
-						}
-						began := time.Now()
-						hits, err := scan(file, readers, c.limit, c.find)
-						times = append(times, time.Since(began))
-						if err != nil || c.found < 0 && len(hits) > 0 || len(hits) < c.found {
-							b.Fatalf("%d hits, %v", len(hits), err)
-						}
+			b.Run(fmt.Sprintf("rows=%d/%s", rows, c.name), func(b *testing.B) {
+				var times []time.Duration
+				b.ReportAllocs()
+				for b.Loop() {
+					b.StopTimer()
+					benchCold(b, file)
+					b.StartTimer()
+					began := time.Now()
+					hits, err := file.Search(b.Context(), c.query)
+					times = append(times, time.Since(began))
+					if err != nil || c.found < 0 && len(hits) > 0 || len(hits) < c.found {
+						b.Fatalf("%d hits, %v", len(hits), err)
 					}
-					slices.Sort(times)
-					b.ReportMetric(0, "ns/op")
-					b.ReportMetric(times[len(times)/2].Seconds()*1000, "ms-median")
-					b.ReportMetric(times[len(times)-1].Seconds()*1000, "ms-slowest")
-					b.ReportMetric(benchLoad(b), "load")
-				})
-			}
+				}
+				benchTimes(b, times)
+			})
 		}
 	}
 }
 
+// benchCold drops the segments from the system's file cache if GONN_BENCH_COLD
+// is set.
+func benchCold(b *testing.B, file *File) {
+	b.Helper()
+	if os.Getenv("GONN_BENCH_COLD") == "" {
+		return
+	}
+	for _, s := range file.segments {
+		if err := dropFileCache(s.file.Name()); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func benchTimes(b *testing.B, times []time.Duration) {
+	b.Helper()
+	slices.Sort(times)
+	b.ReportMetric(0, "ns/op")
+	b.ReportMetric(times[len(times)/2].Seconds()*1000, "ms-median")
+	b.ReportMetric(times[len(times)-1].Seconds()*1000, "ms-slowest")
+	b.ReportMetric(benchLoad(b), "load")
+}
+
 // BenchmarkThread finds all articles below the first one of a thread, also the
-// answers to answers, in one pass from the oldest row on: an article nearly
-// always arrives after the one it answers. The settings are those of
-// BenchmarkSearch; it always uses one goroutine.
+// answers to answers. The settings are those of BenchmarkSearch.
 func BenchmarkThread(b *testing.B) {
 	for _, rows := range benchNumbers(b, "GONN_BENCH_ROWS", "200000") {
 		corpus := newBenchCorpus(rows)
@@ -107,146 +114,56 @@ func BenchmarkThread(b *testing.B) {
 			}
 		}
 		b.Run(fmt.Sprintf("rows=%d", rows), func(b *testing.B) {
-			raw := make([]byte, BlockSize)
+			var times []time.Duration
 			b.ReportAllocs()
 			for b.Loop() {
-				thread := map[uint64]bool{hashOf(corpus.id(root)): true}
-				for at := int64(0); ; at += BlockSize {
-					if _, err := file.ReadAt(raw, at); err == io.EOF {
-						break
-					} else if err != nil {
-						b.Fatal(err)
-					}
-					block, err := openBlock(raw)
-					if err != nil {
-						b.Fatal(err)
-					}
-					for i := range block.rows {
-						if parent := block.parent(i); parent != 0 && thread[parent] {
-							thread[block.message(i)] = true
-						}
-					}
-				}
-				if len(thread) != want {
-					b.Fatalf("a thread of %d articles; want %d", len(thread), want)
+				b.StopTimer()
+				benchCold(b, file)
+				b.StartTimer()
+				began := time.Now()
+				hits, err := file.Thread(b.Context(), []string{corpus.id(root)}, math.MaxInt)
+				times = append(times, time.Since(began))
+				if err != nil || len(hits) != want {
+					b.Fatalf("a thread of %d articles, %v; want %d", len(hits), err, want)
 				}
 			}
 			b.ReportMetric(float64(want), "articles")
-			b.ReportMetric(benchLoad(b), "load")
+			benchTimes(b, times)
 		})
 	}
 }
 
-func searchFor(q Query) func(*block, int, []int) []int {
-	return func(b *block, limit int, found []int) []int { return b.search(&q, limit, found) }
-}
-
-func repliesTo(messageID string) func(*block, int, []int) []int {
-	parent := hashOf(messageID)
-	return func(b *block, _ int, found []int) []int {
-		for i := range b.rows {
-			if b.parent(i) == parent {
-				found = append(found, i)
-			}
-		}
-		return found
-	}
-}
-
-// scan runs find on the blocks of a file, the newest first, with a number of
-// goroutines, until the newest blocks together have limit hits. It returns the
-// history IDs.
-func scan(file *os.File, readers, limit int, find func(*block, int, []int) []int) ([]int64, error) {
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	blocks := int(info.Size() / BlockSize)
-	var next atomic.Int64
-	var enough atomic.Bool
-	var mu sync.Mutex
-	hits, done, whole, found := map[int][]int64{}, make([]bool, blocks), 0, 0
-	var failed error
-	var wait sync.WaitGroup
-	for range readers {
-		wait.Go(func() {
-			raw := make([]byte, BlockSize)
-			var rows []int
-			for !enough.Load() {
-				n := int(next.Add(1)) - 1 // counted from the end
-				if n >= blocks {
-					return
-				}
-				_, err := file.ReadAt(raw, int64(blocks-1-n)*BlockSize)
-				b, damage := openBlock(raw)
-				rows = rows[:0]
-				if err = errors.Join(err, damage); err == nil {
-					rows = find(&b, limit, rows)
-				}
-				mu.Lock()
-				for _, i := range rows {
-					hits[n] = append(hits[n], b.id(i))
-				}
-				for done[n] = true; whole < blocks && done[whole]; whole++ {
-					found += len(hits[whole])
-				}
-				failed = errors.Join(failed, err)
-				if found >= limit || err != nil {
-					enough.Store(true)
-				}
-				mu.Unlock()
-			}
-		})
-	}
-	wait.Wait()
-	var ids []int64
-	for n := range whole {
-		ids = append(ids, hits[n]...)
-	}
-	return ids[:min(len(ids), limit)], failed
-}
-
-// benchFile writes the rows of a corpus to a file, or finds it in
-// GONN_BENCH_DIR.
-func benchFile(b *testing.B, corpus *benchCorpus) *os.File {
+// benchFile opens the header file with the rows of a corpus, and appends what
+// is missing. It is in GONN_BENCH_DIR, if that is set.
+func benchFile(b *testing.B, corpus *benchCorpus) *File {
 	b.Helper()
 	dir := os.Getenv("GONN_BENCH_DIR")
 	if dir == "" {
 		dir = b.TempDir()
 	}
 	rows := len(corpus.roots)
-	path := filepath.Join(dir, fmt.Sprintf("%d.headers", rows))
-	if _, err := os.Stat(path); err != nil {
-		began := time.Now()
-		out, err := os.Create(path + ".new")
-		if err != nil {
-			b.Fatal(err)
-		}
-		buffered := bufio.NewWriterSize(out, 4<<20)
-		w := newBlockWriter(BlockSize)
-		for i := range rows {
-			row := corpus.row(i)
-			if !w.add(row) {
-				_, _ = buffered.Write(w.finish())
-				w.add(row)
-			}
-		}
-		_, _ = buffered.Write(w.finish())
-		if err := errors.Join(buffered.Flush(), out.Close(), os.Rename(path+".new", path)); err != nil {
-			b.Fatal(err)
-		}
-		b.Logf("wrote %d rows in %v", rows, time.Since(began).Round(time.Millisecond))
-	}
-	file, err := os.Open(path)
+	began := time.Now()
+	file, err := Open(filepath.Join(dir, fmt.Sprintf("%d.headers", rows)), Options{})
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { _ = file.Close() })
-	size, err := io.Copy(io.Discard, file) // into the file cache
-	if err != nil {
+	opened, first := time.Since(began), file.Stats().Last
+	for i := int(first); i < rows; i++ { // Row i has the ID i+1.
+		if err := file.Append(corpus.row(i)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err := file.Sync(); err != nil {
 		b.Fatal(err)
 	}
-	b.Logf("%d rows of %.1f bytes, %.0f MB", rows, float64(size)/float64(rows), float64(size)/1e6)
+	// A pass over all of it brings it into the file cache.
+	if _, err := file.Thread(b.Context(), nil, 1); err != nil {
+		b.Fatal(err)
+	}
+	stats := file.Stats()
+	b.Logf("opened with %d rows in %v, %d appended in %v; %.1f bytes a row, %.0f MB", first, opened, int64(rows)-first,
+		(time.Since(began) - opened).Round(time.Millisecond), float64(stats.Bytes)/float64(rows), float64(stats.Bytes)/1e6)
 	return file
 }
 

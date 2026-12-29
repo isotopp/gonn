@@ -1,6 +1,9 @@
-// Package headerfile holds what a search for articles by subject and author
-// needs of each article. A search reads all of it, the newest first, and uses
-// no index.
+// Package headerfile keeps what a search for articles by subject and author
+// needs of each article, in a directory of segments. A search reads all of it,
+// the newest first, and uses no index.
+//
+// The rows are data that can be lost: they are made from the articles, and can
+// be made again. So damage is skipped and reported, and never an error.
 package headerfile
 
 import (
