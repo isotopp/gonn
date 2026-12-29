@@ -107,9 +107,11 @@ func TestOutcomes(t *testing.T) {
 		{"unknown key", noPubkey, "gpg: Can't check signature: public key not found\n", 2, UnknownKey, "no key C25D3AD3B88DA9C1"},
 		{"damaged keyring", noPubkey, "gpg: keydb_search failed: invalid packet\n", 2, Unchecked, "keyring is damaged"},
 		{"wrong checksum", "[GNUPG:] NODATA 4\n", "gpg: no signature found\n", 2, Bad, "can be read"},
-		// GnuPG 1.4.23 ends with 0 and VALIDSIG for these two.
+		// GnuPG 1.4.23 ends with 0 and VALIDSIG for a revoked and an expired key.
 		{"revoked key", "[GNUPG:] REVKEYSIG 7536EAB5D3033C99 x\n" + validSig, "", 0, Bad, "revoked"},
-		{"expired key", "[GNUPG:] EXPKEYSIG 7536EAB5D3033C99 x\n" + validSig, "", 0, Unchecked, "key is past its date"},
+		{"expired key", "[GNUPG:] EXPKEYSIG 7536EAB5D3033C99 x\n" + validSig, "", 0, Good, ""},
+		{"expired key, altered article", "[GNUPG:] KEYEXPIRED 1640991600\n[GNUPG:] BADSIG 7536EAB5D3033C99 x\n", "", 1, Bad, "does not fit"},
+		{"expired key and a second signature", "[GNUPG:] EXPKEYSIG 7536EAB5D3033C99 x\n" + validSig + goodSig + validSig, "", 0, Unchecked, "not understood"},
 		{"expired signature", "[GNUPG:] EXPSIG 7536EAB5D3033C99 x\n" + validSig, "", 1, Bad, "signature is past its date"},
 		{"algorithm not supported", "[GNUPG:] ERRSIG 7536EAB5D3033C99 1 1 01 1782544708 5\n", "", 2, Unchecked, "exit code 2"},
 		{"good with another exit code", goodSig + validSig, "", 2, Unchecked, "exit code 2"},

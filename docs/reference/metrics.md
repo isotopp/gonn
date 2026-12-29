@@ -97,7 +97,7 @@ gonn checks the signature of each `newgroup`, `rmgroup` and `checkgroups` that w
 | `key_switched_off` | A good signature, but its key is off |
 | `wrong_hierarchy` | A good signature, but its key is not for all these groups |
 | `unknown_key` | Signed with a key that the site does not have |
-| `cannot_be_checked` | Signed, but GnuPG is missing, failed or took more than 3 seconds, the key is past its date, or the signature leaves out `Message-ID` or `Date` |
+| `cannot_be_checked` | Signed, but GnuPG is missing, failed or took more than 3 seconds, or the signature leaves out `Message-ID` or `Date` |
 | `unsigned` | Without a signature |
 | `bad_signature` | Forged or damaged. Logged, and not on the list |
 

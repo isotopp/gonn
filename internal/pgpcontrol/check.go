@@ -23,8 +23,8 @@ type Outcome uint8
 
 const (
 	// Unchecked means that the signature could not be judged: the program is
-	// missing, took too long or gave an answer that is not understood, the
-	// key is past its date, or the signature leaves out Message-ID or Date.
+	// missing, took too long or gave an answer that is not understood, or the
+	// signature leaves out Message-ID or Date.
 	// It is the zero value, so that a forgotten result is not a good one.
 	Unchecked Outcome = iota
 	// Unsigned means that the article has no X-PGP-Sig header.
@@ -107,9 +107,11 @@ func unchecked(err error) Result {
 }
 
 // judge reads the answer to --verify. GnuPG ends with exit code 0 and a
-// VALIDSIG for revoked and expired keys too; only GOODSIG in place of
-// REVKEYSIG or EXPKEYSIG shows that the key is in order. GOODSIG itself has
-// just the short ID and a user ID that anyone can put into a key.
+// VALIDSIG for a revoked key too; only REVKEYSIG in place of GOODSIG shows it.
+// EXPKEYSIG in its place means a good signature by a key past its date. That
+// counts as good: the operator decides which keys to use, and not their dates.
+// GOODSIG itself has just the short ID and a user ID that anyone can put into a
+// key.
 func judge(a answer) Result {
 	found := map[string][][]string{}
 	for line := range strings.Lines(a.status) {
@@ -126,8 +128,6 @@ func judge(a answer) Result {
 		return Result{Outcome: Bad, Reason: "the signature is past its date"}
 	case found["NODATA"] != nil:
 		return Result{Outcome: Bad, Reason: "X-PGP-Sig has no signature that can be read"}
-	case found["EXPKEYSIG"] != nil:
-		return Result{Outcome: Unchecked, Reason: "the key is past its date"}
 	case found["NO_PUBKEY"] != nil:
 		// The answer is the same if the keyring is damaged.
 		if strings.Contains(a.stderr, "keydb_search failed") {
@@ -135,7 +135,7 @@ func judge(a answer) Result {
 		}
 		return Result{Outcome: UnknownKey, Reason: printable("no key " + strings.Join(found["NO_PUBKEY"][0], " "))}
 	}
-	if a.exitCode == 0 && len(found["GOODSIG"]) == 1 && len(found["VALIDSIG"]) == 1 && found["ERRSIG"] == nil {
+	if a.exitCode == 0 && len(found["GOODSIG"])+len(found["EXPKEYSIG"]) == 1 && len(found["VALIDSIG"]) == 1 && found["ERRSIG"] == nil {
 		if fingerprint, signedAt, ok := readValidSig(found["VALIDSIG"][0]); ok {
 			return Result{Outcome: Good, Fingerprint: fingerprint, SignedAt: signedAt}
 		}

@@ -145,7 +145,7 @@ keys:
 
 `pattern` is a list of [group patterns](../handbook/07-groups.md#group-patterns) that selects at least one group; `*` alone, for all groups, is refused. Both keys are required. The comment has the user IDs in the key, which gonn does not read back.
 
-A message signed with a key that is on changes the groups in `pattern` [without asking](cli.md#genuine-messages).
+A message signed with a key that is on changes the groups in `pattern` [without asking](cli.md#genuine-messages). The age of a key does not matter, nor does an expiry date in it: a key counts until you switch it off or remove it. Only a key that its owner has revoked does not count, once the revocation is in the key you import.
 
 A key in `control-keys.gpg` without an entry does not count, and goes with the next change. An entry without its key, or a file that gonn cannot read, fails the start, or the `reload`, which then changes nothing. Without `control-keys.yaml` the site has no keys, as with a site from an older gonn: run `gonn group control key defaults`.
 
